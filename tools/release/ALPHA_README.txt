@@ -16,11 +16,15 @@ Layout
 ------
 Left: DPS with a full breakdown, and "Modifier lines" (every line and whether the calculator uses it).
 Right: the editors.
-  Hero      hero, trait tree, trait picks and the three Hero Memories
-  Talents   four talent pages, core talents, Ethereal Prism and Inverse Image
-  Skills    5 active and 4 passive skill slots, support slots (with slot rules)
-  Gear      inventory + equipped slots; "New item..." opens the crafter
-  Config    enemy resistances and situational conditions (cursed, frozen, ...)
+  Hero         hero, trait tree, trait picks and the three Hero Memories
+  Talents      four talent pages, core talents, Ethereal Prism and Inverse Image
+  Slates       the Divinity Slate board: god and legendary slates, Sparks/Prairie/Space Rift copies;
+               press "Edit layout" to drag, turn (R / right-click) and flip (F) slates, then Done
+  Pactspirits  three Pactspirits with level, Fates, Kismets and the Undetermined Fate slot
+  Follower     Recommendation Letter, innate and equipped Tartarus skills, supports and tempering
+  Skills       5 active and 4 passive skill slots, support slots (with slot rules)
+  Gear         inventory + equipped slots; "New item..." opens the crafter
+  Config       enemy resistances and situational conditions (cursed, frozen, ...)
 
 What works
 ----------
@@ -31,7 +35,6 @@ What works
 
 Known gaps
 ----------
-- Divinity Slates and Pactspirits have no editor yet (they load from the build file).
 - Hero Revival (4th memory slot) is not modelled.
 - Channelled skills, Sentries, Spirit Magi, Terra, Combos and defence are not calculated yet.
 - Lines the calculator does not understand are listed under "Modifier lines" -> "Unsupported";
@@ -40,6 +43,6 @@ Known gaps
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.1"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.2"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).
