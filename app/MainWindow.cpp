@@ -425,7 +425,7 @@ void MainWindow::setDirty(bool dirty) {
     dirty_ = dirty;
     const QString name = buildPath_.isEmpty() ? "Untitled build" : QFileInfo(buildPath_).fileName();
     buildLabel_->setText(name + (dirty ? " *" : ""));
-    setWindowTitle(name + (dirty ? " *" : "") + " - TorchOfBuilding");
+    setWindowTitle(name + (dirty ? " *" : "") + " - TorchOfBuilding " TOB_VERSION);
 }
 
 // Skill and gear edits can add or remove conditions, so they also rebuild the config panel. Config

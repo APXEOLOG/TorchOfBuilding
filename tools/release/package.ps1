@@ -1,0 +1,31 @@
+# Packages a Release build into dist\TorchOfBuilding-<version>\ and a zip next to it.
+# Run from a VS Developer PowerShell after: cmake --preset msvc; cmake --build --preset msvc-release --target TorchOfBuilding
+param([string]$Version = "0.1.0-alpha.1")
+
+$ErrorActionPreference = "Stop"
+$root = Resolve-Path "$PSScriptRoot\..\.."
+$name = "TorchOfBuilding-$Version"
+$out = Join-Path $root "dist\$name"
+$qt = $env:QT_DIR
+if (-not $qt) { $qt = [Environment]::GetEnvironmentVariable('QT_DIR', 'Machine') }
+
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+New-Item -ItemType Directory -Force "$out\data\json", "$out\data\builds" | Out-Null
+
+Copy-Item "$root\build\msvc\app\Release\TorchOfBuilding.exe" $out
+# Game data (scrape failure logs are not needed) and the example build.
+Get-ChildItem "$root\data\json\*.json" | Where-Object { $_.Name -notlike "*_failures.json" } | Copy-Item -Destination "$out\data\json"
+Copy-Item "$root\data\builds\*.json" "$out\data\builds"
+Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"
+
+# Qt libraries and plugins, plus the Visual C++ runtime so testers need nothing installed.
+& "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations --no-opengl-sw "$out\TorchOfBuilding.exe" | Out-Null
+# The runtime DLLs themselves (windeployqt would add the vc_redist installer instead).
+$crt = Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
+if (-not $crt) { throw "Visual C++ runtime not found; run from a VS Developer PowerShell" }
+Copy-Item "$($crt.FullName)\msvcp140.dll", "$($crt.FullName)\vcruntime140.dll", "$($crt.FullName)\vcruntime140_1.dll" $out
+
+$zip = Join-Path $root "dist\$name.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path $out -DestinationPath $zip
+"{0}  {1:N1} MB" -f $zip, ((Get-Item $zip).Length / 1MB)
