@@ -4,6 +4,9 @@
 #include "Editors.h"
 #include "HeroEditor.h"
 #include "TalentEditor.h"
+#include "SlateEditor.h"
+#include "PactEditor.h"
+#include "FollowerEditor.h"
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
@@ -11,6 +14,11 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QGroupBox>
+#include <QListWidget>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QToolButton>
 #include <QDir>
 
 #include <cmath>
@@ -18,6 +26,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+
+#ifdef _WIN32
+#include <crtdbg.h>
+#include <stdlib.h>
+#endif
 
 namespace {
 
@@ -29,7 +42,7 @@ nlohmann::json readJson(const std::filesystem::path& p) {
 int failures = 0;
 
 void check(bool ok, const std::string& what) {
-    std::cout << (ok ? "  ok   " : "  FAIL ") << what << "\n";
+    std::cout << (ok ? "  ok   " : "  FAIL ") << what << std::endl;
     failures += ok ? 0 : 1;
 }
 
@@ -50,10 +63,20 @@ bool hasLine(const nlohmann::json& item, const std::string& text) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+    // Headless runs: debug asserts and abort() report on stderr instead of opening a dialog that never closes.
+    for (int type : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+        _CrtSetReportMode(type, _CRTDBG_MODE_FILE);
+        _CrtSetReportFile(type, _CRTDBG_FILE_STDERR);
+    }
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     QApplication app(argc, argv);
     const std::filesystem::path json = std::filesystem::path(argc > 1 ? argv[1] : "data") / "json";
     CraftData data{readJson(json / "gear_types.json"), readJson(json / "vorax.json"), readJson(json / "crafting.json"),
-                   readJson(json / "legendaries.json"), readJson(json / "prisms.json")};
+                   readJson(json / "legendaries.json"), readJson(json / "prisms.json"), readJson(json / "slates.json"),
+                   readJson(json / "pactspirits.json"), readJson(json / "fates.json"),
+                   {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}}};
 
     // Crafted helmet: Max Life prefix at T1 with a chosen roll, upgraded once by Arrogance (T1 -> T0).
     const auto& helmet = data.gearTypes["STR Helmet"];
@@ -106,6 +129,15 @@ int main(int argc, char* argv[]) {
     std::cout << "Youga DPS before " << before << ", after inventory migration " << after << "\n";
     check(build["inventory"].size() == build["items"].size(), "every item is in the inventory and worn");
     check(std::abs(after - before) <= before * 1e-9, "same DPS after migration");
+
+    // Active slots list active skills only, passive slots passive skills only (alpha bug: auras in active slots).
+    {
+        SkillsEditor slotsEditor(game.skills, game.traits);
+        const auto combos = slotsEditor.findChildren<QComboBox*>();
+        check(combos.size() >= 9 && combos[0]->findText("Precise: Frigid Domain") < 0 && combos[0]->findText("Homing Frost Bolt") > 0 &&
+                  combos[5]->findText("Homing Frost Bolt") < 0 && combos[5]->findText("Precise: Frigid Domain") > 0,
+              "active and passive slots list their own skills");
+    }
 
     // Skills move into the game's slots without changing DPS; canvas supports go to their slots.
     SkillsEditor::normalize(build, game.skills);
@@ -177,6 +209,25 @@ int main(int argc, char* argv[]) {
         }
         check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, talentBuild)).dps - before) <= before * 1e-9,
               "same DPS after the Talents tab loads the build");
+        {
+            // Rules are enforced: clicking every talent of a fresh god page once leaves no rule broken, and the
+            // talents whose column or prerequisite is not met stay empty.
+            nlohmann::json fresh = {{"talents", {{{"board", "Goddess_of_Knowledge"}, {"slot", "god"}, {"core", nlohmann::json::array()},
+                                                  {"nodes", nlohmann::json::array()}}}}};
+            TalentEditor clicker(game.boards, data.prisms);
+            clicker.setBuild(&fresh);
+            clicker.show();
+            QApplication::processEvents();
+            int clicked = 0;
+            for (QToolButton* b : clicker.findChildren<QToolButton*>())
+                if (b->isVisible() && !b->text().isEmpty()) {
+                    b->click();
+                    ++clicked;
+                }
+            const auto nodes = fresh["talents"][0]["nodes"];
+            check(TalentEditor::problems(fresh, game.boards).isEmpty() && !nodes.empty() && static_cast<int>(nodes.size()) < clicked,
+                  "talent points that break a rule are refused");
+        }
         // A crafted prism on the Lich page: slot 3 lets Micro talents in its area take 2 more points.
         {
             nlohmann::json prismBuild = talentBuild;
@@ -227,6 +278,248 @@ int main(int argc, char* argv[]) {
         auto& nodes = broken["talents"][0]["nodes"];
         nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [](const nlohmann::json& n) { return n[0] == 0; }), nodes.end());
         check(!TalentEditor::problems(broken, game.boards).isEmpty(), "column requirement is enforced");
+    }
+
+    // Divinity Slates: geometry, warnings, Sparks of Moth Fire, and the Youga slates unchanged.
+    {
+        const auto t = SlateEditor::shapeCells("T", 1, {2, 1});   // a T turned a quarter, top-left at (2, 1)
+        check(t.size() == 4 && std::all_of(t.begin(), t.end(), [](auto c) { return c.first >= 2 && c.second >= 1; }),
+              "rotated T stays anchored at its top-left");
+        check(!SlateEditor::onBoard({0, 0}) && SlateEditor::onBoard({2, 0}) && SlateEditor::onBoard({0, 2}),
+              "board corners are cut off");
+        auto sorted = [](std::vector<std::pair<int, int>> v) {
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        check(sorted(SlateEditor::shapeCells("S", 0, {0, 0}, true)) ==
+                  sorted({{0, 0}, {1, 0}, {1, 1}, {2, 1}}),
+              "a flipped S is a Z");
+        check(sorted(SlateEditor::shapeCells("L", 0, {0, 0}, true)) == sorted({{1, 0}, {1, 1}, {1, 2}, {0, 2}}),
+              "an L can be flipped");
+        check(SlateEditor::shapeCells("Pedigree of Gods", 2, {0, 0}).size() == 7 &&
+                  SlateEditor::shapeCells("Residence of Stars", 1, {0, 0}).size() == 8,
+              "named legendary slates keep their fixed shapes");
+        nlohmann::json slateBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        SlateEditor slates(data.slates);
+        slates.setBuild(&slateBuild);
+        check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, slateBuild)).dps - before) <= before * 1e-9,
+              "same DPS after the Slates tab loads the build");
+        check(slateBuild["slates"][2].value("shape", "") == "Fallen Starlight" && slateBuild["slates"][4].value("shape", "") == "S" &&
+                  slateBuild["slates"][4].value("flip", false),
+              "older slates get their shape from the title");
+        nlohmann::json profession = {{"slates", {{{"name", "Old"}, {"kind", "god"}, {"god", "Artisan"}}}}};
+        SlateEditor professionEditor(data.slates);
+        professionEditor.setBuild(&profession);
+        check(profession["slates"][0]["god"] == "God of Machines", "a profession slate becomes its god's slate");
+        nlohmann::json board = {{"slates", nlohmann::json::array()}};
+        board["slates"].push_back({{"name", "A"}, {"kind", "custom"}, {"shape", "Box"}, {"rotation", 0}, {"cell", {2, 2}},
+                                   {"lines", {"+9% damage", "+1 Spell Skill Level(Max Active Divinity: 1)"}}});
+        board["slates"].push_back({{"name", "B"}, {"kind", "custom"}, {"shape", "Box"}, {"rotation", 0}, {"cell", {3, 3}},
+                                   {"lines", {"+1 Spell Skill Level(Max Active Divinity: 1)"}}});
+        const QStringList issues = SlateEditor::problems(board);
+        check(std::any_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("overlaps"); }),
+              "overlapping slates are reported");
+        check(std::any_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("applies once"); }),
+              "a duplicate Max Active Divinity talent is reported");
+
+        // Sparks (up) copies the bottom mod of the slate above; Prairie copies every neighbour; no core talents.
+        auto legendary = [](const char* name, int col, int row, nlohmann::json mods) {
+            return nlohmann::json{{"name", name}, {"kind", "legendary"}, {"shape", "Box"}, {"rotation", 0},
+                                  {"cell", {col, row}}, {"mods", mods}, {"lines", nlohmann::json::array()}};
+        };
+        nlohmann::json copies = {{"slates", nlohmann::json::array()}};
+        copies["slates"].push_back(legendary("Above", 2, 0, {{{"kind", "medium"}, {"text", "+18% damage"}},
+                                                              {{"kind", "micro"}, {"text", "+9% damage"}}}));
+        copies["slates"].push_back({{"name", "Sparks"}, {"kind", "sparks"}, {"side", "Up"}, {"shape", "Box"},
+                                    {"rotation", 0}, {"cell", {2, 2}}});
+        copies["slates"].push_back(legendary("Below", 2, 4, {{{"kind", "micro"}, {"text", "+3% Cast Speed"}}}));
+        SlateEditor copyEditor(data.slates);
+        copyEditor.setBuild(&copies);
+        check(copies["slates"][1]["lines"] == nlohmann::json{"+9% damage"}, "Sparks copies the bottom mod above it");
+        copies["slates"][1]["side"] = "All";
+        copyEditor.setBuild(&copies);
+        check(copies["slates"][1]["lines"].size() == 2, "Prairie copies the slates on every side");
+        copies["slates"][0]["mods"].push_back({{"kind", "core"}, {"text", "+2 Max Spell Burst"}, {"name", "Beacon"}});
+        copyEditor.setBuild(&copies);
+        check(copies["slates"][1]["lines"] == nlohmann::json{"+3% Cast Speed"}, "a core talent is not copied");
+
+        // Space Rift (left variant) copies Medium, Legendary Medium and Ultimate Nether King talents from its left;
+        // Residence of Stars only Medium talents.
+        nlohmann::json rift = {{"slates", nlohmann::json::array()}};
+        rift["slates"].push_back(legendary("Left", 1, 2, {{{"kind", "medium"}, {"text", "+18% damage"}},
+                                                          {{"kind", "micro"}, {"text", "+9% damage"}},
+                                                          {{"kind", "legendary"}, {"text", "+30% damage"}},
+                                                          {{"kind", "core"}, {"text", "+1 Max Spell Burst"},
+                                                           {"name", "Ultimate Nether King Talent Node"}}}));
+        rift["slates"].push_back({{"name", "Space Rift"}, {"kind", "sparks"}, {"side", "RiftLeft"}, {"shape", "Space Rift"},
+                                  {"rotation", 0}, {"cell", {3, 0}}});
+        SlateEditor riftEditor(data.slates);
+        riftEditor.setBuild(&rift);
+        check(rift["slates"][1]["lines"] == nlohmann::json({"+18% damage", "+30% damage", "+1 Max Spell Burst"}),
+              "Space Rift copies Medium, Legendary Medium and Ultimate Nether King talents");
+        rift["slates"][1]["side"] = "RiftRight";
+        riftEditor.setBuild(&rift);
+        check(rift["slates"][1]["lines"].empty(), "the right-side Space Rift ignores a slate on its left");
+        rift["slates"][1]["side"] = "Residence";
+        rift["slates"][1]["shape"] = "1x1";
+        rift["slates"][1]["cell"] = {3, 2};
+        riftEditor.setBuild(&rift);
+        check(rift["slates"][1]["lines"] == nlohmann::json({"+18% damage"}), "Residence of Stars copies only Medium talents");
+
+        // Edit layout: slates go anywhere while editing (even on top of each other), Done refuses a board with an
+        // overlap and applies a clean one.
+        nlohmann::json place = {{"slates", nlohmann::json::array()}};
+        place["slates"].push_back({{"name", "A"}, {"kind", "custom"}, {"shape", "Box"}, {"rotation", 0}, {"cell", {2, 2}},
+                                   {"lines", nlohmann::json::array()}});
+        place["slates"].push_back({{"name", "B"}, {"kind", "custom"}, {"shape", "Box"}, {"rotation", 0},
+                                   {"lines", nlohmann::json::array()}});
+        SlateEditor placer(data.slates);
+        placer.setBuild(&place);
+        placer.findChildren<QListWidget*>().front()->setCurrentRow(1);
+        auto clickCell = [&](int col, int row) {
+            for (QToolButton* b : placer.findChildren<QToolButton*>())
+                if (b->property("col").toInt() == col && b->property("row").toInt() == row && b->property("col").isValid()) {
+                    QMouseEvent press(QEvent::MouseButtonPress, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
+                                      Qt::LeftButton, Qt::NoModifier);
+                    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
+                                        Qt::NoButton, Qt::NoModifier);
+                    QApplication::sendEvent(b, &press);
+                    QApplication::sendEvent(b, &release);
+                }
+        };
+        auto layoutButton = [&]() -> QPushButton* {
+            for (QPushButton* b : placer.findChildren<QPushButton*>())
+                if (b->text() == "Edit layout" || b->text() == "Done") return b;
+            return nullptr;
+        };
+        clickCell(1, 2);
+        check(!place["slates"][1].contains("cell"), "outside Edit layout a click only selects");
+        layoutButton()->click();
+        clickCell(1, 2);
+        check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{1, 2}, "Edit layout lets slates overlap while editing");
+        layoutButton()->click();
+        check(layoutButton()->text() == "Done", "Done is refused while slates overlap");
+        clickCell(4, 2);
+        layoutButton()->click();
+        check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{4, 2} && layoutButton()->text() == "Edit layout",
+              "Done applies a board without overlaps");
+        if (const char* shot = std::getenv("TOB_SLATE_SHOT")) {
+            copies["slates"].push_back({{"name", "L slate"}, {"kind", "custom"}, {"shape", "L"}, {"rotation", 1},
+                                        {"cell", {0, 2}}, {"lines", {"+9% damage"}}});
+            copyEditor.setBuild(&copies);
+            copyEditor.resize(1200, 700);
+            copyEditor.show();
+            QApplication::processEvents();
+            copyEditor.grab().save(shot);
+        }
+    }
+
+    // Pactspirits: older entries keep their lines, levels change only the major node, fates replace nodes,
+    // the empty Undetermined slot gives +6% damage, and a Dual Kismet needs a second copy on the page.
+    {
+        nlohmann::json pactBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        PactEditor pacts(data.pactspirits, data.fates);
+        pacts.setBuild(&pactBuild);
+        check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, pactBuild)).dps - before) <= before * 1e-9,
+              "same DPS after the Pactspirits tab loads the build");
+        std::string dual, micro;
+        for (const auto& f : data.fates) {
+            if (dual.empty() && f.value("kind", "") == "Dual Kismet") dual = f.value("name", "");
+            if (micro.empty() && f.value("kind", "") == "Micro Fate") micro = f.value("name", "");
+        }
+        nlohmann::json page = {{"pactspirits", nlohmann::json::array()}};
+        page["pactspirits"].push_back({{"name", "Dreamweaver"}, {"kind", "pact"}, {"level", 1},
+                                       {"fates", {{"0", {{"name", micro}, {"values", nlohmann::json::array()}}},
+                                                  {"6", {{"name", dual}, {"values", nlohmann::json::array()}}}}}});
+        PactEditor::writeLines(page, data.pactspirits, data.fates);
+        const auto& lines = page["pactspirits"][0]["lines"];
+        check(std::find(lines.begin(), lines.end(), "+6% damage") != lines.end(), "empty Undetermined slot gives +6% damage");
+        const auto& dw = data.pactspirits["Dreamweaver"];
+        check(lines[0] == dw["levels"]["1"][0], "level 1 major node is used");
+        const std::size_t single = lines.size();
+        check(!PactEditor::problems(page, data.fates).isEmpty(), "a lone Dual Kismet is reported");
+        page["pactspirits"].push_back({{"name", "Awooawoo - Violet"}, {"kind", "pact"}, {"level", 6},
+                                       {"fates", {{"7", {{"name", dual}, {"values", nlohmann::json::array()}}}}}});
+        PactEditor::writeLines(page, data.pactspirits, data.fates);
+        check(page["pactspirits"][0]["lines"].size() > single, "a paired Dual Kismet applies");
+        const auto& paired = page["pactspirits"][0]["lines"];
+        check(std::none_of(paired.begin(), paired.end(), [](const nlohmann::json& l) {
+                  return l.get<std::string>().find("on the same pact page") != std::string::npos;
+              }),
+              "the Dual Kismet pairing header is not passed to the engine");
+        check(PactEditor::problems(page, data.fates).isEmpty(), "a paired Dual Kismet is not reported");
+        std::cout << "Pact page lines: " << page["pactspirits"][0]["lines"].dump() << "\n";
+        if (const char* shot = std::getenv("TOB_PACT_SHOT")) {
+            PactEditor shown(data.pactspirits, data.fates);
+            page["pactspirits"][1]["undetermined"] = {{"variant", "1 Medium + 2 Micro"}, {"slots", nlohmann::json::array()}};
+            shown.setBuild(&page);
+            shown.resize(1400, 900);
+            shown.show();
+            QApplication::processEvents();
+            shown.grab().save(shot);
+        }
+    }
+
+    // Follower: older files keep their player lines; a letter brings its own lines, the innate skill and Origin
+    // skills; lines are ticked by the allies / enemy-debuff rule and can be overridden.
+    {
+        nlohmann::json followBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        FollowerEditor follow(data.followers, game.skills);
+        follow.setBuild(&followBuild);
+        check(followBuild["follower"]["player_lines"] == nlohmann::json{"+40% Projectile Speed"}, "older follower lines kept");
+        check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, followBuild)).dps - before) <= before * 1e-9,
+              "same DPS after the Follower tab loads the build");
+        {
+            // Picking a letter in the tab, as the owner does: the innate skill box appears.
+            QComboBox* letterBox = follow.findChildren<QComboBox*>().front();
+            letterBox->setCurrentIndex(letterBox->count() - 1);
+            follow.show();
+            QApplication::processEvents();
+            const auto groups = follow.findChildren<QGroupBox*>();
+            check(followBuild["follower"].contains("letter") &&
+                      std::any_of(groups.begin(), groups.end(), [](QGroupBox* g) { return g->isVisible(); }),
+                  "picking a letter shows its skills");
+            follow.hide();
+        }
+        nlohmann::json rat ={{"follower", {{"letter", {{"title", "Robin Hood Rampaging Rat"}, {"rarity", "ULT"}, {"slots", 2}}},
+                                            {"innate", {{"name", "Tartarus: Swift Shadow Raid III"}, {"supports", {"Additional Ignite"}}}},
+                                            {"skills", {{{"name", "Origin Tartarus: Ice Shot III"}, {"supports", {"Silence"}}, {"tempered", "Synergy Blessing"}, {"stacks", 40}}}}}}};
+        FollowerEditor::writeLines(rat, data.followers, game.skills);
+        const auto& lines = rat["follower"]["player_lines"];
+        auto has = [&](const std::string& t) { return std::find(lines.begin(), lines.end(), t) != lines.end(); };
+        check(has("+12% additional damage taken by enemies for 1s when a Projectile Skill lands a Critical Strike"),
+              "an enemy debuff on the letter reaches the player");
+        check(!has("+2 Projectile Quantity"), "the follower's own Projectile Quantity does not");
+        check(has("+6% damage for each stack of any Blessing you have"), "a tempered mod comes from the tempering pool");
+        check(rat["follower"]["ailments"] == nlohmann::json{"Ignite"}, "Additional Ignite makes the follower apply Ignite");
+        check(rat["follower"].value("projectile_amplification_stacks", 0) == 40, "Projectile Amplification stacks come from the skill");
+        check(data.followers["mods"]["Origin Tartarus: Ice Shot III"]["drop"].dump().find("Synergy Blessing") == std::string::npos,
+              "tempering mods do not drop");
+        check(has("+ 40% Projectile Speed for this unit and allies for 4s when casting this skill"), "an allies buff reaches the player");
+        rat["follower"]["line_choices"]["Robin Hood Rampaging Rat|+2 Projectile Quantity"] = true;
+        FollowerEditor::writeLines(rat, data.followers, game.skills);
+        check(has("+2 Projectile Quantity"), "a ticked line is added");
+        check(FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "a Witch Rat Origin skill fits");
+        check(std::none_of(lines.begin(), lines.end(), [](const nlohmann::json& l) {
+                  return l.get<std::string>().find("for Followers while being Silenced") != std::string::npos;
+              }),
+              "a support that only helps followers stays off");
+        rat["follower"]["skills"][0]["name"] = "Tartarus: Lightning Storm III";
+        check(FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "a regular Tartarus skill can be equipped");
+        rat["follower"]["skills"][0]["name"] = "Origin Tartarus: Ice Shot III";
+        rat["follower"]["skills"].push_back({{"name", "Origin Tartarus: Ice Shot II"}});
+        rat["follower"]["skills"].push_back({{"name", "Origin Tartarus: Ice Shot I"}});
+        check(!FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "too many equipped skills are reported");
+        std::cout << "Follower lines: " << lines.dump() << "\n";
+        if (const char* shot = std::getenv("TOB_FOLLOWER_SHOT")) {
+            rat["follower"]["skills"] = nlohmann::json::array({rat["follower"]["skills"][0]});
+            FollowerEditor shown(data.followers, game.skills);
+            shown.setBuild(&rat);
+            shown.resize(1400, 900);
+            shown.show();
+            QApplication::processEvents();
+            shown.grab().save(shot);
+        }
     }
 
     // Creative Genius: one node from each of the two groups at 45, 60 and 75, all six kept.

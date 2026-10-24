@@ -3,6 +3,9 @@
 #include "Editors.h"
 #include "HeroEditor.h"
 #include "TalentEditor.h"
+#include "SlateEditor.h"
+#include "PactEditor.h"
+#include "FollowerEditor.h"
 
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
@@ -323,6 +326,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         craftData_.vorax = readJsonFile(json.filePath("vorax.json"));
         craftData_.crafting = readJsonFile(json.filePath("crafting.json"));
         craftData_.prisms = readJsonFile(json.filePath("prisms.json"));
+        craftData_.slates = readJsonFile(json.filePath("slates.json"));
+        craftData_.pactspirits = readJsonFile(json.filePath("pactspirits.json"));
+        craftData_.fates = readJsonFile(json.filePath("fates.json"));
+        craftData_.followers = {{"letters", readJsonFile(json.filePath("followers.json"))},
+                                {"mods", readJsonFile(json.filePath("follower_mods.json"))}};
     } catch (const std::exception& e) {
         output_->setHtml("<h2>Could not load game data</h2><p>" + html(e.what()) + "</p>");
         return;
@@ -334,12 +342,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
     editTabs->addTab(heroEditor_, "Hero");
     editTabs->addTab(talentEditor_, "Talents");
+    slateEditor_ = new SlateEditor(craftData_.slates);
+    editTabs->addTab(slateEditor_, "Slates");
+    pactEditor_ = new PactEditor(craftData_.pactspirits, craftData_.fates);
+    editTabs->addTab(pactEditor_, "Pactspirits");
+    followerEditor_ = new FollowerEditor(craftData_.followers, data_.skills);
+    editTabs->addTab(followerEditor_, "Follower");
     editTabs->addTab(skillsEditor_, "Skills");
     editTabs->addTab(gearEditor_, "Gear");
     editTabs->addTab(configScroll, "Config");
     connect(skillsEditor_, &SkillsEditor::changed, this, [this] { buildEdited(true); });
     connect(gearEditor_, &GearEditor::changed, this, [this] { buildEdited(true); });
     connect(talentEditor_, &TalentEditor::changed, this, [this] { buildEdited(true); });
+    connect(slateEditor_, &SlateEditor::changed, this, [this] { buildEdited(true); });
+    connect(pactEditor_, &PactEditor::changed, this, [this] { buildEdited(true); });
+    connect(followerEditor_, &FollowerEditor::changed, this, [this] { buildEdited(true); });
     // Trait changes can add or remove supports a trait grants (Clockwork Core).
     connect(heroEditor_, &HeroEditor::changed, this, [this] {
         if (SkillsEditor::applyTraitSupports(build_, data_.skills, data_.traits)) skillsEditor_->setBuild(&build_);
@@ -414,6 +431,9 @@ void MainWindow::setBuild(nlohmann::json build) {
     loaded_ = true;
     if (heroEditor_) heroEditor_->setBuild(&build_);
     if (talentEditor_) talentEditor_->setBuild(&build_);
+    if (slateEditor_) slateEditor_->setBuild(&build_);
+    if (pactEditor_) pactEditor_->setBuild(&build_);
+    if (followerEditor_) followerEditor_->setBuild(&build_);
     if (skillsEditor_) skillsEditor_->setBuild(&build_);
     if (gearEditor_) gearEditor_->setBuild(&build_);
     setDirty(false);

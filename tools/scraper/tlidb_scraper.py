@@ -597,6 +597,111 @@ def parse_medium_tiers(html: str) -> list[dict]:
     return tiers
 
 
+def parse_pactspirit(slug: str, html: str) -> dict:
+    """A Pactspirit page: type and rarity, the major node's lines per level ("Upgrade Reward" table), and the
+    branch nodes (name, lines, ring: Inner / Mid / Outer / Destiny, tlidb order)."""
+    soup = BeautifulSoup(html, "html.parser")
+    h1 = soup.find("h1")
+    name = h1.get_text(strip=True) if h1 else slug
+    levels = {}
+    table = re.search(r"Upgrade Reward</caption>(.*?)</table>", html, re.S)
+    if table:
+        for lv, cell in re.findall(r"<tr><td>(\d+)<td>(.*?)(?=<tr>|</tbody>|$)", table.group(1), re.S):
+            cell_soup = BeautifulSoup(cell, "html.parser")
+            lines = []
+            for m in cell_soup.select("div.modifier"):
+                lines += text_lines(m)
+            levels[lv] = lines
+    nodes = []
+    for box in soup.select("div.flex-grow-1.ms-2"):
+        ring = box.find(class_="ring")
+        title = box.find("div")
+        if not ring or not title:
+            continue
+        lines = []
+        for m in box.select("div.modifier"):
+            for s in m.select("small"):
+                s.decompose()
+            lines += text_lines(m)
+        img = box.find_previous("img")
+        nodes.append({"name": title.get_text(strip=True), "ring": ring.get_text(strip=True).replace(" effect", ""),
+                      "lines": lines, "order": int(img["data-level"]) if img and img.has_attr("data-level") else 0})
+    tags = [s.get_text(strip=True) for s in soup.select(".tag, .badge")][:4]
+    return {"slug": slug, "name": name, "tags": tags, "levels": levels, "nodes": nodes}
+
+
+def cmd_pactspirits(f: Fetcher) -> None:
+    """All Pactspirits (from the Pactspirit index) and the Fate pool (Destiny page)."""
+    index = f.get("Pactspirit")
+    slugs = list(dict.fromkeys(re.findall(r'<a [^>]*href="([^"/#][^"]*)"[^>]*>[^<]+</a>\s*</div>\s*<div[^>]*>\s*<span', index)))
+    if not slugs:   # fall back to every entry link next to a pactspirit icon
+        slugs = list(dict.fromkeys(re.findall(r'pactspirit_smallicon.*?href="([^"/#][^"]*)"', index, re.S)))
+    # Type and rarity from the index rows: "Name | Type | Rarity".
+    rows = {}
+    for m in re.finditer(r'href="([^"/#][^"]*)"[^>]*>([^<]+)</a>(.*?)(?=pactspirit_smallicon|$)', index, re.S):
+        bits = [b for b in (s.strip() for s in re.sub(r"<[^>]+>", "|", m.group(3)).split("|")) if b]
+        if len(bits) >= 2 and bits[1] in ("Magic", "Rare", "Legendary", "Epic", "Normal"):
+            rows[m.group(1)] = {"type": bits[0], "rarity": bits[1]}
+    data = {}
+    for slug in rows:
+        try:
+            pact = parse_pactspirit(slug, f.get(slug))
+        except Exception as e:  # keep going; report at the end
+            print(f"  failed {slug}: {e}", file=sys.stderr)
+            continue
+        pact.update(rows[slug])
+        data[pact["name"]] = pact
+    print(f"  {len(data)} Pactspirits")
+    write_json("pactspirits.json", data)
+
+    # Fates (Destiny page cards): name, lines, and what they replace ("Install to replace a Micro Talent
+    # Node" -> micro; Medium -> medium; Undetermined Fate Slot -> undetermined).
+    fates = []
+    soup = BeautifulSoup(f.get("Destiny"), "html.parser")
+    for card in soup.select("div.flex-grow-1"):
+        link = card.find("a", href=True)
+        if not link:
+            continue
+        text = card.get_text(" ", strip=True)
+        slot = ("micro" if "Micro Talent Node" in text else "medium" if "Medium Talent Node" in text
+                else "undetermined" if "Undetermined Fate" in text else "")
+        if not slot:
+            continue
+        name = link.get_text(strip=True)
+        kind = name.split(":")[0].strip() if ":" in name else name
+        fates.append({"name": name, "kind": kind, "slot": slot,
+                      "lines": [_modifier_text(s) for s in card.select("span[data-modifier-id]")]})
+    print(f"  {len(fates)} Fates")
+    write_json("fates.json", fates)
+
+
+def cmd_slates(f: Fetcher) -> None:
+    """Non-legendary Divinity Slate talent pools from tlidb's Craft page, per god or profession:
+    [{"text", "kind": core|micro|medium|legendary|other}]. "[Micro Talent] +9% damage" keeps only the
+    effect text ("+9% damage"); core talents keep their name. Nether King and New God slates have their
+    own rules (owner) and are listed but flagged "unique"."""
+    pools: dict[str, list] = {}
+    for table in parse_tables(f.get("Craft")):
+        if not table["rows"] or _cell(table["rows"][0], "Source") != "Non-Legendary Divinity Slate":
+            continue
+        for r in table["rows"]:
+            god = _cell(r, "Type") or "Other"
+            text = _cell(r, "Affix Effect")
+            m = re.match(r"\[([^\]]+)\]\s*(.*)$", text, re.S)
+            label, effect = (m.group(1), m.group(2)) if m else ("", text)
+            kind = {"Micro Talent": "micro", "Medium Talent": "medium",
+                    "Legendary Medium Talent": "legendary"}.get(label, "core" if label else "other")
+            entry = {"text": effect, "kind": kind}
+            if kind == "core":
+                entry["name"] = label
+            pools.setdefault(god, [])
+            if entry not in pools[god]:
+                pools[god].append(entry)
+    data = {"unique": ["Nether King", "New God"], "pools": pools}
+    print(f"  {len(pools)} pools: " + ", ".join(f"{g} {len(v)}" for g, v in sorted(pools.items())))
+    write_json("slates.json", data)
+
+
 def cmd_prisms(f: Fetcher) -> None:
     """Ethereal Prism pools from tlidb's Craft page (owner's slot rules):
     base affixes (an addition to the page's core talent, a replacement core talent, or the +75% random
@@ -742,6 +847,90 @@ def cmd_boards(f: Fetcher) -> None:
         write_json("talent_boards_failures.json", failures)
 
 
+def cmd_followers(f: Fetcher) -> None:
+    """Follower Recommendation Letters: one entry per letter card (type, rarity, own lines, innate skill pool,
+    Active Skill Slot count)."""
+    slugs = sorted(set(re.findall(r'href="(Recommendation_Letter[^"]*)"', f.get("Follower"))))
+    letters = []
+    for slug in slugs:
+        soup = BeautifulSoup(f.get(slug), "html.parser")
+        for card in soup.select("div.card.ui_item"):
+            header = card.select_one("div.card-header")
+            body = card.select_one("div.card-body")
+            if not header or not body:
+                continue
+            tags = [t.get_text(strip=True) for t in body.select("span.tag")]
+            if len(tags) < 2:   # the page's Drop Source / Info cards
+                continue
+            lines_div = body.select_one("div.mt-2")
+            lines = []
+            if lines_div:
+                for chunk in lines_div.decode_contents().split("<br/>"):
+                    text = re.sub(r"\s+", " ", BeautifulSoup(chunk, "html.parser").get_text(" ", strip=True)).strip()
+                    text = re.sub(r"^\[\s*[^\]]*\]\s*", "", text)   # "[Rampaging Rat] +2 ..." -> "+2 ..."
+                    if text:
+                        lines.append(text)
+            slot_text = body.find(string=re.compile("Active Skill Slot"))
+            slots = 0
+            if slot_text:
+                m = re.search(r":\s*(\d+)", slot_text.find_parent("div").get_text(" ", strip=True))
+                slots = int(m.group(1)) if m else 0
+            letters.append({"letter": slug.replace("_", " "), "title": header.get_text(" ", strip=True),
+                            "rarity": tags[0] if tags else "", "type": tags[1] if len(tags) > 1 else "",
+                            "lines": lines, "skills": [a.get_text(strip=True) for a in body.select("ul li a")],
+                            "slots": slots})
+    print(f"  {len(letters)} follower letters")
+    write_json("followers.json", letters)
+
+    # Each Tartarus / Origin Tartarus skill page ends with two mod cards (owner): "Drop" lists the random
+    # supports a drop can come with; the next card ("Empty Support Skill Slot") lists the mods an equipped
+    # skill can be tempered with, which never drop. The raw HTML is split at the card headers because the
+    # page leaves tags open and the parser would nest the second card inside the first.
+    skills = json.loads((JSON_DIR / "skills.json").read_text(encoding="utf-8"))
+
+    def parse_mods(segment: str) -> list[dict]:
+        mods = []
+        for div in BeautifulSoup(segment, "html.parser").select("div.tierParent > div"):
+            parts = div.decode_contents().split("<br/>")
+            first = BeautifulSoup(parts[0], "html.parser").get_text(" ", strip=True)
+            mod_name, _, rest = first.partition(":")
+            lines = [rest] + [BeautifulSoup(x, "html.parser").get_text(" ", strip=True) for x in parts[1:]]
+            lines = [re.sub(r"\s+", " ", x).strip() for x in lines]
+            mods.append({"name": re.sub(r"\s+", " ", mod_name).strip(), "lines": [x for x in lines if x]})
+        return mods
+
+    pools = {}
+    for name, card in skills.items():
+        if not name.startswith(("Tartarus:", "Origin Tartarus:")):
+            continue
+        html = f.get(card["slug"])
+        drop_at = html.find(">Drop</div>")
+        temper_at = html.find("Func_Mercenary_EmptyAffix", drop_at)
+        source_at = html.find("Drop Source", drop_at)
+        if drop_at < 0:
+            continue
+        drop_end = temper_at if temper_at > 0 else source_at
+        pools[name] = {"drop": parse_mods(html[drop_at:drop_end]),
+                       "temper": parse_mods(html[temper_at:source_at]) if temper_at > 0 else []}
+    print(f"  {len(pools)} Tartarus skill pools")
+    write_json("follower_mods.json", pools)
+
+
+def cmd_skilltypes(f: Fetcher) -> None:
+    """Marks each skill in skills.json "active" or "passive" from tlidb's Active Skill and Passive Skill index
+    pages (each row's own link; links inside a row, such as a Spirit Magus's minion skills, are not rows)."""
+    path = JSON_DIR / "skills.json"
+    skills = json.loads(path.read_text(encoding="utf-8"))
+    by_slug = {card["slug"]: name for name, card in skills.items()}
+    for page, category in (("Active_Skill", "active"), ("Passive_Skill", "passive")):
+        for slug in re.findall(r'class="flex-grow-1[^"]*"><a [^>]*href="([^"/#?]+)"', f.get(page)):
+            if slug in by_slug:
+                skills[by_slug[slug]]["category"] = category
+    counts = {c: sum(1 for card in skills.values() if card.get("category") == c) for c in ("active", "passive")}
+    print(f"  {counts['active']} active, {counts['passive']} passive")
+    write_json("skills.json", skills)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--delay", type=float, default=2.0, help="seconds between requests (default 2)")
@@ -761,6 +950,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("crafting")
     sub.add_parser("mediums")
     sub.add_parser("prisms")
+    sub.add_parser("slates")
+    sub.add_parser("pactspirits")
+    sub.add_parser("followers")
+    sub.add_parser("skilltypes")
     args = ap.parse_args(argv)
 
     f = Fetcher(delay=max(args.delay, 1.0), refresh=args.refresh)
@@ -780,6 +973,14 @@ def main(argv: list[str] | None = None) -> int:
         write_json("alternate_spacetime_youga.json", parse_alternate_youga(f.get("Alternate_Spacetime_Youga")))
     elif args.cmd == "gear":
         cmd_gear(f)
+    elif args.cmd == "pactspirits":
+        cmd_pactspirits(f)
+    elif args.cmd == "followers":
+        cmd_followers(f)
+    elif args.cmd == "skilltypes":
+        cmd_skilltypes(f)
+    elif args.cmd == "slates":
+        cmd_slates(f)
     elif args.cmd == "prisms":
         cmd_prisms(f)
     elif args.cmd == "mediums":

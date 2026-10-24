@@ -1,0 +1,5065 @@
+{
+ "unique": [
+  "Nether King",
+  "New God"
+ ],
+ "pools": {
+  "New God": [
+   {
+    "text": "Gains 1 point(s) of Order every 3 s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Peaceful Realm"
+   },
+   {
+    "text": "Loses 1 point(s) of Order on defeat | Loses half of the current Order upon encountering the first Boss(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Chaotic Realm"
+   },
+   {
+    "text": "Has 50 point(s) of fixed Order | +25% Order effect | +25% Chaos effect(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Silent Realm"
+   },
+   {
+    "text": "+60% Skill Area and +30% additional damage for the next several Main Attack Skills after the Tenacity Blessing is devoured.+1 to the number of Main Attack Skill buffed for every stack of Tenacity Blessing devoured. | The new god is devouring Six Gods' blessings(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Dying Dragon"
+   },
+   {
+    "text": "After a stack of Agility Blessing is devoured, the next certain instances of Hit Damage taken do not lose Deflection. +1 to the number of instances for every 1 stack of Agility Blessing devoured | The new god is devouring Six Gods' blessings(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Falling Stars"
+   },
+   {
+    "text": "+100% chance to deal Double Damage for the next several Main Spell Skills after the Focus Blessing is devoured. +1 to the number of Main Spell Skill buffed for every stack of Focus Blessing devoured. | The new god is devouring Six Gods' blessings(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Broken Dream"
+   },
+   {
+    "text": "After Fervor is devoured, -25% additional Critical Strike Rating for the next 4s. +1% additional damage on Critical Strike for every 1 Fervor Rating devoured | The new god is devouring Six Gods' blessings(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "End of War"
+   },
+   {
+    "text": "After Blur is devoured, cannot avoid damage for the next 4s. 1.5% chance to avoid Ailments, and 1.5% chance to avoid Crowd Control Effects for every 1 Blur Rating devoured | The new god is devouring Six Gods' blessings(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Revealed Truth"
+   },
+   {
+    "text": "After Barrier is devoured, Barrier Absorption Rate is fixed at 0 for the next 4s. Restores 1.5 Life and Energy Shield over the next 4 s for every 1 Barrier Rating devoured, and the healing cannot exceed 400% of Max Life and Max Energy Shield | The new god is devouring Six Gods' blessings(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Ruined City"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Attack Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% chance for Attacks to deal Double Damage for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Fire Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% additional damage against enemies at the center of the area for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | Attack Skills 0.13%, additional Attack Speed for every 1 Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.06% chance for a skill to have +100% additional Attack Speed when casting Attack Skills and a 0.06% chance for a skill to have +100% additional Cast Speed when casting Spell Skills for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Lightning Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% additional Max Damage for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Spell Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% additional damage for skills cast by Spell Burst for every point of Chaos you have",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Cold Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% Frostbite Rating for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 1.2 Critical Strike Rating for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.4% Critical Strike Damage for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Physical Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% chance to ignore Armor for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Damage Over Time for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.15% Reaping Duration for every point of Chaos | 0.15% Affliction effect for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Erosion Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.04% chance to inflict 1 additional stack of Wilt for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Minion Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | Gains 1 Command every second for every 35 Chaos you have",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.13% additional Sentry Damage for every point of Order",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | 0.08% additional Sentry Skill cast frequency for every point of Chaos",
+    "kind": "medium"
+   },
+   {
+    "text": "-18% additional Order decrease speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+36% additional Order decrease speed",
+    "kind": "medium"
+   },
+   {
+    "text": "The new god is balancing Order and Chaos | Spell Skills 0.13% additional Cast Speed for every 1 Order",
+    "kind": "medium"
+   }
+  ],
+  "God of Might": [
+   {
+    "text": "Attacks eliminate enemies under 18% Life on hit(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Elimination"
+   },
+   {
+    "text": "+30% additional Attack Damage for the next Main Skill every 0.5 s. Refreshes the interval on defeat.(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Momentum"
+   },
+   {
+    "text": "+100% chance to gain 1 stack(s) of Tenacity Blessing when hitting an enemy | +1 to Max Tenacity Blessing Stacks(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Tenacity"
+   },
+   {
+    "text": "-10% Attack Speed | +30% additional Attack Damage | +30% additional Ailment Damage dealt by attacks(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Great Strength"
+   },
+   {
+    "text": "Unable to evade | Gains Attack Aggression when casting an Attack Skill | +15% Attack Speed and +15% additional Attack Damage when having Attack Aggression(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Hidden Mastery"
+   },
+   {
+    "text": "+100% chance for Attacks to inflict Paralysis on hit | +25% additional Critical Strike Damage against Paralyzed enemies(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Judgment"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Attack Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Attack Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Attack Critical Strike Rating | +3% Critical Strike Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack Speed | -4 Attack Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% Armor | +2% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Attack Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Skill Area | +6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Attack Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Armor | +4% Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+8 Strength",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Skill Area | +12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Attack Damage | +2% Movement Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Max Life | 1.25% Life Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Tenacity Blessing Duration | +10% Attack Damage while Tenacity Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+16 Strength",
+    "kind": "medium"
+   },
+   {
+    "text": "+18% Attack Damage | +4% Movement Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Max Life | 2.5% Life Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 to Max Tenacity Blessing Stacks(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Regenerates 0.75% Life per second",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Warcry Cooldown Recovery Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 to Attack Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% Life Regeneration Speed per stack of Tenacity Blessing owned | Regenerate 25 Life per second per stack of Tenacity Blessing owned(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional Attack Damage if you have used a Warcry Skill in the last 8s",
+    "kind": "legendary"
+   }
+  ],
+  "The Brave": [
+   {
+    "text": "+12% additional damage every 0.25s while standing still, up to +48% additional damage | Removes the effect when no longer standing still(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Static"
+   },
+   {
+    "text": "Doubles Max Warcry Skill Effects | +66% Warcry Skill Area(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Formless"
+   },
+   {
+    "text": "+4% additional Armor per stack of Tenacity Blessing owned(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Resolve"
+   },
+   {
+    "text": "+25% Armor Effective Rate for Non-Physical Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Ember Armor"
+   },
+   {
+    "text": "+9% Attack Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+7% Armor",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Attack Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+5% Max Life | Regenerates 0.5% Life per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+450 Armor",
+    "kind": "micro"
+   },
+   {
+    "text": "+14% Armor",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Attack Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Attack Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+900 Armor",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Attack Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Attack Block Chance",
+    "kind": "medium"
+   },
+   {
+    "text": "+25% chance to gain 1 stacks of Tenacity Blessing when taking damage. Interval: 1 s",
+    "kind": "micro"
+   },
+   {
+    "text": "+40% Defense gained from Chest Armor",
+    "kind": "legendary"
+   },
+   {
+    "text": "100% of Attack Block Chance bonuses also applies to Spell Block Chance while having at least 10 stack(s) of Tenacity BlessingSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+9% Attack Damage when holding a One-Handed Weapon",
+    "kind": "micro"
+   },
+   {
+    "text": "2.5% Life Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% Warcry Cooldown Recovery Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Armor per stack of Tenacity Blessing owned(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+18% Attack Damage when holding a One-Handed Weapon",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% damage dealt when holding a Shield | +4% Attack Block Chance when holding a Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Warcry Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+8 Strength",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Elemental Resistance | +2% Erosion Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% additional Attack Damage when holding a One-Handed Weapon",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% Block Ratio when holding a Shield(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% Max Block Ratio while having at least 10 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4 to the minimum number of enemies affected by Warcry(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4 to the minimum number of enemies affected by Warcry | When casting a Warcry Skill, gains 1 stack of Tenacity Blessing for each enemy affected(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1% Armor for every 24 Strength(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "0.5% Elemental Resistance per 3000 Armor. Stacks up to 6% | 0.5% Erosion Resistance per 3000 Armor. Stacks up to 6%",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.5% Elemental Resistance and Erosion Resistance for each stack of Tenacity Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   }
+  ],
+  "Onslaughter": [
+   {
+    "text": "+25% additional Attack Damage when holding a Two-Handed Weapon | +25% Attack Skill Area when holding a Two-Handed Weapon(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Sweep"
+   },
+   {
+    "text": "Area Skills deal up to +32% additional damage to enemies at the center | Minions' Area Skills deal up to 32% additional damage to enemies at the center(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Focused Strike"
+   },
+   {
+    "text": "Changes the base effect of Tenacity Blessing to: +8% additional damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Sacrifice"
+   },
+   {
+    "text": "Deals up to +40% additional Attack Damage to enemies in proximity, and this damage reduces as the distance from the enemy grows | -15% additional damage taken from enemies in proximity, and this damage reduces as the distance from the enemy grows(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Well Matched"
+   },
+   {
+    "text": "+9% Attack Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Area Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Attack Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+18% Attack Damage | -4% Attack Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+5% Max Life | Regenerates 0.5% Life per second",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Area Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Attack Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+30% Attack Damage | -5% Attack Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Defense",
+    "kind": "micro"
+   },
+   {
+    "text": "2.5% Life Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Skill Area",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Attack Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Defense",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Tenacity Blessing Duration | +10% Attack Damage while Tenacity Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Skill Area",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Attack Damage when holding a Two-Handed Weapon",
+    "kind": "micro"
+   },
+   {
+    "text": "-4% additional Physical Damage taken",
+    "kind": "micro"
+   },
+   {
+    "text": "Gains 1 stack(s) of Tenacity Blessing per second when at Full Life(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Max Tenacity Blessing stacks at Full Life(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4% additional Base Damage for Two-Handed Weapons",
+    "kind": "medium"
+   },
+   {
+    "text": "+40% Attack Critical Strike Rating when holding a Two-Handed Weapon",
+    "kind": "medium"
+   },
+   {
+    "text": "-6% additional damage taken(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4% Strength",
+    "kind": "micro"
+   },
+   {
+    "text": "+40% Skill Area if Main Skill is not used in the last 2 s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+6% Skill Area for each stack of Tenacity Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+10% additional Base Damage for Two-Handed Weapons",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.5% Strength per stack of Tenacity Blessing while wielding a Two-Handed Weapon. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+80% inflicted Paralysis Effect when holding a Two-Handed Weapon",
+    "kind": "legendary"
+   },
+   {
+    "text": "-10% additional Attack and Cast Speed while wielding a Two-Handed Weapon | +3% chance for Attack Skills to deal Double Damage per stack of Tenacity Blessing while wielding a Two-Handed Weapon. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% Strength",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% Strength | +12% Strength when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence tagsSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   }
+  ],
+  "Warlord": [
+   {
+    "text": "+1 Ignite limit | When Ignite is inflicted, it spreads to enemies within 10m. Interval: 0.3s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Starfire"
+   },
+   {
+    "text": "The Fire Resistance of enemies within 10m is fixed at 0(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Fueling"
+   },
+   {
+    "text": "Converts 5% of Physical Damage taken to Fire Damage for every stack of Tenacity Blessing you have(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Rock"
+   },
+   {
+    "text": "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time taken from Affliction is also applied to your Fire Hit Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "True Flame"
+   },
+   {
+    "text": "+9% Fire Damage | +9% Minion Fire Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Fire Damage Over Time | +9% Minion Fire Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Fire Damage | +18% Minion Fire Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Fire Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Fire Damage Over Time | +18% Minion Fire Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating | +15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Max Fire Resistance",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3% chance to Ignite targets | +6% Ignite chance for Minions",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +20% Minion Critical Strike Rating | +5% Critical Strike Damage | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% chance to Ignite targets | +12% Ignite chance for Minions",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% additional Fire Damage | +8% chance to Ignite targets",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3% Ignite Chance per stack of Tenacity Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% Fire Penetration against Ignited enemies | +2% Minion Fire Penetration against Ignited enemies",
+    "kind": "micro"
+   },
+   {
+    "text": "Immune to Ignite | Minions are immune to Fire Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+9% Fire Damage Over Time | +9% Minion Fire Damage | Adds 10 - 10 Base Ignite Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "Converts 100% of Physical Damage to Fire Damage | Converts 100% of Minion Physical Damage to Fire Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8 Strength",
+    "kind": "micro"
+   },
+   {
+    "text": "Inflicts Fire Infiltration when dealing Fire Damage to Ignited enemies(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+15% Affliction Effect | +15% Minion Affliction Effect | +8 Affliction inflicted per second | +8 Affliction inflicted per second by Minions",
+    "kind": "medium"
+   },
+   {
+    "text": "+1% Fire Damage per 12 Strength | +1% Minion Fire Damage per 12 Strength(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains 1 stack of Tenacity Blessing when dealing damage to Ignited enemies. Interval: 0.1s | +10 Affliction per second for each stack of Tenacity Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+40% Ignite Chance against enemies that haven't been Ignited(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "The inflicted Ignite is replaced with Scorch while having at least 10 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts 1 additional stack(s) of Ignite",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 to Max Ignite Stacks while having at least 10 stack(s) of Tenacity BlessingSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   }
+  ],
+  "Warrior": [
+   {
+    "text": "Converts 100% of Mana Cost to Life Cost | +25% additional Max Life(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Arcane"
+   },
+   {
+    "text": "+40% additional Attack Damage at Low Life | Your Max Energy Shield is fixed at 0(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "No Loose Ends"
+   },
+   {
+    "text": "Double Life Regain | Life Regain is only effective when Life is lower than 50%(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Life Path"
+   },
+   {
+    "text": "+30% additional Attack Damage when not at Low Life | Restores 40% Max Life at Low Life. Interval: 10 s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Survival Will"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Defense",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Defense",
+    "kind": "medium"
+   },
+   {
+    "text": "+40 Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+80 Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "Regenerates 0.75% Life per second",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "0.3% Attack Speed for every 1% of Life lost(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.25% Life Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "Regenerates 1.5% Life per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Life Regeneration Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "-15% additional Life Regain Interval | Consumes 2% of current Life when you use Attack Skills",
+    "kind": "legendary"
+   },
+   {
+    "text": "Restores 3% of Life on defeat(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "-30% additional Life Regain Interval while having at least 3 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional damage if you have lost Life recently",
+    "kind": "legendary"
+   },
+   {
+    "text": "+50% damage against Low Life enemies",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Life Regeneration Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% damage if you have taken damage recently",
+    "kind": "micro"
+   },
+   {
+    "text": "+8 Strength",
+    "kind": "micro"
+   },
+   {
+    "text": "+25% additional damage against Low Life enemies(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+60% additional damage against enemies at Low Life or Full Life while having at least 10 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+30% Life Regeneration Speed(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains a stack of Fortitude when using a Melee Skill(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains a stack of Fortitude when using a Melee Skill | Gains 1 stack(s) of Tenacity Blessing when casting a Melee Skill(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Max Life per 5 Strength(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3% Injury Buffer",
+    "kind": "medium"
+   }
+  ],
+  "Goddess of Hunting": [
+   {
+    "text": "+100% chance to gain 1 stacks of Agility Blessing on hit | +1 to Max Agility Blessing Stacks(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Perception"
+   },
+   {
+    "text": "Has Hasten | When you have Hasten, +7% Attack Speed and Cast Speed for every 3m of movement made recently. Stacks up to 3 time(s)(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Third time's a charm"
+   },
+   {
+    "text": "-90% additional Min Physical Damage, and +80% additional Max Physical Damage | -32% additional min damage | +32% additional Max Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Impermanence"
+   },
+   {
+    "text": "+30% additional damage if you have recently moved more than 5 m(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Rushed"
+   },
+   {
+    "text": "Projectile Quantity +2 | +2 to Parabolic Projectile Splits quantity | +10% additional Projectile Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Three Birds with One Stone"
+   },
+   {
+    "text": "+40% additional Hit Damage | Additional -30% Skill Effect Duration(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Steady Accumulation"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +2% Movement Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +4% Movement Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Skill Area | +6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+8 Dexterity",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Skill Area | +12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% damage if you have defeated an enemy recently",
+    "kind": "micro"
+   },
+   {
+    "text": "+14% Evasion",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+16 Dexterity",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% damage and +1% Movement Speed for 4 s on defeat. Stacks up to 8 time(s)(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+40% Attack Critical Strike Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "+40% Spell Critical Strike Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Agility Blessing Duration | +3% Attack Speed and Cast Speed when having Agility Blessing",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% additional damage for 4s after using Mobility Skills",
+    "kind": "legendary"
+   },
+   {
+    "text": "+6% additional Attack Speed if you have dealt a Critical Strike recently(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+6% additional Cast Speed if you have dealt a Critical Strike recently(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 to Max Agility Blessing Stacks(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Marksman": [
+   {
+    "text": "60% of the Projectile Speed bonus is also applied to the additional bonus for Projectile Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Gale"
+   },
+   {
+    "text": "+4% additional Evasion per stack of Agility Blessing(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Euphoria"
+   },
+   {
+    "text": "Projectiles deal up to +35% additional damage to enemies in Proximity, and this damage reduces with the distance traveled by the Projectiles(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Close Range Fire"
+   },
+   {
+    "text": "+1 Max Deflection stacks | Gains max stacks of Deflection on Evade | Gains max stacks of Deflection if you haven't been hit recently | Deflection is not consumed immediately when hit, but after 0.5s instead(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Master Escapist"
+   },
+   {
+    "text": "+9% Projectile Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+7% Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Projectile Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+450 Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+14% Evasion",
+    "kind": "medium"
+   },
+   {
+    "text": "4.5% Projectile Damage | +3% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Projectile Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+900 Evasion",
+    "kind": "medium"
+   },
+   {
+    "text": "1.5% chance to avoid damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+30% Projectile Critical Strike Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Projectile Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 Max Deflection stacks",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Projectile Speed | Projectile Damage increases with the distance traveled, dealing up to +48% damage to Distant enemies",
+    "kind": "legendary"
+   },
+   {
+    "text": "Projectile Damage increases with the distance traveled, dealing up to +60% damage to Distant enemies | Gains 1 stack of Agility Blessing when a Projectile Skill hits a distant enemySource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+60% Projectile Damage against enemies in proximity",
+    "kind": "legendary"
+   },
+   {
+    "text": "There is a 50% chance to consume 1 stack of Agility Blessing when casting a Projectile Skill | +140% Critical Strike Rating when a Projectile Skill consumes Agility BlessingSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8 Dexterity",
+    "kind": "micro"
+   },
+   {
+    "text": "+50% Evasion gained from Helmet",
+    "kind": "legendary"
+   },
+   {
+    "text": "When hit while having at least 10 stack(s) of Agility Blessing, consumes 10 stack(s) of Agility Blessing instead of losing Deflection. Interval: 3 sSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1% Evasion per 24 Dexterity(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+10% Agility Blessing Duration | +7% Evasion while Agility Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+1 to Parabolic Projectile Splits quantity(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+70% Skill Area for Projectile Skills if Agility Blessing was consumed recently(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Jumps",
+    "kind": "legendary"
+   },
+   {
+    "text": "If Agility Blessing was consumed recently, +32% Projectile Speed for every +1 Jump(s). Stacks up to 4 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2 Horizontal Projectile Penetration(s)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% Armor DMG Mitigation Penetration for Projectile Skills if Agility Blessing was consumed recentlySource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+6% Evasion per stack of Agility Blessing owned(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Spell Damage will not additionally reduce Evasion by default(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Bladerunner": [
+   {
+    "text": "Consumes all Agility Blessing every 8s. For each stack consumed, +5% additional damage in the next 8s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Waiting Attack"
+   },
+   {
+    "text": "Off-Hand Weapons do not participate in Attacks while Dual Wielding | Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Joined Force"
+   },
+   {
+    "text": "Multistrikes deal 55% increasing damage | Minions' Multistrikes deal 55% increasing damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Quick Advancement"
+   },
+   {
+    "text": "+1 initial Multistrike Count | -20% Attack Speed when performing Multistrikes(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Preemptive Strike"
+   },
+   {
+    "text": "+9% Attack Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Attack Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Attack Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "25% chance to gain Attack Aggression on defeat(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains Attack Aggression on hit | +100% Attack Aggression Effect if Agility Blessing was consumed recently(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+14% Evasion",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Attack Damage while Dual Wielding",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Movement Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% chance to Multistrike | +6% Minion Multistrike chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack Speed while Dual Wielding",
+    "kind": "medium"
+   },
+   {
+    "text": "+18% Attack Damage while Dual Wielding",
+    "kind": "medium"
+   },
+   {
+    "text": "35% of the bonuses for Movement Speed is also applied to the Cooldown Recovery Speed of Mobility skills | 70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3% additional Attack Speed when performing Multistrikes",
+    "kind": "medium"
+   },
+   {
+    "text": "+8 Dexterity",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% additional Attack Speed while Dual Wielding(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Consumes 1 stack of Agility Blessing when casting an Attack Skill | 90% of Multistrike Chance also applies to Attack Damage bonuses when an Attack Skill consumes Agility Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains a stack Agility Blessing when using Mobility Skills(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains a stack Agility Blessing when using Mobility Skills | Gains max stacks of Agility Blessing and +6% additional Attack Speed for 4s upon reaching Max Multistrike Count(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "Multistrikes deal 16% increasing damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "Multistrike will not be interrupted if Agility Blessing was consumed recently | Multistrikes deal 16% increasing damageSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1% Attack and Cast Speed per 40 Dexterity(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Druid": [
+   {
+    "text": "+8% Attack Speed and Cast Speed for each time you have Regained in the last 8s. Stacks up to 8 time(s)(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Cultivation"
+   },
+   {
+    "text": "Doubles Life Regain and Shield Regain for 6 s when casting an Empower Skill or Defensive Skill. Interval: 8 s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Full Load"
+   },
+   {
+    "text": "Converts 50% of Life Regain and Energy Shield Regain to Restoration Over Time | -50% additional Regain Interval(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Rebirth"
+   },
+   {
+    "text": "+25% Injury Buffer | -15% additional damage taken at Low Life(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Poisoned Relief"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Defense",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Defense",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% damage if you have Regained in the last 8s",
+    "kind": "micro"
+   },
+   {
+    "text": "-16% additional Regain Interval",
+    "kind": "legendary"
+   },
+   {
+    "text": "-16% additional Regain Interval | Gains 1 stack of Agility Blessing upon RegainingSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "Regains additional Life based on Missing Energy Shield | Regains additional Energy Shield based on Missing Life(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Injury Buffer if you have triggered Life Regain in the last 8s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional Max Energy Shield if you have triggered Shield Regain in the last 8s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+24% Attack Damage if you have Regained in the last 8s",
+    "kind": "medium"
+   },
+   {
+    "text": "+24% Spell Damage if you have Regained in the last 8s",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s) | +3% Attack Speed for each time Agility Blessing was consumed recently. Stacks up to 12 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% additional Cast Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% additional Cast Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s) | +3% Cast Speed for each time Agility Blessing was consumed recently. Stacks up to 12 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "When Regaining, inflicts Paralysis on enemies within 10m(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Upon Regaining, consumes 1 stack of Agility Blessing to inflict Paralysis, Weaken, Slow, and Taunt on enemies within 10m(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   }
+  ],
+  "Assassin": [
+   {
+    "text": "Changes the base effect of Numbed to: +11% additional Lightning Damage taken(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Conductive"
+   },
+   {
+    "text": "When casting a skill, there is a 50% chance for that cast to deal +16% additional damage | When casting a skill, there is a 25% chance for that cast to deal +32% additional damage | When casting a skill, there is a 10% chance for that cast to deal +80% additional damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Transition"
+   },
+   {
+    "text": "Your and Minions' damage gains Lucky(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Queer Angle"
+   },
+   {
+    "text": "If you have Agility Blessing stacks when casting the Main Skill, consumes 1 stack(s) of Agility Blessing to make that cast deal +35% additional Lightning Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Thunderclap"
+   },
+   {
+    "text": "+9% Lightning Damage | +9% Minion Lightning Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Lightning Damage | +18% Minion Lightning Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Lightning Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+14% Evasion",
+    "kind": "medium"
+   },
+   {
+    "text": "+8 Dexterity",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +20% Minion Critical Strike Rating | +5% Critical Strike Damage | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "Immune to Numbed | Minions are immune to Lightning Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "While having Lucky Damage, consumes 1 stack of Agility Blessing every 4s, making Hit Damage Very Lucky for the next 4s(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+9% Lightning Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+5% Dexterity",
+    "kind": "medium"
+   },
+   {
+    "text": "Converts 100% of Physical Damage to Lightning Damage | Converts 100% of Minion Physical Damage to Lightning Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Converts 50% of Lightning Damage to Fire Damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "Converts 50% of Lightning Damage to Cold Damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% Dexterity",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.5% Lightning Penetration | 1.5% Lightning Penetration for Minions",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% additional Max Damage | +2% additional Max Damage for Minions",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Numbed Effect(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+50% Numbed Effect if Agility Blessing was consumed recently(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "-4% to the Max Life and Energy Shield thresholds for inflicting Numbed | Inflicts 1 additional stack(s) of Numbed(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Consumes 3 stack(s) of Agility Blessing when dealing Lightning Damage to inflict 2 stack(s) of Numbed on enemies within 10m around the target. Interval: 1 s | Inflicts 1 additional stack(s) of Numbed(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Numbed when dealing Hit Lightning Damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Numbed when dealing Hit Lightning Damage | Gains 1 stack(s) of Agility Blessing when dealing damage to a Numbed enemySource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Lightning Infiltration on Critical Strike(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% additional Max Damage | +12% additional Max Damage for Minions",
+    "kind": "legendary"
+   }
+  ],
+  "Goddess of Knowledge": [
+   {
+    "text": "+2 Max Spell Burst(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Beacon"
+   },
+   {
+    "text": "+30% additional Spell Damage | +25% additional Skill Cost(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Insight"
+   },
+   {
+    "text": "You can apply 1 additional Tangle(s) to enemies | -30% additional Tangle Duration(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Peculiar Vibe"
+   },
+   {
+    "text": "+100% chance to gain 1 stack of Focus Blessing on hit | +1 to Max Focus Blessing Stacks(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Chilly"
+   },
+   {
+    "text": "Has Spell Aggression | +10% Spell Aggression Effect for every Main Spell Skill cast recently. Stacks up to 10 times(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Burning Touch"
+   },
+   {
+    "text": "Has Dormant Entanglement | +25% additional Spell Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Acquaintance"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Cast Speed | +2% Movement Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Spell Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Cast Speed | -4 Skill Cost | +4% Movement Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Max Mana",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Skill Area | +6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Spell Critical Strike Rating | +5% Spell Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Spell Burst Charge Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Tangle Damage | +5% Tangle Duration",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Skill Area | +12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Spell Burst Charge Speed",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Movement Speed for each activated Tangle(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8 Intelligence",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Spell Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Focus Blessing Duration | +10% damage while Focus Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+16 Intelligence",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 Spell Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Energy Shield Charge cannot be interrupted by damage for 1 s after it starts(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Magister": [
+   {
+    "text": "+1 to Max Focus Blessing Stacks | +3% additional Spell Damage per stack of Focus Blessing owned(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Bunch"
+   },
+   {
+    "text": "100% of the bonuses and additional bonuses to Cast Speed is also applied to Spell Burst Charge Speed | -33% additional Spell Burst Charge Speed | +40% additional Hit Damage for skills cast by Spell Burst(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Play Safe"
+   },
+   {
+    "text": "+35% additional Max Energy Shield | Your Max Life is set to 100(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Shell"
+   },
+   {
+    "text": "Energy Shield Charge started recently cannot be interrupted by damage | +50% Energy Shield Charge Speed(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Barrier of Radiance"
+   },
+   {
+    "text": "+9% Spell Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Spell Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Mana | +18% Mana Regeneration Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Spell Damage when holding a Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Spell Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+24% Spell Damage when holding a Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Spell Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Spell Critical Strike Rating | +5% Spell Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Focus Blessing Duration | +10% Spell Damage when having Focus Blessing",
+    "kind": "micro"
+   },
+   {
+    "text": "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s | Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s | Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s | +2% Energy Shield Charge Speed for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Spell Block Chance | +15% Energy Shield gained from Shield",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4% Spell Burst Charge Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "Gains 1 stack(s) of Focus Blessing when consuming Spell Burst | Gains 1 stack(s) of Focus Blessing when Tangle casts a skill(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8 Intelligence",
+    "kind": "micro"
+   },
+   {
+    "text": "-8% additional Energy Shield Regain Interval | +7% Energy Shield Regain",
+    "kind": "legendary"
+   },
+   {
+    "text": "+75 Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Spell Burst Charge Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Focus Blessing Duration | +4% Cast Speed when Focus Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Intelligence",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 to Max Focus Blessing Stacks while having at least 500 IntelligenceSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2 Max Energy Shield per 5 Intelligence(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional Hit Damage for skills cast by Spell Burst",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% Spell Critical Strike Damage per stack of Focus Blessing owned(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Frail when dealing Spell Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Frail when dealing Spell Damage | +8% Frail Effect for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "Immediately starts Energy Shield Charge upon entering Low Energy Shield status(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Arcanist": [
+   {
+    "text": "20% of damage is taken from Mana before life | +12% additional Max Mana(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Mana"
+   },
+   {
+    "text": "Changes the base effect of Focus Blessing to: Adds Physical Damage equal to 1% of Max Mana to Attacks and Spells(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Mind Focus"
+   },
+   {
+    "text": "+25% additional Spell Damage when the Energy Shield is not low | -20% additional damage taken at Low Energy Shield(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Quick Wits"
+   },
+   {
+    "text": "Adds 1 Max Energy Shield for every 50 Mana consumed recently(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Preparation"
+   },
+   {
+    "text": "+9% Spell Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Spell Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+15 Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Max Mana",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+30 Max Mana | Restores 6 Mana on hit. Interval: 0.1s",
+    "kind": "medium"
+   },
+   {
+    "text": "Regenerates 0.6% Mana per second",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Mana Regeneration Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Attack and Cast Speed when at Full Mana | +15% Max Mana",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3% Attack and Cast Speed for each stack of Max Focus Blessing while at Full Mana. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+20% Spell Damage at Low Mana | +15% Max Mana",
+    "kind": "legendary"
+   },
+   {
+    "text": "Adds 2% of Max Mana as Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Focus Blessing Duration | +10% damage while Focus Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Sealed Mana Compensation",
+    "kind": "medium"
+   },
+   {
+    "text": "+8 Intelligence",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Spell Damage | +8% Skill Cost",
+    "kind": "micro"
+   },
+   {
+    "text": "8% of damage is taken from Mana before life",
+    "kind": "legendary"
+   },
+   {
+    "text": "8% of damage is taken from Mana before life | Gains 1 stack(s) of Focus Blessing for every 10% Mana consumed. Interval: 0.3sSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 to Max Focus Blessing Stacks | Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Mana per 6 Intelligence(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s | +8% additional Spell Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Elementalist": [
+   {
+    "text": "+25% additional Lightning Damage if you have dealt Fire Damage recently | +25% additional Cold Damage if you have dealt Lightning Damage recently | +25% additional Fire Damage if you have dealt Cold Damage recently(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Translucent"
+   },
+   {
+    "text": "When dealing Fire, Lightning, or Cold Damage, inflicts Fire Infiltration, Lightning Infiltration, or Cold Infiltration respectively. | Upon inflicting damage, +8% additional Elemental Damage for each type of Infiltration Effect the enemy has(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Penetrating"
+   },
+   {
+    "text": "+1 to Max Channeled Stacks | +6% additional damage for every +1 additional Max Channeled Stack(s)(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Focus"
+   },
+   {
+    "text": "Min Channeled Stacks +1 | +20% additional Channeled Skill damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Quick Ritual"
+   },
+   {
+    "text": "+9% damage for Channeled Skills",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Elemental Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage for Channeled Skills",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Elemental Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% chance to avoid Elemental Ailments",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +5% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "Damage Penetrates 1.5% Elemental Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Max Mana",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% chance to avoid Elemental Ailments",
+    "kind": "medium"
+   },
+   {
+    "text": "Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy has",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains 1 stack of Focus Blessing when hitting an enemy with Elemental Ailments | Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy hasSource:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3% Attack and Cast Speed for Channeled Skills",
+    "kind": "micro"
+   },
+   {
+    "text": "+60% damage while standing still",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8 Intelligence",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Elemental Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% damage for every +1 additional Max Channeled Stack(s)",
+    "kind": "medium"
+   },
+   {
+    "text": "-3% additional damage taken while channeling",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% Intelligence",
+    "kind": "medium"
+   },
+   {
+    "text": "Adds 2 - 2 Fire Damage to Attacks and Spells | Adds 1 - 3 Lightning Damage to Attacks and Spells | Adds 2 - 2 Cold Damage to Attacks and Spells",
+    "kind": "micro"
+   },
+   {
+    "text": "-5% additional Elemental Damage taken for every type of Elemental Damage recently received(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Converts 1% of Physical Damage taken and 2% of Erosion Damage taken to random Elemental Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "At max channeled stacks, +8% additional damage for Channeled Skills for 4 s",
+    "kind": "legendary"
+   },
+   {
+    "text": "+40% additional Beam Length(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Fire Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Fire Skill Level | If you have dealt Fire Damage recently, 0.6% additional Lightning and Cold Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Lightning Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Lightning Skill Level | If you have dealt Lightning Damage recently, 0.6% additional Cold and Fire Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Cold Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Cold Skill Level | If you have dealt Cold Damage recently, 0.6% additional Fire and Lightning Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   }
+  ],
+  "Prophet": [
+   {
+    "text": "Inflicts Frostbite when dealing Hit Cold Damage | +40% Frostbite Effect(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Frostbitten"
+   },
+   {
+    "text": "+50 to Max Frostbite Rating | You can only deal Cold Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Extreme Coldness"
+   },
+   {
+    "text": "Adds 30% Physical Damage as Cold Damage when not wielding a Wand or Tin Staff | +25% additional Cold Damage when wielding a Wand or Tin Staff(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Mind Blade"
+   },
+   {
+    "text": "+25% additional Cold Damage | +25% additional Minion Cold Damage | Skills no longer cost Mana(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Frozen Lotus"
+   },
+   {
+    "text": "+9% Cold Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Cold Damage | +9% Minion Cold Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Cold Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Cold Damage | +18% Minion Cold Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating | +15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Cold Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Max Mana",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +20% Minion Critical Strike Rating | +5% Critical Strike Damage | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "Inflicts Frostbite when dealing Hit Cold Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Frostbite when dealing Hit Cold Damage | +5% Frost-Seal Duration for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+18% Cold Resistance | Minions are immune to Cold Damage | Minions are immune to Frostbite and Freeze(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Immune to Frostbite while having at least 10 stack(s) of Max Focus Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "1.5% Cold Penetration | 1.5% Cold Penetration for Minions",
+    "kind": "micro"
+   },
+   {
+    "text": "+2 to Max Frostbite Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Frostbite Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+8 Intelligence",
+    "kind": "micro"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies | +5 Critical Strike Rating against Frostbitten enemies for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5 to Max Frostbite Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Frostbite Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% Intelligence",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% Focus Blessing Duration | +10% damage while Focus Blessing is active",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% additional damage against Frozen enemies",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4 Max Frostbite Rating per stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
+    "kind": "legendary"
+   },
+   {
+    "text": "+20% Frostbite Effect",
+    "kind": "legendary"
+   },
+   {
+    "text": "+100% chance to gain a stack of Focus Blessing upon inflicting damage to a Frostbitten enemy. Interval: 0.1s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Converts 100% of Physical Damage to Cold Damage | Converts 100% of Minion Physical Damage to Cold Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "God of War": [
+   {
+    "text": "+40% additional Critical Strike Rating for the next Main Skill used every 1 s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Cohesion"
+   },
+   {
+    "text": "+30% additional Physical Damage | Enemies +20% Injury Buffer(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Blunt"
+   },
+   {
+    "text": "Upon taking fatal damage, you have a 50% chance to keep at least 1 Life(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Determined"
+   },
+   {
+    "text": "+100% chance to gain 10 Fervor rating on hit | Gains Fervor when there are enemies Nearby(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Ambition"
+   },
+   {
+    "text": "+25% additional Melee Damage | Melee Skill has reversed knockback direction(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Gravity"
+   },
+   {
+    "text": "+25% additional Projectile Damage | +50% Knockback distance(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Shooting Arrows"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Skill Area | +6% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+25% Critical Strike Rating | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Attack Block Chance | +2% Spell Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Skill Area | +12% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Critical Strike Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Attack Block Chance | +4% Spell Block Chance",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% chance to inflict Trauma",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Physical Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+16% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "10% chance to restore 15% of Life, Energy Shield, and Mana when Blocking(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% chance to inflict Trauma | +16% Trauma Reaping Duration",
+    "kind": "legendary"
+   },
+   {
+    "text": "+18% Physical Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+1 Physical Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains Ferocity when dealing Physical Damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% additional Physical Damage while having Fervor",
+    "kind": "legendary"
+   }
+  ],
+  "Shadowdancer": [
+   {
+    "text": "+30% additional Physical Damage | +30% additional Minion Physical Damage | -1% additional Elemental Damage for every 3 level(s).(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Brutality"
+   },
+   {
+    "text": "+2% additional damage of a skill for every 7 points of Fervor Rating when the skill is triggered(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Hair-trigger"
+   },
+   {
+    "text": "+1% additional Trauma Damage for every +2% Critical Strike Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Instant Smash"
+   },
+   {
+    "text": "+2 TraumaLimit | -99% additional Trauma Damage | +12% additional Hit Physical Damage taken for every stack of Trauma the enemy has, up to +60%(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Open Wounds"
+   },
+   {
+    "text": "+9% Physical Damage | +9% Physical Damage for Minions",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Physical Damage | +18% Physical Damage for Minions",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% chance to inflict Trauma | +6% chance for Minions to inflict Trauma",
+    "kind": "micro"
+   },
+   {
+    "text": "+5% Max Life | Regenerates 0.6% Life per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% Armor",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Critical Strike Damage | +8% Minion Critical Strike Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% chance to inflict Trauma | +12% chance for Minions to inflict Trauma",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "Immune to Trauma | Minions are immune to Physical Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+15% Critical Strike Rating | +15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+16% Critical Strike Damage | +16% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% Armor | +5% Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Fervor effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+30% Critical Strike Rating | +30% Minion Critical Strike Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Armor | +9% Evasion | -4% additional Physical Damage taken",
+    "kind": "medium"
+   },
+   {
+    "text": "+1% Movement Speed per 10 Fervor Rating",
+    "kind": "legendary"
+   },
+   {
+    "text": "+22% Physical Damage | -12% Elemental Damage | +22% Physical Damage for Minions",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Trauma Damage | Adds 8 - 8 Base Trauma Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% damage for Triggered Skills",
+    "kind": "micro"
+   },
+   {
+    "text": "+1 Physical Skill Level | Physical Damage can't be converted to other types of damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Armor DMG Mitigation Penetration | +8% Armor DMG Mitigation Penetration for Minions",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% additional Trauma Damage dealt by Critical Strikes",
+    "kind": "legendary"
+   },
+   {
+    "text": "+50% chance to Weaken nearby enemies when triggering any skill(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Ronin": [
+   {
+    "text": "-20% additional damage for Weapons | +40% additional Attack Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Falling Leaves"
+   },
+   {
+    "text": "While Dual Wielding, -10% additional Attack Speed, -30% Attack Block Chance, and +55% additional Melee Damage | While holding a Shield, -15% Defense, +5% additional Movement Speed, and +50% Attack and Spell Block Chance(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Tradeoff"
+   },
+   {
+    "text": "Gains additional Fervor Rating equal to 25% of the current Fervor Rating on hit. Cooldown: 0.3 s | Consumes half of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Centralize"
+   },
+   {
+    "text": "Have Fervor | +12% Fervor effect(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Endless Fervor"
+   },
+   {
+    "text": "+9% Melee Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Attack Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Melee Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+5% Armor | +5% Evasion",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Attack Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Attack Block Chance | +2% Spell Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Armor | +10% Evasion",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +10% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6 Strength | +6 Dexterity",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Attack Block Chance | +4% Spell Block Chance",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Attack Speed | -6% Melee Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Strength | +4% Dexterity",
+    "kind": "medium"
+   },
+   {
+    "text": "+18% Melee Damage | -4% Attack Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Fervor effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+32% chance to Multistrike",
+    "kind": "legendary"
+   },
+   {
+    "text": "Every 1 s, +10% additional Melee Damage for the next Main Skill used",
+    "kind": "legendary"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Fervor effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Steep Strike chance.",
+    "kind": "legendary"
+   },
+   {
+    "text": "+33% Demolisher Charge Restoration Speed",
+    "kind": "legendary"
+   },
+   {
+    "text": "Shadow Quantity +1(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+20% Fervor effect",
+    "kind": "legendary"
+   }
+  ],
+  "Ranger": [
+   {
+    "text": "Lucky Critical Strike(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Fluke"
+   },
+   {
+    "text": "When triggering a Critical Strike, gains the following buff for the next 4s: +7% additional damage and -25% Critical Strike Rating on Critical Strike. Interval: 0.5s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Keep It Up"
+   },
+   {
+    "text": "Every 0.25 s, +6% additional damage taken for enemies within 10 m. Stacks up to 5 times(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Impending"
+   },
+   {
+    "text": "Projectile Damage increases with the distance traveled, dealing up to +35% additional damage to Distant enemies(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Rapid Shots"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+30% Critical Strike Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "7.5% Critical Strike Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+25% damage dealt to Nearby enemies",
+    "kind": "medium"
+   },
+   {
+    "text": "+25% damage to Distant enemies",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Attack Block Chance | +2% Spell Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "4.5% Projectile Damage | +3% Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "100% chance to gain Agility Blessing on Critical Strike(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4% Attack Block Chance | +4% Spell Block Chance",
+    "kind": "medium"
+   },
+   {
+    "text": "Critical Strikes eliminate enemies under 8% Life(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+9% Projectile Damage | +6% Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Fervor effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Melee Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Knockback Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "0.5% Critical Strike Damage per Fervor Rating",
+    "kind": "legendary"
+   },
+   {
+    "text": "+25% chance to Mark the enemy on Critical Strike | +20% Mark effect(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+18% Melee Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Knockback distance",
+    "kind": "medium"
+   },
+   {
+    "text": "Restores 10% of Missing Life on Attack Critical Strike. Interval: 1 s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Immediately starts Charging Energy Shield on attack Critical Strike. Interval: 2 s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+15% additional damage taken by enemies in Proximity(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "120% of the increase/decrease on Knockback distance is also applied to damage bonuses, up to +100% damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Sentinel": [
+   {
+    "text": "Gains a stack of Fortitude when using a Melee Skill | +4% additional damage per 1 stack(s) of Fortitude(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Automatic Upgrade"
+   },
+   {
+    "text": "+25% Block Ratio(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Defensiveness"
+   },
+   {
+    "text": "-1% additional Damage Over Time taken for every 1% Block Ratio(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Full Defense"
+   },
+   {
+    "text": "Block Ratio is set to 0% | For every +3% Attack or Spell Block Chance, +2% additional damage, up to +90%(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Last Stand"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Attack Block Chance | +6% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Spell Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Attack Block Chance | +12% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Spell Block Chance",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Defense",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +10% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% damage dealt when holding a Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+5% Life Regain | Restores 15% of Missing Life when suffer a Severe Injury(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% Energy Shield Regain | Restores 15% Missing Energy Shield when suffering a Severe Injury(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+3 Defensive Skill Level(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% Attack Block Chance | +2% Spell Block Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% damage dealt when holding a Shield | +4% Attack and Cast Speed when holding a Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Defense when holding a Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+7% Armor",
+    "kind": "micro"
+   },
+   {
+    "text": "+25% Defense from Shield",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% Block Ratio | Restores 1% Missing Life and Energy Shield when Blocking(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+35% Armor if you have Blocked recently(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4% Attack Block Chance | +4% Spell Block Chance | +40% damage if you have Blocked recently",
+    "kind": "legendary"
+   }
+  ],
+  "Goddess of Deception": [
+   {
+    "text": "+20% Movement Speed when defeating Wilted enemies recently | +15% additional Wilt Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Plague"
+   },
+   {
+    "text": "+50% Deterioration Chance(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Mixture"
+   },
+   {
+    "text": "+30 Affliction inflicted per second | +30% additional Affliction effect(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Affliction"
+   },
+   {
+    "text": "+30% additional Damage Over Time while Blur is active(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Subtle Impact"
+   },
+   {
+    "text": "+35% additional Erosion Damage | -10% Elemental Resistance(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Forbidden Power"
+   },
+   {
+    "text": "+1 to Max Tenacity Blessing Stacks if you have taken damage in the last 8s | +1 to Max Agility Blessing Stacks if you have used a Mobility Skill in the last 8s | +1 to Max Focus Blessing Stacks if you have landed a Critical Strike or Reaped in the last 8s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Deceiver's Might"
+   },
+   {
+    "text": "+9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Movement Speed | +6% Skill Area",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Movement Speed | +12% Skill Area",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+100% chance to gain Blur on defeat(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+9% Damage Over Time",
+    "kind": "micro"
+   },
+   {
+    "text": "+5% Max Life | Regenerates 0.5% Life per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Ill Omen Cumulative Efficiency",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +10% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6 Affliction inflicted per second | +9% Damage Over Time",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Damage Over Time | +2% Skill Effect Duration",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+30% Ill Omen Cumulative Efficiency",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12 Affliction inflicted per second | +18% Damage Over Time",
+    "kind": "medium"
+   },
+   {
+    "text": "+5 Dexterity | +5 Intelligence",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Max Energy Shield | +4% Energy Shield Charge Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Deterioration Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Erosion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+1 Persistent Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+10 Dexterity | +10 Intelligence",
+    "kind": "medium"
+   },
+   {
+    "text": "10% chance to inflict 1 additional stack(s) of Deterioration | -15% additional Deterioration Duration",
+    "kind": "legendary"
+   },
+   {
+    "text": "8% additional damage applied to Life",
+    "kind": "legendary"
+   }
+  ],
+  "Shadowmaster": [
+   {
+    "text": "+15% additional Erosion Damage | 10% additional damage applied to Life(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Dirt"
+   },
+   {
+    "text": "-15% additional damage taken while Blur is active | +25% additional damage for 3 s after Blur ends(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Stealth Stab"
+   },
+   {
+    "text": "Deals more Wilt Damage to enemies with more Life, up to +60% additional Wilt Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Beyond Cure"
+   },
+   {
+    "text": "+3 Erosion Skill Level | -5% Max Erosion Resistance(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Twisted Belief"
+   },
+   {
+    "text": "+9% Erosion Damage | +9% Minion Erosion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Energy Shield | +3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Wilt chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Erosion Damage | +18% Minion Erosion Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Energy Shield | +6% Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Deterioration Chance",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Wilt chance",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Erosion Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Deterioration Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +10% Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "Immune to Wilt | Minions are immune to Erosion Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Wilt chance | Adds 1 - 1 Base Wilt Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Erosion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "Gains Profane when inflicting Wilt or Deterioration(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Wilt chance | +6% Wilt Duration(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "6% chance to inflict 1 additional stack(s) of Wilt",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Deterioration Chance",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 Erosion Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains Blur per 5 stacks of Wilt inflicted",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.2% Erosion Damage per stack of Wilt inflicted, stacking up to 60 times",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional Deterioration Damage | +5% additional Deterioration Duration",
+    "kind": "legendary"
+   },
+   {
+    "text": "Converts 100% of Physical Damage to Erosion Damage | Converts 100% of Minion Physical Damage to Erosion Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Psychic": [
+   {
+    "text": "+60% additional Damage Over Time against enemies with Max Affliction. Lasts for 4 s. Only takes effect once on each enemy(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Windwalk"
+   },
+   {
+    "text": "-95% Curse effect against you | -15% additional damage taken from Cursed enemies(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Holiness"
+   },
+   {
+    "text": "Nearby enemies within 15 m are cursed by Lv. 20 Ominous(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Inexorable Doom"
+   },
+   {
+    "text": "-50% Ill Omen Cumulative Efficiency | Ill Omen Effect is converted to: Enemies take True Damage equal to 2.5% of Max Life when gaining 1 stack of Ill Omen(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Reap Purification"
+   },
+   {
+    "text": "+9% Damage Over Time",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Damage Over Time",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Skill Effect Duration",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Defense",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Skill Effect Duration",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Injury Buffer",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Affliction Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "Gains a stack of Torment when dealing Damage Over Time(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+6 Affliction inflicted per second | +6% Affliction Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Reaping Duration",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Affliction Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Reaping Recovery Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+18 Affliction inflicted per second | -8% All Resistance when the enemy has max Affliction",
+    "kind": "legendary"
+   },
+   {
+    "text": "+12% Reaping Duration",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Reaping Recovery Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.5% Blur Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+50% chance to gain Blur when Reaping(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains 1 stack(s) of Focus Blessing when Reaping(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "When Reaping, immediately starts Charging Energy Shield. Interval: 2 s(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+16% Blur Effect",
+    "kind": "legendary"
+   }
+  ],
+  "Warlock": [
+   {
+    "text": "You can cast 1 additional Curses | +10% Curse Effect(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Verbal Abuse"
+   },
+   {
+    "text": "When Reaping, +10% additional Reaping Duration for each type of Damaging Ailment the enemy has(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Vile"
+   },
+   {
+    "text": "Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has | When Minions deal damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Dirty Tricks"
+   },
+   {
+    "text": "+40% Crowd Control Effects and +25% additional Ailment Damage while Blur is active(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Daze"
+   },
+   {
+    "text": "+9% damage | +9% Minion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+9% Ailment Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage | +18% Minion Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Affliction Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% chance to inflict Damaging Ailments | +6% chance for Minions to inflict Damaging Ailments",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Ailment Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% damage against Cursed enemies | +8% Curse Skill Area",
+    "kind": "micro"
+   },
+   {
+    "text": "-4 Skill Cost | +12% Affliction Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% chance to avoid Elemental Ailments",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% chance to inflict Damaging Ailments | +12% chance for Minions to inflict Damaging Ailments",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating | +15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+16% damage against Cursed enemies | +16% Curse Skill Area",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Curse Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% chance to avoid Elemental Ailments",
+    "kind": "legendary"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +20% Minion Critical Strike Rating | +14% Critical Strike Damage against enemies affected by Ailments | +14% Minion Critical Strike Damage against enemies affected by Ailments",
+    "kind": "medium"
+   },
+   {
+    "text": "Upon dealing damage to a Cursed target, there is a +25% chance to Paralyze it",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional damage against Cursed enemies",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.5% Blur Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Affliction Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Crowd Control Effects",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% chance to gain Blur when inflicting crowd control effects(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "For every +2% Ignite, Wilt, and Trauma Chance, +1% Ignite, Wilt, and Trauma Damage respectively(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% chance to inflict Slow on hit(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+20% chance to Blind the target on hit | +25% Critical Strike Damage Mitigation against Blinded enemies(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "Upon inflicting damage, +15% Hit Damage for every type of Ailment the enemy has | When Minions deal damage, +15% Hit Damage for every type of Ailment the enemy has",
+    "kind": "legendary"
+   },
+   {
+    "text": "+30% chance to inflict Damaging Ailments | Ailments inflicted are reflected back onto you(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Lich": [
+   {
+    "text": "+1% additional damage and +1% additional Minion Damage for every 5 remaining Energy, up to +50% additional damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Indifference"
+   },
+   {
+    "text": "Adds 13% of Sealed Mana as Energy Shield | Adds 13% of Sealed Life as Energy Shield(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Ward"
+   },
+   {
+    "text": "+4 Support Skill Level | Support Skill's Mana Multiplier is fixed at 95%.(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Off The Beaten Track"
+   },
+   {
+    "text": "While Blur is active, loses Blur after casting a Main Skill, and +30% additional damage for that cast(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Stab In The Back"
+   },
+   {
+    "text": "+9% damage | +9% Minion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Max Mana",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage | +18% Minion Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Affliction Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Max Mana",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating | +15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "-4 Skill Cost | +12% Affliction Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Energy Shield | +3% Energy Shield Charge Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed | -4 Skill Cost",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +20% Minion Critical Strike Rating | +5% Critical Strike Damage | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+5 to All Stats",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Max Energy Shield | Gains Blur when Energy Shield starts to Charge(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.5% Blur Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+10 to All Stats",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Skill Effect Duration",
+    "kind": "micro"
+   },
+   {
+    "text": "+10% Movement Speed while Blur is active | Movement Speed cannot be reduced to below the base value while Blur is active",
+    "kind": "legendary"
+   },
+   {
+    "text": "1.5% Sealed Mana Compensation",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.5% Cooldown Recovery Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Skill Effect Duration",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Sealed Mana Compensation",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 to All Skills' Levels(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Cooldown Recovery Speed | +1 Max Charges(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+10% additional damage when having both Sealed Mana and Life",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Sealed Mana Compensation(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "God of Machines": [
+   {
+    "text": "+25% additional Minion Damage | +50% additional Summon Skill Cast Speed | -90% additional damage taken by Minions(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Orders"
+   },
+   {
+    "text": "Max Sentry Quantity +1 | +100% additional Cast Speed for Sentry Skills(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Sentry"
+   },
+   {
+    "text": "Can obtain Bond | +5% additional Minion Damage while having Bond(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Boss"
+   },
+   {
+    "text": "+2 Minion Skill Level | + 4 Command per second | +40 initial Growth for Spirit Magi(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Mighty Guard"
+   },
+   {
+    "text": "+30% additional Sentry Damage, -50% non-Sentry Active Skill damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Overly Modified"
+   },
+   {
+    "text": "Minions gain the Main-Hand Weapon's bonuses. | +30% additional Spell Damage for Minions when wielding a Wand or Tin Staff(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Isomorphic Arms"
+   },
+   {
+    "text": "+9% damage | +9% Minion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Minion Attack and Cast Speed | Regenerates 4 Mana per second",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage | +18% Minion Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% Sentry Skill Area | +10% Sentry Duration | 4.5% Sentry Projectile Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Minion Critical Strike Rating | +6% Minion Skill Area",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Minion Attack and Cast Speed | Regenerates 8 Mana per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+7% Sentry Skill Area | +20% Sentry Duration | +9% Sentry Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Sentry Skill Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Minion Critical Strike Damage | +12% Minion Skill Area",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Minion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Barrier Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Sentry Skill Critical Strike Rating | +5% Sentry Skill Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+ 2 Command per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% chance for Spirit Magi to use an Enhanced Skill | +27% Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Minion Damage | +15% Bond Gaining Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+16% Barrier Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Sentry Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Minion Critical Strike Rating | +2% Movement Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Minion Damage | +30% Bond Gaining Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Sentry Skill cast frequency",
+    "kind": "micro"
+   },
+   {
+    "text": "+24% Sentry Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+1 Minion Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "Gains Hasten when Minions land a Critical Strike | +10% Movement Speed(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+5% additional Minion Damage | +50% Bond Gaining Speed",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Sentry Skill cast frequency",
+    "kind": "medium"
+   },
+   {
+    "text": "+10% additional Sentry Damage if Sentry Skill is not used in the last 1 s",
+    "kind": "legendary"
+   }
+  ],
+  "Machinist": [
+   {
+    "text": "Gains Barrier every 1s | +50% Barrier Shield(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Shrink Back"
+   },
+   {
+    "text": "Synthetic Troop Minions summoned at a time +1 | +25% additional Minion Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Rally"
+   },
+   {
+    "text": "+1 Max Bond Stacks | +15% additional Minion Damage at Max Bond stacks(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Burning Aggression"
+   },
+   {
+    "text": "+20% Life Regain and Energy Shield Regain for Minions | 20% of the Life and Energy Shield Regain Effect of Synthetic Troop Minions is also applied to you(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "United Stand"
+   },
+   {
+    "text": "+9% Minion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+7% Minion Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Minion Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Minion Damage | +12% chance for Minions to inflict Damaging Ailments",
+    "kind": "micro"
+   },
+   {
+    "text": "+14% Minion Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Minion Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+16% Minion Damage | +24% chance for Minions to inflict Damaging Ailments",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Minion Life Regeneration Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Minion Critical Strike Rating | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Minion Damage while having Bond",
+    "kind": "micro"
+   },
+   {
+    "text": "Adds 10 - 10 Base Ailment Damage to Minions(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+6% Minion Life Regeneration Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+ 1 Command per second",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Minion Damage while having Bond | +20% Bond Gaining Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+12% Minion Damage if a Synthetic Troop Skill has been cast recently",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% chance for Synthetic Troop Minions to deal Double Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+ 2 Command per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Minion Critical Strike Rating for every 1 stack of Bond(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 to Max Summonable Synthetic Troops(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% additional Minion Damage if a Synthetic Troop Skill has been cast recently",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Synthetic Troop Skill Level | -40% additional damage taken by Synthetic Troop Minions",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1% Minion Attack and Cast Speed for every 2 Command owned(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Steel Vanguard": [
+   {
+    "text": "+6% additional damage for each type of Aura you are affected by | Minions +6% additional damage for each type of Aura they are affected by(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Reflection"
+   },
+   {
+    "text": "+1% chance to avoidElemental Ailments for every 1% effective Erosion Resistance(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Resistance"
+   },
+   {
+    "text": "+100% additional Focus Skill Damage | +50% Sealed Mana Compensation for Focus SkillsFocus Skills can be equipped to Active Skill slots(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Knowledgeable"
+   },
+   {
+    "text": "The Restoration Effect from Elixir Skills cannot be removed | +60% additional Elixir Skill Effect while affected by no more than 2 Elixir Skills(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Tailored Remedy"
+   },
+   {
+    "text": "+9% damage | +9% Minion Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+2% Elemental Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% damage | +18% Minion Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% Erosion Resistance",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Elemental Resistance",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Critical Strike Rating | +15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "1.25% Life Regain | 1.25% Energy Shield Regain",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% Erosion Resistance",
+    "kind": "medium"
+   },
+   {
+    "text": "Elixir Skills gain 0.5 Charging Progress every second",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Critical Strike Rating | +20% Minion Critical Strike Rating | +5% Critical Strike Damage | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
+    "kind": "medium"
+   },
+   {
+    "text": "Elixir Skills gain 2.5 Charging Progress every second(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+2% Aura Effect",
+    "kind": "micro"
+   },
+   {
+    "text": "+1 Empower Skill Level",
+    "kind": "medium"
+   },
+   {
+    "text": "4.5% Focus Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% damage while an Elixir Skill is active",
+    "kind": "micro"
+   },
+   {
+    "text": "-4% additional Elemental Damage taken",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Aura Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Focus Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Elixir Skill Effect",
+    "kind": "medium"
+   },
+   {
+    "text": "Converts 8% of Physical Damage taken to random Elemental Damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "8% additional damage applied to Life | Minions deal 8% additional damage to Life",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Focus Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "+20% Elixir Skill Effect(Max Active Divinity: 1)",
+    "kind": "legendary"
+   }
+  ],
+  "Alchemist": [
+   {
+    "text": "+50% Sealed Mana Compensation for Spirit Magus Skills | +30% additional Origin of Spirit Magus Effect | Spirit Magi +30% additional Empower Skill Effect(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Source"
+   },
+   {
+    "text": "The number of Max Spirit Magi In Map is 1 | +100% additional Spirit Magus Skill Damage(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Empower"
+   },
+   {
+    "text": "-10% additional Minion Attack and Cast Speed | +50% chance for Spirit Magi to use an Enhanced Skill(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Battle Trumpet"
+   },
+   {
+    "text": "For every 20 Growth a Spirit Magus has, it deals +1% additional damage | For every 40 Growth a Spirit Magus has, it +1% additional Ultimate Attack and Cast Speed(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Talons of Abyss"
+   },
+   {
+    "text": "+9% Minion Damage | +9% damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life | +3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "Regenerates 0.75% Life per second",
+    "kind": "micro"
+   },
+   {
+    "text": "+18% Minion Damage | +18% damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Minion Attack and Cast Speed | +3% Attack and Cast Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life | +6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Minion Damage | +12% chance for Minions to inflict Damaging Ailments",
+    "kind": "micro"
+   },
+   {
+    "text": "Regenerates 1.5% Life per second",
+    "kind": "medium"
+   },
+   {
+    "text": "+15% Minion Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Minion Attack and Cast Speed | +6% Attack and Cast Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+16% Minion Damage | +24% chance for Minions to inflict Damaging Ailments",
+    "kind": "medium"
+   },
+   {
+    "text": "3.75% Energy Shield Charge Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+20% Minion Critical Strike Rating | +5% Minion Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% chance for Spirit Magi to use an Enhanced Skill",
+    "kind": "micro"
+   },
+   {
+    "text": "4.5% Spirit Magus Ultimate Cooldown Recovery Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+12% Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
+    "kind": "micro"
+   },
+   {
+    "text": "7.5% Energy Shield Charge Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+4% chance for Spirit Magi to use an Enhanced Skill",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Spirit Magus Ultimate Cooldown Recovery Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+24% Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
+    "kind": "medium"
+   },
+   {
+    "text": "+9% Spirit Magus Skill Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+4% Origin of Spirit Magus effect",
+    "kind": "micro"
+   },
+   {
+    "text": "12.5% Sealed Mana Compensation for Spirit Magus Skills",
+    "kind": "micro"
+   },
+   {
+    "text": "+1 Spirit Magus Skill Level | -80% additional damage taken by Spirit Magi",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 to Max Spirit Magi In Map | -40% additional Spirit Magus Skill Damage(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Passive Skill Level",
+    "kind": "legendary"
+   },
+   {
+    "text": "8% of damage taken is transferred to a random Minion | -80% additional damage taken by Spirit Magi(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+15% Life Regeneration Speed | -15% additional Energy Shield Charge Interval",
+    "kind": "legendary"
+   }
+  ],
+  "Artisan": [
+   {
+    "text": "+30% additional Sentry Damage if Sentry Skill has been cast recently | -30% additional Sentry Start Time(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Heat Up"
+   },
+   {
+    "text": "+25% additional Sentry Damage | Attack Speed bonus and 100% of additional bonus are also applied to Attack Sentries' Cast Frequency | Cast Speed bonus and 100% of additional bonus are also applied to Spell Sentries' Cast Frequency(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Co-resonance"
+   },
+   {
+    "text": "100% chance to gain a Barrier for every 5 m you move | Refreshes Barrier when gaining Barrier | -40% additional Barrier Shield(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Kinetic Conversion"
+   },
+   {
+    "text": "Triggers the Sentry Main Skill when there are no Sentries within 10 m. Interval: 1 s | The number of Sentries that can be deployed at a time is equal to the Max Sentry Quantity | +25% additional Sentry Damage | -30% Movement Speed(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Shared Fate"
+   },
+   {
+    "text": "+12% Sentry Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+3% Max Life",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Sentry Skill Critical Strike Rating",
+    "kind": "micro"
+   },
+   {
+    "text": "+24% Sentry Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Sentry Skill cast frequency",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Max Life",
+    "kind": "medium"
+   },
+   {
+    "text": "+7% Barrier Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+30% Sentry Skill Critical Strike Rating",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Sentry Skill Critical Strike Damage",
+    "kind": "micro"
+   },
+   {
+    "text": "+6% Sentry Skill cast frequency",
+    "kind": "medium"
+   },
+   {
+    "text": "+3% Max Energy Shield",
+    "kind": "micro"
+   },
+   {
+    "text": "+14% Barrier Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "+2% Movement Speed",
+    "kind": "micro"
+   },
+   {
+    "text": "+15% Sentry Skill Critical Strike Damage",
+    "kind": "medium"
+   },
+   {
+    "text": "+6% Max Energy Shield",
+    "kind": "medium"
+   },
+   {
+    "text": "Gains 1 stack(s) of Tenacity Blessing every 1 s when having Barrier(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+4% Movement Speed | +20% Sentry Damage when moving",
+    "kind": "medium"
+   },
+   {
+    "text": "+20% Sentry Damage | +18% Sentry Skill Area | +9% Sentry Projectile Speed",
+    "kind": "medium"
+   },
+   {
+    "text": "+8% Sentry Damage | -8% additional Sentry Start Time",
+    "kind": "micro"
+   },
+   {
+    "text": "+7% Armor",
+    "kind": "micro"
+   },
+   {
+    "text": "+8% additional Sentry Damage | -25% additional Sentry Start Time(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Armor | Adds 0.5% of Armor to Barrier Shield",
+    "kind": "legendary"
+   },
+   {
+    "text": "+1 Sentries that can be deployed at a time",
+    "kind": "legendary"
+   },
+   {
+    "text": "+30% Sentry Skill cast frequency | -5% additional Sentry Damage",
+    "kind": "legendary"
+   },
+   {
+    "text": "+8% Barrier Absorption Rate(Max Active Divinity: 1)",
+    "kind": "legendary"
+   },
+   {
+    "text": "+40% Barrier Shield",
+    "kind": "legendary"
+   }
+  ],
+  "Other": [
+   {
+    "text": "Gains Cold and Lightning Resistance equal to 50% of Fire Resistance",
+    "kind": "core",
+    "name": "One For All"
+   },
+   {
+    "text": "Gains Bulwark equal to 1.5% of Armor and reduces 100% Non-True Damage taken every 10s. Bulwark is refreshed when gained again | Your Max Life is set to 100 | Your Evasion and Max Energy Shield are fixed at 0",
+    "kind": "core",
+    "name": "Unwavering Fortress"
+   },
+   {
+    "text": "When a Combo Finisher is in Multistrike, it is guaranteed to deal damage equal to the Max Multistrike Count",
+    "kind": "core",
+    "name": "Unstoppable Force"
+   },
+   {
+    "text": "When exiting Stand Still, gains 1 stack of buff that lasts for 2s, up to 5 times | +14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed",
+    "kind": "core",
+    "name": "Hare's Agility"
+   },
+   {
+    "text": "On hit, Main Ranged Horizontal Projectile Skills have a 100% chance to cast an additional Main Skill, whose projectiles fire in a ring and deal -60% additional damage. Interval: 0.03s. Does not affect Sentry Skills, Vertical Skills, and Channeled Skills. | Projectile Quantity Upper limit: 5 | +2 Horizontal Projectile Penetration(s)",
+    "kind": "core",
+    "name": "Sweeping Fury"
+   },
+   {
+    "text": "For every Active Empower Skill equipped, +13% additional Spell Damage (multiplies) | For every Active Curse Skill equipped, +6% Elemental and Erosion Resistance Penetration and +6% Armor DMG Mitigation Penetration. | For every Active Defensive Skill equipped, +13% additional Max Mana (multiplies) | For every Active Mobility Skill equipped, +13% additional Cast Speed (multiplies)",
+    "kind": "core",
+    "name": "Keen Intellect"
+   },
+   {
+    "text": "Adds 100% of the Main-Hand Weapon damage to Spells | Adds 75% of Main-Hand Weapon's Critical Strike Rating to the Base Critical Strike Rating of Spell Skills | -99% additional Ailment Damage",
+    "kind": "core",
+    "name": "Towering Presence"
+   },
+   {
+    "text": "Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to 150% of Hit Damage. Interval: 0.03s",
+    "kind": "core",
+    "name": "Spell Ripple"
+   },
+   {
+    "text": "-10% additional Armor and -2% Elemental and Erosion Resistance for enemies on Critical Strike for 8 s. Stacks up to 10 times",
+    "kind": "core",
+    "name": "Juggernaut"
+   },
+   {
+    "text": "If you haven't been hit recently, +40% Injury Buffer. This effect lasts for another 4s when you are hit | Gains 1 stack(s) of Deflection every 0.5 s if you have been hit recently",
+    "kind": "core",
+    "name": "Adaptive Defense"
+   },
+   {
+    "text": "Has 130 point(s) of fixed Fervor Rating",
+    "kind": "core",
+    "name": "Unmatched Valor"
+   },
+   {
+    "text": "+12% additional Erosion Damage to an enemy for each type of Crowd Control Effect they are under | Crowd Control Effects inflicted are reflected back onto you",
+    "kind": "core",
+    "name": "Self-Delusion"
+   },
+   {
+    "text": "Changes the effect of each point of Affliction to: 0.1% - +3% additional Damage Over Time taken. Refreshes every 1s and is affected by Lucky Damage bonuses | 90% of the bonuses and additional bonuses for Max Damage is also applied to Damage Over Time",
+    "kind": "core",
+    "name": "Escalating Affliction"
+   },
+   {
+    "text": "-100% additional Tenacity Blessing, Agility Blessing, and Focus Blessing Effect | When gaining any Blessing, Minions within 10m also gain it | Minions' Max Blessing Stacks are three times your own",
+    "kind": "core",
+    "name": "Commander's Gambit"
+   },
+   {
+    "text": "Gains Growth equal to 80% of the nearest Spirit Magus every 1s, and Growth gains Return Speed equal to Command | For every 10 Growth, +1% additional damage for Spirit Magi, 0.1% additional Physique and 0.5% Skill Area for yourself",
+    "kind": "core",
+    "name": "Circle of Life"
+   },
+   {
+    "text": "Triggers Miraculous Gain when casting an Elixir Skill | Elixir Skills gain 1 Charging Progress every second",
+    "kind": "core",
+    "name": "Miraculous Touch"
+   },
+   {
+    "text": "Moves in the target direction when casting Dark Gate | +3 Max Charges for Dark Gate | +50% additional Cooldown Recovery Speed to Dark Gate | +30% additional Minion Damage if a Dark Gate has been cast recently",
+    "kind": "core",
+    "name": "Dark Advance"
+   },
+   {
+    "text": "+1000 Max Energy",
+    "kind": "core",
+    "name": "Effortless Command"
+   },
+   {
+    "text": "Enemies have a 25% chance to explode when defeated by an Attack or Spell, dealing True Damage equal to 250% of their Max Life to enemies within a 6 m radius | +30% additional damage to Elites",
+    "kind": "core",
+    "name": "Crushing Blast"
+   },
+   {
+    "text": "+35% additional Attack Damage for each different Warcry cast for 8 s | -99% additional Empower Skill and Defensive Skill Effect",
+    "kind": "core",
+    "name": "Storm's Command"
+   },
+   {
+    "text": "Inflicts Scorch instead of Ignite | Nearby enemies within 10m -10% Fire Resistance for each stack of Scorch on them",
+    "kind": "core",
+    "name": "Fire's Allure"
+   },
+   {
+    "text": "+3% additional Ignite Damage, up to +150% , for every +1% Ignite Chance above 100% | +3% additional Wilt Damage, up to +150% , for every +1% Wilt Chance above 100% | +3% additional Trauma Damage, up to +150% , for every +1% Trauma Chance above 100%",
+    "kind": "core",
+    "name": "Fiery Fantasy"
+   }
+  ],
+  "Nether King": [
+   {
+    "text": "+9% damage",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+9% Minion Damage",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "Adds 7 - 8 Physical Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "Adds 6 - 9 Cold Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "Adds 6 - 9 Fire Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "Adds 1 - 15 Lightning Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "Adds 7 - 8 Erosion Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+15% Critical Strike Rating",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+15% Minion Critical Strike Rating",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+8% Critical Strike Damage",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+8% Minion Critical Strike Damage",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+6% Projectile Speed | +6% Minion Projectile Speed",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+9% Skill Area | +9% Minion Skill Area",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+360 Armor",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+360 Evasion",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+4% Cold Resistance",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+4% Fire Resistance",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+4% Lightning Resistance",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+4% Erosion Resistance",
+    "kind": "core",
+    "name": "Micro Nether King Talent Node"
+   },
+   {
+    "text": "+18% damage",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+18% Minion Damage",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "Adds 14 - 16 Physical Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "Adds 13 - 17 Cold Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "Adds 12 - 18 Fire Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "Adds 1 - 29 Lightning Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "Adds 14 - 16 Erosion Damage to your and your Minions' Attacks and Spells",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+30% Critical Strike Rating",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+30% Minion Critical Strike Rating",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+15% Critical Strike Damage",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+15% Minion Critical Strike Damage",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+12% Projectile Speed | +12% Minion Projectile Speed",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+18% Skill Area | +18% Minion Skill Area",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+720 Armor",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+720 Evasion",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+7% Cold Resistance",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+7% Fire Resistance",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+7% Lightning Resistance",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+7% Erosion Resistance",
+    "kind": "core",
+    "name": "Medium Nether King Talent Node"
+   },
+   {
+    "text": "+8% Elemental and Erosion Resistance Penetration | +8% Elemental and Erosion Resistance Penetration for Minions",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+8% Armor DMG Mitigation Penetration | +8% Armor DMG Mitigation Penetration for Minions",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+11% chance to deal Double Damage | +11% chance for Minions to deal Double Damage",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+8% Movement Speed",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+8% Aura Effect",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+8% Sealed Mana Compensation",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+11% Warcry Effect",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+11% Elixir Skill Effect",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+40 Strength",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+40 Dexterity",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+40 Intelligence",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "8% additional damage applied to Life",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+10% Life Regain | +10% Energy Shield Regain",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "Regenerates 6% Life per second",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+30% Energy Shield Charge Speed",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+1 Physical Skill Level",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+1 Cold Skill Level",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+1 Fire Skill Level",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+1 Lightning Skill Level",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+1 Erosion Skill Level",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "Adds 10 - 10 Base Ailment Damage",
+    "kind": "core",
+    "name": "Legendary Medium Nether King Talent Node"
+   },
+   {
+    "text": "+12% additional damage for you and your Minions",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+12% additional damage for you and your Minions against Cursed enemies",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Triggers Lv. 1 Timid Curse when you or your Minions deal damage to enemies. Cooldown: 0.2 s",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Triggers Lv. 1 Entangled Pain Curse when you or your Minions deal damage to enemies. Cooldown: 0.2 s",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Immune to Paralysis and Slow",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Immune to both Blinding and Weaken",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Both you and your Minions have Attack Aggression | +30% Attack Aggression Effect",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "You and your Minions have Spell Aggression | +30% Spell Aggression Effect",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+50% Ill Omen Cumulative Efficiency",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+30% chance to inflict Damaging Ailments",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+80 Attack and Spell Critical Strike Rating",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+30% Frostbite Effect",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+50% Affliction Effect if you have dealt Fire Hit Damage recently",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+30% Numbed Effect | Inflicts 2 additional stack(s) of Numbed",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+32% Deterioration Damage",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, +12% Projection Effect for all Divinity Slate (Max Divinity Effect: 1)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, +100% Projection Effect for all Pedigree of Gods (Max Divinity Effect: 1)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, +50% Projection Effect for all Fallen Starlight (Max Divinity Effect: 1)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, +30% Projection Effect for all A Corner of Divinity (Max Divinity Effect: 1)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, +30% Projection Effect for all Non-Legendary Divinity Slate (Max Divinity Effect: 1)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, and Statue of The New God has an empty slot, +30% Projection Effect for all Divinity Slate (Max Active Divinity: 1) [Autocracy]",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Contamination is active, diagonally adjacent spaces are also within its effect area (Max Active Divinity: 1)[Autocracy]",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Precise: Fearless gains an additional base effect: +5% chance to deal Double Damage",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+15% additional Physical Damage against enemies in Proximity",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+5 Spell Critical Strike Rating and +10% Spell Critical Strike Rating for every +1 to Spell Skill Level. Stacks up to 10 time(s)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "0.14% additional Spell Damage for every 1% Life sealed",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "14% chance for Attack Horizontal Projectiles to return",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "-20 Critical Strike Rating | +16% additional damage on Projectile Critical Strike",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+1% additional Projectile Damage for every +6% Knockback Distance. Stacks up to 14 time(s)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Ill Omen gains an additional effect: +2% additional damage taken",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+8% additional Affliction effect | +48 Affliction inflicted per second",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "20% chance to trigger Lv. 1 Scorching Pulse when Reaping. Interval: 2 s(Max Active Divinity: 1)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+1 Minion Skill Level | +4% additional Minion Damage",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+2% additional Minion Damage for each Minion. Stacks up to 6 time(s) | +15% Minion Max Life",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+20% Critical Strike Damage per recent non-Critical Strike, up to 4 stacks",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+1 to All Skills' Levels",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+14% additional Fire Damage taken by enemies within 10 m",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+14% additional Max Lightning Damage",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+14% additional Cold Damage on Critical Strike",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "-50% to Paralysis, Weaken, and Slow effects received while Attack and Spell Block Chance is no less than 50%",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "Converts 27% of Erosion Damage taken to random Elemental Damage",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+3% additional damage for each Empower or Defensive Skill cast recently. Stacks up to +4 time(s) (multiplies)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "+1% additional Erosion Damage on Hit. Stacks up to 12 time(s). Lasts 3 s",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +3% Aura Effect",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +3% Sealed Mana Compensation",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains: | +3% additional Armor (multiplies)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains: | +3% additional Evasion (multiplies)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains: | +3% additional Max Energy Shield (multiplies)",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +1% Max Elemental Resistance",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% additional damage for you and your Minions",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% Aura Effect",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% Origin of Spirit Magus effect",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Judgment is active, +10% Effect Increase Multiplier for A Corner of Divinity and Fallen Starlight along the connecting line",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   },
+   {
+    "text": "When Judgment is active, +10% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line",
+    "kind": "core",
+    "name": "Ultimate Nether King Talent Node"
+   }
+  ]
+ }
+}

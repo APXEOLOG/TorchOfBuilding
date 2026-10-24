@@ -534,7 +534,8 @@
      "This skill's Shotgun Effect falloff coefficient is 60%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Multiple Projectiles": {
   "slug": "Multiple_Projectiles",
@@ -1575,7 +1576,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Deepened Curse": {
   "slug": "Deepened_Curse",
@@ -2257,7 +2259,8 @@
    ]
   ],
   "id": 7357,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Empowered Element": {
   "slug": "Empowered_Element",
@@ -3475,7 +3478,8 @@
      "50.5% additional Spell Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Steadfast": {
   "slug": "Precise_Steadfast",
@@ -3822,7 +3826,8 @@
      "+30% additional Armor"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Energy Fortress": {
   "slug": "Precise_Energy_Fortress",
@@ -4169,7 +4174,8 @@
      "22.3% additional Max Energy Shield"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Aura Amplification": {
   "slug": "Aura_Amplification",
@@ -6193,7 +6199,8 @@
      "The closer the jump distance, the faster the Base Attack Speed of this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ice Shot": {
   "slug": "Ice_Shot",
@@ -6736,7 +6743,8 @@
      "Inflicts Frostbite when this skill deals Hit Cold Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Hammer of Ash": {
   "slug": "Hammer_of_Ash",
@@ -7578,7 +7586,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Chromatic Shot": {
   "slug": "Chromatic_Shot",
@@ -8115,7 +8124,8 @@
      "This skill's Shotgun Effect falloff coefficient is 80%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Resurrection Warcry": {
   "slug": "Resurrection_Warcry",
@@ -8593,7 +8603,8 @@
      "The effect is not affected by Warcry effects."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Whirlwind": {
   "slug": "Whirlwind",
@@ -9259,7 +9270,8 @@
      "At max channeled stacks, there's a chance to deal damage to enemies in a large area. The chance is equal to the skill's Steep Strike chance."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Focused Slash": {
   "slug": "Focused_Slash",
@@ -9800,7 +9812,8 @@
      "This skill +20% Steep Strike chance."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Stoneskin": {
   "slug": "Stoneskin",
@@ -10232,7 +10245,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thundercloud": {
   "slug": "Thundercloud",
@@ -10771,7 +10785,8 @@
      "Thundercloud's Attack Frequency reaches max at 9 channeled stacks"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blink": {
   "slug": "Blink",
@@ -11119,7 +11134,8 @@
      "+44% additional Cooldown Recovery Speed for this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Bombard": {
   "slug": "Bombard",
@@ -11665,7 +11681,8 @@
      "Converts 100% of the skill's Physical Damage to Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Shadow Shot": {
   "slug": "Shadow_Shot",
@@ -12164,7 +12181,8 @@
      "The skill moves an existing Shadow Swamp to the target's location on hit. The Interval of this effect is 0.5s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Shadow Swamp": {
   "slug": "Shadow_Swamp",
@@ -12993,7 +13011,8 @@
      "Gain 1 stack of Terra Charge per 0.5s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Marked Rain of Arrows": {
   "slug": "Marked_Rain_of_Arrows",
@@ -13792,7 +13811,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Bull's Rage": {
   "slug": "Bulls_Rage",
@@ -14184,7 +14204,8 @@
      "This skill costs Life instead of Mana"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Shadow Dash": {
   "slug": "Shadow_Dash",
@@ -14455,7 +14476,8 @@
      "Casts the skill and moves in the target direction, inflicting 5 stack(s) of Slow on enemies at the starting point, the target location, and in proximity to the path."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frost Shield": {
   "slug": "Frost_Shield",
@@ -14951,7 +14973,8 @@
      "Deals 80-121 Spell Cold Damage."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Rocket Jump": {
   "slug": "Rocket_Jump",
@@ -15406,7 +15429,8 @@
      "75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Split Firebolt": {
   "slug": "Split_Firebolt",
@@ -16030,7 +16054,8 @@
      "Small Fireballs launched by this skill cannot return or be Recalled"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blizzard": {
   "slug": "Blizzard",
@@ -16525,7 +16550,8 @@
      "This skill's Drop Speed is affected by Cast Speed, up to +100%, but never slower than base speed"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Obscure": {
   "slug": "Obscure",
@@ -16876,7 +16902,8 @@
      "20.25% Blur Rating above its max stack when casting skills"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Mana Boil": {
   "slug": "Mana_Boil",
@@ -17263,7 +17290,8 @@
      "Loses the Euphoria effect when Mana drops to 0."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frost Impact": {
   "slug": "Frost_Impact",
@@ -17842,7 +17870,8 @@
      "In any situation, when inflicting Freeze, if this skill doesn't have Demolisher Charge, it immediately gains Demolisher Charge. Interval: 3 s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Path of Flames": {
   "slug": "Path_of_Flames",
@@ -18237,7 +18266,8 @@
      "This skill 21.5 % additional damage for every +1 additional Max Channeled Stack(s)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Berserking Blade": {
   "slug": "Berserking_Blade",
@@ -18951,7 +18981,8 @@
      "This skill +20% Steep Strike chance."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Charged Pummel": {
   "slug": "Charged_Pummel",
@@ -19742,7 +19773,8 @@
      "Movement is not restricted when the skill is being channeled"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Chain Lightning": {
   "slug": "Chain_Lightning",
@@ -20111,7 +20143,8 @@
      "+2 Jumps for this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Double Thrusts": {
   "slug": "Double_Thrusts",
@@ -20608,7 +20641,8 @@
      "100% of the increase or decrease on Skill Area is also applied to the Tracking Area of this skill's Shadows, up to 100%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Mind Control": {
   "slug": "Mind_Control",
@@ -21229,7 +21263,8 @@
      "Channels up to 5 stacks."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ring of Ice": {
   "slug": "Ring_of_Ice",
@@ -21599,7 +21634,8 @@
      "When defeating the enemies, +20% chance to be triggered again where the enemy is; Each icy ring may only trigger once"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Split Shot": {
   "slug": "Split_Shot",
@@ -22138,7 +22174,8 @@
      "After defeating enemies, Projectiles fired by this skill each have a 50% chance to fire 1 Projectile at up to 2 enemy(ies) within 8m"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Flame Slash": {
   "slug": "Flame_Slash",
@@ -22803,7 +22840,8 @@
      "This skill +20% Steep Strike chance."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Icy Blade": {
   "slug": "Icy_Blade",
@@ -23601,7 +23639,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frost Spike": {
   "slug": "Frost_Spike",
@@ -24310,7 +24349,8 @@
      "100% of the increase or decrease on Skill Area is also applied to the Tracking Area of this skill's Shadows, up to 100%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Wilt Spike": {
   "slug": "Wilt_Spike",
@@ -24899,7 +24939,8 @@
      "Converts 100% of the skill's Physical Damage to Erosion Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Lightning Shot": {
   "slug": "Lightning_Shot",
@@ -25401,7 +25442,8 @@
      "Converts 100% of the skill's Physical Damage to Lightning Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Corrosive Shot": {
   "slug": "Corrosive_Shot",
@@ -26242,7 +26284,8 @@
      "This skill's max base Terra quantity is 1"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Burning Shot": {
   "slug": "Burning_Shot",
@@ -26784,7 +26827,8 @@
      "This skill causes an explosion upon hitting an Ignited enemy, dealing True Damage equal to 100% of the Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's Cooldown for the same enemy: 5s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Electrifying Shot": {
   "slug": "Electrifying_Shot",
@@ -27240,7 +27284,8 @@
      "Projectiles from this skill always Penetrate"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Corrosive Throw": {
   "slug": "Corrosive_Throw",
@@ -27860,7 +27905,8 @@
      "The skill's Shotgun Effect falloff coefficient is 87%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Inexhaustible Barrage": {
   "slug": "Inexhaustible_Barrage",
@@ -28527,7 +28573,8 @@
      "Channels up to 5 stacks."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Rain of Arrows": {
   "slug": "Rain_of_Arrows",
@@ -29067,7 +29114,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Savage Charge": {
   "slug": "Savage_Charge",
@@ -29819,7 +29867,8 @@
      "You can pass through enemies while channeling this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ice Lances": {
   "slug": "Ice_Lances",
@@ -30271,7 +30320,8 @@
      "The skill's Shotgun Effect falloff coefficient is 80%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Sparkle": {
   "slug": "Sparkle",
@@ -30683,7 +30733,8 @@
      "Projectile Duration: 1.5s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ring of Blades": {
   "slug": "Ring_of_Blades",
@@ -31393,7 +31444,8 @@
      "This skill is not affected by Projectile Size"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Flame Core": {
   "slug": "Flame_Core",
@@ -31888,7 +31940,8 @@
      "If you are within 10m from the Sentry placed by the skill, the Sentry has +20% additional Cast Frequency"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Lightning Storm": {
   "slug": "Lightning_Storm",
@@ -32343,7 +32396,8 @@
      "This skill can summon up to 40 Lightning Storm(s)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Flame Jet": {
   "slug": "Flame_Jet",
@@ -33158,7 +33212,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frost Terra": {
   "slug": "Frost_Terra",
@@ -33765,7 +33820,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Scorching Beam": {
   "slug": "Scorching_Beam",
@@ -34307,7 +34363,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Wilting Beam": {
   "slug": "Wilting_Beam",
@@ -34868,7 +34925,8 @@
      "Channels up to 5 stacks."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frigid Transmission": {
   "slug": "Frigid_Transmission",
@@ -35282,7 +35340,8 @@
      "Inflicts Frostbite when dealing Hit Cold Damage. Lasts for 1s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Forced Start": {
   "slug": "Forced_Start",
@@ -35672,7 +35731,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Aegis of Fire": {
   "slug": "Aegis_of_Fire",
@@ -36209,7 +36269,8 @@
      "Deals 20-125 Secondary Fire Damage."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Delayed Pain": {
   "slug": "Delayed_Pain",
@@ -36557,7 +36618,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Defensive Buffer": {
   "slug": "Defensive_Buffer",
@@ -36589,7 +36651,8 @@
    ]
   ],
   "id": 7081,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Brisk Wind": {
   "slug": "Brisk_Wind",
@@ -37145,7 +37208,8 @@
      "Stacks up to 3 time(s)."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Burst of Anger": {
   "slug": "Burst_of_Anger",
@@ -37702,7 +37766,8 @@
      "While this skill lasts, loses 2% Max Life and Max Energy Shield every second"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Scorching Pulse": {
   "slug": "Scorching_Pulse",
@@ -38114,7 +38179,8 @@
      "Reaps 1.25 s of Damage Over Time when the skill hits"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Fixate": {
   "slug": "Fixate",
@@ -38548,7 +38614,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Secret Origin Unleash": {
   "slug": "Secret_Origin_Unleash",
@@ -38937,7 +39004,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Aim": {
   "slug": "Aim",
@@ -39367,7 +39435,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Swiftness Dew": {
   "slug": "Swiftness_Dew",
@@ -39759,7 +39828,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Groundshaker": {
   "slug": "Groundshaker",
@@ -40300,7 +40370,8 @@
      "+10% additional Skill Area when the skill consumes Demolisher Charge"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Focused Shot": {
   "slug": "Focused_Shot",
@@ -40839,7 +40910,8 @@
      "For every 10 Fervor Rating, the skill's damage is additionall increased based on the distance between the character and the enemy, up to +4% additional damage to a distant enemy. This skill is affected by Fervor Effect"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Fire Burst": {
   "slug": "Fire_Burst",
@@ -41167,7 +41239,8 @@
      "Deals 607-1128 SpellFire Damage."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunderbolt Overload": {
   "slug": "Thunderbolt_Overload",
@@ -41622,7 +41695,8 @@
      "When this skill's Split Quantity exceed 3 , +30% additional damage for each additional Split (this effect does not include Split Quantity provided by the Support Skill)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Fearless Warcry": {
   "slug": "Fearless_Warcry",
@@ -42052,7 +42126,8 @@
      "Lasts 3s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Raging Warcry": {
   "slug": "Raging_Warcry",
@@ -42523,7 +42598,8 @@
      "Lasts 3.5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Charging Warcry": {
   "slug": "Charging_Warcry",
@@ -42552,7 +42628,8 @@
    ]
   ],
   "id": 7122,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Black Hole": {
   "slug": "Black_Hole",
@@ -43130,7 +43207,8 @@
      "You deal + 4.55% additional Damage Over Time to enemies in the Black Hole for every 10 Affliction they have for 4s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Summon Machine Guard": {
   "slug": "Summon_Machine_Guard",
@@ -43524,7 +43602,8 @@
      "0.5% Skill Area for Minions summoned by this skill for every 1 Command"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Summon Spider Tank": {
   "slug": "Summon_Spider_Tank",
@@ -44041,7 +44120,8 @@
      "The max amount of Projectiles that can be fired by Minions summoned by this skill are 5"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Timid": {
   "slug": "Timid",
@@ -44390,7 +44470,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Electrocute": {
   "slug": "Electrocute",
@@ -44740,7 +44821,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Vulnerability": {
   "slug": "Vulnerability",
@@ -45131,7 +45213,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Scorch": {
   "slug": "Scorch",
@@ -45522,7 +45605,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Entangled Pain": {
   "slug": "Entangled_Pain",
@@ -45871,7 +45955,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Corruption": {
   "slug": "Corruption",
@@ -46262,7 +46347,8 @@
      "Lasts 5s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Life Tonic": {
   "slug": "Life_Tonic",
@@ -46655,7 +46741,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Mana Tonic": {
   "slug": "Mana_Tonic",
@@ -47048,7 +47135,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Elemental Shock": {
   "slug": "Elemental_Shock",
@@ -47397,7 +47485,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Machine Army": {
   "slug": "Machine_Army",
@@ -47831,7 +47920,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Prayer": {
   "slug": "Prayer",
@@ -48180,7 +48270,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Dark Gate": {
   "slug": "Dark_Gate",
@@ -48614,7 +48705,8 @@
      "+20% Minion Movement Speed while the skill lasts"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunderlight Bond": {
   "slug": "Thunderlight_Bond",
@@ -49091,7 +49183,8 @@
      "Damage triggers Lucky when buffs are persistent"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Arcane Circle": {
   "slug": "Arcane_Circle",
@@ -49487,7 +49580,8 @@
      "Each buff grants 3.35% additional Spell Damage. Stacks up to 15 times."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ice Bond": {
   "slug": "Ice_Bond",
@@ -50068,7 +50162,8 @@
      "While the buff is active, the character's other skills 29.25% additional Cold Damage against Frostbitten enemies"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thirst Dew": {
   "slug": "Thirst_Dew",
@@ -50501,7 +50596,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Reform": {
   "slug": "Reform",
@@ -50934,7 +51030,8 @@
      "Refreshes the Barrier owned upon casting the skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Centralized Loading": {
   "slug": "Centralized_Loading",
@@ -51371,7 +51468,8 @@
      "Lasts 1s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blink Arrow": {
   "slug": "Blink_Arrow",
@@ -52036,7 +52134,8 @@
      "Lasts 2s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Swift Shadow Raid": {
   "slug": "Swift_Shadow_Raid",
@@ -52407,7 +52506,8 @@
      "75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Safeguard Ring": {
   "slug": "Safeguard_Ring",
@@ -52965,7 +53065,8 @@
      "-24.3% additional damage dealt by enemies outside the circle as the buff lasts"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Icebound Beam": {
   "slug": "Icebound_Beam",
@@ -53713,7 +53814,8 @@
      "The skill's Shotgun Effect falloff coefficient is 65%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Spiral Strike": {
   "slug": "Spiral_Strike",
@@ -54210,7 +54312,8 @@
      "75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Compound Tonic": {
   "slug": "Compound_Tonic",
@@ -54644,7 +54747,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Moon Strike": {
   "slug": "Moon_Strike",
@@ -55186,7 +55290,8 @@
      "This skill +20% Steep Strike chance."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Howling Gale": {
   "slug": "Howling_Gale",
@@ -55804,7 +55909,8 @@
      "Bonuses and additional bonuses for Cast Speed are also applied to Gale's Attack Frequency"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blazing Bullet": {
   "slug": "Blazing_Bullet",
@@ -56430,7 +56536,8 @@
      "Converts 100% of the skill's Physical Damage to Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunder Slash": {
   "slug": "Thunder_Slash",
@@ -57104,7 +57211,8 @@
      "+6% Attack Speed for this skill for every attack made during Multistrike"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunder Spike": {
   "slug": "Thunder_Spike",
@@ -57560,7 +57668,8 @@
      "100% of the increase or decrease on Skill Area is also applied to the Tracking Area of this skill's Shadows, up to 100%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Haunting Abomination": {
   "slug": "Haunting_Abomination",
@@ -58143,7 +58252,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frost Core": {
   "slug": "Frost_Core",
@@ -58722,7 +58832,8 @@
      "Projectiles fired by the skill are not affected by Projectile Quantity bonuses."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunder Core": {
   "slug": "Thunder_Core",
@@ -59261,7 +59372,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ghost Blade Einherjar": {
   "slug": "Ghost_Blade_Einherjar",
@@ -60227,7 +60339,8 @@
      "Converts 100% of the Physical Damage dealt by the Sentries placed by this skill to Erosion Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Arrow Einherjar": {
   "slug": "Arrow_Einherjar",
@@ -60979,7 +61092,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Summon Grim Phantom": {
   "slug": "Summon_Grim_Phantom",
@@ -61021,7 +61135,8 @@
    ]
   ],
   "id": 7182,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Overpower": {
   "slug": "Overpower",
@@ -61349,7 +61464,8 @@
      "Deals Attack Physical Damage equal to 54% Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Onslaught Punch": {
   "slug": "Onslaught_Punch",
@@ -61678,7 +61794,8 @@
      "Deals Attack Physical Damage equal to 83% Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Aimed Shot": {
   "slug": "Aimed_Shot",
@@ -62048,7 +62165,8 @@
      "+2 Penetration for this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blazing Dance": {
   "slug": "Blazing_Dance",
@@ -62376,7 +62494,8 @@
      "Deals Spell Fire Damage equal to 110% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blazing Spin": {
   "slug": "Blazing_Spin",
@@ -62893,7 +63012,8 @@
      "Deals Persistent Fire Damage equal to 136% Base Damage every second"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blazing Incineration": {
   "slug": "Blazing_Incineration",
@@ -63246,7 +63366,8 @@
      "#skillstone, 1894, affix#"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Molten Rising": {
   "slug": "Molten_Rising",
@@ -63575,7 +63696,8 @@
      "Deals 637% of Base Damage as Spell Fire Damage."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Glacier Ripples": {
   "slug": "Glacier_Ripples",
@@ -63903,7 +64025,8 @@
      "Deals Spell Cold Damage equal to 110% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Frost Release": {
   "slug": "Frost_Release",
@@ -64526,7 +64649,8 @@
      "When at Stage 4 or higher, triggers this skill after casting 5 other skills"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Permafrost Cast": {
   "slug": "Permafrost_Cast",
@@ -64936,7 +65060,8 @@
      "When at Stage 3 or higher, the skill deals +1% additional damage for every 3 Frostbite Rating the enemy has"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ice Earthshaker": {
   "slug": "Ice_Earthshaker",
@@ -65306,7 +65431,8 @@
      "Inflicts Frostbite when this skill deals Hit Cold Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Lightning Star": {
   "slug": "Lightning_Star",
@@ -65636,7 +65762,8 @@
      "Deals Attack Physical Damage equal to 232% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunderlight Arrow": {
   "slug": "Thunderlight_Arrow",
@@ -66212,7 +66339,8 @@
      "The Projectile Quantity of this skill is not affected by Projectile Quantity bonuses."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thundercloud Surge": {
   "slug": "Thundercloud_Surge",
@@ -66241,7 +66369,8 @@
    ]
   ],
   "id": 7196,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Lightning Surge": {
   "slug": "Lightning_Surge",
@@ -66822,7 +66951,8 @@
      "Deals Attack Physical Damage equal to 301% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "High Energy Beam": {
   "slug": "High_Energy_Beam",
@@ -67357,7 +67487,8 @@
      "The skill's Shotgun Effect falloff coefficient is 70%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Destructive Light Cannon": {
   "slug": "Destructive_Light_Cannon",
@@ -67808,7 +67939,8 @@
      "For every 1 Beam(s), this skill 21.5% additional damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Whirlwind Blade": {
   "slug": "Whirlwind_Blade",
@@ -68391,7 +68523,8 @@
      "The skill's Shotgun Effect falloff coefficient is 75%."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Lightning Beam": {
   "slug": "Lightning_Beam",
@@ -69055,7 +69188,8 @@
      "No more Thunderbolts will be generated after reaching the upper limit."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Speed Phantom": {
   "slug": "Speed_Phantom",
@@ -69576,7 +69710,8 @@
      "For every 1 stack(s) of Euphoria, 3.55% additional Spell Damage, up to 8 stacks, lasting for 1.2s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Archery Bond": {
   "slug": "Archery_Bond",
@@ -70135,7 +70270,8 @@
      "24.3% Cast Speed for Spell Projectile Skills"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Nourishment of Life": {
   "slug": "Nourishment_of_Life",
@@ -70486,7 +70622,8 @@
      "While the skill lasts, Spirit Magi within range 115.7 initial Growth"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Dazzling Bloom": {
   "slug": "Dazzling_Bloom",
@@ -70920,7 +71057,8 @@
      "Lasts for 3s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Star Stalker": {
   "slug": "Star_Stalker",
@@ -71395,7 +71533,8 @@
      "The Projectiles launched by this skill are not affected by Penetrate, Jump, or Return effects"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Harmonious Field": {
   "slug": "Harmonious_Field",
@@ -71870,7 +72009,8 @@
      "Movement is not restricted when the skill is being channeled."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Shackles of Malice": {
   "slug": "Shackles_of_Malice",
@@ -72369,7 +72509,8 @@
      "For every 1 Curse Effect inflicted on the enemy hit by the chain, the explosion 25% additional Hit Damage (multiplies)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Shattered Stone": {
   "slug": "Shattered_Stone",
@@ -72698,7 +72839,8 @@
      "Deals Attack Physical Damage equal to 107% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Gold Rush": {
   "slug": "Gold_Rush",
@@ -72730,7 +72872,8 @@
    ]
   ],
   "id": 7211,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Rock Blast": {
   "slug": "Rock_Blast",
@@ -73100,7 +73243,8 @@
      "When at Stage 3 or higher, for each enemy within 8 m, 3.5% additional damage and +3% Skill Area for this skill. Stacks up to 8 time(s)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Towering Mountains": {
   "slug": "Towering_Mountains",
@@ -73512,7 +73656,8 @@
      "0.2% additional damage for this skill for every +1% Attack Speed"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Scattered Mud": {
   "slug": "Scattered_Mud",
@@ -73840,7 +73985,8 @@
      "Deals Spell Erosion Damage equal to 100% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Withering Payback": {
   "slug": "Withering_Payback",
@@ -73872,7 +74018,8 @@
    ]
   ],
   "id": 7216,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Bleak Grass": {
   "slug": "Bleak_Grass",
@@ -74450,7 +74597,8 @@
      "When at Stage 3 or higher, -8% additional Movement Speed (multiplies) for enemies for 2 s after being hit by this skill. Stacks up to 4 time(s)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "World of Thorns": {
   "slug": "World_of_Thorns",
@@ -74861,7 +75009,8 @@
      "The skill's Shotgun Effect falloff coefficient is 95%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Rising Edge": {
   "slug": "Rising_Edge",
@@ -75210,7 +75359,8 @@
      "Lasts 6s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Crescent Slash": {
   "slug": "Crescent_Slash",
@@ -76139,7 +76289,8 @@
      "-25% additional damage when this skill is triggered"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Serpent Beam": {
   "slug": "Serpent_Beam",
@@ -77149,7 +77300,8 @@
      "The Beam Quantity of this skill is not affected by the number of Beams"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Gale Slash": {
   "slug": "Gale_Slash",
@@ -78202,7 +78354,8 @@
      "This skill cannot be supported by Activation Medium Skills"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Spectral Slash": {
   "slug": "Spectral_Slash",
@@ -79120,7 +79273,8 @@
      "-12% additional damage when this skill is triggered"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Vendetta": {
   "slug": "Vendetta",
@@ -79143,7 +79297,8 @@
    ]
   ],
   "id": 7227,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Shockwave Warcry": {
   "slug": "Shockwave_Warcry",
@@ -79574,7 +79729,8 @@
      "Lasts for 3s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Endless Vendetta": {
   "slug": "Endless_Vendetta",
@@ -79597,7 +79753,8 @@
    ]
   ],
   "id": 7229,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Frostclaw": {
   "slug": "Frostclaw",
@@ -79967,7 +80124,8 @@
      "Converts 99% of the skill's Cold Damage to Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Firebird": {
   "slug": "Firebird",
@@ -80379,7 +80537,8 @@
      "For every enemy hit by the Projectiles fired by this skill, gains 1 stack of a buff: Adds 10% of Cold Damage as Fire Damage. Stacks up to 8 time(s). Lasts for 4s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Earthshatter": {
   "slug": "Earthshatter",
@@ -80707,7 +80866,8 @@
      "Deals Attack Physical Damage equal to 63% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Aember Rain": {
   "slug": "Aember_Rain",
@@ -81076,7 +81236,8 @@
      "+2 Penetration for this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Molten Barrage": {
   "slug": "Molten_Barrage",
@@ -81408,7 +81569,8 @@
      "Deals Attack Physical Damage equal to 104% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "All-Out Volley": {
   "slug": "All-Out_Volley",
@@ -81738,7 +81900,8 @@
      "Deals Attack Physical Damage equal to 87% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Rockfall": {
   "slug": "Rockfall",
@@ -82066,7 +82229,8 @@
      "Deals Spell Physical Damage equal to 34% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunderfall": {
   "slug": "Thunderfall",
@@ -82475,7 +82639,8 @@
      "This skill's Shotgun Effect falloff coefficient is 95%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Kinetic Thrust": {
   "slug": "Kinetic_Thrust",
@@ -82803,7 +82968,8 @@
      "Deals Attack Physical Damage equal to 47% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Groundslam": {
   "slug": "Groundslam",
@@ -83173,7 +83339,8 @@
      "Gains a buff when casting this skill: -25% additional damage dealt by enemies within 10m nearby. Lasts for 5 s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Overstrike": {
   "slug": "Overstrike",
@@ -83502,7 +83669,8 @@
      "Deals Attack Physical Damage equal to 54% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Searing Crush": {
   "slug": "Searing_Crush",
@@ -83873,7 +84041,8 @@
      "Gains a buff when casting this skill: +50% additional damage dealt. Lasts 5 s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Sweep": {
   "slug": "Sweep",
@@ -84200,7 +84369,8 @@
      "Deals Spell Erosion Damage equal to 56% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Rootsurge": {
   "slug": "Rootsurge",
@@ -84654,7 +84824,8 @@
      "The Projectiles fired by this skill cannot return."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blitz Strike": {
   "slug": "Blitz_Strike",
@@ -85025,7 +85196,8 @@
      "+100% additional damage for the next Burst Hammer cast after casting this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Burst Hammer": {
   "slug": "Burst_Hammer",
@@ -85477,7 +85649,8 @@
      "This skill's Shotgun Effect falloff coefficient is 64%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Firebomb": {
   "slug": "Firebomb",
@@ -85805,7 +85978,8 @@
      "Deals Spell Fire Damage equal to 73% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Pyromania": {
   "slug": "Pyromania",
@@ -86133,7 +86307,8 @@
      "Deals Persistent Fire Damage equal to 68% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Flickering Shadow": {
   "slug": "Flickering_Shadow",
@@ -86544,7 +86719,8 @@
      "This skill cannot inflict Wilt"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Sin of the Fallen": {
   "slug": "Sin_of_the_Fallen",
@@ -86915,7 +87091,8 @@
      "+100% Wilt Chance for this skill and adds 5 - 5 Base Wilt Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blade of Glory": {
   "slug": "Blade_of_Glory",
@@ -87243,7 +87420,8 @@
      "Deals Attack Physical Damage equal to 37% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "High Court Covenant": {
   "slug": "High_Court_Covenant",
@@ -87613,7 +87791,8 @@
      "Gains a buff when casting this skill: +300 Critical Strike Rating and +75% Critical Strike Damage for 4 s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ravaging Slash": {
   "slug": "Ravaging_Slash",
@@ -87941,7 +88120,8 @@
      "Deals Attack Physical Damage equal to 74% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Auric Shot": {
   "slug": "Auric_Shot",
@@ -88270,7 +88450,8 @@
      "Deals Attack Physical Damage equal to 41% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Gravelshot": {
   "slug": "Gravelshot",
@@ -88640,7 +88821,8 @@
      "The skill's Projectiles' effect after splitting -50% additional damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Divine Judgment": {
   "slug": "Divine_Judgment",
@@ -89009,7 +89191,8 @@
      "Gains a buff when casting this skill: Lucky Damage and +60% additional Max Damage for 4 s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Javelin of Judgment": {
   "slug": "Javelin_of_Judgment",
@@ -89337,7 +89520,8 @@
      "Deals Spell Lightning Damage equal to 62% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Spikeburst": {
   "slug": "Spikeburst",
@@ -89831,7 +90015,8 @@
      "This skill's Shotgun Effect falloff coefficient is 64%"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Tailsweep": {
   "slug": "Tailsweep",
@@ -90161,7 +90346,8 @@
      "Deals Attack Physical Damage equal to 73% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Impaling Thrust": {
   "slug": "Impaling_Thrust",
@@ -90531,7 +90717,8 @@
      "Gains a buff when casting this skill: +60% Skill Area and +40% additional Area Damage for 4 s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Twinstrike": {
   "slug": "Twinstrike",
@@ -90859,7 +91046,8 @@
      "Deals Attack Physical Damage equal to 23% of Base Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Undercurrent": {
   "slug": "Undercurrent",
@@ -91227,7 +91415,8 @@
      "+2 Penetration for this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Resistance Dew": {
   "slug": "Resistance_Dew",
@@ -91619,7 +91808,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Steadfast Dew": {
   "slug": "Steadfast_Dew",
@@ -92011,7 +92201,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Nimbleness Dew": {
   "slug": "Nimbleness_Dew",
@@ -92403,7 +92594,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Tenacity Dew": {
   "slug": "Tenacity_Dew",
@@ -92836,7 +93028,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Tortoise Shell Distillate": {
   "slug": "Tortoise_Shell_Distillate",
@@ -93269,7 +93462,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Scorpion Stinger Distillate": {
   "slug": "Scorpion_Stinger_Distillate",
@@ -93743,7 +93937,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Putrid Toad Distillate": {
   "slug": "Putrid_Toad_Distillate",
@@ -94217,7 +94412,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Saltpeter Mushroom Distillate": {
   "slug": "Saltpeter_Mushroom_Distillate",
@@ -94650,7 +94846,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Fire Lizard Distillate": {
   "slug": "Fire_Lizard_Distillate",
@@ -95083,7 +95280,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "White Rhino Distillate": {
   "slug": "White_Rhino_Distillate",
@@ -95557,7 +95755,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thunder Wood Distillate": {
   "slug": "Thunder_Wood_Distillate",
@@ -95990,7 +96189,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Ominous": {
   "slug": "Ominous",
@@ -96422,7 +96622,8 @@
      "Lasts for 5s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Thornfield": {
   "slug": "Thornfield",
@@ -97066,7 +97267,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Tidewell": {
   "slug": "Tidewell",
@@ -97774,7 +97976,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Fallen Star": {
   "slug": "Fallen_Star",
@@ -98440,7 +98643,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Storm Field": {
   "slug": "Storm_Field",
@@ -99103,7 +99307,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Nether Grasp": {
   "slug": "Nether_Grasp",
@@ -99746,7 +99951,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Commanding Warcry": {
   "slug": "Commanding_Warcry",
@@ -100135,7 +100341,8 @@
      "Lasts 3s."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Agony Dew": {
   "slug": "Agony_Dew",
@@ -100568,7 +100775,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Prism Butterfly Distillate": {
   "slug": "Prism_Butterfly_Distillate",
@@ -101001,7 +101209,8 @@
      "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging Progress, gains 1 Charge. Defeating a Normal/Magic/Rare/Boss enemy grants 1/3/6/100 Charging Progress."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Voltaic Ripple": {
   "slug": "Voltaic_Ripple",
@@ -101501,7 +101710,8 @@
      "This skill's max base Terra quantity is 1."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Psionic Missile": {
   "slug": "Psionic_Missile",
@@ -101915,7 +102125,8 @@
      "Projectiles of this skill cannot Penetrate, Jump, Return, or Recall"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Forking Thunder": {
   "slug": "Forking_Thunder",
@@ -102453,7 +102664,8 @@
      "Secondary Projectiles launched by this skill cannot return or be Recalled."
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Moon's Dawn": {
   "slug": "Moons_Dawn",
@@ -103117,7 +103329,8 @@
      "Secondary Moonblades launched by this skill cannot return or be Recalled"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Blazing Meteor": {
   "slug": "Blazing_Meteor",
@@ -103537,7 +103750,8 @@
      "Causes 1 explosion that deals 431-646 Spell Fire Damage. Disappears after taking 1 hit"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Hound's Fangs": {
   "slug": "Hounds_Fangs",
@@ -104000,7 +104214,8 @@
      "Max Bite Charge: 15 stacks"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Stasis Vault": {
   "slug": "Stasis_Vault",
@@ -104041,7 +104256,8 @@
    ]
   ],
   "id": 7355,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Supreme Descent": {
   "slug": "Supreme_Descent",
@@ -104082,7 +104298,8 @@
    ]
   ],
   "id": 7356,
-  "levels": []
+  "levels": [],
+  "category": "active"
  },
  "Multistrike": {
   "slug": "Multistrike",
@@ -153692,7 +153909,8 @@
      "40.5% additional Melee Skill Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Weapon Amplification": {
   "slug": "Weapon_Amplification",
@@ -153999,7 +154217,8 @@
      "45.5% additional Physical Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Rejuvenation": {
   "slug": "Rejuvenation",
@@ -154305,7 +154524,8 @@
      "+464 Life Regeneration per second"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Electric Conversion": {
   "slug": "Electric_Conversion",
@@ -154612,7 +154832,8 @@
      "45.5% additional Lightning Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Frigid Domain": {
   "slug": "Frigid_Domain",
@@ -154919,7 +155140,8 @@
      "45.5% additional Cold Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Nimbleness": {
   "slug": "Nimbleness",
@@ -155266,7 +155488,8 @@
      "+20% additional Evasion"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Spell Amplification": {
   "slug": "Spell_Amplification",
@@ -155573,7 +155796,8 @@
      "45.5% additional Spell Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Energy Fortress": {
   "slug": "Energy_Fortress",
@@ -155920,7 +156144,8 @@
      "17.7% additional Max Energy Shield"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Magical Source": {
   "slug": "Magical_Source",
@@ -156226,7 +156451,8 @@
      "+220 Mana regeneration per second"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise Projectiles": {
   "slug": "Precise_Projectiles",
@@ -156615,7 +156841,8 @@
      "+10% Projectile Speed"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Elemental Resistance": {
   "slug": "Elemental_Resistance",
@@ -156965,7 +157192,8 @@
      "-12% additional Elemental Damage taken"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Swiftness": {
   "slug": "Swiftness",
@@ -157271,7 +157499,8 @@
      "24.5% Movement Speed"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Deep Pain": {
   "slug": "Deep_Pain",
@@ -157577,7 +157806,8 @@
      "45.5% additional Damage Over Time"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Erosion Amplification": {
   "slug": "Erosion_Amplification",
@@ -157884,7 +158114,8 @@
      "45.5% additional Erosion Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Charged Flames": {
   "slug": "Charged_Flames",
@@ -158191,7 +158422,8 @@
      "45.5% additional Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Steadfast": {
   "slug": "Steadfast",
@@ -158538,7 +158770,8 @@
      "+20% additional Armor"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Summon Fire Magus": {
   "slug": "Summon_Fire_Magus",
@@ -159261,7 +159494,8 @@
      "Ultimate: Rising Molten."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Summon Frost Magus": {
   "slug": "Summon_Frost_Magus",
@@ -160025,7 +160259,8 @@
      "Ultimate: Ice Earthshaker."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Summon Thunder Magus": {
   "slug": "Summon_Thunder_Magus",
@@ -160789,7 +161024,8 @@
      "Ultimate: Lightning Surge."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Acuteness Focus": {
   "slug": "Acuteness_Focus",
@@ -161370,7 +161606,8 @@
      "Deals 479% Weapon Attack Damage."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Corrosion Focus": {
   "slug": "Corrosion_Focus",
@@ -162081,7 +162318,8 @@
      "Projectile Duration: 2s"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Ice Focus": {
   "slug": "Ice_Focus",
@@ -162625,7 +162863,8 @@
      "Deals 467-701 Spell Cold Damage."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Thunder Focus": {
   "slug": "Thunder_Focus",
@@ -163207,7 +163446,8 @@
      "Deals 1109% Weapon Attack Damage."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Flame Focus": {
   "slug": "Flame_Focus",
@@ -163768,7 +164008,8 @@
      "+10% additional Skill Area for this skill for each time you inflict Ignite recently. Stacks up to 6 time(s)"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Summon Rock Magus": {
   "slug": "Summon_Rock_Magus",
@@ -164491,7 +164732,8 @@
      "Ultimate: Towering Mountains"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Summon Erosion Magus": {
   "slug": "Summon_Erosion_Magus",
@@ -165255,7 +165497,8 @@
      "Ultimate: World of Thorns"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Radical Order": {
   "slug": "Radical_Order",
@@ -165603,7 +165846,8 @@
      "+25% Minion Aggressiveness (Not affected by Aura Effects)"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Cruelty": {
   "slug": "Cruelty",
@@ -165993,7 +166237,8 @@
      "2.5% additional Aura Effect per stack of the buff for 4 s. Stacks up to 40 time(s) (Not affected by Aura Effects)"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Domain Expansion": {
   "slug": "Domain_Expansion",
@@ -166381,7 +166626,8 @@
      "+20% Skill Area when there are at least 8 enemies within 10 m"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Ailment Amplification": {
   "slug": "Ailment_Amplification",
@@ -166769,7 +167015,8 @@
      "+10% Ailment Duration"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Fearless": {
   "slug": "Precise_Fearless",
@@ -167158,7 +167405,8 @@
      "+8% Melee Attack Speed"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Weapon Amplification": {
   "slug": "Precise_Weapon_Amplification",
@@ -167465,7 +167713,8 @@
      "50.5% additional Physical Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Rejuvenation": {
   "slug": "Precise_Rejuvenation",
@@ -167771,7 +168020,8 @@
      "Regenerates 14% Life per second"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Electric Conversion": {
   "slug": "Precise_Electric_Conversion",
@@ -168078,7 +168328,8 @@
      "50.5% additional Lightning Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Frigid Domain": {
   "slug": "Precise_Frigid_Domain",
@@ -168385,7 +168636,8 @@
      "50.5% additional Cold Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Nimbleness": {
   "slug": "Precise_Nimbleness",
@@ -168732,7 +168984,8 @@
      "+30% additional Evasion"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Magical Source": {
   "slug": "Precise_Magical_Source",
@@ -169079,7 +169332,8 @@
      "+15% Mana Regeneration Speed"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Precise Projectiles": {
   "slug": "Precise_Precise_Projectiles",
@@ -169468,7 +169722,8 @@
      "+10% Projectile Speed"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Elemental Resistance": {
   "slug": "Precise_Elemental_Resistance",
@@ -169859,7 +170114,8 @@
      "+15% chance to avoid Elemental Ailments"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Swiftness": {
   "slug": "Precise_Swiftness",
@@ -170165,7 +170421,8 @@
      "30.5% Movement Speed"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Deep Pain": {
   "slug": "Precise_Deep_Pain",
@@ -170512,7 +170769,8 @@
      "+30 Affliction inflicted per second"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Erosion Amplification": {
   "slug": "Precise_Erosion_Amplification",
@@ -170819,7 +171077,8 @@
      "50.5% additional Erosion Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Charged Flames": {
   "slug": "Precise_Charged_Flames",
@@ -171126,7 +171385,8 @@
      "50.5% additional Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Acuteness Focus": {
   "slug": "Precise_Acuteness_Focus",
@@ -171748,7 +172008,8 @@
      "Deals 479% Weapon Attack Damage."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Corrosion Focus": {
   "slug": "Precise_Corrosion_Focus",
@@ -172500,7 +172761,8 @@
      "Projectile Duration: 2s"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Ice Focus": {
   "slug": "Precise_Ice_Focus",
@@ -173087,7 +173349,8 @@
      "Deals 467-701 Spell Cold Damage."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Thunder Focus": {
   "slug": "Precise_Thunder_Focus",
@@ -173710,7 +173973,8 @@
      "Deals 1109% Weapon Attack Damage."
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Flame Focus": {
   "slug": "Precise_Flame_Focus",
@@ -174312,7 +174576,8 @@
      "+4% additional damage for this skill"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Radical Order": {
   "slug": "Precise_Radical_Order",
@@ -174701,7 +174966,8 @@
      "+10% additional Minion Max Life (Not affected by Aura Effects)"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Cruelty": {
   "slug": "Precise_Cruelty",
@@ -175091,7 +175357,8 @@
      "2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Domain Expansion": {
   "slug": "Precise_Domain_Expansion",
@@ -175561,7 +175828,8 @@
      "+4% additional Ailment Damage dealt by Area Skills when there are at least 5 enemies within 10 m"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Precise: Ailment Amplification": {
   "slug": "Precise_Ailment_Amplification",
@@ -175949,7 +176217,8 @@
      "+10% Ailment Duration"
     ]
    }
-  ]
+  ],
+  "category": "passive"
  },
  "Activation Medium: Perpetual Motion": {
   "slug": "Activation_Medium_Perpetual_Motion",

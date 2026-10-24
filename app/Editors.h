@@ -59,7 +59,8 @@ private:
     const nlohmann::json& skillData_;
     const nlohmann::json& traitData_;
     nlohmann::json* build_ = nullptr;
-    QStringList skillNames_;
+    QStringList activeNames_;
+    QStringList passiveNames_;
     QStringList supportNames_;
     std::string selKind_ = "active";
     int selIndex_ = 0;

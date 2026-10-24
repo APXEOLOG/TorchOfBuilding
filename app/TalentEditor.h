@@ -19,7 +19,8 @@ class LinkCanvas;
 // 7x5 grid: column c needs 3c points in the columns to its left, a linked node needs its prerequisite
 // fully allocated, Micro/Medium nodes take 3 points and Legendary Medium 1. Core talents: two on the main
 // god (at 12 and 24 points), one on other panels. Total points are limited by a budget (115 at most).
-// Nothing is blocked while editing: broken rules are listed as warnings for the user to fix.
+// Points and core talents that would break a rule are refused (owner). Any page can be chosen before the page
+// above has 24 points; that, and anything already broken in a loaded build, is listed as a warning.
 //
 // Build file: "talents" [{board, slot, core, nodes [[col,row,points]], prism}], "talent_points".
 class TalentEditor : public QWidget {
@@ -57,6 +58,8 @@ private:
     void refreshNodes(int row);
     void refreshWarnings();
     void click(int row, int col, int r, int delta);
+    QStringList newProblems(const nlohmann::json& after) const;
+    void refuse(const QStringList& reasons);
     void editPrism(int row, bool inverse);
     bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -67,5 +70,6 @@ private:
     QSpinBox* budget_;
     QLabel* spent_;
     QLabel* warnings_;
+    QLabel* notice_;   // why the last change was refused
     Row rows_[4];
 };

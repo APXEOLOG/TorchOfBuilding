@@ -245,9 +245,14 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         if (name.startsWith("Tartarus:") || name.startsWith("Origin Tartarus:")) continue;
         const auto tags = it->value("tags", nlohmann::json::array());
         const bool support = std::find(tags.begin(), tags.end(), "Support") != tags.end();
-        (support ? supportNames_ : skillNames_) << name;
+        // Active and passive slots each list their own kind (tlidb's index pages, scraper "skilltypes").
+        const std::string category = it->value("category", "");
+        if (support) supportNames_ << name;
+        else if (category == "active") activeNames_ << name;
+        else if (category == "passive") passiveNames_ << name;
     }
-    skillNames_.sort();
+    activeNames_.sort();
+    passiveNames_.sort();
     supportNames_.sort();
 
     auto* layout = new QVBoxLayout(this);
@@ -258,7 +263,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         auto* pick = new QRadioButton(i == 0 ? "1 (Main)" : QString::number(i + 1));
         auto* combo = new QComboBox;
         combo->addItem("(empty)");
-        combo->addItems(skillNames_);
+        combo->addItems(activeNames_);
         containsCompleter(combo);
         activeGrid->addWidget(pick, i, 0);
         activeGrid->addWidget(combo, i, 1);
@@ -267,7 +272,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         connect(combo, &QComboBox::currentIndexChanged, this, [this, i, combo] {
             if (updating_ || !build_) return;
             const QString name = combo->currentText();
-            if (name != "(empty)" && !skillNames_.contains(name)) return;
+            if (name != "(empty)" && !activeNames_.contains(name)) return;
             nlohmann::json& skills = (*build_)["skills"];
             nlohmann::json& active = arrayAt(skills, "active");
             while (active.size() < kActiveSlots) active.push_back(nullptr);
@@ -295,7 +300,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         auto* pick = new QRadioButton(QString::number(i + 1));
         auto* combo = new QComboBox;
         combo->addItem("(empty)");
-        combo->addItems(skillNames_);
+        combo->addItems(passiveNames_);
         containsCompleter(combo);
         auto* enabled = new QCheckBox("Enabled");
         passiveGrid->addWidget(pick, i, 0);
@@ -307,7 +312,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         connect(combo, &QComboBox::currentIndexChanged, this, [this, i, combo] {
             if (updating_ || !build_) return;
             const QString name = combo->currentText();
-            if (name != "(empty)" && !skillNames_.contains(name)) return;
+            if (name != "(empty)" && !passiveNames_.contains(name)) return;
             nlohmann::json& passive = arrayAt((*build_)["skills"], "passive");
             while (passive.size() < kPassiveSlots) passive.push_back(nullptr);
             nlohmann::json supports = nlohmann::json::array();

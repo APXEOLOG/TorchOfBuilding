@@ -251,6 +251,11 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& p
     auto* hint = new QLabel("Left-click a talent to add a point, right-click to remove one. Hover for details.");
     hint->setWordWrap(true);
     outer->addWidget(hint);
+    notice_ = new QLabel;
+    notice_->setWordWrap(true);
+    notice_->setStyleSheet("color: #e0a030");
+    notice_->setVisible(false);
+    outer->addWidget(notice_);
 
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
@@ -325,6 +330,16 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& p
                 for (QComboBox* box : rows_[r].core)
                     if (box->isVisibleTo(this) && !box->currentData().toString().isEmpty())
                         cores.push_back(box->currentData().toString().toStdString());
+                nlohmann::json after = *build_;
+                after["talents"][r]["core"] = cores;
+                const QStringList broken = newProblems(after);
+                refuse(broken);
+                if (!broken.isEmpty()) {   // e.g. not enough points on the page yet: put the pickers back
+                    updating_ = true;
+                    refreshRow(r);
+                    updating_ = false;
+                    return;
+                }
                 panel(r)["core"] = cores;
                 refreshWarnings();
                 emit changed();
@@ -362,13 +377,37 @@ int TalentEditor::spent() {
     return total;
 }
 
-// Adds or removes one point (within 0..max). Rules are not enforced here; broken ones show as warnings.
+// Rule breaks a change would add; empty when it is allowed. The game's rules are enforced (owner), except
+// that any page can be chosen before the page above has 24 points: that stays a warning.
+QStringList TalentEditor::newProblems(const nlohmann::json& after) const {
+    auto blocking = [&](const nlohmann::json& build) {
+        QStringList out;
+        for (const QString& p : problems(build, boards_))
+            if (!p.contains(QString("needs %1 points on Talent Page").arg(kRowUnlock))) out << p;
+        return out;
+    };
+    const QStringList before = blocking(*build_);
+    QStringList added;
+    for (const QString& p : blocking(after))
+        if (!before.contains(p)) added << p;
+    return added;
+}
+
+// Shows why the last change was refused (cleared by the next allowed one).
+void TalentEditor::refuse(const QStringList& reasons) {
+    notice_->setText(reasons.isEmpty() ? QString() : "Not allowed: " + reasons.join("; "));
+    notice_->setVisible(!reasons.isEmpty());
+}
+
+// Adds or removes one point (within 0..max), unless that breaks a rule: a column requirement, a linked
+// prerequisite (also when removing a point something else depends on), a core talent's points or the budget.
 void TalentEditor::click(int row, int col, int r, int delta) {
     if (!build_) return;
     const nlohmann::json* board = boardData(panel(row).value("board", ""));
     const nlohmann::json* node = board ? shownNode(*board, panel(row), col, r) : nullptr;
     if (!node || prismSlot(panel(row)) == std::pair{col, r} || inverseSlot(panel(row)) == std::pair{col, r}) return;
-    nlohmann::json& nodes = panel(row)["nodes"];
+    nlohmann::json after = *build_;
+    nlohmann::json& nodes = after["talents"][row]["nodes"];
     if (!nodes.is_array()) nodes = nlohmann::json::array();
     auto it = std::find_if(nodes.begin(), nodes.end(), [&](const nlohmann::json& n) { return n[0] == col && n[1] == r; });
     const int current = it == nodes.end() ? 0 : (*it)[2].get<int>();
@@ -377,6 +416,10 @@ void TalentEditor::click(int row, int col, int r, int delta) {
     if (it == nodes.end()) nodes.push_back({col, r, next});
     else if (next == 0) nodes.erase(it);
     else (*it)[2] = next;
+    const QStringList broken = newProblems(after);
+    refuse(broken);
+    if (!broken.isEmpty()) return;
+    panel(row)["nodes"] = nodes;
     refreshNodes(row);
     refreshWarnings();
     emit changed();
@@ -476,6 +519,8 @@ void TalentEditor::refreshRow(int r) {
         if (board)
             for (const auto& c : (*board)["core_talents"]) {
                 const int need = c.value("required_points", 24);
+                // The main god's two pickers: one core talent from the 12-point tier, one from the 24-point tier.
+                if (r == 0 && (k == 0) != (need < 24)) continue;
                 QString tip = QString("Needs %1 points on this page\n").arg(need);
                 for (const auto& m : c.value("mods", nlohmann::json::array())) tip += qs(m.get<std::string>()) + "\n";
                 box->addItem(QString("%1 (%2)").arg(qs(c.value("name", ""))).arg(need), qs(c.value("name", "")));

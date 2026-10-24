@@ -1,0 +1,126 @@
+#pragma once
+
+#include <QStringList>
+#include <QWidget>
+
+#include <nlohmann/json.hpp>
+
+class QComboBox;
+class QGridLayout;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QCheckBox;
+class QToolButton;
+class QVBoxLayout;
+
+// Divinity Slates (owner's rules): a 24-cell board (rows of 2, 4, 6, 6, 4, 2 cells), Tetris-shaped slates
+// (L, T, box, S/Z) that can be rotated and flipped, and named legendary slates with fixed shapes (Pedigree of
+// Gods, Fallen Starlight, A Corner of Divinity, Space Rift, Residence of Stars, 1x1 Sparks); the shape only
+// decides how a slate fits. A god slate has 2 fixed
+// and up to 3 branded mods from its god's pool, never core talents. Pedigree of Gods has 4 mods with up to
+// 2 core talents; Fallen Starlight up to 2 legendary mods, the rest Micro or Medium. Talents marked
+// "(Max Active Divinity: 1)" apply once for the whole board. Sparks of Moth Fire (one variant per side)
+// copies the bottom mod of the slate touching that side, Prairie of every slate touching it; neither copies
+// core talents. Space Rift (two variants) copies the Medium, Legendary Medium and Ultimate Nether King talents
+// of the slate on its left or right; Residence of Stars the Medium talents of every slate touching it. Older
+// build files' slates are custom lines. God slates are only the six gods; a god slate rolls its professions'
+// talents too. Named slates are picked by name and keep their fixed shape.
+//
+// Build file: "slates" [{name, kind (god|legendary|sparks|custom), slate (named slate), god, side, shape, rotation, flip, cell [col,row],
+// fixed, branded, mods, core_count, core_talents (Pedigree of Gods, by name), lines}]; the engine reads "lines"
+// and "core_talents". Mods a slate cannot roll are refused. Slates are moved in Edit layout, where they may
+// overlap or hang off the board until Done, which refuses a board that still breaks those rules.
+class SlateEditor : public QWidget {
+    Q_OBJECT
+
+public:
+    SlateEditor(const nlohmann::json& slates, QWidget* parent = nullptr);
+    void setBuild(nlohmann::json* build);
+
+    // Board cells of a shape, flipped left to right if asked, then turned (0-3 quarter turns), top-left at `cell`.
+    static std::vector<std::pair<int, int>> shapeCells(const std::string& shape, int rotation, std::pair<int, int> cell,
+                                                       bool flip = false);
+    static bool onBoard(std::pair<int, int> cell);
+    // Placement and slate rule breaks, as warnings.
+    static QStringList problems(const nlohmann::json& build);
+
+signals:
+    void changed();
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    nlohmann::json& slates();
+    nlohmann::json* selected();
+    void refresh();
+    void refreshBoard();
+    void showSlate();
+    void slateEdited();
+    void writeLines(nlohmann::json& slate);
+    void updateSparks();
+    void commit();
+    int slateAt(std::pair<int, int> cell);
+    bool fits(int index);
+    void startLayout();
+    void finishLayout();
+    void cancelLayout();
+    void layoutChanged();
+    void setLayoutControls();
+    bool layoutKey(int key);
+    QStringList layoutConflicts();
+    void notify(const QString& reason);
+    void pedigreeEdited();
+    QString pickMod(const std::string& type, int legendaryMods);
+    std::vector<std::pair<std::string, std::string>> talents(const nlohmann::json& slate) const;
+    QStringList poolTexts(const QString& god, bool allPools, bool cores) const;
+
+    const nlohmann::json& data_;
+    nlohmann::json* build_ = nullptr;
+    bool updating_ = false;
+
+    QToolButton* cells_[6][6];
+    QWidget* board_;
+    int dragSlate_ = -1;                 // slate being dragged on the board
+    bool dragMoved_ = false;
+    std::pair<int, int> dragGrab_;       // grabbed cell relative to the slate's top-left
+    std::pair<int, int> dragFrom_;
+    QListWidget* list_;
+    QLabel* warnings_;
+    QLineEdit* name_;
+    QComboBox* kind_;
+    QComboBox* shape_;
+    QSpinBox* rotation_;
+    QCheckBox* flip_;
+    QSpinBox* col_;
+    QSpinBox* row_;
+    QComboBox* god_;
+    QWidget* godPage_;
+    QComboBox* fixed_[2];
+    QComboBox* branded_[3];
+    QWidget* legendaryPage_;
+    QListWidget* mods_;
+    QLabel* modsLabel_;
+    QPushButton* addMod_;
+    QWidget* pedigreeBox_;
+    QComboBox* coreCount_;
+    QComboBox* pedigreeCore_[2];
+    QLabel* notice_;   // why the last change was refused, or the Edit layout help
+    bool layoutMode_ = false;          // Edit layout: free placement, checked on Done
+    nlohmann::json layoutBackup_;      // the slates before Edit layout, for Cancel
+    QPushButton* layoutButton_;
+    QPushButton* cancelLayout_;
+    QPushButton* takeOff_;
+    QPushButton* addSlate_;
+    QPushButton* removeSlate_;
+    QWidget* sparksPage_;
+    QComboBox* side_;
+    QLabel* sideLabel_;
+    QLabel* sparksCopy_;
+    QWidget* customPage_;
+    QPlainTextEdit* lines_;
+};

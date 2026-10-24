@@ -116,6 +116,24 @@ TEST_CASE("Crafted prisms: per-point area effects, amplify, core replacement; In
     CHECK(talentLines(loadBuild(data, mirrored)) < before);
 }
 
+TEST_CASE("A Max Active Divinity 1 slate talent counts once across the board") {
+    nlohmann::json build = youga();
+    build["slates"] = nlohmann::json::array();
+    auto spellDamage = [&](int copies) {
+        build["slates"] = nlohmann::json::array();
+        for (int i = 0; i < copies; ++i)
+            build["slates"].push_back({{"name", "Test " + std::to_string(i)},
+                                       {"lines", {"+8% additional Spell Damage(Max Active Divinity: 1)", "+9% damage"}}});
+        const BuildState b = loadBuild(gameData(), build);
+        double additional = 0, increased = 0;
+        for (const Mod& m : b.mods.mods())
+            if (m.source.rfind("Slate: Test", 0) == 0) (m.type == ModType::Additional ? additional : increased) += m.value;
+        return std::pair{additional, increased};
+    };
+    CHECK(spellDamage(1) == std::pair{8.0, 9.0});
+    CHECK(spellDamage(2) == std::pair{8.0, 18.0});   // the marked line once, the plain one twice
+}
+
 TEST_CASE("Activation Mediums use the chosen tier, bonus and rolls") {
     nlohmann::json build = youga();
     for (auto& skill : build["skills"]["active"])

@@ -22,6 +22,10 @@ struct CraftData {
     nlohmann::json crafting;
     nlohmann::json legendaries;
     nlohmann::json prisms;   // prisms.json: Ethereal Prism pools
+    nlohmann::json slates;   // slates.json: Divinity Slate talent pools
+    nlohmann::json pactspirits;   // pactspirits.json: Pactspirit levels and nodes
+    nlohmann::json fates;         // fates.json: Micro/Medium Fates, Kismets, Dual Kismets
+    nlohmann::json followers;     // {"letters": followers.json, "mods": follower_mods.json (Tartarus skill pools)}
 };
 
 // One modifier text with rolled ranges, "+(154–220) Max Life", and a value chosen for each range.

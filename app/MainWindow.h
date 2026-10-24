@@ -15,6 +15,9 @@
 class GearEditor;
 class HeroEditor;
 class TalentEditor;
+class SlateEditor;
+class PactEditor;
+class FollowerEditor;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -69,6 +72,9 @@ private:
     GearEditor* gearEditor_ = nullptr;
     HeroEditor* heroEditor_ = nullptr;
     TalentEditor* talentEditor_ = nullptr;
+    SlateEditor* slateEditor_ = nullptr;
+    PactEditor* pactEditor_ = nullptr;
+    FollowerEditor* followerEditor_ = nullptr;
     QFormLayout* flagsForm_;
     QFormLayout* varsForm_;
     QDoubleSpinBox* enemyRes_;

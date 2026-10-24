@@ -1,0 +1,698 @@
+[
+ {
+  "letter": "Recommendation Letter - Blade of the Silver Moon",
+  "title": "Selene Blade of the Silver Moon",
+  "rarity": "ULT",
+  "type": "Lone Wolf",
+  "lines": [
+   "Blinks to an enemy when casting an Attack Skill. Interval: 0.5s",
+   "Eliminates enemies with Life below 12% on Melee Skill hit"
+  ],
+  "skills": [
+   "Tartarus: Thunder Spike III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Wilt Spike III",
+   "Tartarus: Frost Spike III",
+   "Tartarus: Life Tonic III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Double Thrusts III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Chant of Conquest",
+  "title": "Ishtar Chant of Conquest",
+  "rarity": "ULT",
+  "type": "Lion Queen",
+  "lines": [
+   "The Follower and allies have Spell Aggression",
+   "+50% effect for Spell Aggression applied by the Follower",
+   "+50% Spell Skill Area",
+   "+25% Cast Speed"
+  ],
+  "skills": [
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Black Hole III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Curl-Tailed Sentinel",
+  "title": "Pipe Curl-Tailed Sentinel",
+  "rarity": "ULT",
+  "type": "Witch Rat",
+  "lines": [
+   "Every 10s, if there are enemies within 8m of you, places a Rat Guard at a random location Nearby for 5s",
+   "+25% additional Spell Damage for allies within a certain area of the Rat Guard"
+  ],
+  "skills": [
+   "Tartarus: Black Hole III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Swift Shadow Raid III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Golden-Mane Bastion",
+  "title": "Leonora Golden-Mane Bastion",
+  "rarity": "ULT",
+  "type": "Lion Queen",
+  "lines": [
+   "Creates a bastion centered on you. You take -20% additional damage from enemies outside the bastion"
+  ],
+  "skills": [
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Black Hole III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Howl of the Pack",
+  "title": "Lupa Howl of the Pack",
+  "rarity": "ULT",
+  "type": "Lone Wolf",
+  "lines": [
+   "+20% Warcry Skill Effect for the Follower and you"
+  ],
+  "skills": [
+   "Tartarus: Thunder Spike III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Wilt Spike III",
+   "Tartarus: Frost Spike III",
+   "Tartarus: Life Tonic III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Double Thrusts III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Iron Curtain",
+  "title": "Ajax Iron Curtain",
+  "rarity": "ULT",
+  "type": "Mammoth",
+  "lines": [
+   "Instantly restores 100% Max Life to you and -50% additional damage taken for 5s when you take Fatal Damage",
+   "Interval: 60s"
+  ],
+  "skills": [
+   "Tartarus: Life Tonic III",
+   "Tartarus: Focused Slash III",
+   "Tartarus: Icy Blade III",
+   "Tartarus: Leap Attack III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Lion Queen",
+  "title": "Lion Queen Follower",
+  "rarity": "Normal",
+  "type": "Lion Queen",
+  "lines": [],
+  "skills": [
+   "Tartarus: Forking Thunder I"
+  ],
+  "slots": 0
+ },
+ {
+  "letter": "Recommendation Letter - Lion Queen",
+  "title": "Lion Queen Follower",
+  "rarity": "Normal",
+  "type": "Lion Queen",
+  "lines": [],
+  "skills": [
+   "Tartarus: Lightning Storm I",
+   "Tartarus: Ice Lances I",
+   "Tartarus: Forking Thunder I",
+   "Tartarus: Blazing Meteor I",
+   "Tartarus: Frigid Transmission I",
+   "Tartarus: Speed Phantom I",
+   "Tartarus: Blink I",
+   "Tartarus: Frost Terra I",
+   "Tartarus: Black Hole I",
+   "Tartarus: Nether Grasp I",
+   "Tartarus: Tidewell I",
+   "Tartarus: Lightning Beam I"
+  ],
+  "slots": 1
+ },
+ {
+  "letter": "Recommendation Letter - Lion Queen",
+  "title": "Lion Queen Follower",
+  "rarity": "Magic",
+  "type": "Lion Queen",
+  "lines": [],
+  "skills": [
+   "Tartarus: Lightning Storm I",
+   "Tartarus: Ice Lances I",
+   "Tartarus: Forking Thunder I",
+   "Tartarus: Blazing Meteor I",
+   "Tartarus: Frigid Transmission I",
+   "Tartarus: Speed Phantom I",
+   "Tartarus: Blink I",
+   "Tartarus: Frost Terra I",
+   "Tartarus: Black Hole I",
+   "Tartarus: Nether Grasp I",
+   "Tartarus: Tidewell I",
+   "Tartarus: Lightning Beam I"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Lion Queen",
+  "title": "Lion Queen Follower",
+  "rarity": "Rare",
+  "type": "Lion Queen",
+  "lines": [],
+  "skills": [
+   "Tartarus: Lightning Storm II",
+   "Tartarus: Ice Lances II",
+   "Tartarus: Forking Thunder II",
+   "Tartarus: Blazing Meteor II",
+   "Tartarus: Frigid Transmission II",
+   "Tartarus: Speed Phantom II",
+   "Tartarus: Blink II",
+   "Tartarus: Frost Terra II",
+   "Tartarus: Black Hole II",
+   "Tartarus: Nether Grasp II",
+   "Tartarus: Tidewell II",
+   "Tartarus: Lightning Beam II"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Lion Queen",
+  "title": "Lion Queen Follower",
+  "rarity": "Legendary",
+  "type": "Lion Queen",
+  "lines": [],
+  "skills": [
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Black Hole III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Lone Wolf",
+  "title": "Lone Wolf Follower",
+  "rarity": "Normal",
+  "type": "Lone Wolf",
+  "lines": [],
+  "skills": [
+   "Tartarus: Fearless Warcry I"
+  ],
+  "slots": 0
+ },
+ {
+  "letter": "Recommendation Letter - Lone Wolf",
+  "title": "Lone Wolf Follower",
+  "rarity": "Normal",
+  "type": "Lone Wolf",
+  "lines": [],
+  "skills": [
+   "Tartarus: Thunder Spike I",
+   "Tartarus: Frigid Transmission I",
+   "Tartarus: Blink I",
+   "Tartarus: Charging Warcry I",
+   "Tartarus: Fearless Warcry I",
+   "Tartarus: Resurrection Warcry I",
+   "Tartarus: Wilt Spike I",
+   "Tartarus: Frost Spike I",
+   "Tartarus: Life Tonic I",
+   "Tartarus: Shockwave Warcry I",
+   "Tartarus: Raging Warcry I",
+   "Tartarus: Speed Phantom I",
+   "Tartarus: Double Thrusts I"
+  ],
+  "slots": 1
+ },
+ {
+  "letter": "Recommendation Letter - Lone Wolf",
+  "title": "Lone Wolf Follower",
+  "rarity": "Magic",
+  "type": "Lone Wolf",
+  "lines": [],
+  "skills": [
+   "Tartarus: Thunder Spike I",
+   "Tartarus: Frigid Transmission I",
+   "Tartarus: Blink I",
+   "Tartarus: Charging Warcry I",
+   "Tartarus: Fearless Warcry I",
+   "Tartarus: Resurrection Warcry I",
+   "Tartarus: Wilt Spike I",
+   "Tartarus: Frost Spike I",
+   "Tartarus: Life Tonic I",
+   "Tartarus: Shockwave Warcry I",
+   "Tartarus: Raging Warcry I",
+   "Tartarus: Speed Phantom I",
+   "Tartarus: Double Thrusts I"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Lone Wolf",
+  "title": "Lone Wolf Follower",
+  "rarity": "Rare",
+  "type": "Lone Wolf",
+  "lines": [],
+  "skills": [
+   "Tartarus: Thunder Spike II",
+   "Tartarus: Frigid Transmission II",
+   "Tartarus: Blink II",
+   "Tartarus: Charging Warcry II",
+   "Tartarus: Fearless Warcry II",
+   "Tartarus: Resurrection Warcry II",
+   "Tartarus: Wilt Spike II",
+   "Tartarus: Frost Spike II",
+   "Tartarus: Life Tonic II",
+   "Tartarus: Shockwave Warcry II",
+   "Tartarus: Raging Warcry II",
+   "Tartarus: Speed Phantom II",
+   "Tartarus: Double Thrusts II"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Lone Wolf",
+  "title": "Lone Wolf Follower",
+  "rarity": "Legendary",
+  "type": "Lone Wolf",
+  "lines": [],
+  "skills": [
+   "Tartarus: Thunder Spike III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Wilt Spike III",
+   "Tartarus: Frost Spike III",
+   "Tartarus: Life Tonic III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Double Thrusts III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Mammoth",
+  "title": "Mammoth Follower",
+  "rarity": "Normal",
+  "type": "Mammoth",
+  "lines": [],
+  "skills": [
+   "Tartarus: Raging Warcry I"
+  ],
+  "slots": 0
+ },
+ {
+  "letter": "Recommendation Letter - Mammoth",
+  "title": "Mammoth Follower",
+  "rarity": "Normal",
+  "type": "Mammoth",
+  "lines": [],
+  "skills": [
+   "Tartarus: Life Tonic I",
+   "Tartarus: Focused Slash I",
+   "Tartarus: Icy Blade I",
+   "Tartarus: Leap Attack I",
+   "Tartarus: Shockwave Warcry I",
+   "Tartarus: Raging Warcry I",
+   "Tartarus: Resurrection Warcry I",
+   "Tartarus: Blink I",
+   "Tartarus: Charging Warcry I",
+   "Tartarus: Fearless Warcry I"
+  ],
+  "slots": 1
+ },
+ {
+  "letter": "Recommendation Letter - Mammoth",
+  "title": "Mammoth Follower",
+  "rarity": "Magic",
+  "type": "Mammoth",
+  "lines": [],
+  "skills": [
+   "Tartarus: Life Tonic I",
+   "Tartarus: Focused Slash I",
+   "Tartarus: Icy Blade I",
+   "Tartarus: Leap Attack I",
+   "Tartarus: Shockwave Warcry I",
+   "Tartarus: Raging Warcry I",
+   "Tartarus: Resurrection Warcry I",
+   "Tartarus: Blink I",
+   "Tartarus: Charging Warcry I",
+   "Tartarus: Fearless Warcry I"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Mammoth",
+  "title": "Mammoth Follower",
+  "rarity": "Rare",
+  "type": "Mammoth",
+  "lines": [],
+  "skills": [
+   "Tartarus: Life Tonic II",
+   "Tartarus: Focused Slash II",
+   "Tartarus: Icy Blade II",
+   "Tartarus: Leap Attack II",
+   "Tartarus: Shockwave Warcry II",
+   "Tartarus: Raging Warcry II",
+   "Tartarus: Resurrection Warcry II",
+   "Tartarus: Blink II",
+   "Tartarus: Charging Warcry II",
+   "Tartarus: Fearless Warcry II"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Mammoth",
+  "title": "Mammoth Follower",
+  "rarity": "Legendary",
+  "type": "Mammoth",
+  "lines": [],
+  "skills": [
+   "Tartarus: Life Tonic III",
+   "Tartarus: Focused Slash III",
+   "Tartarus: Icy Blade III",
+   "Tartarus: Leap Attack III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Plague",
+  "title": "Bubo Plague",
+  "rarity": "ULT",
+  "type": "Witch Rat",
+  "lines": [
+   "-30% additional Wilt Duration",
+   "Inflicted Wilt gains an additional effect: +1% additional Non-Erosion Damage taken (multiplies)"
+  ],
+  "skills": [
+   "Tartarus: Black Hole III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Swift Shadow Raid III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Rampaging Rat",
+  "title": "Robin Hood Rampaging Rat",
+  "rarity": "ULT",
+  "type": "Witch Rat",
+  "lines": [
+   "+2 Projectile Quantity",
+   "+100% Projectile Speed",
+   "+12% additional damage taken by enemies for 1s when a Projectile Skill lands a Critical Strike"
+  ],
+  "skills": [
+   "Tartarus: Black Hole III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Swift Shadow Raid III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Relentless Claws",
+  "title": "Atalanta Relentless Claws",
+  "rarity": "ULT",
+  "type": "Lone Wolf",
+  "lines": [
+   "Every 10s, if there are enemies within 12m of you, inflicts Claw Mark on enemies within 6m, causing them to take +25% additional Physical Damage for 5s"
+  ],
+  "skills": [
+   "Tartarus: Thunder Spike III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Wilt Spike III",
+   "Tartarus: Frost Spike III",
+   "Tartarus: Life Tonic III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Double Thrusts III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Scion of Light",
+  "title": "Arianrhod Scion of Light",
+  "rarity": "ULT",
+  "type": "Lion Queen",
+  "lines": [
+   "You gain an Elemental Shield that absorbs up to 2500 Elemental Damage",
+   "Elemental Shield Absorption Rate: 100%",
+   "Elemental Shield is restored 8s after it is broken"
+  ],
+  "skills": [
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Black Hole III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Vessel of Sin",
+  "title": "Siegfried Vessel of Sin",
+  "rarity": "ULT",
+  "type": "Mammoth",
+  "lines": [
+   "Every 10s, lets out a Warcry if there are enemies within 8m of you. For each enemy affected, grants you Temporary Life equal to 2% of current Life for 5s. Stacks up to 8 time(s)"
+  ],
+  "skills": [
+   "Tartarus: Life Tonic III",
+   "Tartarus: Focused Slash III",
+   "Tartarus: Icy Blade III",
+   "Tartarus: Leap Attack III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Wild Barbarian King",
+  "title": "Ymir Wild Barbarian King",
+  "rarity": "ULT",
+  "type": "Mammoth",
+  "lines": [
+   "+100% Steep Strike Skill Area",
+   "Inflicts Barbarian Intimidation on enemies when Steep Strike hits an enemy"
+  ],
+  "skills": [
+   "Tartarus: Life Tonic III",
+   "Tartarus: Focused Slash III",
+   "Tartarus: Icy Blade III",
+   "Tartarus: Leap Attack III",
+   "Tartarus: Shockwave Warcry III",
+   "Tartarus: Raging Warcry III",
+   "Tartarus: Resurrection Warcry III",
+   "Tartarus: Blink III",
+   "Tartarus: Charging Warcry III",
+   "Tartarus: Fearless Warcry III"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Witch Rat",
+  "title": "Witch Rat Follower",
+  "rarity": "Normal",
+  "type": "Witch Rat",
+  "lines": [],
+  "skills": [
+   "Tartarus: Black Hole I"
+  ],
+  "slots": 0
+ },
+ {
+  "letter": "Recommendation Letter - Witch Rat",
+  "title": "Witch Rat Follower",
+  "rarity": "Normal",
+  "type": "Witch Rat",
+  "lines": [],
+  "skills": [
+   "Tartarus: Black Hole I",
+   "Tartarus: Ice Lances I",
+   "Tartarus: Forking Thunder I",
+   "Tartarus: Frigid Transmission I",
+   "Tartarus: Speed Phantom I",
+   "Tartarus: Swift Shadow Raid I",
+   "Tartarus: Nether Grasp I",
+   "Tartarus: Lightning Storm I",
+   "Tartarus: Blazing Meteor I",
+   "Tartarus: Blink I",
+   "Tartarus: Frost Terra I",
+   "Tartarus: Tidewell I",
+   "Tartarus: Lightning Beam I"
+  ],
+  "slots": 1
+ },
+ {
+  "letter": "Recommendation Letter - Witch Rat",
+  "title": "Witch Rat Follower",
+  "rarity": "Magic",
+  "type": "Witch Rat",
+  "lines": [],
+  "skills": [
+   "Tartarus: Black Hole I",
+   "Tartarus: Ice Lances I",
+   "Tartarus: Forking Thunder I",
+   "Tartarus: Frigid Transmission I",
+   "Tartarus: Speed Phantom I",
+   "Tartarus: Swift Shadow Raid I",
+   "Tartarus: Nether Grasp I",
+   "Tartarus: Lightning Storm I",
+   "Tartarus: Blazing Meteor I",
+   "Tartarus: Blink I",
+   "Tartarus: Frost Terra I",
+   "Tartarus: Tidewell I",
+   "Tartarus: Lightning Beam I"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Witch Rat",
+  "title": "Witch Rat Follower",
+  "rarity": "Rare",
+  "type": "Witch Rat",
+  "lines": [],
+  "skills": [
+   "Tartarus: Black Hole II",
+   "Tartarus: Ice Lances II",
+   "Tartarus: Forking Thunder II",
+   "Tartarus: Frigid Transmission II",
+   "Tartarus: Speed Phantom II",
+   "Tartarus: Swift Shadow Raid II",
+   "Tartarus: Nether Grasp II",
+   "Tartarus: Lightning Storm II",
+   "Tartarus: Blazing Meteor II",
+   "Tartarus: Blink II",
+   "Tartarus: Frost Terra II",
+   "Tartarus: Tidewell II",
+   "Tartarus: Lightning Beam II"
+  ],
+  "slots": 2
+ },
+ {
+  "letter": "Recommendation Letter - Witch Rat",
+  "title": "Witch Rat Follower",
+  "rarity": "Legendary",
+  "type": "Witch Rat",
+  "lines": [],
+  "skills": [
+   "Tartarus: Black Hole III",
+   "Tartarus: Ice Lances III",
+   "Tartarus: Forking Thunder III",
+   "Tartarus: Frigid Transmission III",
+   "Tartarus: Speed Phantom III",
+   "Tartarus: Swift Shadow Raid III",
+   "Tartarus: Nether Grasp III",
+   "Tartarus: Lightning Storm III",
+   "Tartarus: Blazing Meteor III",
+   "Tartarus: Blink III",
+   "Tartarus: Frost Terra III",
+   "Tartarus: Tidewell III",
+   "Tartarus: Lightning Beam III"
+  ],
+  "slots": 2
+ }
+]
