@@ -21,6 +21,7 @@ struct CraftData {
     nlohmann::json vorax;
     nlohmann::json crafting;
     nlohmann::json legendaries;
+    nlohmann::json prisms;   // prisms.json: Ethereal Prism pools
 };
 
 // One modifier text with rolled ranges, "+(154–220) Max Life", and a value chosen for each range.

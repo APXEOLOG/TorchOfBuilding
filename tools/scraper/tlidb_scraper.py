@@ -597,6 +597,66 @@ def parse_medium_tiers(html: str) -> list[dict]:
     return tiers
 
 
+def cmd_prisms(f: Fetcher) -> None:
+    """Ethereal Prism pools from tlidb's Craft page (owner's slot rules):
+    base affixes (an addition to the page's core talent, a replacement core talent, or the +75% random
+    affix effect), slot 1 areas, slot 2 "within the area" effects (Rare gauges), slot 3 legendary effects
+    (Legendary gauges and core talent mutations). Replacement core talents' effects come from the
+    "[Name] ..." text of the mutation rows."""
+    rows = []
+    for table in parse_tables(f.get("Craft")):
+        if table["rows"] and _cell(table["rows"][0], "Source") == "Ethereal Prism":
+            rows = [{"text": _cell(r, "Affix Effect"), "type": _cell(r, "Type")} for r in table["rows"]]
+    seen = set()
+    data = {"base": [], "area": [], "slot2": [], "slot3": [], "replacements": {}}
+    for r in rows:
+        text, kind = r["text"], r["type"]
+        if (text, kind) in seen:
+            continue
+        seen.add((text, kind))
+        parts = [s.strip() for s in text.split(" | ")]
+        if kind == "Base Affix":
+            if parts[0].startswith("Replaces the Core Talent"):
+                name = parts[0].rsplit(" with ", 1)[-1].strip()
+                data["base"].append({"text": text, "kind": "replacement", "core": name})
+            elif parts[0].startswith("Adds an additional effect to the Core Talent"):
+                data["base"].append({"text": text, "kind": "addition", "lines": parts[1:]})
+            else:
+                data["base"].append({"text": text, "kind": "amplify"})
+        elif kind == "Random Affix":
+            area = re.match(r"The area of effect expands to (\d+)x(\d+) Rectangle", parts[0])
+            if area:
+                data["area"].append(f"{area.group(1)}x{area.group(2)}")
+            elif "Mutated Core Talents" in text:
+                data["slot3"].append({"text": text, "kind": "mutation"})
+                m = re.search(r"\[([^\]]+)\]\s*(.*)$", text)
+                if m:
+                    lines = [s.strip() for s in m.group(2).split(" | ") if s.strip()]
+                    data["replacements"].setdefault(m.group(1), lines)
+        elif kind == "Prism Gauge - Rare":
+            data["slot2"].append(text)
+        elif kind == "Prism Gauge - Legendary":
+            data["slot3"].append({"text": text, "kind": "legendary"})
+    # Replacement cores with no mutation row: their own page lists the effect between the name and
+    # the "Ethereal Prism: <name>" item title.
+    for base in data["base"]:
+        name = base.get("core")
+        if base["kind"] != "replacement" or name in data["replacements"]:
+            continue
+        page = BeautifulSoup(f.get(name.replace(" ", "_").replace("'", "")), "html.parser")
+        lines = [ln for ln in text_lines(page.find(class_="page-content") or page) if ln]
+        try:
+            start = lines.index(name) + 1
+            end = next(i for i in range(start, len(lines)) if lines[i].startswith("Ethereal Prism"))
+            data["replacements"][name] = [ln for ln in lines[start:end] if ln != name]
+        except (ValueError, StopIteration):
+            print(f"  no effect text found for replacement core {name}", file=sys.stderr)
+    data["area"] = sorted(set(data["area"]), key=lambda a: [int(x) for x in a.split("x")])
+    print(f"  {len(data['base'])} base, {len(data['area'])} areas, {len(data['slot2'])} slot 2, "
+          f"{len(data['slot3'])} slot 3, {len(data['replacements'])} replacement cores")
+    write_json("prisms.json", data)
+
+
 def cmd_mediums(f: Fetcher) -> None:
     """Adds tier tables to the Activation Medium supports in skills.json. They have no level table: each
     tier has a trigger and bonus lines, and most let the player pick a Cooldown Recovery Speed or a
@@ -700,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("gear")
     sub.add_parser("crafting")
     sub.add_parser("mediums")
+    sub.add_parser("prisms")
     args = ap.parse_args(argv)
 
     f = Fetcher(delay=max(args.delay, 1.0), refresh=args.refresh)
@@ -719,6 +780,8 @@ def main(argv: list[str] | None = None) -> int:
         write_json("alternate_spacetime_youga.json", parse_alternate_youga(f.get("Alternate_Spacetime_Youga")))
     elif args.cmd == "gear":
         cmd_gear(f)
+    elif args.cmd == "prisms":
+        cmd_prisms(f)
     elif args.cmd == "mediums":
         cmd_mediums(f)
     elif args.cmd == "crafting":

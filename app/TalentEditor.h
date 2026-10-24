@@ -10,6 +10,7 @@ class QGridLayout;
 class QGroupBox;
 class QLabel;
 class QSpinBox;
+class QPushButton;
 class QToolButton;
 class LinkCanvas;
 
@@ -25,7 +26,7 @@ class TalentEditor : public QWidget {
     Q_OBJECT
 
 public:
-    TalentEditor(const nlohmann::json& boards, QWidget* parent = nullptr);
+    TalentEditor(const nlohmann::json& boards, const nlohmann::json& prisms, QWidget* parent = nullptr);
     void setBuild(nlohmann::json* build);
 
     // Every rule a build's talents break, empty when valid (used by the self-test).
@@ -43,6 +44,8 @@ private:
         QGridLayout* grid;
         LinkCanvas* canvas;   // draws the links between talents behind the buttons
         QToolButton* nodes[7][5];
+        QPushButton* prism;
+        QPushButton* inverse;
     };
 
     nlohmann::json& panel(int row);
@@ -54,9 +57,11 @@ private:
     void refreshNodes(int row);
     void refreshWarnings();
     void click(int row, int col, int r, int delta);
+    void editPrism(int row, bool inverse);
     bool eventFilter(QObject* watched, QEvent* event) override;
 
     const nlohmann::json& boards_;
+    const nlohmann::json& prisms_;
     nlohmann::json* build_ = nullptr;
     bool updating_ = false;
     QSpinBox* budget_;

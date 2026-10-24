@@ -11,6 +11,7 @@ add_library(tob_engine STATIC
     src/Calc.cpp
     src/GameData.cpp
     src/Build.cpp
+    src/Talents.cpp
     src/SkillDps.cpp
 )
 

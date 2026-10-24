@@ -53,7 +53,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     const std::filesystem::path json = std::filesystem::path(argc > 1 ? argv[1] : "data") / "json";
     CraftData data{readJson(json / "gear_types.json"), readJson(json / "vorax.json"), readJson(json / "crafting.json"),
-                   readJson(json / "legendaries.json")};
+                   readJson(json / "legendaries.json"), readJson(json / "prisms.json")};
 
     // Crafted helmet: Max Life prefix at T1 with a chosen roll, upgraded once by Arrogance (T1 -> T0).
     const auto& helmet = data.gearTypes["STR Helmet"];
@@ -167,7 +167,7 @@ int main(int argc, char* argv[]) {
         const QStringList issues = TalentEditor::problems(talentBuild, game.boards);
         for (const QString& p : issues) std::cout << "    talent problem: " << p.toStdString() << "\n";
         check(issues.isEmpty(), "Youga talents follow the panel rules");
-        TalentEditor talents(game.boards);
+        TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
         if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {   // optional screenshot for a visual check
             talents.resize(1000, 2400);
@@ -177,6 +177,51 @@ int main(int argc, char* argv[]) {
         }
         check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, talentBuild)).dps - before) <= before * 1e-9,
               "same DPS after the Talents tab loads the build");
+        // A crafted prism on the Lich page: slot 3 lets Micro talents in its area take 2 more points.
+        {
+            nlohmann::json prismBuild = talentBuild;
+            nlohmann::json& lich = prismBuild["talents"][3];
+            lich["prism"] = {{"name", "Ethereal Prism"}, {"slot", {5, 2}}, {"rarity", "legendary"}, {"area", "3x3"},
+                             {"slot2", "All Micro Talent within the area also gain: +6% damage"},
+                             {"slot3", "Points can be allocated to all Micro Talent within the area 2 additional time(s)"}};
+            lich["inverse"] = {{"slot", {0, 2}}, {"micro", 100.0}};
+            lich["nodes"].erase(std::remove_if(lich["nodes"].begin(), lich["nodes"].end(),
+                                               [](const nlohmann::json& n) { return n[0] == 5 && n[1] == 2; }),
+                                lich["nodes"].end());
+            // Find a Micro talent in the area and give it 5 points.
+            int microCol = -1, microRow = -1;
+            for (const auto& node : (*std::find_if(game.boards.begin(), game.boards.end(),
+                                                   [](const nlohmann::json& b) { return b["slug"] == "Lich"; }))["nodes"])
+                if (node.value("type", 1) == 1 && std::abs(node["col"].get<int>() - 5) <= 1 &&
+                    std::abs(node["row"].get<int>() - 2) <= 1 && !(node["col"] == 5 && node["row"] == 2)) {
+                    microCol = node["col"];
+                    microRow = node["row"];
+                }
+            check(microCol >= 0, "Lich has a Micro talent next to (6, 3)");
+            auto& nodes = lich["nodes"];
+            nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                                       [&](const nlohmann::json& n) { return n[0] == microCol && n[1] == microRow; }),
+                        nodes.end());
+            nodes.push_back({microCol, microRow, 5});
+            const QStringList issues = TalentEditor::problems(prismBuild, game.boards);
+            check(std::none_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("too many points"); }),
+                  "slot 3 extra allocation allows 5 points");
+            prismBuild["talents"][1]["prism"] = {{"name", "Second"}, {"slot", {0, 2}}};
+            const QStringList two = TalentEditor::problems(prismBuild, game.boards);
+            // Warlock already holds the Haze prism, so this build now has three.
+            check(std::any_of(two.begin(), two.end(), [](const QString& s) { return s.contains("3 Ethereal Prisms installed"); }),
+                  "more than one prism is reported");
+            prismBuild["talents"][1].erase("prism");
+            if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {
+                TalentEditor view(game.boards, data.prisms);
+                view.setBuild(&prismBuild);
+                view.resize(1000, 2400);
+                view.show();
+                QApplication::processEvents();
+                view.grab().save(shot);
+            }
+        }
+
         // Emptying the first column of the main god breaks the columns that depend on it.
         nlohmann::json broken = talentBuild;
         auto& nodes = broken["talents"][0]["nodes"];

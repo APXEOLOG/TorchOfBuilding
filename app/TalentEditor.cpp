@@ -1,11 +1,16 @@
 #include "TalentEditor.h"
 
+#include "PrismDialog.h"
+
+#include "tob/Talents.h"
+
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QPainter>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -64,10 +69,25 @@ std::map<std::pair<int, int>, int> allocation(const nlohmann::json& panel) {
     return out;
 }
 
-std::pair<int, int> prismSlot(const nlohmann::json& panel) {
-    if (!panel.contains("prism")) return {-1, -1};
-    const auto slot = panel["prism"].value("slot", std::vector<int>{});
-    return slot.size() == 2 ? std::pair{slot[0], slot[1]} : std::pair{-1, -1};
+std::pair<int, int> slotOr(std::optional<tob::Cell> cell) { return cell ? *cell : std::pair{-1, -1}; }
+std::pair<int, int> prismSlot(const nlohmann::json& panel) { return slotOr(tob::prismSlot(panel)); }
+std::pair<int, int> inverseSlot(const nlohmann::json& panel) { return slotOr(tob::inverseSlot(panel)); }
+
+// The talent a cell shows: its own, or in an Inverse Image's mirrored area the mirrored source.
+const nlohmann::json* shownNode(const nlohmann::json& board, const nlohmann::json& panel, int col, int row) {
+    if (const auto source = tob::inverseSource(panel, {col, row})) return nodeAt(board, source->first, source->second);
+    return nodeAt(board, col, row);
+}
+
+// Maximum points, raised by a prism's slot 3 extra allocation.
+int effectiveMax(const nlohmann::json& panel, const nlohmann::json& node, int col, int row) {
+    return node.value("max_points", 3) + tob::prismExtraPoints(panel, node, {col, row});
+}
+
+// Reflected talents and (with the slot 3 effect) Legendary Medium talents in a prism's area need no
+// linked prerequisite; column requirements still apply (owner).
+bool noPrerequisites(const nlohmann::json& panel, const nlohmann::json& node, int col, int row) {
+    return tob::inverseSource(panel, {col, row}).has_value() || tob::prismIgnoresPrerequisites(panel, node, {col, row});
 }
 
 int panelTotal(const nlohmann::json& panel) {
@@ -83,33 +103,42 @@ QStringList panelProblems(const nlohmann::json& board, const nlohmann::json& pan
     const QString name = qs(board.value("name", ""));
     const auto alloc = allocation(panel);
     const auto prism = prismSlot(panel);
+    const auto inverse = inverseSlot(panel);
     int byCol[kCols] = {};
     for (const auto& [cell, points] : alloc)
         if (cell.first >= 0 && cell.first < kCols) byCol[cell.first] += points;
     auto full = [&](int col, int row) {
         if (std::pair{col, row} == prism) return true;
-        const nlohmann::json* n = nodeAt(board, col, row);
+        const nlohmann::json* n = shownNode(board, panel, col, row);
         auto it = alloc.find({col, row});
-        return n && it != alloc.end() && it->second >= n->value("max_points", 3);
+        return n && it != alloc.end() && it->second >= effectiveMax(panel, *n, col, row);
     };
     for (const auto& [cell, points] : alloc) {
         if (points <= 0) continue;
         const auto [col, row] = cell;
-        const nlohmann::json* n = nodeAt(board, col, row);
+        if (cell == prism || cell == inverse) {
+            out << QString("%1: points in the %2 slot (column %3, row %4)")
+                       .arg(name, cell == prism ? "prism" : "Inverse Image").arg(col + 1).arg(row + 1);
+            continue;
+        }
+        const nlohmann::json* n = shownNode(board, panel, col, row);
         if (!n) {
             out << QString("%1: no talent at column %2, row %3").arg(name).arg(col + 1).arg(row + 1);
             continue;
         }
         const QString talent = QString("column %1, row %2").arg(col + 1).arg(row + 1);
-        if (points > n->value("max_points", 3))
-            out << QString("%1: too many points in %2 (%3 of %4)").arg(name, talent).arg(points).arg(n->value("max_points", 3));
+        const int max = effectiveMax(panel, *n, col, row);
+        if (points > max) out << QString("%1: too many points in %2 (%3 of %4)").arg(name, talent).arg(points).arg(max);
         int left = 0;
         for (int c = 0; c < col; ++c) left += byCol[c];
         if (left < n->value("required_points", 0))
             out << QString("%1: not enough points for column %2 (needs %3 in earlier columns, has %4)")
                        .arg(name).arg(col + 1).arg(n->value("required_points", 0)).arg(left);
+        if (noPrerequisites(panel, *n, col, row)) continue;
         for (const auto& link : board.value("links", nlohmann::json::array()))
-            if (link["to"][0] == col && link["to"][1] == row && !full(link["from"][0], link["from"][1]))
+            if (link["to"][0] == col && link["to"][1] == row &&
+                std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != inverse &&
+                !full(link["from"][0], link["from"][1]))
                 out << QString("%1: %2 needs column %3, row %4 fully allocated")
                            .arg(name, talent).arg(link["from"][0].get<int>() + 1).arg(link["from"][1].get<int>() + 1);
     }
@@ -191,12 +220,21 @@ QStringList TalentEditor::problems(const nlohmann::json& build, const nlohmann::
         total += points;
         previous = points;
     }
+    int prisms = 0, inverses = 0;
+    for (int r = 0; r < static_cast<int>(talents.size()); ++r) {
+        prisms += talents[r].contains("prism");
+        inverses += talents[r].contains("inverse");
+        if (r == 0 && talents[r].contains("inverse")) out << "An Inverse Image only goes in a profession page";
+    }
+    if (prisms > 1) out << QString("%1 Ethereal Prisms installed (one allowed)").arg(prisms);
+    if (inverses > 1) out << QString("%1 Inverse Images installed (one allowed)").arg(inverses);
     const int budget = build.value("talent_points", kMaxPoints);
     if (total > budget) out << QString("Too many points: %1 spent, %2 available").arg(total).arg(budget);
     return out;
 }
 
-TalentEditor::TalentEditor(const nlohmann::json& boards, QWidget* parent) : QWidget(parent), boards_(boards) {
+TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& prisms, QWidget* parent)
+    : QWidget(parent), boards_(boards), prisms_(prisms) {
     auto* outer = new QVBoxLayout(this);
     auto* head = new QHBoxLayout;
     head->addWidget(new QLabel("Talent points"));
@@ -240,6 +278,17 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, QWidget* parent) : QWid
             }
         }
         form->addRow("Points", row.points);
+        auto* prismRow = new QHBoxLayout;
+        row.prism = new QPushButton("Ethereal Prism...");
+        row.inverse = new QPushButton("Inverse Image...");
+        prismRow->addWidget(row.prism);
+        prismRow->addWidget(row.inverse);
+        prismRow->addStretch(1);
+        form->addRow("Prisms", prismRow);
+        row.prism->setEnabled(r > 0);     // profession pages only (owner)
+        row.inverse->setEnabled(r > 0);
+        connect(row.prism, &QPushButton::clicked, this, [this, r] { editPrism(r, false); });
+        connect(row.inverse, &QPushButton::clicked, this, [this, r] { editPrism(r, true); });
         v->addLayout(form);
         row.canvas = new LinkCanvas;
         row.grid = new QGridLayout(row.canvas);
@@ -317,17 +366,44 @@ int TalentEditor::spent() {
 void TalentEditor::click(int row, int col, int r, int delta) {
     if (!build_) return;
     const nlohmann::json* board = boardData(panel(row).value("board", ""));
-    const nlohmann::json* node = board ? nodeAt(*board, col, r) : nullptr;
-    if (!node || prismSlot(panel(row)) == std::pair{col, r}) return;
+    const nlohmann::json* node = board ? shownNode(*board, panel(row), col, r) : nullptr;
+    if (!node || prismSlot(panel(row)) == std::pair{col, r} || inverseSlot(panel(row)) == std::pair{col, r}) return;
     nlohmann::json& nodes = panel(row)["nodes"];
     if (!nodes.is_array()) nodes = nlohmann::json::array();
     auto it = std::find_if(nodes.begin(), nodes.end(), [&](const nlohmann::json& n) { return n[0] == col && n[1] == r; });
     const int current = it == nodes.end() ? 0 : (*it)[2].get<int>();
-    const int next = std::clamp(current + delta, 0, node->value("max_points", 3));
+    const int next = std::clamp(current + delta, 0, effectiveMax(panel(row), *node, col, r));
     if (next == current) return;
     if (it == nodes.end()) nodes.push_back({col, r, next});
     else if (next == 0) nodes.erase(it);
     else (*it)[2] = next;
+    refreshNodes(row);
+    refreshWarnings();
+    emit changed();
+}
+
+void TalentEditor::editPrism(int row, bool inverse) {
+    const nlohmann::json* board = boardData(panel(row).value("board", ""));
+    if (!build_ || !board) return;
+    if (inverse) {
+        InverseDialog dialog(*board, panel(row), this);
+        if (dialog.exec() != QDialog::Accepted) return;
+        if (dialog.removed()) panel(row).erase("inverse");
+        else panel(row)["inverse"] = dialog.inverse();
+    } else {
+        PrismDialog dialog(prisms_, *board, panel(row), this);
+        if (dialog.exec() != QDialog::Accepted) return;
+        if (dialog.removed()) panel(row).erase("prism");
+        else panel(row)["prism"] = dialog.prism();
+    }
+    // A talent in the new slot no longer takes points.
+    nlohmann::json& nodes = panel(row)["nodes"];
+    const auto p = prismSlot(panel(row)), v = inverseSlot(panel(row));
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const nlohmann::json& n) {
+                    const std::pair cell{n[0].get<int>(), n[1].get<int>()};
+                    return cell == p || cell == v;
+                }),
+                nodes.end());
     refreshNodes(row);
     refreshWarnings();
     emit changed();
@@ -420,7 +496,12 @@ void TalentEditor::refreshNodes(int r) {
 
     const auto alloc = allocation(p);
     const auto prism = prismSlot(p);
-    // Links, met when the prerequisite is fully allocated (or is the prism slot).
+    const auto inverse = inverseSlot(p);
+    std::vector<tob::Cell> area;
+    if (p.contains("prism") && p["prism"].contains("area"))
+        area = tob::prismAreaCells(prism, p["prism"].value("area", ""));
+    // Links, met when the prerequisite is fully allocated. Prism and Inverse Image slots drop their links,
+    // and talents that need no prerequisite show none.
     row.canvas->links.clear();
     if (board)
         for (const auto& link : board->value("links", nlohmann::json::array())) {
@@ -428,21 +509,41 @@ void TalentEditor::refreshNodes(int r) {
             if (fc < 0 || fc >= kCols || tc < 0 || tc >= kCols || fr < 0 || fr >= kRows || tr < 0 || tr >= kRows) continue;
             // A Prism removes its slot's links: nothing leads to it and nothing needs it (owner).
             if (std::pair{fc, fr} == prism || std::pair{tc, tr} == prism) continue;
-            const nlohmann::json* from = nodeAt(*board, fc, fr);
+            if (std::pair{fc, fr} == inverse || std::pair{tc, tr} == inverse) continue;
+            const nlohmann::json* to = shownNode(*board, p, tc, tr);
+            if (to && noPrerequisites(p, *to, tc, tr)) continue;
+            const nlohmann::json* from = shownNode(*board, p, fc, fr);
             const auto it = alloc.find({fc, fr});
-            const bool met = from && it != alloc.end() && it->second >= from->value("max_points", 3);
+            const bool met = from && it != alloc.end() && it->second >= effectiveMax(p, *from, fc, fr);
             row.canvas->links.push_back({row.nodes[fc][fr], row.nodes[tc][tr], met});
         }
     row.canvas->update();
     for (int c = 0; c < kCols; ++c)
         for (int rr = 0; rr < kRows; ++rr) {
             QToolButton* b = row.nodes[c][rr];
-            const nlohmann::json* n = board ? nodeAt(*board, c, rr) : nullptr;
-            b->setVisible(n != nullptr);
-            if (!n) continue;
+            b->setVisible(board && nodeAt(*board, c, rr) != nullptr);
+            const nlohmann::json* n = board ? shownNode(*board, p, c, rr) : nullptr;
+            if (!b->isVisibleTo(row.canvas)) continue;
+            if (!n) {   // the Inverse Image mirrors an empty spot here: no talent to allocate
+                b->setText("Reflected\n(empty)");
+                b->setToolTip("<b>Empty reflection</b><br>The Inverse Image mirrors an empty spot onto this slot.");
+                b->setStyleSheet("QToolButton { background: #2b2b2b; color: #9a9a9a; border: 2px dotted #4fb3c9; border-radius: 4px; }");
+                continue;
+            }
             const auto it = alloc.find({c, rr});
             const int points = it == alloc.end() ? 0 : it->second;
-            const int max = n->value("max_points", 3);
+            const int max = effectiveMax(p, *n, c, rr);
+            const auto source = tob::inverseSource(p, {c, rr});
+            const bool inArea = std::find(area.begin(), area.end(), tob::Cell{c, rr}) != area.end();
+            if (std::pair{c, rr} == inverse) {
+                const auto& inv = p["inverse"];
+                b->setText("Inverse\nImage");
+                b->setToolTip(QString("<b>Inverse Image</b><br>Mirrors the 3x3 around this slot to the opposite corner."
+                                      "<br>Micro %1%, Medium %2%, Legendary Medium %3% effect")
+                                  .arg(inv.value("micro", -100.0)).arg(inv.value("medium", -100.0)).arg(inv.value("legendary", -100.0)));
+                b->setStyleSheet("QToolButton { background: #1d3138; color: #f0f0f0; border: 3px solid #4fb3c9; border-radius: 4px; }");
+                continue;
+            }
             QString first = n->value("mods", nlohmann::json::array()).empty() ? qs(n->value("name", ""))
                                                                               : qs((*n)["mods"][0].get<std::string>());
             QString tip = "<b>" + qs(n->value("name", "")).toHtmlEscaped() + "</b>";
@@ -450,27 +551,41 @@ void TalentEditor::refreshNodes(int r) {
             tip += QString("<br><br>Points: %1 / %2").arg(points).arg(max);
             if (n->value("required_points", 0) > 0)
                 tip += QString("<br>Needs %1 points in earlier columns").arg(n->value("required_points", 0));
+            if (source)
+                tip += QString("<br><br>Reflected from column %1, row %2 at %3% effect; no prerequisites")
+                           .arg(source->first + 1).arg(source->second + 1)
+                           .arg((tob::inverseEffect(p, tob::talentType(*n)) - 1.0) * 100.0);
+            if (inArea) tip += "<br><br>In the prism's area";
             for (const auto& link : board->value("links", nlohmann::json::array()))
-                if (link["to"][0] == c && link["to"][1] == rr &&
-                    std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != prism)
+                if (!noPrerequisites(p, *n, c, rr) && link["to"][0] == c && link["to"][1] == rr &&
+                    std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != prism &&
+                    std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != inverse)
                     tip += QString("<br>Needs column %1, row %2 fully allocated")
                                .arg(link["from"][0].get<int>() + 1).arg(link["from"][1].get<int>() + 1);
             if (std::pair{c, rr} == prism) {
-                b->setText("Prism\n" + qs(p["prism"].value("name", "")).remove("Ethereal Prism: "));
+                b->setText("Prism\n" + qs(p["prism"].value("name", "")).remove("Ethereal Prism: ").remove("Ethereal Prism"));
                 QString prismTip = "<b>" + qs(p["prism"].value("name", "Ethereal Prism")).toHtmlEscaped() + "</b>";
-                for (const auto& l : p["prism"].value("lines", nlohmann::json::array()))
-                    prismTip += "<br>" + qs(l.get<std::string>()).toHtmlEscaped();
+                for (const char* key : {"core_replace", "core_add", "lines"})
+                    for (const auto& l : p["prism"].value(key, nlohmann::json::array()))
+                        prismTip += "<br>" + qs(l.get<std::string>()).toHtmlEscaped();
+                if (p["prism"].contains("area")) prismTip += "<br>Area " + qs(p["prism"].value("area", ""));
+                for (const char* key : {"slot2", "slot3"})
+                    if (p["prism"].contains(key)) prismTip += "<br>" + qs(p["prism"].value(key, "")).toHtmlEscaped();
                 b->setToolTip(prismTip + "<br><br>Replaces the talent in this slot");
                 b->setStyleSheet("QToolButton { background: #2a1f38; color: #f0f0f0; border: 3px solid #b07ce0; border-radius: 4px; }");
                 continue;
             }
             if (first.size() > 26) first = first.left(25) + "…";
-            b->setText(first + QString("\n%1/%2").arg(points).arg(max));
+            b->setText((source ? "⇄ " : "") + first + QString("\n%1/%2").arg(points).arg(max));
             b->setToolTip(tip);
             // Type colour (Micro blue, Medium purple, Legendary Medium yellow); the border shows allocation.
             const int type = n->value("type", 1);
             const char* fill = type == 4 ? "#7a6416" : type == 3 ? "#4b2d73" : "#1f4470";
-            const char* border = points >= max ? "3px solid #3fa34d" : points > 0 ? "2px dashed #f0f0f0" : "1px solid #555555";
+            const char* border = points >= max ? "3px solid #3fa34d"
+                                 : points > 0  ? "2px dashed #f0f0f0"
+                                 : inArea      ? "2px dotted #b07ce0"   // in the prism's area
+                                 : source      ? "2px dotted #4fb3c9"   // reflected by the Inverse Image
+                                               : "1px solid #555555";
             b->setStyleSheet(QString("QToolButton { background: %1; color: #f0f0f0; border: %2; border-radius: 4px; }")
                                  .arg(fill, border));
         }

@@ -1,5 +1,6 @@
 #include "tob/Build.h"
 #include "tob/SkillDps.h"
+#include "tob/Talents.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -39,6 +40,80 @@ TEST_CASE("Youga build: every line parses") {
         ++failures;
     }
     CHECK(failures == 0);
+}
+
+TEST_CASE("Prism areas are centred on the prism; even sizes extend right and down") {
+    CHECK(prismAreaCells({5, 2}, "3x3").size() == 9);
+    const auto two = prismAreaCells({0, 0}, "2x2");
+    CHECK(two == std::vector<Cell>{{0, 0}, {0, 1}, {1, 0}, {1, 1}});
+    const auto wide = prismAreaCells({3, 2}, "4x2");   // columns 2-5, rows 2-3
+    CHECK(wide.front() == Cell{2, 2});
+    CHECK(wide.back() == Cell{5, 3});
+    CHECK(prismAreaCells({3, 2}, "7x1").size() == 7);
+}
+
+TEST_CASE("Inverse Image mirrors its 3x3 left-right and top-bottom") {
+    const nlohmann::json page = {{"inverse", {{"slot", {6, 0}}}}};   // top-right corner
+    CHECK(inverseSource(page, {0, 4}) == Cell{6, 0});
+    CHECK(inverseSource(page, {1, 4}) == Cell{5, 0});
+    CHECK(inverseSource(page, {0, 3}) == Cell{6, 1});
+    CHECK_FALSE(inverseSource(page, {2, 4}).has_value());   // mirrors (4, 0), outside the 3x3
+    CHECK(inverseEffect(page, 1) == Approx(0.0));            // untempered: nothing
+    const nlohmann::json tempered = {{"inverse", {{"slot", {6, 0}}, {"micro", 200}}}};
+    CHECK(inverseEffect(tempered, 1) == Approx(3.0));
+}
+
+TEST_CASE("Crafted prisms: per-point area effects, amplify, core replacement; Inverse Image copies") {
+    const GameData& data = gameData();
+    const nlohmann::json* lich = data.board("Lich");
+    REQUIRE(lich != nullptr);
+    auto lichPage = [](nlohmann::json& build) -> nlohmann::json& {
+        for (auto& p : build["talents"])
+            if (p["board"] == "Lich") return p;
+        throw std::runtime_error("no Lich page");
+    };
+    auto prismDamage = [](const BuildState& b) {
+        double total = 0;
+        for (const Mod& m : b.mods.mods())
+            if (m.source == "Prism: Test" && m.stat == "Damage") total += m.value;
+        return total;
+    };
+    // Micro points around (5, 2) on the Youga Lich page, excluding the prism's own slot.
+    nlohmann::json build = youga();
+    int microPoints = 0;
+    for (const auto& n : lichPage(build)["nodes"]) {
+        const Cell cell{n[0].get<int>(), n[1].get<int>()};
+        if (cell == Cell{5, 2} || std::abs(cell.first - 5) > 1 || std::abs(cell.second - 2) > 1) continue;
+        for (const auto& node : (*lich)["nodes"])
+            if (node["col"] == cell.first && node["row"] == cell.second && talentType(node) == 1) microPoints += n[2].get<int>();
+    }
+    REQUIRE(microPoints > 0);
+    lichPage(build)["prism"] = {{"name", "Test"}, {"slot", {5, 2}}, {"area", "3x3"},
+                                {"slot2", "All Micro Talent within the area also gain: +6% damage"}};
+    CHECK(prismDamage(loadBuild(data, build)) == Approx(6.0 * microPoints));
+    lichPage(build)["prism"]["amplify"] = true;
+    CHECK(prismDamage(loadBuild(data, build)) == Approx(6.0 * microPoints * 1.75));
+
+    // A replacement core talent removes the page's own core talent.
+    auto coreLines = [](const BuildState& b) {
+        int n = 0;
+        for (const LineReport& l : b.lines) n += l.source == "Core talent: Off The Beaten Track";
+        return n;
+    };
+    CHECK(coreLines(loadBuild(data, build)) > 0);
+    lichPage(build)["prism"]["core_replace"] = {"+1000 Max Energy"};
+    CHECK(coreLines(loadBuild(data, build)) == 0);
+
+    // An untempered Inverse Image: talents in its mirrored area add nothing.
+    nlohmann::json mirrored = youga();
+    auto talentLines = [](const BuildState& b) {
+        int n = 0;
+        for (const LineReport& l : b.lines) n += l.source == "Talent: Lich";
+        return n;
+    };
+    const int before = talentLines(loadBuild(data, mirrored));
+    lichPage(mirrored)["inverse"] = {{"slot", {0, 2}}};   // mirrors into columns 5-6, rows 1-3
+    CHECK(talentLines(loadBuild(data, mirrored)) < before);
 }
 
 TEST_CASE("Activation Mediums use the chosen tier, bonus and rolls") {

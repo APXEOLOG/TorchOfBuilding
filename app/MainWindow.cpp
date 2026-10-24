@@ -322,6 +322,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         craftData_.gearTypes = readJsonFile(json.filePath("gear_types.json"));
         craftData_.vorax = readJsonFile(json.filePath("vorax.json"));
         craftData_.crafting = readJsonFile(json.filePath("crafting.json"));
+        craftData_.prisms = readJsonFile(json.filePath("prisms.json"));
     } catch (const std::exception& e) {
         output_->setHtml("<h2>Could not load game data</h2><p>" + html(e.what()) + "</p>");
         return;
@@ -330,7 +331,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     skillsEditor_ = new SkillsEditor(data_.skills, data_.traits);
     gearEditor_ = new GearEditor(craftData_);
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
-    talentEditor_ = new TalentEditor(data_.boards);
+    talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
     editTabs->addTab(heroEditor_, "Hero");
     editTabs->addTab(talentEditor_, "Talents");
     editTabs->addTab(skillsEditor_, "Skills");
