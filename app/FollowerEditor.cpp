@@ -1,4 +1,5 @@
 #include "FollowerEditor.h"
+#include "Searchable.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -206,6 +207,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
     auto* head = new QFormLayout;
     head->setRowWrapPolicy(QFormLayout::WrapLongRows);
     letter_ = new QComboBox;
+    makeSearchable(letter_);
     letter_->addItem("(none: custom lines)", -1);
     for (const char* type : {"Lone Wolf", "Mammoth", "Witch Rat", "Lion Queen"})
         for (std::size_t i = 0; i < followers_["letters"].size(); ++i) {
@@ -231,12 +233,14 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
         auto* form = new QFormLayout(box);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
         skill_[k] = new QComboBox;
+        makeSearchable(skill_[k]);
         skillText_[k] = new QLabel;
         skillText_[k]->setWordWrap(true);
         form->addRow("Skill", skill_[k]);
         form->addRow(skillText_[k]);
         for (int s = 0; s < kSupports; ++s) {
             support_[k][s] = new QComboBox;
+            makeSearchable(support_[k][s]);
             form->addRow(QString("Support %1 (came with the drop)").arg(s + 1), support_[k][s]);
             connect(support_[k][s], &QComboBox::currentIndexChanged, this, [this] {
                 if (!updating_) edited();
@@ -251,6 +255,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
         tempered_[k] = nullptr;
         if (k > 0) {
             tempered_[k] = new QComboBox;
+            makeSearchable(tempered_[k]);
             form->addRow("Tempered mod", tempered_[k]);
             connect(tempered_[k], &QComboBox::currentIndexChanged, this, [this] {
                 if (!updating_) edited();

@@ -1,4 +1,5 @@
 #include "CraftDialog.h"
+#include "Searchable.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -178,6 +179,7 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     type_ = new QComboBox;
     head->addRow("Gear type", type_);
     base_ = new QComboBox;
+    makeSearchable(base_);
     head->addRow("Base", base_);
     ilvl_ = new QComboBox;
     ilvl_->addItem("82 (up to T2)", 82);
@@ -210,6 +212,7 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
         for (int i = 0; i < 3; ++i) {
             AffixRow row{new QComboBox, new QComboBox, new QComboBox, new RollEditor, new QLabel};
             row.family->setMinimumWidth(420);
+            makeSearchable(row.family);
             auto* line = new QHBoxLayout;
             line->addWidget(row.family, 1);
             line->addWidget(row.tier);
@@ -224,10 +227,12 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     auto* extraBox = new QGroupBox("Blending (belts) and TOWER Sequence (weapons)");
     auto* extra = new QFormLayout(extraBox);
     blending_ = new QComboBox;
+    makeSearchable(blending_);
     blendingRoll_ = new RollEditor;
     extra->addRow("Blending Ritual", blending_);
     extra->addRow("", blendingRoll_);
     tower_ = new QComboBox;
+    makeSearchable(tower_);
     towerRoll_ = new RollEditor;
     extra->addRow("TOWER Sequence", tower_);
     extra->addRow("", towerRoll_);
@@ -236,9 +241,11 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     organPage_ = new QGroupBox("Organ grafts (up to 2 lines from one legendary)");
     auto* organForm = new QFormLayout(organPage_);
     organLegendary_ = new QComboBox;
+    makeSearchable(organLegendary_);
     organForm->addRow("Legendary", organLegendary_);
     for (int i = 0; i < 2; ++i) {
         organLine_[i] = new QComboBox;
+        makeSearchable(organLine_[i]);
         organRoll_[i] = new RollEditor;
         organCorroded_[i] = new QCheckBox("Corroded by the limb's corrosion");
         organForm->addRow(QString("Line %1").arg(i + 1), organLine_[i]);
@@ -252,12 +259,14 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     legendaryPage_ = new QWidget;
     auto* legendaryForm = new QFormLayout(legendaryPage_);
     legendary_ = new QComboBox;
+    makeSearchable(legendary_);
     legendaryForm->addRow("Legendary", legendary_);
     legendaryLines_ = new QVBoxLayout;
     legendaryForm->addRow(legendaryLines_);
     legendaryMutationBox_ = new QWidget;
     auto* mutationForm = new QFormLayout(legendaryMutationBox_);
     legendaryMutation_ = new QComboBox;
+    makeSearchable(legendaryMutation_);
     legendaryMutationRoll_ = new RollEditor;
     mutationForm->addRow("Corrosion Base (Mutation)", legendaryMutation_);
     mutationForm->addRow("", legendaryMutationRoll_);
@@ -715,7 +724,7 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
     legendaryRolls_.clear();
     legendaryCorroded_.clear();
     legendaryLineData_ = nlohmann::json::array();
-    const nlohmann::json* l = legendaryData(ss(legendary_->currentText()));
+    const nlohmann::json* l = legendaryData(ss(legendary_->itemText(legendary_->currentIndex())));
     const nlohmann::json lines = saved.is_object() ? saved.value("lines", nlohmann::json::array()) : nlohmann::json::array();
     if (l) {
         for (const auto& text : l->value("implicit", nlohmann::json::array())) {
@@ -753,7 +762,7 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
     // Mutation choices: the Corrosion Base affixes of the legendary's gear type.
     legendaryMutation_->clear();
     legendaryMutation_->addItem("(none)", QString());
-    const std::string type = ss(legendaryGearType(ss(legendary_->currentText())));
+    const std::string type = ss(legendaryGearType(ss(legendary_->itemText(legendary_->currentIndex()))));
     if (data_.gearTypes.contains(type))
         for (const auto& a : data_.gearTypes[type]["corrosion_base"])
             legendaryMutation_->addItem(qs(a.get<std::string>()), qs(a.get<std::string>()));
@@ -838,7 +847,7 @@ nlohmann::json CraftDialog::craftJson() const {
         nlohmann::json lines = nlohmann::json::array();
         for (std::size_t i = 0; i < legendaryRolls_.size(); ++i)
             lines.push_back({{"corroded", legendaryCorroded_[i]->isChecked()}, {"values", legendaryRolls_[i]->values()}});
-        c["legendary"] = {{"name", ss(legendary_->currentText())}, {"lines", lines}};
+        c["legendary"] = {{"name", ss(legendary_->itemText(legendary_->currentIndex()))}, {"lines", lines}};
         c["corrosion"] = ss(corrosion_->currentData().toString());
         if (c["corrosion"] == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             c["legendary"]["mutation"] = rollJson(legendaryMutationRoll_);
@@ -885,7 +894,7 @@ void CraftDialog::loadCraft(const nlohmann::json& c) {
     loading_ = true;
     if (kind == "legendary") {
         const auto& l = c.value("legendary", nlohmann::json::object());
-        legendary_->setCurrentText(qs(l.value("name", "")));
+        legendary_->setCurrentIndex(std::max(0, legendary_->findText(qs(l.value("name", "")))));
         corrosion_->setCurrentIndex(std::max(0, corrosion_->findData(qs(c.value("corrosion", "none")))));
         loading_ = false;
         fillLegendaryLines(l);
@@ -957,7 +966,7 @@ nlohmann::json CraftDialog::item() const {
     nlohmann::json lines = nlohmann::json::array();
     for (const QString& l : resolvedLines()) lines.push_back(ss(l));
     out["lines"] = lines;
-    if (kind_->currentIndex() == 2) out["name"] = ss(legendary_->currentText());
+    if (kind_->currentIndex() == 2) out["name"] = ss(legendary_->itemText(legendary_->currentIndex()));
     else if (kind_->currentIndex() == 1) out["name"] = ss(type_->currentText());
     else out["name"] = ss(base_->currentData().toString());
     return out;

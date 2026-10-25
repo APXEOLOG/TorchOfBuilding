@@ -1,4 +1,5 @@
 #include "PactEditor.h"
+#include "Searchable.h"
 
 #include "CraftDialog.h"
 
@@ -182,6 +183,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
         auto* head = new QFormLayout;
         head->setRowWrapPolicy(QFormLayout::WrapLongRows);
         s.pact = new QComboBox;
+        makeSearchable(s.pact);
         s.pact->addItem("(none)", QString());
         s.pact->addItem("(custom lines)", "custom");
         for (const QString& b : battle) s.pact->addItem(b, b);
@@ -203,6 +205,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
             s.nodeName[n] = new QLabel;
             s.nodeName[n]->setWordWrap(true);
             s.nodeFate[n] = new QComboBox;
+            makeSearchable(s.nodeFate[n]);
             s.nodeFate[n]->addItem("(original node)", QString());
             for (const QString& f : n < 6 ? microFates : mediumFates) s.nodeFate[n]->addItem(f, f);
             s.nodeRoll[n] = new RollEditor;
@@ -224,6 +227,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
         branch->addRow("Undetermined slot", s.undetermined);
         for (int e = 0; e < 5; ++e) {
             s.extraFate[e] = new QComboBox;
+            makeSearchable(s.extraFate[e]);
             s.extraRoll[e] = new RollEditor;
             auto* box = new QVBoxLayout;
             box->addWidget(s.extraFate[e]);

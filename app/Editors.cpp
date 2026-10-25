@@ -1,4 +1,5 @@
 #include "Editors.h"
+#include "Searchable.h"
 
 #include <QCheckBox>
 #include <QSpinBox>
@@ -30,13 +31,6 @@ QString qs(const std::string& s) { return QString::fromStdString(s); }
 nlohmann::json& arrayAt(nlohmann::json& parent, const char* key) {
     if (!parent.contains(key) || !parent[key].is_array()) parent[key] = nlohmann::json::array();
     return parent[key];
-}
-
-void containsCompleter(QComboBox* box) {
-    box->setEditable(true);
-    box->setInsertPolicy(QComboBox::NoInsert);
-    box->completer()->setFilterMode(Qt::MatchContains);
-    box->completer()->setCompletionMode(QCompleter::PopupCompletion);
 }
 
 // Picks a name from a list (type to filter); empty if cancelled.
@@ -264,7 +258,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         auto* combo = new QComboBox;
         combo->addItem("(empty)");
         combo->addItems(activeNames_);
-        containsCompleter(combo);
+        makeSearchable(combo);
         activeGrid->addWidget(pick, i, 0);
         activeGrid->addWidget(combo, i, 1);
         skillGroup_->addButton(pick, i);
@@ -301,7 +295,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         auto* combo = new QComboBox;
         combo->addItem("(empty)");
         combo->addItems(passiveNames_);
-        containsCompleter(combo);
+        makeSearchable(combo);
         auto* enabled = new QCheckBox("Enabled");
         passiveGrid->addWidget(pick, i, 0);
         passiveGrid->addWidget(combo, i, 1);
@@ -341,7 +335,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         auto* combo = new QComboBox;
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         combo->setMinimumContentsLength(30);
-        containsCompleter(combo);
+        makeSearchable(combo);
         supportGrid->addWidget(pick, k, 0);
         supportGrid->addWidget(combo, k, 1);
         supportGroup_->addButton(pick, k);
@@ -648,6 +642,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
         combo->setMinimumContentsLength(24);
         equipForm->addRow(slot, combo);
         equip_.emplace_back(slot, combo);
+        makeSearchable(combo);
         connect(combo, &QComboBox::currentIndexChanged, this, [this, slot = QString(slot), combo] {
             if (updating_ || !build_) return;
             nlohmann::json& equipped = (*build_)["equipped"];

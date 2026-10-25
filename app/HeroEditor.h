@@ -11,6 +11,7 @@ class QGroupBox;
 class QLabel;
 class QPlainTextEdit;
 class QSpinBox;
+class QTabWidget;
 class QVBoxLayout;
 
 // Hero, trait tree, the three trait picks and the three Hero Memories that activate them (Origin ->
@@ -19,8 +20,15 @@ class QVBoxLayout;
 // A memory is either built from its pools (rarity, level, base stat, fixed and random affixes) or kept as
 // custom lines with a set trait level, as older build files have it.
 //
+// Memory Revival (owner): one memory in the build may carry one revival line (both halves of an "A | B"
+// line apply). A line that opens a Base Trait slot adds a 4th memory, of the type and up to the rarity the
+// line names; its base stat and random affixes are reduced by the line's %, its fixed affixes are not, and
+// it levels the base trait like the other slots. The base trait's "Artificial Moon:" affixes come with
+// level 5 (an Ultimate memory with "+2 Hero Trait Level").
+//
 // Build file: "hero", "traits" {"tree", "picks", "nodes"}, "hero_memories" [{slot, name, lines,
-// trait_level_bonus, "memory": {...}}]. "nodes" (name + level) is what the engine reads.
+// trait_level_bonus, "memory": {...}, "revival": {text, values}}], with slot "Base" 4th when open.
+// "nodes" (name + level) is what the engine reads.
 class HeroEditor : public QWidget {
     Q_OBJECT
 
@@ -30,6 +38,18 @@ public:
 
     // Base stat value of a memory: the attribute curve for its rarity and level, scaled to the stat.
     static double baseStatValue(const std::string& statText, int rarity, int level);
+
+    // The Base Trait memory slot a revival line opens: memory type (0 Origin, 1 Discipline, 2 Progress),
+    // best rarity allowed and the factor left on base stat and random affix values.
+    struct BaseSlot {
+        bool open = false;
+        int type = 0;
+        int maxRarity = 4;
+        double factor = 1.0;
+    };
+    static BaseSlot baseSlotOf(const QString& revivalLine);
+    // A revival line as modifier lines: "[Name]" dropped, split at " | ", "Hero Trait Exclusive" cut off.
+    static QStringList revivalModLines(const QString& revivalLine);
 
 signals:
     void changed();
@@ -41,6 +61,10 @@ private:
         RollEditor* roll;
     };
     struct MemoryPanel {
+        QComboBox* revival;       // Memory Revival affix, main slots only (searchable, grouped)
+        QComboBox* revivalTier;   // its tier, when it has several
+        RollEditor* revivalRoll;
+        QLabel* revivalNote;
         QComboBox* kind;          // Custom lines / Built from pools
         QWidget* customPage;
         QPlainTextEdit* customLines;
@@ -57,14 +81,33 @@ private:
 
     const nlohmann::json* tree() const;
     nlohmann::json& memory(int i);
+    int memoryType(int i) const;
+    BaseSlot baseSlot() const;
     void migrate();
     void refreshTrees();
     void refreshPicks();
+    // One revival affix: tlidb lines that differ only in numbers, best tier first; group 0 opens a base
+    // trait slot, 1 is exclusive to this trait tree, 2 is the rest.
+    struct RevivalFamily {
+        QString key;
+        QString label;
+        QStringList tiers;
+        int group;
+    };
+    std::vector<RevivalFamily> revivalFamilies() const;
+    void fillRevivalTiers(int i, const QString& current);
+    void applyRevival(int i, const QString& text);
+    void refreshRevival(bool lists);
+    void syncBaseSlot();
+    void showBaseTab();
+    void fillBaseStats(int i);
     void showMemory(int i);
     void refreshAffixRows(int i);
     void memoryEdited(int i);
     void writeTraits();
     int traitLevel(int i);
+    int baseTraitLevel();
+    QString summary(int i);
     QStringList memoryLines(int i) const;
 
     const nlohmann::json& traitData_;
@@ -78,5 +121,7 @@ private:
     QComboBox* picks_[3];
     QComboBox* picksB_[3];
     QLabel* pickLevels_[3];
-    MemoryPanel panels_[3];
+    MemoryPanel panels_[4];   // Origin, Discipline, Progress, Base Trait slot
+    QTabWidget* memoryTabs_;
+    int baseType_ = -1;       // memory type the base slot panel's pools were filled for
 };

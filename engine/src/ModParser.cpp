@@ -206,7 +206,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(cannot be supported|energy shield charge|\+?\d+ penetrations?$|\+?\d+ to parabolic|)"
            R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
-           R"(defeating enemies can increase))"),
+           R"(defeating enemies can increase|)"
+           // Memory Revival lines that open a base trait memory slot; the Hero editor applies them.
+           R"(base traits now have|reduces the base stats and the value of random affixes|)"
+           R"(base traits gain additional affixes))"),
         // Component labels on skill cards ("Icy Lances:", "Artificial Moon:"); the loader reads them.
         re(R"(^[a-z' -]+:$)"),
     };

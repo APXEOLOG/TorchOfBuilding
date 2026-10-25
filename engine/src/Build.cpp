@@ -244,6 +244,8 @@ void loadTraits(BuildState& b, const GameData& data, const nlohmann::json& trait
         }
         for (const auto& lv : (*node)["levels"]) {
             if (lv.value("level", 0) != level) continue;
+            // A base trait's "Artificial Moon:" affixes are listed only at level 5, which needs a Base Trait
+            // memory slot (Memory Revival) with an Ultimate memory and "+2 Hero Trait Level" (owner).
             addLines(b, lv["affix"], "Trait: " + name);
             addLines(b, lv["server_affix"], "Trait: " + name);
         }

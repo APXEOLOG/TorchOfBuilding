@@ -1,4 +1,5 @@
 #include "tob/Build.h"
+#include "tob/ModParser.h"
 #include "tob/SkillDps.h"
 #include "tob/Talents.h"
 
@@ -654,4 +655,34 @@ TEST_CASE("Extra modifier lines count like any other source") {
     const BuildState b = loadBuild(gameData(), build);
     CHECK(calculateMainSkillDps(b).dps == Approx(before * 2));
     CHECK(std::any_of(b.lines.begin(), b.lines.end(), [](const LineReport& l) { return l.source == "Extra modifiers" && l.ok; }));
+}
+
+TEST_CASE("Artificial Moon base trait affixes come only with the base trait at level 5") {
+    auto moonLines = [](int baseLevel) {
+        nlohmann::json build = youga();
+        build["traits"]["nodes"][0]["level"] = baseLevel;
+        int count = 0;
+        for (const LineReport& l : loadBuild(gameData(), build).lines)
+            if (l.source == "Trait: I Am the Ultimate One" &&
+                (l.line == "Artificial Moon:" || l.line.find("for every +1 to Max Sentry Quantity") != std::string::npos))
+                ++count;
+        return count;
+    };
+    REQUIRE(youga()["traits"]["nodes"][0].value("name", "") == "I Am the Ultimate One");
+    CHECK(moonLines(1) == 0);
+    CHECK(moonLines(4) == 0);
+    CHECK(moonLines(5) == 3);   // the label and its two affixes
+}
+
+TEST_CASE("Memory Revival lines that open the base trait slot are recognised") {
+    for (const char* line : {"Base Traits now have Base Trait slots that can be installed with a Rare or lower Origin Memory. "
+                             "Base Stats and the value of Random Affixes of the Memory installed in this slot: -32%",
+                             "Base Traits now have Special Memory slots that can be installed with an Ultimate or lower Origin "
+                             "Memory. Reduces the Base Stats and the value of Random Affixes of Memories installed in this slot by 60%",
+                             "Base Traits gain additional affixes upon reaching max level", "Artificial Moon:"}) {
+        const ParseResult r = parseModLine(line);
+        INFO(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
 }

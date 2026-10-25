@@ -1,4 +1,5 @@
 #include "HeroEditor.h"
+#include "Searchable.h"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -8,6 +9,7 @@
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -39,8 +41,17 @@ int randomCount(int rarity, int level) {
     return std::min(kRandomMax[rarity], (level >= 20 ? 1 : 0) + (level >= 40 ? 1 : 0));
 }
 
-// "+(39–45)% Skill Area" -> "#% Skill Area": rows of one affix share this key across tiers.
+// "+(39–45)% Skill Area" -> "+#% Skill Area": rows of one affix share this key across tiers. A sign
+// outside a range stays ("-#% ..."), and a full stop is not a number.
 QString familyKey(const QString& text) {
+    static const QRegularExpression number(QStringLiteral("\\(\\s*-?\\d+(?:\\.\\d+)?\\s*[–-]\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|\\d+(?:\\.\\d+)?"));
+    QString k = text;
+    k.replace(number, "#");
+    return k;
+}
+
+// The key build files saved before the sign and full-stop fix, so their memory affixes still load.
+QString legacyFamilyKey(const QString& text) {
     static const QRegularExpression number(QStringLiteral("\\(\\s*-?[\\d.]+\\s*[–-]\\s*-?[\\d.]+\\s*\\)|-?[\\d.]+"));
     QString k = text;
     k.replace(number, "#");
@@ -54,7 +65,93 @@ const nlohmann::json& pool(const nlohmann::json& crafting, int memory, const cha
     return memories[kMemoryNames[memory]][kind];
 }
 
+const char* kBaseSlot = "Base";
+
+QString formatNumber(double v) {
+    QString s = QString::number(v, 'f', 2);
+    while (s.endsWith('0')) s.chop(1);
+    if (s.endsWith('.')) s.chop(1);
+    return s == "-0" ? "0" : s;
+}
+
+// A text with each rolled range ("(39–45)") replaced by its chosen value (the top of the range when none is
+// set) times scale. A line without ranges has its first number scaled instead (ASSUMED for the reduced
+// base trait memory's fixed-value random affixes, e.g. "+32% Skill Area"; the game may also round).
+QString resolveScaled(const QString& text, const std::vector<double>& values, double scale) {
+    static const QRegularExpression range(QStringLiteral("\\(\\s*(-?\\d+(?:\\.\\d+)?)\\s*[–-]\\s*(-?\\d+(?:\\.\\d+)?)\\s*\\)"));
+    QString out;
+    qsizetype last = 0;
+    std::size_t i = 0;
+    auto it = range.globalMatch(text);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const double top = std::max(m.captured(1).toDouble(), m.captured(2).toDouble());
+        out += text.mid(last, m.capturedStart() - last);
+        out += formatNumber((i < values.size() ? values[i] : top) * scale);
+        last = m.capturedEnd();
+        ++i;
+    }
+    out += text.mid(last);
+    if (i == 0 && scale != 1.0) {
+        static const QRegularExpression first(QStringLiteral("\\d+(?:\\.\\d+)?"));
+        const auto m = first.match(out);
+        if (m.hasMatch()) out.replace(m.capturedStart(), m.capturedLength(), formatNumber(m.captured(0).toDouble() * scale));
+    }
+    return out;
+}
+
+std::vector<double> valuesOf(const nlohmann::json& j) {
+    std::vector<double> v;
+    for (const auto& x : j.value("values", nlohmann::json::array())) v.push_back(x.get<double>());
+    return v;
+}
+
+// A memory's revival line with its rolled values, or empty.
+QString revivalText(const nlohmann::json& memory) {
+    if (!memory.contains("revival")) return {};
+    return resolveScaled(qs(memory["revival"].value("text", "")), valuesOf(memory["revival"]), 1.0);
+}
+
+// "... | Hero Trait Exclusive: Spacetime Witness Youga | Spacetime Illusion": the trait tree a special
+// revival line needs, by name; empty for lines any hero can roll.
+QString exclusiveTree(const QString& text) {
+    const QString key = QStringLiteral("Hero Trait Exclusive:");
+    const qsizetype at = text.indexOf(key);
+    if (at < 0) return {};
+    const QStringList parts = text.mid(at + key.size()).split('|');
+    return parts.size() > 1 ? parts.last().trimmed() : QStringLiteral("?");
+}
+
 } // namespace
+
+HeroEditor::BaseSlot HeroEditor::baseSlotOf(const QString& line) {
+    static const QRegularExpression slotPattern(
+        QStringLiteral("installed with an? (Normal|Magic|Rare|Epic|Ultimate) or lower (Origin|Discipline|Progress) Memory"));
+    static const QRegularExpression cut(QStringLiteral("in this slot(?::| by) (-?\\d+(?:\\.\\d+)?)%"));
+    BaseSlot slot;
+    const auto m = slotPattern.match(line);
+    if (!m.hasMatch()) return slot;
+    slot.open = true;
+    for (int r = 0; r < 5; ++r)
+        if (m.captured(1) == kRarities[r]) slot.maxRarity = r;
+    for (int t = 0; t < 3; ++t)
+        if (m.captured(2) == kMemorySlots[t]) slot.type = t;
+    const auto c = cut.match(line);
+    if (c.hasMatch()) slot.factor = std::clamp(1.0 - std::abs(c.captured(1).toDouble()) / 100.0, 0.0, 1.0);
+    return slot;
+}
+
+QStringList HeroEditor::revivalModLines(const QString& line) {
+    QString text = line;
+    text.remove(QRegularExpression(QStringLiteral("^\\[[^\\]]*\\]\\s*")));
+    QStringList out;
+    for (QString part : text.split(" | ")) {
+        part = part.trimmed();
+        if (part.startsWith("Hero Trait Exclusive")) break;
+        if (!part.isEmpty()) out << part;
+    }
+    return out;
+}
 
 // The attribute curve is a straight line from level 1 to the rarity's cap, rounded to the nearest
 // whole number (checked in game at several levels). Other base stats scale from their Ultimate level 50
@@ -64,7 +161,7 @@ double HeroEditor::baseStatValue(const std::string& statText, int rarity, int le
     rarity = std::clamp(rarity, 0, 4);
     level = std::clamp(level, 1, kCap[rarity]);
     const double curve = kStart[rarity] + (kMax[rarity] - kStart[rarity]) * (level - 1) / (kCap[rarity] - 1);
-    static const QRegularExpression number(QStringLiteral("[\\d.]+"));
+    static const QRegularExpression number(QStringLiteral("\\d+(?:\\.\\d+)?"));
     const QString text = qs(statText);
     const double top = number.match(text).captured(0).toDouble();
     double ultimate50 = top * 110.0 / 90.0;
@@ -116,6 +213,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         (*build_)["traits"]["picks_b"] = nlohmann::json::array({"", "", ""});
         writeTraits();
         refreshPicks();
+        refreshRevival(true);
         emit changed();
     });
     connect(tree_, &QComboBox::currentIndexChanged, this, [this] {
@@ -125,6 +223,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         (*build_)["traits"]["picks_b"] = nlohmann::json::array({"", "", ""});
         writeTraits();
         refreshPicks();
+        refreshRevival(true);
         emit changed();
     });
     for (int i = 0; i < 3; ++i)
@@ -144,11 +243,37 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
             emit changed();
         });
 
-    auto* memoryTabs = new QTabWidget;
-    for (int i = 0; i < 3; ++i) {
+    memoryTabs_ = new QTabWidget;
+    for (int i = 0; i < 4; ++i) {
         MemoryPanel& p = panels_[i];
         auto* page = new QWidget;
         auto* v = new QVBoxLayout(page);
+        // Memory Revival line (main slots only; the base trait slot is what a revival opens).
+        // Box layouts, not a form: a word-wrapped line preview inside a QFormLayout reserves the height it
+        // would need at a narrow width, which left a large gap around short lines.
+        auto* revivalBox = new QWidget;
+        auto* revivalLayout = new QVBoxLayout(revivalBox);
+        revivalLayout->setContentsMargins(0, 0, 0, 0);
+        p.revival = new QComboBox;
+        p.revival->setObjectName(QString("revival%1").arg(i));
+        p.revival->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        p.revival->setMinimumContentsLength(40);
+        makeSearchable(p.revival);
+        p.revivalTier = new QComboBox;
+        p.revivalTier->setObjectName(QString("revivalTier%1").arg(i));
+        p.revivalRoll = new RollEditor;
+        p.revivalNote = new QLabel;
+        p.revivalNote->setWordWrap(true);
+        auto* revivalRow = new QHBoxLayout;
+        revivalRow->addWidget(new QLabel("Revival"));
+        revivalRow->addWidget(p.revival, 1);
+        revivalRow->addWidget(p.revivalTier);
+        revivalLayout->addLayout(revivalRow);
+        revivalLayout->addWidget(p.revivalRoll);
+        revivalLayout->addWidget(p.revivalNote);
+        revivalBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+        revivalBox->setVisible(i < 3);
+        v->addWidget(revivalBox);
         p.kind = new QComboBox;
         p.kind->addItems({"Built from its pools", "Custom lines"});
         v->addWidget(p.kind);
@@ -166,17 +291,11 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         form->addRow("Level", p.level);
         form->addRow("Base stat", p.baseStat);
         form->addRow("", p.baseValue);
-        // Listed by name ("Max Life"); the value comes from rarity and level. The tlidb text is the item data.
-        for (const auto& b : pool(crafting_, i, "Base Stats")) {
-            const QString text = qs(b.value("text", ""));
-            QString name = text;
-            name.remove(QRegularExpression(R"(^[+-]?[\d.]+%?\s*)"));
-            if (!name.isEmpty()) name[0] = name[0].toUpper();
-            p.baseStat->addItem(name, text);
-        }
+        fillBaseStats(i);
         for (int f = 0; f < 2; ++f) {
             AffixRow& r = p.fixed[f];
             r = {new QComboBox, new QComboBox, new RollEditor};
+            makeSearchable(r.family);
             auto* line = new QHBoxLayout;
             line->addWidget(r.family, 1);
             line->addWidget(r.tier);
@@ -186,6 +305,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         for (int f = 0; f < 2; ++f) {
             AffixRow& r = p.random[f];
             r = {new QComboBox, new QComboBox, new RollEditor};
+            makeSearchable(r.family);
             auto* line = new QHBoxLayout;
             line->addWidget(r.family, 1);
             line->addWidget(r.tier);
@@ -206,11 +326,28 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         p.summary->setWordWrap(true);
         v->addWidget(p.summary);
         v->addStretch(1);
-        memoryTabs->addTab(page, kMemorySlots[i]);
+        memoryTabs_->addTab(page, i < 3 ? kMemorySlots[i] : "Base trait");
 
         auto edited = [this, i] {
             if (!updating_) memoryEdited(i);
         };
+        // An affix picks its best tier; the tier box then picks the exact line.
+        connect(p.revival, &QComboBox::currentIndexChanged, this, [this, i] {
+            if (updating_ || !build_) return;
+            fillRevivalTiers(i, QString());
+            applyRevival(i, panels_[i].revivalTier->currentData().toString());
+        });
+        connect(p.revivalTier, &QComboBox::currentIndexChanged, this, [this, i] {
+            if (updating_ || !build_) return;
+            applyRevival(i, panels_[i].revivalTier->currentData().toString());
+        });
+        connect(p.revivalRoll, &RollEditor::changed, this, [this, i] {
+            if (updating_ || !build_ || !memory(i).contains("revival")) return;
+            memory(i)["revival"]["values"] = panels_[i].revivalRoll->values();
+            memoryEdited(i);
+            syncBaseSlot();   // the base slot's reduction may have changed
+            emit changed();
+        });
         connect(p.kind, &QComboBox::currentIndexChanged, this, [this, i] {
             if (updating_) return;
             memoryEdited(i);
@@ -244,8 +381,201 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         connect(p.customLines, &QPlainTextEdit::textChanged, this, edited);
         connect(p.customLevel, &QSpinBox::valueChanged, this, edited);
     }
+    memoryTabs_->setTabVisible(3, false);
     layout->addWidget(new QLabel("Hero Memories"));
-    layout->addWidget(memoryTabs, 1);
+    layout->addWidget(memoryTabs_, 1);
+}
+
+// Base stat options of a panel's memory type, listed by name ("Max Life"); the value comes from rarity and
+// level. The tlidb text is the item data.
+void HeroEditor::fillBaseStats(int i) {
+    QComboBox* box = panels_[i].baseStat;
+    const bool wasUpdating = updating_;
+    updating_ = true;
+    box->clear();
+    for (const auto& b : pool(crafting_, memoryType(i), "Base Stats")) {
+        const QString text = qs(b.value("text", ""));
+        QString name = text;
+        name.remove(QRegularExpression(R"(^[+-]?\d+(?:\.\d+)?%?\s*)"));
+        if (!name.isEmpty()) name[0] = name[0].toUpper();
+        box->addItem(name, text);
+    }
+    updating_ = wasUpdating;
+}
+
+int HeroEditor::memoryType(int i) const { return i < 3 ? i : baseSlot().type; }
+
+// The base trait slot opened by the build's revived memory, if any.
+HeroEditor::BaseSlot HeroEditor::baseSlot() const {
+    if (!build_ || !build_->contains("hero_memories")) return {};
+    const auto& memories = (*build_)["hero_memories"];
+    for (std::size_t i = 0; i < 3 && i < memories.size(); ++i)
+        if (memories[i].contains("revival")) return baseSlotOf(revivalText(memories[i]));
+    return {};
+}
+
+// Sets (or with an empty text clears) a memory's revival line, then the lines and base slot it affects.
+void HeroEditor::applyRevival(int i, const QString& text) {
+    const bool wasUpdating = updating_;
+    updating_ = true;
+    panels_[i].revivalRoll->setText(text);
+    updating_ = wasUpdating;
+    if (text.isEmpty()) memory(i).erase("revival");
+    else memory(i)["revival"] = {{"text", text.toStdString()}, {"values", panels_[i].revivalRoll->values()}};
+    memoryEdited(i);
+    syncBaseSlot();
+    refreshRevival(false);
+    emit changed();
+}
+
+// The revival lines this memory can take, one entry per affix (its tiers share the family key): every
+// Revived Affix, plus the Special ones any hero can roll or that are exclusive to this trait tree.
+std::vector<HeroEditor::RevivalFamily> HeroEditor::revivalFamilies() const {
+    const QString tree = qs((*build_)["traits"].value("tree", "")).replace('_', ' ');
+    std::vector<RevivalFamily> out;
+    for (const auto& a : crafting_.value("memory_revival", nlohmann::json::array())) {
+        const QString text = qs(a.value("text", ""));
+        const QString only = exclusiveTree(text);
+        if (!only.isEmpty() && only.compare(tree, Qt::CaseInsensitive) != 0) continue;
+        const QString key = familyKey(text);
+        auto f = std::find_if(out.begin(), out.end(), [&](const RevivalFamily& r) { return r.key == key; });
+        if (f == out.end()) {
+            RevivalFamily r{key, {}, {}, 2};
+            const BaseSlot slot = baseSlotOf(text);
+            static const QRegularExpression name(QStringLiteral("^\\[([^\\]]*)\\]"));
+            const QString tag = name.match(text).captured(1);
+            if (slot.open) {
+                r.group = 0;
+                static const QRegularExpression cut(QStringLiteral("in this slot(?::| by) \\(?(-?\\d+(?:\\.\\d+)?)(?:\\s*[–-]\\s*(-?\\d+(?:\\.\\d+)?)\\))?%"));
+                const auto c = cut.match(text);
+                QString reduced = c.captured(1).remove('-');
+                if (!c.captured(2).isEmpty()) reduced = QString(c.captured(2)).remove('-') + "-" + reduced;
+                r.label = QString("Base trait slot: %1 or lower %2 Memory, base stat and random affixes reduced %3%")
+                              .arg(kRarities[slot.maxRarity], kMemorySlots[slot.type], reduced);
+                if (!tag.isEmpty()) r.label = tag + " - " + r.label;
+            } else {
+                r.group = only.isEmpty() ? 2 : 1;
+                r.label = revivalModLines(key).join("  |  ").replace("#", "X");
+                if (!tag.isEmpty()) r.label = "[" + tag + "] " + r.label;
+            }
+            out.push_back(r);
+            f = out.end() - 1;
+        }
+        f->tiers << text;
+    }
+    std::stable_sort(out.begin(), out.end(), [](const RevivalFamily& a, const RevivalFamily& b) { return a.group < b.group; });
+    return out;
+}
+
+// The tier box for the chosen affix: its lines in tlidb's order (best first, as tlidb lists them),
+// labelled by their values; hidden when the affix has one tier. Keeps `current` when it is one of them.
+void HeroEditor::fillRevivalTiers(int i, const QString& current) {
+    MemoryPanel& p = panels_[i];
+    const bool wasUpdating = updating_;
+    updating_ = true;
+    p.revivalTier->clear();
+    const QString key = p.revival->currentData().toString();
+    static const QRegularExpression number(QStringLiteral("\\(\\s*-?\\d+(?:\\.\\d+)?\\s*[–-]\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|-?\\d+(?:\\.\\d+)?"));
+    for (const RevivalFamily& f : revivalFamilies())
+        if (!key.isEmpty() && f.key == key)
+            for (const QString& text : f.tiers) {
+                QStringList values;
+                for (auto it = number.globalMatch(revivalModLines(text).join(" ")); it.hasNext();) {
+                    QString v = it.next().captured(0);
+                    v.remove('(').remove(')');
+                    values << v;
+                }
+                p.revivalTier->addItem(values.join(" / "), text);
+            }
+    if (p.revivalTier->count() == 0 && !current.isEmpty()) p.revivalTier->addItem("saved", current);
+    p.revivalTier->setCurrentIndex(std::max(0, p.revivalTier->findData(current)));
+    p.revivalTier->setVisible(p.revivalTier->count() > 1);
+    updating_ = wasUpdating;
+}
+
+// Revival boxes: grouped affixes with their tiers. Only one memory may be revived (owner); the others'
+// boxes are locked while one is.
+void HeroEditor::refreshRevival(bool lists) {
+    const bool wasUpdating = updating_;
+    updating_ = true;
+    int revived = -1;
+    for (int i = 0; i < 3 && revived < 0; ++i)
+        if (memory(i).contains("revival")) revived = i;
+    const std::vector<RevivalFamily> families = lists ? revivalFamilies() : std::vector<RevivalFamily>{};
+    const char* groups[] = {"Opens a base trait slot", "For this trait tree only", "Other revival affixes"};
+    for (int i = 0; i < 3; ++i) {
+        MemoryPanel& p = panels_[i];
+        const nlohmann::json& m = memory(i);
+        const QString current = m.contains("revival") ? qs(m["revival"].value("text", "")) : QString();
+        if (lists) {
+            p.revival->clear();
+            p.revival->addItem("(none)", QString());
+            auto* model = qobject_cast<QStandardItemModel*>(p.revival->model());
+            int group = -1;
+            for (const RevivalFamily& f : families) {
+                if (f.group != group) {   // section heading, not selectable
+                    group = f.group;
+                    p.revival->addItem(QString("--- %1 ---").arg(groups[group]));
+                    if (model) model->item(p.revival->count() - 1)->setFlags(Qt::NoItemFlags);
+                }
+                p.revival->addItem(f.label, f.key);
+                p.revival->setItemData(p.revival->count() - 1, f.tiers.front(), Qt::ToolTipRole);
+            }
+            int index = current.isEmpty() ? 0 : p.revival->findData(familyKey(current));
+            if (index < 0) {   // saved line for another trait tree: kept, but flagged
+                p.revival->addItem("(other trait tree) " + revivalModLines(current).join("  |  "), familyKey(current));
+                index = p.revival->count() - 1;
+            }
+            p.revival->setCurrentIndex(index);
+            fillRevivalTiers(i, current);
+            if (index == p.revival->count() - 1 && !current.isEmpty() && p.revivalTier->findData(current) < 0) {
+                p.revivalTier->clear();
+                p.revivalTier->addItem("saved", current);
+            }
+            p.revivalRoll->setText(current, m.contains("revival") ? valuesOf(m["revival"]) : std::vector<double>{});
+        }
+        p.revivalRoll->setVisible(!current.isEmpty());
+        const bool allowed = revived < 0 || revived == i;
+        p.revival->setEnabled(allowed);
+        p.revivalTier->setEnabled(allowed);
+        p.revivalNote->setText(allowed ? QString()
+                                       : QString("Only one memory can be revived; the %1 memory is.").arg(kMemorySlots[revived]));
+        p.revivalNote->setVisible(!allowed);
+    }
+    updating_ = wasUpdating;
+}
+
+// Adds, retypes or removes the 4th (base trait) memory to match the revival line, then recomputes its lines.
+void HeroEditor::syncBaseSlot() {
+    nlohmann::json& memories = (*build_)["hero_memories"];
+    const BaseSlot slot = baseSlot();
+    if (!slot.open) {
+        while (memories.size() > 3) memories.erase(memories.size() - 1);
+        showBaseTab();
+        refreshPicks();
+        return;
+    }
+    if (memories.size() < 4 || memories[3].value("name", "") != kMemoryNames[slot.type]) {
+        nlohmann::json entry = {{"slot", kBaseSlot}, {"name", kMemoryNames[slot.type]}, {"lines", nlohmann::json::array()},
+                                {"trait_level_bonus", 1},
+                                {"memory", {{"rarity", slot.maxRarity}, {"level", 1}, {"base", 0},
+                                            {"fixed", nlohmann::json::array()}, {"random", nlohmann::json::array()}}}};
+        if (memories.size() < 4) memories.push_back(entry);
+        else memories[3] = entry;
+    }
+    nlohmann::json& m = memories[3];
+    if (m.contains("memory") && m["memory"].value("rarity", 4) > slot.maxRarity) m["memory"]["rarity"] = slot.maxRarity;
+    showBaseTab();
+    memoryEdited(3);
+}
+
+void HeroEditor::showBaseTab() {
+    const BaseSlot slot = baseSlot();
+    const bool open = slot.open && (*build_)["hero_memories"].size() > 3;
+    memoryTabs_->setTabVisible(3, open);
+    if (!open) return;
+    memoryTabs_->setTabText(3, QString("Base trait (%1)").arg(kMemorySlots[slot.type]));
+    showMemory(3);
 }
 
 void HeroEditor::setBuild(nlohmann::json* build) {
@@ -260,7 +590,9 @@ void HeroEditor::setBuild(nlohmann::json* build) {
     updating_ = false;
     refreshTrees();
     refreshPicks();
+    refreshRevival(true);
     for (int i = 0; i < 3; ++i) showMemory(i);
+    showBaseTab();
 }
 
 const nlohmann::json* HeroEditor::tree() const {
@@ -274,7 +606,8 @@ const nlohmann::json* HeroEditor::tree() const {
 nlohmann::json& HeroEditor::memory(int i) { return (*build_)["hero_memories"][i]; }
 
 // Older build files: picks from the chosen nodes (in order, after the base trait), and one memory entry
-// per slot in Origin, Discipline, Progress order, kept as custom lines with their trait level.
+// per slot in Origin, Discipline, Progress order, kept as custom lines with their trait level. The base
+// trait memory follows them, and only while a revival line opens its slot.
 void HeroEditor::migrate() {
     nlohmann::json& traits = (*build_)["traits"];
     if (!traits.is_object()) traits = nlohmann::json::object();
@@ -295,6 +628,12 @@ void HeroEditor::migrate() {
         ordered.push_back(entry);
     }
     (*build_)["hero_memories"] = ordered;
+    if (baseSlot().open)
+        for (const auto& m : old)
+            if (m.value("slot", "") == kBaseSlot) {
+                (*build_)["hero_memories"].push_back(m);
+                break;
+            }
 }
 
 void HeroEditor::refreshTrees() {
@@ -329,7 +668,7 @@ void HeroEditor::refreshPicks() {
             idByName[n.value("name", "")] = n.value("id", 0LL);
             if (n.value("required_level", 0) <= 1) base = n.value("name", "");
         }
-    baseTrait_->setText(t ? qs(base) + "  (level 1)" : QString());
+    baseTrait_->setText(t ? qs(base) + QString("  (level %1)").arg(baseTraitLevel()) : QString());
     const bool linked = t && !t->value("tree_links", nlohmann::json::array()).empty();
     std::set<std::string> taken = {base};
     for (int i = 0; i < 3; ++i) {
@@ -385,14 +724,19 @@ int HeroEditor::traitLevel(int i) {
     return std::min(traitLevel, 5);
 }
 
-// "nodes" for the engine: the base trait at level 1, then each pick at its memory's trait level.
+// The base trait is level 1, or levelled by the base trait memory when a revival opens its slot (owner).
+int HeroEditor::baseTraitLevel() {
+    return baseSlot().open && (*build_)["hero_memories"].size() > 3 ? traitLevel(3) : 1;
+}
+
+// "nodes" for the engine: the base trait, then each pick at its memory's trait level.
 void HeroEditor::writeTraits() {
     const nlohmann::json* t = tree();
     nlohmann::json& traits = (*build_)["traits"];
     nlohmann::json nodes = nlohmann::json::array();
     if (t) {
         for (const auto& n : (*t)["nodes"])
-            if (n.value("required_level", 0) <= 1) nodes.push_back({{"name", n.value("name", "")}, {"level", 1}});
+            if (n.value("required_level", 0) <= 1) nodes.push_back({{"name", n.value("name", "")}, {"level", baseTraitLevel()}});
         const auto& picks = traits["picks"];
         const auto& second = traits.value("picks_b", nlohmann::json::array());
         for (int i = 0; i < 3 && i < static_cast<int>(second.size()); ++i)
@@ -411,6 +755,16 @@ void HeroEditor::showMemory(int i) {
     MemoryPanel& p = panels_[i];
     const nlohmann::json& m = memory(i);
     const bool built = m.contains("memory");
+    if (i == 3) {
+        // The base trait slot takes the memory type and at most the rarity its revival line names.
+        const BaseSlot slot = baseSlot();
+        if (baseType_ != slot.type) {
+            fillBaseStats(3);
+            baseType_ = slot.type;
+        }
+        if (auto* model = qobject_cast<QStandardItemModel*>(p.rarity->model()))
+            for (int r = 0; r < 5; ++r) model->item(r)->setEnabled(r <= slot.maxRarity);
+    }
     p.kind->setCurrentIndex(built ? 0 : 1);
     p.poolPage->setVisible(built);
     p.customPage->setVisible(!built);
@@ -447,7 +801,16 @@ void HeroEditor::showMemory(int i) {
         }
     }
     updating_ = wasUpdating;
-    p.summary->setText(QString("Gives its trait level %1.").arg(traitLevel(i)));
+    p.summary->setText(summary(i));
+}
+
+QString HeroEditor::summary(int i) {
+    if (i < 3) return QString("Gives its trait level %1.").arg(traitLevel(i));
+    const BaseSlot slot = baseSlot();
+    return QString("Gives the base trait level %1. Base stat and random affixes at %2% (fixed affixes in full). "
+                   "The base trait's Artificial Moon affixes need level 5.")
+        .arg(traitLevel(i))
+        .arg(formatNumber(slot.factor * 100));
 }
 
 // Fills each affix row with the families its pool allows at this rarity (tier limit) and that are not
@@ -458,14 +821,15 @@ void HeroEditor::refreshAffixRows(int i) {
     MemoryPanel& p = panels_[i];
     const int rarity = p.rarity->currentIndex();
     const int level = p.level->value();
+    const double factor = i == 3 ? baseSlot().factor : 1.0;
     p.baseValue->setText(QString("= %1").arg(
         qs(p.baseStat->currentData().toString().toStdString())
-            .replace(QRegularExpression("[\\d.]+"),
-                     QString::number(baseStatValue(p.baseStat->currentData().toString().toStdString(), rarity, level))),
+            .replace(QRegularExpression("\\d+(?:\\.\\d+)?"),
+                     formatNumber(factor * baseStatValue(p.baseStat->currentData().toString().toStdString(), rarity, level))),
         0));
     for (auto [rows, kind, count] : {std::tuple{p.fixed, "Fixed Affix", kFixed[rarity]},
                                      std::tuple{p.random, "Random Affix", randomCount(rarity, level)}}) {
-        const auto& rowsData = pool(crafting_, i, kind);
+        const auto& rowsData = pool(crafting_, memoryType(i), kind);
         for (int r = 0; r < 2; ++r) {
             AffixRow& row = rows[r];
             const bool active = r < count;
@@ -488,7 +852,12 @@ void HeroEditor::refreshAffixRows(int i) {
                 label.replace("#", "X");
                 row.family->addItem(label, key);
             }
-            row.family->setCurrentIndex(std::max(0, row.family->findData(currentFamily)));
+            int familyIndex = row.family->findData(currentFamily);
+            if (familyIndex < 0 && !currentFamily.isEmpty())
+                for (const auto& a : rowsData)
+                    if (legacyFamilyKey(qs(a.value("text", ""))) == currentFamily)
+                        familyIndex = row.family->findData(familyKey(qs(a.value("text", ""))));
+            row.family->setCurrentIndex(std::max(0, familyIndex));
             // Tiers of the chosen family allowed at this rarity, best first.
             row.tier->clear();
             const QString family = row.family->currentData().toString();
@@ -511,22 +880,29 @@ void HeroEditor::refreshAffixRows(int i) {
     updating_ = wasUpdating;
 }
 
+// The memory's modifier lines, then its revival line's. In the base trait slot the base stat and random
+// affixes are reduced by the revival line's %, fixed affixes are not (owner).
 QStringList HeroEditor::memoryLines(int i) const {
     const MemoryPanel& p = panels_[i];
     QStringList out;
     if (p.kind->currentIndex() == 1) {
         for (const QString& l : p.customLines->toPlainText().split('\n'))
             if (!l.trimmed().isEmpty()) out << l.trimmed();
-        return out;
+    } else {
+        const double factor = i == 3 ? baseSlot().factor : 1.0;
+        const QString base = p.baseStat->currentData().toString();
+        if (!base.isEmpty())
+            out << QString(base).replace(
+                QRegularExpression("\\d+(?:\\.\\d+)?"),
+                formatNumber(factor * baseStatValue(base.toStdString(), p.rarity->currentIndex(), p.level->value())));
+        const int rarity = p.rarity->currentIndex();
+        for (int r = 0; r < kFixed[rarity]; ++r)
+            if (!p.fixed[r].roll->text().isEmpty()) out << p.fixed[r].roll->resolved();
+        for (int r = 0; r < randomCount(rarity, p.level->value()); ++r)
+            if (!p.random[r].roll->text().isEmpty())
+                out << resolveScaled(p.random[r].roll->text(), p.random[r].roll->values(), factor);
     }
-    const QString base = p.baseStat->currentData().toString();
-    if (!base.isEmpty())
-        out << QString(base).replace(QRegularExpression("[\\d.]+"),
-                                     QString::number(baseStatValue(base.toStdString(), p.rarity->currentIndex(), p.level->value())));
-    const int rarity = p.rarity->currentIndex();
-    for (auto [rows, count] : {std::pair{p.fixed, kFixed[rarity]}, std::pair{p.random, randomCount(rarity, p.level->value())}})
-        for (int r = 0; r < count; ++r)
-            if (!rows[r].roll->text().isEmpty()) out << rows[r].roll->resolved();
+    if (i < 3 && build_) out << revivalModLines(revivalText((*build_)["hero_memories"][i]));
     return out;
 }
 
@@ -556,7 +932,7 @@ void HeroEditor::memoryEdited(int i) {
         m["memory"] = mem;
         m["trait_level_bonus"] = traitLevel(i);
     }
-    p.summary->setText(QString("Gives its trait level %1.").arg(traitLevel(i)));
+    p.summary->setText(summary(i));
     refreshPicks();
     emit changed();
 }

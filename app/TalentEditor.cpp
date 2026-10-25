@@ -1,4 +1,5 @@
 #include "TalentEditor.h"
+#include "Searchable.h"
 
 #include "PrismDialog.h"
 
@@ -272,10 +273,12 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& p
         auto* v = new QVBoxLayout(row.box);
         auto* form = new QFormLayout;
         row.board = new QComboBox;
+        makeSearchable(row.board);
         row.points = new QLabel;
         form->addRow("Panel", row.board);
         for (int k = 0; k < 2; ++k) {
             row.core[k] = new QComboBox;
+            makeSearchable(row.core[k]);
             form->addRow(r == 0 ? (k == 0 ? "Core talent (12)" : "Core talent (24)") : "Core talent", row.core[k]);
             if (r > 0 && k == 1) {
                 row.core[k]->setVisible(false);

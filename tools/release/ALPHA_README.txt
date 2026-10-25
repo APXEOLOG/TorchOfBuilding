@@ -35,7 +35,6 @@ What works
 
 Known gaps
 ----------
-- Hero Revival (4th memory slot) is not modelled.
 - Channelled skills, Sentries, Spirit Magi, Terra, Combos and defence are not calculated yet.
 - Lines the calculator does not understand are listed under "Modifier lines" -> "Unsupported";
   they are left out of DPS, not guessed.

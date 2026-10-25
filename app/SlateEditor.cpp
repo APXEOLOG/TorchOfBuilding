@@ -1,4 +1,5 @@
 #include "SlateEditor.h"
+#include "Searchable.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -452,10 +453,12 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     godForm->addRow("God", god_);
     for (int i = 0; i < 2; ++i) {
         fixed_[i] = new QComboBox;
+        makeSearchable(fixed_[i]);
         godForm->addRow(QString("Fixed mod %1").arg(i + 1), fixed_[i]);
     }
     for (int i = 0; i < 3; ++i) {
         branded_[i] = new QComboBox;
+        makeSearchable(branded_[i]);
         godForm->addRow(QString("Branded mod %1").arg(i + 1), branded_[i]);
     }
     side->addWidget(godPage_);
@@ -473,6 +476,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     pedigreeForm->addRow("Core talents", coreCount_);
     for (int k = 0; k < 2; ++k) {
         pedigreeCore_[k] = new QComboBox;
+        makeSearchable(pedigreeCore_[k]);
         pedigreeCore_[k]->addItem("(none)", QString());
         for (const God& g : gods())
             for (const std::string& tree : poolKeys(g.name))
@@ -919,9 +923,9 @@ void SlateEditor::slateEdited() {
         nlohmann::json fixed = nlohmann::json::array(), branded = nlohmann::json::array();
         if (!godChanged) {
             for (QComboBox* b : fixed_)
-                if (b->currentIndex() > 0) fixed.push_back(b->currentText().toStdString());
+                if (b->currentIndex() > 0) fixed.push_back(b->itemText(b->currentIndex()).toStdString());
             for (QComboBox* b : branded_)
-                if (b->currentIndex() > 0) branded.push_back(b->currentText().toStdString());
+                if (b->currentIndex() > 0) branded.push_back(b->itemText(b->currentIndex()).toStdString());
         }
         (*s)["fixed"] = fixed;
         (*s)["branded"] = branded;

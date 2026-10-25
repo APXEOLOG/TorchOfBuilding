@@ -208,6 +208,117 @@ int main(int argc, char* argv[]) {
     check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, heroBuild)).dps - before) <= before * 1e-9,
           "same DPS after the Hero tab loads the build");
 
+    // Memory Revival (owner): one revived memory per build; a Base Trait slot line opens a 4th memory of the
+    // line's type and rarity limit, with base stat and random affixes reduced by its %.
+    {
+        const auto rare = HeroEditor::baseSlotOf("Base Traits now have Base Trait slots that can be installed with a Rare or "
+                                                 "lower Discipline Memory. Base Stats and the value of Random Affixes of the "
+                                                 "Memory installed in this slot: -32%");
+        check(rare.open && rare.type == 1 && rare.maxRarity == 2 && std::abs(rare.factor - 0.68) < 1e-9,
+              "Rare Discipline base slot at 68%");
+        check(!HeroEditor::baseSlotOf("+(144–150) Critical Strike Rating against Frostbitten enemies").open,
+              "an ordinary revival line opens no slot");
+        check(HeroEditor::revivalModLines("[Telepathy Expert] When Spacetime Illusion consumes Spell Burst, it also attempts to "
+                                          "consume Spell Burst for Youga | -20% additional Spell Burst Hit Damage | Hero Trait "
+                                          "Exclusive: Spacetime Witness Youga | Spacetime Illusion") ==
+                  QStringList({"When Spacetime Illusion consumes Spell Burst, it also attempts to consume Spell Burst for Youga",
+                               "-20% additional Spell Burst Hit Damage"}),
+              "special revival line: name and exclusivity dropped, both halves kept");
+
+        std::vector<QComboBox*> revivals;
+        for (int i = 0; i < 3; ++i)
+            if (auto* box = hero.findChild<QComboBox*>(QString("revival%1").arg(i));
+                box && box->findText("Artificial Moon: Origin", Qt::MatchStartsWith) >= 0)
+                revivals.push_back(box);
+        check(revivals.size() == 3, "a revival choice on each of the three memories");
+        if (!revivals.empty()) {
+            // One entry per affix, its tiers in a second box; base slot lines read as such.
+            QComboBox* box = revivals[0];
+            check(box->findText("Base trait slot: Rare or lower Discipline Memory, base stat and random affixes reduced 30-35%") > 0,
+                  "base slot revival listed by what it opens");
+            check(box->findText("+X Critical Strike Rating against Frostbitten enemies") > 0 &&
+                      box->findText("+(144–150) Critical Strike Rating against Frostbitten enemies") < 0,
+                  "an affix's tiers share one entry");
+            check(box->isEditable(), "the revival list is searchable");
+            box->setCurrentIndex(box->findText("+X Critical Strike Rating against Frostbitten enemies"));
+            auto* tier = hero.findChild<QComboBox*>("revivalTier0");
+            check(tier && tier->count() == 3 && tier->itemText(0) == "144–150", "three tiers, best first, by value");
+            check(heroBuild["hero_memories"][0]["revival"].value("text", "") ==
+                      "+(144–150) Critical Strike Rating against Frostbitten enemies",
+                  "choosing an affix takes its best tier");
+            if (tier) tier->setCurrentIndex(2);
+            check(heroBuild["hero_memories"][0]["revival"].value("text", "") ==
+                      "+(68–75) Critical Strike Rating against Frostbitten enemies",
+                  "the tier box changes the line");
+            box->setCurrentIndex(0);
+            check(!heroBuild["hero_memories"][0].contains("revival"), "(none) clears the revival");
+            check(box->findText("[Approaching Nightfall] -X% additional Ailment Duration. Additionally settles X% of the "
+                                "remaining total Damage Over Time when Reaping, then removes all Damage Over Time acting on "
+                                "the target") > 0,
+                  "a full stop is not taken for a number");
+
+            // A memory affix saved under the old family key (sign swallowed) still loads.
+            nlohmann::json legacy = heroBuild;
+            legacy["hero_memories"][1]["memory"] = {
+                {"rarity", 4}, {"level", 50}, {"base", 0},
+                {"fixed", {{{"family", "Immune to Ignite Damage | #% Ignite Effect received"}, {"tier", "1"}, {"values", nlohmann::json::array()}}}},
+                {"random", nlohmann::json::array()}};
+            HeroEditor legacyHero(game.traits, data.crafting);
+            legacyHero.setBuild(&legacy);
+            bool found = false;
+            for (QComboBox* b : legacyHero.findChildren<QComboBox*>())
+                if (b->currentData().toString() == "Immune to Ignite Damage | -#% Ignite Effect received") found = true;
+            check(found, "an affix saved under the old family key still loads");
+            if (const char* shot = std::getenv("TOB_HERO_SHOT")) {   // optional screenshot for a visual check
+                box->setCurrentIndex(box->findText("[Approaching Nightfall]", Qt::MatchStartsWith));
+                hero.resize(1300, 900);
+                hero.show();
+                QApplication::processEvents();
+                hero.grab().save(shot);
+                hero.hide();
+                box->setCurrentIndex(0);
+            }
+        }
+        bool othersHidden = true, ownShown = true;
+        for (QComboBox* box : revivals) {
+            if (box->findText("[Hero's Resourcefulness]", Qt::MatchStartsWith) >= 0) othersHidden = false;
+            if (box->findText("[Telepathy Expert]", Qt::MatchStartsWith) >= 0) ownShown = false;   // Spacetime Illusion only
+        }
+        check(othersHidden && ownShown, "exclusive revival lines only for their own trait tree");
+        if (revivals.size() == 3) {
+            QComboBox* originRevival = revivals[0];
+            originRevival->setCurrentIndex(originRevival->findText("Artificial Moon: Origin", Qt::MatchStartsWith));
+            const auto& memories = heroBuild["hero_memories"];
+            check(memories.size() == 4 && memories[3].value("slot", "") == "Base" &&
+                      memories[3].value("name", "") == "Memory of Origin",
+                  "Artificial Moon: Origin opens an Origin base trait memory");
+            check(memories[3]["lines"].size() >= 1 && memories[3]["lines"][0] == "+14.8 Strength",
+                  "base stat at 40% (Ultimate level 1: 37 Strength -> 14.8)");
+            check(std::find(memories[0]["lines"].begin(), memories[0]["lines"].end(),
+                            "Base Traits gain additional affixes upon reaching max level") != memories[0]["lines"].end(),
+                  "the revival line is part of the revived memory's lines");
+            check(!revivals[1]->isEnabled() && !revivals[2]->isEnabled(), "only one memory can be revived");
+            check(heroBuild["traits"]["nodes"][0].value("level", 0) == 1, "level 1 memory: base trait level 1");
+
+            // An Ultimate level 50 memory with +2 Hero Trait Level takes the base trait to level 5, which
+            // brings its Artificial Moon affixes.
+            heroBuild["hero_memories"][3]["memory"]["level"] = 50;
+            heroBuild["hero_memories"][3]["lines"].push_back("+2 to Hero Trait Level");
+            hero.setBuild(&heroBuild);
+            check(heroBuild["traits"]["nodes"][0].value("level", 0) == 5, "base trait level 5");
+            bool moon = false;
+            for (const auto& l : tob::loadBuild(game, heroBuild).lines)
+                if (l.line == "+20% additional Clockwork Core Damage for every +1 to Max Sentry Quantity") moon = true;
+            check(moon, "Artificial Moon affixes apply at base trait level 5");
+
+            originRevival->setCurrentIndex(0);
+            check(heroBuild["hero_memories"].size() == 3 && heroBuild["traits"]["nodes"][0].value("level", 0) == 1 &&
+                      revivals[1]->isEnabled(),
+                  "removing the revival closes the base slot");
+            check(heroBuild["traits"]["nodes"] == nodesBefore, "trait nodes back to the original");
+        }
+    }
+
     // Talent panels: the Youga talents follow every rule and keep their DPS in the Talents tab.
     {
         nlohmann::json talentBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");

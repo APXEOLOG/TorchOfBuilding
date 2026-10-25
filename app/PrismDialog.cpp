@@ -1,4 +1,5 @@
 #include "PrismDialog.h"
+#include "Searchable.h"
 
 #include "CraftDialog.h"
 
@@ -81,6 +82,7 @@ PrismDialog::PrismDialog(const nlohmann::json& prisms, const nlohmann::json& boa
     form->addRow("Rarity", rarity_);
 
     base_ = new QComboBox;
+    makeSearchable(base_);
     base_->addItem("(none / not crafted)", -1);
     const auto& bases = prisms_["base"];
     for (std::size_t i = 0; i < bases.size(); ++i) {
@@ -100,6 +102,7 @@ PrismDialog::PrismDialog(const nlohmann::json& prisms, const nlohmann::json& boa
     form->addRow("Slot 1: area", area_);
 
     slot2_ = new QComboBox;
+    makeSearchable(slot2_);
     slot2_->addItem("(none)", QString());
     for (const auto& s : prisms_["slot2"]) slot2_->addItem(shortLabel(qs(s.get<std::string>())), qs(s.get<std::string>()));
     slot2Roll_ = new RollEditor;
@@ -107,6 +110,7 @@ PrismDialog::PrismDialog(const nlohmann::json& prisms, const nlohmann::json& boa
     form->addRow("", slot2Roll_);
 
     slot3_ = new QComboBox;
+    makeSearchable(slot3_);
     slot3_->addItem("(none)", QString());
     for (const auto& s : prisms_["slot3"]) slot3_->addItem(shortLabel(qs(s.value("text", ""))), qs(s.value("text", "")));
     slot3Roll_ = new RollEditor;
