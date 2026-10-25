@@ -7,6 +7,7 @@
 #include "PactEditor.h"
 #include "FollowerEditor.h"
 #include "SkillBoard.h"
+#include "ShareCode.h"
 #include "UpgradesPage.h"
 
 #include "tob/ModParser.h"
@@ -16,6 +17,10 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QGuiApplication>
 #include <QCloseEvent>
 #include <QColor>
 #include <QComboBox>
@@ -233,6 +238,42 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(saveAs, &QAction::triggered, this, &MainWindow::saveBuildAs);
     connect(reload, &QAction::triggered, this, [this] {
         if (!buildPath_.isEmpty() && confirmDiscard()) loadBuildPath(buildPath_);
+    });
+    // Share codes: the whole build as one line of text, to paste in a chat.
+    QAction* copyCode = toolbar->addAction("Copy code");
+    copyCode->setToolTip("Copy this build as a share code (paste it in a chat; Import code reads it back)");
+    QAction* importCode = toolbar->addAction("Import code...");
+    importCode->setToolTip("Open a build from a share code");
+    connect(copyCode, &QAction::triggered, this, [this] {
+        if (!loaded_) return;
+        const QString code = sharecode::encode(build_);
+        QGuiApplication::clipboard()->setText(code);
+        statusBar()->showMessage(QString("Share code copied (%1 characters)").arg(code.size()), 5000);
+    });
+    connect(importCode, &QAction::triggered, this, [this] {
+        if (!confirmDiscard()) return;
+        QDialog dialog(this);
+        dialog.setWindowTitle("Import code");
+        auto* layout = new QVBoxLayout(&dialog);
+        layout->addWidget(new QLabel("Paste a share code (it starts with TOB1:)"));
+        auto* text = new QPlainTextEdit;
+        const QString clip = QGuiApplication::clipboard()->text().trimmed();
+        if (clip.startsWith("TOB1:")) text->setPlainText(clip);
+        layout->addWidget(text);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        layout->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        dialog.resize(520, 260);
+        if (dialog.exec() != QDialog::Accepted) return;
+        const auto build = sharecode::decode(text->toPlainText());
+        if (!build) {
+            QMessageBox::warning(this, "Import code", "That is not a TorchOfBuilding share code.");
+            return;
+        }
+        buildPath_.clear();
+        setBuild(*build);
+        setDirty(true);   // not saved anywhere yet
     });
     // Dark mode is the default; the choice is remembered between runs.
     QAction* dark = toolbar->addAction("Dark mode");

@@ -1,0 +1,17 @@
+#pragma once
+
+#include <QString>
+
+#include <nlohmann/json.hpp>
+
+#include <optional>
+
+// Build share codes, like Path of Building's: the build file, compressed and base64url-encoded behind a
+// "TOB1:" tag, so a whole build fits in one chat message.
+namespace sharecode {
+
+QString encode(const nlohmann::json& build);
+// The build in a code (whitespace and line breaks around or inside it are ignored); nullopt when it is not one.
+std::optional<nlohmann::json> decode(const QString& code);
+
+} // namespace sharecode

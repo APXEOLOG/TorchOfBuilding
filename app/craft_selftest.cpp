@@ -9,6 +9,7 @@
 #include "PactEditor.h"
 #include "FollowerEditor.h"
 #include "SkillBoard.h"
+#include "ShareCode.h"
 #include "UpgradesPage.h"
 
 #include "tob/Build.h"
@@ -276,6 +277,16 @@ int main(int argc, char* argv[]) {
         std::printf("    Lich sealed node: %s\n    Lich micro node: %s\n", qPrintable(sealed), qPrintable(micro));
         check(sealed.contains("Empty") && sealed.contains("-9.09%") && micro.startsWith("Fill (3/3)") && micro.contains("+"),
               "talent tooltips show the DPS change of filling or emptying a talent");
+
+        // Share codes: a build survives the round trip, line breaks in a pasted code are ignored, junk is refused.
+        const QString code = sharecode::encode(myth);
+        QString wrapped = code;
+        for (qsizetype i = 80; i < wrapped.size(); i += 81) wrapped.insert(i, '\n');
+        const auto back = sharecode::decode("  " + wrapped + "\n");
+        std::printf("    share code: %lld characters (build file %zu)\n", static_cast<long long>(code.size()), myth.dump(1).size());
+        check(code.startsWith("TOB1:") && back && *back == myth && !sharecode::decode("TOB1:not-a-build") &&
+                  !sharecode::decode("hello"),
+              "share codes round-trip a build and refuse anything else");
     }
     {
         // An older build's "Custom" gear item becomes Extra modifiers; the DPS is the same.
