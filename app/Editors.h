@@ -118,11 +118,23 @@ class GearEditor : public QWidget {
 public:
     GearEditor(const CraftData& data, QWidget* parent = nullptr);
     void setBuild(nlohmann::json* build);
+    // Main-skill DPS of a build; when set, hovering an item shows the DPS change of wearing or removing it.
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
+    // The tooltip text for inventory item `id` (also used by the self-test).
+    QString dpsTooltip(long long id) const;
+    // The tooltip text for wearing item `id` (0 = nothing) in `slot`.
+    QString slotTooltip(const QString& slot, long long id) const;
 
 signals:
     void changed();
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+    // A copy of the build with `id` worn in `slot` (0 = slot emptied), its worn items rewritten for the engine.
+    nlohmann::json withWorn(const QString& slot, long long id) const;
+    const nlohmann::json* findItem(long long id) const;
     nlohmann::json& inventory();
     nlohmann::json* selectedItem();
     nlohmann::json* itemById(long long id);
@@ -148,4 +160,5 @@ private:
     QPlainTextEdit* lines_;
     QLabel* warning_;
     bool updating_ = false;
+    std::function<double(const nlohmann::json&)> dpsOf_;
 };

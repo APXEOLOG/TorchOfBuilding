@@ -243,6 +243,28 @@ int main(int argc, char* argv[]) {
         for (const QString& p : parts) witch = witch || (p.startsWith("Witch of the Night | Pactspirit") && p.endsWith("x1.660"));
         check(!weights.isEmpty() && weights.size() == static_cast<qsizetype>(tob::defaultUpgradeLines().size()) && witch,
               "the Upgrades tab weighs the default lines and each part (Witch of the Night x1.660)");
+
+        // Gear tooltips: a worn item shows the DPS without it; a spare copy shows the change in each slot it fits.
+        nlohmann::json gearBuild = myth;
+        GearEditor gearTab(data);
+        gearTab.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+        gearTab.setBuild(&gearBuild);
+        long long ringId = 0;
+        for (const auto& it : gearBuild["inventory"])
+            if (it.value("slot", "") == "Ring 1") ringId = it.value("id", 0LL);
+        const QString worn = gearTab.dpsTooltip(ringId);
+        nlohmann::json spare;
+        for (const auto& it : gearBuild["inventory"])
+            if (it.value("id", 0LL) == ringId) spare = it;
+        spare["id"] = 999;
+        gearBuild["inventory"].push_back(spare);
+        const QString swap = gearTab.dpsTooltip(999);
+        const QString empty = gearTab.slotTooltip("Ring 2", 0);
+        std::printf("    worn ring: %s\n    spare ring: %s\n    empty Ring 2: %s\n", qPrintable(worn), qPrintable(swap),
+                    qPrintable(empty));
+        check(worn.contains("Worn in Ring 1. Without it:") && worn.contains("-") && swap.contains("In Ring 1") &&
+                  swap.contains("In Ring 2") && swap.contains("+0.00%") && empty.contains("Empty</b> in Ring 2"),
+              "gear tooltips show the DPS change of wearing or removing an item");
     }
     {
         // An older build's "Custom" gear item becomes Extra modifiers; the DPS is the same.

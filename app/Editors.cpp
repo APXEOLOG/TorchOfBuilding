@@ -23,6 +23,11 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QVBoxLayout>
+#include <QAbstractItemView>
+#include <QHelpEvent>
+#include <QToolTip>
+
+#include <cmath>
 
 #include <algorithm>
 #include <set>
@@ -875,6 +880,9 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
         equipForm->addRow(slot, combo);
         equip_.emplace_back(slot, combo);
         makeSearchable(combo);
+        // Hovering a choice in the dropdown shows the DPS change of wearing it.
+        combo->view()->viewport()->setProperty("tobSlot", QString(slot));
+        combo->view()->viewport()->installEventFilter(this);
         connect(combo, &QComboBox::currentIndexChanged, this, [this, slot = QString(slot), combo] {
             if (updating_ || !build_) return;
             nlohmann::json& equipped = (*build_)["equipped"];
@@ -895,6 +903,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     auto* inventoryBox = new QGroupBox("Inventory");
     auto* inventoryLayout = new QVBoxLayout(inventoryBox);
     items_ = new QListWidget;
+    items_->viewport()->installEventFilter(this);   // hover: DPS change of wearing or removing the item
     inventoryLayout->addWidget(items_, 1);
     auto* buttons = new QHBoxLayout;
     QPushButton* add = button("New item...", buttons);
@@ -1045,6 +1054,114 @@ void GearEditor::syncEquipped() {
         ++it;
     }
     (*build_)["items"] = items;
+}
+
+const nlohmann::json* GearEditor::findItem(long long id) const {
+    if (!build_ || !build_->contains("inventory")) return nullptr;
+    for (const auto& item : (*build_)["inventory"])
+        if (item.value("id", 0LL) == id) return &item;
+    return nullptr;
+}
+
+// The same rules as syncEquipped, on a copy.
+nlohmann::json GearEditor::withWorn(const QString& slot, long long id) const {
+    nlohmann::json copy = *build_;
+    nlohmann::json equipped = copy.value("equipped", nlohmann::json::object());
+    if (!equipped.is_object()) equipped = nlohmann::json::object();
+    for (auto it = equipped.begin(); it != equipped.end();) {   // an item is worn in one slot only
+        if (id > 0 && it.value().get<long long>() == id) it = equipped.erase(it);
+        else ++it;
+    }
+    if (id > 0) equipped[slot.toStdString()] = id;
+    else equipped.erase(slot.toStdString());
+    if (equipped.contains("Main Hand"))
+        if (const nlohmann::json* main = findItem(equipped["Main Hand"].get<long long>()); main && isTwoHanded(*main))
+            equipped.erase("Off Hand");
+    nlohmann::json items = nlohmann::json::array();
+    for (auto it = equipped.begin(); it != equipped.end(); ++it)
+        if (const nlohmann::json* item = findItem(it.value().get<long long>())) {
+            nlohmann::json worn = *item;
+            worn["slot"] = it.key();
+            items.push_back(worn);
+        }
+    copy["equipped"] = equipped;
+    copy["items"] = items;
+    return copy;
+}
+
+namespace {
+
+// 7.941e12 -> "7.941T".
+QString dpsText(double v) {
+    static const char* kSuffix[] = {"", "K", "M", "B", "T", "Qa", "Qi"};
+    int i = 0;
+    while (std::abs(v) >= 1000.0 && i < 6) {
+        v /= 1000.0;
+        ++i;
+    }
+    return QString::number(v, 'f', i == 0 ? 1 : 3) + kSuffix[i];
+}
+
+QString changeText(double base, double now) {
+    if (base <= 0.0) return dpsText(now) + " DPS";
+    const double change = now / base - 1.0;
+    QString pct = (change >= 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";
+    const QString color = change > 1e-9 ? "#3aa655" : change < -1e-9 ? "#e05555" : "";
+    if (!color.isEmpty()) pct = "<span style='color:" + color + "'>" + pct + "</span>";
+    return dpsText(now) + " DPS (" + pct + ")";
+}
+
+} // namespace
+
+QString GearEditor::slotTooltip(const QString& slot, long long id) const {
+    if (!dpsOf_ || !build_) return {};
+    const double base = dpsOf_(*build_);
+    const std::string key = slot.toStdString();
+    const auto& equipped = build_->value("equipped", nlohmann::json::object());
+    const long long current = equipped.contains(key) ? equipped[key].get<long long>() : 0;
+    if (id == current) return "Worn now: " + dpsText(base) + " DPS";
+    const nlohmann::json* item = findItem(id);
+    const QString what = id == 0 ? QString("Empty") : item ? qs(item->value("name", "")) : QString("?");
+    return "<b>" + what.toHtmlEscaped() + "</b> in " + slot + ": " + changeText(base, dpsOf_(withWorn(slot, id)));
+}
+
+QString GearEditor::dpsTooltip(long long id) const {
+    const nlohmann::json* item = findItem(id);
+    if (!dpsOf_ || !build_ || !item) return {};
+    const double base = dpsOf_(*build_);
+    QStringList rows;
+    const auto& equipped = build_->value("equipped", nlohmann::json::object());
+    for (auto it = equipped.begin(); it != equipped.end(); ++it)
+        if (it.value().get<long long>() == id)
+            rows << "Worn in " + qs(it.key()) + ". Without it: " + changeText(base, dpsOf_(withWorn(qs(it.key()), 0)));
+    if (rows.isEmpty())
+        for (const auto& [slot, combo] : equip_) {
+            if (!fits(slot, *item) || !combo->isEnabled()) continue;
+            const std::string key = slot.toStdString();
+            const nlohmann::json* current = equipped.contains(key) ? findItem(equipped[key].get<long long>()) : nullptr;
+            const QString replacing = current ? "replacing " + qs(current->value("name", "")).toHtmlEscaped() : "empty now";
+            rows << "In " + slot + " (" + replacing + "): " + changeText(base, dpsOf_(withWorn(slot, id)));
+        }
+    if (rows.isEmpty()) return {};
+    return "<b>" + qs(item->value("name", "")).toHtmlEscaped() + "</b><br>" + rows.join("<br>");
+}
+
+bool GearEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() != QEvent::ToolTip || !dpsOf_) return QWidget::eventFilter(watched, event);
+    auto* help = static_cast<QHelpEvent*>(event);
+    QString text;
+    if (watched == items_->viewport()) {
+        if (QListWidgetItem* row = items_->itemAt(help->pos())) text = dpsTooltip(row->data(Qt::UserRole).toLongLong());
+    } else if (const QString slot = watched->property("tobSlot").toString(); !slot.isEmpty()) {
+        for (const auto& [name, combo] : equip_)
+            if (name == slot) {
+                const QModelIndex index = combo->view()->indexAt(help->pos());
+                if (index.isValid()) text = slotTooltip(slot, combo->itemData(index.row()).toLongLong());
+            }
+    }
+    if (text.isEmpty()) QToolTip::hideText();
+    else QToolTip::showText(help->globalPos(), text, static_cast<QWidget*>(watched));
+    return true;
 }
 
 // Weapons: one-handed fit either hand, shields only the off hand, two-handed only the main hand.

@@ -11,6 +11,7 @@
 
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
+#include "tob/Upgrades.h"
 
 #include <QAction>
 #include <QApplication>
@@ -364,6 +365,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     skillsEditor_ = new SkillsEditor(data_.skills, data_.traits);
     gearEditor_ = new GearEditor(craftData_);
+    gearEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
     editTabs->addTab(heroEditor_, "Hero");
