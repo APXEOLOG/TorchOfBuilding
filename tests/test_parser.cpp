@@ -320,3 +320,40 @@ TEST_CASE("Unsupported text fails with a reason instead of being dropped") {
     CHECK_FALSE(r.ok);
     CHECK_FALSE(r.error.empty());
 }
+
+TEST_CASE("Skill-card wordings: conversions, projectile count, Wilt, Frostbite, allies' Double Damage") {
+    for (const char* line : {"Converts 100% of the skill's Physical Damage to Lightning Damage",
+                             "Converts 100% of the supported skill's Physical Damage to Fire Damage",
+                             "Converts 100% of Lightning Damage to Cold Damage"}) {
+        ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        CHECK(r.mods.at(0).stat == "ConvertDamage");
+        CHECK(r.mods[0].value == Approx(100));
+    }
+    CHECK(parseModLine("Converts 99% of Cold Damage to Fire Damage").mods.at(0).group == "cold>fire");
+    CHECK_FALSE(parseModLine("Converts 100% of Physical Damage to Erosion Damage for Spirit Magi").ok);
+
+    ParseResult quantity = parseModLine("Projectile Quantity of this skill +2");
+    REQUIRE(quantity.ok);
+    CHECK(quantity.mods[0].stat == "ProjectileQuantity");
+    CHECK(quantity.mods[0].value == Approx(2));
+
+    ParseResult wilt = parseModLine("+30% chance to Wilt");
+    REQUIRE(wilt.ok);
+    CHECK(wilt.mods[0].stat == "AilmentChance");
+    CHECK(wilt.mods[0].group == "wilt");
+    ParseResult base = parseModLine("Adds 1 - 1 Base Wilt Damage to this skill");
+    REQUIRE(base.ok);
+    CHECK(base.selfScoped);
+
+    CHECK(parseModLine("Inflicts Frostbite when this skill deals damage").mods.at(0).stat == "InflictFrostbite");
+
+    ParseResult spell = parseModLine("Allies' Spell Skills have a +20% chance to deal Double Damage");
+    REQUIRE(spell.ok);
+    CHECK(spell.mods[0].stat == "DoubleDamageChance");
+    CHECK(spell.mods[0].requiredTags == bit(SkillTag::Spell));
+    ParseResult attack = parseModLine("+20% chance for allies' Attack Skills to deal Double Damage");
+    REQUIRE(attack.ok);
+    CHECK(attack.mods[0].value == Approx(20));
+    CHECK(attack.mods[0].requiredTags == bit(SkillTag::Attack));
+}

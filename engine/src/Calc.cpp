@@ -6,8 +6,8 @@
 namespace tob {
 
 // A slice of a component's damage. After conversion, `history` holds every type the slice has
-// been. Confirmed TLI rule: Increased mods only use the final type (`type`), while other mods
-// (additional, buckets) still apply for any type in the history.
+// been. Confirmed TLI rule: increased and additional damage mods apply for any type in the history; mitigation
+// uses the final type (`type`).
 std::vector<DamagePortion> applyConversions(const DamageByType& raw, const std::vector<Conversion>& conversions) {
     std::vector<DamagePortion> portions;
     for (DamageType t : kAllDamageTypeList) {
@@ -109,7 +109,7 @@ CalcResult calculateHit(const CalcInput& in) {
             finalCtx.damageTypes = bit(p.type);
             EvalContext historyCtx = skillCtx;
             historyCtx.damageTypes = p.history;
-            double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, finalCtx);
+            double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx);
             double more = db.more({"Damage", "HitDamage"}, historyCtx);
             double scaled = p.damage.avg() * (1.0 + inc / 100.0) * more;
 

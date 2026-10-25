@@ -293,16 +293,6 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         else if (std::regex_search(line, pm, kWeaponPct))
             s.attackComponents.push_back({component.empty() ? "hit" : component, std::stod(pm[1].str())});
     }
-    static const std::regex kConvert(R"(converts (\d+(?:\.\d+)?)% of the skill's (\w+) damage to (\w+) damage)");
-    for (auto it = std::sregex_iterator(text.begin(), text.end(), kConvert); it != std::sregex_iterator(); ++it) {
-        auto from = damageTypeMaskFromString((*it)[2].str()), to = damageTypeMaskFromString((*it)[3].str());
-        DamageType f = DamageType::Physical, t = DamageType::Physical;
-        for (DamageType d : kAllDamageTypeList) {
-            if (from && *from == bit(d)) f = d;
-            if (to && *to == bit(d)) t = d;
-        }
-        if (from && to) s.conversions.push_back({f, t, std::stod((*it)[1].str())});
-    }
     static const std::regex kExtra(R"(generates 1 additional .*? for every \+(\d+) projectile quantity, up to \+(\d+))");
     if (std::regex_search(text, m, kExtra)) {
         s.extraProjectilePer = std::stod(m[1].str());

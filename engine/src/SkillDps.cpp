@@ -32,7 +32,7 @@ bool isModelledStat(std::string_view stat) {
     static const std::set<std::string, std::less<>> kUsed = {
         "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CastSpeed", "Speed",
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
-        "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "CooldownRecoverySpeed", "SealedManaCompensation",
+        "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
@@ -94,7 +94,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         return lo + (hi - lo) * (flagSet("LuckyDamage") ? 2.0 / 3.0 : 0.5);
     };
     // "Adds X% of <from> Damage as <to> Damage" (or "to <to> Damage"): extra damage of the new type on top,
-    // counting as both types for additional AND increased mods, unlike converted damage (owner's character-sheet
+    // counting as both types for additional AND increased mods, like converted damage (owner's character-sheet
     // tests with Scarlet Decree: the helmet's gain stayed the same with +41.5% additional Physical, and +81%
     // increased Physical raised the added Fire/Cold/Lightning in one bucket with Damage and Fire Damage Bonus).
     auto withGained = [&](std::vector<DamagePortion> portions) {
@@ -111,11 +111,28 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                 for (std::size_t i = 0; i < original; ++i)
                     if (bit(portions[i].type) & *from)
                         portions.push_back({t, static_cast<DamageTypeMask>(portions[i].history | *to),
-                                            {portions[i].damage.min * share, portions[i].damage.max * share}, true});
+                                            {portions[i].damage.min * share, portions[i].damage.max * share}});
             }
         }
         return portions;
     };
+    // Conversions from every source that applies ("ConvertDamage", group "<from>><to>"): the skill's own card, its
+    // supports, gear and talents. Converted damage takes increased and additional mods of every type it has been
+    // (owner's sheet tests, physical->lightning and lightning->cold); over-conversion is scaled down to 100%.
+    std::vector<Conversion> conversions;
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "ConvertDamage" || !db.applies(m, ctx)) continue;
+        const auto sep = m.group.find('>');
+        const auto from = damageTypeMaskFromString(m.group.substr(0, sep));
+        const auto to = damageTypeMaskFromString(m.group.substr(sep + 1));
+        if (!from || !to) continue;
+        Conversion c{DamageType::Physical, DamageType::Physical, db.effectiveValue(m, ctx)};
+        for (DamageType d : kAllDamageTypeList) {
+            if (*from == bit(d)) c.from = d;
+            if (*to == bit(d)) c.to = d;
+        }
+        conversions.push_back(c);
+    }
 
     // --- Situational state derived from the build ------------------------------------------------
     // Dual wielding (in game): +30% Attack Block and +10% additional Attack Speed as its own multiplier (owner's
@@ -470,12 +487,11 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                                  w.damage[index(t)].max * pct / 100.0 + addMax * pct / 100.0};
             }
             double hit = 0.0, erosion = 0.0;
-            for (const DamagePortion& p : withGained(applyConversions(raw, s.conversions))) {
+            for (const DamagePortion& p : withGained(applyConversions(raw, conversions))) {
                 EvalContext finalCtx = ctx, historyCtx = ctx;
                 finalCtx.damageTypes = bit(p.type);
                 historyCtx.damageTypes = p.history;
-                const EvalContext& incCtx = p.gained ? historyCtx : finalCtx;
-                double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, incCtx) / 100.0) *
+                double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
                            db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken"}, finalCtx);
                 if (cfg.flag("frostbitten") && p.type == DamageType::Cold)
                     v *= 1.0 + r.frostbiteRating / 100.0 *
@@ -601,14 +617,14 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                          db.sum(ModType::Base, {"ArmorPenetration"}, hitCtx);
     factor(std::format("Enemy armor mitigation {:.1f}%", armor), 1.0 - armor / 100.0);
 
-    // Damage gained as another type: each gained portion goes through its own type's scaling and
-    // mitigation, shown as one factor relative to the skill's own type.
+    // Converted and gained damage: each portion goes through its own type's scaling and mitigation, shown as one
+    // factor relative to the skill's own type.
     {
         auto typeFactor = [&](DamageType t, DamageTypeMask history) {
             EvalContext fc = ctx, hc = ctx;
             fc.damageTypes = bit(t);
             hc.damageTypes = history;
-            // Gained damage: Increased mods of every type in its history (for the skill's own type, just that type).
+            // Damage mods of every type the portion has been; mitigation of its final type.
             double v = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
                        db.more({"Damage", "HitDamage"}, hc) * db.more({"DamageTaken"}, fc);
             if (cfg.flag("frostbitten") && t == DamageType::Cold)
@@ -619,10 +635,15 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                         db.sum(ModType::Base, {"ArmorPenetration"}, fc)) / 100.0;
             return v;
         };
-        double gained = 0.0;
-        for (const DamagePortion& p : withGained({{s.damageType, bit(s.damageType), {1.0, 1.0}}}))
-            if (p.history != bit(s.damageType)) gained += p.damage.min * typeFactor(p.type, p.history);
-        if (gained > 0.0) factor("Damage gained as other types", 1.0 + gained / typeFactor(s.damageType, bit(s.damageType)));
+        DamageByType unit{};
+        unit[index(s.damageType)] = {1.0, 1.0};
+        const auto portions = withGained(applyConversions(unit, conversions));
+        double total = 0.0;
+        for (const DamagePortion& p : portions) total += p.damage.min * typeFactor(p.type, p.history);
+        const double own = typeFactor(s.damageType, bit(s.damageType));
+        if (portions.size() > 1 || portions.empty() || portions[0].type != s.damageType)
+            factor(conversions.empty() ? "Damage gained as other types" : "Conversion and damage gained as other types",
+                   own > 0.0 ? total / own : 0.0);
     }
 
     const double flatCrit = ((s.tags & bit(SkillTag::Spell)) ? kBaseSpellCritRating : 0.0) + base("CritRating");
@@ -643,8 +664,8 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     // tlidb: when fully charged, the next cast consumes every stack and casts the spell that many times.
     // Owner (confirmed): a full recharge is 2 s at base speed whatever Max Spell Burst is; burst casts are
     // instant; charging starts again after the burst, so a cast rate faster than the recharge waits for
-    // the next cast after it. The activating cast is counted as one of the burst casts (tlidb; the owner
-    // notes the difference is negligible). Tangled, channelled, summon and sentry skills cannot burst.
+    // the next cast after it. The activating cast is one of the burst casts: 3 Spell Burst stacks cast the skill
+    // exactly 3 times (owner's Chain Lightning test). Tangled, channelled, summon and sentry skills cannot burst.
     double castsLanding = r.castsPerSecond;   // casts per second including those cast by Spell Burst
     double castDamage = r.castsPerSecond;     // the same, weighted by burst-only hit damage
     const TagMask noBurst = bit(SkillTag::Channeled) | bit(SkillTag::Summon) | bit(SkillTag::Sentry);

@@ -100,14 +100,13 @@ struct CalcInput {
 };
 
 // A slice of a hit's damage. After conversion, `history` holds every type the slice has been.
-// Confirmed TLI rule: Increased mods only use the final type (`type`), while other mods
-// (additional, buckets) still apply for any type in the history. Damage gained as another type ("Adds X% of
-// Physical Damage as Fire Damage") takes Increased mods of every type in its history too (owner, confirmed).
+// Confirmed TLI rule (owner's sheet tests: Thunder Spike physical->lightning, Chain Lightning lightning->cold):
+// damage mods, increased and additional, apply for every type in the history; mitigation and type debuffs use
+// the final type (`type`). The same holds for damage gained as another type ("Adds X% of Physical as Fire").
 struct DamagePortion {
     DamageType type;
     DamageTypeMask history;
     DamageRange damage;
-    bool gained = false;
 };
 
 // Splits raw damage into portions after conversions (over-conversion is scaled down to 100%).

@@ -86,17 +86,20 @@ TEST_CASE("Critical strike damage adds onto the base 150%") {
     CHECK(r.components.at(0).avgHitWithCrit == Approx(100 * (1 + 0.10 * 1.25)));
 }
 
-TEST_CASE("Converted damage: increased mods use the final type, other mods keep the original type") {
+TEST_CASE("Converted damage: increased mods of the original and the final type both apply, in one bucket") {
+    // Owner's sheet tests: +81% Physical reached Thunder Spike's converted lightning, +81% Lightning reached Chain
+    // Lightning's converted cold.
     CalcInput in = basicAttack();
     in.skill.conversions.push_back({DamageType::Physical, DamageType::Cold, 100});
     ModDB db;
     addMods(db,
-            "+50% Physical Damage\n"                               // original type, increased: no effect
+            "+50% Physical Damage\n"                               // original type, increased: applies
             "+50% Cold Damage\n"                                   // final type, increased: applies
-            "+20% Damage\n"                                        // generic: adds with cold
+            "+20% Damage\n"                                        // generic: same bucket
+            "+50% Fire Damage\n"                                   // neither: no effect
             "+30% additional Physical Damage\n");                  // original type, additional: applies
     in.mods = &db;
-    double expected = 200 * 1.7 * 1.3 * 0.7 * 0.7;
+    double expected = 200 * 2.2 * 1.3 * 0.7 * 0.7;
     CHECK(calculateHit(in).components.at(0).avgHit == Approx(expected));
 }
 

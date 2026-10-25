@@ -169,6 +169,7 @@ constexpr StatWords kFlatStats[] = {
 const std::unordered_map<std::string, std::string>& flagLines() {
     static const std::unordered_map<std::string, std::string> k = {
         {"inflicts frostbite when dealing hit cold damage", "InflictFrostbite"},
+        {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
         {"inflicts frail when dealing spell damage", "InflictFrail"},
         {"gains spell aggression when casting a spell skill", "GainSpellAggression"},
@@ -512,6 +513,7 @@ const std::vector<Rule>& rules() {
         for (const char* a : {"ignite", "wilt", "trauma"}) {
             r.push_back(Rule{re(std::string("^") + kNum + "% " + a + " chance$"), chance(a)});
             r.push_back(Rule{re(std::string("^") + kNum + "% chance to inflict " + a + "$"), chance(a)});
+            r.push_back(Rule{re(std::string("^") + kNum + "% chance to " + a + "$"), chance(a)});   // "+30% chance to Wilt"
         }
         r.push_back(Rule{re(std::string("^") + kNum + "% chance to ignite targets$"), chance("ignite")});
         r.push_back(Rule{re(std::string("^") + kNum + "% chance to inflict damaging ailments$"), chance("all")});
@@ -570,6 +572,38 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".
+        // A skill's or support's own line is limited to that skill by where it is loaded. group = "<from>><to>".
+        // (" of the supported skill" is stripped earlier, which leaves "converts 100%'s physical damage ...".)
+        r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:the (?:supported )?skill's )?))"
+                                                          R"((physical|fire|cold|lightning|erosion) damage to )"
+                                                          R"((physical|fire|cold|lightning|erosion) damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ConvertDamage", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str() + ">" + m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // A skill card's own projectile count: "Projectile Quantity of this skill +2".
+        r.push_back(Rule{re(std::string(R"(^projectile quantity of this skill )") + kNum + "$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ProjectileQuantity", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Follower lines for the player's skills: "Allies' Spell Skills have a +20% chance to deal Double Damage",
+        // "+20% chance for allies' Attack Skills to deal Double Damage".
+        auto alliesDouble = [](int tagAt, int valueAt) {
+            return [tagAt, valueAt](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                Mod mod = make("DoubleDamageChance", ModType::Base, std::stod(m[valueAt].str()));
+                mod.requiredTags = bit(m[tagAt].str() == "spell" ? SkillTag::Spell : SkillTag::Attack);
+                out.push_back(std::move(mod));
+                return true;
+            };
+        };
+        r.push_back(Rule{re(std::string(R"(^allies' (spell|attack) skills have a )") + kNum + "% chance to deal double damage$"),
+                         alliesDouble(1, 2)});
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for allies' (spell|attack) skills to deal double damage$)"),
+                         alliesDouble(2, 1)});
         // Scaling of one end of the damage roll.
         r.push_back(qualifiedRule("max damage", "MaxDamage", ModType::Additional));
         r.push_back(qualifiedRule("min damage", "MinDamage", ModType::Additional));
@@ -614,6 +648,7 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (stripPrefix(s, "the supported skill ")) result.supportScoped = true;
     if (strip(s, " for this skill")) result.selfScoped = true;
     if (strip(s, " inflicted by this skill")) result.selfScoped = true;
+    if (strip(s, " to this skill")) result.selfScoped = true;   // "Adds 1 - 1 Base Wilt Damage to this skill"
 
     // Phrases that are always true while hitting the target and add nothing to the condition.
     stripPrefix(s, "upon inflicting damage, ");

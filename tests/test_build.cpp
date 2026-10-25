@@ -676,6 +676,31 @@ TEST_CASE("Damage gained as another type is added on top and scaled by both type
           Approx(bolt * 2.0));
 }
 
+TEST_CASE("Conversions from gear and talents apply to attacks and spells") {
+    // Physical attack converted to cold: resistance and non-physical armor (0.7 x 0.7) instead of 50% armor.
+    const double plain = withLines({}).hitDps;
+    CHECK(withLines({"Converts 100% of Physical Damage to Cold Damage"}).hitDps == Approx(plain * 0.49 / 0.5));
+    // Mods of the original type still apply, increased and additional (owner's sheet tests).
+    CHECK(withLines({"Converts 100% of Physical Damage to Cold Damage", "+100% additional Physical Damage"}).hitDps ==
+          Approx(plain * 2 * 0.49 / 0.5));
+    CHECK(withLines({"Converts 100% of Physical Damage to Cold Damage", "+100% Physical Damage"}).hitDps ==
+          Approx(plain * 2 * 0.49 / 0.5));
+    // Cold spell, half converted to fire: +50% increased Cold reaches both halves, +100% Fire only the fire half
+    // (in the same bucket), +100% additional Cold both halves, +100% additional Fire only the fire half.
+    const double bolt = skillWith("Test Bolt", {"+50% Cold Damage"}).hitDps;   // x1.5
+    CHECK(skillWith("Test Bolt", {"+50% Cold Damage", "Converts 50% of Cold Damage to Fire Damage"}).hitDps == Approx(bolt));
+    CHECK(skillWith("Test Bolt", {"+50% Cold Damage", "Converts 50% of Cold Damage to Fire Damage", "+100% Fire Damage"}).hitDps ==
+          Approx(bolt / 1.5 * (0.5 * 1.5 + 0.5 * 2.5)));
+    CHECK(skillWith("Test Bolt", {"+50% Cold Damage", "Converts 50% of Cold Damage to Fire Damage", "+100% additional Cold Damage",
+                                  "+100% additional Fire Damage"})
+              .hitDps == Approx(bolt / 1.5 * (0.5 * 1.5 * 2 + 0.5 * 1.5 * 2 * 2)));
+    // A mod for both types counts once, not once per type (owner: +81% Elemental on Chain Lightning's lightning->cold
+    // raised the bucket by 81, not 162).
+    const double plainBolt = skillWith("Test Bolt", {}).hitDps;
+    CHECK(skillWith("Test Bolt", {"Converts 100% of Cold Damage to Fire Damage", "+50% Elemental Damage"}).hitDps ==
+          Approx(plainBolt * 1.5));
+}
+
 TEST_CASE("Youga build without Biting Cold matches the curse-off prediction") {
     nlohmann::json build = youga();
     auto& active = build["skills"]["active"];

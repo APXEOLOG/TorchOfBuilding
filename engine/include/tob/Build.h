@@ -33,13 +33,13 @@ struct MainSkill {
     std::vector<std::string> mainStats;
     bool clockworkCore = false;     // supported by Clockwork Core: hits are multiplied by Tangle count
 
-    // Attacks: one entry per hit component ("Icy Lances: Deals 407% Weapon Attack Damage"), plus conversions.
+    // Attacks: one entry per hit component ("Icy Lances: Deals 407% Weapon Attack Damage"). Conversions are mods
+    // ("ConvertDamage"), from the card like any other line.
     struct AttackComponent {
         std::string name;           // lowercase, e.g. "icy lances", "explosion"
         double weaponDamagePct = 0.0;
     };
     std::vector<AttackComponent> attackComponents;
-    std::vector<Conversion> conversions;
 
     // Homing Frost Bolt style multi-projectile casts (0 = not used).
     double extraProjectilePer = 0.0;    // +1 projectile per this much Projectile Quantity
