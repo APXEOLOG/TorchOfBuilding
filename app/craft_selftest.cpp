@@ -524,6 +524,33 @@ int main(int argc, char* argv[]) {
         check(std::find(js[3]["lines"].begin(), js[3]["lines"].end(), "+1 Max Focus Blessing Stacks") != js[3]["lines"].end(),
               "Prairie copies the slate next to it");
         check(!js[4].contains("effective_lines"), "a slate off Judgment's lines is unchanged");
+        {   // Fixed and Brand nodes come from their own parts of the pool (owner): the +5% multiplier is Fixed
+            // only, the +10% ones Brand only. Two Fixed and three Brand drop-downs.
+            const QString fixedOnly = "When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line";
+            const QString brandOnly =
+                "When Judgment is active, +10% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line";
+            int withFixed = 0, withBrand = 0;
+            for (QComboBox* box : judge.findChildren<QComboBox*>()) {
+                withFixed += box->findData(fixedOnly) >= 0;
+                withBrand += box->findData(brandOnly) >= 0;
+            }
+            check(withFixed == 2 && withBrand == 3, "Nether King Fixed and Brand nodes are offered only in their own slots");
+        }
+        {   // A Fixed node can be chosen before any Brand is inscribed (owner).
+            nlohmann::json empty = {{"slates", {netherKing("Judgment", 1, 4, 0, nlohmann::json::array(), nlohmann::json::array())}}};
+            empty["slates"][0].erase("cell");   // not on the board yet
+            SlateEditor editor(data.slates);
+            editor.setBuild(&empty);
+            editor.findChildren<QListWidget*>().front()->setCurrentRow(0);
+            const QString fixedNode = "+32% Deterioration Damage";
+            for (QComboBox* box : editor.findChildren<QComboBox*>())
+                if (const int at = box->findData(fixedNode); at >= 0) {
+                    box->setCurrentIndex(at);
+                    break;
+                }
+            check(empty["slates"][0].value("fixed", nlohmann::json()) == nlohmann::json{"+32% Deterioration Damage"},
+                  "a Fixed node can be chosen before any Brand, on or off the board");
+        }
         check(std::find(js[0]["lines"].begin(), js[0]["lines"].end(), "+12.6% damage") != js[0]["lines"].end(),
               "Judgment's own Brands at -30% (18% -> 12.6%)");
         if (const char* shot = std::getenv("TOB_NK_SHOT")) {
@@ -531,6 +558,16 @@ int main(int argc, char* argv[]) {
             judge.show();
             QApplication::processEvents();
             judge.grab().save(shot);
+            judge.resize(900, 560);   // the board shrinks with the window
+            QApplication::processEvents();
+            judge.grab().save(QString(shot).replace(".png", "_small.png"));
+            QPalette dark = judge.palette();   // the app's dark mode background and text
+            dark.setColor(QPalette::Window, QColor(37, 37, 38));
+            dark.setColor(QPalette::WindowText, QColor(220, 220, 220));
+            judge.setPalette(dark);
+            judge.setAutoFillBackground(true);
+            QApplication::processEvents();
+            judge.grab().save(QString(shot).replace(".png", "_dark.png"));
             judge.hide();
         }
         judgment["slates"][0]["branded"].erase(2);   // two Brands: one Offspring, Nether King's Authority inactive

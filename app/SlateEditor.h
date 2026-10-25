@@ -99,6 +99,10 @@ private:
 
     QToolButton* cells_[6][6];
     QWidget* board_;
+    QWidget* boardArea_;                 // the cells, square and sized to fit it (see layoutCells())
+    QWidget* below_;                     // Edit layout, hint and warnings, right under the cells
+    int cellPx_ = 64;
+    void layoutCells();
     int dragSlate_ = -1;                 // slate being dragged on the board
     bool dragMoved_ = false;
     std::pair<int, int> dragGrab_;       // grabbed cell relative to the slate's top-left

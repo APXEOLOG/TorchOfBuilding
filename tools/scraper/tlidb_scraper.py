@@ -700,6 +700,25 @@ def cmd_slates(f: Fetcher) -> None:
             pools.setdefault(god, [])
             if entry not in pools[god]:
                 pools[god].append(entry)
+    # Nether King nodes: Fixed or Brand ("socket"). tlidb's Nether King's Divinity page lists them by talent id;
+    # the 900002xx Ultimates are the Fixed Talent Nodes and the 92xxxxxx Ultimates the Brand Talent Node pool
+    # (ASSUMED from the id ranges; matches the owner's examples: the +5% Judgment multiplier is Fixed only,
+    # the +10% ones Brand only). Micro, Medium and Legendary Medium nodes are Brands.
+    def squash(s: str) -> str:
+        s = re.sub(r"\((Max [^)]*)\)|\[[^\]]*\]", "", s)   # the Craft page adds "(Max Active Divinity: 1)"
+        return re.sub(r"\s+", "", s.replace("|", ""))
+    sockets: dict[str, str] = {}
+    page = BeautifulSoup(f.get("Nether_Kings_Divinity"), "html.parser").select_one("#NetherKing")
+    for node in page.select(".talent-node-name[data-talent-id]") if page else []:
+        card = node.find_parent(class_="flex-grow-1")
+        text = "".join(x.get_text("", strip=True) for x in card.select("[data-source]"))
+        talent = int(node["data-talent-id"])
+        sockets[squash(text)] = "fixed" if 90000200 <= talent < 90000300 else "brand"
+    for entry in pools.get("Nether King", []):
+        socket = sockets.get(squash(entry["text"]))
+        if socket is None:
+            raise SystemExit(f"Nether King node not on the Nether King's Divinity page: {entry['text']!r}")
+        entry["socket"] = socket
     # Banishment (a Nether King's Divinity) drops with one of these effects (owner); their text is in the
     # hover cards of the "Effect: X" links on its page, one line per <br>.
     banishment: dict[str, list[str]] = {}

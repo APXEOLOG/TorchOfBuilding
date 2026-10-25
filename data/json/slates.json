@@ -4483,582 +4483,698 @@
    {
     "text": "+9% damage",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+9% Minion Damage",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 7 - 8 Physical Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 6 - 9 Cold Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 6 - 9 Fire Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 1 - 15 Lightning Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 7 - 8 Erosion Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+15% Critical Strike Rating",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+15% Minion Critical Strike Rating",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Critical Strike Damage",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Minion Critical Strike Damage",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+3% Attack and Cast Speed | +3% Minion Attack and Cast Speed",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+6% Projectile Speed | +6% Minion Projectile Speed",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+9% Skill Area | +9% Minion Skill Area",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+360 Armor",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+360 Evasion",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+4% Cold Resistance",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+4% Fire Resistance",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+4% Lightning Resistance",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+4% Erosion Resistance",
     "kind": "core",
-    "name": "Micro Nether King Talent Node"
+    "name": "Micro Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+18% damage",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+18% Minion Damage",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 14 - 16 Physical Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 13 - 17 Cold Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 12 - 18 Fire Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 1 - 29 Lightning Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 14 - 16 Erosion Damage to your and your Minions' Attacks and Spells",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+30% Critical Strike Rating",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+30% Minion Critical Strike Rating",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+15% Critical Strike Damage",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+15% Minion Critical Strike Damage",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+6% Attack and Cast Speed | +6% Minion Attack and Cast Speed",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+12% Projectile Speed | +12% Minion Projectile Speed",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+18% Skill Area | +18% Minion Skill Area",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+720 Armor",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+720 Evasion",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+7% Cold Resistance",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+7% Fire Resistance",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+7% Lightning Resistance",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+7% Erosion Resistance",
     "kind": "core",
-    "name": "Medium Nether King Talent Node"
+    "name": "Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Elemental and Erosion Resistance Penetration | +8% Elemental and Erosion Resistance Penetration for Minions",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Armor DMG Mitigation Penetration | +8% Armor DMG Mitigation Penetration for Minions",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+11% chance to deal Double Damage | +11% chance for Minions to deal Double Damage",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Movement Speed",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Aura Effect",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% Sealed Mana Compensation",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+11% Warcry Effect",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+11% Elixir Skill Effect",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+40 Strength",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+40 Dexterity",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+40 Intelligence",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "8% additional damage applied to Life",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+10% Life Regain | +10% Energy Shield Regain",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Regenerates 6% Life per second",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+30% Energy Shield Charge Speed",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 Physical Skill Level",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 Cold Skill Level",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 Fire Skill Level",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 Lightning Skill Level",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 Erosion Skill Level",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Adds 10 - 10 Base Ailment Damage",
     "kind": "core",
-    "name": "Legendary Medium Nether King Talent Node"
+    "name": "Legendary Medium Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+12% additional damage for you and your Minions",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+12% additional damage for you and your Minions against Cursed enemies",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "Triggers Lv. 1 Timid Curse when you or your Minions deal damage to enemies. Cooldown: 0.2 s",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "Triggers Lv. 1 Entangled Pain Curse when you or your Minions deal damage to enemies. Cooldown: 0.2 s",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "Immune to Paralysis and Slow",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "Immune to both Blinding and Weaken",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "Both you and your Minions have Attack Aggression | +30% Attack Aggression Effect",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "You and your Minions have Spell Aggression | +30% Spell Aggression Effect",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+50% Ill Omen Cumulative Efficiency",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+30% chance to inflict Damaging Ailments",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+80 Attack and Spell Critical Strike Rating",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+30% Frostbite Effect",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+50% Affliction Effect if you have dealt Fire Hit Damage recently",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+30% Numbed Effect | Inflicts 2 additional stack(s) of Numbed",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "+32% Deterioration Damage",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "fixed"
    },
    {
     "text": "When Contamination is active, +12% Projection Effect for all Divinity Slate (Max Divinity Effect: 1)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Contamination is active, +100% Projection Effect for all Pedigree of Gods (Max Divinity Effect: 1)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Contamination is active, +50% Projection Effect for all Fallen Starlight (Max Divinity Effect: 1)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Contamination is active, +30% Projection Effect for all A Corner of Divinity (Max Divinity Effect: 1)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Contamination is active, +30% Projection Effect for all Non-Legendary Divinity Slate (Max Divinity Effect: 1)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Contamination is active, and Statue of The New God has an empty slot, +30% Projection Effect for all Divinity Slate (Max Active Divinity: 1) [Autocracy]",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Contamination is active, diagonally adjacent spaces are also within its effect area (Max Active Divinity: 1)[Autocracy]",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Precise: Fearless gains an additional base effect: +5% chance to deal Double Damage",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+15% additional Physical Damage against enemies in Proximity",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+5 Spell Critical Strike Rating and +10% Spell Critical Strike Rating for every +1 to Spell Skill Level. Stacks up to 10 time(s)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "0.14% additional Spell Damage for every 1% Life sealed",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "14% chance for Attack Horizontal Projectiles to return",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "-20 Critical Strike Rating | +16% additional damage on Projectile Critical Strike",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1% additional Projectile Damage for every +6% Knockback Distance. Stacks up to 14 time(s)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Ill Omen gains an additional effect: +2% additional damage taken",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+8% additional Affliction effect | +48 Affliction inflicted per second",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "20% chance to trigger Lv. 1 Scorching Pulse when Reaping. Interval: 2 s(Max Active Divinity: 1)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 Minion Skill Level | +4% additional Minion Damage",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+2% additional Minion Damage for each Minion. Stacks up to 6 time(s) | +15% Minion Max Life",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+20% Critical Strike Damage per recent non-Critical Strike, up to 4 stacks",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1 to All Skills' Levels",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+14% additional Fire Damage taken by enemies within 10 m",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+14% additional Max Lightning Damage",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+14% additional Cold Damage on Critical Strike",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "-50% to Paralysis, Weaken, and Slow effects received while Attack and Spell Block Chance is no less than 50%",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "Converts 27% of Erosion Damage taken to random Elemental Damage",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+3% additional damage for each Empower or Defensive Skill cast recently. Stacks up to +4 time(s) (multiplies)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "+1% additional Erosion Damage on Hit. Stacks up to 12 time(s). Lasts 3 s",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +3% Aura Effect",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +3% Sealed Mana Compensation",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains: | +3% additional Armor (multiplies)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains: | +3% additional Evasion (multiplies)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains: | +3% additional Max Energy Shield (multiplies)",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +1% Max Elemental Resistance",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% additional damage for you and your Minions",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% Aura Effect",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% Origin of Spirit Magus effect",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Judgment is active, +10% Effect Increase Multiplier for A Corner of Divinity and Fallen Starlight along the connecting line",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    },
    {
     "text": "When Judgment is active, +10% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line",
     "kind": "core",
-    "name": "Ultimate Nether King Talent Node"
+    "name": "Ultimate Nether King Talent Node",
+    "socket": "brand"
    }
   ]
  },

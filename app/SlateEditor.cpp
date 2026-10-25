@@ -548,21 +548,27 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     // Board.
     auto* boardBox = new QGroupBox("Board");
     auto* boardLayout = new QVBoxLayout(boardBox);
-    auto* grid = new QGridLayout;
-    grid->setSpacing(0);   // slates are drawn as one shape; empty cells keep a gap through their own border
+    // The cells are placed by hand (layoutCells) so the board grows and shrinks with the window and stays square.
+    // Slates are drawn as one shape; empty cells keep a gap through their own border.
+    boardArea_ = new QWidget;
+    boardArea_->setMinimumSize(6 * 44, 6 * 44);
+    boardArea_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    boardArea_->installEventFilter(this);   // resize: see eventFilter()
     for (int r = 0; r < 6; ++r)
         for (int c = 0; c < 6; ++c) {
-            auto* b = new QToolButton;
-            b->setFixedSize(64, 64);
+            auto* b = new QToolButton(boardArea_);
             b->setProperty("col", c);
             b->setProperty("row", r);
             b->installEventFilter(this);   // drag, click and right-click: see eventFilter()
-            grid->addWidget(b, r, c);
             cells_[c][r] = b;
             b->setVisible(onBoard({c, r}));
         }
     board_ = boardBox;
-    boardLayout->addLayout(grid);
+    boardLayout->addWidget(boardArea_, 1);
+    below_ = new QWidget(boardArea_);   // Edit layout, hint and warnings, kept right under the cells
+    below_->installEventFilter(this);
+    auto* belowLayout = new QVBoxLayout(below_);
+    belowLayout->setContentsMargins(0, 0, 0, 0);
     auto* layoutRow = new QHBoxLayout;
     layoutButton_ = new QPushButton("Edit layout");
     layoutButton_->setToolTip("Move, turn and flip slates freely; the board is checked and applied when you press Done");
@@ -572,7 +578,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     layoutRow->addWidget(takeOff_);
     layoutRow->addWidget(cancelLayout_);
     layoutRow->addStretch(1);
-    boardLayout->addLayout(layoutRow);
+    belowLayout->addLayout(layoutRow);
     connect(layoutButton_, &QPushButton::clicked, this, [this] { layoutMode_ ? finishLayout() : startLayout(); });
     connect(cancelLayout_, &QPushButton::clicked, this, [this] { cancelLayout(); });
     connect(takeOff_, &QPushButton::clicked, this, [this] { layoutKey(Qt::Key_Delete); });
@@ -580,18 +586,17 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     takeOff_->setVisible(false);
     auto* hint = new QLabel("Click a slate to select it. Use Edit layout to move, turn, flip or place slates.");
     hint->setWordWrap(true);
-    boardLayout->addWidget(hint);
+    belowLayout->addWidget(hint);
     notice_ = new QLabel;
     notice_->setWordWrap(true);
     notice_->setStyleSheet("color: #e0a030");
     notice_->setVisible(false);
-    boardLayout->addWidget(notice_);
+    belowLayout->addWidget(notice_);
     warnings_ = new QLabel;
     warnings_->setWordWrap(true);
     warnings_->setStyleSheet("color: #e05555");
-    boardLayout->addWidget(warnings_);
-    boardLayout->addStretch(1);
-    outer->addWidget(boardBox);
+    belowLayout->addWidget(warnings_);
+    outer->addWidget(boardBox, 1);
 
     // Slate list and details.
     auto* side = new QVBoxLayout;
@@ -915,6 +920,7 @@ void SlateEditor::refresh() {
 
 void SlateEditor::refreshBoard() {
     if (!build_) return;
+    const QString fontSize = QString(" font-size: %1px;").arg(std::max(10, cellPx_ / 6));   // labels follow the cell size
     for (int r = 0; r < 6; ++r)
         for (int c = 0; c < 6; ++c) {
             cells_[c][r]->setText(QString());
@@ -936,12 +942,14 @@ void SlateEditor::refreshBoard() {
         if (list[i].contains("status")) tip += "<br><i>" + qs(list[i].value("status", "")).toHtmlEscaped() + "</i>";
         for (const auto& l : list[i].value(touched ? "effective_lines" : "lines", nlohmann::json::array()))
             tip += "<br>" + qs(l.get<std::string>()).toHtmlEscaped();
-        // One outline around the whole shape (light blue when selected, red on an overlap, teal when a Nether
-        // King's Divinity changes it) and a faint line between the slate's own cells, so neighbouring slates of
-        // the same colour stay distinct. Each Nether King cell is its own 1x1, labelled Source or Offspring.
+        // One outline around the whole shape, in a light shade of the slate's colour (light blue when selected, red
+        // on an overlap, teal when a Nether King's Divinity changes it), set in from the cell edge so the board shows
+        // through between neighbouring slates in either theme; a faint line between the slate's own cells. Each
+        // Nether King cell is its own 1x1, labelled Source or Offspring.
         const std::vector<Cell> own = cellsOf(list[i]);
         const std::set<Cell> ownSet(own.begin(), own.end());
         const QString inner = "1px solid " + colour.darker(135).name();
+        const int gap = std::max(2, cellPx_ / 24);
         for (std::size_t k = 0; k < own.size(); ++k) {
             const Cell& cell = own[k];
             if (!onBoard(cell)) continue;
@@ -956,13 +964,18 @@ void SlateEditor::refreshBoard() {
                                     : chosen         ? "3px solid #4fc3f7"
                                     : touched        ? "3px solid #2ec4a0"
                                     : netherKing     ? "3px solid #d040d0"
-                                                     : "3px solid #0b0d12";
-            auto edge = [&](int dc, int dr) {
-                return !netherKing && ownSet.contains({cell.first + dc, cell.second + dr}) ? inner : outline;
-            };
+                                                     : "3px solid " + colour.lighter(165).name();
+            auto inside = [&](int dc, int dr) { return !netherKing && ownSet.contains({cell.first + dc, cell.second + dr}); };
+            auto edge = [&](int dc, int dr) { return inside(dc, dr) ? inner : outline; };
+            auto margin = [&](int dc, int dr) { return inside(dc, dr) ? 0 : gap; };
             b->setStyleSheet(QString("QToolButton { background: %1; color: #f0f0f0; font-weight: bold; border: none;"
-                                     " border-top: %2; border-right: %3; border-bottom: %4; border-left: %5; }")
-                                 .arg(colour.name(), edge(0, -1), edge(1, 0), edge(0, 1), edge(-1, 0)));
+                                     " border-top: %2; border-right: %3; border-bottom: %4; border-left: %5;%6"
+                                     " margin: %7px %8px %9px %10px; }")
+                                 .arg(colour.name(), edge(0, -1), edge(1, 0), edge(0, 1), edge(-1, 0), fontSize)
+                                 .arg(margin(0, -1))
+                                 .arg(margin(1, 0))
+                                 .arg(margin(0, 1))
+                                 .arg(margin(-1, 0)));
         }
     }
     const QStringList issues = problems(*build_);
@@ -1281,8 +1294,9 @@ void SlateEditor::updateNetherKing() {
     }
 }
 
-// The Nether King page: Divinity, Banishment effect, Fixed nodes and Brands from the Nether King pool
-// ("When X is active" lines only on X), each Brand open only once the one before it is inscribed.
+// The Nether King page: Divinity, Banishment effect, Fixed nodes and Brands from the Nether King pool, each from
+// its own part of it ("socket": fixed or brand) and "When X is active" lines only on X; each Brand open only once
+// the one before it is inscribed.
 void SlateEditor::showNetherKing(const nlohmann::json& s) {
     const std::string divinity = s.value("divinity", "Judgment");
     divinity_->setCurrentIndex(std::max(0, divinity_->findData(qs(divinity))));
@@ -1290,12 +1304,13 @@ void SlateEditor::showNetherKing(const nlohmann::json& s) {
     banishEffect_->setVisible(divinity == "Banishment");
     if (auto* label = qobject_cast<QFormLayout*>(netherPage_->layout())->labelForField(banishEffect_))
         label->setVisible(divinity == "Banishment");
-    auto fill = [&](QComboBox* box, const std::string& current) {
+    auto fill = [&](QComboBox* box, const std::string& current, const char* socket) {
         box->clear();
         box->addItem("(none)", QString());
         for (const auto& e : data_["pools"].value("Nether King", nlohmann::json::array())) {
             const std::string text = e.value("text", "");
             if (const std::string need = requiredDivinity(text); !need.empty() && need != divinity) continue;
+            if (e.value("socket", socket) != socket) continue;
             QString node = qs(e.value("name", ""));
             node.remove(" Nether King Talent Node");
             box->addItem(QString("%1: %2").arg(node, qs(text).replace(" | ", "  |  ")), qs(text));
@@ -1304,9 +1319,9 @@ void SlateEditor::showNetherKing(const nlohmann::json& s) {
     };
     const auto fixed = s.value("fixed", nlohmann::json::array());
     const auto branded = s.value("branded", nlohmann::json::array());
-    for (int i = 0; i < 2; ++i) fill(nkFixed_[i], i < static_cast<int>(fixed.size()) ? fixed[i].get<std::string>() : "");
+    for (int i = 0; i < 2; ++i) fill(nkFixed_[i], i < static_cast<int>(fixed.size()) ? fixed[i].get<std::string>() : "", "fixed");
     for (int i = 0; i < 3; ++i) {
-        fill(nkBrand_[i], i < static_cast<int>(branded.size()) ? branded[i].get<std::string>() : "");
+        fill(nkBrand_[i], i < static_cast<int>(branded.size()) ? branded[i].get<std::string>() : "", "brand");
         nkBrand_[i]->setEnabled(i <= static_cast<int>(branded.size()));
     }
     QString status = qs(s.value("status", ""));
@@ -1386,7 +1401,10 @@ void SlateEditor::slateEdited() {
             (*s)["rotation"] = shape == "1x1" ? 0 : rotation_->value();
             (*s)["flip"] = flip_->isChecked() && !symmetric(shape);
         }
-        if (!s->contains("cell") || sender() == col_ || sender() == row_) (*s)["cell"] = {col_->value(), row_->value()};
+        // A slate off the board is placed only by a new type or by Column/Row; editing its talents leaves it off
+        // (else a Nether King slate's talent change that does not fit there would be undone whole).
+        if ((typeChanged && !s->contains("cell")) || sender() == col_ || sender() == row_)
+            (*s)["cell"] = {col_->value(), row_->value()};
     }
     if (kind == "netherking") {
         if (!kindChanged) readNetherKing(*s);
@@ -1557,7 +1575,30 @@ bool SlateEditor::layoutKey(int key) {
 
 // Board mouse handling. Outside Edit layout a click only selects a slate. In Edit layout: drag a slate to move
 // it, right-click to turn it, click an empty cell to put the selected slate there.
+// Square cells as big as the board area allows (44-128 px), centred, with the controls right under them.
+void SlateEditor::layoutCells() {
+    const int w = boardArea_->width();
+    const int belowHeight = below_->layout()->totalHeightForWidth(w);
+    const int px = std::clamp(std::min(w, boardArea_->height() - belowHeight - 8) / 6, 44, 128);
+    const int left = (w - 6 * px) / 2;
+    for (int r = 0; r < 6; ++r)
+        for (int c = 0; c < 6; ++c) cells_[c][r]->setGeometry(left + c * px, r * px, px, px);
+    below_->setGeometry(0, 6 * px + 8, w, belowHeight);
+    boardArea_->setMinimumHeight(6 * 44 + 8 + belowHeight);
+    if (px != cellPx_) {
+        cellPx_ = px;
+        refreshBoard();   // the label size follows the cells
+    }
+}
+
 bool SlateEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == boardArea_ || watched == below_) {
+        // The controls grow and shrink with the notice and warnings, which moves the cells too.
+        if ((watched == boardArea_ && event->type() == QEvent::Resize) ||
+            (watched == below_ && event->type() == QEvent::LayoutRequest))
+            layoutCells();
+        return false;
+    }
     if (event->type() == QEvent::KeyPress && layoutMode_ && build_ && layoutKey(static_cast<QKeyEvent*>(event)->key()))
         return true;
     auto* button = qobject_cast<QToolButton*>(watched);
