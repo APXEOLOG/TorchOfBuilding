@@ -11,6 +11,8 @@ Running it
    choose "More info" -> "Run anyway".
 3. It opens the example build (data\builds\youga_ultimate_one.json). Use New / Open / Save in the
    toolbar for your own builds. Save them anywhere; they are plain JSON files.
+   Two more Youga builds, checked against dummy runs, are in datauilds (youga_myth_test.json,
+   youga_lewis_test.json).
 
 Layout
 ------
@@ -35,13 +37,14 @@ What works
 
 Known gaps
 ----------
-- Channelled skills, Sentries, Spirit Magi, Terra, Combos and defence are not calculated yet.
+- Channelled skills, Sentries, Spirit Magi's own damage (their Origin buff on you is counted), Terra
+  and defence are not calculated yet.
 - Lines the calculator does not understand are listed under "Modifier lines" -> "Unsupported";
   they are left out of DPS, not guessed.
 
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.3"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.4"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).

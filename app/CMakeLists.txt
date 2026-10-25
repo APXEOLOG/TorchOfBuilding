@@ -40,7 +40,7 @@ if(WIN32)
 endif()
 set_target_properties(TorchOfBuilding PROPERTIES WIN32_EXECUTABLE ON)
 # Shown in the window title, so testers' screenshots say which build they used.
-target_compile_definitions(TorchOfBuilding PRIVATE TOB_VERSION="${PROJECT_VERSION}-alpha.3")
+target_compile_definitions(TorchOfBuilding PRIVATE TOB_VERSION="${PROJECT_VERSION}-alpha.4")
 
 # Headless crafter check (not shipped): QT_QPA_PLATFORM=offscreen tob_craft_selftest <data dir>
 qt_add_executable(tob_craft_selftest craft_selftest.cpp CraftDialog.h CraftDialog.cpp Editors.h Editors.cpp HeroEditor.h HeroEditor.cpp TalentEditor.h TalentEditor.cpp PrismDialog.h PrismDialog.cpp SlateEditor.h SlateEditor.cpp PactEditor.h PactEditor.cpp FollowerEditor.h FollowerEditor.cpp Searchable.h Searchable.cpp SkillBoard.h SkillBoard.cpp)

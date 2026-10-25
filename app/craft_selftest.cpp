@@ -147,6 +147,31 @@ int main(int argc, char* argv[]) {
             }
     }
 
+    // The Myth friend's Youga, mapped to editor choices: its items rebuild to the same lines and its board is legal.
+    {
+        const nlohmann::json myth = readJson(std::filesystem::path(argc > 1 ? argv[1] : "data") / "builds" / "youga_myth_test.json");
+        bool same = true;
+        for (const auto& it : myth["items"]) {
+            if (!it.contains("craft")) {
+                same = false;
+                std::printf("    %s has no craft\n", it.value("slot", "").c_str());
+                continue;
+            }
+            CraftDialog dialog(data, QString::fromStdString(it.value("slot", "")), it);
+            if (dialog.item()["lines"] != it["lines"]) {
+                same = false;
+                std::printf("    %s differs\n", it.value("slot", "").c_str());
+            }
+        }
+        check(same, "the Myth build's items are all crafted and match the Crafter");
+        nlohmann::json board = myth;
+        SlateEditor slateTab(data.slates);
+        slateTab.setBuild(&board);
+        const QStringList slateIssues = SlateEditor::problems(board);
+        for (const QString& p : slateIssues) std::printf("    %s\n", qPrintable(p));
+        check(slateIssues.isEmpty() && board["slates"] == myth["slates"], "the Myth slate board is legal and unchanged by the editor");
+    }
+
     // Crafted helmet: Max Life prefix at T1 with a chosen roll, upgraded once by Arrogance (T1 -> T0).
     const auto& helmet = data.gearTypes["STR Helmet"];
     long long lifeFamily = 0;
