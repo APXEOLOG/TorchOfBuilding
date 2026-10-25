@@ -75,7 +75,7 @@ QString formatNumber(double v) {
 }
 
 // A whole value reduced by a base trait slot, rounded to the nearest whole number like the game's other rounding
-// (owner: below .5 down, above .5 up; +104% at -60% shows +42%). An exact .5 goes up (ASSUMED, not seen yet).
+// (owner: below .5 down, above .5 up; +104% at -60% shows +42%). An exact .5 goes up (owner).
 // Unreduced values are kept as they are.
 double reducedValue(double v, double scale) {
     if (scale == 1.0) return v;
