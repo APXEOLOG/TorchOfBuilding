@@ -16,7 +16,7 @@ Layout
 ------
 Left: DPS with a full breakdown, and "Modifier lines" (every line and whether the calculator uses it).
 Right: the editors.
-  Hero         hero, trait tree, trait picks and the three Hero Memories
+  Hero         hero, trait tree, trait picks, the three Hero Memories and Memory Revival
   Talents      four talent pages, core talents, Ethereal Prism and Inverse Image
   Slates       the Divinity Slate board: god and legendary slates, Sparks/Prairie/Space Rift copies;
                press "Edit layout" to drag, turn (R / right-click) and flip (F) slates, then Done
@@ -42,6 +42,6 @@ Known gaps
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.2"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.3"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).
