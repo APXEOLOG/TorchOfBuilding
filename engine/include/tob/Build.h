@@ -79,6 +79,14 @@ struct BuildState {
     std::vector<WeaponStats> weapons;        // main hand first
     std::vector<std::string> activeSkills;   // names, including the main skill
     std::vector<std::string> externalAilments;
+    // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
+    struct BuffUptime {
+        std::string name;
+        double uptime;
+        double duration;    // seconds, after Skill Effect Duration
+        double cooldown;    // seconds, after Cooldown Recovery Speed
+    };
+    std::vector<BuffUptime> buffUptimes;
     double enemyResistance = 30.0;
     double enemyArmorPhysical = 50.0;
     double enemyArmorNonPhysical = 30.0;

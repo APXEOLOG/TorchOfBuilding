@@ -99,7 +99,7 @@ void collectTraits(const nlohmann::json& traits, std::vector<Line>& out) {
 } // namespace
 
 // One build's lines the calculator leaves out: unsupported, or parsed into stats it does not use.
-int reportBuild(const std::string& dataDir, const std::string& buildFile) {
+int reportBuild(const std::string& dataDir, const std::string& buildFile, const std::string& stat = {}) {
     const tob::GameData data = tob::GameData::load(dataDir);
     const tob::BuildState b = tob::loadBuildFile(data, buildFile);
     int unsupported = 0, unused = 0;
@@ -120,11 +120,46 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile) {
         ++unused;
     }
     std::cout << unsupported << " unsupported, " << unused << " parsed but not used\n";
+    const tob::SkillDpsResult r = tob::calculateMainSkillDps(b);
+    std::cout << "Main skill DPS: " << r.dps << " (hits " << r.hitDps << ", casts/s " << r.castsPerSecond << ", hits/cast "
+              << r.hitsPerCast << ", Tangles " << r.tangles << ", crit " << r.critChance << " x" << r.critMultiplier
+              << ", reaping " << r.reapingDps << ", deterioration " << r.deteriorationDps << ")\n";
+    for (const tob::AilmentDps& a : r.ailments) std::cout << "  ailment " << a.name << ": " << a.dps << "\n";
+    for (const tob::DpsFactor& f : r.factors) std::cout << "  factor " << f.name << ": " << f.value << "\n";
+    for (const auto& [section, lines] : r.breakdown.sections)
+        for (const std::string& line : lines) std::cout << "  [" << section << "] " << line << "\n";
+    // --stat <name>: every mod of that stat that applies to the main skill, with its value (values the
+    // calculation works out itself, such as stacks it assumes, may read 0 here).
+    if (!stat.empty()) {
+        tob::EvalContext ctx;
+        ctx.skillTags = b.main.tags;
+        ctx.damageTypes = tob::bit(b.main.damageType);
+        ctx.config = &b.config;
+        ctx.skillName = b.main.name;
+        for (const tob::Mod& m : b.mods.mods()) {
+            // A mod scoped to another skill (an Empower skill's supports) is shown in that skill's context.
+            tob::EvalContext mctx = ctx;
+            if (!m.skillScope.empty()) mctx.skillName = m.skillScope;
+            if (m.stat == stat && b.mods.applies(m, mctx)) {
+                std::string when;
+                for (const tob::Condition& c : m.conditions)
+                    when += " [" + (c.var.empty() ? (c.negate ? "not " : "") + c.flag
+                                                  : c.var + " >= " + std::to_string(c.atLeast)) + "]";
+                if (m.per) when += " [per " + m.per->var + "]";
+                if (m.requiredTags) when += " [" + tob::tagMaskToString(m.requiredTags) + "]";
+                if (!m.skillScope.empty()) when += " (" + m.skillScope + ")";
+                std::cout << "  " << stat << " " << tob::toString(m.type) << " " << b.mods.effectiveValue(m, mctx) << "  "
+                          << m.source << when << "\n";
+            }
+        }
+    }
     return 0;
 }
 
 int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[2]) == "--build") return reportBuild(argv[1], argv[3]);
+    if (argc == 6 && std::string(argv[2]) == "--build" && std::string(argv[4]) == "--stat")
+        return reportBuild(argv[1], argv[3], argv[5]);
     if (argc < 3) {
         std::cerr << "usage: tob_coverage <data dir> <output.md>\n"
                      "       tob_coverage <data dir> --build <build.json>\n";

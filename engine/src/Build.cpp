@@ -34,7 +34,12 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
         // Enemy debuffs from a skill or support affect every hit, not only that skill.
         const bool enemyDebuff = m.stat == "DamageTaken";
         if (!o.scope.empty() && !enemyDebuff && !pr.playerBuff) m.skillScope = o.scope;
-        if (!o.effectStat.empty()) {
+        if (pr.fixedEffect) {
+            m.effectStat.clear();
+        } else if (!pr.effectStat.empty()) {
+            m.effectStat = pr.effectStat;
+            m.effectScope = o.effectScope;
+        } else if (!o.effectStat.empty()) {
             m.effectStat = o.effectStat;
             m.effectScope = o.effectScope;
         }
@@ -526,6 +531,13 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Skills last: their levels depend on every "+X Skill Level" mod loaded above.
     const auto& skills = build.value("skills", nlohmann::json::object());
     b.main.name = skills.value("main", "");
+    struct EmpowerBuff {
+        std::string name;
+        TagMask tags;
+        nlohmann::json lines;
+        double duration, cooldown;
+    };
+    std::vector<EmpowerBuff> empowerBuffs;
     for (const auto& s : skills.value("active", nlohmann::json::array())) {
         if (!s.is_object() || s.value("name", "").empty()) continue;   // empty skill slot
         const std::string name = s.value("name", "");
@@ -551,6 +563,27 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             addLines(b, levelText(*card, level), source,
                      {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
             b.config.flags["cursed"] = true;
+        } else if (tags & bit(SkillTag::Empower)) {
+            // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the
+            // next label are a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once
+            // the build's Cooldown Recovery Speed and Skill Effect Duration are known.
+            static const std::regex kGains(R"(^casts (?:the|this) skill and gains? [^:]+:$)", std::regex::icase);
+            static const std::regex kLabel(R"(^[^:]+:$)");
+            static const std::regex kLasts(R"(lasts (?:for )?(\d+(?:\.\d+)?) ?s)", std::regex::icase);
+            EmpowerBuff buff{name, tags, nlohmann::json::array(), 0.0, 0.0};
+            bool inBuff = false;
+            for (const auto& l : levelText(*card, level)) {
+                const std::string line = l.get<std::string>();
+                std::smatch m;
+                if (std::regex_search(line, m, kLasts) && buff.duration == 0.0) buff.duration = std::stod(m[1].str());
+                if (std::regex_match(line, kGains)) inBuff = true;
+                else if (std::regex_match(line, kLabel)) inBuff = false;
+                else if (inBuff) buff.lines.push_back(line);
+            }
+            static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
+            const std::string cd = card->value("stats", nlohmann::json::object()).value("Cooldown", "");
+            if (std::smatch m; std::regex_search(cd, m, kNumber)) buff.cooldown = std::stod(m[1].str());
+            if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
         }
     }
     if (b.main.clockworkCore) b.main.tags |= bit(SkillTag::Tangle) | bit(SkillTag::ClockworkCore);
@@ -577,6 +610,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     for (const Mod& m : b.mods.mods())
         if (m.stat == "GrantSkill") granted.emplace_back(m.group, static_cast<int>(m.value));
     for (const auto& [name, level] : granted) loadAura(b, data, name, level, "Granted: " + name);
+
+    // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
+    // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
+    // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
+    for (const EmpowerBuff& buff : empowerBuffs) {
+        const EvalContext ctx{buff.tags, 0, &b.config, buff.name, nullptr};
+        const double duration = buff.duration * (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
+                                b.mods.more({"SkillEffectDuration"}, ctx);
+        const double recovery = (1.0 + b.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *
+                                b.mods.more({"CooldownRecoverySpeed"}, ctx);
+        double uptime = 1.0;
+        if (duration > 0.0 && buff.cooldown > 0.0 && recovery > 0.0)
+            uptime = std::clamp(duration / (buff.cooldown / recovery), 0.0, 1.0);
+        uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
+        b.buffUptimes.push_back({buff.name, uptime, duration, recovery > 0.0 ? buff.cooldown / recovery : 0.0});
+        addLines(b, buff.lines, "Empower: " + buff.name,
+                 {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name});
+    }
 
     // Flags the user switched off, applied last so they also override flags set while loading (e.g. "cursed").
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;

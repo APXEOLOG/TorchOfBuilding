@@ -331,7 +331,10 @@ TEST_CASE("Skill-card wordings: conversions, projectile count, Wilt, Frostbite, 
         CHECK(r.mods[0].value == Approx(100));
     }
     CHECK(parseModLine("Converts 99% of Cold Damage to Fire Damage").mods.at(0).group == "cold>fire");
-    CHECK_FALSE(parseModLine("Converts 100% of Physical Damage to Erosion Damage for Spirit Magi").ok);
+    // A Spirit Magus' conversion is the minion's own: no effect on the player's damage.
+    ParseResult minion = parseModLine("Converts 100% of Physical Damage to Erosion Damage for Spirit Magi");
+    CHECK(minion.inert);
+    CHECK(minion.mods.empty());
 
     ParseResult quantity = parseModLine("Projectile Quantity of this skill +2");
     REQUIRE(quantity.ok);
@@ -414,4 +417,107 @@ TEST_CASE("Combo wordings: stage conditions, Finisher Amplification, Combo Point
         CHECK(r.ok);
         CHECK(r.inert);
     }
+}
+
+TEST_CASE("Empower, Spirit Magus and follower debuff wordings") {
+    ParseResult aim = parseModLine("+35% additional damage for Projectile and Beam Skills");
+    REQUIRE(aim.ok);
+    CHECK(aim.mods.at(0).type == ModType::Additional);
+    CHECK(aim.mods[0].anyTags == (bit(SkillTag::Projectile) | bit(SkillTag::Beam)));
+    CHECK(parseModLine("+35% additional Ailment Damage for Projectile and Beam Skills").mods.at(0).stat == "AilmentDamage");
+    ParseResult slow = parseModLine(
+        "-16% Attack and Cast Speed while this skill lasts. This effect is not affected by the effects of Empower Skills");
+    REQUIRE(slow.ok);
+    CHECK(slow.fixedEffect);
+
+    ParseResult mass = parseModLine("+20% effect for the supported skill for every +1 Charge, up to +60%");
+    REQUIRE(mass.ok);
+    CHECK(mass.mods.at(0).stat == "EmpowerEffect");
+    REQUIRE(mass.mods[0].per);
+    CHECK(mass.mods[0].per->var == "max charges");
+    CHECK(parseModLine("+1 Max Charges for the supported skill").mods.at(0).stat == "MaxCharges");
+    ParseResult battle = parseModLine("The supported skill +10% Effect every time it is cast, stacking up to 3 time(s)");
+    REQUIRE(battle.ok);
+    CHECK(battle.mods.at(0).per->maxStacks == Approx(3));
+
+    ParseResult origin =
+        parseModLine("Gains Origin of Thunder: +6% additional Attack and Cast Speed and 8.25% additional damage to the summoner");
+    REQUIRE(origin.ok);
+    CHECK(origin.playerBuff);
+    CHECK(origin.effectStat == "OriginEffect");
+    CHECK(origin.mods.size() >= 2);
+    CHECK(parseModLine("+52% Origin of Spirit Magus effect for the supported skill").mods.at(0).stat == "OriginEffect");
+
+    ParseResult boots = parseModLine("+45% additional damage for 5 s after using Mobility Skills");
+    REQUIRE(boots.ok);
+    CHECK(boots.mods.at(0).conditions.at(0).flag == "used mobility skill recently");
+    ParseResult channel = parseModLine("At max channeled stacks, +8% additional damage for Channeled Skills for 4 s");
+    REQUIRE(channel.ok);
+    CHECK(channel.mods.at(0).requiredTags == bit(SkillTag::Channeled));
+    ParseResult phantom = parseModLine("Enemies take +12% additional Spell Damage when this skill hits");
+    REQUIRE(phantom.ok);
+    CHECK(phantom.mods.at(0).stat == "DamageTaken");
+
+    CHECK(parseModLine("Inflicts Cold Infiltration when dealing damage to Frostbitten enemies(Max Active Divinity: 1)").mods.at(0).stat ==
+          "InflictColdInfiltration");
+    CHECK(parseModLine("Gains 1 stack(s) of Focus Blessing when Tangle casts a skill").mods.at(0).stat == "FocusBlessingSourceTangle");
+    for (const char* line : {"Summons 1 Thunder Magus.", "Spirit Magi become undefeatable",
+                             "Converts 100% of Spirit Magi's Physical Damage to Lightning Damage.", "Base Skill: Lightning Star.",
+                             "+40% additional Beam Length(Max Active Divinity: 1)",
+                             "Activates Resonance when you use the supported skill",
+                             "When using a Mobility Skill, you can use 1 stack(s) of Agility Blessing to reset the Mobility Skill's cooldown. Interval: 0.6 s"}) {
+        ParseResult r = parseModLine(line);
+        INFO(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}
+
+TEST_CASE("'for each type of Elemental Ailment' counts elemental ailments only") {
+    ParseResult r = parseModLine(
+        "Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy has");
+    REQUIRE(r.ok);
+    REQUIRE(r.mods.at(0).per);
+    CHECK(r.mods[0].per->var == "elemental ailment types");
+    CHECK(parseModLine("+12% additional damage for every type of Ailment on the enemy").mods.at(0).per->var == "ailment types");
+}
+
+TEST_CASE("Penetration lines are never passed over as defence") {
+    ParseResult spell = parseModLine("+14% Elemental Resistance Penetration for Spell Skills");
+    REQUIRE(spell.ok);
+    CHECK_FALSE(spell.inert);
+    CHECK(spell.mods.at(0).stat == "Penetration");
+    CHECK(spell.mods[0].requiredTags == bit(SkillTag::Spell));
+    ParseResult frostbitten = parseModLine("Damage penetrates 35% Elemental Resistance of Frostbitten enemies");
+    REQUIRE(frostbitten.ok);
+    CHECK(frostbitten.mods.at(0).conditions.at(0).flag == "frostbitten");
+    // Wordings not modelled yet are reported, not dropped; a minion's own penetration has no effect on the player.
+    CHECK_FALSE(parseModLine("Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance").ok);
+    CHECK(parseModLine("Minion Damage penetrates 15% Elemental Resistance").inert);
+}
+
+TEST_CASE("Lewis's Youga lines: Double Damage, Focus Blessing over time, elite cast speed") {
+    ParseResult star = parseModLine("+2% chance for Spells to deal Double Damage");
+    REQUIRE(star.ok);
+    CHECK(star.mods.at(0).stat == "DoubleDamageChance");
+    CHECK(star.mods[0].requiredTags == bit(SkillTag::Spell));
+    ParseResult water = parseModLine("Casts this skill to create a Water Area at the target location. Spell Skills of the "
+                                     "allies within the Water Area have a +20% chance to deal Double Damage");
+    REQUIRE(water.ok);
+    CHECK(water.mods.at(0).stat == "DoubleDamageChance");
+    CHECK(water.mods[0].value == 20.0);
+    ParseResult heart = parseModLine("Gains 1 stack of Focus Blessing every 0.5 s. Loses Focus Blessing instead if you have "
+                                     "not dealt any Critical Strikes recently");
+    REQUIRE(heart.ok);
+    CHECK(heart.mods.at(0).stat == "FocusBlessingSource");
+    ParseResult atMax = parseModLine("+10% additional Spell Damage at Max Focus Blessings");
+    REQUIRE(atMax.ok);
+    CHECK(atMax.mods.at(0).conditions.at(0).flag == "focus blessing active");
+    ParseResult elite = parseModLine("+6% additional Cast Speed per second when an Elite is Nearby, up to +18%");
+    REQUIRE(elite.ok);
+    CHECK(elite.mods.at(0).stat == "CastSpeed");
+    CHECK(elite.mods[0].value == 18.0);
+    CHECK(elite.mods[0].conditions.at(0).flag == "an elite is nearby");
+    CHECK(parseModLine("Triggers the supported skill upon reaching the max Multistrike Count. Interval: 0.1s").inert);
+    CHECK(parseModLine("+30% Empower Skill Effect for Harmonious Field").inert);
 }

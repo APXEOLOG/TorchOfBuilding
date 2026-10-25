@@ -1,0 +1,995 @@
+{
+ "_comment": "Third test build: Lewis's Youga (The Ultimate One), transcribed from the screenshots in 'Youga Test Builds/Lewis Build' on 2026-10-25; dummy 3.47T over 63 s. Core talents match the Myth build's icons. From the owner: Frost Barb 19%, Deep Chill 17%, every Fate Critical Strike Rating, traits as on the other two Youga builds, gem levels 20, Mediums +24%/+10% Duration, main-hand Cast Speed 33%, blinking, sealed mana and life, standing in Tidewell's Water Area, follower supports. ASSUMED: Fate rolls at the top of their range (crit is capped anyway), which S slate sits where.",
+ "config": {
+  "enemy": {
+   "armor_non_physical": 30,
+   "armor_physical": 50,
+   "resistance": 30
+  },
+  "flags": [
+   "selves of all realms active",
+   "dual wielding",
+   "used mobility skill recently",
+   "sealed mana and life",
+   "an elite is nearby"
+  ],
+  "vars": {
+   "auras": 3
+  }
+ },
+ "follower": {
+  "ailments": [
+   "Ignite",
+   "Numbed",
+   "Trauma",
+   "Wilt"
+  ],
+  "innate": {
+   "name": "Tartarus: Tidewell III",
+   "supports": [
+    "Reactive Intensification",
+    "Additional Ignite"
+   ]
+  },
+  "letter": {
+   "rarity": "Legendary",
+   "slots": 2,
+   "title": "Witch Rat Follower"
+  },
+  "name": "Witch Rat",
+  "player_lines": [
+   "Casts this skill to create a Water Area at the target location. Spell Skills of the allies within the Water Area have a +20% chance to deal Double Damage",
+   "+15% Life Regeneration Speed for this unit and nearby allies for 3s when this skill is used",
+   "+ 40% Projectile Speed for this unit and allies for 4s when casting this skill"
+  ],
+  "skills": [
+   {
+    "name": "Tartarus: Swift Shadow Raid II",
+    "supports": [
+     "Deep Wounds"
+    ]
+   },
+   {
+    "name": "Tartarus: Lightning Storm II",
+    "supports": [
+     "Improved Corrosion"
+    ]
+   }
+  ]
+ },
+ "hero": "Spacetime Witness Youga",
+ "hero_memories": [
+  {
+   "lines": [
+    "+90 Intelligence",
+    "+6% Attack Block Chance",
+    "+24% Projectile Speed",
+    "+51% Cold Skill Critical Strike Damage",
+    "+42% Spell Critical Strike Damage"
+   ],
+   "name": "Memory of Origin",
+   "slot": "Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+525 Max Energy Shield",
+    "+24% Projectile Speed",
+    "+18% Evasion",
+    "+80% Spell Critical Strike Rating",
+    "+38% Spell Critical Strike Damage"
+   ],
+   "name": "Memory of Discipline",
+   "slot": "Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+25% Movement Speed",
+    "+12% Reaping Recovery Speed",
+    "+24% Projectile Speed",
+    "+80% Spell Critical Strike Rating",
+    "+44% Spell Critical Strike Damage"
+   ],
+   "name": "Memory of Progress",
+   "slot": "Progress",
+   "trait_level_bonus": 2
+  }
+ ],
+ "items": [
+  {
+   "energy": 59,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+6% Elemental and Erosion Resistance Penetration",
+    "+2 Cold Skill Level",
+    "+2 Spell Skill Level",
+    "+80% Spell Damage",
+    "+47% Tangle Damage Enhancement",
+    "+87% Spell Critical Strike Damage",
+    "+33% Cast Speed",
+    "+33% Minion Cast Speed"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Main Hand"
+  },
+  {
+   "energy": 51,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+6% Elemental and Erosion Resistance Penetration",
+    "+87% Spell Damage",
+    "+24% Armor DMG Mitigation Penetration",
+    "+90 Intelligence",
+    "+49% Tangle Damage Enhancement",
+    "+53% Spell Critical Strike Damage",
+    "+23% Cast Speed",
+    "+23% Minion Cast Speed"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Off Hand"
+  },
+  {
+   "energy": 51,
+   "lines": [
+    "+120 gear Energy Shield",
+    "+259 gear Energy Shield",
+    "+2 Max Tangle Quantity",
+    "+179 Spell Critical Strike Rating and +21% additional damage on Critical Strike for each activated Tangle",
+    "Nearby enemies are guaranteed to land Critical Strikes"
+   ],
+   "name": "Malign Embrace",
+   "slot": "Helmet"
+  },
+  {
+   "energy": 114,
+   "lines": [
+    "+331 gear Energy Shield",
+    "+39% Projectile Speed",
+    "+59% gear Energy Shield",
+    "+26% Fire Resistance",
+    "+25% Cold Resistance",
+    "+44% Critical Strike Damage"
+   ],
+   "name": "Long Night Sorcerer's Robe",
+   "slot": "Chest"
+  },
+  {
+   "energy": 61,
+   "lines": [
+    "+120 gear Energy Shield",
+    "+375 gear Energy Shield",
+    "+27% Blessing Duration",
+    "+14% additional Cold Damage for every stack of Focus Blessing",
+    "+2% Critical Strike Damage per stack of Focus Blessing owned"
+   ],
+   "name": "Israfel's Laws",
+   "slot": "Gloves"
+  },
+  {
+   "energy": 31,
+   "lines": [
+    "+56% damage",
+    "+2 Mobility Skill Level",
+    "+32% Movement Speed if you have used a Mobility Skill recently",
+    "+40% additional damage for 5 s after using Mobility Skills",
+    "When using a Mobility Skill, you can use 1 stack(s) of Agility Blessing to reset the Mobility Skill's cooldown. Interval: 0.6 s"
+   ],
+   "name": "Blade-dancer's Steps",
+   "slot": "Boots"
+  },
+  {
+   "blend_core": [
+    "Bunch"
+   ],
+   "lines": [
+    "+95 Max Life",
+    "+334 Max Energy Shield",
+    "+51% damage",
+    "+59 Intelligence",
+    "+21% Fire Resistance",
+    "+25% Lightning Resistance",
+    "+20% Cold Resistance"
+   ],
+   "name": "Conqueror Waistguard",
+   "slot": "Belt"
+  },
+  {
+   "lines": [
+    "+24 Intelligence",
+    "+327 Max Energy Shield",
+    "Gains Spell Aggression when casting a Spell Skill",
+    "+27% Spell Aggression Effect",
+    "+56 Intelligence",
+    "+41% Projectile Speed",
+    "+26% Cold Resistance",
+    "+20% Erosion Resistance"
+   ],
+   "name": "Sacrificer's Necklace",
+   "slot": "Amulet"
+  },
+  {
+   "lines": [
+    "+55 Intelligence",
+    "+20% Cold Resistance",
+    "+14 to Max Frostbite Rating",
+    "Frozen enemies have a 12% chance to explode when defeated, dealing True Damage equal to 82% of their Max Life to enemies within a 6 m radius"
+   ],
+   "name": "Restless Glacier",
+   "slot": "Ring 1"
+  },
+  {
+   "lines": [
+    "+6% Lightning Resistance",
+    "+109 Max Energy Shield",
+    "Gains 1 stack of Focus Blessing every 0.5 s. Loses Focus Blessing instead if you have not dealt any Critical Strikes recently",
+    "+10% additional Spell Damage at Max Focus Blessings",
+    "+1 to Max Focus Blessing Stacks",
+    "+8% additional damage"
+   ],
+   "name": "Heart of Magic",
+   "slot": "Ring 2"
+  }
+ ],
+ "pactspirits": [
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30,
+      30
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30,
+      30
+     ]
+    },
+    "6": {
+     "name": "Medium Fate: Critical Strike Rating",
+     "values": [
+      60,
+      60
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 2,
+   "lines": [
+    "+14% additional Elemental Damage dealt by Spell Skills",
+    "+1% Elemental Resistance Penetration when hitting an enemy with Elemental Damage, stacking up to 4 times",
+    "+2% additional damage",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "Damage Penetrates 2% Elemental Resistance",
+    "Damage Penetrates 2% Elemental Resistance",
+    "+4% Cast Speed",
+    "+4% Cast Speed",
+    "+60% Critical Strike Rating",
+    "+60% Minion Critical Strike Rating",
+    "Damage Penetrates 4% Elemental Resistance",
+    "+8% Cast Speed",
+    "+6% damage"
+   ],
+   "name": "Dreamweaver"
+  },
+  {
+   "fates": {},
+   "kind": "pact",
+   "level": 2,
+   "lines": [
+    "+6% additional Cast Speed per second when an Elite is Nearby, up to +18%",
+    "+3% Movement Speed when an Elite is Nearby, up to +9%",
+    "+2% additional damage",
+    "+2% chance for Spells to deal Double Damage",
+    "+2% chance for Spells to deal Double Damage",
+    "+12% Spell Damage",
+    "+12% Spell Damage",
+    "+4% Cast Speed",
+    "+4% Cast Speed",
+    "+4% chance for Spells to deal Double Damage",
+    "+24% Spell Damage",
+    "+8% Cast Speed",
+    "+6% damage"
+   ],
+   "name": "Starcatcher"
+  },
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30,
+      30
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30,
+      30
+     ]
+    },
+    "6": {
+     "name": "Medium Fate: Critical Strike Rating",
+     "values": [
+      60,
+      60
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 1,
+   "lines": [
+    "Projectile Quantity +2",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+7% Projectile Speed",
+    "+7% Projectile Speed",
+    "+10% Projectile Damage",
+    "+10% Projectile Damage",
+    "+60% Critical Strike Rating",
+    "+60% Minion Critical Strike Rating",
+    "+14% Projectile Speed",
+    "+20% Projectile Damage",
+    "+6% damage"
+   ],
+   "name": "Iron Lion"
+  }
+ ],
+ "schema": 1,
+ "skills": {
+  "active": [
+   {
+    "name": "Homing Frost Bolt",
+    "supports": [
+     {
+      "name": "Multiple Projectiles"
+     },
+     {
+      "name": "Clockwork Core",
+      "trait": true
+     },
+     {
+      "lines": [
+       "+2 Penetration(s) for the supported skill when having at least 6 unfired Frost Bolt(s)",
+       "+19% additional damage for the supported skill when having at least 6 unfired Frost Bolt(s)"
+      ],
+      "name": "Homing Frost Bolt: Frost Barb (Magnificent)",
+      "stars": 1,
+      "values": [
+       19
+      ]
+     },
+     {
+      "name": "Ailment Termination"
+     },
+     {
+      "lines": [
+       "+80 Critical Strike Rating against Frozen enemies for the supported skill",
+       "There is a 25% chance for the supported skill to release a nova of secondary Icy Blades centered around the target that always Penetrate upon defeating Frost-Sealed enemies or hitting Frost-Sealed Elites",
+       "Secondary Icy Blades cannot return or be Recalled",
+       "The supported skill deals +17% additional damage to Frozen enemies"
+      ],
+      "name": "Homing Frost Bolt: Deep Chill (Noble)",
+      "stars": 2,
+      "values": [
+       17
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Aim",
+    "supports": [
+     {
+      "name": "Preparation"
+     },
+     {
+      "name": "Mass Effect"
+     },
+     {
+      "name": "Well-Fought Battle"
+     }
+    ]
+   },
+   {
+    "name": "Blink",
+    "supports": [
+     {
+      "name": "Magic Dash"
+     },
+     {
+      "name": "Quick Mobility"
+     },
+     {
+      "name": "Cooldown Reduction"
+     }
+    ]
+   },
+   {
+    "name": "Selves of All Realms",
+    "supports": [
+     {
+      "bonus": "duration",
+      "name": "Activation Medium: Multistrike",
+      "tier": "0",
+      "values": [
+       24
+      ]
+     },
+     {
+      "name": "Extended Duration"
+     },
+     {
+      "name": "Cooldown Reduction"
+     },
+     {
+      "name": "Preparation"
+     }
+    ]
+   },
+   {
+    "name": "Biting Cold",
+    "supports": [
+     {
+      "bonus": "duration",
+      "name": "Activation Medium: Preparation",
+      "tier": "2",
+      "values": [
+       6,
+       10
+      ]
+     },
+     {
+      "name": "Increased Area"
+     },
+     {
+      "name": "Terrain of Malice"
+     }
+    ]
+   }
+  ],
+  "main": "Homing Frost Bolt",
+  "passive": [
+   {
+    "enabled": true,
+    "name": "Precise: Spell Amplification",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Increased Area"
+     }
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Precise: Precise Projectiles",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Increased Area"
+     }
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Summon Thunder Magus",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Target Projection"
+     },
+     {
+      "name": "Seal Conversion"
+     }
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Precise: Frigid Domain",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Increased Area"
+     }
+    ]
+   }
+  ]
+ },
+ "slates": [
+  {
+   "cell": [
+    2,
+    3
+   ],
+   "core_count": 1,
+   "core_talents": [
+    "Gale"
+   ],
+   "flip": true,
+   "kind": "legendary",
+   "lines": [
+    "+1.25% Life Regain",
+    "+1.25% Energy Shield Regain",
+    "+18% Fire Damage Over Time",
+    "+18% Minion Fire Damage",
+    "+18% Spell Damage"
+   ],
+   "mods": [
+    {
+     "god": "",
+     "kind": "legendary",
+     "name": "",
+     "text": "+1.25% Life Regain | +1.25% Energy Shield Regain"
+    },
+    {
+     "god": "",
+     "kind": "legendary",
+     "name": "",
+     "text": "+18% Fire Damage Over Time | +18% Minion Fire Damage"
+    },
+    {
+     "god": "",
+     "kind": "legendary",
+     "name": "",
+     "text": "+18% Spell Damage"
+    }
+   ],
+   "name": "Pedigree of Gods",
+   "rotation": 0,
+   "shape": "Pedigree of Gods",
+   "side": "",
+   "slate": "Pedigree of Gods"
+  },
+  {
+   "branded": [
+    "+6% Max Energy Shield",
+    "+18% damage | +18% Minion Damage",
+    "+1 Erosion Skill Level"
+   ],
+   "cell": [
+    1,
+    0
+   ],
+   "fixed": [
+    "+10% additional damage when having both Sealed Mana and Life",
+    "Upon dealing damage to a Cursed target, there is a +25% chance to Paralyze it"
+   ],
+   "flip": false,
+   "god": "Goddess of Deception",
+   "kind": "god",
+   "lines": [
+    "+10% additional damage when having both Sealed Mana and Life",
+    "Upon dealing damage to a Cursed target, there is a +25% chance to Paralyze it",
+    "+6% Max Energy Shield",
+    "+18% damage",
+    "+18% Minion Damage",
+    "+1 Erosion Skill Level"
+   ],
+   "name": "Goddess of Deception's Divinity (S, Lv89)",
+   "rotation": 0,
+   "shape": "S"
+  },
+  {
+   "branded": [
+    "+18% Cold Damage | +18% Minion Cold Damage",
+    "+18% damage",
+    "Inflicts Frail when dealing Spell Damage(Max Active Divinity: 1)"
+   ],
+   "cell": [
+    1,
+    2
+   ],
+   "fixed": [
+    "+1 Cold Skill Level",
+    "+10% additional damage against Frozen enemies"
+   ],
+   "flip": false,
+   "god": "Goddess of Knowledge",
+   "kind": "god",
+   "lines": [
+    "+1 Cold Skill Level",
+    "+10% additional damage against Frozen enemies",
+    "+18% Cold Damage",
+    "+18% Minion Cold Damage",
+    "+18% damage",
+    "Inflicts Frail when dealing Spell Damage(Max Active Divinity: 1)"
+   ],
+   "name": "Goddess of Knowledge's Divinity (T, Lv89)",
+   "rotation": 0,
+   "shape": "T"
+  },
+  {
+   "branded": [
+    "+20% Spell Critical Strike Rating | +5% Spell Critical Strike Damage",
+    "+20% Critical Strike Rating | +5% Critical Strike Damage",
+    "Gains 1 stack(s) of Focus Blessing when consuming Spell Burst | Gains 1 stack(s) of Focus Blessing when Tangle casts a skill(Max Active Divinity: 1)"
+   ],
+   "cell": [
+    4,
+    1
+   ],
+   "fixed": [
+    "Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s | +8% additional Spell Damage(Max Active Divinity: 1)",
+    "+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)"
+   ],
+   "flip": false,
+   "god": "Goddess of Knowledge",
+   "kind": "god",
+   "lines": [
+    "Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s",
+    "+8% additional Spell Damage(Max Active Divinity: 1)",
+    "+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)",
+    "+20% Spell Critical Strike Rating",
+    "+5% Spell Critical Strike Damage",
+    "+20% Critical Strike Rating",
+    "+5% Critical Strike Damage",
+    "Gains 1 stack(s) of Focus Blessing when consuming Spell Burst",
+    "Gains 1 stack(s) of Focus Blessing when Tangle casts a skill(Max Active Divinity: 1)"
+   ],
+   "name": "Goddess of Knowledge's Divinity (S, Lv89)",
+   "rotation": 1,
+   "shape": "S"
+  },
+  {
+   "branded": [
+    "+5 to Max Frostbite Rating",
+    "+5% Intelligence",
+    "+1 Fire Skill Level"
+   ],
+   "cell": [
+    0,
+    2
+   ],
+   "fixed": [
+    "+1 Cold Skill Level",
+    "+1 to Max Focus Blessing Stacks | Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)"
+   ],
+   "flip": false,
+   "god": "Goddess of Knowledge",
+   "kind": "god",
+   "lines": [
+    "+1 Cold Skill Level",
+    "+1 to Max Focus Blessing Stacks",
+    "Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)",
+    "+5 to Max Frostbite Rating",
+    "+5% Intelligence",
+    "+1 Fire Skill Level"
+   ],
+   "name": "Goddess of Knowledge's Divinity (S, Lv86)",
+   "rotation": 1,
+   "shape": "S"
+  }
+ ],
+ "talents": [
+  {
+   "board": "Goddess_of_Knowledge",
+   "core": [
+    "Insight",
+    "Acquaintance"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     2,
+     4,
+     3
+    ],
+    [
+     3,
+     4,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     3
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     6,
+     1,
+     1
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     3,
+     1
+    ]
+   ],
+   "slot": "main"
+  },
+  {
+   "board": "Prophet",
+   "core": [
+    "Extreme Coldness"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     3,
+     0,
+     1
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     3,
+     1,
+     1
+    ],
+    [
+     3,
+     4,
+     3
+    ],
+    [
+     4,
+     4,
+     1
+    ]
+   ],
+   "slot": "sub"
+  },
+  {
+   "board": "Warlock",
+   "core": [
+    "Dirty Tricks"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     4,
+     1,
+     1
+    ],
+    [
+     0,
+     2,
+     2
+    ],
+    [
+     2,
+     4,
+     3
+    ],
+    [
+     3,
+     4,
+     3
+    ]
+   ],
+   "slot": "advanced"
+  },
+  {
+   "board": "Lich",
+   "core": [
+    "Off The Beaten Track"
+   ],
+   "nodes": [
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     6,
+     1,
+     1
+    ],
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     5,
+     2,
+     2
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     3,
+     1
+    ],
+    [
+     4,
+     4,
+     3
+    ],
+    [
+     5,
+     4,
+     3
+    ],
+    [
+     6,
+     4,
+     1
+    ]
+   ],
+   "prism": {
+    "area": "3x3",
+    "base_text": "Adds an additional effect to the Core Talent on the God of Might/Goddess of Hunting/Goddess of Knowledge/God of War/Goddess of Deception/God of Machines Advanced Talent Panel: | When channeling Harmonious Field, triggers the Sentry Main Skill if there are no Sentries within 10m. Interval: 1s | +30% Empower Skill Effect for Harmonious Field",
+    "core_add": [
+     "When channeling Harmonious Field, triggers the Sentry Main Skill if there are no Sentries within 10m. Interval: 1s",
+     "+30% Empower Skill Effect for Harmonious Field"
+    ],
+    "lines": [],
+    "name": "Ethereal Prism: Haze",
+    "rarity": "rare",
+    "slot": [
+     5,
+     0
+    ],
+    "slot1": "The area of effect expands to 3x3 Rectangle",
+    "slot2": "All Medium Talent within the area also gain: +6% Critical Strike Damage | +6% Minion Critical Strike Damage"
+   },
+   "slot": "advanced"
+  }
+ ],
+ "traits": {
+  "nodes": [
+   {
+    "level": 1,
+    "name": "I Am the Ultimate One"
+   },
+   {
+    "level": 3,
+    "name": "I Meet the Selves"
+   },
+   {
+    "level": 3,
+    "name": "I Am the Measure of All Time"
+   },
+   {
+    "level": 3,
+    "name": "I Need Not Lift a Finger"
+   }
+  ],
+  "tree": "The_Ultimate_One"
+ }
+}

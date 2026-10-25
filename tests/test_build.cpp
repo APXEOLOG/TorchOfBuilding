@@ -24,6 +24,18 @@ nlohmann::json youga() {
     return nlohmann::json::parse(in);
 }
 
+// A friend's Youga 3 ("Myth"), transcribed from screenshots of the exact setup used in its dummy runs.
+nlohmann::json youga3() {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/youga_myth_test.json");
+    return nlohmann::json::parse(in);
+}
+
+// Lewis's Youga, transcribed from screenshots and the owner's answers for the setup used in its dummy run.
+nlohmann::json youga3Lewis() {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/youga_lewis_test.json");
+    return nlohmann::json::parse(in);
+}
+
 void describe(const SkillDpsResult& r) {
     for (const DpsFactor& f : r.factors) UNSCOPED_INFO(f.name << ": x" << f.value);
     UNSCOPED_INFO("casts/s " << r.castsPerSecond << ", hits/cast " << r.hitsPerCast << ", tangles " << r.tangles
@@ -166,8 +178,9 @@ TEST_CASE("Activation Mediums use the chosen tier, bonus and rolls") {
     CHECK(lines[0] == "The supported skill +25% additional Cooldown Recovery Speed");
 }
 
-// Reference values: tools/verify/youga_handcalc.py with no blinking (Periodic Burst uptime 0),
-// which matched four 60 s dummy runs within +-5%.
+// Regression check. tools/verify/youga_handcalc.py (no blinking) gave 7.941T without Deep Chill's nova, which was in
+// the four 60 s dummy runs (7.64-8.37T, 2026-10-22). With the nova firing only on a Frost-Sealed target the engine
+// gives 8.31T, inside that range. That setup no longer exists; the dummy-verified build is Lewis's below.
 TEST_CASE("Youga build reproduces the verified hand calculation") {
     BuildState b = loadBuild(gameData(), youga());
     SkillDpsResult r = calculateMainSkillDps(b);
@@ -180,7 +193,55 @@ TEST_CASE("Youga build reproduces the verified hand calculation") {
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 115);
     CHECK(r.critChance == Approx(0.7641).epsilon(0.002));
-    CHECK(r.dps == Approx(7.941e12).epsilon(0.005));
+    CHECK(r.dps == Approx(8.309e12).epsilon(0.005));
+}
+
+TEST_CASE("Youga 3 build: every line parses") {
+    BuildState b = loadBuild(gameData(), youga3());
+    int failures = 0;
+    for (const LineReport& l : b.lines) {
+        if (l.ok) continue;
+        UNSCOPED_INFO(l.source << ": \"" << l.line << "\" -> " << l.error);
+        ++failures;
+    }
+    CHECK(failures == 0);
+}
+
+// Two 60 s runs of this exact setup read 6.91T and 7.10T (owner, 2026-10-25), and the character sheet matched crit,
+// Frostbite Effect, cast speed and penetration. Since Deep Chill's nova fires only on a Frost-Sealed target, the
+// engine gives 6.37T: an open 8% underestimate, so this is a regression check for now.
+TEST_CASE("Youga 3 build matches its dummy runs") {
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3()));
+    describe(r);
+    CHECK(r.castsPerSecond == Approx(4.790).epsilon(0.005));
+    CHECK(r.hitsPerCast == Approx(1.8));
+    CHECK(r.tangles == 4);
+    CHECK(r.frostbiteRating == 120);
+    CHECK(r.critChance == Approx(1.0));
+    CHECK(r.dps == Approx(6.368e12).epsilon(0.005));
+}
+
+TEST_CASE("Lewis's Youga build: every line parses") {
+    BuildState b = loadBuild(gameData(), youga3Lewis());
+    int failures = 0;
+    for (const LineReport& l : b.lines) {
+        if (l.ok) continue;
+        UNSCOPED_INFO(l.source << ": \"" << l.line << "\" -> " << l.error);
+        ++failures;
+    }
+    CHECK(failures == 0);
+}
+
+// Dummy-verified: one 63 s run of this setup read 3.47T (owner, 2026-10-25).
+TEST_CASE("Lewis's Youga build matches its dummy run") {
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3Lewis()));
+    describe(r);
+    CHECK(r.frostbiteRating == 100);   // exactly 100 is Frozen
+    CHECK(r.tangles == 4);
+    CHECK(r.hitsPerCast == Approx(1.8));
+    CHECK(r.dps == Approx(3.494e12).epsilon(0.005));
+    CHECK(r.dps > 3.47e12 * 0.97);
+    CHECK(r.dps < 3.47e12 * 1.03);
 }
 
 TEST_CASE("Lucky Critical Strike rolls crit twice") {
@@ -250,6 +311,30 @@ GameData attackData() {
                                     "The falloff coefficient of the Clones' Shotgun Effect is 70%"}}});
     d.skills["Test Clones"] = {{"name", "Test Clones"}, {"tags", {"Attack", "Melee", "Physical", "Combo"}},
                                {"stats", nlohmann::json::object()}, {"levels", clones}};
+    // Aim's card (tlidb): an Empower Skill whose Euphoria buffs the caster.
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    d.skills["Test Aim"] = {{"name", "Test Aim"}, {"tags", {"Spell", "Persistent", "Empower"}},
+                            {"stats", {{"Cooldown", "10 s"}}},
+                            {"levels", table({"Casts the skill and gains Euphoria:",
+                                              "+35% additional damage for Projectile and Beam Skills",
+                                              "+35% additional Ailment Damage for Projectile and Beam Skills",
+                                              "-16% Attack and Cast Speed while this skill lasts. This effect is not affected by the effects of Empower Skills",
+                                              "Lasts 6s."})}};
+    d.skills["Test Mass Effect"] = {{"name", "Test Mass Effect"}, {"tags", {"Support", "Empower"}},
+                                    {"levels", table({"Supports Empower Skills.", "+1 Max Charges for the supported skill",
+                                                      "+20% effect for the supported skill for every +1 Charge, up to +60%"})}};
+    d.skills["Test Battle"] = {{"name", "Test Battle"}, {"tags", {"Support", "Empower"}},
+                               {"levels", table({"The supported skill +10% Effect every time it is cast, stacking up to 3 time(s)"})}};
+    // Summon Thunder Magus' Origin, and Precise: Superpower.
+    d.skills["Test Magus"] = {{"name", "Test Magus"}, {"tags", {"Spell", "Summon", "Lightning"}},
+                              {"levels", table({"Summons 1 Thunder Magus.", "Origin of Spirit Magus:",
+                                                "Gains Origin of Thunder: +6% additional Attack and Cast Speed and 8.25% additional damage to the summoner"})}};
+    d.skills["Test Superpower"] = {{"name", "Test Superpower"}, {"tags", {"Summon", "Support"}},
+                                   {"levels", table({"+52% Origin of Spirit Magus effect for the supported skill"})}};
     return d;
 }
 
@@ -671,6 +756,27 @@ TEST_CASE("Paralysis: +15% damage taken as its own multiplier, scaled by Paralys
               .hitDps == Approx(plain * 1.225));
 }
 
+TEST_CASE("Deep Chill's nova: a 25% chance to hit again against Frozen enemies") {
+    const char* nova = "There is a 25% chance for the supported skill to release a nova of secondary Icy Blades centered around "
+                       "the target that always Penetrate upon defeating Frost-Sealed enemies or hitting Frost-Sealed Elites";
+    auto run = [&](bool frozen, bool withNova, double sealUptime = -1.0) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        if (withNova) ring["lines"].push_back(nova);
+        build["items"].push_back(ring);
+        build["config"]["flags"] = frozen ? nlohmann::json::array({"frozen"}) : nlohmann::json::array();
+        if (sealUptime >= 0.0) build["config"]["vars"] = {{"frost-seal uptime", sealUptime}};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    // Owner: the secondary Icy Blades are effectively another hit, at most once per cast, and only while the target
+    // is Frost-Sealed (1 s every 3 s; 1-bolt dummy test x1.085). Test Bolt fires one hit per cast.
+    CHECK(run(true, true) == Approx(run(true, false) * (1.0 + 0.25 / 3.0)));
+    CHECK(run(true, true, 1.0) == Approx(run(true, false) * 1.25));   // "frost-seal uptime" overrides
+    CHECK(run(false, true) == Approx(run(false, false)));
+}
+
 TEST_CASE("Lucky damage and min/max damage change the average roll") {
     const double plain = skillWith("Test Spark", {}).averageHit;   // 0-300 rolls 150 on average
     CHECK(skillWith("Test Spark", {"Lucky Damage"}).averageHit == Approx(plain * 200.0 / 150.0));
@@ -734,7 +840,7 @@ TEST_CASE("Youga build without Biting Cold matches the curse-off prediction") {
     }
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), build));
     describe(r);
-    CHECK(r.dps == Approx(3.631e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.799e12).epsilon(0.005));   // hand calculation 3.631T, plus Deep Chill's nova while Frost-Sealed
 }
 
 TEST_CASE("Extra modifier lines count like any other source") {
@@ -936,4 +1042,87 @@ TEST_CASE("Energy unlocks support skill slots: 0/10/15/50/100 for actives, 10/10
     // A passive skill's first support slot already costs 10.
     build["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Aura"}, {"supports", withSupportIn(1)}}});
     CHECK(loadBuild(attackData(), build).config.var("energy spent").value_or(0) == Approx(195));
+}
+
+TEST_CASE("Empower: Aim's Euphoria buffs Projectile skills, scaled by Empower Effect, for its uptime") {
+    // Mass Effect +20% per +1 Charge (its own +1 Max Charges) and Well-Fought Battle 3 x 10%: +50% Empower Effect,
+    // so +35% x 1.5 = +52.5% additional damage. The -16% Attack Speed is not scaled by Empower Effect.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Shot";
+    build["skills"]["active"] = nlohmann::json::array({{{"name", "Test Shot"}}});
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    build["skills"]["active"].push_back(
+        {{"name", "Test Aim"}, {"supports", {{{"name", "Test Mass Effect"}}, {{"name", "Test Battle"}}}}});
+    build["config"]["vars"]["test aim uptime"] = 1.0;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain * 1.525 * 0.84));
+    // A talent's "+1 Max Charges" (Lich) is one more +1 Charge, not counting the base charge (owner): +70%.
+    nlohmann::json charged = build;
+    charged["items"][0]["lines"].push_back("+1 Max Charges");
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), charged)).dps == Approx(plain * 1.595 * 0.84));
+
+    // Uptime: 6 s of every 10 s cooldown, then 7.5 s with +25% Skill Effect Duration (owner: the character's own
+    // duration and Cooldown Recovery Speed). Each line counts at that share.
+    build["config"]["vars"].erase("test aim uptime");
+    BuildState b = loadBuild(attackData(), build);
+    REQUIRE(b.buffUptimes.size() == 1);
+    CHECK(b.buffUptimes[0].uptime == Approx(0.6));
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * (1 + 0.525 * 0.6) * (1 - 0.16 * 0.6)));
+    build["items"][0]["lines"].push_back("+25% Skill Effect Duration");
+    CHECK(loadBuild(attackData(), build).buffUptimes[0].uptime == Approx(0.75));
+
+    // A melee skill only gets the slower speed.
+    build["items"][0]["lines"].push_back("+100% Cooldown Recovery Speed");
+    build["skills"]["main"] = "Test Strike";
+    build["skills"]["active"][0]["name"] = "Test Strike";
+    const double strike = calculateMainSkillDps(loadBuild(attackData(), attackBuild(false, false))).dps;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(strike * 0.84));
+}
+
+TEST_CASE("Spirit Magus Origin buffs the summoner, scaled by Origin of Spirit Magus effect") {
+    nlohmann::json build = attackBuild(false, false);
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    build["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Magus"}, {"supports", {{{"name", "Test Superpower"}}}}}});
+    // x(1 + 8.25% x 1.52) damage and x(1 + 6% x 1.52) attack speed.
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain * 1.1254 * 1.0912));
+}
+
+TEST_CASE("Enhanced Mark: +15% additional Projectile Damage taken") {
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Inflicts Enhanced Mark when the supported skill hits"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps ==
+          Approx(calculateMainSkillDps(loadBuild(attackData(), attackBuild(false, false))).dps));   // melee
+    build["skills"]["main"] = "Test Shot";
+    build["skills"]["active"][0]["name"] = "Test Shot";
+    nlohmann::json plain = build;
+    plain["items"].erase(plain["items"].size() - 1);
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps ==
+          Approx(calculateMainSkillDps(loadBuild(attackData(), plain)).dps * 1.15));
+}
+
+TEST_CASE("Deep Chill's +80 Crit Rating against Frozen enemies is multiplied by increased Crit Rating") {
+    const char* frozen[] = {"Inflicts Frostbite when dealing Hit Cold Damage", "+90 to Max Frostbite Rating"};
+    const char* deepChill = "+80 Critical Strike Rating against Frozen enemies for the supported skill";
+    // Spells start at 500 rating; +100% increased doubles it to 1000 (10%), and the +80 to 1160 (11.6%). Owner,
+    // 2026-10-25: at 97.41% sheet crit and +664% bonus, the Frozen dummy showed no normal hits in a minute (flat
+    // would have left 1.8%).
+    const double without = skillWith("Test Bolt", {frozen[0], frozen[1], "+100% Critical Strike Rating"}).critChance;
+    const double with = skillWith("Test Bolt", {frozen[0], frozen[1], "+100% Critical Strike Rating", deepChill}).critChance;
+    CHECK(without == Approx(0.10));
+    CHECK(with == Approx(0.116));
+    // Not against a target that isn't Frozen.
+    CHECK(skillWith("Test Bolt", {"+100% Critical Strike Rating", deepChill}).critChance == Approx(0.10));
+}
+
+TEST_CASE("A target at exactly 100 Frostbite Rating is Frozen") {
+    const char* frostbite = "Inflicts Frostbite when dealing Hit Cold Damage";
+    const char* vsFrozen = "+50% additional damage against Frozen enemies";
+    // Base 10 + 89 = 99: not Frozen; base 10 + 90 = 100: Frozen (owner, 2026-10-25).
+    const SkillDpsResult at99 = skillWith("Test Bolt", {frostbite, "+89 to Max Frostbite Rating", vsFrozen});
+    const SkillDpsResult at99Plain = skillWith("Test Bolt", {frostbite, "+89 to Max Frostbite Rating"});
+    CHECK(at99.frostbiteRating == 99);
+    CHECK(at99.hitDps == Approx(at99Plain.hitDps));
+    const SkillDpsResult at100 = skillWith("Test Bolt", {frostbite, "+90 to Max Frostbite Rating", vsFrozen});
+    const SkillDpsResult at100Plain = skillWith("Test Bolt", {frostbite, "+90 to Max Frostbite Rating"});
+    CHECK(at100.frostbiteRating == 100);
+    CHECK(at100.hitDps == Approx(at100Plain.hitDps * 1.5));
 }

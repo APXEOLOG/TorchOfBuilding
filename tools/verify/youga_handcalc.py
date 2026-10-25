@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 DUMMY_DPS = 7_643_825_141_854
 
 # --- Unknowns, set to the most likely value; the report shows their effect ---------------------
-BASE_SPELL_CRIT_RATING = 500        # ASSUMED: Homing Frost Bolt base crit rating (tlidb card lists none)
+BASE_SPELL_CRIT_RATING = 500        # Homing Frost Bolt base crit rating (owner, confirmed 2026-10-25; tlidb card lists none)
 # Main stats (confirmed): the skill's main stats add up into one bucket worth +0.5% additional damage per
 # point; Homing Frost Bolt's only main stat is Intelligence. 295 matches the character sheet (confirmed):
 # memory 110, amulet 24, belt 52, wand 101, talent 8.

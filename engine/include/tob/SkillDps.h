@@ -15,7 +15,10 @@ inline constexpr double kLevelDamageTo30 = 1.10;          // per level 21..30 (c
 inline constexpr double kLevelDamageAbove30 = 1.08;       // per level above 30 (confirmed)
 inline constexpr double kBaseFrostbiteRating = 10.0;
 inline constexpr double kFrostbiteRatingCap = 120.0;
-inline constexpr double kFrozenAbove = 100.0;
+inline constexpr double kFrozenAt = 100.0;   // Frozen at a Frostbite Rating of 100 or more (owner, 2026-10-25)
+// Frozen non-boss enemies are Frost-Sealed for 1 s every 3 s (in-game tooltip; seen on the dummy, 2026-10-25).
+inline constexpr double kFrostSealDuration = 1.0;
+inline constexpr double kFrostSealInterval = 3.0;
 inline constexpr double kBaseMaxBlessings = 4.0;
 inline constexpr double kBaseMaxTangles = 2.0;
 inline constexpr double kMaxTangleCap = 4.0;

@@ -31,7 +31,7 @@ PerStat perVar(std::string var, bool multiplies = false) {
 bool isModelledStat(std::string_view stat) {
     static const std::set<std::string, std::less<>> kUsed = {
         "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CastSpeed", "Speed",
-        "Penetration", "ArmorPenetration", "DoubleDamageChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
+        "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
@@ -51,6 +51,8 @@ bool isModelledStat(std::string_view stat) {
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
+        "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
+        "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
     };
     return kUsed.contains(stat);
 }
@@ -77,6 +79,8 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         if (name == "cooldown recovery speed") return db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
         if (name == "skill effect duration") return db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx);
         if (name == "sealed mana compensation") return db.sum(ModType::Increased, {"SealedManaCompensation"}, ctx);
+        // The skill being asked about (an Empower skill, for its supports' "for every +1 Charge").
+        if (name == "max charges") return db.sum(ModType::Base, {"MaxCharges"}, ctx);
         return std::nullopt;
     };
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
@@ -150,7 +154,10 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
 
     // Focus Blessing: +5% additional damage per stack (confirmed); assumed at max when it is generated.
     const double maxFocus = kBaseMaxBlessings + base("MaxFocusBlessing");
-    double focus = cfg.var("focus blessing").value_or(flagSet("FocusBlessingSource") ? maxFocus : 0.0);
+    // Gained "when Tangle casts a skill" needs Tangles (Clockwork Core); "when consuming Spell Burst" needs it.
+    const bool focusSource = flagSet("FocusBlessingSource") || (flagSet("FocusBlessingSourceTangle") && s.clockworkCore) ||
+                             (flagSet("FocusBlessingSourceSpellBurst") && base("MaxSpellBurst") > 0);
+    double focus = cfg.var("focus blessing").value_or(focusSource ? maxFocus : 0.0);
     focus = std::min(focus, maxFocus);
     cfg.vars["focus blessing"] = focus;
     if (focus > 0) {
@@ -244,11 +251,11 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         db.add(m);
     }
 
-    // Frostbite: the max rating is applied at once (confirmed); Frozen above 100.
+    // Frostbite: the max rating is applied at once (confirmed); Frozen at 100 or more.
     if (flagSet("InflictFrostbite")) {
         r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
-        cfg.flags["frozen"] = r.frostbiteRating > kFrozenAbove;
+        cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
     }
     // Enemy debuffs.
     if (flagSet("InflictFrail")) {
@@ -277,10 +284,34 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         db.add(m);
     }
 
+    // Enhanced Mark (tlidb): +15% additional Projectile Damage taken for 3 s; counts as Mark and replaces it.
+    // ASSUMED: a Spirit Magus' steady hits keep it up the whole time.
+    if (flagSet("InflictEnhancedMark")) {
+        cfg.flags["marked"] = true;
+        Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Enhanced Mark");
+        m.requiredTags = bit(SkillTag::Projectile);
+        db.add(m);
+    }
+
+    for (const BuildState::BuffUptime& u : build.buffUptimes)
+        r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, cooldown {:.2f} s, up {:.0f}% of the time", u.name,
+                                             u.duration, u.cooldown, u.uptime * 100.0));
+
     std::set<std::string> ailments(build.externalAilments.begin(), build.externalAilments.end());
+    // Numbed (tlidb) comes from Lightning hits: only when the main skill's damage is Lightning.
+    if (flagSet("InflictNumbedOnLightningHit")) {
+        bool lightning = s.damageType == DamageType::Lightning;
+        for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
+        if (lightning) ailments.insert("Numbed");
+    }
     if (cfg.flag("frostbitten")) ailments.insert("Frostbite");
     if (cfg.flag("frozen")) ailments.insert("Freeze");
     cfg.vars["ailment types"] = static_cast<double>(ailments.size());
+    // Elemental ailments: those of Fire, Cold and Lightning Damage (Trauma is physical, Wilt erosion).
+    cfg.vars["elemental ailment types"] = static_cast<double>(
+        std::count_if(ailments.begin(), ailments.end(), [](const std::string& a) {
+            return a == "Ignite" || a == "Frostbite" || a == "Freeze" || a == "Numbed";
+        }));
     cfg.flags["affected by ailments"] = !ailments.empty();
 
     // --- Speed and projectiles ---------------------------------------------------------------------
@@ -745,6 +776,14 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     factor(std::format("Increased damage (+{:.1f}%)", inc), 1.0 + inc / 100.0);
     factor("Additional damage", db.more({"Damage", "HitDamage"}, hitCtx));
     factor("Enemy damage taken", db.more({"DamageTaken"}, hitCtx));
+    // Every source behind those three, to compare with the character sheet (which leaves out conditional ones).
+    for (const auto& [type, section] : {std::pair{ModType::Increased, "Increased damage"},
+                                        std::pair{ModType::Additional, "Additional damage"},
+                                        std::pair{ModType::Bucket, "Additional damage"}})
+        for (const auto& c : db.contributions(type, {"Damage", "HitDamage"}, hitCtx))
+            r.breakdown.add(section, std::format("{:+.4g}% {}", c.value, c.mod->source));
+    for (const auto& c : db.contributions(ModType::Additional, {"DamageTaken"}, hitCtx))
+        r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {}", c.value, c.mod->source));
 
     if (cfg.flag("frostbitten") && s.damageType == DamageType::Cold) {
         const double effect = db.sum(ModType::Increased, {"FrostbiteEffect"}, hitCtx);
@@ -799,6 +838,15 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     factor(std::format("Crit ({:.1f}% chance, x{:.2f}, x{:.2f} on crit)", r.critChance * 100.0, r.critMultiplier, onCrit),
            (1.0 - r.critChance) + r.critChance * r.critMultiplier * onCrit);
     factor("Double Damage", 1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
+    // A chance to hit again (Deep Chill's nova of secondary Icy Blades, owner): one more hit of the same damage, at most
+    // once per cast, shared by the cast's hits.
+    // It fires only while the target is Frost-Sealed (owner's recording, 2026-10-25): 1 s in every 3 s by default,
+    // or the config var "frost-seal uptime".
+    if (const double extra = base("ExtraHitChance"); extra > 0.0) {
+        const double sealed = std::clamp(cfg.var("frost-seal uptime").value_or(kFrostSealDuration / kFrostSealInterval), 0.0, 1.0);
+        factor(std::format("Extra hit chance (once per cast, Frost-Sealed {:.0f}% of the time)", sealed * 100.0),
+               1.0 + std::min(1.0, extra / 100.0) * sealed / r.hitsPerCast);
+    }
 
     r.averageHit = baseAvg;
     for (const DpsFactor& f : r.factors) r.averageHit *= f.value;

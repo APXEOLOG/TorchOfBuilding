@@ -59,6 +59,7 @@ double ModDB::varValue(const std::string& name, const EvalContext& ctx, const Pe
 bool ModDB::applies(const Mod& mod, const EvalContext& ctx) const {
     if (!mod.skillScope.empty() && mod.skillScope != ctx.skillName) return false;
     if ((mod.requiredTags & ctx.skillTags) != mod.requiredTags) return false;
+    if (mod.anyTags != 0 && (mod.anyTags & ctx.skillTags) == 0) return false;
     if (mod.damageTypes != 0 && (mod.damageTypes & ctx.damageTypes) == 0) return false;
 
     for (const Condition& c : mod.conditions) {

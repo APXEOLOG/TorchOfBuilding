@@ -145,6 +145,9 @@ constexpr StatWords kPercentStats[] = {
     {"crowd control effect", "CrowdControlEffect", ModType::Increased},
     {"inflicted paralysis effect", "ParalysisEffect", ModType::Increased},
     {"paralysis effect", "ParalysisEffect", ModType::Increased},
+    // Empower Skill buffs (tlidb Empower manual): base value x (1 + all non-additional bonuses) x additional ones.
+    {"empower effect", "EmpowerEffect", ModType::Increased},
+    {"origin of spirit magus effect", "OriginEffect", ModType::Increased},
     {"attack block chance", "AttackBlock", ModType::Base},
     {"spell block chance", "SpellBlock", ModType::Base},
     {"chance to deal double damage", "DoubleDamageChance", ModType::Base},
@@ -168,6 +171,8 @@ constexpr StatWords kFlatStats[] = {
     {"combo points gained from combo starters", "ComboPointsPerStarter", ModType::Base},
     {"combo finisher charge", "ComboFinisherCharges", ModType::Base},
     {"max energy", "MaxEnergy", ModType::Base},
+    // A skill's charges (Mass Effect: "+1 Max Charges for the supported skill"), counted by "for every +1 Charge".
+    {"max charges", "MaxCharges", ModType::Base},
 };
 
 // Exact (normalized) lines that set a flag stat.
@@ -176,6 +181,16 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when dealing hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
+        // Every hit of a Frostbite build Frostbites the target first (Frostbite applies at once).
+        {"inflicts cold infiltration when dealing damage to frostbitten enemies", "InflictColdInfiltration"},
+        // Counted as an ailment on the target only when the main skill deals Lightning Damage.
+        {"inflicts numbed when dealing hit lightning damage", "InflictNumbedOnLightningHit"},
+        // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
+        {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
+        {"gains 1 stack of focus blessing when tangle casts a skill", "FocusBlessingSourceTangle"},
+        {"gains 1 stack of focus blessing when consuming spell burst", "FocusBlessingSourceSpellBurst"},
+        // Heart of Magic, rewritten in preprocessing: stacks build while you keep landing Critical Strikes.
+        {"gains focus blessing over time", "FocusBlessingSource"},
         {"inflicts frail when dealing spell damage", "InflictFrail"},
         {"gains spell aggression when casting a spell skill", "GainSpellAggression"},
         {"has hasten", "Hasten"},
@@ -205,18 +220,28 @@ const std::vector<std::regex>& inertPatterns() {
     static const std::vector<std::regex> k = {
         re(R"(\b(life|energy shield|mana|evasion|armor|resistance|movement speed|block ratio|skill area|)"
            R"(skill cost|minion|minions|barrier|defense|xp|avoid|immune|regenerates|restores|blessing duration|)"
-           R"(parabolic|knockback|movement distance|refractions?|blind|slow|max charges|damage over time taken|damage taken|crowd control|ailment duration)\b)"),
+           R"(parabolic|knockback|movement distance|refractions?|blind|slow|max charges|damage over time taken|damage taken|crowd control|ailment duration|)"
+           R"(beam length|spirit magi|spirit magi's|harmonious field)\b)"),
         re(R"(^(homing frost bolt:|deals \d+-\d+ |generates \d+ additional|base condensation time|cast speed affects|)"
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
            R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
            R"(has dormant entanglement|automatically summons|prepares the supported skill|)"
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
-           R"(there is a \d+% chance (for the supported skill )?to release|secondary icy blades|)"
+           R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
+           R"(secondary icy blades|)"
            R"(cannot be supported|energy shield charge|\+?\d+ penetrations?$|\+?\d+ to parabolic|)"
            R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
            R"(defeating enemies can increase|)"
+           // Spirit Magus summons: the minion's own skills and survival; its buff to the player is Origin.
+           R"(summons \d+ |(base|empower|enhanced) skill: |ultimate: |)"
+           R"(when using a mobility skill, you can use \d+ stack of agility blessing to reset|)"
+           // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
+           // does nothing for damage (owner, 2026-10-25).
+           R"(activates resonance when you use the supported skill|)"
+           // Activation Medium: Multistrike's trigger, for Multistrike skills; taken for its Duration bonus.
+           R"(triggers the supported skill upon reaching the max multistrike count|)"
            // Combo stage facts the loader reads from the card, and Moon Halo / Wind Wake, which only matter
            // when another effect turns them into damage (owner).
            R"(deals \d+ hits? of damage in total|deals an additional hit of damage|)"
@@ -434,6 +459,8 @@ const std::vector<Rule>& rules() {
         };
         r.push_back(Rule{re(std::string("^") + kNum + R"(% ((?:[a-z]+ )+?)(?:resistance )?penetration$)"), penetration});
         r.push_back(Rule{re(std::string("^damage penetrates ") + kNum + R"(% ((?:[a-z]+ )+?)resistance$)"), penetration});
+        // "Upon inflicting damage, penetrates 3% of Elemental Resistance" (the prefix is stripped earlier).
+        r.push_back(Rule{re(std::string("^penetrates ") + kNum + R"(% of ((?:[a-z]+ )+?)resistance$)"), penetration});
 
         // Skill levels: "+2 Active Skill Level", "+3 Cold Skill Level", "+1 to All Skills' Levels".
         r.push_back(Rule{re(std::string("^") + kNum + R"( (?:to )?((?:[a-z]+ )*)skills?'? levels?$)"),
@@ -454,6 +481,16 @@ const std::vector<Rule>& rules() {
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              for (const char* s : {"Strength", "Dexterity", "Intelligence"})
                                  out.push_back(make(s, ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Deep Chill's nova (owner, 2026-10-25): the secondary Icy Blades are effectively another hit, once per cast.
+        // It needs a Frozen target and fires only while it is Frost-Sealed, which the DPS calculation applies.
+        r.push_back(Rule{re(std::string("^there is a ") + kNum +
+                            "% chance (?:for the supported skill )?to release a nova of secondary icy blades .*$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ExtraHitChance", ModType::Base, std::stod(m[1].str()));
+                             mod.conditions.push_back({"frozen"});
+                             out.push_back(mod);
                              return true;
                          }});
         r.push_back(Rule{re(std::string("^there is a ") + kNum + "% chance to paralyze it$"),
@@ -619,9 +656,21 @@ const std::vector<Rule>& rules() {
                          alliesDouble(1, 2)});
         r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for allies' (spell|attack) skills to deal double damage$)"),
                          alliesDouble(2, 1)});
+        // Starcatcher: "+2% chance for Spells to deal Double Damage".
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for (spell|attack)s to deal double damage$)"),
+                         alliesDouble(2, 1)});
+        // Tidewell's Water Area: "Spell Skills of the allies within the Water Area have a +20% chance to deal Double
+        // Damage". The player stands in it (owner, for Lewis's dummy run; it is cast at the target and lasts 6 s).
+        r.push_back(Rule{re(std::string(R"(^(?:casts this skill to create a water area at the target location\. )?)"
+                                        R"((spell|attack) skills of the allies within the water area have a )") +
+                            kNum + "% chance to deal double damage$"),
+                         alliesDouble(1, 2)});
         // Scaling of one end of the damage roll.
         r.push_back(qualifiedRule("max damage", "MaxDamage", ModType::Additional));
         r.push_back(qualifiedRule("min damage", "MinDamage", ModType::Additional));
+
+        // An Empower support's "+20% effect for the supported skill ...": the supported skill's Empower Effect.
+        r.push_back(qualifiedRule("effect", "EmpowerEffect", ModType::Increased));
 
         // Damage lines last: they are the broadest patterns.
         r.push_back(qualifiedRule("damage", "Damage", ModType::Additional));
@@ -694,6 +743,40 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kFollowerBuff =
         re(R"( for (?:this unit and )?(?:nearby )?allies(?: for [\d.]+ ?s)?(?: when (?:casting this skill|this skill is used))?$)");
     s = std::regex_replace(s, kFollowerBuff, "");
+    // A follower skill's debuff on what it hits ("Enemies take +12% additional Spell Damage when this skill hits").
+    static const std::regex kWhenHits = re(R"( when this skill hits$)");
+    s = std::regex_replace(s, kWhenHits, "");
+
+    // An Empower Skill's buff on the caster (Aim's Euphoria). The loader applies it for the skill's uptime, so
+    // "while this skill lasts" adds nothing; a part "not affected by the effects of Empower Skills" is never scaled.
+    strip(s, " while this skill lasts");
+    strip(s, " while the skill lasts");
+    if (strip(s, ". this effect is not affected by the effects of empower skills")) result.fixedEffect = true;
+    // Well-Fought Battle: "The supported skill +10% Effect every time it is cast, stacking up to 3 time(s)".
+    strip(s, " every time it is cast");
+    // A Spirit Magus summon's Origin, a buff on the summoner, scaled by "Origin of Spirit Magus effect".
+    static const std::regex kOrigin = re(R"(^gains origin of [a-z ]+?: (.+?)(?: to the summoner)?$)");
+    if (std::smatch om; std::regex_match(s, om, kOrigin)) {
+        s = std::string(om[1].str());
+        result.playerBuff = true;
+        result.effectStat = "OriginEffect";
+    }
+    // Heart of Magic: "Gains 1 stack of Focus Blessing every 0.5 s. Loses Focus Blessing instead if you have not
+    // dealt any Critical Strikes recently": a Focus Blessing source while you crit.
+    static const std::regex kFocusOverTime = re(
+        R"(^gains 1 stack of focus blessing every [\d.]+ ?s\. loses focus blessing instead if you have not dealt any critical strikes recently$)");
+    if (std::regex_match(s, kFocusOverTime)) s = "gains focus blessing over time";
+    // "+10% additional Spell Damage at Max Focus Blessings": with a source, the engine keeps Focus Blessing at max.
+    static const std::regex kAtMaxFocus = re(R"(^(.*) at max focus blessings?$)");
+    s = std::regex_replace(s, kAtMaxFocus, "$1 while focus blessing is active");
+    // Starcatcher: "+6% additional Cast Speed per second when an Elite is Nearby, up to +18%". It reaches the cap
+    // within seconds of an Elite (the dummy counts as one, owner), so the cap applies while one is nearby.
+    static const std::regex kPerSecondNearElite =
+        re(R"(^[+-]?[\d.]+% (.+?) per second when an elite is nearby, up to (\+?[\d.]+%)$)");
+    s = std::regex_replace(s, kPerSecondNearElite, "$2 $1 while an elite is nearby");
+    // ASSUMED (not confirmed): a "at max channeled stacks" bonus counts in full for Channeled skills.
+    static const std::regex kMaxChanneled = re(R"(^at max channeled stacks, (.+) for [\d.]+ ?s$)");
+    s = std::regex_replace(s, kMaxChanneled, "$1");
 
     // "+19% additional Elemental Damage dealt by Spell Skills" -> "+19% additional spell elemental damage";
     // "+62% additional Ailment Damage dealt by Projectiles" -> "+62% additional projectile ailment damage".
@@ -723,12 +806,16 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "tenacity blessing")) return "tenacity blessing";
     if (contains(v, "fervor rating")) return "fervor rating";
     if (contains(v, "blur rating")) return "blur rating";
+    if (contains(v, "elemental ailment") && contains(v, "type")) return "elemental ailment types";
     if (contains(v, "ailment") && contains(v, "type")) return "ailment types";
     if (contains(v, "unfired frost bolt")) return "unfired bolts";
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
     if (contains(v, "aura")) return "auras";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     if (contains(v, "remaining energy")) return "remaining energy";
+    // Mass Effect: "for every +1 Charge" counts the skill's +Max Charges bonuses (its own, talents), not its base
+    // charge (owner, 2026-10-25).
+    if (v == "charge" || v == "charges") return "max charges";
     return v;
 }
 
@@ -760,6 +847,25 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     std::vector<Condition> conditions;
     std::smatch m;
+
+    // "+35% additional damage for Projectile and Beam Skills": skills with either tag.
+    TagMask anyTags = 0;
+    static const std::regex kForTwoKinds = re(R"(^(.*) for (\w+) and (\w+) skills$)");
+    if (std::regex_match(s, m, kForTwoKinds)) {
+        const auto a = skillTagFromString(m[2].str()), b = skillTagFromString(m[3].str());
+        if (a && b) {
+            anyTags = bit(*a) | bit(*b);
+            s = std::string(m[1].str());
+        }
+    }
+    // "+8% additional damage for Channeled Skills" -> "+8% additional channeled damage";
+    // "+14% Elemental Resistance Penetration for Spell Skills" -> "+14% spell elemental resistance penetration".
+    static const std::regex kForKind =
+        re(R"(^(.*?% (?:additional )?)(.*?)(damage|resistance penetration|penetration) for (\w+) skills$)");
+    if (std::regex_match(s, m, kForKind)) s = m[1].str() + m[4].str() + " " + m[2].str() + m[3].str();
+    // "Damage penetrates 35% Elemental Resistance of Frostbitten enemies": a condition on the target.
+    static const std::regex kPenOf = re(R"(^(damage penetrates .*resistance) of (\w+) enemies$)");
+    if (std::regex_match(s, m, kPenOf)) s = m[1].str() + " against " + m[2].str() + " enemies";
 
     // "for combo <stage>", left by preprocess wherever it sits in the line: true while that stage is worked out.
     static const std::regex kComboStage = re(R"( for combo (starter \d|starter|finisher)\b)");
@@ -902,9 +1008,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kCastByBurst = re(
         R"(^(.*) (?:for|to|dealt by) skills cast by (?:your )?spell burst)"
         R"((?: during the next \d+ spell burst activated after casting the supported skill)?$)");
+    // "+45% additional damage for 5 s after using Mobility Skills": a config switch, like Periodic Burst's buff.
+    static const std::regex kAfterUsing = re(R"(^(.*) for [\d.]+ ?s after using (?:an? )?(\w+) skills?$)");
     for (bool changed = true; changed;) {
         changed = false;
-        if (std::regex_match(s, m, kCastByBurst)) {
+        if (std::regex_match(s, m, kAfterUsing)) {
+            conditions.push_back({"used " + m[2].str() + " skill recently"});
+            s = std::string(m[1].str());
+            changed = true;
+        } else if (std::regex_match(s, m, kCastByBurst)) {
             conditions.push_back({"cast by spell burst"});
             s = m[1].str();
             changed = true;
@@ -995,9 +1107,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             matched = true;
             break;
         }
+        // Penetration is never defence, whatever "resistance" in the wording suggests: a player penetration line
+        // nothing matched is reported, not passed over (minions' own penetration stays inert).
+        // ("+2 Penetration(s)" is a projectile passing through enemies, not this.)
+        const bool penetration = contains(core, "penetrat") && contains(core, "resistance") && !contains(core, "minion");
         if (!matched) {
             for (const std::regex& inert : inertPatterns()) {
-                if (std::regex_search(core, inert)) {
+                if (!penetration && std::regex_search(core, inert)) {
                     result.ok = true;
                     result.inert = true;
                     return result;
@@ -1010,6 +1126,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     for (Mod& mod : all) {
         mod.conditions.insert(mod.conditions.end(), conditions.begin(), conditions.end());
+        mod.anyTags |= anyTags;
         if (per) {
             if (mod.per) {
                 result.error = "two scaling clauses";

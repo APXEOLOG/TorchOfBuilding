@@ -17,6 +17,10 @@ struct ParseResult {
     bool supportScoped = false; // "... for the supported skill": the loader scopes it to that skill
     bool selfScoped = false;    // "... for this skill": applies to the skill whose card it is on
     bool playerBuff = false;    // a buff the skill grants to the player: applies to every skill
+    // The effect stat the line's own wording names ("Gains Origin of Thunder: ..." -> OriginEffect), used by the
+    // loader in place of the skill's usual one (AuraEffect for a passive skill).
+    std::string effectStat;
+    bool fixedEffect = false;   // "This effect is not affected by the effects of Empower Skills": never scaled
     std::string error;          // why parsing failed, for the UI and coverage report
 };
 

@@ -53,6 +53,7 @@ struct Mod {
     double value = 0.0;
 
     TagMask requiredTags = 0;           // skill must have ALL of these tags
+    TagMask anyTags = 0;                // and, when set, at least ONE of these ("for Projectile and Beam Skills")
     DamageTypeMask damageTypes = 0;     // 0 = not damage-type specific
     std::string group;                  // see ModType comment
 
