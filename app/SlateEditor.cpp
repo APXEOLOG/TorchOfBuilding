@@ -340,18 +340,14 @@ std::set<int> touching(const nlohmann::json& slates, std::size_t copier, std::ma
     return found;
 }
 
-// The talent texts on one Nether King cell: its Brand (Source: brand 1, Offspring 1: brand 2, ...); the
-// Source also holds the Fixed nodes (ASSUMED).
-std::vector<std::string> netherKingCellTalents(const nlohmann::json& slate, const Cell& cell, bool withFixed) {
+// The talent texts on one Nether King cell: its Brand (Source: brand 1, Offspring 1: brand 2, ...). The Fixed
+// nodes belong to the slate as a whole, on no cell, so nothing copies them (owner: a cell's card lists only its Brand).
+std::vector<std::string> netherKingCellTalents(const nlohmann::json& slate, const Cell& cell) {
     const auto cells = netherKingCells(slate);
     const auto branded = slate.value("branded", nlohmann::json::array());
     std::vector<std::string> out;
-    for (std::size_t k = 0; k < cells.size(); ++k) {
-        if (cells[k] != cell) continue;
-        if (k == 0 && withFixed)
-            for (const auto& f : slate.value("fixed", nlohmann::json::array())) out.push_back(f.get<std::string>());
-        if (k < branded.size()) out.push_back(branded[k].get<std::string>());
-    }
+    for (std::size_t k = 0; k < cells.size() && k < branded.size(); ++k)
+        if (cells[k] == cell) out.push_back(branded[k].get<std::string>());
     return out;
 }
 
@@ -1112,7 +1108,7 @@ void SlateEditor::updateSparks() {
                     // Each Nether King cell is its own 1x1: a copier takes the touched cells' talents (owner:
                     // Prairie copies an Offspring's "+1 to All Skills' Levels").
                     for (const Cell& cell : hit[src])
-                        for (const std::string& text : netherKingCellTalents(list[src], cell, copiesTalents(side))) {
+                        for (const std::string& text : netherKingCellTalents(list[src], cell)) {
                             if (copiesTalents(side)) {
                                 std::string cls = "other";
                                 for (const auto& e : data_["pools"].value("Nether King", nlohmann::json::array()))

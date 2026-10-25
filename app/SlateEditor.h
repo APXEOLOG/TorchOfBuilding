@@ -36,11 +36,13 @@ QString scaleLine(const QString& line, double factor);
 // Rift and Residence of Stars.
 //
 // Nether King's Divinity (Judgment, Contamination or Banishment): up to 2 Fixed nodes and 3 Brands from the
-// Nether King pool; a Source cell plus one Offspring cell per further Brand, shaped by the anchor cell the
+// Nether King pool (Fixed and Brand nodes each from their own part of it; the Fixed nodes sit on no cell, each
+// cell holds only its Brand); a Source cell plus one Offspring cell per further Brand, shaped by the anchor cell the
 // Source was last placed on (never turned by hand). Once all three Brands are inscribed: Judgment boosts the
 // slates on the lines between its cells by 40% plus its Effect Increase Multipliers, and its own Brands get
-// -30%; Contamination projects its Brands onto every touching slate at -88% plus its Projection Effect;
-// Banishment's chosen effect needs at least 3 touching and 3 non-touching slates.
+// -30%; Contamination projects its Brands onto every touching slate at -88% plus its Projection Effect, copying
+// slates included; Banishment's chosen effect needs at least 3 touching and 3 non-touching slates. A copying
+// slate copies its neighbours' base values, never what Judgment or Contamination made of them (owner).
 //
 // Build file: "slates" [{name, kind (god|legendary|sparks|netherking|custom), slate (named slate), god, side, shape, rotation, flip, cell [col,row],
 // fixed, branded, mods, core_count, core_talents (Pedigree of Gods, by name), divinity, effect (Banishment), lines,

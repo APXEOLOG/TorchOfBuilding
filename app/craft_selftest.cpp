@@ -938,9 +938,21 @@ int main(int argc, char* argv[]) {
         check(js[1].value("effective_lines", nlohmann::json()) == nlohmann::json{"+15.2% damage"}, "Judgment: +52% on a slate on its line");
         check(js[2].value("effective_lines", nlohmann::json()) == nlohmann::json{"+2 Max Focus Blessing Stacks"},
               "Judgment: a whole number rounds half up (1.52 -> 2)");
-        check(!js[3].contains("effective_lines"), "Judgment does not boost Prairie, which only copies");
+        check(!js[3].contains("effective_lines"), "Judgment does not boost Prairie, which only copies (owner)");
+        {   // A Space Rift beside the Source copies its Brand, never the Fixed nodes, which sit on no cell (owner).
+            nlohmann::json withRift = judgment;
+            withRift["slates"].erase(1);
+            withRift["slates"][0]["fixed"] = {"+12% additional damage for you and your Minions"};   // Ultimate
+            withRift["slates"][0]["branded"] = {"+18% damage", "+9% damage", "+9% damage"};          // Medium first
+            withRift["slates"].push_back({{"name", "Space Rift"}, {"kind", "sparks"}, {"side", "RiftLeft"}, {"shape", "1x1"},
+                                          {"rotation", 0}, {"cell", {2, 4}}});
+            SlateEditor riftJudge(data.slates);
+            riftJudge.setBuild(&withRift);
+            const auto& copied = withRift["slates"].back()["lines"];
+            check(copied == nlohmann::json{"+18% damage"}, "a copier takes the touched cell's Brand, never the Fixed nodes");
+        }
         check(std::find(js[3]["lines"].begin(), js[3]["lines"].end(), "+1 Max Focus Blessing Stacks") != js[3]["lines"].end(),
-              "Prairie copies the slate next to it");
+              "Prairie copies a Judgment-boosted slate at its base value (owner)");
         check(!js[4].contains("effective_lines"), "a slate off Judgment's lines is unchanged");
         {   // Fixed and Brand nodes come from their own parts of the pool (owner): the +5% multiplier is Fixed
             // only, the +10% ones Brand only. Two Fixed and three Brand drop-downs.
@@ -1009,6 +1021,16 @@ int main(int argc, char* argv[]) {
                   contamination["slates"][2].value("effective_lines", nlohmann::json()) == projected,
               "Contamination: each touching slate gets its own copy at -88%");
         check(!contamination["slates"][3].contains("effective_lines"), "Contamination skips slates that do not touch it");
+        // A copying slate touching it gets the projection too (owner, in game: Prairie shows the Brands at -88%).
+        contamination["slates"].push_back({{"name", "Prairie"}, {"kind", "sparks"}, {"slate", "When Sparks Set the Prairie Ablaze"},
+                                           {"side", "All"}, {"shape", "1x1"}, {"rotation", 0}, {"cell", {1, 2}}});
+        contaminate.setBuild(&contamination);
+        {
+            nlohmann::json prairie = contamination["slates"][4]["lines"];
+            for (const char* l : {"+2.2% damage", "+1.1% damage", "+2.2% damage"}) prairie.push_back(l);
+            check(contamination["slates"][4].value("effective_lines", nlohmann::json()) == prairie,
+                  "Contamination projects onto a copying slate");
+        }
 
         // Banishment: a Source dropped on an anchor takes its direction; elsewhere the direction stays. Its effect
         // needs 3 touching and 3 non-touching slates.
