@@ -620,6 +620,18 @@ TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Eff
           Approx(plain * 1.18));
 }
 
+TEST_CASE("Paralysis: +15% damage taken as its own multiplier, scaled by Paralysis and Crowd Control Effects") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* paralyze = "Upon inflicting damage, there is a 100% chance to paralyze it";
+    CHECK(skillWith("Test Bolt", {paralyze}).hitDps == Approx(plain * 1.15));
+    // Its own multiplier: Frail's +15% multiplies with it.
+    CHECK(skillWith("Test Bolt", {paralyze, "Inflicts Frail when dealing Spell Damage"}).hitDps ==
+          Approx(skillWith("Test Bolt", {"Inflicts Frail when dealing Spell Damage"}).hitDps * 1.15));
+    // +20% + 30% effect: 15% x 1.5 = 22.5%.
+    CHECK(skillWith("Test Bolt", {paralyze, "+20% inflicted Paralysis Effect", "+30% Crowd Control Effects for you and Followers"})
+              .hitDps == Approx(plain * 1.225));
+}
+
 TEST_CASE("Lucky damage and min/max damage change the average roll") {
     const double plain = skillWith("Test Spark", {}).averageHit;   // 0-300 rolls 150 on average
     CHECK(skillWith("Test Spark", {"Lucky Damage"}).averageHit == Approx(plain * 200.0 / 150.0));
@@ -636,6 +648,10 @@ TEST_CASE("Damage gained as another type is added on top and scaled by both type
           Approx(plain * (1 + 2 * 0.5 * 0.49 / 0.5)));
     CHECK(withLines({"Adds 50% of Physical Damage as Fire Damage", "+100% additional Physical Damage"}).hitDps ==
           Approx(plain * 2 * (1 + 0.5 * 0.49 / 0.5)));
+    // Increased mods of both types, in one bucket (owner's sheet test: +81% Physical with +157% damage and +43%
+    // Fire): physical 1 + 1 + 0.5, the gained fire 1 + 1 + 0.5 + 0.5.
+    CHECK(withLines({"Adds 50% of Physical Damage as Fire Damage", "+100% damage", "+50% Physical Damage", "+50% Fire Damage"})
+              .hitDps == Approx(plain * (2.5 + 0.5 * 3.0 * 0.49 / 0.5)));
     // Cold spell: fire meets the same mitigation as cold.
     const double bolt = skillWith("Test Bolt", {}).hitDps;
     CHECK(skillWith("Test Bolt", {"Adds 50% of Cold Damage as Fire Damage"}).hitDps == Approx(bolt * 1.5));

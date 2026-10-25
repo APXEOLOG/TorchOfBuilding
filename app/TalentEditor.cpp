@@ -1307,7 +1307,7 @@ bool TalentEditor::removePrism(int page) { return takeOff(page, false); }
 bool TalentEditor::removeInverse(int page) { return takeOff(page, true); }
 
 // Points taking an Inverse Image off gives back: its slot's and the reflected area's, whose talents change under
-// them (ASSUMED; installing one resets the whole page instead, as in game).
+// them (owner; installing one resets the whole page instead).
 static void refundInverseArea(nlohmann::json& page, tob::Cell slot) {
     const auto target = inverseTargetArea(slot);
     nlohmann::json& nodes = page["nodes"];

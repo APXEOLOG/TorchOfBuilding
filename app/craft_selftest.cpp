@@ -18,6 +18,7 @@
 #include <QComboBox>
 #include <QGroupBox>
 #include <QListWidget>
+#include <QSpinBox>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QCheckBox>
@@ -901,6 +902,19 @@ int main(int argc, char* argv[]) {
         riftEditor.setBuild(&rift);
         check(rift["slates"][1]["lines"] == nlohmann::json({"+18% damage", "+30% damage", "+1 Max Spell Burst"}),
               "Space Rift copies Medium, Legendary Medium and Ultimate Nether King talents");
+        {   // A Space Rift cannot be rotated (owner): R does nothing, and a turned one from an older file is upright.
+            nlohmann::json turned = rift;
+            turned["slates"][1]["rotation"] = 1;
+            SlateEditor turnEditor(data.slates);
+            turnEditor.setBuild(&turned);
+            turnEditor.findChild<QListWidget*>()->setCurrentRow(1);
+            bool turnBox = false;
+            for (QSpinBox* spin : turnEditor.findChildren<QSpinBox*>())
+                turnBox = turnBox || (spin->suffix().contains("90") && spin->isEnabled());
+            check(!turnBox && turned["slates"][1].value("rotation", 0) == 0 &&
+                      turned["slates"][1]["lines"] == nlohmann::json({"+18% damage", "+30% damage", "+1 Max Spell Burst"}),
+                  "a Space Rift is never turned");
+        }
         rift["slates"][1]["side"] = "RiftRight";
         riftEditor.setBuild(&rift);
         check(rift["slates"][1]["lines"].empty(), "the right-side Space Rift ignores a slate on its left");

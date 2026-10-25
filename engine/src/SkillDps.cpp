@@ -34,7 +34,7 @@ bool isModelledStat(std::string_view stat) {
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
-        "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "AttackBlock", "SpellBlock", "MaxTangle",
+        "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
         "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "Conspire", "JoinedForces", "AttackSpeed",
@@ -93,8 +93,10 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         const double hi = std::max(lo, max * db.more({"MaxDamage"}, c));
         return lo + (hi - lo) * (flagSet("LuckyDamage") ? 2.0 / 3.0 : 0.5);
     };
-    // "Adds X% of <from> Damage as <to> Damage": extra damage of the new type on top, counting as both
-    // types for additional mods like converted damage (ASSUMED, owner agrees for now).
+    // "Adds X% of <from> Damage as <to> Damage" (or "to <to> Damage"): extra damage of the new type on top,
+    // counting as both types for additional AND increased mods, unlike converted damage (owner's character-sheet
+    // tests with Scarlet Decree: the helmet's gain stayed the same with +41.5% additional Physical, and +81%
+    // increased Physical raised the added Fire/Cold/Lightning in one bucket with Damage and Fire Damage Bonus).
     auto withGained = [&](std::vector<DamagePortion> portions) {
         const std::size_t original = portions.size();
         for (const Mod& m : db.mods()) {
@@ -109,7 +111,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                 for (std::size_t i = 0; i < original; ++i)
                     if (bit(portions[i].type) & *from)
                         portions.push_back({t, static_cast<DamageTypeMask>(portions[i].history | *to),
-                                            {portions[i].damage.min * share, portions[i].damage.max * share}});
+                                            {portions[i].damage.min * share, portions[i].damage.max * share}, true});
             }
         }
         return portions;
@@ -242,8 +244,13 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         m.effectStat = "IntimidatingEffect";
         db.add(m);
     }
-    if (flagSet("InflictParalysis"))  // ASSUMED: Paralysis' +15% damage taken is its own multiplier
-        db.add(builtin("DamageTaken", ModType::Additional, 15.0, "Paralysis"));
+    // Paralysis (owner, confirmed): +15% damage taken as its own multiplier, scaled by Paralysis Effect and Crowd
+    // Control Effects (ModDB::effectScale adds the latter).
+    if (flagSet("InflictParalysis")) {
+        Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Paralysis");
+        m.effectStat = "ParalysisEffect";
+        db.add(m);
+    }
 
     std::set<std::string> ailments(build.externalAilments.begin(), build.externalAilments.end());
     if (cfg.flag("frostbitten")) ailments.insert("Frostbite");
@@ -455,7 +462,8 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                 EvalContext finalCtx = ctx, historyCtx = ctx;
                 finalCtx.damageTypes = bit(p.type);
                 historyCtx.damageTypes = p.history;
-                double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, finalCtx) / 100.0) *
+                const EvalContext& incCtx = p.gained ? historyCtx : finalCtx;
+                double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, incCtx) / 100.0) *
                            db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken"}, finalCtx);
                 if (cfg.flag("frostbitten") && p.type == DamageType::Cold)
                     v *= 1.0 + r.frostbiteRating / 100.0 *
@@ -589,7 +597,8 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             EvalContext fc = ctx, hc = ctx;
             fc.damageTypes = bit(t);
             hc.damageTypes = history;
-            double v = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, fc) / 100.0) *
+            // Gained damage: Increased mods of every type in its history (for the skill's own type, just that type).
+            double v = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
                        db.more({"Damage", "HitDamage"}, hc) * db.more({"DamageTaken"}, fc);
             if (cfg.flag("frostbitten") && t == DamageType::Cold)
                 v *= 1.0 + r.frostbiteRating / 100.0 * (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, fc) / 100.0);

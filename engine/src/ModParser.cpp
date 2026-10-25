@@ -141,6 +141,10 @@ constexpr StatWords kPercentStats[] = {
     {"fervor effect", "FervorEffect", ModType::Increased},
     {"blur effect", "BlurEffect", ModType::Increased},
     {"intimidating effect", "IntimidatingEffect", ModType::Increased},
+    {"crowd control effects", "CrowdControlEffect", ModType::Increased},
+    {"crowd control effect", "CrowdControlEffect", ModType::Increased},
+    {"inflicted paralysis effect", "ParalysisEffect", ModType::Increased},
+    {"paralysis effect", "ParalysisEffect", ModType::Increased},
     {"attack block chance", "AttackBlock", ModType::Base},
     {"spell block chance", "SpellBlock", ModType::Base},
     {"chance to deal double damage", "DoubleDamageChance", ModType::Base},
@@ -615,6 +619,7 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     stripPrefix(s, "upon inflicting damage, ");
     stripPrefix(s, "upon dealing damage, ");
     strip(s, " for you and your minions");
+    strip(s, " for you and followers");
     strip(s, " when hitting an enemy with elemental damage");
     strip(s, " every time you hit an enemy with elemental damage recently");
     strip(s, " to enemies on the path");

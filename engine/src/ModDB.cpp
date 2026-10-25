@@ -88,7 +88,9 @@ double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
     EvalContext ectx = ctx;
     if (!mod.effectScope.empty()) ectx.skillName = mod.effectScope;
     ectx.damageTypes = 0;
-    return 1.0 + sum(ModType::Increased, {mod.effectStat}, ectx) / 100.0;
+    // A crowd control effect is also scaled by Crowd Control Effects (owner: Paralysis).
+    const double crowdControl = mod.effectStat == "ParalysisEffect" ? sum(ModType::Increased, {"CrowdControlEffect"}, ectx) : 0.0;
+    return 1.0 + (sum(ModType::Increased, {mod.effectStat}, ectx) + crowdControl) / 100.0;
 }
 
 double ModDB::sum(ModType type, std::initializer_list<std::string_view> stats, const EvalContext& ctx) const {

@@ -58,6 +58,10 @@ bool symmetric(const std::string& shape) {
            shape == "Nether King";
 }
 
+// Shapes turned by hand: not 1x1, a Nether King slate (turned only through its anchor cells) or Space Rift,
+// which cannot be rotated (owner).
+bool turnable(const std::string& shape) { return shape != "1x1" && shape != "Nether King" && shape != "Space Rift"; }
+
 const QColor kSlateColours[] = {QColor(52, 101, 164), QColor(115, 72, 160), QColor(46, 139, 87),  QColor(178, 120, 30),
                                 QColor(160, 60, 70),  QColor(40, 130, 140), QColor(120, 120, 50), QColor(150, 80, 130),
                                 QColor(90, 90, 160),  QColor(60, 120, 60)};
@@ -316,10 +320,7 @@ std::set<int> touching(const nlohmann::json& slates, std::size_t copier, std::ma
     if (side == "All" || side == "Residence") {
         steps = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
     } else if (isRift(side)) {
-        // ASSUMED: left and right turn with the slate (an upright Space Rift's left is the board's left).
-        Cell step = side == "RiftLeft" ? Cell{-1, 0} : Cell{1, 0};
-        for (int r = 0; r < ((slates[copier].value("rotation", 0) % 4) + 4) % 4; ++r) step = {-step.second, step.first};
-        steps = {step};
+        steps = {side == "RiftLeft" ? Cell{-1, 0} : Cell{1, 0}};   // a Space Rift is never turned (owner)
     } else {
         steps = {side == "Down" ? Cell{0, 1} : side == "Left" ? Cell{-1, 0} : side == "Right" ? Cell{1, 0} : Cell{0, -1}};
     }
@@ -851,6 +852,7 @@ void SlateEditor::setBuild(nlohmann::json* build) {
     for (auto& s : slates()) {
         if (!s.contains("kind")) s["kind"] = "custom";
         if (s.value("shape", "") == "Z") s["shape"] = "S", s["flip"] = !s.value("flip", false);   // Z is a flipped S
+        if (s.value("shape", "") == "Space Rift") s["rotation"] = 0;   // saved turned by an older version
         // There are no profession slates: a profession's pool is part of its god's slate (owner).
         if (s.value("kind", "") == "god")
             if (const God* g = godOf(s.value("god", ""))) s["god"] = g->name;
@@ -1004,8 +1006,7 @@ void SlateEditor::showSlate() {
         rotation_->setValue(s->value("rotation", 0));
         flip_->setChecked(s->value("flip", false));
         flip_->setEnabled(!symmetric(s->value("shape", "")));
-        // A Nether King slate turns only through its anchor cells (owner).
-        rotation_->setEnabled(s->value("shape", "") != "1x1" && kind != "netherking");
+        rotation_->setEnabled(turnable(s->value("shape", "")) && kind != "netherking");
         if (kind == "netherking") showNetherKing(*s);
         side_->clear();
         if (type == "Sparks of Moth Fire") {
@@ -1398,7 +1399,7 @@ void SlateEditor::slateEdited() {
     } else {
         (*s)["shape"] = shape;
         if (!typeChanged && kind != "netherking") {   // a Nether King slate turns only through its anchors
-            (*s)["rotation"] = shape == "1x1" ? 0 : rotation_->value();
+            (*s)["rotation"] = turnable(shape) ? rotation_->value() : 0;
             (*s)["flip"] = flip_->isChecked() && !symmetric(shape);
         }
         // A slate off the board is placed only by a new type or by Column/Row; editing its talents leaves it off
@@ -1557,7 +1558,7 @@ bool SlateEditor::layoutKey(int key) {
     nlohmann::json* s = selected();
     if (!s || !s->contains("shape")) return false;
     const std::string shape = s->value("shape", "");
-    if (key == Qt::Key_R && (shape == "1x1" || isNetherKing(*s))) return true;   // these never turn by hand
+    if (key == Qt::Key_R && (!turnable(shape) || isNetherKing(*s))) return true;   // these never turn by hand
     if (key == Qt::Key_R) (*s)["rotation"] = (s->value("rotation", 0) + 1) % 4;
     else if (key == Qt::Key_F && !symmetric(shape)) (*s)["flip"] = !s->value("flip", false);
     else if (key == Qt::Key_Delete || key == Qt::Key_Backspace) s->erase("cell");
