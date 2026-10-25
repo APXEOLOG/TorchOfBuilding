@@ -35,9 +35,16 @@ struct MainSkill {
 
     // Attacks: one entry per hit component ("Icy Lances: Deals 407% Weapon Attack Damage"). Conversions are mods
     // ("ConvertDamage"), from the card like any other line.
+    // Combo skills (tag Combo): the components are the stages "combo starter 1", "combo starter 2" and "combo
+    // finisher", used one after the other.
     struct AttackComponent {
         std::string name;           // lowercase, e.g. "icy lances", "explosion"
         double weaponDamagePct = 0.0;
+        double hits = 1.0;          // "Deals 6 hit(s) of damage in total"
+        int hitsPerPointCap = 0;    // Finisher: one more hit (or Clone) per Combo Point consumed, up to this many
+        int baseExtraHits = 0;      // extra hits before any points (Spectral Slash always has 1 Clone)
+        double extraHitFalloffPct = 0.0;   // those extra hits' shotgun falloff ("Clones' Shotgun Effect is 70%")
+        bool inflictsMark = false;  // "On hit, inflicts Mark to the enemy" (Spectral Slash's Starter 1)
     };
     std::vector<AttackComponent> attackComponents;
 

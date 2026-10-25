@@ -50,6 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
+        "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges",
     };
     return kUsed.contains(stat);
 }
@@ -459,67 +460,79 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         // Hits are computed at 100% weapon damage and scaled per component; damage is linear in it.
         const double pct = 100.0;
 
-        const double speedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
-        const double speedMore = db.more({"AttackSpeed", "Speed"}, ctx);
-        double mainStat = 0.0;
-        for (const std::string& st : s.mainStats) mainStat += attribute(st);
-        const double common = skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0) *
-                              (1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
-        const double critInc = 1.0 + db.sum(ModType::Increased, {"CritRating"}, ctx) / 100.0;
-        const double critMore = db.more({"CritRating"}, ctx);
-        r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
-        const double onCrit = db.more({"CritHitDamage"}, ctx);
+        // One attack, averaged over the weapons (they alternate, one hit per weapon in turn, confirmed), under
+        // the current config: a combo stage sets its own flags first, so stage-only mods take part.
+        struct Strike {
+            double damage = 0.0, erosion = 0.0, time = 0.0;   // per attack
+            double speedInc = 0.0;
+        };
+        auto strike = [&](bool log) {
+            Strike st;
+            st.speedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
+            const double speedMore = db.more({"AttackSpeed", "Speed"}, ctx);
+            double mainStat = 0.0;
+            for (const std::string& name : s.mainStats) mainStat += attribute(name);
+            const double common = skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0) *
+                                  (1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
+            const double critInc = 1.0 + db.sum(ModType::Increased, {"CritRating"}, ctx) / 100.0;
+            const double critMore = db.more({"CritRating"}, ctx);
+            const double critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
+            const double onCrit = db.more({"CritHitDamage"}, ctx);
 
-        // Both hands attack at the average of the weapons' speeds (owner's sheet: 1.35 and 1.46 swords give
-        // 1.405 x bonuses on each hand, whichever hand holds which).
-        double weaponSpeed = 0.0;
-        for (const WeaponStats& w : weapons) weaponSpeed += w.attackSpeed / static_cast<double>(weapons.size());
-        double damagePerCycle = 0.0, timePerCycle = 0.0, erosionPerCycle = 0.0;
-        for (const WeaponStats& w : weapons) {
-            DamageByType raw{};
-            for (DamageType t : kAllDamageTypeList) {
-                EvalContext tctx = ctx;
-                tctx.damageTypes = bit(t);
-                const double addMin = db.sum(ModType::Base, {"AddedDamageMin"}, tctx);
-                const double addMax = db.sum(ModType::Base, {"AddedDamageMax"}, tctx);
-                // Weapon attacks: added damage effectiveness equals the hit component % (confirmed).
-                raw[index(t)] = {w.damage[index(t)].min * pct / 100.0 + addMin * pct / 100.0,
-                                 w.damage[index(t)].max * pct / 100.0 + addMax * pct / 100.0};
-            }
-            double hit = 0.0, erosion = 0.0;
-            for (const DamagePortion& p : withGained(applyConversions(raw, conversions))) {
-                EvalContext finalCtx = ctx, historyCtx = ctx;
-                finalCtx.damageTypes = bit(p.type);
-                historyCtx.damageTypes = p.history;
-                double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
-                           db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken"}, finalCtx);
-                if (cfg.flag("frostbitten") && p.type == DamageType::Cold)
-                    v *= 1.0 + r.frostbiteRating / 100.0 *
-                                   (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, finalCtx) / 100.0);
-                if (p.type != DamageType::Physical)
-                    v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, finalCtx)) / 100.0;
-                v *= 1.0 - ((p.type == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
-                            db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
-                hit += v;
-                if (p.type == DamageType::Erosion) erosion += v;
-            }
-            // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
-            double chance = std::clamp((w.critRating + base("CritRating")) * critInc * critMore * constants::kCritChancePerRating,
-                                       0.0, constants::kMaxCritChance);
-            if (flagSet("LuckyCrit")) chance = 1.0 - (1.0 - chance) * (1.0 - chance);
-            const double hitScale = common * ((1.0 - chance) + chance * r.critMultiplier * onCrit);
-            hit *= hitScale;
-            erosion *= hitScale;
+            // Both hands attack at the average of the weapons' speeds (owner's sheet: 1.35 and 1.46 swords give
+            // 1.405 x bonuses on each hand, whichever hand holds which).
+            double weaponSpeed = 0.0;
+            for (const WeaponStats& w : weapons) weaponSpeed += w.attackSpeed / static_cast<double>(weapons.size());
+            for (const WeaponStats& w : weapons) {
+                DamageByType raw{};
+                for (DamageType t : kAllDamageTypeList) {
+                    EvalContext tctx = ctx;
+                    tctx.damageTypes = bit(t);
+                    const double addMin = db.sum(ModType::Base, {"AddedDamageMin"}, tctx);
+                    const double addMax = db.sum(ModType::Base, {"AddedDamageMax"}, tctx);
+                    // Weapon attacks: added damage effectiveness equals the hit component % (confirmed).
+                    raw[index(t)] = {w.damage[index(t)].min * pct / 100.0 + addMin * pct / 100.0,
+                                     w.damage[index(t)].max * pct / 100.0 + addMax * pct / 100.0};
+                }
+                double hit = 0.0, erosion = 0.0;
+                for (const DamagePortion& p : withGained(applyConversions(raw, conversions))) {
+                    EvalContext finalCtx = ctx, historyCtx = ctx;
+                    finalCtx.damageTypes = bit(p.type);
+                    historyCtx.damageTypes = p.history;
+                    double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
+                               db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken"}, finalCtx);
+                    if (cfg.flag("frostbitten") && p.type == DamageType::Cold)
+                        v *= 1.0 + r.frostbiteRating / 100.0 *
+                                       (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, finalCtx) / 100.0);
+                    if (p.type != DamageType::Physical)
+                        v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, finalCtx)) / 100.0;
+                    v *= 1.0 - ((p.type == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
+                                db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
+                    hit += v;
+                    if (p.type == DamageType::Erosion) erosion += v;
+                }
+                // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
+                double chance = std::clamp((w.critRating + base("CritRating")) * critInc * critMore * constants::kCritChancePerRating,
+                                           0.0, constants::kMaxCritChance);
+                if (flagSet("LuckyCrit")) chance = 1.0 - (1.0 - chance) * (1.0 - chance);
+                const double hitScale = common * ((1.0 - chance) + chance * critMultiplier * onCrit);
+                hit *= hitScale;
+                erosion *= hitScale;
 
-            const double aps = weaponSpeed * (1.0 + speedInc / 100.0) * speedMore;
-            r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
-            if (&w == &weapons.front()) r.critChance = chance;
-            damagePerCycle += hit;
-            erosionPerCycle += erosion;
-            timePerCycle += aps > 0 ? 1.0 / aps : 0.0;
-        }
-        // Skills alternate weapons by default, one hit per weapon in turn (confirmed), at the shared speed.
-        r.castsPerSecond = timePerCycle > 0 ? static_cast<double>(weapons.size()) / timePerCycle : 0.0;
+                const double aps = weaponSpeed * (1.0 + st.speedInc / 100.0) * speedMore;
+                if (log) {
+                    r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
+                    if (&w == &weapons.front()) r.critChance = chance;
+                    r.critMultiplier = critMultiplier;
+                }
+                st.damage += hit / static_cast<double>(weapons.size());
+                st.erosion += erosion / static_cast<double>(weapons.size());
+                st.time += aps > 0 ? 1.0 / aps / static_cast<double>(weapons.size()) : 0.0;
+            }
+            return st;
+        };
+        const Strike plain = strike(true);
+        r.castsPerSecond = plain.time > 0 ? 1.0 / plain.time : 0.0;
 
         // Multistrike (owner, confirmed): each full 100% chance is a guaranteed extra attack, the rest is the
         // chance of one more; the count does not grow between uses. The k-th extra attack deals
@@ -529,27 +542,161 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
         const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) | bit(SkillTag::Sentry);
-        const double msChance = std::max(0.0, base("MultistrikeChance") / 100.0);
-        if (msChance > 0.0 && !(s.tags & noMultistrike)) {
-            const double increment = base("MultistrikeIncrement") / 100.0 * db.more({"MultistrikeIncrement"}, ctx);
-            const double full = std::floor(msChance);
-            const double extraChance = msChance - full;
-            // Time of an extra attack relative to an attack outside Multistrike.
-            const double extraTime = (1.0 + speedInc / 100.0) /
-                                     (1.0 + (speedInc + kMultistrikeAttackSpeed + base("MultistrikeAttackSpeed")) / 100.0);
-            for (double k = 1; k <= full + 1; ++k) {
-                const double weight = k <= full ? 1.0 : extraChance;
+        const double msChance = (s.tags & noMultistrike) ? 0.0 : std::max(0.0, base("MultistrikeChance") / 100.0);
+        const double increment = base("MultistrikeIncrement") / 100.0 * db.more({"MultistrikeIncrement"}, ctx);
+        const double msFull = std::floor(msChance);
+        const double msExtraChance = msChance - msFull;
+        // Time of an extra attack relative to an attack outside Multistrike.
+        auto extraTime = [&](double speedInc) {
+            return (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed + base("MultistrikeAttackSpeed")) / 100.0);
+        };
+        if (msChance > 0.0) {
+            for (double k = 1; k <= msFull + 1; ++k) {
+                const double weight = k <= msFull ? 1.0 : msExtraChance;
                 msDamage += weight * std::pow(1.0 + increment, k);
-                msTime += weight * extraTime;
+                msTime += weight * extraTime(plain.speedInc);
             }
             r.multistrikeAttacks = 1.0 + msChance;
             r.breakdown.add("Multistrike", std::format("{:.2f} attacks per chain, +{:.1f}% increment: x{:.3f} damage over x{:.3f} time",
                                                        r.multistrikeAttacks, increment * 100.0, msDamage, msTime));
         }
+
+        // Added flat damage for attacks' ailments is the weapon's damage plus flat added damage (tlidb); the
+        // main-hand weapon is used.
+        EvalContext allTypes = ctx;
+        allTypes.damageTypes = kAllDamageTypesMask;
+        double flat = (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
+        for (const DamageRange& d : weapons.front().damage) flat += d.avg();
+
+        // --- Combo skills (owner): Starter 1 -> Starter 2 -> Finisher, over and over; starters are never
+        // repeated, and the dummy is hit without pauses, so Combo Points never fall off. Each Starter gains
+        // Combo Points; the Finisher consumes them all and deals one more hit per point, up to the card's cap.
+        // Combo Finisher Amplification multiplies the Finisher only, its sources adding together. Combo Damage
+        // Enhancement is a bucket of its own, applied through the mods (they require the Combo tag).
+        // A Multistrike's extra attacks advance the combo: each one is the next stage.
+        if ((s.tags & bit(SkillTag::Combo)) && !s.attackComponents.empty()) {
+            const std::vector<MainSkill::AttackComponent>& stages = s.attackComponents;
+            const std::size_t n = stages.size();
+            int starters = 0;
+            for (const auto& st : stages) starters += st.name.starts_with("combo starter") ? 1 : 0;
+            // Each Starter gains 1 Combo Point before "+N Combo Points gained from Combo Starters" (owner: a plain
+            // Crescent Slash Finisher shows exactly 3 damage numbers, 1 + 2 points).
+            const double points = starters * (1.0 + base("ComboPointsPerStarter"));
+            cfg.vars["combo points consumed"] = points;
+
+            // Mark (Spectral Slash, owner's tooltip): +30% additional damage taken from this skill for 5 s, put on by
+            // a stage's hit and removed when the combo ends, so it covers the later stages of every combo.
+            // ASSUMED: the hit that inflicts it does not benefit from it.
+            std::size_t markedFrom = n;
+            for (std::size_t i = 0; i < n; ++i)
+                if (stages[i].inflictsMark) {
+                    markedFrom = i + 1;
+                    break;
+                }
+            if (markedFrom < n) {
+                Mod m = builtin("DamageTaken", ModType::Additional, kMarkDamageTaken, "Mark");
+                m.conditions.push_back({"marked"});
+                db.add(m);
+            }
+
+            std::vector<double> damage(n), time(n), hits(n), extra(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto& st = stages[i];
+                const bool starter = st.name.starts_with("combo starter");
+                const std::string stageFlag = starter ? "combo starter" : "combo finisher";
+                cfg.flags[stageFlag] = true;
+                cfg.flags[st.name] = true;
+                cfg.flags["marked"] = i >= markedFrom;
+                const Strike one = strike(false);
+                hits[i] = st.hits;
+                double perHit = st.hits;
+                if (st.hitsPerPointCap > 0) {
+                    // Spectral Slash (owner's dummy numbers 268, ~268, 80, 81 with 2 points): the base Clone hits as hard
+                    // as the Finisher; the Clones gained from points hit for (100 - falloff)% (30% at 70%).
+                    const double cap = st.hitsPerPointCap;
+                    const double always = std::min(static_cast<double>(st.baseExtraHits), cap);
+                    const double more = std::min(points, cap - always);
+                    hits[i] += always + more;
+                    perHit += always + more * (1.0 - st.extraHitFalloffPct / 100.0);
+                }
+                double scale = st.weaponDamagePct / 100.0 * perHit;
+                // Combo Finisher Amplification counts once per Combo Point consumed (owner's dummy: Spectral Slash's
+                // Finisher hit for 268 = 167.3 x (1 + 30% x 2 points)).
+                if (!starter) scale *= 1.0 + base("ComboFinisherAmplification") / 100.0 * points;
+                damage[i] = one.damage * scale * r.hitsPerCast * r.tangles;
+                time[i] = one.time;
+                extra[i] = extraTime(one.speedInc);
+                cfg.flags.erase(stageFlag);
+                cfg.flags.erase(st.name);
+                cfg.flags.erase("marked");
+                r.breakdown.add("Combo", std::format("{}: {:.0f}% x {:.4g} hit(s){} = {:.4g} per attack, {:.3f} s",
+                                                     st.name, st.weaponDamagePct, hits[i],
+                                                     starter ? "" : std::format(", {:.0f} points consumed", points),
+                                                     damage[i], time[i]));
+            }
+
+            // The sequence: each stage once, and "+N Combo Finisher charge(s)" casts the Finisher N more times, each
+            // consuming the same points (tlidb Combo manual).
+            const int finisherCharges = std::max(0, static_cast<int>(base("ComboFinisherCharges")));
+            std::vector<std::size_t> order;
+            for (std::size_t i = 0; i < n; ++i) {
+                order.push_back(i);
+                if (!stages[i].name.starts_with("combo starter"))
+                    for (int c = 0; c < finisherCharges; ++c) order.push_back(i);
+            }
+            const std::size_t len = order.size();
+
+            // Chains of 1 + Multistrike attacks walk through the sequence. Which step a chain starts on is averaged
+            // over a long fight that opens on Starter 1 (a Cesaro average, so chains that always line up count).
+            std::vector<std::pair<int, double>> lengths{{1 + static_cast<int>(msFull), 1.0 - msExtraChance}};
+            if (msExtraChance > 0.0) lengths.push_back({2 + static_cast<int>(msFull), msExtraChance});
+            std::vector<double> at(len, 0.0), share(len, 0.0);
+            at[0] = 1.0;
+            constexpr int kChains = 600;
+            for (int c = 0; c < kChains; ++c) {
+                std::vector<double> next(len, 0.0);
+                for (std::size_t i = 0; i < len; ++i) {
+                    share[i] += at[i] / kChains;
+                    for (auto [chain, p] : lengths) next[(i + static_cast<std::size_t>(chain)) % len] += at[i] * p;
+                }
+                at = std::move(next);
+            }
+            double chainTime = 0.0, chainAttacks = 0.0, chainHits = 0.0, chainDamage = 0.0;
+            std::vector<double> stageDamage(n, 0.0);
+            for (std::size_t i = 0; i < len; ++i) {
+                for (auto [chain, p] : lengths) {
+                    for (int k = 0; k < chain; ++k) {
+                        const std::size_t j = order[(i + static_cast<std::size_t>(k)) % len];
+                        const double w = share[i] * p;
+                        stageDamage[j] += w * damage[j] * std::pow(1.0 + increment, k);
+                        chainTime += w * time[j] * (k == 0 ? 1.0 : extra[j]);
+                        chainHits += w * hits[j];
+                        chainAttacks += w;
+                    }
+                }
+            }
+            for (std::size_t i = 0; i < n; ++i) {
+                const double dps = chainTime > 0 ? stageDamage[i] / chainTime : 0.0;
+                r.components.push_back({stages[i].name, dps, true});
+                r.breakdown.add("DPS", std::format("{}: {:.4g} DPS", stages[i].name, dps));
+                r.dps += dps;
+                chainDamage += stageDamage[i];
+            }
+            r.castsPerSecond = chainTime > 0 ? chainAttacks / chainTime : 0.0;
+            r.averageHit = chainAttacks > 0 ? chainDamage / chainAttacks / (r.hitsPerCast * r.tangles) : 0.0;
+            r.hitDps = r.dps;
+            // Every hit of every stage rolls for ailments.
+            const double hitsPerSecond = chainTime > 0 ? chainHits / chainTime : 0.0;
+            addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0, hitsPerSecond * projectiles * r.tangles);
+            addAilments(hitsPerSecond * projectiles * r.tangles, flat);
+            r.breakdown.add("DPS", std::format("combo of {} casts, {:.2f} attacks/s, {:.2f} hits/s, total {:.4g}",
+                                               len, r.castsPerSecond, hitsPerSecond, r.dps));
+            return r;
+        }
+
         const double attacksPerSecond = r.castsPerSecond;   // outside Multistrike
         r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
-        const double dpsAt100 = (damagePerCycle / static_cast<double>(weapons.size())) * r.hitsPerCast *
-                                attacksPerSecond * msDamage / msTime * r.tangles;
+        const double dpsAt100 = plain.damage * r.hitsPerCast * attacksPerSecond * msDamage / msTime * r.tangles;
 
         // Multi-part attacks (e.g. Ice Shot's lances and explosion) each get their own DPS; whether a
         // part hits the main target depends on the situation, so each can be excluded from the total.
@@ -567,19 +714,14 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                 includedPct += part.weaponDamagePct;
             }
         }
-        r.averageHit = damagePerCycle / static_cast<double>(weapons.size()) * includedPct / 100.0;
+        r.averageHit = plain.damage * includedPct / 100.0;
         r.hitDps = r.dps;
-        addDeterioration(damagePerCycle > 0 ? r.hitDps * erosionPerCycle / damagePerCycle : 0.0,
+        addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0,
                          r.castsPerSecond * projectiles * r.tangles);
 
-        // Every included part's hit rolls for ailments. Added flat damage for attacks is the weapon's
-        // damage plus flat added damage (tlidb); the main-hand weapon is used.
+        // Every included part's hit rolls for ailments.
         int includedParts = 0;
         for (const ComponentDps& c : r.components) includedParts += c.included ? 1 : 0;
-        EvalContext allTypes = ctx;
-        allTypes.damageTypes = kAllDamageTypesMask;
-        double flat = (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
-        for (const DamageRange& d : weapons.front().damage) flat += d.avg();
         addAilments(r.castsPerSecond * projectiles * r.tangles * includedParts, flat);
 
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));

@@ -117,9 +117,10 @@ TagMask cardTags(const nlohmann::json& card) {
     return tags;
 }
 
-int skillLevel(const BuildState& b, TagMask tags) {
+// `base` is the gem's own level (20 unless the build says otherwise), before "+X Skill Level" mods.
+int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
     EvalContext ctx{tags, 0, &b.config};
-    return kBaseSkillLevel + static_cast<int>(b.mods.sum(ModType::Base, {"SkillLevel"}, ctx));
+    return base + static_cast<int>(b.mods.sum(ModType::Base, {"SkillLevel"}, ctx));
 }
 
 // Level-table text for a skill at `level` (tables stop at 40; damaging skills repeat level 20 above 20).
@@ -266,13 +267,15 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
             s.mainStats.push_back(it->str());
     }
 
-    // Facts read from the level-20 row (damaging skills repeat it above 20).
+    // Facts read from the skill's own row up to level 20; damaging skills repeat the level-20 row above 20 and
+    // scale with the per-level multiplier instead.
+    const int row = std::clamp(s.level, 1, kBaseSkillLevel);
     const auto& levels = card.value("levels", nlohmann::json::array());
-    if (levels.size() >= kBaseSkillLevel && levels[kBaseSkillLevel - 1].contains("added_damage_effectiveness") &&
-        levels[kBaseSkillLevel - 1]["added_damage_effectiveness"].is_number())
-        s.addedDamageEffectiveness = levels[kBaseSkillLevel - 1]["added_damage_effectiveness"].get<double>() / 100.0;
+    if (static_cast<int>(levels.size()) >= row && levels[row - 1].contains("added_damage_effectiveness") &&
+        levels[row - 1]["added_damage_effectiveness"].is_number())
+        s.addedDamageEffectiveness = levels[row - 1]["added_damage_effectiveness"].get<double>() / 100.0;
     std::string text;
-    for (const auto& l : levelText(card, kBaseSkillLevel)) text += normalizeText(l.get<std::string>()) + "\n";
+    for (const auto& l : levelText(card, row)) text += normalizeText(l.get<std::string>()) + "\n";
     std::smatch m;
     static const std::regex kDeals(R"(deals (\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) (?:spell |attack |hit )?(\w+) damage)");
     if (std::regex_search(text, m, kDeals)) {
@@ -285,13 +288,30 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     }
     // Attack hit components: a "Name:" line names the component whose "Deals X% Weapon Attack Damage" follows.
     static const std::regex kWeaponPct(R"(deals (\d+(?:\.\d+)?)% weapon attack damage)");
+    // Combo stages (owner): "Deals 6 hit(s) of damage in total"; the Finisher deals one more hit per Combo Point
+    // consumed, up to a cap (Crescent Slash), or one more Clone per point with its own falloff (Spectral Slash).
+    static const std::regex kHits(R"(deals (\d+) hit(?:\(s\)|s)? of damage in total)");
+    static const std::regex kPerPoint(R"(deals an additional hit of damage for every combo point consumed, up to (\d+))");
+    // Spectral Slash (owner's test): the Finisher always makes 1 Clone, and 2 points made 2 more; each Clone hit
+    // showed 30% of the Finisher's own hit. ASSUMED: "up to 4 Clone(s)" caps the Clones in total, base one included.
+    static const std::regex kPerPointClone(R"(generates 1 additional clone for every combo point consumed, up to (\d+))");
+    static const std::regex kCloneFalloff(R"(falloff coefficient of the clones' shotgun effect is (\d+(?:\.\d+)?)%)");
     std::string component;
-    for (const auto& l : levelText(card, kBaseSkillLevel)) {
+    for (const auto& l : levelText(card, row)) {
         const std::string line = normalizeText(l.get<std::string>());
         std::smatch pm;
         if (!line.empty() && line.back() == ':') component = line.substr(0, line.size() - 1);
         else if (std::regex_search(line, pm, kWeaponPct))
             s.attackComponents.push_back({component.empty() ? "hit" : component, std::stod(pm[1].str())});
+        else if (s.attackComponents.empty()) continue;
+        else if (std::regex_search(line, pm, kHits)) s.attackComponents.back().hits = std::stod(pm[1].str());
+        else if (std::regex_search(line, pm, kPerPoint)) s.attackComponents.back().hitsPerPointCap = std::stoi(pm[1].str());
+        else if (line.starts_with("on hit, inflicts mark")) s.attackComponents.back().inflictsMark = true;
+        else if (std::regex_search(line, pm, kPerPointClone)) {
+            s.attackComponents.back().hitsPerPointCap = std::stoi(pm[1].str());
+            s.attackComponents.back().baseExtraHits = 1;
+        }
+        else if (std::regex_search(line, pm, kCloneFalloff)) s.attackComponents.back().extraHitFalloffPct = std::stod(pm[1].str());
     }
     static const std::regex kExtra(R"(generates 1 additional .*? for every \+(\d+) projectile quantity, up to \+(\d+))");
     if (std::regex_search(text, m, kExtra)) {
@@ -509,7 +529,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const nlohmann::json* card = data.skill(name);
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
         if (name == b.main.name) tags |= bit(SkillTag::Main);
-        const int level = skillLevel(b, tags);
+        const int level = skillLevel(b, tags, s.value("level", kBaseSkillLevel));
 
         if (name == b.main.name) {
             b.main.tags = tags;

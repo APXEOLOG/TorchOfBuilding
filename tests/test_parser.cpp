@@ -357,3 +357,61 @@ TEST_CASE("Skill-card wordings: conversions, projectile count, Wilt, Frostbite, 
     CHECK(attack.mods[0].value == Approx(20));
     CHECK(attack.mods[0].requiredTags == bit(SkillTag::Attack));
 }
+
+TEST_CASE("Combo wordings: stage conditions, Finisher Amplification, Combo Points, Damage Enhancement") {
+    ParseResult s1 = parseModLine("+20% additional Attack Speed for the Combo Starter 1 of this skill");
+    REQUIRE(s1.ok);
+    CHECK(s1.selfScoped);
+    CHECK(s1.mods.at(0).stat == "AttackSpeed");
+    CHECK(s1.mods[0].conditions.at(0).flag == "combo starter 1");
+
+    ParseResult starter = parseModLine("-15% Attack Speed for the supported skill's Combo Starter");
+    REQUIRE(starter.ok);
+    CHECK(starter.supportScoped);
+    CHECK(starter.mods.at(0).conditions.at(0).flag == "combo starter");
+
+    ParseResult finisher = parseModLine("+37% additional Hit Damage for the Combo Finisher of the supported skill");
+    REQUIRE(finisher.ok);
+    CHECK(finisher.supportScoped);
+    CHECK(finisher.mods.at(0).stat == "HitDamage");
+    CHECK(finisher.mods[0].conditions.at(0).flag == "combo finisher");
+    CHECK(parseModLine("+22% Critical Strike Damage for Combo Finishers").mods.at(0).conditions.at(0).flag == "combo finisher");
+
+    ParseResult perPoint = parseModLine(
+        "+60% additional damage for the Combo Finisher of the supported skill for every 1 Combo Point consumed, stacking up to 4 time(s)");
+    REQUIRE(perPoint.ok);
+    CHECK(perPoint.mods.at(0).conditions.at(0).flag == "combo finisher");
+    REQUIRE(perPoint.mods[0].per);
+    CHECK(perPoint.mods[0].per->var == "combo points consumed");
+
+    ParseResult amp = parseModLine("+30% Combo Finisher Amplification for this skill");
+    REQUIRE(amp.ok);
+    CHECK(amp.mods.at(0).stat == "ComboFinisherAmplification");
+    CHECK(amp.mods[0].value == Approx(30));
+
+    ParseResult points = parseModLine("+1 Combo Points gained from Combo Starters for the supported skill");
+    REQUIRE(points.ok);
+    CHECK(points.mods.at(0).stat == "ComboPointsPerStarter");
+
+    ParseResult enhancement =
+        parseModLine("+80% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)");
+    REQUIRE(enhancement.ok);
+    CHECK(enhancement.mods.at(0).type == ModType::Bucket);
+    CHECK(enhancement.mods[0].requiredTags == bit(SkillTag::Combo));
+    CHECK(enhancement.mods[0].conditions.at(0).var == "combo points consumed");
+    CHECK(enhancement.mods[0].conditions[0].atLeast == Approx(8));
+
+    CHECK(parseModLine("-25% additional damage when this skill is triggered").mods.at(0).conditions.at(0).flag == "skill triggered");
+
+    for (const char* line : {"Combo Starter 2:", "Deals 6 hit(s) of damage in total",
+                             "Deals an additional hit of damage for every Combo Point consumed, up to 4 additional hit(s)",
+                             "When the Combo Starter of this skill hits, gains 1 stacks of Moon Halo",
+                             "After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter",
+                             "+5% movement distance for this skill's Starter for each current Combo Point. Stacks up to 4 time(s)",
+                             "+3% Skill Area for this skill's Combo Starter per 1 Combo Point(s)"}) {
+        ParseResult r = parseModLine(line);
+        INFO(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}

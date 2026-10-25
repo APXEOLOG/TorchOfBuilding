@@ -228,6 +228,28 @@ GameData attackData() {
                               {"stats", {{"Cast Speed", "1"}}}, {"levels", ranged}};
     d.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Cold"}},
                              {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}}, {"levels", spell}};
+    nlohmann::json combo = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        combo.push_back({{"level", i},
+                         {"text", {"Combo Starter 1:", "Deals 200% Weapon Attack Damage",
+                                   "Combo Starter 2:", "Deals 50% Weapon Attack Damage", "Deals 4 hit(s) of damage in total",
+                                   "-50% additional Attack Speed for the Combo Starter 2 of this skill",
+                                   "Combo Finisher:", "Deals 100% Weapon Attack Damage.",
+                                   "Deals an additional hit of damage for every Combo Point consumed, up to 4 additional hit(s)",
+                                   "+30% Combo Finisher Amplification for this skill",
+                                   "-25% additional damage when this skill is triggered"}}});
+    d.skills["Test Combo"] = {{"name", "Test Combo"}, {"tags", {"Attack", "Melee", "Physical", "Combo"}},
+                              {"stats", nlohmann::json::object()}, {"levels", combo}};
+    nlohmann::json clones = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        clones.push_back({{"level", i},
+                          {"text", {"Combo Starter 1:", "Deals 100% Weapon Attack Damage", "On hit, inflicts Mark to the enemy",
+                                    "Combo Starter 2:", "Deals 100% Weapon Attack Damage",
+                                    "Combo Finisher:", "Deals 100% Weapon Attack Damage",
+                                    "Generates 1 additional Clone for every Combo Point consumed, up to 4 Clone(s)",
+                                    "The falloff coefficient of the Clones' Shotgun Effect is 70%"}}});
+    d.skills["Test Clones"] = {{"name", "Test Clones"}, {"tags", {"Attack", "Melee", "Physical", "Combo"}},
+                               {"stats", nlohmann::json::object()}, {"levels", clones}};
     return d;
 }
 
@@ -777,3 +799,97 @@ TEST_CASE("Nether King board lines are recognised") {
         CHECK(r.inert);
     }
 }
+
+TEST_CASE("Combo: Starter 1, Starter 2 and Finisher in turn; the Finisher hits once more per Combo Point") {
+    // At 100% weapon damage a hit is 240 x 0.5 armor x 1.0375 crit; 1.8 attacks/s before a stage's own speed.
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
+    // Starter 1: 200%. Starter 2: 4 hits of 50%, -50% additional attack speed. Finisher: 100% x (1 + 2 points)
+    // x (1 + 30% Amplification per point consumed). "When this skill is triggered" never holds for the main skill.
+    const SkillDpsResult r = skillWith("Test Combo", {});
+    REQUIRE(r.components.size() == 3);
+    CHECK(r.components[0].name == "combo starter 1");
+    CHECK(r.components[2].name == "combo finisher");
+    CHECK(r.dps == Approx(per100 * (2.0 + 2.0 + 3.0 * 1.6) / (4 * t)));
+    CHECK(r.components[2].dps == Approx(per100 * 3.0 * 1.6 / (4 * t)));
+    CHECK(r.castsPerSecond == Approx(3 / (4 * t)));
+
+    // +1 Combo Point per Starter: 4 points, 5 Finisher hits; Amplification sources add (50% x 4 points).
+    CHECK(skillWith("Test Combo", {"+1 Combo Points gained from Combo Starters", "+20% Combo Finisher Amplification"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 5.0 * 3.0) / (4 * t)));
+    // More points than the card's cap: still 4 extra hits, but "at least 8 points consumed" holds. Combo Damage
+    // Enhancement affixes add together (2 x 50% = x2) and multiply every stage.
+    CHECK(skillWith("Test Combo", {"+3 Combo Points gained from Combo Starters",
+                                   "+50% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)",
+                                   "+50% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)"}).dps ==
+          Approx(2.0 * per100 * (2.0 + 2.0 + 5.0 * (1 + 0.3 * 8)) / (4 * t)));
+    CHECK(skillWith("Test Combo", {"+2 Combo Points gained from Combo Starters",
+                                   "+50% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (4 * t)));
+    // Combo Damage Enhancement does nothing for other skills.
+    CHECK(skillWith("Test Strike", {"+50% Combo Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
+
+    // Stage-only lines apply to their stage.
+    CHECK(skillWith("Test Combo", {"+50% additional damage for Combo Finishers"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 3.0 * 1.6 * 1.5) / (4 * t)));
+    CHECK(skillWith("Test Combo", {"+100% additional Attack Speed for Combo Starters"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 3.0 * 1.6) / (t / 2 + t + t)));
+}
+
+TEST_CASE("Combo: an extra Finisher charge casts the Finisher again with the same points") {
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
+    CHECK(skillWith("Test Combo", {"+1 Combo Finisher charge(s)"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 2 * 3.0 * 1.6) / (5 * t)));
+}
+
+TEST_CASE("Combo: Spectral Slash style Clones, a full-damage base Clone plus 30% Clones per point") {
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
+    // Owner's dummy with 2 points: the Finisher's hit and the base Clone at full damage, 2 Clones at 30%
+    // (268, ~268, 80, 81). Starter 1 inflicts Mark, +30% additional damage taken for Starter 2 and the Finisher.
+    CHECK(skillWith("Test Clones", {}).dps == Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 2 * 0.3)) / (3 * t)));
+    // 4 points: capped at 4 Clones in total, the base one included (ASSUMED reading of "up to 4 Clone(s)").
+    CHECK(skillWith("Test Clones", {"+1 Combo Points gained from Combo Starters"}).dps ==
+          Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 3 * 0.3)) / (3 * t)));
+}
+
+TEST_CASE("Combo: Multistrike's extra attacks are the next stages") {
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8, e = 1.0 / 1.2;
+    const double s1 = 2.0, s2 = 2.0, fin = 3.0 * 1.6;
+    // 200%: every chain is Starter 1, Starter 2, Finisher, with 10% compounding increment and faster follow-ups.
+    CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", "Multistrikes deal 10% increasing damage"}).dps ==
+          Approx(per100 * (s1 + s2 * 1.1 + fin * 1.21) / (t + 2 * t * e + t * e)));
+    // 100%: chains of two start on every stage in turn, so each stage is a first and a follow-up attack equally often.
+    CHECK(skillWith("Test Combo", {"+100% Multistrike Chance"}).dps ==
+          Approx(per100 * 2 * (s1 + s2 + fin) / ((t + 2 * t + t) * (1 + e))));
+}
+
+TEST_CASE("Combo skill cards load as Starter 1, Starter 2 and Finisher") {
+    nlohmann::json build = youga();
+    build["skills"]["main"] = "Crescent Slash";
+    build["skills"]["active"] = nlohmann::json::array({{{"name", "Crescent Slash"}}});
+    const MainSkill crescent = loadBuild(gameData(), build).main;
+    CHECK((crescent.tags & bit(SkillTag::Combo)) != 0);
+    REQUIRE(crescent.attackComponents.size() == 3);
+    CHECK(crescent.attackComponents[0].name == "combo starter 1");
+    CHECK(crescent.attackComponents[1].hits == 6);
+    CHECK(crescent.attackComponents[1].weaponDamagePct == Approx(83));
+    CHECK(crescent.attackComponents[2].name == "combo finisher");
+    CHECK(crescent.attackComponents[2].hitsPerPointCap == 4);
+
+    build["skills"]["main"] = "Spectral Slash";
+    build["skills"]["active"][0]["name"] = "Spectral Slash";
+    const MainSkill spectral = loadBuild(gameData(), build).main;
+    REQUIRE(spectral.attackComponents.size() == 3);
+    CHECK(spectral.attackComponents[2].hitsPerPointCap == 4);
+    CHECK(spectral.attackComponents[2].baseExtraHits == 1);
+    CHECK(spectral.attackComponents[2].extraHitFalloffPct == Approx(70));
+    CHECK(crescent.attackComponents[2].baseExtraHits == 0);
+
+    // A gem below level 20 reads its own row of the card.
+    nlohmann::json bare;
+    bare["skills"]["main"] = "Spectral Slash";
+    bare["skills"]["active"] = nlohmann::json::array({{{"name", "Spectral Slash"}, {"level", 17}}});
+    const MainSkill level17 = loadBuild(gameData(), bare).main;
+    CHECK(level17.level == 17);
+    REQUIRE(level17.attackComponents.size() == 3);
+    CHECK(level17.attackComponents[0].weaponDamagePct == Approx(375));
+    CHECK(level17.attackComponents[2].weaponDamagePct == Approx(117));}

@@ -151,6 +151,8 @@ constexpr StatWords kPercentStats[] = {
     {"intelligence", "Intelligence", ModType::Increased},
     {"strength", "Strength", ModType::Increased},
     {"dexterity", "Dexterity", ModType::Increased},
+    // Multiplies the Combo Finisher only, a bucket of its own; sources add (owner).
+    {"combo finisher amplification", "ComboFinisherAmplification", ModType::Base},
 };
 
 constexpr StatWords kFlatStats[] = {
@@ -163,6 +165,8 @@ constexpr StatWords kFlatStats[] = {
     {"strength", "Strength", ModType::Base},
     {"dexterity", "Dexterity", ModType::Base},
     {"projectile quantity", "ProjectileQuantity", ModType::Base},
+    {"combo points gained from combo starters", "ComboPointsPerStarter", ModType::Base},
+    {"combo finisher charge", "ComboFinisherCharges", ModType::Base},
 };
 
 // Exact (normalized) lines that set a flag stat.
@@ -200,7 +204,7 @@ const std::vector<std::regex>& inertPatterns() {
     static const std::vector<std::regex> k = {
         re(R"(\b(life|energy shield|mana|evasion|armor|resistance|movement speed|block ratio|skill area|)"
            R"(skill cost|minion|minions|barrier|defense|xp|avoid|immune|regenerates|restores|blessing duration|)"
-           R"(parabolic|knockback|blind|slow|max charges|damage over time taken|damage taken|crowd control|ailment duration)\b)"),
+           R"(parabolic|knockback|movement distance|refractions?|blind|slow|max charges|damage over time taken|damage taken|crowd control|ailment duration)\b)"),
         re(R"(^(homing frost bolt:|deals \d+-\d+ |generates \d+ additional|base condensation time|cast speed affects|)"
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
@@ -212,6 +216,14 @@ const std::vector<std::regex>& inertPatterns() {
            R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
            R"(defeating enemies can increase|)"
+           // Combo stage facts the loader reads from the card, and Moon Halo / Wind Wake, which only matter
+           // when another effect turns them into damage (owner).
+           R"(deals \d+ hits? of damage in total|deals an additional hit of damage|)"
+           R"(the falloff coefficient of the clones|when the combo starter of this skill hits, gains|)"
+           R"(after casting this skill's starter, gains|combo (starter \d|finisher):$|)"
+           // Spectral Slash's Mark: the loader reads which stage inflicts it; the dummy is a single target.
+           R"(on hit, inflicts mark|on hit, spreads the target's mark|when defeating an enemy, this skill directly spreads|)"
+           R"(removes mark from enemies|this skill can only hit \d+ enem|)"
            // The follower's Projectile Amplification: counted from the build's projectile_amplification_stacks.
            R"(this unit and nearby allies gain \d+ stacks? of projectile amplification|)"
            // Memory Revival lines that open a base trait memory slot; the Hero editor applies them.
@@ -237,6 +249,8 @@ const std::vector<Rule>& rules() {
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("Damage", ModType::Bucket, std::stod(m[1].str()));
                              mod.group = trim(m[2].str()) + " damage enhancement";
+                             // Combo Damage Enhancement: damage and Ailment Damage of Combo skills (owner).
+                             if (mod.group == "combo damage enhancement") mod.requiredTags = bit(SkillTag::Combo);
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -636,6 +650,22 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     for (std::size_t pos; (pos = s.find("clockwork core")) != std::string::npos;) s.replace(pos, 14, "clockworkcore");
 
     if (strip(s, " (multiplies)")) result.multiplies = true;
+    // Combo stages, before the strips below: "for the Combo Finisher of this skill", "for the supported skill's
+    // Combo Starter", "for this skill's Combo Starter", "for Combo Finishers" all become "for combo <stage>",
+    // a condition the engine sets while working out that stage (owner).
+    {
+        static const std::regex kStage = re(R"( for (the supported skill's |this skill's |the )?combo (starter \d|starters?|finishers?))"
+                                            R"(( of (?:this|the supported) skill)?)");
+        std::smatch sm;
+        if (std::regex_search(s, sm, kStage)) {
+            const std::string who = sm[1].str() + sm[3].str();
+            if (who.find("supported") != std::string::npos) result.supportScoped = true;
+            else if (who.find("this skill") != std::string::npos) result.selfScoped = true;
+            std::string stage = sm[2].str();
+            if (stage.back() == 's') stage.pop_back();
+            s = sm.prefix().str() + " for combo " + stage + sm.suffix().str();
+        }
+    }
     // Before the strips below, which would cut "for the supported skill" out of "for the supported skills cast by".
     for (std::size_t pos; (pos = s.find("the supported skills cast by")) != std::string::npos;) {
         s.erase(pos, 14);   // drop "the supported "
@@ -696,6 +726,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "unfired frost bolt")) return "unfired bolts";
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
     if (contains(v, "aura")) return "auras";
+    if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     return v;
 }
 
@@ -727,6 +758,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     std::vector<Condition> conditions;
     std::smatch m;
+
+    // "for combo <stage>", left by preprocess wherever it sits in the line: true while that stage is worked out.
+    static const std::regex kComboStage = re(R"( for combo (starter \d|starter|finisher)\b)");
+    if (std::regex_search(s, m, kComboStage)) {
+        conditions.push_back({"combo " + m[1].str()});
+        s = trim(m.prefix().str() + m.suffix().str());
+    }
 
     // Reap sources: "Reaps 0.3 s of Damage Over Time when the skill hits. The effect has a 6 s Recovery
     // Time against the same target". Matched before the generic condition clauses, which would read
@@ -851,6 +889,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kAgainst = re(R"(^(.*) (?:against|to) (\w+) (?:enemies|targets?)$)");
     static const std::regex kIfCursed = re(R"(^(.*) if affected by curses.*$)");
     static const std::regex kIfYouHave = re(R"(^(.*) if you have (.+)$)");
+    static const std::regex kComboConsumed =
+        re(R"(^(.*) if the combo finisher cast recently consumes at least (\d+) combo points?$)");
+    // Never true for the main skill, which is cast, not triggered.
+    static const std::regex kTriggered = re(R"(^(.*) when this skill is triggered$)");
     // "+20% additional Hit Damage for (the supported) skills cast by Spell Burst", "... for skills cast by
     // Spell Burst during the next 2 Spell Burst(s) activated after casting the supported skill".
     static const std::regex kCastByBurst = re(
@@ -884,6 +926,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kIfCursed)) {
             conditions.push_back({"cursed"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kComboConsumed)) {
+            conditions.push_back({{}, false, "combo points consumed", std::stod(m[2].str())});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kTriggered)) {
+            conditions.push_back({"skill triggered"});
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kIfYouHave)) {
