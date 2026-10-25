@@ -13,6 +13,7 @@ add_library(tob_engine STATIC
     src/Build.cpp
     src/Talents.cpp
     src/SkillDps.cpp
+    src/Upgrades.cpp
 )
 
 target_include_directories(tob_engine PUBLIC include)

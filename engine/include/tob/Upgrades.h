@@ -1,0 +1,43 @@
+#pragma once
+
+#include "tob/GameData.h"
+
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace tob {
+
+// Upgrade finder: what a modifier line would add to the build's DPS, and what each part of the build is
+// worth (DPS with it against DPS without it). Both re-run the normal calculation on a changed copy of the
+// build, so they use only mechanics the calculator already has.
+
+struct StatWeight {
+    std::string line;
+    double dps = 0.0;    // DPS with the line added
+    double gain = 0.0;   // dps / base - 1
+    bool used = true;    // false when the calculator does not read the line (unsupported or no DPS effect)
+};
+
+struct Contribution {
+    std::string group;   // Item, Skill, Support, Pactspirit, Follower, Hero Memory, Talent page, Slate
+    std::string name;
+    double dpsWithout = 0.0;
+    double worth = 1.0;  // base / dpsWithout: the multiplier this part gives (0 when DPS without it is 0)
+};
+
+// Main-skill DPS of a build file (0 when it has no main skill).
+double buildDps(const GameData& data, const nlohmann::json& build);
+
+// A set of common modifier lines to compare (flat damage, additional damage, speed, crit, levels, ...).
+std::vector<std::string> defaultUpgradeLines();
+
+// DPS with each line added to the build's extra modifiers, best first.
+std::vector<StatWeight> statWeights(const GameData& data, const nlohmann::json& build, const std::vector<std::string>& lines);
+
+// DPS without each item, non-main skill, main-skill support, Pactspirit, follower, Hero Memory, talent page and
+// slate, most valuable first.
+std::vector<Contribution> contributions(const GameData& data, const nlohmann::json& build);
+
+} // namespace tob
