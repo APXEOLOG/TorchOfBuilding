@@ -7,22 +7,35 @@
 
 class QComboBox;
 class QGridLayout;
-class QGroupBox;
 class QLabel;
 class QSpinBox;
 class QPushButton;
-class QToolButton;
+class QStackedWidget;
 class LinkCanvas;
+class TalentNode;
 
-// Talent pages as the game lays them out: page 1 the main god, page 2 one of that god's four
-// professions, pages 3 and 4 any professions; a page opens at 24 points on the page before. Each panel is a
-// 7x5 grid: column c needs 3c points in the columns to its left, a linked node needs its prerequisite
-// fully allocated, Micro/Medium nodes take 3 points and Legendary Medium 1. Core talents: two on the main
-// god (at 12 and 24 points), one on other panels. Total points are limited by a budget (115 at most).
-// Points and core talents that would break a rule are refused (owner). Any page can be chosen before the page
-// above has 24 points; that, and anything already broken in a loaded build, is listed as a warning.
+// Talent pages as the game lays them out: page 1 the main god, page 2 one of that god's four professions, pages 3
+// and 4 any professions; pages open at character level 1, 26, 50 and 70 (owner; level 100 when the build does
+// not say). Each panel is a 7x5 grid: column c needs 3c points in the columns to its left, a linked node needs
+// its prerequisite fully allocated, Micro/Medium nodes take 3 points and Legendary Medium 1. Core talents: two on
+// the main god (at 12 and 24 points), one on other panels; a page that drops below a core talent's points loses
+// it. A character has one talent point per level from level 2 plus 16 from other sources, 115 at most (owner):
+// spending more than the level gives is allowed with a "Level required" reminder, more than 115 never. Other
+// changes that would break a rule are refused; what a loaded build already breaks is listed as a warning.
 //
-// Build file: "talents" [{board, slot, core, nodes [[col,row,points]], prism}], "talent_points".
+// Drawn as in game: the pages listed down the left, one shown at a time in its god's colours, a points ruler
+// (0, 3, ... 18) over the columns, round talents (white once allocated, grey when they can take points, dark
+// when locked) with their points in a badge, and core talents picked from cards. Install Prism shows the crafted
+// prisms (the build's "prism_inventory") as cards; after Install a click on a talent places it there, previewing
+// its area on hover; Install Inverse Image works the same with its own (red) inventory, previewing what it
+// reflects, and installing one resets its page (owner). An installed one stays put: clicking it edits its
+// affixes or takes it back to the inventory, which is refused while that would leave a talent without its
+// prerequisites (as in game). The Inverse Image reflects
+// the 3x3 round its slot half a turn about the page's centre, replacing whatever the page has there; reflected
+// talents need no linked prerequisites but their column's points (owner). Both areas are framed red.
+//
+// Build file: "talents" [{board, slot, core, nodes [[col,row,points]], prism}], "character_level" (an older "talent_points" is ignored),
+// "prism_inventory" and "inverse_inventory" [prisms and Inverse Images not installed].
 class TalentEditor : public QWidget {
     Q_OBJECT
 
@@ -32,19 +45,30 @@ public:
 
     // Every rule a build's talents break, empty when valid (used by the self-test).
     static QStringList problems(const nlohmann::json& build, const nlohmann::json& boards);
+    void showPage(int page);
+    // Sets a page's core talent (tier 0: the first, or the main god's 12-point one; 1: the main god's 24-point
+    // one); refused, and false, when it breaks a rule. An empty name removes it.
+    bool setCore(int page, int tier, const std::string& name);
+    // Installs prism `index` of the build's "prism_inventory" on a talent page's (col, row), or takes a page's
+    // prism back into the inventory; false (and the reason shown) when that breaks a rule.
+    bool installPrism(int page, int index, int col, int row);
+    bool removePrism(int page);
+    bool installInverse(int page, int index, int col, int row);   // the same for "inverse_inventory"
+    bool removeInverse(int page);
 
 signals:
     void changed();
 
 private:
     struct Row {
-        QGroupBox* box;
+        QWidget* box;
+        QPushButton* tab;     // the page's entry in the list on the left
         QComboBox* board;
-        QComboBox* core[2];
+        QPushButton* core[2];
         QLabel* points;
         QGridLayout* grid;
-        LinkCanvas* canvas;   // draws the links between talents behind the buttons
-        QToolButton* nodes[7][5];
+        LinkCanvas* canvas;   // draws the ruler and the links between talents behind them
+        TalentNode* nodes[7][5];
         QPushButton* prism;
         QPushButton* inverse;
     };
@@ -61,15 +85,28 @@ private:
     QStringList newProblems(const nlohmann::json& after) const;
     void refuse(const QStringList& reasons);
     void editPrism(int row, bool inverse);
+    void pickCore(int row, int tier);
+    static const char* inventory_key(bool inverse);
+    void startPlacing(int page, bool inverse, int index);
+    void stopPlacing();
+    bool install(int page, bool inverse, int index, int col, int row);
+    bool takeOff(int page, bool inverse);
+    void slotMenu(int page, bool inverse);
+    QString placementPreview(int page, int col, int row) const;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
     const nlohmann::json& boards_;
     const nlohmann::json& prisms_;
     nlohmann::json* build_ = nullptr;
     bool updating_ = false;
-    QSpinBox* budget_;
+    QSpinBox* level_;   // character level: which Talent Pages are open
     QLabel* spent_;
     QLabel* warnings_;
     QLabel* notice_;   // why the last change was refused
     Row rows_[4];
+    QStackedWidget* pages_;
+    int placingPage_ = -1;    // a prism waiting for a click on this page's talents
+    int placingIndex_ = -1;   // which one of the inventory
+    bool placingInverse_ = false;   // an Inverse Image rather than a prism
+    QPushButton* cancelPlace_;
 };

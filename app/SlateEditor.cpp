@@ -395,6 +395,8 @@ std::string requiredDivinity(const std::string& text) {
     return {};
 }
 
+} // namespace
+
 // A talent line with its values times `factor`, as Judgment's boost, its -30% on its own Brands and
 // Contamination's projections change them. Scaled: signed values ("+9%", "-20 ..."), a value opening the line
 // ("14% chance ..."), and both values of "Adds A - B ..."; not counts after "every" or "up to". Rounding
@@ -425,6 +427,8 @@ QString scaleLine(const QString& line, double factor) {
     }
     return out + line.mid(last);
 }
+
+namespace {
 
 // The slate types the game counts as legendary for Judgment's and Contamination's type-specific bonuses.
 bool legendarySlate(const nlohmann::json& s) {

@@ -104,6 +104,7 @@ RollEditor::RollEditor(QWidget* parent) : QWidget(parent) {
     layout->setContentsMargins(0, 0, 0, 0);
     preview_ = new QLabel;
     preview_->setWordWrap(true);
+    preview_->setMinimumWidth(360);   // else its height is worked out for a sliver of width: tall gaps round one line
     layout->addWidget(preview_);
     grid_ = new QGridLayout;
     layout->addLayout(grid_);

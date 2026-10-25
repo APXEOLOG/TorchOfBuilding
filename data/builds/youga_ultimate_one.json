@@ -21,7 +21,7 @@
    "nodes": [[2, 0, 3], [3, 0, 2], [4, 0, 3], [5, 0, 3], [6, 0, 1], [1, 1, 3], [2, 1, 3], [3, 1, 1], [0, 2, 3], [1, 2, 3]]},
   {"board": "Warlock", "slot": "advanced", "core": ["Dirty Tricks"],
    "nodes": [[2, 0, 3], [3, 0, 3], [4, 0, 1], [3, 1, 3], [4, 1, 1], [0, 2, 3], [1, 2, 3], [2, 4, 3], [3, 4, 3], [6, 3, 1]],
-   "prism": {"name": "Ethereal Prism: Haze", "slot": [5, 3],
+   "prism": {"name": "Ethereal Prism: Haze", "rarity": "rare", "slot": [5, 3],
              "lines": ["+12% additional Spell Damage while you have Spell Aggression"],
              "_note": "Haze adds this effect to the panel's core talent; plasticity 3, 1x1 area"}},
   {"board": "Lich", "slot": "advanced", "core": ["Off The Beaten Track"],

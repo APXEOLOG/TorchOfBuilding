@@ -134,7 +134,8 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 
 // Talent pages. Each allocated node adds its lines times its points. An Ethereal Prism replaces the
 // talent in its slot and adds (owner):
-//   "core_add" lines to the page's core talent, or "core_replace" lines instead of it;
+//   "core_add" lines to the page's core talent, or "core_replace" lines instead of it (the replacement is then
+//     the page's only core talent option); either only while the page has a core talent selected;
 //   slot 2 "All <type> Talent within the area also gain: X", once per allocated point of that type in its
 //     area (x1.75 with the "+75% to the effects of Random Affixes" base affix, "amplify");
 //   slot 3 "When activating N Legendary Medium Talent within the area, X" once N of them are allocated, a
@@ -199,8 +200,10 @@ void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& tale
         if (panel.contains("prism")) {
             const std::string prismSource = "Prism: " + p.value("name", "");
             addLines(b, p.value("lines", nlohmann::json::array()), prismSource);
-            addLines(b, p.value("core_add", nlohmann::json::array()), prismSource);
-            addLines(b, p.value("core_replace", nlohmann::json::array()), prismSource);
+            if (!panel.value("core", nlohmann::json::array()).empty()) {   // the core talent needs its points too
+                addLines(b, p.value("core_add", nlohmann::json::array()), prismSource);
+                addLines(b, p.value("core_replace", nlohmann::json::array()), prismSource);
+            }
             std::smatch m;
             const std::string slot2 = p.value("slot2", "");
             if (std::regex_match(slot2, m, kWithinArea)) {

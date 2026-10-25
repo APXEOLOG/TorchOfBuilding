@@ -104,6 +104,15 @@ TEST_CASE("Crafted prisms: per-point area effects, amplify, core replacement; In
     CHECK(coreLines(loadBuild(data, build)) > 0);
     lichPage(build)["prism"]["core_replace"] = {"+1000 Max Energy"};
     CHECK(coreLines(loadBuild(data, build)) == 0);
+    // The replacement (or a mutation's addition) applies only while the page has its core talent selected.
+    auto prismLines = [](const BuildState& b) {
+        int n = 0;
+        for (const LineReport& l : b.lines) n += l.source == "Prism: Test";
+        return n;
+    };
+    const int withCore = prismLines(loadBuild(data, build));
+    lichPage(build)["core"] = nlohmann::json::array();
+    CHECK(prismLines(loadBuild(data, build)) == withCore - 1);
 
     // An untempered Inverse Image: talents in its mirrored area add nothing.
     nlohmann::json mirrored = youga();

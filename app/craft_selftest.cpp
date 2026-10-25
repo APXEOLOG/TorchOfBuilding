@@ -3,6 +3,7 @@
 #include "CraftDialog.h"
 #include "Editors.h"
 #include "HeroEditor.h"
+#include "PrismDialog.h"
 #include "TalentEditor.h"
 #include "SlateEditor.h"
 #include "PactEditor.h"
@@ -12,6 +13,7 @@
 #include "tob/GameData.h"
 #include "tob/SkillDps.h"
 
+#include <QTimer>
 #include <QApplication>
 #include <QComboBox>
 #include <QGroupBox>
@@ -327,11 +329,110 @@ int main(int argc, char* argv[]) {
         check(issues.isEmpty(), "Youga talents follow the panel rules");
         TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
-        if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {   // optional screenshot for a visual check
-            talents.resize(1000, 2400);
+        if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {   // optional screenshots for a visual check
+            talents.resize(1500, 1000);
             talents.show();
             QApplication::processEvents();
             talents.grab().save(shot);
+            talents.showPage(3);
+            QApplication::processEvents();
+            talents.grab().save(QString(shot).replace(".png", "_lich.png"));
+            talents.showPage(0);
+            // The core talent cards: grab the dialog once it is up, then close it.
+            QTimer::singleShot(300, [&] {
+                if (QWidget* d = QApplication::activeModalWidget()) {
+                    d->grab().save(QString(shot).replace(".png", "_core.png"));
+                    d->close();
+                }
+            });
+            for (QPushButton* b : talents.findChildren<QPushButton*>())
+                if (b->isVisible() && b->text().endsWith("\n24")) {
+                    b->click();
+                    break;
+                }
+        }
+        {   // A core talent needs its points on the page: refused on an empty page.
+            nlohmann::json empty = {{"talents", {{{"board", "Goddess_of_Knowledge"}, {"slot", "main"}, {"core", nlohmann::json::array()},
+                                                  {"nodes", nlohmann::json::array()}}}}};
+            TalentEditor picker(game.boards, data.prisms);
+            picker.setBuild(&empty);
+            std::string core;
+            for (const auto& b : game.boards)
+                if (b["slug"] == "Goddess_of_Knowledge")
+                    for (const auto& c : b["core_talents"])
+                        if (core.empty() && c.value("required_points", 24) < 24) core = c.value("name", "");
+            check(!core.empty() && !picker.setCore(0, 0, core) && empty["talents"][0]["core"].empty(),
+                  "a core talent is refused before the page has its points");
+        }
+        {   // As in game, taking a page below a core talent's points removes that core talent (owner): the Youga
+            // god page has 24 points; taking back its last-column point drops the 24-point core, keeps the 12.
+            nlohmann::json specced = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            TalentEditor editor(game.boards, data.prisms);
+            editor.setBuild(&specced);
+            const auto coresBefore = specced["talents"][0]["core"];
+            for (QToolButton* b : editor.findChildren<QToolButton*>())
+                if (b->isVisibleTo(&editor) && b->text() == "+1 Spell Skill Level") {
+                    emit b->customContextMenuRequested(QPoint());
+                    break;
+                }
+            const auto coresAfter = specced["talents"][0]["core"];
+            check(coresBefore.size() == 2 && coresAfter.size() == 1 && coresAfter[0] == coresBefore[0],
+                  "dropping below 24 points removes the 24-point core talent");
+            // Pages open by character level, not by the page before (owner): nothing is broken.
+            const QStringList left = TalentEditor::problems(specced, game.boards);
+            for (const QString& p : left) std::cout << "    after dropping the core: " << p.toStdString() << "\n";
+            check(left.isEmpty(), "and leaves no rule broken, the later pages included");
+        }
+        {   // Talent Pages open at character level 1, 26, 50 and 70 (owner); a build without a level is level 100.
+            nlohmann::json leveled = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            check(leveled.value("character_level", 0) == 97 && TalentEditor::problems(leveled, game.boards).isEmpty(),
+                  "the level 97 Youga build has all four pages");
+            leveled["character_level"] = 40;
+            const QStringList closed = TalentEditor::problems(leveled, game.boards).filter("opens at character level");
+            check(closed == QStringList({"Talent Page 3 opens at character level 50 (level 40)",
+                                         "Talent Page 4 opens at character level 70 (level 40)"}),
+                  "at level 40 pages 3 and 4 are closed");
+            nlohmann::json low = {{"character_level", 40},
+                                  {"talents", {{{"board", "Goddess_of_Knowledge"}, {"slot", "main"}, {"core", nlohmann::json::array()},
+                                                {"nodes", nlohmann::json::array()}}}}};
+            TalentEditor gated(game.boards, data.prisms);
+            gated.setBuild(&low);
+            gated.showPage(2);
+            QComboBox* panelBox = nullptr;
+            for (QComboBox* b : gated.findChildren<QComboBox*>())
+                if (b->isVisibleTo(&gated) && b->findData("Warlock") >= 0) panelBox = b;
+            if (panelBox) panelBox->setCurrentIndex(panelBox->findData("Warlock"));
+            check(panelBox && low["talents"][2].value("board", "").empty(), "a panel on a closed page is refused");
+            low.erase("character_level");
+            check(TalentEditor::problems(low, game.boards).isEmpty(), "no level means level 100");
+        }
+        {   // Talent points: one per level from level 2 plus 16 (owner). The level 97 Youga build has 96 + 16 = 112 and
+            // spends 112; at level 50 the same talents need level 97, a reminder that does not block editing.
+            nlohmann::json pts = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            pts["character_level"] = 75;
+            check(TalentEditor::problems(pts, game.boards) ==
+                      QStringList{"Level required: 112 talent points need character level 97 (level 75 gives 90)"},
+                  "spending past the level's points asks for a higher level");
+            nlohmann::json first = {{"character_level", 1},
+                                    {"talents", {{{"board", "Goddess_of_Knowledge"}, {"slot", "main"}, {"core", nlohmann::json::array()},
+                                                  {"nodes", nlohmann::json::array()}}}}};
+            TalentEditor levelOne(game.boards, data.prisms);
+            levelOne.setBuild(&first);
+            levelOne.show();
+            QApplication::processEvents();
+            for (int pass = 0; pass < 15; ++pass)   // click everything until later columns open too
+                for (QToolButton* b : levelOne.findChildren<QToolButton*>())
+                    if (b->isVisible() && !b->text().isEmpty()) b->click();
+            int spentAtOne = 0;
+            for (const auto& n : first["talents"][0]["nodes"]) spentAtOne += n[2].get<int>();
+            check(spentAtOne > 16, "a level 1 character can still spend past its 16 points");
+            nlohmann::json over = pts;
+            over["character_level"] = 100;
+            over["talents"][3]["nodes"].push_back({6, 4, 1});   // pretend 4 more points elsewhere: 116 in all
+            over["talents"][3]["nodes"].push_back({6, 4, 3});
+            const QStringList capped = TalentEditor::problems(over, game.boards);
+            check(std::any_of(capped.begin(), capped.end(), [](const QString& s) { return s.startsWith("Too many points: 116"); }),
+                  "more than 115 points is a rule break");
         }
         check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, talentBuild)).dps - before) <= before * 1e-9,
               "same DPS after the Talents tab loads the build");
@@ -399,11 +500,223 @@ int main(int argc, char* argv[]) {
             }
         }
 
+        // Prisms as in game (owner): crafted prisms wait in the inventory; one is installed by clicking a talent and
+        // stays there; taking it off is refused while a talent it unlocked would lose its prerequisite.
+        {
+            nlohmann::json pb = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            const nlohmann::json haze = pb["talents"][2]["prism"];
+            pb["prism_inventory"] = {{{"name", "Ethereal Prism"}, {"rarity", "legendary"}, {"area", "2x4"},
+                                      {"slot2", "All Medium Talent within the area also gain: +2% Sealed Mana Compensation"}}};
+            TalentEditor prismEditor(game.boards, data.prisms);
+            prismEditor.setBuild(&pb);
+            check(!prismEditor.installPrism(3, 0, 6, 1), "a second prism is refused while Warlock holds Haze");
+            // Haze sits on Warlock (5, 3), which leads to (6, 3) with 1 point: it cannot come off yet.
+            check(!prismEditor.removePrism(2) && pb["talents"][2].contains("prism"), "Haze is refused while (6, 3) needs its slot");
+            pb["talents"][2].erase("prism");   // as if (6, 3) had been emptied and Haze taken off
+            pb["prism_inventory"].push_back(haze);
+            prismEditor.setBuild(&pb);
+            // Lich (5, 1) has 3 points and leads to (6, 1), which has 1.
+            check(prismEditor.installPrism(3, 0, 5, 1) && pb["talents"][3]["prism"]["slot"] == nlohmann::json({5, 1}) &&
+                      pb["prism_inventory"].size() == 1,
+                  "a prism installs on the clicked talent");
+            check(std::none_of(pb["talents"][3]["nodes"].begin(), pb["talents"][3]["nodes"].end(),
+                               [](const nlohmann::json& n) { return n[0] == 5 && n[1] == 1; }),
+                  "the replaced talent's points come back");
+            // Its "All Medium Talent within the area also gain" line shows on the Medium talents in its area.
+            bool shown = false;
+            for (QToolButton* b : prismEditor.findChildren<QToolButton*>())
+                shown |= b->property("page").toInt() == 3 && b->toolTip().contains("also gains:<br>+2% Sealed Mana Compensation") &&
+                         b->text().contains("◆ +2% Sealed Mana Compensation");
+            check(shown, "a prism's area gain shows on the talents it reaches");
+            check(!prismEditor.removePrism(3) && pb["talents"][3].contains("prism"),
+                  "taking it off is refused while (6, 1) would lose its prerequisite");
+            if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {
+                prismEditor.resize(1500, 1000);
+                prismEditor.showPage(3);
+                prismEditor.show();
+                QApplication::processEvents();
+                prismEditor.grab().save(QString(shot).replace(".png", "_installed.png"));
+                // The inventory, and a placement preview while hovering a talent.
+                QTimer::singleShot(300, [&] {
+                    if (QWidget* d = QApplication::activeModalWidget()) {
+                        d->grab().save(QString(shot).replace(".png", "_inventory.png"));
+                        d->close();
+                    }
+                });
+                for (QPushButton* b : prismEditor.findChildren<QPushButton*>())
+                    if (b->isVisible() && b->text() == "Install Prism") {
+                        b->click();
+                        break;
+                    }
+            }
+        }
+
+        // Inverse Image (owner): on Prophet's +8% Frostbite Effect (5, 1) it reflects the 3x3 round it half a turn
+        // about the centre onto columns 1-3, rows 3-5, replacing what the page has there; an empty source leaves the
+        // cell empty. Reflected talents need no linked prerequisites, only their column's points.
+        {
+            nlohmann::json ib = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            ib["inverse_inventory"] = {{{"name", "Inverse Image"}, {"micro", 49.0}, {"medium", -100.0}, {"legendary", 50.0}}};
+            TalentEditor inverseEditor(game.boards, data.prisms);
+            inverseEditor.setBuild(&ib);
+            check(!inverseEditor.installInverse(2, 0, 5, 3), "an Inverse Image is refused on the prism's slot");
+            // Installing resets the page, as in game (owner): Youga's Prophet loses all its points and its core talent.
+            check(inverseEditor.installInverse(1, 0, 5, 1) && ib["talents"][1]["inverse"]["slot"] == nlohmann::json({5, 1}) &&
+                      ib["inverse_inventory"].empty(),
+                  "an Inverse Image installs on the clicked talent");
+            check(ib["talents"][1]["nodes"].empty() && ib["talents"][1].value("core", nlohmann::json::array()).empty(),
+                  "installing an Inverse Image resets its page");
+            auto cell = [&](int c, int r) -> QToolButton* {
+                for (QToolButton* b : inverseEditor.findChildren<QToolButton*>())
+                    if (b->property("page").toInt() == 1 && b->property("col").toInt() == c && b->property("row").toInt() == r) return b;
+                return nullptr;
+            };
+            // Shown at the Inverse Image's effect (owner): Legendary +50% (10% -> 15%), Micro +49% (+2 -> +3, 4% -> 6%,
+            // +8 -> +12), untempered Medium -100% (0).
+            const std::vector<std::tuple<int, int, QString>> reflected = {
+                {0, 4, "+15% additional damage against Frozen enemies"}, {1, 4, "+0 to Max Frostbite Rating"},
+                {2, 4, "+3 to Max Frostbite Rating"}, {0, 3, "+30% Frostbite Effect"}, {1, 3, "+0% Frostbite Effect"},
+                {2, 3, "+6% Frostbite Effect"}, {1, 2, "+0% Intelligence"}, {2, 2, "+12 Intelligence"}};
+            bool all = true;
+            for (const auto& [c, r, text] : reflected) {
+                QToolButton* b = cell(c, r);
+                if (!b || b->isHidden() || !b->toolTip().contains(text)) {
+                    all = false;
+                    std::printf("    (%d, %d): %s\n", c, r, b ? qPrintable(b->toolTip()) : "no button");
+                }
+            }
+            check(all, "the Prophet reflection lands in game order");
+            check(cell(0, 2) && cell(0, 2)->isHidden(), "an empty source leaves its reflected cell empty");
+            // (1, 3) is linked from (0, 3) on the page, but reflected it needs only 3 points in column 1.
+            ib["talents"][1]["nodes"].push_back({1, 3, 1});
+            const QStringList issues = TalentEditor::problems(ib, game.boards);
+            check(std::none_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("row 4") && s.contains("needs"); }),
+                  "reflected talents need no linked prerequisites");
+            ib["talents"][1]["nodes"].erase(ib["talents"][1]["nodes"].end() - 1);
+            check(inverseEditor.removeInverse(1) && !ib["talents"][1].contains("inverse") && ib["inverse_inventory"].size() == 1,
+                  "the Inverse Image goes back to its inventory");
+            check(inverseEditor.installInverse(1, 0, 5, 1), "and installs again");
+            // Install Prism with no prism installed opens the inventory (it once aborted naming the installed one).
+            ib["talents"][2].erase("prism");
+            inverseEditor.setBuild(&ib);
+            bool opened = false;
+            QTimer::singleShot(200, [&] {
+                if (QWidget* d = QApplication::activeModalWidget()) {
+                    opened = true;
+                    d->close();
+                }
+            });
+            for (QPushButton* b : inverseEditor.findChildren<QPushButton*>())
+                if (b->text() == "Install Prism" && b->property("page").isNull()) {
+                    b->click();
+                    break;
+                }
+            check(opened, "Install Prism opens with no prism installed");
+
+            // A replacement core talent without a mutation (owner): it becomes the page's only core option and
+            // takes the chosen core talent's place; with a mutation the page keeps its options, each gaining the line.
+            nlohmann::json rb = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            rb["talents"][2].erase("prism");
+            rb["prism_inventory"] = {{{"name", "Ethereal Prism: Spell Ripple"}, {"rarity", "legendary"}, {"core", "Spell Ripple"},
+                                      {"core_replace", data.prisms["replacements"].value("Spell Ripple", nlohmann::json::array())}}};
+            TalentEditor rippleEditor(game.boards, data.prisms);
+            rippleEditor.setBuild(&rb);
+            check(rippleEditor.installPrism(3, 0, 5, 1) && rb["talents"][3]["core"] == nlohmann::json{"Spell Ripple"},
+                  "Spell Ripple takes the place of Lich's core talent");
+            auto cardsShown = [&] {   // the cards Lich's core picker shows
+                int cards = -1;
+                QTimer::singleShot(200, [&] {
+                    if (QWidget* d = QApplication::activeModalWidget()) {
+                        cards = 0;
+                        for (QFrame* f : d->findChildren<QFrame*>()) cards += f->objectName() == "card";
+                        d->close();
+                    }
+                });
+                if (auto* b = rippleEditor.findChild<QPushButton*>("core3_0")) b->click();
+                return cards;
+            };
+            check(cardsShown() == 1, "the core picker offers only Spell Ripple");
+            nlohmann::json& lichPrism = rb["talents"][3]["prism"];
+            lichPrism.erase("core_replace");
+            lichPrism.erase("core");
+            lichPrism["core_add"] = {"+10% Spell Damage"};
+            rb["talents"][3]["core"] = {"Off The Beaten Track"};
+            rippleEditor.setBuild(&rb);
+            check(cardsShown() > 1, "with a mutation the page keeps its core options");
+
+            // Crafting (owner): a legendary prism never rolls a Haze-type base (one that adds to the core talent),
+            // a rare one may; slot 3 offers only the mutation of the base's core talent.
+            {
+                PrismDialog craft(data.prisms, {{"rarity", "legendary"}, {"base_text", "Replaces the Core Talent on the God of Might/Goddess of Hunting/Goddess of Knowledge/God of War/Goddess of Deception/God of Machines Advanced Talent Panel with Spell Ripple"}});
+                const auto boxes = craft.findChildren<QComboBox*>();
+                auto items = [](QComboBox* box) {
+                    QStringList out;
+                    for (int i = 0; i < box->count(); ++i) out << box->itemData(i).toString() + " " + box->itemText(i);
+                    return out;
+                };
+                QComboBox *rarity = nullptr, *base = nullptr, *slot3 = nullptr;
+                for (QComboBox* box : boxes) {
+                    const QString all = items(box).join("\n");
+                    if (all.contains("Rare (purple)")) rarity = box;
+                    else if (all.contains("Replace core talent with")) base = box;
+                    else if (all.contains("Mutated Core Talents")) slot3 = box;
+                }
+                check(rarity && base && slot3 && base->currentText().contains("Spell Ripple"), "the crafter restores a Spell Ripple base");
+                if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {   // tall, as when maximised: no gaps between rows
+                    if (slot3) slot3->setCurrentIndex(slot3->count() - 1);
+                    craft.resize(1000, 1400);
+                    craft.show();
+                    QApplication::processEvents();
+                    craft.grab().save(QString(shot).replace(".png", "_craft.png"));
+                }
+                if (rarity && base && slot3) {
+                    check(!items(base).join("\n").contains("Add to core talent"), "a legendary prism offers no Haze-type base");
+                    const QStringList mutations = items(slot3).filter("Mutated Core Talents");
+                    check(!mutations.isEmpty() && mutations.filter("[Spell Ripple]").size() == mutations.size(),
+                          "slot 3 offers only Spell Ripple's mutations");
+                    rarity->setCurrentIndex(rarity->findData("rare"));
+                    check(items(base).join("\n").contains("Add to core talent") && base->currentText().contains("Spell Ripple"),
+                          "a rare prism offers Haze-type bases and keeps Spell Ripple");
+                }
+            }
+            if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {
+                inverseEditor.resize(1500, 1000);
+                inverseEditor.showPage(1);
+                inverseEditor.show();
+                QApplication::processEvents();
+                inverseEditor.grab().save(QString(shot).replace(".png", "_inverse.png"));
+            }
+        }
+
         // Emptying the first column of the main god breaks the columns that depend on it.
         nlohmann::json broken = talentBuild;
         auto& nodes = broken["talents"][0]["nodes"];
         nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [](const nlohmann::json& n) { return n[0] == 0; }), nodes.end());
         check(!TalentEditor::problems(broken, game.boards).isEmpty(), "column requirement is enforced");
+    }
+
+    // Every tab on one build, in the main window's order, as the app loads it: the DPS stays the same.
+    {
+        nlohmann::json shared = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        HeroEditor hero(game.traits, data.crafting);
+        TalentEditor talents(game.boards, data.prisms);
+        SlateEditor slates(data.slates);
+        PactEditor pacts(data.pactspirits, data.fates);
+        FollowerEditor follower(data.followers, game.skills);
+        SkillsEditor skills(game.skills, game.traits);
+        GearEditor gearTab(data);
+        auto dps = [&] { return tob::calculateMainSkillDps(tob::loadBuild(game, shared)).dps; };
+        const std::pair<const char*, std::function<void()>> steps[] = {
+            {"Hero", [&] { hero.setBuild(&shared); }},       {"Talents", [&] { talents.setBuild(&shared); }},
+            {"Slates", [&] { slates.setBuild(&shared); }},   {"Pactspirits", [&] { pacts.setBuild(&shared); }},
+            {"Follower", [&] { follower.setBuild(&shared); }}, {"Skills", [&] { skills.setBuild(&shared); }},
+            {"Gear", [&] { gearTab.setBuild(&shared); }}};
+        for (const auto& [tab, load] : steps) {
+            load();
+            const double now = dps();
+            if (std::abs(now - before) > before * 1e-9) std::cout << "    DPS after the " << tab << " tab loads: " << now << "\n";
+        }
+        check(std::abs(dps() - before) <= before * 1e-9, "same DPS once every tab has loaded the build");
     }
 
     // Divinity Slates: geometry, warnings, Sparks of Moth Fire, and the Youga slates unchanged.

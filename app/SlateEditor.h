@@ -17,6 +17,9 @@ class QCheckBox;
 class QToolButton;
 class QVBoxLayout;
 
+// A talent line with its values times `factor` (slate boosts, an Inverse Image's reflected effect).
+QString scaleLine(const QString& line, double factor);
+
 // Divinity Slates (owner's rules): a 24-cell board (rows of 2, 4, 6, 6, 4, 2 cells), Tetris-shaped slates
 // (L, T, box, S/Z) that can be rotated and flipped, and named legendary slates with fixed shapes (Pedigree of
 // Gods, Fallen Starlight, A Corner of Divinity, Space Rift, Residence of Stars, 1x1 Sparks); the shape only
