@@ -521,3 +521,41 @@ TEST_CASE("Lewis's Youga lines: Double Damage, Focus Blessing over time, elite c
     CHECK(parseModLine("Triggers the supported skill upon reaching the max Multistrike Count. Interval: 0.1s").inert);
     CHECK(parseModLine("+30% Empower Skill Effect for Harmonious Field").inert);
 }
+
+TEST_CASE("Skill-card and legendary wordings of Frostbite, Numbed and Paralysis") {
+    ParseResult frost = parseModLine("Inflicts Frostbite when this skill deals Hit Cold Damage");
+    REQUIRE(frost.ok);
+    CHECK(frost.mods.at(0).stat == "InflictFrostbite");
+    ParseResult numbed = parseModLine("Inflicts Numbed when this skill deals Hit Lightning Damage");
+    REQUIRE(numbed.ok);
+    CHECK(numbed.mods.at(0).stat == "InflictNumbedOnLightningHit");
+    ParseResult paralysis = parseModLine("5% chance to inflict Paralysis on hit");
+    REQUIRE(paralysis.ok);
+    CHECK(paralysis.mods.at(0).stat == "InflictParalysis");
+}
+
+TEST_CASE("Defence and utility lines have no DPS effect, unless they mention damage") {
+    for (const char* line : {"+18% Injury Buffer", "-10% additional Regain Interval", "Taunts Nearby enemies.",
+                             "+15 Defensive Skill Level", "Gains max stacks of Deflection on Evade",
+                             "+12% Evade upper limit", "You lose 1 stack(s) of Fortify when a skill is cast",
+                             "Reverse Knocks Back enemies every 0.3s", "+3 Max Restoration Skill Charges",
+                             "Restoration Skills: +20% Restoration Effect", "+10% Bond gaining speed",
+                             "+10% Projectile Size", "+20% Projectile Range", "Cannot block Attacks",
+                             "+120 Fire Damage Reflection", "+20% Critical Strike Damage Mitigation",
+                             "+4% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
+                             "+3% additional Spirit Magus Skill Damage", "+1 Spirit Magus Skill Level"}) {
+        INFO(line);
+        const ParseResult r = parseModLine(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+    for (const char* line : {"For every Restoration Skill equipped in a non-main skill slot, +10% additional damage (multiplies)",
+                             "+20% additional Wilt Damage if you haven't used any Restoration Skills recently",
+                             "+20% chance to inflict an additional stack of Wilt if you haven't used any Restoration Skills recently",
+                             "Enemies +10% Injury Buffer"}) {
+        INFO(line);
+        CHECK_FALSE(parseModLine(line).inert);
+    }
+    // Origin of Spirit Magus is the buff on you, still parsed.
+    CHECK_FALSE(parseModLine("+52% Origin of Spirit Magus effect for the supported skill").inert);
+}

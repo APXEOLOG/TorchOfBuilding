@@ -180,11 +180,13 @@ const std::unordered_map<std::string, std::string>& flagLines() {
     static const std::unordered_map<std::string, std::string> k = {
         {"inflicts frostbite when dealing hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
+        {"inflicts frostbite when this skill deals hit cold damage", "InflictFrostbite"},
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
         // Every hit of a Frostbite build Frostbites the target first (Frostbite applies at once).
         {"inflicts cold infiltration when dealing damage to frostbitten enemies", "InflictColdInfiltration"},
         // Counted as an ailment on the target only when the main skill deals Lightning Damage.
         {"inflicts numbed when dealing hit lightning damage", "InflictNumbedOnLightningHit"},
+        {"inflicts numbed when this skill deals hit lightning damage", "InflictNumbedOnLightningHit"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
         {"gains 1 stack of focus blessing when tangle casts a skill", "FocusBlessingSourceTangle"},
@@ -260,6 +262,19 @@ const std::vector<std::regex>& inertPatterns() {
            R"(diagonally adjacent spaces|divinity slate.*, gains?:$)|)"
            // ... and their "for every 1 Divinity Slate ..., gain:" label, once the per clause is taken off.
            R"(when (judgment|contamination|banishment) is active,?$))"),
+        // Defence, recovery and utility that do not touch damage (a line that mentions damage, inflicts something
+        // or acts on enemies is never caught here): Injury Buffer, Regain, Deflection, Evade, Fortify, knockback,
+        // taunts, Restoration (potion) skills, Defensive skill levels, Stealth, Pactspirit Bond, and projectile size,
+        // range and flight time.
+        re(R"(^(?!.*(?:damage|inflict))(?!enemies ).*\b(injury buffer|regain interval|deflection|evade|fortify|knocks? back|knocking back|)"
+           R"(taunts?|defensive skill level|restoration skills?|restoration effect|restoration duration|stealth|)"
+           R"(bond gaining speed|can obtain bond|projectile size|projectile range|projectile flight duration|)"
+           R"(cannot block)\b)"),
+        // Damage reflected onto attackers, and defence against enemy crits.
+        re(R"(^[+-]?\d+(?:\.\d+)? (?:[a-z]+ )?damage reflection$|critical strike damage mitigation$)"),
+        // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
+        re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate )?)"
+           R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by ultimate)?\.?$)"),
         // Component labels on skill cards ("Icy Lances:", "Artificial Moon:"); the loader reads them.
         re(R"(^[a-z' -]+:$)"),
     };
@@ -494,6 +509,12 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
         r.push_back(Rule{re(std::string("^there is a ") + kNum + "% chance to paralyze it$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("InflictParalysis", ModType::Flag, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // The same chance on a legendary: "5% chance to inflict Paralysis on hit".
+        r.push_back(Rule{re(std::string("^") + kNum + "% chance to inflict paralysis on hit$"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("InflictParalysis", ModType::Flag, std::stod(m[1].str())));
                              return true;
