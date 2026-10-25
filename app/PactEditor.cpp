@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <tuple>
 
 namespace {
 
@@ -91,6 +92,21 @@ std::map<std::string, int> fateCounts(const nlohmann::json& build) {
     return counts;
 }
 
+// Fates installed in branch nodes, as the game's Installation Limit counts them: {Micro, Medium}. The extra
+// slots an Undetermined Fate opens do not count (owner).
+std::pair<int, int> installed(const nlohmann::json& build, const nlohmann::json& fates) {
+    int micro = 0, medium = 0;
+    for (const auto& p : build.value("pactspirits", nlohmann::json::array())) {
+        if (!p.is_object() || p.value("name", "").empty()) continue;
+        const nlohmann::json chosen = p.value("fates", nlohmann::json::object());
+        for (const auto& [k, f] : chosen.items())
+            if (const nlohmann::json* fate = fateNamed(fates, f.value("name", "")))
+                (fate->value("slot", "") == "micro" ? micro : medium)++;
+    }
+    return {micro, medium};
+}
+constexpr int kMicroLimit = 9, kMediumLimit = 4;
+
 } // namespace
 
 void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, const nlohmann::json& fates) {
@@ -130,18 +146,12 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
 
 QStringList PactEditor::problems(const nlohmann::json& build, const nlohmann::json& fates) {
     QStringList out;
-    int micro = 0, medium = 0;
     std::map<std::string, int> names;
-    for (const auto& p : build.value("pactspirits", nlohmann::json::array())) {
-        if (!p.is_object() || p.value("name", "").empty()) continue;
-        ++names[p.value("name", "")];
-        const nlohmann::json chosen = p.value("fates", nlohmann::json::object());
-        for (const auto& [k, f] : chosen.items())
-            if (const nlohmann::json* fate = fateNamed(fates, f.value("name", "")))
-                (fate->value("slot", "") == "micro" ? micro : medium)++;
-    }
-    if (micro > 9) out << QString("%1 Micro Destinies installed (9 allowed)").arg(micro);
-    if (medium > 4) out << QString("%1 Medium Destinies installed (4 allowed)").arg(medium);
+    for (const auto& p : build.value("pactspirits", nlohmann::json::array()))
+        if (p.is_object() && !p.value("name", "").empty()) ++names[p.value("name", "")];
+    const auto [micro, medium] = installed(build, fates);
+    if (micro > kMicroLimit) out << QString("%1 Micro Destinies installed (%2 allowed)").arg(micro).arg(kMicroLimit);
+    if (medium > kMediumLimit) out << QString("%1 Medium Destinies installed (%2 allowed)").arg(medium).arg(kMediumLimit);
     for (const auto& [name, count] : names)
         if (count > 1) out << QString("%1 is equipped %2 times").arg(qs(name)).arg(count);
     for (const auto& [name, count] : fateCounts(build))
@@ -404,6 +414,35 @@ void PactBoard::paintEvent(QPaintEvent*) {
             g.drawRoundedRect(box, 4, 4);
             g.setPen(QColor(240, 240, 240));
             g.drawText(box, Qt::AlignCenter, v.label);
+        }
+    }
+    // The Installation Limit, top right as in game: red once over.
+    {
+        const auto [micro, medium] = installed(*editor_->build_, editor_->fates_);
+        const std::tuple<QString, int, int> rows[] = {{"Micro Destiny", micro, kMicroLimit}, {"Medium Destiny", medium, kMediumLimit}};
+        QFont head = font();
+        head.setPixelSize(12);
+        g.setFont(head);
+        g.setPen(QColor(170, 185, 215));
+        g.drawText(QRectF(width() - 230, 10, 220, 18), Qt::AlignRight | Qt::AlignVCenter, "Installation Limit");
+        double y = 34;
+        for (const auto& [label, count, limit] : rows) {
+            QLinearGradient band(width() - 240, 0, width() - 10, 0);
+            band.setColorAt(0, QColor(10, 14, 26, 0));
+            band.setColorAt(1, QColor(10, 14, 26, 220));
+            g.setPen(Qt::NoPen);
+            g.setBrush(band);
+            g.drawRect(QRectF(width() - 240, y, 230, 30));
+            head.setPixelSize(13);
+            head.setBold(true);
+            g.setFont(head);
+            g.setPen(QColor(235, 240, 250));
+            g.drawText(QRectF(width() - 240, y, 160, 30), Qt::AlignRight | Qt::AlignVCenter, label);
+            head.setPixelSize(22);
+            g.setFont(head);
+            g.setPen(count > limit ? QColor(255, 90, 90) : QColor(235, 240, 250));
+            g.drawText(QRectF(width() - 75, y, 62, 30), Qt::AlignRight | Qt::AlignVCenter, QString("%1/%2").arg(count).arg(limit));
+            y += 36;
         }
     }
     // Legend along the bottom.
