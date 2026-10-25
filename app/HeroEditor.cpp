@@ -74,8 +74,9 @@ QString formatNumber(double v) {
     return s == "-0" ? "0" : s;
 }
 
-// A whole value reduced by a base trait slot, rounded to a whole number as in game (owner: +104% at -60% shows
-// +42%, a 44-46 roll +18%). Unreduced values are kept as they are.
+// A whole value reduced by a base trait slot, rounded to the nearest whole number like the game's other rounding
+// (owner: below .5 down, above .5 up; +104% at -60% shows +42%). An exact .5 goes up (ASSUMED, not seen yet).
+// Unreduced values are kept as they are.
 double reducedValue(double v, double scale) {
     if (scale == 1.0) return v;
     return v == std::floor(v) ? std::floor(v * scale + 0.5) : v * scale;

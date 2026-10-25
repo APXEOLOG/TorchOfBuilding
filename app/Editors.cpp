@@ -209,8 +209,8 @@ bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::jso
             }
         return false;
     }
-    // Only spells that can be tangled (owner): not channelled, sentry, Terra, defensive or buff (Empower) spells.
-    // Summon, Synthetic Troop, Curse and Mobility spells are left out too (ASSUMED, the owner's "etc.").
+    // Only spells that can be tangled (owner): not channelled, sentry, Terra, defensive, buff (Empower), summon
+    // (Synthetic Troops are summons), curse or mobility spells.
     const auto* card = cardFor(skillData, active[0].value("name", ""));
     const auto tags = card ? card->value("tags", nlohmann::json::array()) : nlohmann::json::array();
     auto has = [&](const char* tag) { return std::find(tags.begin(), tags.end(), tag) != tags.end(); };
