@@ -16,6 +16,12 @@ Copy-Item "$root\build\msvc\app\Release\TorchOfBuilding.exe" $out
 # Game data (scrape failure logs are not needed) and the example build.
 Get-ChildItem "$root\data\json\*.json" | Where-Object { $_.Name -notlike "*_failures.json" } | Copy-Item -Destination "$out\data\json"
 Copy-Item "$root\data\builds\*.json" "$out\data\builds"
+# Skill icons (scraper "icons"; not in git). The testers' build ships them; without them the app paints hexes.
+if (-not (Test-Path "$root\data\icons\*.png")) {
+    throw "data\icons is empty: run tools\scraper ... tlidb_scraper.py icons first"
+}
+New-Item -ItemType Directory -Force "$out\data\icons" | Out-Null
+Copy-Item "$root\data\icons\*.png" "$out\data\icons"
 Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"
 
 # Qt libraries and plugins, plus the Visual C++ runtime so testers need nothing installed.

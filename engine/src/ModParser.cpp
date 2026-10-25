@@ -167,6 +167,7 @@ constexpr StatWords kFlatStats[] = {
     {"projectile quantity", "ProjectileQuantity", ModType::Base},
     {"combo points gained from combo starters", "ComboPointsPerStarter", ModType::Base},
     {"combo finisher charge", "ComboFinisherCharges", ModType::Base},
+    {"max energy", "MaxEnergy", ModType::Base},
 };
 
 // Exact (normalized) lines that set a flag stat.
@@ -727,6 +728,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
     if (contains(v, "aura")) return "auras";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
+    if (contains(v, "remaining energy")) return "remaining energy";
     return v;
 }
 
@@ -874,7 +876,9 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     std::optional<double> limit;
     static const std::regex kLimit = re(R"(^(.*?),? \(?up to \+?(\d+(?:\.\d+)?)%?\)?$)");
-    if (std::regex_match(s, m, kLimit)) {
+    // "..., up to +50% additional damage": the cap restates the stat (Indifference).
+    static const std::regex kLimitRestated = re(R"(^(.*?),? up to \+?(\d+(?:\.\d+)?)% additional damage$)");
+    if (std::regex_match(s, m, kLimit) || std::regex_match(s, m, kLimitRestated)) {
         limit = std::stod(m[2].str());
         s = m[1].str();
     }

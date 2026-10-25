@@ -6,6 +6,7 @@
 #include "SlateEditor.h"
 #include "PactEditor.h"
 #include "FollowerEditor.h"
+#include "SkillBoard.h"
 
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
@@ -98,11 +99,12 @@ const std::set<std::string> kDerivedFlags = {
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
     "cooldown recovery speed", "skill effect duration", "sealed mana compensation",
+    "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
 };
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
-    "fervor rating", "blur rating", "beam reaps per second",
+    "fervor rating", "blur rating", "beam reaps per second", "character level",
 };
 
 QDoubleSpinBox* autoSpin(double value) {
@@ -340,6 +342,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     }
     try {
         data_ = GameData::load(QDir::toNativeSeparators(dataDir_).toStdString());
+        setSkillIconDir(QDir(dataDir_).filePath("icons"));
         const QDir json(QDir(dataDir_).filePath("json"));
         craftData_.legendaries = readJsonFile(json.filePath("legendaries.json"));
         craftData_.gearTypes = readJsonFile(json.filePath("gear_types.json"));
@@ -596,7 +599,18 @@ void MainWindow::recalculate() {
     if (r.spellBurstsPerSecond > 0)
         row("Spell Bursts per second", QString("%1 x %2 casts").arg(r.spellBurstsPerSecond, 0, 'f', 3).arg(r.spellBurstCasts));
     if (r.multistrikeAttacks > 1) row("Attacks per Multistrike", QString::number(r.multistrikeAttacks, 'f', 2));
+    // Energy: character level and gear Energy, spent on unlocking support skill slots.
+    const double energy = state_.config.var("energy").value_or(0.0);
+    const double spent = state_.config.var("energy spent").value_or(0.0);
+    const double remaining = state_.config.var("remaining energy").value_or(energy - spent);
+    QString energyText = QString("%1 left (%2 of %3 on support slots)").arg(remaining).arg(spent).arg(energy);
+    if (remaining < 0) energyText = "<span style='color:#e05555'>" + energyText + "</span>";
+    row("Energy", energyText);
+    skillsEditor_->setEnergy(energy, spent);
     out += "</table>";
+    if (remaining < 0)
+        out += "<p style='color:#e05555'>The support skill slots in use need more Energy than the character has. Set the "
+               "character level (Config tab) and each item's Energy (Gear tab).</p>";
 
     if (r.components.size() > 1) {
         out += "<h3>Parts</h3><ul>";

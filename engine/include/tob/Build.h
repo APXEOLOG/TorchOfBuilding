@@ -68,6 +68,10 @@ struct WeaponStats {
     double critRating = 0.0;
 };
 
+// Energy to unlock each support skill slot, slots 1-5 (owner's screenshot).
+inline constexpr double kActiveSupportSlotEnergy[5] = {0, 10, 15, 50, 100};
+inline constexpr double kPassiveSupportSlotEnergy[5] = {10, 10, 15, 50, 100};
+
 struct BuildState {
     ModDB mods;
     Config config;

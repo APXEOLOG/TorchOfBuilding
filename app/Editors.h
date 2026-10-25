@@ -7,7 +7,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include <functional>
+
 class QButtonGroup;
+class HexButton;
+class SkillBoard;
 class QCheckBox;
 class QGroupBox;
 class QSpinBox;
@@ -23,7 +27,8 @@ class QPlainTextEdit;
 // Skills as the game slots them: 5 active skill slots (slot 1 is the main skill), passive skills, and 5
 // support slots per skill. Slot-bound supports only appear in their slot: Activation Mediums in 1, the
 // skill's Magnificent canvas supports in 3, its Noble ones in 5. Mediums pick tier, bonus and rolls;
-// canvas supports pick stars and rolls.
+// canvas supports pick stars and rolls. Every skill and leveled support has a gem level (1-20, 20 when
+// unset), for leveling builds; "+X Skill Level" mods add on top in the engine.
 class SkillsEditor : public QWidget {
     Q_OBJECT
 
@@ -36,6 +41,15 @@ public:
     static bool applyTraitSupports(nlohmann::json& build, const nlohmann::json& skillData, const nlohmann::json& traitData);
     // Moves a build's skills and supports into the slots (used on load; keeps every entry).
     static void normalize(nlohmann::json& build, const nlohmann::json& skillData);
+    // Energy from the last calculation (character level + gear), for the board's count and locked slots.
+    void setEnergy(double total, double spent);
+    // Drag and drop (also used by the self-test). Skills swap within their own list ("active" or "passive");
+    // supports swap within the selected skill. A move that breaks a slot rule changes nothing and returns false:
+    // Activation Mediums, Magnificent and Noble supports stay in their own slot, and a slot a hero trait
+    // filled can be neither moved nor replaced.
+    bool moveSkill(const std::string& kind, int from, int to);
+    bool canMoveSupport(int from, int to);
+    bool moveSupport(int from, int to);
 
 signals:
     void changed();
@@ -46,6 +60,7 @@ private:
     nlohmann::json* selectedSupport();
     void refresh();
     void showSupports();
+    void placeBoard();
     void showSupportDetails();
     QStringList supportsForSlot(int k, const QString& skill) const;
     void initSupport(nlohmann::json& sup);
@@ -55,6 +70,8 @@ private:
     QString mediumText(const nlohmann::json& card, const QString& tier, const QString& bonus) const;
 
     bool traitLocked(int supportSlot) const;
+    QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
+    static void showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled);
 
     const nlohmann::json& skillData_;
     const nlohmann::json& traitData_;
@@ -69,7 +86,16 @@ private:
     QComboBox* activeSlots_[5];
     QComboBox* passiveSlots_[4];
     QCheckBox* passiveEnabled_[4];
-    QGroupBox* supportBox_;
+    QSpinBox* activeLevel_[5];
+    QSpinBox* passiveLevel_[4];
+    QSpinBox* supportLevel_[5];
+    HexButton* activeHex_[5];
+    HexButton* passiveHex_[4];
+    SkillBoard* board_;
+    HexButton* centreHex_;
+    QWidget* supportCell_[5];
+    HexButton* supportHex_[5];
+    double energyTotal_ = -1, energySpent_ = 0;
     QButtonGroup* supportGroup_;
     QComboBox* supportSlots_[5];
     QGroupBox* mediumBox_;
@@ -118,6 +144,7 @@ private:
     std::vector<std::pair<QString, QComboBox*>> equip_;   // slot name -> its dropdown
     QListWidget* items_;
     QLineEdit* name_;
+    QSpinBox* energy_;
     QPlainTextEdit* lines_;
     QLabel* warning_;
     bool updating_ = false;

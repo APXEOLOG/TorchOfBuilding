@@ -964,6 +964,42 @@ def cmd_skilltypes(f: Fetcher) -> None:
     write_json("skills.json", skills)
 
 
+ICON_DIR = REPO_ROOT / "data" / "icons"
+ICON_INDEXES = ("Active_Skill", "Support_Skill", "Passive_Skill", "Activation_Medium_Skill",
+                "Magnificent_Support_Skill", "Noble_Support_Skill")
+
+
+def cmd_icons(f: Fetcher, size: int) -> None:
+    """Skill icons from tlidb's skill index pages (each row's icon next to its link), saved as
+    data/icons/<slug>.png at `size` px. They are the game's art: kept out of git (.gitignore)."""
+    from io import BytesIO
+    from PIL import Image
+
+    ICON_DIR.mkdir(parents=True, exist_ok=True)
+    wanted: dict[str, str] = {}
+    for page in ICON_INDEXES:
+        for url, slug in re.findall(r'<img[^>]+src="(https://cdn\.tlidb\.com/[^"]+/Icon/[^"]+)"[\s\S]{0,400}?href="([^"/#?]+)"',
+                                    f.get(page)):
+            wanted.setdefault(slug, url)
+    have = 0
+    for slug, url in sorted(wanted.items()):
+        out = ICON_DIR / f"{slug}.png"
+        if out.exists() and not f.refresh:
+            have += 1
+            continue
+        wait = f.delay - (time.monotonic() - f._last)
+        if wait > 0:
+            time.sleep(wait)
+        f._last = time.monotonic()
+        resp = f._session.get(url, timeout=30)
+        if resp.status_code != 200:
+            print(f"  {resp.status_code} for {slug}", file=sys.stderr)
+            continue
+        Image.open(BytesIO(resp.content)).convert("RGBA").resize((size, size), Image.LANCZOS).save(out)
+        have += 1
+    print(f"  {have} of {len(wanted)} icons in {ICON_DIR}")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--delay", type=float, default=2.0, help="seconds between requests (default 2)")
@@ -987,6 +1023,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("pactspirits")
     sub.add_parser("followers")
     sub.add_parser("skilltypes")
+    ic = sub.add_parser("icons"); ic.add_argument("--size", type=int, default=96, help="icon size in px (default 96)")
     args = ap.parse_args(argv)
 
     f = Fetcher(delay=max(args.delay, 1.0), refresh=args.refresh)
@@ -1006,6 +1043,8 @@ def main(argv: list[str] | None = None) -> int:
         write_json("alternate_spacetime_youga.json", parse_alternate_youga(f.get("Alternate_Spacetime_Youga")))
     elif args.cmd == "gear":
         cmd_gear(f)
+    elif args.cmd == "icons":
+        cmd_icons(f, args.size)
     elif args.cmd == "pactspirits":
         cmd_pactspirits(f)
     elif args.cmd == "followers":

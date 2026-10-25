@@ -8,6 +8,7 @@
 #include "SlateEditor.h"
 #include "PactEditor.h"
 #include "FollowerEditor.h"
+#include "SkillBoard.h"
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
@@ -221,9 +222,95 @@ int main(int argc, char* argv[]) {
                   combos[5]->findText("Homing Frost Bolt") < 0 && combos[5]->findText("Precise: Frigid Domain") > 0,
               "active and passive slots list their own skills");
     }
+    // Gem levels: below 20 is saved and lowers DPS; back at 20 the key goes and DPS returns.
+    {
+        nlohmann::json leveled = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        SkillsEditor levels(game.skills, game.traits);
+        levels.setBuild(&leveled);
+        const double at20 = tob::calculateMainSkillDps(tob::loadBuild(game, leveled)).dps;
+        QSpinBox* mainLevel = nullptr;
+        int levelBoxes = 0;
+        for (QSpinBox* box : levels.findChildren<QSpinBox*>())
+            if (box->prefix() == "Lv ") {
+                if (!mainLevel) mainLevel = box;
+                ++levelBoxes;
+            }
+        check(mainLevel && levelBoxes == 14 && mainLevel->isEnabled() && mainLevel->value() == 20,
+              "every skill and support slot has a gem level box");
+        if (const char* shot = std::getenv("TOB_SKILLS_SHOT")) {   // optional screenshot for a visual check
+            setSkillIconDir(QString::fromStdString((dataDir / "icons").string()));
+            levels.setBuild(&leveled);
+            levels.setEnergy(188, 175);
+            levels.resize(1300, 720);
+            levels.show();
+            QApplication::processEvents();
+            levels.grab().save(shot);
+        }
+        if (mainLevel) {
+            mainLevel->setValue(15);
+            const double at15 = tob::calculateMainSkillDps(tob::loadBuild(game, leveled)).dps;
+            check(leveled["skills"]["active"][0].value("level", 0) == 15 && at15 < at20, "a level-15 main skill deals less");
+            mainLevel->setValue(20);
+            check(!leveled["skills"]["active"][0].contains("level") &&
+                      std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, leveled)).dps - at20) <= at20 * 1e-9,
+                  "back at level 20 the build is unchanged");
+        }
+        // Item Energy: saved on the inventory item, mirrored to worn gear, and counted by the engine.
+        GearEditor gearEnergy(data);
+        gearEnergy.setBuild(&leveled);
+        QSpinBox* energy = nullptr;
+        for (QSpinBox* box : gearEnergy.findChildren<QSpinBox*>())
+            if (box->toolTip().contains("Energy")) energy = box;
+        const double before = tob::loadBuild(game, leveled).config.var("energy").value_or(-1);
+        const auto& first = leveled["inventory"][0];
+        bool worn = false;
+        for (const auto& [slot, id] : leveled["equipped"].items()) worn = worn || id == first["id"];
+        if (energy) energy->setValue(40);
+        const double after = tob::loadBuild(game, leveled).config.var("energy").value_or(-1);
+        check(energy && (energy->maximum() == 61 || energy->maximum() == 122) &&
+                  leveled["inventory"][0].value("energy", 0) == 40 && after - before == (worn ? 40 : 0),
+              "item Energy is saved and counted when worn");
+    }
+    // Drag and drop: slot rules for supports, trait slots fixed, skills swapping with the main slot.
+    {
+        nlohmann::json moved = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        SkillsEditor drag(game.skills, game.traits);
+        drag.setBuild(&moved);
+        const double start = tob::calculateMainSkillDps(tob::loadBuild(game, moved)).dps;
+        // Main skill: Activation Medium in 1, Clockwork Core (trait) in 2, Magnificent in 3, Noble in 5.
+        check(!drag.canMoveSupport(3, 1) && !drag.canMoveSupport(1, 3), "the trait's Clockwork Core slot is fixed");
+        check(!drag.moveSupport(2, 0) && !drag.moveSupport(4, 0) && !drag.moveSupport(0, 2) && !drag.moveSupport(2, 3),
+              "Mediums, Magnificent and Noble supports stay in their slots");
+        const auto& active = moved["skills"]["active"];
+        const std::string main = active[0].value("name", ""), second = active[1].value("name", "");
+        check(drag.moveSkill("active", 0, 1) && moved["skills"]["main"] == second && active[1].value("name", "") == main &&
+                  !active[1]["supports"][1].is_object(),
+              "a skill dragged out of slot 1 leaves the trait's support behind");
+        check(drag.moveSkill("active", 1, 0) && moved["skills"]["main"] == main &&
+                  active[0]["supports"][1].value("name", "") == "Clockwork Core" &&
+                  std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, moved)).dps - start) <= start * 1e-9,
+              "dragged back, the trait places Clockwork Core again and DPS is unchanged");
+        moved["skills"]["active"][2]["supports"] = {{{"name", "Multiple Projectiles"}}, nullptr, nullptr, nullptr, nullptr};
+        moved["skills"]["active"][2]["supports"][1] = {{"name", "Multistrike"}};
+        check(drag.moveSkill("active", 2, 3) && !drag.canMoveSupport(0, 3) && !drag.canMoveSupport(1, 3) &&
+                  !drag.canMoveSupport(0, 2) && drag.moveSupport(0, 1) &&
+                  moved["skills"]["active"][3]["supports"][1].value("name", "") == "Multiple Projectiles",
+              "plain supports swap, but cannot leave a gap before a used slot");
+        // A build listing supports without slots fills slots 1, 2, 3 in order.
+        nlohmann::json loose = moved;
+        loose["skills"]["active"][3]["supports"] = nlohmann::json::array(
+            {{{"name", "Multiple Projectiles"}}, {{"name", "Multistrike"}}, {{"name", "Recuperation"}}});
+        SkillsEditor::normalize(loose, game.skills);
+        const auto& packed = loose["skills"]["active"][3]["supports"];
+        check(packed.size() == 5 && packed[0].is_object() && packed[1].is_object() && packed[2].is_object() &&
+                  !packed[3].is_object() && !packed[4].is_object(),
+              "supports fill slots in order with no gaps");
+        check(!drag.moveSkill("passive", 0, 0), "dropping a skill on its own slot does nothing");
+    }
 
     // Skills move into the game's slots without changing DPS; canvas supports go to their slots.
     SkillsEditor::normalize(build, game.skills);
+    const nlohmann::json mainSupports = build["skills"]["active"][0]["supports"];
     // Youga's "I Am the Ultimate One" puts Clockwork Core in the main skill's second support slot.
     build["skills"]["active"][0]["supports"][1] = {{"name", "Multiple Projectiles"}};
     check(SkillsEditor::applyTraitSupports(build, game.skills, game.traits), "trait restores Clockwork Core");
@@ -238,8 +325,7 @@ int main(int argc, char* argv[]) {
         check(removed && other["skills"]["active"][0]["supports"][1].value("name", "") == "Clockwork Core",
               "a Terra spell cannot be tangled, a non-channelled beam can");
     }
-    build["skills"]["active"][0]["supports"][1] = {{"name", "Clockwork Core"}};
-    build["skills"]["active"][0]["supports"][3] = {{"name", "Multiple Projectiles"}};
+    build["skills"]["active"][0]["supports"] = mainSupports;
     const double slotted = tob::calculateMainSkillDps(tob::loadBuild(game, build)).dps;
     const auto& hfb = build["skills"]["active"][0];
     std::cout << "Homing Frost Bolt support slots:";

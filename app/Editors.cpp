@@ -1,5 +1,8 @@
 #include "Editors.h"
 #include "Searchable.h"
+#include "SkillBoard.h"
+
+#include "tob/Build.h"
 
 #include <QCheckBox>
 #include <QSpinBox>
@@ -55,6 +58,7 @@ namespace {
 constexpr int kActiveSlots = 5;    // slot 1 is the main skill (owner)
 constexpr int kPassiveSlots = 4;   // (owner)
 constexpr int kSupportSlots = 5;
+constexpr int kMaxGemLevel = 20;
 
 // "This skill can only be installed in the first/third/fifth Support Skill Slot": 1, 3 or 5; 0 = any.
 int requiredSupportSlot(const nlohmann::json& card) {
@@ -67,6 +71,16 @@ int requiredSupportSlot(const nlohmann::json& card) {
             return static_cast<int>(order.indexOf(m.captured(1))) + 1;
         }
     return 0;
+}
+
+// Support slots fill in order (owner): an empty slot before a used one is a gap.
+bool hasSupportGap(const nlohmann::json& list) {
+    bool empty = false;
+    for (int k = 0; k < kSupportSlots && k < static_cast<int>(list.size()); ++k) {
+        if (!list[k].is_object()) empty = true;
+        else if (empty) return true;
+    }
+    return false;
 }
 
 bool isCanvas(const std::string& name) {
@@ -141,8 +155,8 @@ void SkillsEditor::normalize(nlohmann::json& build, const nlohmann::json& skillD
     auto placeSupports = [&skillData](nlohmann::json& skill) {
         if (!skill.is_object()) return;
         nlohmann::json& old = arrayAt(skill, "supports");
-        // Already slotted: 5 entries with every slot-bound support in its own slot.
-        bool slotted = old.size() == kSupportSlots;
+        // Already slotted: 5 entries, no gaps, and every slot-bound support in its own slot.
+        bool slotted = old.size() == kSupportSlots && !hasSupportGap(old);
         for (std::size_t i = 0; slotted && i < old.size(); ++i)
             if (old[i].is_object())
                 if (const auto* c = cardFor(skillData, old[i].value("name", ""));
@@ -159,14 +173,9 @@ void SkillsEditor::normalize(nlohmann::json& build, const nlohmann::json& skillD
             if (want && placed[want - 1].is_null()) placed[want - 1] = s;
             else rest.push_back(s);
         }
+        // Slots fill in order with no gaps (owner), so the rest take the first free slots.
         for (auto& s : rest) {
             auto free = std::find_if(placed.begin(), placed.end(), [&](const nlohmann::json& x) { return x.is_null(); });
-            // Slot-bound slots stay free for their kind when possible: fill slots 2 and 4 first.
-            for (int pref : {1, 3, 0, 2, 4})
-                if (placed[pref].is_null()) {
-                    free = placed.begin() + pref;
-                    break;
-                }
             if (free == placed.end()) overflow.push_back(s);
             else *free = s;
         }
@@ -228,12 +237,44 @@ bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::jso
     }
     nlohmann::json& supports = arrayAt(active[0], "supports");
     while (supports.size() < kSupportSlots) supports.push_back(nullptr);
-    if (supports[1].is_object() && supports[1].value("name", "") == "Clockwork Core") return false;
-    // Whatever sat in slot 2 is replaced, as in the game; another copy elsewhere is removed.
-    for (auto& s : supports)
-        if (s.is_object() && s.value("name", "") == "Clockwork Core") s = nullptr;
+    if (supports[1].is_object() && supports[1].value("name", "") == "Clockwork Core") {
+        // Builds saved before the marker: the trait's Clockwork Core is fixed in its slot.
+        if (supports[1].value("trait", false)) return false;
+        supports[1]["trait"] = true;
+        return true;
+    }
+    // A Clockwork Core already in another slot swaps into slot 2, so nothing is lost and no gap opens;
+    // otherwise whatever sat in slot 2 is replaced, as in the game.
+    for (int k = 0; k < kSupportSlots; ++k)
+        if (k != 1 && supports[k].is_object() && supports[k].value("name", "") == "Clockwork Core") {
+            std::swap(supports[k], supports[1]);
+            break;
+        }
     supports[1] = {{"name", "Clockwork Core"}, {"trait", true}};
     return true;
+}
+
+// A gem level box for the entry `entry` returns (null when the slot is empty). The build keeps "level" only
+// below 20, the engine's default.
+QSpinBox* SkillsEditor::levelBox(std::function<nlohmann::json*()> entry) {
+    auto* box = new QSpinBox;
+    box->setRange(1, kMaxGemLevel);
+    box->setPrefix("Lv ");
+    box->setValue(kMaxGemLevel);
+    box->setToolTip("Gem level, before \"+X Skill Level\" modifiers");
+    connect(box, &QSpinBox::valueChanged, this, [this, entry](int level) {
+        nlohmann::json* e = entry();
+        if (updating_ || !e) return;
+        if (level == kMaxGemLevel) e->erase("level");
+        else (*e)["level"] = level;
+        emit changed();
+    });
+    return box;
+}
+
+void SkillsEditor::showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled) {
+    box->setEnabled(entry && leveled);
+    box->setValue(entry ? std::clamp(entry->value("level", kMaxGemLevel), 1, kMaxGemLevel) : kMaxGemLevel);
 }
 
 bool SkillsEditor::traitLocked(int supportSlot) const {
@@ -262,18 +303,35 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     passiveNames_.sort();
     supportNames_.sort();
 
-    auto* layout = new QVBoxLayout(this);
-    auto* activeBox = new QGroupBox("Active skill slots (slot 1 is the main skill)");
+    // As in game: the skill slots in a column on the left, and the selected skill on a board with its five
+    // support slots around it.
+    auto* outer = new QHBoxLayout(this);
+    auto* layout = new QVBoxLayout;
+    outer->addLayout(layout, 0);
+    auto* activeBox = new QGroupBox("Active skills (the first is the main skill)");
     auto* activeGrid = new QGridLayout(activeBox);
     skillGroup_ = new QButtonGroup(this);
     for (int i = 0; i < kActiveSlots; ++i) {
-        auto* pick = new QRadioButton(i == 0 ? "1 (Main)" : QString::number(i + 1));
+        auto* pick = new HexButton(40, false);
+        pick->setCheckable(true);
+        pick->setDragId(QString("active:%1").arg(i));
+        pick->canDrop = [i](const QString& source) { return source.startsWith("active:") && source != QString("active:%1").arg(i); };
+        pick->onDrop = [this, i](const QString& source) { moveSkill("active", source.section(':', 1).toInt(), i); };
+        activeHex_[i] = pick;
         auto* combo = new QComboBox;
         combo->addItem("(empty)");
         combo->addItems(activeNames_);
         makeSearchable(combo);
+        combo->setMinimumContentsLength(20);
         activeGrid->addWidget(pick, i, 0);
         activeGrid->addWidget(combo, i, 1);
+        activeLevel_[i] = levelBox([this, i]() -> nlohmann::json* {
+            if (!build_) return nullptr;
+            nlohmann::json& active = arrayAt((*build_)["skills"], "active");
+            return i < static_cast<int>(active.size()) && active[i].is_object() ? &active[i] : nullptr;
+        });
+        activeGrid->addWidget(activeLevel_[i], i, 2);
+        activeGrid->setColumnStretch(1, 1);
         skillGroup_->addButton(pick, i);
         activeSlots_[i] = combo;
         connect(combo, &QComboBox::currentIndexChanged, this, [this, i, combo] {
@@ -301,18 +359,31 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     });
     layout->addWidget(activeBox);
 
-    auto* passiveBox = new QGroupBox("Passive skill slots");
+    auto* passiveBox = new QGroupBox("Passive skills");
     auto* passiveGrid = new QGridLayout(passiveBox);
     for (int i = 0; i < kPassiveSlots; ++i) {
-        auto* pick = new QRadioButton(QString::number(i + 1));
+        auto* pick = new HexButton(40, false);
+        pick->setCheckable(true);
+        pick->setDragId(QString("passive:%1").arg(i));
+        pick->canDrop = [i](const QString& source) { return source.startsWith("passive:") && source != QString("passive:%1").arg(i); };
+        pick->onDrop = [this, i](const QString& source) { moveSkill("passive", source.section(':', 1).toInt(), i); };
+        passiveHex_[i] = pick;
         auto* combo = new QComboBox;
         combo->addItem("(empty)");
         combo->addItems(passiveNames_);
         makeSearchable(combo);
+        combo->setMinimumContentsLength(20);
         auto* enabled = new QCheckBox("Enabled");
         passiveGrid->addWidget(pick, i, 0);
         passiveGrid->addWidget(combo, i, 1);
-        passiveGrid->addWidget(enabled, i, 2);
+        passiveLevel_[i] = levelBox([this, i]() -> nlohmann::json* {
+            if (!build_) return nullptr;
+            nlohmann::json& passive = arrayAt((*build_)["skills"], "passive");
+            return i < static_cast<int>(passive.size()) && passive[i].is_object() ? &passive[i] : nullptr;
+        });
+        passiveGrid->addWidget(passiveLevel_[i], i, 2);
+        passiveGrid->addWidget(enabled, i, 3);
+        passiveGrid->setColumnStretch(1, 1);
         skillGroup_->addButton(pick, kActiveSlots + i);
         passiveSlots_[i] = combo;
         passiveEnabled_[i] = enabled;
@@ -339,18 +410,42 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     }
     layout->addWidget(passiveBox);
 
-    supportBox_ = new QGroupBox("Support slots");
-    auto* supportGrid = new QGridLayout(supportBox_);
+    layout->addStretch(1);
+    auto* right = new QVBoxLayout;
+    outer->addLayout(right, 1);
+    board_ = new SkillBoard;
+    centreHex_ = new HexButton(92, true, board_);
+    centreHex_->setFocusPolicy(Qt::NoFocus);
+    centreHex_->setOnDark(true);
     supportGroup_ = new QButtonGroup(this);
-    const char* labels[] = {"1 (Activation Medium)", "2", "3 (Magnificent)", "4", "5 (Noble)"};
     for (int k = 0; k < kSupportSlots; ++k) {
-        auto* pick = new QRadioButton(labels[k]);
+        auto* cell = new QWidget(board_);
+        auto* cellLayout = new QVBoxLayout(cell);
+        cellLayout->setContentsMargins(0, 0, 0, 0);
+        cellLayout->setSpacing(2);
+        auto* pick = new HexButton(58, true);
+        pick->setCheckable(true);
+        pick->setOnDark(true);
+        pick->canDrop = [this, k](const QString& source) {
+            return source.startsWith("support:") && canMoveSupport(source.section(':', 1).toInt(), k);
+        };
+        pick->onDrop = [this, k](const QString& source) { moveSupport(source.section(':', 1).toInt(), k); };
         auto* combo = new QComboBox;
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        combo->setMinimumContentsLength(30);
+        combo->setMinimumContentsLength(14);
         makeSearchable(combo);
-        supportGrid->addWidget(pick, k, 0);
-        supportGrid->addWidget(combo, k, 1);
+        cellLayout->addWidget(pick, 0, Qt::AlignHCenter);
+        cellLayout->addWidget(combo);
+        cell->setFixedWidth(176);
+        supportCell_[k] = cell;
+        supportHex_[k] = pick;
+        supportLevel_[k] = levelBox([this, k]() -> nlohmann::json* {
+            nlohmann::json* skill = selectedSkill();
+            if (!skill) return nullptr;
+            nlohmann::json& list = arrayAt(*skill, "supports");
+            return k < static_cast<int>(list.size()) && list[k].is_object() ? &list[k] : nullptr;
+        });
+        cellLayout->addWidget(supportLevel_[k], 0, Qt::AlignHCenter);
         supportGroup_->addButton(pick, k);
         supportSlots_[k] = combo;
         connect(combo, &QComboBox::currentIndexChanged, this, [this, k, combo] {
@@ -360,7 +455,13 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             if (name != "(empty)" && combo->findText(name) < 0) return;
             nlohmann::json& supports = arrayAt(*skill, "supports");
             while (supports.size() < kSupportSlots) supports.push_back(nullptr);
-            supports[k] = name == "(empty)" ? nlohmann::json(nullptr) : nlohmann::json{{"name", name.toStdString()}};
+            nlohmann::json after = supports;
+            after[k] = name == "(empty)" ? nlohmann::json(nullptr) : nlohmann::json{{"name", name.toStdString()}};
+            if (hasSupportGap(after) && !hasSupportGap(supports)) {   // slots fill in order
+                showSupports();
+                return;
+            }
+            supports[k] = after[k];
             selSupport_ = k;
             if (supports[k].is_object()) initSupport(supports[k]);
             showSupports();
@@ -371,7 +472,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         selSupport_ = k;
         showSupportDetails();
     });
-    layout->addWidget(supportBox_);
+    connect(board_, &SkillBoard::resized, this, [this] { placeBoard(); });
+    right->addWidget(board_, 1);
 
     // Activation Mediums have tiers instead of levels; most also offer a Cooldown or a Duration bonus.
     mediumBox_ = new QGroupBox("Activation Medium");
@@ -384,7 +486,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     mediumForm->addRow("Tier", mediumTier_);
     mediumForm->addRow("Bonus", mediumBonus_);
     mediumForm->addRow(mediumRoll_);
-    layout->addWidget(mediumBox_);
+    right->addWidget(mediumBox_);
     connect(mediumTier_, &QComboBox::currentIndexChanged, this, [this] {
         if (!updating_) mediumEdited();
     });
@@ -406,7 +508,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     canvasRoll_ = new RollEditor;
     canvasForm->addRow("Stars", canvasStars_);
     canvasForm->addRow(canvasRoll_);
-    layout->addWidget(canvasBox_);
+    right->addWidget(canvasBox_);
     connect(canvasStars_, &QSpinBox::valueChanged, this, [this](int stars) {
         nlohmann::json* sup = selectedSupport();
         if (updating_ || !sup) return;
@@ -419,7 +521,81 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         storeCanvasLines(*sup);
         emit changed();
     });
-    layout->addStretch(1);
+}
+
+// Support slots around the centre skill, as in game (owner): slot 1 on top, then anticlockwise to slot 5 (the
+// 100-Energy one) at the top right.
+void SkillsEditor::placeBoard() {
+    const QPoint c = board_->centre();
+    centreHex_->resize(centreHex_->sizeHint());
+    centreHex_->move(c.x() - centreHex_->width() / 2, c.y() - 49);
+    for (int k = 0; k < kSupportSlots; ++k) {
+        const QPoint p = board_->slotCentre(k);
+        QWidget* cell = supportCell_[k];
+        cell->adjustSize();
+        cell->move(p.x() - cell->width() / 2, p.y() - 32);
+    }
+}
+
+bool SkillsEditor::moveSkill(const std::string& kind, int from, int to) {
+    const int slotCount = kind == "active" ? kActiveSlots : kPassiveSlots;
+    if (!build_ || from == to || from < 0 || to < 0 || from >= slotCount || to >= slotCount) return false;
+    nlohmann::json& skills = (*build_)["skills"];
+    nlohmann::json& list = arrayAt(skills, kind.c_str());
+    while (static_cast<int>(list.size()) < slotCount) list.push_back(nullptr);
+    if (!list[from].is_object()) return false;
+    std::swap(list[from], list[to]);
+    if (kind == "active") {
+        // Supports a hero trait placed belong to the main skill: a skill leaving slot 1 leaves them behind, and
+        // the trait places them again on the new main skill.
+        for (int i = 1; i < slotCount; ++i)
+            if (list[i].is_object())
+                for (auto& s : arrayAt(list[i], "supports"))
+                    if (s.is_object() && s.value("trait", false)) s = nullptr;
+        skills["main"] = list[0].is_object() ? list[0].value("name", "") : "";
+        applyTraitSupports(*build_, skillData_, traitData_);
+    }
+    selectSkill(kind, to);
+    emit changed();
+    return true;
+}
+
+bool SkillsEditor::canMoveSupport(int from, int to) {
+    nlohmann::json* skill = selectedSkill();
+    if (!skill || from == to || from < 0 || to < 0 || from >= kSupportSlots || to >= kSupportSlots) return false;
+    if (traitLocked(from) || traitLocked(to)) return false;
+    const nlohmann::json& list = arrayAt(*skill, "supports");
+    auto at = [&](int k) { return k < static_cast<int>(list.size()) ? list[k] : nlohmann::json(); };
+    // A support with a required slot (Activation Medium, Magnificent, Noble) only fits that slot.
+    auto fits = [&](const nlohmann::json& sup, int k) {
+        if (!sup.is_object()) return true;
+        const nlohmann::json* card = cardFor(skillData_, sup.value("name", ""));
+        const int want = card ? requiredSupportSlot(*card) : 0;
+        return want == 0 || want == k + 1;
+    };
+    if (!at(from).is_object() || !fits(at(from), to) || !fits(at(to), from)) return false;
+    nlohmann::json after = list;
+    while (static_cast<int>(after.size()) < kSupportSlots) after.push_back(nullptr);
+    std::swap(after[from], after[to]);
+    return !hasSupportGap(after) || hasSupportGap(list);
+}
+
+bool SkillsEditor::moveSupport(int from, int to) {
+    if (!canMoveSupport(from, to)) return false;
+    nlohmann::json& list = arrayAt(*selectedSkill(), "supports");
+    while (static_cast<int>(list.size()) < kSupportSlots) list.push_back(nullptr);
+    std::swap(list[from], list[to]);
+    selSupport_ = to;
+    showSupports();
+    emit changed();
+    return true;
+}
+
+void SkillsEditor::setEnergy(double total, double spent) {
+    energyTotal_ = total;
+    energySpent_ = spent;
+    board_->setEnergy(total, spent);
+    showSupports();
 }
 
 void SkillsEditor::setBuild(nlohmann::json* build) {
@@ -463,6 +639,9 @@ void SkillsEditor::refresh() {
             const bool filled = i < static_cast<int>(active.size()) && active[i].is_object();
             activeSlots_[i]->setCurrentText(filled ? qs(active[i].value("name", "")) : "(empty)");
             activeSlots_[i]->setCurrentIndex(std::max(0, activeSlots_[i]->findText(activeSlots_[i]->currentText())));
+            showLevel(activeLevel_[i], filled ? &active[i] : nullptr, true);
+            const nlohmann::json* card = filled ? cardFor(skillData_, active[i].value("name", "")) : nullptr;
+            activeHex_[i]->setSkill(filled ? qs(active[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
         }
         nlohmann::json& passive = arrayAt(skills, "passive");
         for (int i = 0; i < kPassiveSlots; ++i) {
@@ -471,6 +650,9 @@ void SkillsEditor::refresh() {
                 std::max(0, passiveSlots_[i]->findText(filled ? qs(passive[i].value("name", "")) : "(empty)")));
             passiveEnabled_[i]->setEnabled(filled);
             passiveEnabled_[i]->setChecked(filled && passive[i].value("enabled", true));
+            showLevel(passiveLevel_[i], filled ? &passive[i] : nullptr, true);
+            const nlohmann::json* card = filled ? cardFor(skillData_, passive[i].value("name", "")) : nullptr;
+            passiveHex_[i]->setSkill(filled ? qs(passive[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
         }
         const int id = selKind_ == "active" ? selIndex_ : kActiveSlots + selIndex_;
         if (QAbstractButton* b = skillGroup_->button(id)) b->setChecked(true);
@@ -498,25 +680,62 @@ void SkillsEditor::showSupports() {
     const bool wasUpdating = updating_;
     updating_ = true;
     nlohmann::json* skill = selectedSkill();
-    supportBox_->setTitle(skill ? "Support slots: " + qs(skill->value("name", "")) : "Support slots");
-    supportBox_->setEnabled(skill != nullptr);
     const QString skillName = skill ? qs(skill->value("name", "")) : QString();
+    const bool passive = selKind_ == "passive";
+    board_->setPassive(passive);
+    const nlohmann::json* skillCard = skill ? cardFor(skillData_, skillName.toStdString()) : nullptr;
+    centreHex_->setSkill(skillName, skillColor(skillCard), skillIcon(skillCard));
+    centreHex_->setPill(skill ? (passive ? "Passive Skill" : "Active Skill") : QString(),
+                        passive ? QColor(230, 90, 90) : QColor(110, 170, 240));
+    // Energy: slots up to the last one in use are unlocked; a further slot needs the Energy of every slot up to it.
+    const double* cost = passive ? tob::kPassiveSupportSlotEnergy : tob::kActiveSupportSlotEnergy;
+    int lastUsed = -1;
+    if (skill) {
+        const nlohmann::json& list = arrayAt(*skill, "supports");
+        for (int k = 0; k < kSupportSlots && k < static_cast<int>(list.size()); ++k)
+            if (list[k].is_object()) lastUsed = k;
+    }
+    const double left = energyTotal_ - energySpent_;
+    double unlock = 0;
+    const char* kinds[] = {"Medium", "", "Magnificent", "", "Noble"};
     for (int k = 0; k < kSupportSlots; ++k) {
         QComboBox* combo = supportSlots_[k];
         combo->clear();
-        combo->addItem("(empty)");
-        combo->addItems(supportsForSlot(k, skillName));
         QString current = "(empty)";
+        bool prevUsed = k == 0;
         if (skill) {
             const nlohmann::json& list = arrayAt(*skill, "supports");
             if (k < static_cast<int>(list.size()) && list[k].is_object()) current = qs(list[k].value("name", ""));
+            prevUsed = prevUsed || (k - 1 < static_cast<int>(list.size()) && list[k - 1].is_object());
         }
+        // Slots fill in order: a support before the last one cannot be removed, only replaced, and an empty
+        // slot opens once the one before it is used.
+        if (current == "(empty)" || k >= lastUsed) combo->addItem("(empty)");
+        combo->addItems(supportsForSlot(k, skillName));
         if (combo->findText(current) < 0) combo->addItem(current);   // kept from the build file even if unknown
         combo->setCurrentIndex(combo->findText(current));
         // A support placed by a hero trait cannot be changed here.
         const bool locked = traitLocked(k);
-        combo->setEnabled(!locked);
+        combo->setEnabled(!locked && (prevUsed || k <= lastUsed));
         if (locked) combo->setItemText(combo->currentIndex(), current + "  (hero trait)");
+        // Activation Mediums have tiers and canvas supports have stars instead of levels.
+        const nlohmann::json* entry = nullptr;
+        if (skill) {
+            const nlohmann::json& list = arrayAt(*skill, "supports");
+            if (k < static_cast<int>(list.size()) && list[k].is_object()) entry = &list[k];
+        }
+        const nlohmann::json* card = entry ? cardFor(skillData_, entry->value("name", "")) : nullptr;
+        const bool leveled = card && !locked && !isMedium(*card) && !isCanvas(entry->value("name", ""));
+        showLevel(supportLevel_[k], entry, leveled);
+        supportCell_[k]->setEnabled(skill != nullptr);
+        supportHex_[k]->setSkill(entry ? current : QString(), skillColor(card), skillIcon(card));
+        if (k > lastUsed) unlock += cost[k];
+        const bool short_ = energyTotal_ >= 0 && k > lastUsed && unlock > left;
+        supportHex_[k]->setLocked(!entry && short_);
+        supportHex_[k]->setDragId(entry && !locked ? QString("support:%1").arg(k) : QString());
+        QString badge = entry ? QString() : QString(kinds[k]);   // what an empty slot takes
+        if (k > lastUsed) badge += (badge.isEmpty() ? "" : " · ") + QString("+%1 Energy").arg(unlock);
+        supportHex_[k]->setBadge(badge, short_);
     }
     if (QAbstractButton* b = supportGroup_->button(selSupport_)) b->setChecked(true);
     updating_ = wasUpdating;
@@ -686,6 +905,12 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     auto* form = new QFormLayout;
     name_ = new QLineEdit;
     form->addRow("Name", name_);
+    // Energy unlocks support skill slots. Gear Empowerment rolls it; level 82+ items hold up to 61, chests and
+    // two-handed weapons up to 122 (owner).
+    energy_ = new QSpinBox;
+    energy_->setRange(0, 61);
+    energy_->setToolTip("The item's Energy, as shown on its tooltip");
+    form->addRow("Energy", energy_);
     inventoryLayout->addLayout(form);
     auto* hint = new QLabel("Lines of the selected item. Crafted items are changed with Edit...; items from older "
                             "build files (one modifier per line, as shown in game) are typed here. Modifiers that are "
@@ -708,6 +933,14 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
         (*item)["name"] = name.toStdString();
         syncEquipped();
         refresh();
+        emit changed();
+    });
+    connect(energy_, &QSpinBox::valueChanged, this, [this](int energy) {
+        nlohmann::json* item = selectedItem();
+        if (updating_ || !item) return;
+        if (energy > 0) (*item)["energy"] = energy;
+        else item->erase("energy");
+        syncEquipped();
         emit changed();
     });
     connect(lines_, &QPlainTextEdit::textChanged, this, [this] {
@@ -905,6 +1138,10 @@ void GearEditor::showItem() {
     if (item)
         for (const auto& l : item->value("lines", nlohmann::json::array())) lines << qs(l.get<std::string>());
     lines_->setPlainText(lines.join('\n'));
+    const bool large = item && (slotCategory(qs(item->value("slot", ""))) == "chest" || isTwoHanded(*item));
+    energy_->setRange(0, large ? 122 : 61);
+    energy_->setValue(item ? item->value("energy", 0) : 0);
+    energy_->setEnabled(item != nullptr);
     name_->setEnabled(item != nullptr);
     lines_->setReadOnly(!item || item->contains("craft"));
     updating_ = wasUpdating;

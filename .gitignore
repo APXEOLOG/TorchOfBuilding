@@ -10,3 +10,6 @@ data/raw/
 tools/scraper/.venv/
 __pycache__/
 *.pyc
+
+# Skill icons (scraper "icons"): the game's art, not committed
+data/icons/

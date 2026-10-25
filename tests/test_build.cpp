@@ -896,3 +896,44 @@ TEST_CASE("Combo skill cards load as Starter 1, Starter 2 and Finisher") {
     REQUIRE(level17.attackComponents.size() == 3);
     CHECK(level17.attackComponents[0].weaponDamagePct == Approx(375));
     CHECK(level17.attackComponents[2].weaponDamagePct == Approx(117));}
+
+TEST_CASE("Energy: character level, item Energy and Max Energy feed remaining Energy lines") {
+    // 100 levels + 122 on the two-handed weapon = 222 Energy: +44% additional damage at +1% per 5.
+    nlohmann::json build = attackBuild(false, false);
+    build["config"]["vars"]["character level"] = 100;
+    build["items"][0]["energy"] = 122;
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                           {"lines", {"+1% additional damage and +1% additional Minion Damage for every 5 remaining Energy, up to +50% additional damage"}}};
+    build["items"].push_back(ring);
+    BuildState b = loadBuild(attackData(), build);
+    CHECK(b.config.var("energy").value_or(0) == Approx(222));
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * 1.44));
+    // +1000 Max Energy: capped at +50%.
+    build["items"][1]["lines"].push_back("+1000 Max Energy");
+    b = loadBuild(attackData(), build);
+    CHECK(b.config.var("energy").value_or(0) == Approx(1222));
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * 1.5));
+}
+
+TEST_CASE("Energy unlocks support skill slots: 0/10/15/50/100 for actives, 10/10/15/50/100 for passives") {
+    // Owner's screenshot: rows unlocked to slots 4, 4, 3, 2 and 1 spend 75 + 75 + 25 + 10 + 0 = 185 of 188.
+    nlohmann::json build = attackBuild(false, false);
+    build["config"]["vars"]["character level"] = 103;
+    build["items"][0]["energy"] = 85;
+    auto withSupportIn = [](int slot) {
+        nlohmann::json supports = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr, nullptr});
+        supports[slot - 1] = {{"name", "Test Support"}};
+        return supports;
+    };
+    nlohmann::json active = nlohmann::json::array();
+    for (int last : {4, 4, 3, 2}) active.push_back({{"name", "Test Strike"}, {"supports", withSupportIn(last)}});
+    active.push_back({{"name", "Test Shot"}, {"supports", nlohmann::json::array()}});
+    build["skills"]["active"] = active;
+    BuildState b = loadBuild(attackData(), build);
+    CHECK(b.config.var("energy spent").value_or(0) == Approx(185));
+    CHECK(b.config.var("remaining energy").value_or(0) == Approx(3));
+    // A passive skill's first support slot already costs 10.
+    build["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Aura"}, {"supports", withSupportIn(1)}}});
+    CHECK(loadBuild(attackData(), build).config.var("energy spent").value_or(0) == Approx(195));
+}

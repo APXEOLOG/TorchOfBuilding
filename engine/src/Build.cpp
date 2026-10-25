@@ -382,9 +382,9 @@ std::vector<std::string> activationMediumLines(const nlohmann::json& card, const
 }
 
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill) {
-    const int supportLevel = skillLevel(b, bit(SkillTag::Support));
     for (const auto& sup : supports) {
         if (!sup.is_object() || sup.value("name", "").empty()) continue;   // empty support slot
+        const int supportLevel = skillLevel(b, bit(SkillTag::Support), sup.value("level", kBaseSkillLevel));
         const std::string name = sup.value("name", "");
         const std::string source = "Support: " + name + " (" + skill + ")";
         if (name == "Clockwork Core") {
@@ -454,7 +454,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     loadTalents(b, data, build.value("talents", nlohmann::json::array()));
     if (build.contains("traits")) loadTraits(b, data, build["traits"]);
 
+    // Energy (owner's character sheet): +1 per character level plus each worn item's Energy (up to 61, 122 on
+    // chests and two-handed weapons, rolled by Gear Empowerment), plus "Max Energy" mods added at the end.
+    double energy = b.config.var("character level").value_or(0.0);
     for (const auto& item : build.value("items", nlohmann::json::array())) {
+        energy += item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");
         const std::string source = "Item: " + slot + " " + item.value("name", "");
         // A line that is just a named effect (a Vorax graft's "Wield My Sword") stands for that effect's lines.
@@ -565,7 +569,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const std::string name = p.value("name", "");
         const nlohmann::json* card = data.skill(name);
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
-        loadAura(b, data, name, skillLevel(b, tags), "Aura: " + name);
+        loadAura(b, data, name, skillLevel(b, tags, p.value("level", kBaseSkillLevel)), "Aura: " + name);
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }
     // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level.
@@ -576,6 +580,26 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
     // Flags the user switched off, applied last so they also override flags set while loading (e.g. "cursed").
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
+
+    // Energy unlocks support slots (owner's screenshot: 185 spent of 188). Each slot costs its column's Energy.
+    // Slots fill in order with no gaps (owner), so a skill pays for every slot up to its last one with a support.
+    auto slotEnergy = [](const nlohmann::json& skill, const double* cost) {
+        if (!skill.is_object() || skill.value("name", "").empty()) return 0.0;
+        const auto supports = skill.value("supports", nlohmann::json::array());
+        int last = -1;
+        for (int i = 0; i < static_cast<int>(supports.size()) && i < 5; ++i)
+            if (supports[i].is_object() && !supports[i].value("name", "").empty()) last = i;
+        double spent = 0.0;
+        for (int i = 0; i <= last; ++i) spent += cost[i];
+        return spent;
+    };
+    double spent = 0.0;
+    for (const auto& s : skills.value("active", nlohmann::json::array())) spent += slotEnergy(s, kActiveSupportSlotEnergy);
+    for (const auto& s : skills.value("passive", nlohmann::json::array())) spent += slotEnergy(s, kPassiveSupportSlotEnergy);
+    energy += b.mods.sum(ModType::Base, {"MaxEnergy"}, EvalContext{b.main.tags, 0, &b.config});
+    b.config.vars["energy"] = energy;
+    b.config.vars["energy spent"] = spent;
+    if (!b.config.var("remaining energy")) b.config.vars["remaining energy"] = energy - spent;
     return b;
 }
 
