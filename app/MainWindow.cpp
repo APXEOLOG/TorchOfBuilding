@@ -368,6 +368,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     gearEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
+    talentEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
     editTabs->addTab(heroEditor_, "Hero");
     editTabs->addTab(talentEditor_, "Talents");
     slateEditor_ = new SlateEditor(craftData_.slates);

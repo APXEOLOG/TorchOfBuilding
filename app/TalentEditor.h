@@ -5,6 +5,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <functional>
+
 class QComboBox;
 class QGridLayout;
 class QLabel;
@@ -56,6 +58,10 @@ public:
     bool removePrism(int page);
     bool installInverse(int page, int index, int col, int row);   // the same for "inverse_inventory"
     bool removeInverse(int page);
+    // Main-skill DPS of a build; when set, a talent's tooltip shows the DPS change of filling or emptying it.
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
+    // That tooltip part for one talent (empty when there is nothing to compare).
+    QString nodeDpsText(int page, int col, int row) const;
 
 signals:
     void changed();
@@ -108,6 +114,7 @@ private:
     QLabel* warnings_;
     QLabel* notice_;   // why the last change was refused
     Row rows_[4];
+    std::function<double(const nlohmann::json&)> dpsOf_;
     QStackedWidget* pages_;
     int placingPage_ = -1;    // a prism waiting for a click on this page's talents
     int placingIndex_ = -1;   // which one of the inventory

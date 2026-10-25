@@ -903,12 +903,52 @@ bool TalentEditor::eventFilter(QObject* watched, QEvent* event) {
     }
     if (b && !b->toolTip().isEmpty()) {
         if (event->type() == QEvent::Enter || event->type() == QEvent::ToolTip) {
-            QToolTip::showText(QCursor::pos(), b->toolTip(), b, b->rect(), 60000);
+            QString tip = b->toolTip();
+            if (b->property("page").isValid())
+                if (const QString dps = nodeDpsText(b->property("page").toInt(), b->property("col").toInt(), b->property("row").toInt());
+                    !dps.isEmpty())
+                    tip += "<br><br>" + dps;
+            QToolTip::showText(QCursor::pos(), tip, b, b->rect(), 60000);
             return event->type() == QEvent::ToolTip;   // handled: no second, delayed tooltip
         }
         if (event->type() == QEvent::Leave) QToolTip::hideText();
     }
     return QWidget::eventFilter(watched, event);
+}
+
+// "Fill: +3.20%" / "Empty: -5.10%": the DPS change of putting all of a talent's points in, or taking them out.
+// A what-if: it ignores whether the talent can be reached yet.
+QString TalentEditor::nodeDpsText(int page, int col, int row) const {
+    if (!dpsOf_ || !build_ || !build_->contains("talents") || page >= static_cast<int>((*build_)["talents"].size())) return {};
+    const nlohmann::json& p = (*build_)["talents"][page];
+    const nlohmann::json* board = boardData(p.value("board", ""));
+    const nlohmann::json* node = board ? shownNode(*board, p, col, row) : nullptr;
+    if (!node || prismSlot(p) == std::pair{col, row} || inverseSlot(p) == std::pair{col, row}) return {};
+    const int max = effectiveMax(p, *node, col, row);
+    int current = 0;
+    for (const auto& n : p.value("nodes", nlohmann::json::array()))
+        if (n[0] == col && n[1] == row) current = n[2].get<int>();
+    auto withPoints = [&](int points) {
+        nlohmann::json after = *build_;
+        nlohmann::json& nodes = after["talents"][page]["nodes"];
+        if (!nodes.is_array()) nodes = nlohmann::json::array();
+        auto it = std::find_if(nodes.begin(), nodes.end(), [&](const nlohmann::json& n) { return n[0] == col && n[1] == row; });
+        if (it != nodes.end()) nodes.erase(it);
+        if (points > 0) nodes.push_back({col, row, points});
+        return dpsOf_(after);
+    };
+    const double base = dpsOf_(*build_);
+    if (base <= 0.0) return {};
+    auto change = [base](double now) {
+        const double c = now / base - 1.0;
+        const QString text = (c >= 0 ? "+" : "") + QString::number(c * 100.0, 'f', 2) + "%";
+        const QString color = c > 1e-9 ? "#3aa655" : c < -1e-9 ? "#e05555" : "";
+        return color.isEmpty() ? text : "<span style='color:" + color + "'>" + text + "</span>";
+    };
+    QStringList parts;
+    if (current < max) parts << QString("Fill (%1/%2): %3 DPS").arg(max).arg(max).arg(change(withPoints(max)));
+    if (current > 0) parts << QString("Empty: %1 DPS").arg(change(withPoints(0)));
+    return parts.join("<br>");
 }
 
 // The core talents a page's picker offers: the main god's first picker the 12-point tier, its second the

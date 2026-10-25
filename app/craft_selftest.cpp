@@ -265,6 +265,17 @@ int main(int argc, char* argv[]) {
         check(worn.contains("Worn in Ring 1. Without it:") && worn.contains("-") && swap.contains("In Ring 1") &&
                   swap.contains("In Ring 2") && swap.contains("+0.00%") && empty.contains("Empty</b> in Ring 2"),
               "gear tooltips show the DPS change of wearing or removing an item");
+
+        // Talent tooltips: Lich's "+10% additional damage when having both Sealed Mana and Life" (page 4, 6,3) is
+        // worth x1.10, so emptying it costs 1 - 1/1.1 = 9.09%; an empty +9% damage micro talent offers Fill.
+        nlohmann::json talentBuild = myth;
+        TalentEditor talentTab(game.boards, data.prisms);
+        talentTab.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+        talentTab.setBuild(&talentBuild);
+        const QString sealed = talentTab.nodeDpsText(3, 6, 3), micro = talentTab.nodeDpsText(3, 0, 0);
+        std::printf("    Lich sealed node: %s\n    Lich micro node: %s\n", qPrintable(sealed), qPrintable(micro));
+        check(sealed.contains("Empty") && sealed.contains("-9.09%") && micro.startsWith("Fill (3/3)") && micro.contains("+"),
+              "talent tooltips show the DPS change of filling or emptying a talent");
     }
     {
         // An older build's "Custom" gear item becomes Extra modifiers; the DPS is the same.
