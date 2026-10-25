@@ -455,12 +455,14 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         return looseKey(a.slot).rfind("main", 0) == 0 && looseKey(c.slot).rfind("main", 0) != 0;
     });
     // Divinity Slates. A line marked "(Max Active Divinity: 1)" applies once for the whole board: a second
-    // copy on another slate is reported as inactive (owner).
+    // copy on another slate is reported as inactive (owner). The slate editor writes "effective_lines" when
+    // the board changes a slate's talents (Nether King: Judgment's boost, Contamination's projections), and
+    // "core_talent_effect" for a Judgment-boosted Pedigree of Gods' core talents.
     std::set<std::string> activeDivinity;
     for (const auto& slate : build.value("slates", nlohmann::json::array())) {
         const std::string source = "Slate: " + slate.value("name", "");
         nlohmann::json lines = nlohmann::json::array();
-        for (const auto& l : arr(slate, "lines")) {
+        for (const auto& l : arr(slate, slate.contains("effective_lines") ? "effective_lines" : "lines")) {
             const std::string line = l.get<std::string>();
             if (line.find("Max Active Divinity: 1") != std::string::npos && !activeDivinity.insert(line).second) {
                 b.lines.push_back({source, line, true, true, "inactive: Max Active Divinity 1 already applies"});
@@ -469,8 +471,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             lines.push_back(line);
         }
         addLines(b, lines, source);
+        const double coreEffect = slate.value("core_talent_effect", 1.0);
         for (const auto& core : arr(slate, "core_talents")) {
-            if (const nlohmann::json* c = data.coreTalent(core.get<std::string>())) addLines(b, (*c)["mods"], source);
+            if (const nlohmann::json* c = data.coreTalent(core.get<std::string>()))
+                addLines(b, (*c)["mods"], source, {.multiplier = coreEffect});
             else b.lines.push_back({source, core.get<std::string>(), false, false, "unknown core talent"});
         }
     }

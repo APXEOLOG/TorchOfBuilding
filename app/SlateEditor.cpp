@@ -16,13 +16,16 @@
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace {
@@ -49,8 +52,11 @@ const std::map<std::string, std::vector<Cell>>& shapes() {
     return k;
 }
 
-// Shapes that look the same flipped.
-bool symmetric(const std::string& shape) { return shape == "T" || shape == "Box" || shape == "1x1" || shape == "Fallen Starlight" || shape == "Space Rift"; }
+// Shapes that look the same flipped (a Nether King slate is never flipped or turned).
+bool symmetric(const std::string& shape) {
+    return shape == "T" || shape == "Box" || shape == "1x1" || shape == "Fallen Starlight" || shape == "Space Rift" ||
+           shape == "Nether King";
+}
 
 const QColor kSlateColours[] = {QColor(52, 101, 164), QColor(115, 72, 160), QColor(46, 139, 87),  QColor(178, 120, 30),
                                 QColor(160, 60, 70),  QColor(40, 130, 140), QColor(120, 120, 50), QColor(150, 80, 130),
@@ -107,7 +113,17 @@ constexpr NamedSlate kNamed[] = {
     {"When Sparks Set the Prairie Ablaze", "sparks", "1x1", "All"},
     {"Space Rift", "sparks", "Space Rift", "RiftLeft"},
     {"Residence of Stars", "sparks", "Residence of Stars", "Residence"},
+    {"Nether King's Divinity", "netherking", "Nether King", ""},
 };
+
+// Most of each named slate one board holds (owner).
+int slateCap(const std::string& type) {
+    if (type == "A Corner of Divinity" || type == "Sparks of Moth Fire") return 3;
+    if (type == "When Sparks Set the Prairie Ablaze" || type == "Pedigree of Gods" || type == "Nether King's Divinity" ||
+        type == "Space Rift" || type == "Residence of Stars")
+        return 1;
+    return -1;
+}
 
 const NamedSlate* namedSlate(const std::string& name) {
     for (const NamedSlate& n : kNamed)
@@ -127,6 +143,7 @@ const NamedSlate* namedByTitle(const std::string& title) {
 std::string slateType(const nlohmann::json& s) {
     const std::string kind = s.value("kind", "custom");
     if (kind == "god" || kind == "custom") return kind;
+    if (kind == "netherking") return "Nether King's Divinity";
     if (const NamedSlate* n = namedSlate(s.value("slate", ""))) return n->name;
     if (kind == "sparks") {
         const std::string side = s.value("side", "Up");
@@ -166,8 +183,9 @@ const NamedSlate* fixedShape(const nlohmann::json& s) {
 // Slate colours (owner): legendary slates yellow, Prairie pink, god slates their god's colour. Custom-line
 // slates take the colour their title names; anything else cycles through kSlateColours.
 QColor slateColour(const nlohmann::json& slate, std::size_t index) {
-    static const QColor yellow(205, 170, 40), pink(220, 100, 170);
+    static const QColor yellow(205, 170, 40), pink(220, 100, 170), netherKing(95, 70, 170);
     const std::string type = slateType(slate);
+    if (type == "Nether King's Divinity") return netherKing;
     std::string god = slate.value("god", "");
     if (type == "custom") {
         const std::string title = slate.value("name", "");
@@ -219,7 +237,64 @@ bool SlateEditor::onBoard(Cell cell) {
 
 namespace {
 
+// Nether King's Divinity (owner): a Source cell, then one Offspring per further Brand. Brand 1 sits on the
+// Source, brand 2 on Offspring 1, brand 3 on Offspring 2; the Divinity is active once all three are inscribed.
+// The slate is never turned by hand. Each kind has 4 anchor cells, quarter turns of each other about the
+// board centre; putting the Source on one turns the shape to match, anywhere else it keeps its last turn.
+// Turn 0 (the default): Judgment from (1,4), 3 up then 3 right; Banishment from (3,5), 1 up-right twice;
+// Contamination a vertical strip, 1 below then 1 above the Source. Anchors from the owner's screenshots:
+// Banishment (3,5), (0,3), (2,0), (5,2); Judgment (1,4), (1,1), (4,1), (4,4). Contamination has no anchors
+// and is always the vertical strip (owner, tested).
+const char* kDivinities[] = {"Judgment", "Contamination", "Banishment"};
+
+struct DivinityShape {
+    std::vector<Cell> offsets;   // Offspring 1 and 2 from the Source, turn 0
+    std::optional<Cell> anchor;  // the turn-0 anchor
+};
+
+DivinityShape divinityShape(const std::string& divinity) {
+    if (divinity == "Contamination") return {{{0, 1}, {0, -1}}, std::nullopt};
+    if (divinity == "Banishment") return {{{1, -1}, {2, -2}}, Cell{3, 5}};
+    return {{{0, -3}, {3, -3}}, Cell{1, 4}};
+}
+
+Cell turnOffset(Cell p, int turns) {
+    for (int r = 0; r < ((turns % 4) + 4) % 4; ++r) p = {-p.second, p.first};   // a quarter turn clockwise
+    return p;
+}
+
+Cell turnCell(Cell c, int turns) {   // about the board centre
+    for (int r = 0; r < ((turns % 4) + 4) % 4; ++r) c = {5 - c.second, c.first};
+    return c;
+}
+
+std::vector<Cell> netherKingCells(const nlohmann::json& slate) {
+    const auto cell = slate.value("cell", std::vector<int>{});
+    if (cell.size() != 2) return {};
+    const DivinityShape shape = divinityShape(slate.value("divinity", "Judgment"));
+    const int turns = shape.anchor ? slate.value("rotation", 0) : 0;
+    const int brands = static_cast<int>(slate.value("branded", nlohmann::json::array()).size());
+    std::vector<Cell> out = {{cell[0], cell[1]}};
+    for (int k = 0; k < 2 && k < brands - 1; ++k) {
+        const Cell o = turnOffset(shape.offsets[k], turns);
+        out.push_back({cell[0] + o.first, cell[1] + o.second});
+    }
+    return out;
+}
+
+// A Source on an anchor cell turns the shape to that anchor's direction; elsewhere nothing changes.
+void applyAnchor(nlohmann::json& slate) {
+    const auto cell = slate.value("cell", std::vector<int>{});
+    const DivinityShape shape = divinityShape(slate.value("divinity", "Judgment"));
+    if (cell.size() != 2 || !shape.anchor) return;
+    for (int turns = 0; turns < 4; ++turns)
+        if (turnCell(*shape.anchor, turns) == Cell{cell[0], cell[1]}) slate["rotation"] = turns;
+}
+
+bool isNetherKing(const nlohmann::json& slate) { return slate.value("kind", "") == "netherking"; }
+
 std::vector<Cell> cellsOf(const nlohmann::json& slate) {
+    if (isNetherKing(slate)) return netherKingCells(slate);
     const auto cell = slate.value("cell", std::vector<int>{});
     if (cell.size() != 2 || slate.value("shape", "").empty()) return {};
     return SlateEditor::shapeCells(slate.value("shape", ""), slate.value("rotation", 0), {cell[0], cell[1]},
@@ -233,8 +308,8 @@ std::vector<Cell> cellsOf(const nlohmann::json& slate) {
 bool isRift(const std::string& side) { return side == "RiftLeft" || side == "RiftRight"; }
 bool copiesTalents(const std::string& side) { return isRift(side) || side == "Residence"; }
 
-// Slates touching a copying slate on its copying side(s).
-std::set<int> touching(const nlohmann::json& slates, std::size_t copier) {
+// Slates touching a copying slate on its copying side(s); `hit` gets the cells touched on each.
+std::set<int> touching(const nlohmann::json& slates, std::size_t copier, std::map<int, std::set<Cell>>* hit = nullptr) {
     const auto mine = cellsOf(slates[copier]);
     const std::string side = slates[copier].value("side", "Up");
     std::vector<Cell> steps;
@@ -256,10 +331,28 @@ std::set<int> touching(const nlohmann::json& slates, std::size_t copier) {
             for (std::size_t i = 0; i < slates.size(); ++i) {
                 if (i == copier) continue;
                 const auto cells = cellsOf(slates[i]);
-                if (std::find(cells.begin(), cells.end(), n) != cells.end()) found.insert(static_cast<int>(i));
+                if (std::find(cells.begin(), cells.end(), n) != cells.end()) {
+                    found.insert(static_cast<int>(i));
+                    if (hit) (*hit)[static_cast<int>(i)].insert(n);
+                }
             }
         }
     return found;
+}
+
+// The talent texts on one Nether King cell: its Brand (Source: brand 1, Offspring 1: brand 2, ...); the
+// Source also holds the Fixed nodes (ASSUMED).
+std::vector<std::string> netherKingCellTalents(const nlohmann::json& slate, const Cell& cell, bool withFixed) {
+    const auto cells = netherKingCells(slate);
+    const auto branded = slate.value("branded", nlohmann::json::array());
+    std::vector<std::string> out;
+    for (std::size_t k = 0; k < cells.size(); ++k) {
+        if (cells[k] != cell) continue;
+        if (k == 0 && withFixed)
+            for (const auto& f : slate.value("fixed", nlohmann::json::array())) out.push_back(f.get<std::string>());
+        if (k < branded.size()) out.push_back(branded[k].get<std::string>());
+    }
+    return out;
 }
 
 // A slate's bottom mod as lines; empty when it is a core talent, which cannot be copied (owner).
@@ -278,6 +371,10 @@ QStringList bottomMod(const nlohmann::json& slate) {
         return {};
     }
     if (kind == "sparks") return {};   // copied lines are not copied again
+    if (kind == "netherking") {   // the whole slate: its last Brand (copiers take the touched cell's own)
+        const auto branded = slate.value("branded", nlohmann::json::array());
+        return branded.empty() ? QStringList{} : splitLines(branded.back().get<std::string>());
+    }
     const auto lines = slate.value("lines", nlohmann::json::array());
     return lines.empty() ? QStringList{} : QStringList{qs(lines.back().get<std::string>())};
 }
@@ -291,6 +388,97 @@ std::string talentClass(const std::string& kind, const std::string& name) {
     return "other";
 }
 
+// The Divinity a "When Judgment is active, ..." line needs; empty for lines any Nether King slate rolls.
+std::string requiredDivinity(const std::string& text) {
+    for (const char* d : kDivinities)
+        if (text.rfind(std::string("When ") + d + " is active", 0) == 0) return d;
+    return {};
+}
+
+// A talent line with its values times `factor`, as Judgment's boost, its -30% on its own Brands and
+// Contamination's projections change them. Scaled: signed values ("+9%", "-20 ..."), a value opening the line
+// ("14% chance ..."), and both values of "Adds A - B ..."; not counts after "every" or "up to". Rounding
+// (owner): % values keep one decimal as the game shows them ("+12.6% Melee Damage"), whole numbers round
+// half up (+1 Max Focus Blessing Stack x1.52 -> +2).
+QString scaleLine(const QString& line, double factor) {
+    if (factor == 1.0) return line;
+    static const QRegularExpression number(QStringLiteral("([+-]?)(\\d+(?:\\.\\d+)?)"));
+    const bool adds = line.startsWith("Adds ");
+    QString out;
+    qsizetype last = 0;
+    int seen = 0;
+    for (auto it = number.globalMatch(line); it.hasNext();) {
+        const auto m = it.next();
+        const qsizetype at = m.capturedStart();
+        if (at > 0 && (line[at - 1].isLetterOrNumber() || line[at - 1] == '.')) continue;   // part of a word
+        const QString before = line.left(at);
+        const bool signedValue = !m.captured(1).isEmpty();
+        bool scale = (signedValue || at == 0 || (adds && seen < 2)) && !before.endsWith("every ") &&
+                     !before.endsWith("up to ");
+        ++seen;
+        if (!scale) continue;
+        const double v = m.captured(2).toDouble() * factor;
+        const bool percent = line.mid(m.capturedEnd(), 1) == "%";
+        const double rounded = percent ? std::round(v * 10.0) / 10.0 : std::floor(v + 0.5);
+        out += line.mid(last, at - last) + m.captured(1) + QString::number(rounded, 'g', 12);
+        last = m.capturedEnd();
+    }
+    return out + line.mid(last);
+}
+
+// The slate types the game counts as legendary for Judgment's and Contamination's type-specific bonuses.
+bool legendarySlate(const nlohmann::json& s) {
+    const std::string type = slateType(s);
+    if (type == "Pedigree of Gods" || type == "Fallen Starlight" || type == "A Corner of Divinity") return true;
+    if (type == "custom")
+        if (const NamedSlate* n = namedByTitle(s.value("name", ""))) return std::string(n->kind) == "legendary";
+    return false;
+}
+
+// Where a Nether King slate stands on the board. Judgment's lines run Source -> Offspring 1 -> Offspring 2;
+// a slate with any cell strictly between two of them is on a line, except copying slates (Sparks, Prairie,
+// Space Rift, Residence), which have no talents of their own to boost (owner). Adjacent slates touch a
+// Nether King cell (diagonal neighbours too with Contamination's Autocracy line); the rest are non-adjacent.
+struct NetherKingBoard {
+    bool inscribed = false;   // all three Brands
+    bool placed = false;      // every cell on the board
+    std::set<int> onLine, adjacent, nonAdjacent;
+    bool active() const { return inscribed && placed; }
+};
+
+NetherKingBoard netherKingBoard(const nlohmann::json& slates, std::size_t index, bool diagonal) {
+    NetherKingBoard b;
+    const auto& nk = slates[index];
+    const auto cells = cellsOf(nk);
+    b.inscribed = nk.value("branded", nlohmann::json::array()).size() >= 3;
+    b.placed = !cells.empty() && std::all_of(cells.begin(), cells.end(), [](const Cell& c) { return SlateEditor::onBoard(c); });
+    std::set<Cell> line;
+    if (nk.value("divinity", "") == "Judgment")
+        for (std::size_t k = 0; k + 1 < cells.size(); ++k) {
+            const auto [c0, r0] = cells[k];
+            const auto [c1, r1] = cells[k + 1];
+            const int dc = (c1 > c0) - (c1 < c0), dr = (r1 > r0) - (r1 < r0);
+            for (Cell c{c0 + dc, r0 + dr}; c != cells[k + 1]; c = {c.first + dc, c.second + dr}) line.insert(c);
+        }
+    const std::set<Cell> own(cells.begin(), cells.end());
+    for (std::size_t i = 0; i < slates.size(); ++i) {
+        if (i == index) continue;
+        const auto theirs = cellsOf(slates[i]);
+        if (theirs.empty()) continue;
+        bool touches = false, onLine = false;
+        for (const Cell& c : theirs) {
+            onLine = onLine || line.contains(c);
+            for (int dc = -1; dc <= 1; ++dc)
+                for (int dr = -1; dr <= 1; ++dr)
+                    if ((dc != 0 || dr != 0) && (diagonal || dc == 0 || dr == 0) && own.contains({c.first + dc, c.second + dr}))
+                        touches = true;
+        }
+        if (onLine && slates[i].value("kind", "") != "sparks") b.onLine.insert(static_cast<int>(i));
+        (touches ? b.adjacent : b.nonAdjacent).insert(static_cast<int>(i));
+    }
+    return b;
+}
+
 } // namespace
 
 QStringList SlateEditor::problems(const nlohmann::json& build) {
@@ -298,11 +486,13 @@ QStringList SlateEditor::problems(const nlohmann::json& build) {
     const auto slates = build.value("slates", nlohmann::json::array());
     std::map<Cell, int> taken;
     std::map<std::string, int> divinity;
+    std::map<std::string, int> named;   // named slates on the board, for the per-board caps
     for (std::size_t i = 0; i < slates.size(); ++i) {
         const auto& s = slates[i];
         const QString name = QString("Slate %1 (%2)").arg(i + 1).arg(qs(s.value("name", "")));
         const auto cells = cellsOf(s);
         if (cells.empty()) out << name + " is not placed on the board";
+        else ++named[slateType(s)];
         for (const Cell& c : cells) {
             if (!onBoard(c)) {
                 out << name + " sticks out of the board";
@@ -346,6 +536,9 @@ QStringList SlateEditor::problems(const nlohmann::json& build) {
     for (const auto& [line, count] : divinity)
         if (count > 1)
             out << QString("\"%1\" is on %2 slates but applies once (Max Active Divinity 1)").arg(qs(line)).arg(count);
+    for (const auto& [type, count] : named)
+        if (const int cap = slateCap(type); cap >= 0 && count > cap)
+            out << QString("%1 %2 slates on the board; a board holds at most %3").arg(count).arg(qs(type)).arg(cap);
     return out;
 }
 
@@ -356,7 +549,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     auto* boardBox = new QGroupBox("Board");
     auto* boardLayout = new QVBoxLayout(boardBox);
     auto* grid = new QGridLayout;
-    grid->setSpacing(4);
+    grid->setSpacing(0);   // slates are drawn as one shape; empty cells keep a gap through their own border
     for (int r = 0; r < 6; ++r)
         for (int c = 0; c < 6; ++c) {
             auto* b = new QToolButton;
@@ -522,6 +715,37 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     sparksForm->addRow("Copied lines", sparksCopy_);
     side->addWidget(sparksPage_);
 
+    netherPage_ = new QWidget;
+    auto* netherForm = new QFormLayout(netherPage_);
+    netherForm->setContentsMargins(0, 0, 0, 0);
+    divinity_ = new QComboBox;
+    for (const char* d : kDivinities) divinity_->addItem(QString("Nether King's Divinity: %1").arg(d), d);
+    netherForm->addRow("Divinity", divinity_);
+    banishEffect_ = new QComboBox;
+    const nlohmann::json effects = data_.value("banishment_effects", nlohmann::json::object());
+    for (auto it = effects.begin(); it != effects.end(); ++it) {
+        QStringList lines;
+        for (const auto& l : it.value()) lines << qs(l.get<std::string>());
+        banishEffect_->addItem("Banishment: " + qs(it.key()), qs(it.key()));
+        banishEffect_->setItemData(banishEffect_->count() - 1, lines.join("\n"), Qt::ToolTipRole);
+    }
+    netherForm->addRow("Banishment effect", banishEffect_);
+    for (int i = 0; i < 2; ++i) {
+        nkFixed_[i] = new QComboBox;
+        makeSearchable(nkFixed_[i]);
+        netherForm->addRow(QString("Fixed node %1").arg(i + 1), nkFixed_[i]);
+    }
+    const char* brandLabels[] = {"Brand 1 (Source)", "Brand 2 (Offspring 1)", "Brand 3 (Offspring 2)"};
+    for (int i = 0; i < 3; ++i) {
+        nkBrand_[i] = new QComboBox;
+        makeSearchable(nkBrand_[i]);
+        netherForm->addRow(brandLabels[i], nkBrand_[i]);
+    }
+    nkStatus_ = new QLabel;
+    nkStatus_->setWordWrap(true);
+    netherForm->addRow(nkStatus_);
+    side->addWidget(netherPage_);
+
     customPage_ = new QWidget;
     auto* customLayout = new QVBoxLayout(customPage_);
     customLayout->setContentsMargins(0, 0, 0, 0);
@@ -568,6 +792,10 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
             if (!updating_) slateEdited();
         });
     for (QComboBox* box : branded_)
+        connect(box, &QComboBox::currentIndexChanged, this, [this] {
+            if (!updating_) slateEdited();
+        });
+    for (QComboBox* box : {divinity_, banishEffect_, nkFixed_[0], nkFixed_[1], nkBrand_[0], nkBrand_[1], nkBrand_[2]})
         connect(box, &QComboBox::currentIndexChanged, this, [this] {
             if (!updating_) slateEdited();
         });
@@ -691,7 +919,8 @@ void SlateEditor::refreshBoard() {
         for (int c = 0; c < 6; ++c) {
             cells_[c][r]->setText(QString());
             cells_[c][r]->setToolTip(QString());
-            cells_[c][r]->setStyleSheet("QToolButton { background: #1c1f26; border: 1px solid #3a3f4a; }");
+            cells_[c][r]->setStyleSheet(
+                "QToolButton { background: #1c1f26; border: 2px solid transparent; border-radius: 4px; }");
         }
     const auto& list = slates();
     std::map<Cell, QStringList> occupants;   // overlaps only happen while the layout is edited
@@ -701,19 +930,39 @@ void SlateEditor::refreshBoard() {
     for (std::size_t i = 0; i < list.size(); ++i) {
         const QColor colour = slateColour(list[i], i);
         const bool chosen = static_cast<int>(i) == list_->currentRow();
+        const bool netherKing = isNetherKing(list[i]);
+        const bool touched = list[i].contains("effective_lines");   // boosted by Judgment or projected onto
         QString tip = "<b>" + qs(list[i].value("name", "")).toHtmlEscaped() + "</b>";
-        for (const auto& l : list[i].value("lines", nlohmann::json::array())) tip += "<br>" + qs(l.get<std::string>()).toHtmlEscaped();
-        for (const Cell& cell : cellsOf(list[i])) {
+        if (list[i].contains("status")) tip += "<br><i>" + qs(list[i].value("status", "")).toHtmlEscaped() + "</i>";
+        for (const auto& l : list[i].value(touched ? "effective_lines" : "lines", nlohmann::json::array()))
+            tip += "<br>" + qs(l.get<std::string>()).toHtmlEscaped();
+        // One outline around the whole shape (light blue when selected, red on an overlap, teal when a Nether
+        // King's Divinity changes it) and a faint line between the slate's own cells, so neighbouring slates of
+        // the same colour stay distinct. Each Nether King cell is its own 1x1, labelled Source or Offspring.
+        const std::vector<Cell> own = cellsOf(list[i]);
+        const std::set<Cell> ownSet(own.begin(), own.end());
+        const QString inner = "1px solid " + colour.darker(135).name();
+        for (std::size_t k = 0; k < own.size(); ++k) {
+            const Cell& cell = own[k];
             if (!onBoard(cell)) continue;
             // The selected slate is drawn on top of an overlap.
             const QStringList& here = occupants[cell];
             if (here.size() > 1 && !chosen && slateAt(cell) != static_cast<int>(i)) continue;
             QToolButton* b = cells_[cell.first][cell.second];
-            b->setText(here.join("+"));
+            b->setText(netherKing && here.size() == 1 ? QString("%1\n%2").arg(i + 1).arg(k == 0 ? "Source" : QString("Offspring %1").arg(k))
+                                                      : here.join("+"));
             b->setToolTip(tip);
-            const QString border = here.size() > 1 ? "3px solid #e05555" : chosen ? "3px solid #f0f0f0" : "1px solid #3a3f4a";
-            b->setStyleSheet(QString("QToolButton { background: %1; color: #f0f0f0; font-weight: bold; border: %2; }")
-                                 .arg(colour.name(), border));
+            const QString outline = here.size() > 1 ? "3px solid #e05555"
+                                    : chosen         ? "3px solid #4fc3f7"
+                                    : touched        ? "3px solid #2ec4a0"
+                                    : netherKing     ? "3px solid #d040d0"
+                                                     : "3px solid #0b0d12";
+            auto edge = [&](int dc, int dr) {
+                return !netherKing && ownSet.contains({cell.first + dc, cell.second + dr}) ? inner : outline;
+            };
+            b->setStyleSheet(QString("QToolButton { background: %1; color: #f0f0f0; font-weight: bold; border: none;"
+                                     " border-top: %2; border-right: %3; border-bottom: %4; border-left: %5; }")
+                                 .arg(colour.name(), edge(0, -1), edge(1, 0), edge(0, 1), edge(-1, 0)));
         }
     }
     const QStringList issues = problems(*build_);
@@ -731,6 +980,7 @@ void SlateEditor::showSlate() {
     legendaryPage_->setVisible(kind == "legendary");
     sparksPage_->setVisible(kind == "sparks");
     customPage_->setVisible(kind == "custom");
+    netherPage_->setVisible(kind == "netherking");
     if (s) {
         const std::string type = slateType(*s);
         name_->setText(qs(s->value("name", "")));
@@ -741,7 +991,9 @@ void SlateEditor::showSlate() {
         rotation_->setValue(s->value("rotation", 0));
         flip_->setChecked(s->value("flip", false));
         flip_->setEnabled(!symmetric(s->value("shape", "")));
-        rotation_->setEnabled(s->value("shape", "") != "1x1");
+        // A Nether King slate turns only through its anchor cells (owner).
+        rotation_->setEnabled(s->value("shape", "") != "1x1" && kind != "netherking");
+        if (kind == "netherking") showNetherKing(*s);
         side_->clear();
         if (type == "Sparks of Moth Fire") {
             for (const char* side : {"Up", "Down", "Left", "Right"}) side_->addItem(side, side);
@@ -821,7 +1073,7 @@ void SlateEditor::writeLines(nlohmann::json& s) {
         for (const QString& l : lines_->toPlainText().split('\n'))
             if (!l.trimmed().isEmpty()) lines.push_back(l.trimmed().toStdString());
     } else {
-        return;   // sparks: filled in by updateSparks()
+        return;   // sparks and Nether King: filled in from the board by updateSparks()
     }
     s["lines"] = lines;
 }
@@ -832,12 +1084,28 @@ void SlateEditor::updateSparks() {
     auto& list = slates();
     for (std::size_t i = 0; i < list.size(); ++i) {
         if (list[i].value("kind", "") != "sparks") continue;
-        const auto sources = touching(list, i);
+        std::map<int, std::set<Cell>> hit;
+        const auto sources = touching(list, i, &hit);
         const std::string side = list[i].value("side", "Up");
         const bool all = side == "All" || side == "Residence";
         nlohmann::json lines = nlohmann::json::array();
         if (all || sources.size() == 1)
             for (int src : sources) {
+                if (isNetherKing(list[src])) {
+                    // Each Nether King cell is its own 1x1: a copier takes the touched cells' talents (owner:
+                    // Prairie copies an Offspring's "+1 to All Skills' Levels").
+                    for (const Cell& cell : hit[src])
+                        for (const std::string& text : netherKingCellTalents(list[src], cell, copiesTalents(side))) {
+                            if (copiesTalents(side)) {
+                                std::string cls = "other";
+                                for (const auto& e : data_["pools"].value("Nether King", nlohmann::json::array()))
+                                    if (e.value("text", "") == text) cls = talentClass("", e.value("name", ""));
+                                if (side == "Residence" ? cls != "medium" : cls == "other") continue;
+                            }
+                            for (const QString& l : splitLines(text)) lines.push_back(l.toStdString());
+                        }
+                    continue;
+                }
                 if (!copiesTalents(side)) {
                     for (const QString& l : bottomMod(list[src])) lines.push_back(l.toStdString());
                     continue;
@@ -850,6 +1118,7 @@ void SlateEditor::updateSparks() {
             }
         list[i]["lines"] = lines;
     }
+    updateNetherKing();
 }
 
 // A slate's mods with their talent class: a legendary slate's mods carry kind and node name; a god slate's
@@ -875,9 +1144,206 @@ std::vector<std::pair<std::string, std::string>> SlateEditor::talents(const nloh
     return out;
 }
 
+// The Nether King slate's own lines and what it does to the board (owner's rules; see the header).
+// Every slate's board-changed lines are rebuilt here from its own "lines", so repeated passes never stack.
+void SlateEditor::updateNetherKing() {
+    auto& list = slates();
+    for (auto& s : list)
+        for (const char* key : {"effective_lines", "core_talent_effect", "inactive_lines", "status"}) s.erase(key);
+    int nk = -1;   // the board holds one (the cap); only the first acts on the board
+    for (std::size_t k = 0; k < list.size(); ++k) {
+        if (!isNetherKing(list[k])) continue;
+        if (nk < 0) nk = static_cast<int>(k);
+        nlohmann::json& s = list[k];
+        const std::string divinity = s.value("divinity", "Judgment");
+        const bool first = nk == static_cast<int>(k);
+        // Contamination's Autocracy line lets diagonal neighbours count as touching.
+        bool diagonal = false;
+        for (const char* key : {"fixed", "branded"})
+            for (const auto& t : s.value(key, nlohmann::json::array()))
+                diagonal = diagonal || t.get<std::string>().find("diagonally adjacent spaces") != std::string::npos;
+        const NetherKingBoard board = netherKingBoard(list, k, diagonal && divinity == "Contamination");
+        const bool active = board.active() && first;
+        const double brandEffect = divinity == "Judgment" && active ? 0.7 : 1.0;   // Judgment: -30% own Brands
+
+        nlohmann::json lines = nlohmann::json::array(), inactive = nlohmann::json::array();
+        auto add = [&](const std::string& text, double effect) {
+            const QStringList pieces = splitLines(text);
+            if (const std::string need = requiredDivinity(text); !need.empty() && (!active || need != divinity)) {
+                for (const QString& p : pieces) inactive.push_back(p.toStdString());
+                return;
+            }
+            // "..., for every 1 [adjacent|non-adjacent] Divinity Slate [along the connecting line], gain(s): | X":
+            // X once per counted slate.
+            static const QRegularExpression perSlate(
+                QStringLiteral("for every 1 (adjacent |non-adjacent )?Divinity Slate(?: along the connecting line)?, gains?:$"));
+            if (const auto m = perSlate.match(pieces.value(0)); m.hasMatch() && pieces.size() > 1) {
+                const QString which = m.captured(1).trimmed();
+                const std::size_t count = which == "adjacent"       ? board.adjacent.size()
+                                          : which == "non-adjacent" ? board.nonAdjacent.size()
+                                                                    : board.onLine.size();
+                lines.push_back(pieces[0].toStdString());
+                for (int p = 1; p < pieces.size(); ++p) lines.push_back(scaleLine(pieces[p], effect * count).toStdString());
+                return;
+            }
+            for (const QString& p : pieces) lines.push_back(scaleLine(p, effect).toStdString());
+        };
+        for (const auto& t : s.value("fixed", nlohmann::json::array())) add(t.get<std::string>(), 1.0);
+        for (const auto& t : s.value("branded", nlohmann::json::array())) add(t.get<std::string>(), brandEffect);
+        // Banishment's effect needs at least 3 touching and 3 non-touching slates (owner).
+        const bool banished = divinity == "Banishment" && active && board.adjacent.size() >= 3 && board.nonAdjacent.size() >= 3;
+        if (divinity == "Banishment")
+            for (const auto& l : data_.value("banishment_effects", nlohmann::json::object()).value(s.value("effect", ""), nlohmann::json::array()))
+                (banished ? lines : inactive).push_back(l);
+        s["lines"] = lines;
+        s["inactive_lines"] = inactive;
+
+        // Sums of "+X% <bonus> for <target> ..." lines on the active slate, by target.
+        auto bonuses = [&](const QString& pattern) {
+            std::map<QString, double> out;
+            const QRegularExpression re(pattern);
+            for (const auto& l : lines)
+                if (const QString text = qs(l.get<std::string>()); !text.contains("empty slot"))   // the Statue line: below
+                    if (const auto m = re.match(text); m.hasMatch()) out[m.captured(2)] += m.captured(1).toDouble();
+            return out;
+        };
+        QString status;
+        if (!first) {
+            status = "Only one Nether King's Divinity acts on the board.";
+        } else if (!board.inscribed) {
+            status = QString("Nether King's Authority: inactive until all three Brands are inscribed (%1 of 3).")
+                         .arg(s.value("branded", nlohmann::json::array()).size());
+        } else if (!board.placed) {
+            status = "Nether King's Authority: inactive until every cell is on the board.";
+        } else if (divinity == "Judgment") {
+            // Each slate on a line: +40% plus the Effect Increase Multipliers that apply to its type.
+            const auto eim = bonuses(QStringLiteral("\\+(\\d+(?:\\.\\d+)?)% Effect Increase Multiplier for (.+?) along the connecting line"));
+            auto value = [&](const char* key) { return eim.contains(key) ? eim.at(key) : 0.0; };
+            QStringList boosted;
+            for (int i : board.onLine) {
+                nlohmann::json& t = list[i];
+                const std::string type = slateType(t);
+                double pct = 40.0 + value("Divinity Slate");
+                if (!legendarySlate(t)) pct += value("Non-Legendary Divinity Slate");
+                if (type == "A Corner of Divinity" || type == "Fallen Starlight") pct += value("A Corner of Divinity and Fallen Starlight");
+                nlohmann::json effective = nlohmann::json::array();
+                for (const auto& l : t.value("lines", nlohmann::json::array()))
+                    effective.push_back(scaleLine(qs(l.get<std::string>()), 1.0 + pct / 100.0).toStdString());
+                t["effective_lines"] = effective;
+                if (!t.value("core_talents", nlohmann::json::array()).empty()) t["core_talent_effect"] = 1.0 + pct / 100.0;
+                t["status"] = QString("On Judgment's line: +%1% effect").arg(pct).toStdString();
+                boosted << QString("%1 (+%2%)").arg(i + 1).arg(pct);
+            }
+            status = "Judgment active. Slates on its lines: " + (boosted.isEmpty() ? QString("none") : boosted.join(", ")) + ".";
+        } else if (divinity == "Contamination") {
+            // Its Brands go to every touching slate, each its own copy, at -88% plus Projection Effect.
+            const auto pe = bonuses(QStringLiteral("\\+(\\d+(?:\\.\\d+)?)% Projection Effect for all (.+?)(?: \\(|$)"));
+            bool emptyCell = false;   // "... and Statue of The New God has an empty slot"
+            std::set<Cell> taken;
+            for (const auto& t : list)
+                for (const Cell& c : cellsOf(t)) taken.insert(c);
+            for (int r = 0; r < 6; ++r)
+                for (int c = 0; c < 6; ++c) emptyCell = emptyCell || (onBoard({c, r}) && !taken.contains({c, r}));
+            double statue = 0.0;
+            for (const auto& l : lines)
+                if (const auto m = QRegularExpression(QStringLiteral("has an empty slot, \\+(\\d+(?:\\.\\d+)?)% Projection Effect"))
+                                       .match(qs(l.get<std::string>()));
+                    m.hasMatch() && emptyCell)
+                    statue += m.captured(1).toDouble();
+            auto value = [&](const char* key) { return pe.contains(key) ? pe.at(key) : 0.0; };
+            QStringList projected;
+            for (int i : board.adjacent) {
+                nlohmann::json& t = list[i];
+                const std::string type = slateType(t);
+                double pct = -88.0 + value("Divinity Slate") + statue;
+                if (type == "Pedigree of Gods") pct += value("Pedigree of Gods");
+                if (type == "Fallen Starlight") pct += value("Fallen Starlight");
+                if (type == "A Corner of Divinity") pct += value("A Corner of Divinity");
+                if (!legendarySlate(t)) pct += value("Non-Legendary Divinity Slate");
+                const double effect = std::max(0.0, 1.0 + pct / 100.0);
+                nlohmann::json effective = t.value("lines", nlohmann::json::array());
+                for (const auto& b : s.value("branded", nlohmann::json::array()))
+                    if (requiredDivinity(b.get<std::string>()).empty())
+                        for (const QString& p : splitLines(b.get<std::string>()))
+                            effective.push_back(scaleLine(p, effect).toStdString());
+                t["effective_lines"] = effective;
+                t["status"] = QString("Contamination projects onto it at %1% effect").arg(pct).toStdString();
+                projected << QString("%1 (%2%)").arg(i + 1).arg(pct);
+            }
+            status = "Contamination active. Projected onto: " + (projected.isEmpty() ? QString("none") : projected.join(", ")) + ".";
+        } else {
+            status = QString("Banishment active. Touching slates: %1, not touching: %2. Effect %3.")
+                         .arg(board.adjacent.size())
+                         .arg(board.nonAdjacent.size())
+                         .arg(banished ? "applies" : "needs at least 3 of each");
+        }
+        s["status"] = status.toStdString();
+    }
+}
+
+// The Nether King page: Divinity, Banishment effect, Fixed nodes and Brands from the Nether King pool
+// ("When X is active" lines only on X), each Brand open only once the one before it is inscribed.
+void SlateEditor::showNetherKing(const nlohmann::json& s) {
+    const std::string divinity = s.value("divinity", "Judgment");
+    divinity_->setCurrentIndex(std::max(0, divinity_->findData(qs(divinity))));
+    banishEffect_->setCurrentIndex(std::max(0, banishEffect_->findData(qs(s.value("effect", "")))));
+    banishEffect_->setVisible(divinity == "Banishment");
+    if (auto* label = qobject_cast<QFormLayout*>(netherPage_->layout())->labelForField(banishEffect_))
+        label->setVisible(divinity == "Banishment");
+    auto fill = [&](QComboBox* box, const std::string& current) {
+        box->clear();
+        box->addItem("(none)", QString());
+        for (const auto& e : data_["pools"].value("Nether King", nlohmann::json::array())) {
+            const std::string text = e.value("text", "");
+            if (const std::string need = requiredDivinity(text); !need.empty() && need != divinity) continue;
+            QString node = qs(e.value("name", ""));
+            node.remove(" Nether King Talent Node");
+            box->addItem(QString("%1: %2").arg(node, qs(text).replace(" | ", "  |  ")), qs(text));
+        }
+        box->setCurrentIndex(std::max(0, box->findData(qs(current))));
+    };
+    const auto fixed = s.value("fixed", nlohmann::json::array());
+    const auto branded = s.value("branded", nlohmann::json::array());
+    for (int i = 0; i < 2; ++i) fill(nkFixed_[i], i < static_cast<int>(fixed.size()) ? fixed[i].get<std::string>() : "");
+    for (int i = 0; i < 3; ++i) {
+        fill(nkBrand_[i], i < static_cast<int>(branded.size()) ? branded[i].get<std::string>() : "");
+        nkBrand_[i]->setEnabled(i <= static_cast<int>(branded.size()));
+    }
+    QString status = qs(s.value("status", ""));
+    QStringList inactive;
+    for (const auto& l : s.value("inactive_lines", nlohmann::json::array())) inactive << qs(l.get<std::string>());
+    if (!inactive.isEmpty()) status += "\nNot applied while inactive or out of reach:\n  " + inactive.join("\n  ");
+    nkStatus_->setText(status);
+}
+
+// The page back into the slate. A changed Divinity drops lines only another Divinity rolls; Brands are kept
+// in order up to the first empty one.
+void SlateEditor::readNetherKing(nlohmann::json& s) {
+    const std::string divinity = divinity_->currentData().toString().toStdString();
+    const bool changed = divinity != s.value("divinity", "Judgment");
+    s["divinity"] = divinity;
+    s["effect"] = banishEffect_->currentData().toString().toStdString();
+    auto keep = [&](const QString& text) {
+        const std::string need = requiredDivinity(text.toStdString());
+        return !text.isEmpty() && (need.empty() || need == divinity);
+    };
+    nlohmann::json fixed = nlohmann::json::array(), branded = nlohmann::json::array();
+    for (QComboBox* b : nkFixed_)
+        if (keep(b->currentData().toString())) fixed.push_back(b->currentData().toString().toStdString());
+    for (QComboBox* b : nkBrand_) {
+        if (!keep(b->currentData().toString())) break;
+        branded.push_back(b->currentData().toString().toStdString());
+    }
+    s["fixed"] = fixed;
+    s["branded"] = branded;
+    if (changed) s["rotation"] = 0;
+    applyAnchor(s);
+}
+
 void SlateEditor::slateEdited() {
     nlohmann::json* s = selected();
     if (!s) return;
+    const nlohmann::json before = *s;   // a Nether King change that no longer fits is undone whole
     nlohmann::json placement = nlohmann::json::object();   // to put back a placement that does not fit
     for (const char* key : {"shape", "rotation", "flip", "cell"})
         if (s->contains(key)) placement[key] = (*s)[key];
@@ -900,6 +1366,12 @@ void SlateEditor::slateEdited() {
         (*s)["rotation"] = 0;
         (*s)["flip"] = false;
         if (kind == "legendary" && !s->contains("mods")) (*s)["mods"] = nlohmann::json::array();
+        if (kind == "netherking") {
+            (*s)["divinity"] = "Judgment";
+            (*s)["effect"] = banishEffect_->itemData(0).toString().toStdString();
+            (*s)["fixed"] = nlohmann::json::array();
+            (*s)["branded"] = nlohmann::json::array();
+        }
     }
     (*s)["name"] = name_->text().toStdString();
     (*s)["kind"] = kind;
@@ -910,11 +1382,15 @@ void SlateEditor::slateEdited() {
         s->erase("cell");
     } else {
         (*s)["shape"] = shape;
-        if (!typeChanged) {
+        if (!typeChanged && kind != "netherking") {   // a Nether King slate turns only through its anchors
             (*s)["rotation"] = shape == "1x1" ? 0 : rotation_->value();
             (*s)["flip"] = flip_->isChecked() && !symmetric(shape);
         }
         if (!s->contains("cell") || sender() == col_ || sender() == row_) (*s)["cell"] = {col_->value(), row_->value()};
+    }
+    if (kind == "netherking") {
+        if (!kindChanged) readNetherKing(*s);
+        applyAnchor(*s);
     }
     if (named && !typeChanged && side_->count() > 0) (*s)["side"] = side_->currentData().toString().toStdString();
     if (kind == "god" && !kindChanged) {
@@ -943,6 +1419,9 @@ void SlateEditor::slateEdited() {
         if (typeChanged) {
             s->erase("cell");
             refused = "the new slate does not fit there; place it again on the board";
+        } else if (kind == "netherking") {   // a new Offspring or a move that lands on a slate or off the board
+            *s = before;
+            refused = "a Nether King cell would overlap another slate or leave the board";
         } else {
             for (const char* key : {"shape", "rotation", "flip", "cell"}) s->erase(key);
             for (auto it = placement.begin(); it != placement.end(); ++it) (*s)[it.key()] = it.value();
@@ -1030,6 +1509,8 @@ QStringList SlateEditor::layoutConflicts() {
 
 // Board and form follow a layout edit; no copies, no recalculation.
 void SlateEditor::layoutChanged() {
+    for (auto& s : slates())   // a Nether King Source dropped on an anchor takes that anchor's shape
+        if (isNetherKing(s)) applyAnchor(s);
     const int row = list_->currentRow();
     refresh();
     list_->setCurrentRow(row);
@@ -1058,7 +1539,8 @@ bool SlateEditor::layoutKey(int key) {
     nlohmann::json* s = selected();
     if (!s || !s->contains("shape")) return false;
     const std::string shape = s->value("shape", "");
-    if (key == Qt::Key_R && shape != "1x1") (*s)["rotation"] = (s->value("rotation", 0) + 1) % 4;
+    if (key == Qt::Key_R && (shape == "1x1" || isNetherKing(*s))) return true;   // these never turn by hand
+    if (key == Qt::Key_R) (*s)["rotation"] = (s->value("rotation", 0) + 1) % 4;
     else if (key == Qt::Key_F && !symmetric(shape)) (*s)["flip"] = !s->value("flip", false);
     else if (key == Qt::Key_Delete || key == Qt::Key_Backspace) s->erase("cell");
     else if (s->contains("cell") && (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down)) {

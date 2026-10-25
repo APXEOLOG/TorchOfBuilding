@@ -28,12 +28,23 @@ class QVBoxLayout;
 // core talents. Space Rift (two variants) copies the Medium, Legendary Medium and Ultimate Nether King talents
 // of the slate on its left or right; Residence of Stars the Medium talents of every slate touching it. Older
 // build files' slates are custom lines. God slates are only the six gods; a god slate rolls its professions'
-// talents too. Named slates are picked by name and keep their fixed shape.
+// talents too. Named slates are picked by name and keep their fixed shape. A board holds at most 3 A Corner
+// of Divinity, 3 Sparks of Moth Fire and 1 each of Prairie, Pedigree of Gods, Nether King's Divinity, Space
+// Rift and Residence of Stars.
 //
-// Build file: "slates" [{name, kind (god|legendary|sparks|custom), slate (named slate), god, side, shape, rotation, flip, cell [col,row],
-// fixed, branded, mods, core_count, core_talents (Pedigree of Gods, by name), lines}]; the engine reads "lines"
-// and "core_talents". Mods a slate cannot roll are refused. Slates are moved in Edit layout, where they may
-// overlap or hang off the board until Done, which refuses a board that still breaks those rules.
+// Nether King's Divinity (Judgment, Contamination or Banishment): up to 2 Fixed nodes and 3 Brands from the
+// Nether King pool; a Source cell plus one Offspring cell per further Brand, shaped by the anchor cell the
+// Source was last placed on (never turned by hand). Once all three Brands are inscribed: Judgment boosts the
+// slates on the lines between its cells by 40% plus its Effect Increase Multipliers, and its own Brands get
+// -30%; Contamination projects its Brands onto every touching slate at -88% plus its Projection Effect;
+// Banishment's chosen effect needs at least 3 touching and 3 non-touching slates.
+//
+// Build file: "slates" [{name, kind (god|legendary|sparks|netherking|custom), slate (named slate), god, side, shape, rotation, flip, cell [col,row],
+// fixed, branded, mods, core_count, core_talents (Pedigree of Gods, by name), divinity, effect (Banishment), lines,
+// effective_lines, core_talent_effect, inactive_lines, status}]; the engine reads "effective_lines" (when the
+// board changes a slate) or "lines", "core_talents" and "core_talent_effect". Mods a slate cannot roll are
+// refused. Slates are moved in Edit layout, where they may overlap or hang off the board until Done, which
+// refuses a board that still breaks those rules.
 class SlateEditor : public QWidget {
     Q_OBJECT
 
@@ -63,6 +74,9 @@ private:
     void slateEdited();
     void writeLines(nlohmann::json& slate);
     void updateSparks();
+    void updateNetherKing();
+    void showNetherKing(const nlohmann::json& s);
+    void readNetherKing(nlohmann::json& s);
     void commit();
     int slateAt(std::pair<int, int> cell);
     bool fits(int index);
@@ -123,4 +137,10 @@ private:
     QLabel* sparksCopy_;
     QWidget* customPage_;
     QPlainTextEdit* lines_;
+    QWidget* netherPage_;
+    QComboBox* divinity_;
+    QComboBox* banishEffect_;
+    QComboBox* nkFixed_[2];
+    QComboBox* nkBrand_[3];
+    QLabel* nkStatus_;
 };

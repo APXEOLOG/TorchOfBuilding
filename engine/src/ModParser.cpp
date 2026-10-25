@@ -209,7 +209,12 @@ const std::vector<std::regex>& inertPatterns() {
            R"(defeating enemies can increase|)"
            // Memory Revival lines that open a base trait memory slot; the Hero editor applies them.
            R"(base traits now have|reduces the base stats and the value of random affixes|)"
-           R"(base traits gain additional affixes))"),
+           R"(base traits gain additional affixes|)"
+           // Nether King's Divinity lines that act on the slate board; the slate editor applies them.
+           R"(when (judgment|contamination|banishment) is active, .*(effect increase multiplier|projection effect|)"
+           R"(diagonally adjacent spaces|divinity slate.*, gains?:$)|)"
+           // ... and their "for every 1 Divinity Slate ..., gain:" label, once the per clause is taken off.
+           R"(when (judgment|contamination|banishment) is active,?$))"),
         // Component labels on skill cards ("Icy Lances:", "Artificial Moon:"); the loader reads them.
         re(R"(^[a-z' -]+:$)"),
     };

@@ -5061,5 +5061,48 @@
     "name": "Ultimate Nether King Talent Node"
    }
   ]
+ },
+ "banishment_effects": {
+  "Demolisher": [
+   "Inflicts Paralysis on enemies within 15m when casting a Demolisher Skill",
+   "Demolisher Skills deal +10% additional damage to Paralysis enemies. Bonuses to Paralysis are also applied to this bonus"
+  ],
+  "Steep Strike": [
+   "+1% chance to trigger a Main Steep Strike Skill for every 1% Steep Strike Chance exceeding 100% when casting a Main Steep Strike Skill. +40% additional damage and +40% additional Skill Area for the triggered skill"
+  ],
+  "Shadow Strike": [
+   "+5% additional Shadow Strike Skill Damage for 4s after casting an Attack Mobility Skill",
+   "Triggers the Main Shadow Strike Skill 2 time(s) when casting an Attack Mobility Skill"
+  ],
+  "Spell Burst": [
+   "+5% additional Hit Damage for skills cast by Spell Burst",
+   "When Spell Burst is fully charged, triggers the Main Spell Skill on the nearest enemy within 25m and attempts to activate the Main Spell Skill's Spell Burst",
+   "-30% Movement Speed"
+  ],
+  "Ill Omen": [
+   "Elite enemies within 15m have at least 4 stack(s) of Ill Omen",
+   "When dealing Damage Over Time, eliminates enemies under 10% Life",
+   "When eliminating an Elite, loses 1% of Max Life and Max Energy Shield. Interval: 0.03s"
+  ],
+  "Quagmire": [
+   "Terra Skills deal +10% additional damage to an enemy for every Curse Effect on the enemy"
+  ],
+  "Projection": [
+   "Gains 1 stack of Nether King: Projection for 4s when casting a Projectile Skill. Stacks up to 5 time(s)",
+   "When Nether King: Projection reaches max stacks, Horizontal Projectiles always Penetrate targets"
+  ],
+  "Provision": [
+   "Non-Restorative Elixir effects apply to Minions instead of yourself",
+   "+40% Elixir Skill Effect",
+   "+15% additional damage for Minions affected by Elixir Effect"
+  ],
+  "Tangle": [
+   "Tangle attaches to Minions instead of enemies",
+   "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the nearest Synthetic Troop Minion has, up to +130%"
+  ],
+  "Indomitable": [
+   "Upon taking Fatal Damage, gains Temporary Life equal to 100% of Max Life and loses 100% Max Life over the next 4s. Interval: 20s",
+   "+10% additional damage and Minion Damage while this effect is ready or triggered"
+  ]
  }
 }

@@ -492,6 +492,123 @@ int main(int argc, char* argv[]) {
         riftEditor.setBuild(&rift);
         check(rift["slates"][1]["lines"] == nlohmann::json({"+18% damage"}), "Residence of Stars copies only Medium talents");
 
+        // Nether King's Divinity (owner). Judgment from its (1,4) anchor: Offspring at (1,1) and (4,1); its lines
+        // cross (1,3), (1,2), (2,1), (3,1). +40% plus Effect Increase Multipliers (+5% fixed, +10% Brand at -30% =
+        // 7%) = +52% on the slates there; % values keep one decimal, whole numbers round half up.
+        auto oneByOne = [](const char* name, int col, int row, const char* line) {
+            return nlohmann::json{{"name", name}, {"kind", "custom"}, {"shape", "1x1"}, {"rotation", 0}, {"cell", {col, row}},
+                                  {"lines", {line}}};
+        };
+        auto netherKing = [](const char* divinity, int col, int row, int rotation, nlohmann::json fixed, nlohmann::json branded) {
+            return nlohmann::json{{"name", "Nether King"}, {"kind", "netherking"}, {"slate", "Nether King's Divinity"},
+                                  {"shape", "Nether King"}, {"divinity", divinity}, {"rotation", rotation}, {"cell", {col, row}},
+                                  {"effect", "Indomitable"}, {"fixed", fixed}, {"branded", branded}};
+        };
+        nlohmann::json judgment = {{"slates", nlohmann::json::array()}};
+        judgment["slates"].push_back(netherKing(
+            "Judgment", 1, 4, 0, {"When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line"},
+            {"+18% damage", "+1 to All Skills' Levels",
+             "When Judgment is active, +10% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line"}));
+        judgment["slates"].push_back(oneByOne("On line 1", 1, 3, "+10% damage"));
+        judgment["slates"].push_back(oneByOne("On line 2", 2, 1, "+1 Max Focus Blessing Stacks"));
+        judgment["slates"].push_back({{"name", "Prairie"}, {"kind", "sparks"}, {"slate", "When Sparks Set the Prairie Ablaze"},
+                                      {"side", "All"}, {"shape", "1x1"}, {"rotation", 0}, {"cell", {3, 1}}});
+        judgment["slates"].push_back(oneByOne("Off the lines", 5, 2, "+10% damage"));
+        SlateEditor judge(data.slates);
+        judge.setBuild(&judgment);
+        const auto& js = judgment["slates"];
+        check(js[1].value("effective_lines", nlohmann::json()) == nlohmann::json{"+15.2% damage"}, "Judgment: +52% on a slate on its line");
+        check(js[2].value("effective_lines", nlohmann::json()) == nlohmann::json{"+2 Max Focus Blessing Stacks"},
+              "Judgment: a whole number rounds half up (1.52 -> 2)");
+        check(!js[3].contains("effective_lines"), "Judgment does not boost Prairie, which only copies");
+        check(std::find(js[3]["lines"].begin(), js[3]["lines"].end(), "+1 Max Focus Blessing Stacks") != js[3]["lines"].end(),
+              "Prairie copies the slate next to it");
+        check(!js[4].contains("effective_lines"), "a slate off Judgment's lines is unchanged");
+        check(std::find(js[0]["lines"].begin(), js[0]["lines"].end(), "+12.6% damage") != js[0]["lines"].end(),
+              "Judgment's own Brands at -30% (18% -> 12.6%)");
+        if (const char* shot = std::getenv("TOB_NK_SHOT")) {
+            judge.resize(1400, 900);
+            judge.show();
+            QApplication::processEvents();
+            judge.grab().save(shot);
+            judge.hide();
+        }
+        judgment["slates"][0]["branded"].erase(2);   // two Brands: one Offspring, Nether King's Authority inactive
+        judge.setBuild(&judgment);
+        check(!judgment["slates"][1].contains("effective_lines") && SlateEditor::shapeCells("1x1", 0, {0, 0}).size() == 1 &&
+                  judgment["slates"][0].value("status", "").find("inactive") != std::string::npos,
+              "Judgment is inactive until all three Brands are inscribed");
+
+        // Contamination: a vertical strip around the Source; every touching slate gets its own copy of the Brands
+        // at -88% (18% -> 2.2%, 9% -> 1.1%).
+        nlohmann::json contamination = {{"slates", nlohmann::json::array()}};
+        contamination["slates"].push_back(netherKing("Contamination", 2, 2, 0, nlohmann::json::array(),
+                                                     {"+18% damage", "+9% damage", "+18% damage"}));
+        contamination["slates"].push_back(oneByOne("Right of the Source", 3, 2, "+5% damage"));
+        contamination["slates"].push_back(oneByOne("Right of Offspring 1", 3, 3, "+5% damage"));
+        contamination["slates"].push_back(oneByOne("Not touching", 5, 2, "+5% damage"));
+        SlateEditor contaminate(data.slates);
+        contaminate.setBuild(&contamination);
+        const nlohmann::json projected = {"+5% damage", "+2.2% damage", "+1.1% damage", "+2.2% damage"};
+        check(contamination["slates"][1].value("effective_lines", nlohmann::json()) == projected &&
+                  contamination["slates"][2].value("effective_lines", nlohmann::json()) == projected,
+              "Contamination: each touching slate gets its own copy at -88%");
+        check(!contamination["slates"][3].contains("effective_lines"), "Contamination skips slates that do not touch it");
+
+        // Banishment: a Source dropped on an anchor takes its direction; elsewhere the direction stays. Its effect
+        // needs 3 touching and 3 non-touching slates.
+        nlohmann::json banish = {{"slates", nlohmann::json::array()}};
+        banish["slates"].push_back(netherKing("Banishment", 3, 5, 0, nlohmann::json::array(),
+                                              {"+18% damage", "+9% damage", "+18% damage"}));
+        SlateEditor banisher(data.slates);
+        banisher.setBuild(&banish);
+        banisher.findChildren<QListWidget*>().front()->setCurrentRow(0);
+        auto click = [&](int col, int row) {
+            for (QToolButton* b : banisher.findChildren<QToolButton*>())
+                if (b->property("col").isValid() && b->property("col").toInt() == col && b->property("row").toInt() == row) {
+                    QMouseEvent press(QEvent::MouseButtonPress, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
+                                      Qt::LeftButton, Qt::NoModifier);
+                    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
+                                        Qt::NoButton, Qt::NoModifier);
+                    QApplication::sendEvent(b, &press);
+                    QApplication::sendEvent(b, &release);
+                }
+        };
+        QPushButton* editLayout = nullptr;
+        for (QPushButton* b : banisher.findChildren<QPushButton*>())
+            if (b->text() == "Edit layout") editLayout = b;
+        if (editLayout) {
+            editLayout->click();
+            click(0, 3);   // an anchor: down-right
+            check(banish["slates"][0].value("rotation", -1) == 1, "Banishment on the (0,3) anchor turns down-right");
+            click(1, 2);   // not an anchor: keeps down-right, cells (1,2), (2,3), (3,4)
+            check(banish["slates"][0].value("rotation", -1) == 1 &&
+                      banish["slates"][0].value("cell", std::vector<int>{}) == std::vector<int>{1, 2},
+                  "Banishment off the anchors keeps its direction");
+            click(0, 3);
+            editLayout->click();   // Done
+        }
+        for (auto [col, row] : {std::pair{0, 2}, {1, 3}, {3, 5}, {2, 0}, {3, 0}, {5, 2}})
+            banish["slates"].push_back(oneByOne("Neighbour", col, row, "+1% damage"));
+        banisher.setBuild(&banish);
+        const auto lines = banish["slates"][0]["lines"];
+        check(std::find(lines.begin(), lines.end(), "+10% additional damage and Minion Damage while this effect is ready or triggered") !=
+                  lines.end(),
+              "Banishment: Indomitable applies with 3 touching and 3 non-touching slates");
+        banish["slates"].erase(6);   // (5,2) gone: 2 non-touching
+        banisher.setBuild(&banish);
+        const auto fewer = banish["slates"][0]["lines"];
+        check(std::find(fewer.begin(), fewer.end(), "+10% additional damage and Minion Damage while this effect is ready or triggered") ==
+                  fewer.end(),
+              "Banishment's effect is off with fewer than 3 non-touching slates");
+
+        // One Nether King's Divinity per board (owner).
+        nlohmann::json two = {{"slates", {netherKing("Judgment", 1, 4, 0, nlohmann::json::array(), nlohmann::json::array()),
+                                          netherKing("Banishment", 3, 5, 0, nlohmann::json::array(), nlohmann::json::array())}}};
+        const QStringList capIssues = SlateEditor::problems(two);
+        check(std::any_of(capIssues.begin(), capIssues.end(), [](const QString& s) { return s.contains("at most 1"); }),
+              "a board holds one Nether King's Divinity");
+
         // Edit layout: slates go anywhere while editing (even on top of each other), Done refuses a board with an
         // overlap and applies a clean one.
         nlohmann::json place = {{"slates", nlohmann::json::array()}};

@@ -61,11 +61,14 @@ class Fetcher:
         return self._robots.can_fetch(USER_AGENT, url)
 
     def get(self, slug: str) -> str:
-        path = RAW_DIR / f"{slug}.html"
+        """A page by slug ("Craft"), or by site path ("/cache/en/Torchlight_Hyperlink_hover/<hash>",
+        the hover cards behind Hyperlink entries)."""
+        name = re.sub(r"[^\w.-]+", "_", slug.strip("/")) if slug.startswith("/") else slug
+        path = RAW_DIR / f"{name}.html"
         if path.exists() and not self.refresh:
             return path.read_text(encoding="utf-8")
 
-        url = f"{BASE_URL}/{LANG}/{slug}"
+        url = f"{BASE_URL}{slug}" if slug.startswith("/") else f"{BASE_URL}/{LANG}/{slug}"
         if not self._allowed(url):
             raise RuntimeError(f"robots.txt disallows {url}")
 
@@ -697,8 +700,19 @@ def cmd_slates(f: Fetcher) -> None:
             pools.setdefault(god, [])
             if entry not in pools[god]:
                 pools[god].append(entry)
-    data = {"unique": ["Nether King", "New God"], "pools": pools}
+    # Banishment (a Nether King's Divinity) drops with one of these effects (owner); their text is in the
+    # hover cards of the "Effect: X" links on its page, one line per <br>.
+    banishment: dict[str, list[str]] = {}
+    soup = BeautifulSoup(f.get("Nether_Kings_Divinity_Banishment"), "html.parser")
+    for link in soup.select("[data-hover]"):
+        label = link.get_text(" ", strip=True)
+        if not label.startswith("Effect: ") or label[8:] in banishment:
+            continue
+        card = BeautifulSoup(f.get(link["data-hover"]), "html.parser").select_one(".card-text")
+        banishment[label[8:]] = text_lines(card) if card else []
+    data = {"unique": ["Nether King", "New God"], "pools": pools, "banishment_effects": banishment}
     print(f"  {len(pools)} pools: " + ", ".join(f"{g} {len(v)}" for g, v in sorted(pools.items())))
+    print(f"  {len(banishment)} Banishment effects: " + ", ".join(banishment))
     write_json("slates.json", data)
 
 

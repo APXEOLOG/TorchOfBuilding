@@ -686,3 +686,27 @@ TEST_CASE("Memory Revival lines that open the base trait slot are recognised") {
         CHECK(r.inert);
     }
 }
+
+TEST_CASE("Board-adjusted slate lines replace a slate's own lines; core talents take the slate's effect") {
+    const double base = calculateMainSkillDps(loadBuild(gameData(), youga())).dps;
+    nlohmann::json build = youga();
+    build["slates"].push_back({{"name", "Boosted"}, {"lines", {"+1000% damage"}}, {"effective_lines", nlohmann::json::array()}});
+    CHECK(calculateMainSkillDps(loadBuild(gameData(), build)).dps == Approx(base));
+    build["slates"].back()["effective_lines"] = {"+10% damage"};
+    const double boosted = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    CHECK(boosted > base);
+    CHECK(boosted < base * 1.2);
+}
+
+TEST_CASE("Nether King board lines are recognised") {
+    for (const char* line : {"When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line",
+                             "When Contamination is active, +12% Projection Effect for all Divinity Slate (Max Divinity Effect: 1)",
+                             "When Contamination is active, diagonally adjacent spaces are also within its effect area (Max Active Divinity: 1)[Autocracy]",
+                             "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain:",
+                             "When Banishment is active, for every 1 non-adjacent Divinity Slate, gains:"}) {
+        const ParseResult r = parseModLine(line);
+        INFO(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}
