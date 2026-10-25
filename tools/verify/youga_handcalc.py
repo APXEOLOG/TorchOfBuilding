@@ -24,7 +24,7 @@ SHOTGUN_FALLOFF = 0.60              # confirmed: every later bolt of one cast hi
 # Confirmed by experiment: removing Ring 1 (-18% attack and -18% spell block) changed the sheet's Spell DPS by
 # exactly 1.53/1.44 = x1.0625, so attack and spell block are summed.
 WIELD_MY_SWORD_MODE = "sum"
-CURSE_EFFECT_SCALES_BITING_COLD = True  # ASSUMED: +12% Curse Effect (Warlock) scales Biting Cold's value
+CURSE_EFFECT_SCALES_BITING_COLD = True  # Confirmed (owner, 2026-10-26): +12% Curse Effect (Warlock) scales Biting Cold's value
 # Blink's Periodic Burst: +30% attack and cast speed for 2 s after a mobility skill. The user blinked "a few
 # times, not consistently" during the test; ~3 blinks in 60 s gives about 10% uptime.
 PERIODIC_BURST_UPTIME = 0.10

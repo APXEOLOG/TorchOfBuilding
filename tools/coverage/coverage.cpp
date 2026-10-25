@@ -128,6 +128,12 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     for (const tob::DpsFactor& f : r.factors) std::cout << "  factor " << f.name << ": " << f.value << "\n";
     for (const auto& [section, lines] : r.breakdown.sections)
         for (const std::string& line : lines) std::cout << "  [" << section << "] " << line << "\n";
+    // --stat inert: the lines recognised as having no DPS effect.
+    if (stat == "inert") {
+        for (const tob::LineReport& l : b.lines)
+            if (l.ok && l.inert) std::cout << "  INERT " << l.source << " | " << l.line << "\n";
+        return 0;
+    }
     // --stat <name>: every mod of that stat that applies to the main skill, with its value (values the
     // calculation works out itself, such as stacks it assumes, may read 0 here).
     if (!stat.empty()) {
@@ -162,7 +168,7 @@ int main(int argc, char** argv) {
         return reportBuild(argv[1], argv[3], argv[5]);
     if (argc < 3) {
         std::cerr << "usage: tob_coverage <data dir> <output.md>\n"
-                     "       tob_coverage <data dir> --build <build.json>\n";
+                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert]\n";
         return 2;
     }
     const std::string dir = std::string(argv[1]) + "/json/";

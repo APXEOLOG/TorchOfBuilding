@@ -31,8 +31,9 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
     if (!pr.ok) return;
     for (Mod m : pr.mods) {
         m.value *= o.multiplier;
-        // Enemy debuffs from a skill or support affect every hit, not only that skill.
-        const bool enemyDebuff = m.stat == "DamageTaken";
+        // Enemy debuffs from a skill or support affect every hit, not only that skill. Enhanced Mark (Target
+        // Projection on a Spirit Magus) is a debuff on the target, so the main skill's hits take it too.
+        const bool enemyDebuff = m.stat == "DamageTaken" || m.stat == "InflictEnhancedMark";
         if (!o.scope.empty() && !enemyDebuff && !pr.playerBuff) m.skillScope = o.scope;
         if (pr.fixedEffect) {
             m.effectStat.clear();

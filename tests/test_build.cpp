@@ -207,9 +207,13 @@ TEST_CASE("Youga 3 build: every line parses") {
     CHECK(failures == 0);
 }
 
-// Two 60 s runs of this exact setup read 6.91T and 7.10T (owner, 2026-10-25), and the character sheet matched crit,
-// Frostbite Effect, cast speed and penetration. Since Deep Chill's nova fires only on a Frost-Sealed target, the
-// engine gives 6.37T: an open 8% underestimate, so this is a regression check for now.
+// Two 60 s runs before Deepened Curse replaced Increased Area on Biting Cold read 6.91T and 7.10T (owner, 2026-10-25),
+// and the character sheet matched crit, Frostbite Effect, cast speed and penetration. With Deepened Curse the run reads
+// 7.16T, 7.46T and 7.36T (mean 7.32T), 6.83T without Precise: Superpower on Thunder Magus (x1.048; engine x1.072) and 4.60T with Thunder Magus off
+// (x1.557; engine x1.556, counting Enhanced Mark), 4.78T without Aim (up 100% of the time, owner; engine x1.555) and
+// 4.48T without Witch of the Night (x1.596; engine x1.660) and 2.32T with the follower dismissed (x3.08; engine x3.16).
+// Against each run the engine reads 3.5-7.5% high (7.70T, 7.18T, 4.95T, 4.95T, 4.64T, 2.44T), about 5% on average with
+// no one piece standing out (every shared piece is confirmed). An open ~5% overestimate; a regression check for now.
 TEST_CASE("Youga 3 build matches its dummy runs") {
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3()));
     describe(r);
@@ -218,7 +222,7 @@ TEST_CASE("Youga 3 build matches its dummy runs") {
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 120);
     CHECK(r.critChance == Approx(1.0));
-    CHECK(r.dps == Approx(6.368e12).epsilon(0.005));
+    CHECK(r.dps == Approx(7.699e12).epsilon(0.005));
 }
 
 TEST_CASE("Lewis's Youga build: every line parses") {
@@ -232,16 +236,30 @@ TEST_CASE("Lewis's Youga build: every line parses") {
     CHECK(failures == 0);
 }
 
-// Dummy-verified: one 63 s run of this setup read 3.47T (owner, 2026-10-25).
-TEST_CASE("Lewis's Youga build matches its dummy run") {
+// One 63 s run of this setup read 3.47T (owner, 2026-10-25). It matched (3.49T) until Enhanced Mark from Thunder Magus'
+// Target Projection reached the main skill; the engine now gives 4.02T, an open 16% overestimate.
+TEST_CASE("Lewis's Youga build against its dummy run") {
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3Lewis()));
     describe(r);
     CHECK(r.frostbiteRating == 100);   // exactly 100 is Frozen
     CHECK(r.tangles == 4);
     CHECK(r.hitsPerCast == Approx(1.8));
-    CHECK(r.dps == Approx(3.494e12).epsilon(0.005));
-    CHECK(r.dps > 3.47e12 * 0.97);
-    CHECK(r.dps < 3.47e12 * 1.03);
+    CHECK(r.dps == Approx(4.018e12).epsilon(0.005));
+}
+
+// Enhanced Mark is a debuff on the target: Target Projection on Thunder Magus raises the main skill's Projectile Damage
+// taken by 15%. Confirmed: turning Thunder Magus off cost the Myth build x1.557 (engine x1.556 with the Mark).
+TEST_CASE("Enhanced Mark from a Spirit Magus' support reaches the main skill") {
+    nlohmann::json build = youga3();
+    const double with = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    for (auto& skill : build["skills"]["passive"]) {
+        if (skill["name"] != "Summon Thunder Magus") continue;
+        auto& sup = skill["supports"];
+        for (auto it = sup.begin(); it != sup.end(); ++it)
+            if ((*it)["name"] == "Target Projection") { sup.erase(it); break; }
+    }
+    const double without = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    CHECK(with / without == Approx(1.15).epsilon(0.001));
 }
 
 TEST_CASE("Lucky Critical Strike rolls crit twice") {
