@@ -202,11 +202,13 @@ const std::vector<std::regex>& inertPatterns() {
            R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
            R"(has dormant entanglement|automatically summons|prepares the supported skill|)"
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
-           R"(there is a \d+% chance for the supported skill to release|secondary icy blades|)"
+           R"(there is a \d+% chance (for the supported skill )?to release|secondary icy blades|)"
            R"(cannot be supported|energy shield charge|\+?\d+ penetrations?$|\+?\d+ to parabolic|)"
            R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
            R"(defeating enemies can increase|)"
+           // The follower's Projectile Amplification: counted from the build's projectile_amplification_stacks.
+           R"(this unit and nearby allies gain \d+ stacks? of projectile amplification|)"
            // Memory Revival lines that open a base trait memory slot; the Hero editor applies them.
            R"(base traits now have|reduces the base stats and the value of random affixes|)"
            R"(base traits gain additional affixes|)"
@@ -616,6 +618,11 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     strip(s, " when hitting an enemy with elemental damage");
     strip(s, " every time you hit an enemy with elemental damage recently");
     strip(s, " to enemies on the path");
+    // A follower skill's buff for "this unit and (nearby) allies", which reaches the player: counted as always up
+    // (owner, for Swift Shadow Raid's +40% Projectile Speed on the dummy; ASSUMED for the other such buffs).
+    static const std::regex kFollowerBuff =
+        re(R"( for this unit and (?:nearby )?allies(?: for [\d.]+ ?s)?(?: when (?:casting this skill|this skill is used))?$)");
+    s = std::regex_replace(s, kFollowerBuff, "");
 
     // "+19% additional Elemental Damage dealt by Spell Skills" -> "+19% additional spell elemental damage";
     // "+62% additional Ailment Damage dealt by Projectiles" -> "+62% additional projectile ailment damage".
@@ -798,7 +805,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // "when having at least 3 ...", "when you have at least 8 stack(s) of Agility Blessing".
     static const std::regex kAtLeast = re(R"(^(.*) when (?:having|you have) at least (\d+) (?:stacks? of )?(.+)$)");
     static const std::regex kOrMore = re(R"(^(.*) when affected by (\d+) or more (.+)$)");
-    static const std::regex kWhenHaving = re(R"(^(.*) when having (.+)$)");
+    static const std::regex kWhenHaving = re(R"(^(.*) when (?:having|you have) (.+)$)");
     static const std::regex kWhile = re(R"(^(.*) while (not )?(.+)$)");
     static const std::regex kAgainstAffected = re(R"(^(.*) against enemies affected by (.+)$)");
     static const std::regex kAgainst = re(R"(^(.*) (?:against|to) (\w+) (?:enemies|targets?)$)");

@@ -1,0 +1,19 @@
+{
+ "_comment": "Named effects that items refer to by name only (Vorax grafts, legendary keywords), with their lines. Source: tlidb hover cards (/cache/en/Torchlight_Hyperlink_hover/...), read from the Silent Avowal page on 2026-10-25.",
+ "Wield My Sword": [
+  "+10% Block Ratio and Block Ratio Upper Limit",
+  "+1% additional damage for you and your Minions for every +4% Attack or Spell Block Chance"
+ ],
+ "Absolve My Sin": [
+  "+10% Block Ratio and Block Ratio Upper Limit",
+  "-1% additional Damage Over Time taken for every +2% Block Ratio owned"
+ ],
+ "Castling": [
+  "Block Chance equals Block Ratio. The Block Ratio for a corresponding damage type equals its Block Chance",
+  "Blocking is not guaranteed"
+ ],
+ "Cause Without Effect": [
+  "+30% Block Ratio when Attack Block Chance equals Spell Block Chance",
+  "When they differ, the higher one gains Lucky Block"
+ ]
+}

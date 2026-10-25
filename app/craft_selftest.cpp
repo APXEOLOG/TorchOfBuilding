@@ -20,6 +20,7 @@
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QCheckBox>
 #include <QToolButton>
 #include <QDir>
 
@@ -79,6 +80,68 @@ int main(int argc, char* argv[]) {
                    readJson(json / "legendaries.json"), readJson(json / "prisms.json"), readJson(json / "slates.json"),
                    readJson(json / "pactspirits.json"), readJson(json / "fates.json"),
                    {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}}};
+
+    // tob_craft_selftest <data> --resolve <build.json>: writes the lines the editors derive from a build's choices
+    // (crafted items, Pactspirit Fates) back into it, for build files written by hand or converted from custom lines.
+    if (argc > 3 && std::string(argv[2]) == "--resolve") {
+        nlohmann::json build = readJson(argv[3]);
+        for (auto& it : build["items"])
+            if (it.contains("craft")) {
+                CraftDialog dialog(data, QString::fromStdString(it.value("slot", "")), it);
+                const nlohmann::json resolved = dialog.item();
+                for (const char* key : {"lines", "name", "craft"}) it[key] = resolved[key];
+            }
+        PactEditor::writeLines(build, data.pactspirits, data.fates);
+        FollowerEditor::writeLines(build, data.followers, readJson(json / "skills.json"));
+        std::ofstream(argv[3]) << build.dump(1) << '\n';
+        std::printf("resolved %s\n", argv[3]);
+        return 0;
+    }
+
+    // The Youga reference build's editor-made parts (crafted items, Pactspirits with Fates) are exactly what the
+    // editors make of their saved choices.
+    {
+        const nlohmann::json youga = readJson(std::filesystem::path(argc > 1 ? argv[1] : "data") / "builds" / "youga_ultimate_one.json");
+        nlohmann::json again = youga;
+        bool same = true;
+        for (auto& it : again["items"])
+            if (it.contains("craft")) {
+                CraftDialog dialog(data, QString::fromStdString(it.value("slot", "")), it);
+                if (dialog.item()["lines"] != it["lines"]) {
+                    same = false;
+                    std::printf("    %s differs\n", it.value("slot", "").c_str());
+                }
+            }
+        PactEditor::writeLines(again, data.pactspirits, data.fates);
+        FollowerEditor::writeLines(again, data.followers, readJson(json / "skills.json"));
+        check(same && again["pactspirits"] == youga["pactspirits"] && again["follower"] == youga["follower"],
+              "the Youga build's crafted parts match their editors");
+        // Its slate board as the slate editor has it: legal, and loading it changes no slate.
+        nlohmann::json board = youga;
+        SlateEditor slateTab(data.slates);
+        slateTab.setBuild(&board);
+        const QStringList slateIssues = SlateEditor::problems(board);
+        for (const QString& p : slateIssues) std::printf("    %s\n", qPrintable(p));
+        check(slateIssues.isEmpty() && board["slates"] == youga["slates"], "the Youga slate board is legal and unchanged by the editor");
+        if (const char* shot = std::getenv("TOB_YOUGA_SLATES")) {
+            slateTab.resize(1400, 900);
+            slateTab.show();
+            for (int k = 0; k < 3; ++k) QApplication::processEvents();
+            slateTab.grab().save(shot);
+        }
+        // Editing a legendary shows only its own lines (Malign Embrace: 4 rolled lines, so 4 Corroded boxes).
+        for (const auto& it : youga["items"])
+            if (it.value("slot", "") == "Helmet") {
+                CraftDialog dialog(data, "Helmet", it);
+                dialog.show();
+                QApplication::processEvents();
+                int boxes = 0;
+                for (QCheckBox* b : dialog.findChildren<QCheckBox*>())
+                    boxes += b->text() == "Corroded" && b->isVisible();
+                std::printf("    Corroded boxes shown: %d\n", boxes);
+                check(boxes == 4, "editing Malign Embrace shows only its own lines");
+            }
+    }
 
     // Crafted helmet: Max Life prefix at T1 with a chosen roll, upgraded once by Arrogance (T1 -> T0).
     const auto& helmet = data.gearTypes["STR Helmet"];
@@ -1092,9 +1155,17 @@ int main(int argc, char* argv[]) {
         nlohmann::json followBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");
         FollowerEditor follow(data.followers, game.skills);
         follow.setBuild(&followBuild);
-        check(followBuild["follower"]["player_lines"] == nlohmann::json{"+40% Projectile Speed"}, "older follower lines kept");
         check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, followBuild)).dps - before) <= before * 1e-9,
               "same DPS after the Follower tab loads the build");
+        // Youga's follower as older files wrote it, custom lines and no letter: kept as written, same DPS.
+        nlohmann::json legacy = followBuild;
+        legacy["follower"] = {{"name", "Witch Rat"}, {"player_lines", {"+40% Projectile Speed"}},
+                              {"projectile_amplification_stacks", 40}, {"ailments", {"Trauma", "Ignite", "Wilt", "Numbed"}}};
+        follow.setBuild(&legacy);
+        check(legacy["follower"]["player_lines"] == nlohmann::json{"+40% Projectile Speed"}, "older follower lines kept");
+        check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, legacy)).dps - before) <= before * 1e-9,
+              "an older file's follower gives the same DPS");
+        follow.setBuild(&followBuild);
         {
             // Picking a letter in the tab, as the owner does: the innate skill box appears.
             QComboBox* letterBox = follow.findChildren<QComboBox*>().front();

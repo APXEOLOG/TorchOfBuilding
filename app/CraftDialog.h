@@ -125,6 +125,15 @@ private:
     std::vector<RollEditor*> legendaryRolls_;
     std::vector<QCheckBox*> legendaryCorroded_;
     nlohmann::json legendaryLineData_ = nlohmann::json::array();   // {text, corroded} per line
+    // "<You have a random ...>" lines: one pick per group from its list (and its Corroded list), with rolls.
+    struct ChoiceRow {
+        std::string group;
+        QComboBox* pick;
+        RollEditor* roll;
+        QCheckBox* corroded;
+        bool canCorrode;   // the group has a Corroded list
+    };
+    std::vector<ChoiceRow> legendaryChoices_;
     RollEditor* blendingRoll_;
     RollEditor* towerRoll_;
 };

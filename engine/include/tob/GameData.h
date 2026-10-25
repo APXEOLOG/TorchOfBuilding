@@ -12,6 +12,7 @@ struct GameData {
     nlohmann::json skills;          // skills.json: name -> skill card + level table
     nlohmann::json traits;          // hero_traits.json: array of trait trees
     nlohmann::json alternateYouga;  // alternate_spacetime_youga.json: skill name -> lines
+    nlohmann::json keystones;       // keystones.json: named effects (e.g. Vorax grafts "Wield My Sword") -> lines
 
     // Throws std::runtime_error if a required file is missing or malformed.
     static GameData load(const std::string& dataDir);
@@ -22,6 +23,8 @@ struct GameData {
     // Name match ignoring case and punctuation ("Precise Spell Amplification" == "Precise: Spell Amplification").
     const nlohmann::json* skill(const std::string& name) const;
     const nlohmann::json* traitTree(const std::string& slug) const;
+    // The lines a named effect stands for, when a line is just its name ("Wield My Sword"); else nullptr.
+    const nlohmann::json* keystone(const std::string& name) const;
 };
 
 // Lowercase letters and digits only; used for forgiving name matching.

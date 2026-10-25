@@ -294,7 +294,7 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
         // Below item level 100 there are no base affixes (a Mutation's Corrosion Base stays).
         const bool mutation = corrosion_->currentData().toString() == "mutation";
         while (ilvl_->currentData().toInt() < 100 && !mutation && !baseAffixes_.empty()) {
-            baseAffixes_.back()->parentWidget()->deleteLater();
+            delete baseAffixes_.back()->parentWidget();
             baseAffixes_.pop_back();
         }
         refreshAffixChoices();
@@ -302,7 +302,7 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     connect(corrosion_, &QComboBox::currentIndexChanged, this, [this] {
         if (loading_) return;
         // Mutation replaces the base affixes with a single Corrosion Base affix.
-        for (RollEditor* r : baseAffixes_) r->parentWidget()->deleteLater();
+        for (RollEditor* r : baseAffixes_) delete r->parentWidget();
         baseAffixes_.clear();
         refreshAffixChoices();
         refreshLegendaryCorrosion();
@@ -450,7 +450,7 @@ void CraftDialog::typeChanged() {
     base_->clear();
     blending_->clear();
     tower_->clear();
-    for (RollEditor* r : baseAffixes_) r->parentWidget()->deleteLater();
+    for (RollEditor* r : baseAffixes_) delete r->parentWidget();   // now: see fillLegendaryLines
     baseAffixes_.clear();
     const nlohmann::json* t = typeData();
     const QString type = type_->currentText();
@@ -648,6 +648,7 @@ void CraftDialog::addBaseAffix(const QString& text, const std::vector<double>& v
     connect(roll, &RollEditor::changed, this, &CraftDialog::updateSummary);
     connect(remove, &QPushButton::clicked, this, [this, holder, roll] {
         baseAffixes_.erase(std::remove(baseAffixes_.begin(), baseAffixes_.end(), roll), baseAffixes_.end());
+        holder->hide();   // its own button is the sender, so it goes once the click is done
         holder->deleteLater();
         updateSummary();
     });
@@ -719,8 +720,12 @@ QString CraftDialog::legendaryGearType(const std::string& name) const {
 // which Arrogance (1 line) or Desecration (2 lines) switches to. Mutation adds a Corrosion Base affix of
 // the legendary's gear type (owner).
 void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
-    for (RollEditor* r : legendaryImplicit_) r->deleteLater();
-    for (RollEditor* r : legendaryRolls_) r->parentWidget()->deleteLater();
+    // Deleted now, not later: a dialog opened with exec() would keep showing rows whose deletion waits for the
+    // outer event loop (a saved legendary first fills the default one's rows, then its own).
+    for (RollEditor* r : legendaryImplicit_) delete r;
+    for (RollEditor* r : legendaryRolls_) delete r->parentWidget();
+    for (const ChoiceRow& c : legendaryChoices_) delete c.roll->parentWidget();
+    legendaryChoices_.clear();
     legendaryImplicit_.clear();
     legendaryRolls_.clear();
     legendaryCorroded_.clear();
@@ -733,6 +738,51 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
             roll->setText(qs(text.get<std::string>()));
             legendaryLines_->addWidget(roll);
             legendaryImplicit_.push_back(roll);
+        }
+        // A random line ("<You have a random Lv. 20 Precise Bonus Damage Aura>"): pick which one the item rolled.
+        const nlohmann::json variants = l->value("variants", nlohmann::json::object());
+        const nlohmann::json savedChoices = saved.is_object() ? saved.value("choices", nlohmann::json::array()) : nlohmann::json::array();
+        for (auto it = variants.begin(); it != variants.end(); ++it) {
+            const std::string group = it.key();
+            if (group.empty() || group[0] != '<' || group.ends_with(" Corroded")) continue;
+            nlohmann::json pickSaved = nlohmann::json::object();
+            for (const auto& c : savedChoices)
+                if (c.value("group", "") == group) pickSaved = c;
+            auto* holder = new QWidget;
+            auto* row = new QHBoxLayout(holder);
+            row->setContentsMargins(0, 0, 0, 0);
+            const nlohmann::json corrodedList = variants.value(group + " Corroded", nlohmann::json::array());
+            ChoiceRow choice{group, new QComboBox, new RollEditor, new QCheckBox("Corroded"), !corrodedList.empty()};
+            for (const auto& option : it.value()) choice.pick->addItem(qs(option.get<std::string>()));
+            choice.pick->setCurrentIndex(std::clamp(pickSaved.value("index", 0), 0, std::max(0, choice.pick->count() - 1)));
+            choice.corroded->setChecked(pickSaved.value("corroded", false));
+            choice.corroded->setEnabled(!corrodedList.empty());
+            auto show = [choice, list = it.value(), corrodedList](const std::vector<double>& values) {
+                const int i = choice.pick->currentIndex();
+                const bool corroded = choice.corroded->isChecked() && i < static_cast<int>(corrodedList.size());
+                const nlohmann::json& from = corroded ? corrodedList : list;
+                choice.roll->setText(i >= 0 && i < static_cast<int>(from.size()) ? qs(from[i].get<std::string>()) : QString(), values);
+            };
+            show(toValues(pickSaved.value("values", nlohmann::json::array())));
+            row->addWidget(new QLabel(qs(group.substr(1, group.size() - 2))));
+            row->addWidget(choice.pick, 1);
+            row->addWidget(choice.corroded);
+            auto* wrap = new QWidget;   // the pick over its roll; deleting it takes both
+            auto* v = new QVBoxLayout(wrap);
+            v->setContentsMargins(0, 0, 0, 0);
+            v->addWidget(holder);
+            v->addWidget(choice.roll);
+            legendaryLines_->addWidget(wrap);
+            connect(choice.pick, &QComboBox::currentIndexChanged, this, [this, show] {
+                show({});
+                updateSummary();
+            });
+            connect(choice.corroded, &QCheckBox::toggled, this, [this, show] {
+                show({});
+                refreshLegendaryCorrosion();
+            });
+            connect(choice.roll, &RollEditor::changed, this, &CraftDialog::updateSummary);
+            legendaryChoices_.push_back(choice);
         }
         std::size_t i = 0;
         for (const auto& line : l->value("lines", nlohmann::json::array())) {
@@ -778,13 +828,17 @@ void CraftDialog::refreshLegendaryCorrosion() {
     const std::string corrosion = ss(corrosion_->currentData().toString());
     const int allowed = corrosion == "arrogance" ? 1 : corrosion == "desecration" ? 2 : 0;
     int used = 0;
-    for (QCheckBox* box : legendaryCorroded_) {
+    std::vector<QCheckBox*> boxes = legendaryCorroded_;   // random lines count toward the corroded limit too
+    for (const ChoiceRow& c : legendaryChoices_) boxes.push_back(c.corroded);
+    for (QCheckBox* box : boxes) {
         if (box->isChecked() && used >= allowed) box->setChecked(false);
         used += box->isChecked();
     }
     for (std::size_t i = 0; i < legendaryCorroded_.size(); ++i)
         legendaryCorroded_[i]->setEnabled(legendaryLineData_[i].contains("corroded") &&
                                           (legendaryCorroded_[i]->isChecked() || used < allowed));
+    for (const ChoiceRow& c : legendaryChoices_)
+        c.corroded->setEnabled(c.canCorrode && (c.corroded->isChecked() || used < allowed));
     legendaryMutationBox_->setVisible(kind_->currentIndex() == 2 && corrosion == "mutation");
     updateSummary();
 }
@@ -819,6 +873,7 @@ QStringList CraftDialog::resolvedLines() const {
     };
     if (kind_->currentIndex() == 2) {
         for (const RollEditor* r : legendaryImplicit_) add(r->resolved());
+        for (const ChoiceRow& c : legendaryChoices_) add(c.roll->resolved());
         for (const RollEditor* r : legendaryRolls_) add(r->resolved());
         if (corrosion_->currentData().toString() == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             add(legendaryMutationRoll_->resolved());
@@ -849,6 +904,12 @@ nlohmann::json CraftDialog::craftJson() const {
         for (std::size_t i = 0; i < legendaryRolls_.size(); ++i)
             lines.push_back({{"corroded", legendaryCorroded_[i]->isChecked()}, {"values", legendaryRolls_[i]->values()}});
         c["legendary"] = {{"name", ss(legendary_->itemText(legendary_->currentIndex()))}, {"lines", lines}};
+        if (!legendaryChoices_.empty()) {
+            c["legendary"]["choices"] = nlohmann::json::array();
+            for (const ChoiceRow& r : legendaryChoices_)
+                c["legendary"]["choices"].push_back({{"group", r.group}, {"index", r.pick->currentIndex()},
+                                                     {"corroded", r.corroded->isChecked()}, {"values", r.roll->values()}});
+        }
         c["corrosion"] = ss(corrosion_->currentData().toString());
         if (c["corrosion"] == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             c["legendary"]["mutation"] = rollJson(legendaryMutationRoll_);

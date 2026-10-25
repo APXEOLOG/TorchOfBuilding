@@ -34,6 +34,7 @@ GameData GameData::load(const std::string& dataDir) {
     d.skills = readJson(dir + "skills.json", true);
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
+    d.keystones = readJson(dir + "keystones.json", false);
     return d;
 }
 
@@ -42,6 +43,12 @@ const nlohmann::json* GameData::board(const std::string& slug) const {
         if (b.value("slug", "") == slug) return &b;
     }
     return nullptr;
+}
+
+const nlohmann::json* GameData::keystone(const std::string& name) const {
+    if (!keystones.is_object() || name.empty() || name[0] == '_') return nullptr;
+    const auto it = keystones.find(name);
+    return it != keystones.end() && it->is_array() ? &*it : nullptr;
 }
 
 const nlohmann::json* GameData::coreTalent(const std::string& name) const {

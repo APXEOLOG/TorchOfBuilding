@@ -447,8 +447,16 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         const std::string slot = item.value("slot", "");
         const std::string source = "Item: " + slot + " " + item.value("name", "");
-        if (isWeaponSlot(slot)) loadWeaponItem(b, arr(item, "lines"), slot, source);
-        else addLines(b, arr(item, "lines"), source);
+        // A line that is just a named effect (a Vorax graft's "Wield My Sword") stands for that effect's lines.
+        nlohmann::json lines = nlohmann::json::array();
+        for (const auto& l : arr(item, "lines")) {
+            if (const nlohmann::json* k = data.keystone(l.get<std::string>()))
+                for (const auto& kl : *k) lines.push_back(kl);
+            else
+                lines.push_back(l);
+        }
+        if (isWeaponSlot(slot)) loadWeaponItem(b, lines, slot, source);
+        else addLines(b, lines, source);
         for (const auto& core : arr(item, "blend_core")) {
             if (const nlohmann::json* c = data.coreTalent(core.get<std::string>())) addLines(b, (*c)["mods"], source);
             else b.lines.push_back({source, core.get<std::string>(), false, false, "unknown core talent"});
