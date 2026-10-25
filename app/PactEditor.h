@@ -6,10 +6,10 @@
 #include <nlohmann/json.hpp>
 
 class QComboBox;
-class QGroupBox;
 class QLabel;
 class QPlainTextEdit;
 class QSpinBox;
+class PactBoard;
 class RollEditor;
 
 // The Pact page (owner's rules): 3 battle Pactspirits. Each branch has 6 Micro nodes, 3 Medium nodes and the
@@ -17,6 +17,10 @@ class RollEditor;
 // Fates and Medium nodes by Medium Fates, Kismets or Dual Kismets (at most 9 Micro and 4 Medium on the
 // page). The Undetermined Fate slot gives +6% damage, or holds an Undetermined Fate that opens extra Fate
 // slots (which do not count toward the limits). Dual Kismets work only with two copies on the page.
+//
+// Drawn as in game: the three Pactspirits round a central triangle, each branch running from its portrait
+// through two Micro nodes and a Medium node, three times, to the major node, with the Undetermined slot and its
+// extra Fate slots beside it. Clicking a node edits it in the panel beside the board.
 //
 // Build file: "pactspirits" [{name, level, kind "pact", fates {node index: {name, values}}, undetermined
 // {variant, slots [{name, values}]}, lines}]; "lines" is what the engine reads. Entries without kind keep
@@ -32,35 +36,52 @@ public:
     static void writeLines(nlohmann::json& build, const nlohmann::json& pactspirits, const nlohmann::json& fates);
     static QStringList problems(const nlohmann::json& build, const nlohmann::json& fates);
 
+    // A place on the page: a Pactspirit's portrait, major node, branch node (tlidb index 0-8: 6 Micro, then 3
+    // Medium), Undetermined slot or extra Fate slot (0-4).
+    enum class Part { Portrait, Major, Node, Undetermined, Extra };
+    struct Pick {
+        int pact = 0;
+        Part part = Part::Portrait;
+        int index = 0;
+        bool operator==(const Pick&) const = default;
+    };
+    void select(const Pick& pick);
+
 signals:
     void changed();
 
 private:
-    struct Slot {
-        QGroupBox* box;
-        QComboBox* pact;
-        QSpinBox* level;
-        QLabel* major;
-        QLabel* nodeName[9];
-        QComboBox* nodeFate[9];
-        RollEditor* nodeRoll[9];
-        QComboBox* undetermined;
-        QComboBox* extraFate[5];
-        RollEditor* extraRoll[5];
-        QWidget* custom;
-        QPlainTextEdit* customLines;
-        QWidget* branch;
-    };
+    friend class PactBoard;
 
     nlohmann::json& entry(int i);
-    void showSlot(int i);
-    void slotEdited(int i);
+    const nlohmann::json& entry(int i) const;
+    void showDetails();
+    void detailsEdited(QObject* from);
     void finish();
 
     const nlohmann::json& pacts_;
     const nlohmann::json& fates_;
     nlohmann::json* build_ = nullptr;
     bool updating_ = false;
-    Slot slots_[3];
+    Pick pick_;
+
+    PactBoard* board_;
+    QLabel* title_;
+    QWidget* pactPage_;
+    QComboBox* pact_;
+    QSpinBox* level_;
+    QLabel* major_;
+    QWidget* customPage_;
+    QPlainTextEdit* customLines_;
+    QWidget* nodePage_;
+    QLabel* nodeText_;
+    QComboBox* fate_;
+    RollEditor* roll_;
+    QWidget* undPage_;
+    QComboBox* undetermined_;
+    QWidget* extraPage_;
+    QComboBox* extraFate_;
+    RollEditor* extraRoll_;
+    QLabel* lines_;
     QLabel* warnings_;
 };

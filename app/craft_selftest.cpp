@@ -729,14 +729,47 @@ int main(int argc, char* argv[]) {
               "the Dual Kismet pairing header is not passed to the engine");
         check(PactEditor::problems(page, data.fates).isEmpty(), "a paired Dual Kismet is not reported");
         std::cout << "Pact page lines: " << page["pactspirits"][0]["lines"].dump() << "\n";
-        if (const char* shot = std::getenv("TOB_PACT_SHOT")) {
+        {   // The in-game style page: clicking a node edits it beside the board.
             PactEditor shown(data.pactspirits, data.fates);
-            page["pactspirits"][1]["undetermined"] = {{"variant", "1 Medium + 2 Micro"}, {"slots", nlohmann::json::array()}};
             shown.setBuild(&page);
-            shown.resize(1400, 900);
-            shown.show();
-            QApplication::processEvents();
-            shown.grab().save(shot);
+            auto box = [&](const char* name) { return shown.findChild<QComboBox*>(name); };
+            using Part = PactEditor::Part;
+            shown.select({0, Part::Node, 2});   // Dreamweaver's Micro node 3
+            box("nodeFate")->setCurrentIndex(box("nodeFate")->findData(QString::fromStdString(micro)));
+            check(page["pactspirits"][0]["fates"].contains("2") && page["pactspirits"][0]["fates"]["2"]["name"] == micro,
+                  "a Micro Fate put on a clicked Micro node");
+            box("nodeFate")->setCurrentIndex(0);
+            check(!page["pactspirits"][0]["fates"].contains("2"), "the original node comes back");
+            shown.select({1, Part::Undetermined, 0});
+            box("undetermined")->setCurrentIndex(box("undetermined")->findData("1 Medium + 2 Micro"));
+            check(page["pactspirits"][1]["undetermined"]["variant"] == "1 Medium + 2 Micro", "an Undetermined Fate on the clicked slot");
+            std::string medium;
+            for (const auto& f : data.fates)
+                if (medium.empty() && f.value("kind", "") == "Medium Fate") medium = f.value("name", "");
+            shown.select({1, Part::Extra, 0});
+            box("extraFate")->setCurrentIndex(box("extraFate")->findData(QString::fromStdString(medium)));
+            check(page["pactspirits"][1]["undetermined"]["slots"][0]["name"] == medium, "a Medium Fate in the extra Medium slot");
+            const auto& awoo = page["pactspirits"][1]["lines"];
+            check(std::any_of(awoo.begin(), awoo.end(), [&](const nlohmann::json& l) {
+                      return l.get<std::string>().find("+6% damage") == std::string::npos;
+                  }) && std::find(awoo.begin(), awoo.end(), "+6% damage") == awoo.end(),
+                  "an Undetermined Fate replaces the +6% damage");
+            shown.select({2, Part::Node, 3});   // nothing chosen there: falls back to the portrait
+            box("pactChoice")->setCurrentIndex(box("pactChoice")->findData("Dreamweaver"));
+            check(page["pactspirits"][2]["name"] == "Dreamweaver" && page["pactspirits"][2]["kind"] == "pact",
+                  "a Pactspirit chosen from an empty portrait");
+            check(!PactEditor::problems(page, data.fates).filter("equipped 2 times").isEmpty(), "the same Pactspirit twice is reported");
+            if (const char* shot = std::getenv("TOB_PACT_SHOT")) {
+                box("pactChoice")->setCurrentIndex(box("pactChoice")->findData("Kitty Express"));
+                shown.select({1, Part::Extra, 0});
+                shown.resize(1500, 900);
+                shown.show();
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();   // let the side panel settle
+                shown.grab().save(shot);
+                shown.resize(1000, 620);
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                shown.grab().save(QString(shot).replace(".png", "_small.png"));
+            }
         }
     }
 
