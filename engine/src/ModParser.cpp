@@ -1016,6 +1016,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kOrMore = re(R"(^(.*) when affected by (\d+) or more (.+)$)");
     static const std::regex kWhenHaving = re(R"(^(.*) when (?:having|you have) (.+)$)");
     static const std::regex kWhile = re(R"(^(.*) while (not )?(.+)$)");
+    // "+12% Spell Damage when holding a Shield": a Config switch, like "dual wielding".
+    static const std::regex kWhenHolding = re(R"(^(.*) when holding an? (shield|one-handed weapon|two-handed weapon)$)");
+    // "+4% Cast Speed when Focus Blessing is active": the same as "while ... is active".
+    static const std::regex kWhenActive = re(R"(^(.*) when (.+ is active)$)");
     static const std::regex kAgainstAffected = re(R"(^(.*) against enemies affected by (.+)$)");
     static const std::regex kAgainst = re(R"(^(.*) (?:against|to) (\w+) (?:enemies|targets?)$)");
     static const std::regex kIfCursed = re(R"(^(.*) if affected by curses.*$)");
@@ -1051,6 +1055,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kWhile)) {
             conditions.push_back({canonicalFlag(m[3].str()), m[2].matched});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kWhenHolding)) {
+            conditions.push_back({"holding a " + m[2].str()});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kWhenActive)) {
+            conditions.push_back({canonicalFlag(m[2].str())});
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kAgainstAffected)) {

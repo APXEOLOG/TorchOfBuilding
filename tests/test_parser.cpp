@@ -559,3 +559,17 @@ TEST_CASE("Defence and utility lines have no DPS effect, unless they mention dam
     // Origin of Spirit Magus is the buff on you, still parsed.
     CHECK_FALSE(parseModLine("+52% Origin of Spirit Magus effect for the supported skill").inert);
 }
+
+TEST_CASE("Holding a weapon type and 'when ... is active' are conditions") {
+    for (const auto& [line, flag] : std::vector<std::pair<const char*, const char*>>{
+             {"+12% Spell Damage when holding a Shield", "holding a shield"},
+             {"+9% Attack Damage when holding a One-Handed Weapon", "holding a one-handed weapon"},
+             {"+12% Attack Damage when holding a Two-Handed Weapon", "holding a two-handed weapon"},
+             {"+4% Cast Speed when Focus Blessing is active", "focus blessing active"}}) {
+        INFO(line);
+        const ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.mods.empty());
+        CHECK(r.mods[0].conditions.at(0).flag == flag);
+    }
+}
