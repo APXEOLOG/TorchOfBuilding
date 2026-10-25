@@ -15,6 +15,7 @@
 class GearEditor;
 class HeroEditor;
 class TalentEditor;
+class UpgradesPage;
 class SlateEditor;
 class PactEditor;
 class FollowerEditor;
@@ -76,6 +77,7 @@ private:
     SlateEditor* slateEditor_ = nullptr;
     PactEditor* pactEditor_ = nullptr;
     FollowerEditor* followerEditor_ = nullptr;
+    UpgradesPage* upgrades_ = nullptr;
     QPlainTextEdit* extraLines_ = nullptr;   // Config tab: Extra modifiers
     QFormLayout* flagsForm_;
     QFormLayout* varsForm_;

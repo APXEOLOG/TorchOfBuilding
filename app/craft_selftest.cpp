@@ -9,10 +9,12 @@
 #include "PactEditor.h"
 #include "FollowerEditor.h"
 #include "SkillBoard.h"
+#include "UpgradesPage.h"
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
 #include "tob/SkillDps.h"
+#include "tob/Upgrades.h"
 
 #include <QTimer>
 #include <QApplication>
@@ -222,6 +224,26 @@ int main(int argc, char* argv[]) {
     const double after = tob::calculateMainSkillDps(tob::loadBuild(game, build)).dps;
     std::cout << "Youga DPS before " << before << ", after inventory migration " << after << "\n";
     check(build["inventory"].size() == build["items"].size(), "every item is in the inventory and worn");
+
+    // Upgrades tab on the Myth build: stat weights and part worth fill in, best first.
+    {
+        const nlohmann::json myth = readJson(dataDir / "builds" / "youga_myth_test.json");
+        UpgradesPage page(game);
+        page.setBuild(&myth);
+        page.calculate();
+        if (const char* shot = std::getenv("TOB_UPGRADES_SHOT")) {
+            page.resize(520, 900);
+            page.show();
+            for (int k = 0; k < 3; ++k) QApplication::processEvents();
+            page.grab().save(shot);
+        }
+        const QStringList weights = page.weightRows(), parts = page.partRows();
+        std::printf("    top weight: %s\n    top part: %s\n", qPrintable(weights.value(0)), qPrintable(parts.value(0)));
+        bool witch = false;
+        for (const QString& p : parts) witch = witch || (p.startsWith("Witch of the Night | Pactspirit") && p.endsWith("x1.660"));
+        check(!weights.isEmpty() && weights.size() == static_cast<qsizetype>(tob::defaultUpgradeLines().size()) && witch,
+              "the Upgrades tab weighs the default lines and each part (Witch of the Night x1.660)");
+    }
     {
         // An older build's "Custom" gear item becomes Extra modifiers; the DPS is the same.
         nlohmann::json custom = build;

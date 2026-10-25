@@ -7,6 +7,7 @@
 #include "PactEditor.h"
 #include "FollowerEditor.h"
 #include "SkillBoard.h"
+#include "UpgradesPage.h"
 
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
@@ -316,6 +317,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* resultTabs = new QTabWidget;
     resultTabs->addTab(output_, "DPS");
     resultTabs->addTab(linesPage, "Modifier lines");
+    upgrades_ = new UpgradesPage(data_);
+    resultTabs->addTab(upgrades_, "Upgrades");
     // The line table is slow to fill, so it is refreshed only while it is shown.
     connect(resultTabs, &QTabWidget::currentChanged, this, [this, linesPage, resultTabs] {
         if (resultTabs->currentWidget() == linesPage && linesStale_) showLines();
@@ -459,6 +462,7 @@ void MainWindow::setBuild(nlohmann::json build) {
     if (followerEditor_) followerEditor_->setBuild(&build_);
     if (skillsEditor_) skillsEditor_->setBuild(&build_);
     if (gearEditor_) gearEditor_->setBuild(&build_);
+    if (upgrades_) upgrades_->setBuild(&build_);
     setDirty(false);
     recalculate();
     rebuildConfigPanel();
@@ -476,6 +480,7 @@ void MainWindow::setDirty(bool dirty) {
 void MainWindow::buildEdited(bool linesChanged) {
     if (updating_) return;
     setDirty(true);
+    if (upgrades_) upgrades_->buildChanged();
     rebuildPending_ = rebuildPending_ || linesChanged;
     recalcTimer_->start();
 }
