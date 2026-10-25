@@ -359,6 +359,7 @@ public:
     };
     std::vector<Frame> frames;    // the installed prism's and Inverse Image's areas
     std::vector<Frame> preview;   // where a prism or Inverse Image being placed would reach
+    double scale = 1.0;           // the talents' size over the 96 px they were drawn for: the ruler and lines follow
 
 protected:
     void paintEvent(QPaintEvent*) override {
@@ -369,18 +370,18 @@ protected:
         std::vector<int> xs;
         for (int c = 0; c < kCols; ++c) xs.push_back(grid->cellRect(0, c).center().x());
         if (xs.front() < xs.back()) {
-            painter.setPen(QPen(QColor(90, 95, 105), 3));
+            painter.setPen(QPen(QColor(90, 95, 105), 3 * scale));
             painter.drawLine(xs.front(), y, xs.back(), y);
             if (reached > 1) {
-                painter.setPen(QPen(QColor(240, 242, 246), 3));
+                painter.setPen(QPen(QColor(240, 242, 246), 3 * scale));
                 painter.drawLine(xs.front(), y, xs[reached - 1], y);
             }
             QFont f = font();
-            f.setPixelSize(15);
+            f.setPixelSize(std::max(11, int(15 * scale)));
             f.setBold(true);
             painter.setFont(f);
             for (int c = 0; c < kCols; ++c) {
-                const QRectF box(xs[c] - 14, y - 13, 28, 26);
+                const QRectF box(xs[c] - 14 * scale, y - 13 * scale, 28 * scale, 26 * scale);
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(c < reached ? QColor(240, 242, 246) : QColor(70, 74, 82));
                 painter.drawRect(box);
@@ -394,16 +395,16 @@ protected:
                 if (f.cells.empty()) continue;
                 QRect box;
                 for (const auto& [c, r] : f.cells) box = box.united(grid->cellRect(r, c));
-                box.adjust(-10, -8, 10, 8);
+                box.adjust(int(-10 * scale), int(-8 * scale), int(10 * scale), int(8 * scale));
                 QColor fill = f.colour;
                 fill.setAlpha(f.dashed ? 45 : 35);
                 painter.setBrush(fill);
-                painter.setPen(QPen(f.colour.lighter(130), 3, f.dashed ? Qt::DashLine : Qt::SolidLine));
+                painter.setPen(QPen(f.colour.lighter(130), 3 * scale, f.dashed ? Qt::DashLine : Qt::SolidLine));
                 painter.drawRoundedRect(box, 6, 6);
             }
         for (const Link& l : links) {
             if (!l.from->isVisible() || !l.to->isVisible()) continue;
-            painter.setPen(QPen(l.met ? accent.lighter(130) : QColor(14, 15, 18), l.met ? 4 : 3));
+            painter.setPen(QPen(l.met ? accent.lighter(130) : QColor(14, 15, 18), (l.met ? 4 : 3) * scale));
             const QRect a = l.from->geometry(), b = l.to->geometry();
             painter.drawLine(a.center(), b.center());
         }
@@ -585,6 +586,8 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& p
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setWidget(pages_);
+    scroll_ = scroll;
+    scroll->viewport()->installEventFilter(this);   // the board follows the space it is given
     for (int r = 0; r < 4; ++r) {
         Row& row = rows_[r];
         row.tab = new QPushButton;
@@ -676,7 +679,7 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& p
                     else click(r, c, rr, -1);
                 });
             }
-        v->addWidget(row.canvas, 0, Qt::AlignLeft);
+        v->addWidget(row.canvas, 0, Qt::AlignHCenter);
         v->addStretch(1);
         pages_->addWidget(row.box);
 
@@ -807,7 +810,70 @@ void TalentEditor::editPrism(int row, bool inverse) {
     if (dialog.chosen() >= 0) startPlacing(row, inverse, dialog.chosen());
 }
 
+// The board scales with the window (owner): talents as large as the space beside the page list allows, keeping
+// the game's proportions (gaps, ruler and frames in step), between 56 px (scroll bars below that) and 220 px.
+constexpr int kMinNode = 56, kMaxNode = 220;
+void TalentEditor::fitBoard() {
+    if (!scroll_) return;
+    // The space without scroll bars, so a scroll bar coming or going cannot feed back into the size.
+    const QSize space = scroll_->maximumViewportSize();
+    auto apply = [this](int n) {
+        nodeSize_ = n;
+        const double s = n / 96.0;
+        for (Row& row : rows_) {
+            row.grid->setContentsMargins(16, int(56 * s), 16, 12);
+            row.grid->setHorizontalSpacing(int(42 * s));
+            row.grid->setVerticalSpacing(int(10 * s));
+            for (auto& column : row.nodes)
+                for (TalentNode* b : column) b->setFixedSize(n, n);
+            row.canvas->scale = s;
+            row.canvas->update();
+        }
+    };
+    // Whether every page, header included, fits as laid out (fonts and spacing differ between screens). Measured
+    // from the grids themselves: the page layouts only learn the new talent size after a posted layout request.
+    auto fits = [&] {
+        for (const Row& row : rows_) {
+            row.grid->invalidate();
+            auto* page = static_cast<QBoxLayout*>(row.box->layout());
+            const QSize board = row.grid->sizeHint(), top = page->itemAt(0)->sizeHint();
+            const QMargins m = page->contentsMargins();
+            const int width = std::max(board.width(), top.width()) + m.left() + m.right();
+            const int height = top.height() + page->spacing() + board.height() + m.top() + m.bottom();
+            if (width > space.width() || height > space.height()) return false;
+        }
+        return true;
+    };
+    // A first guess from the proportions (width 7n + 6 gaps of 0.4375n, height about 6n plus the header), then
+    // the real layout decides: smaller until it fits, larger while it still does.
+    int header = 0;
+    for (const Row& row : rows_)
+        header = std::max(header, row.box->layout()->itemAt(0)->sizeHint().height());
+    const double byWidth = (space.width() - 36 - 32) / 9.625;
+    const double byHeight = (space.height() - 28 - header - 24) / 6.0;
+    int n = std::clamp(int(std::min(byWidth, byHeight)), kMinNode, kMaxNode);
+    apply(n);
+    while (n > kMinNode && !fits()) apply(n = std::max(kMinNode, n - 2));
+    while (n < kMaxNode) {
+        apply(n + 1);
+        if (!fits()) {
+            apply(n);
+            break;
+        }
+        ++n;
+    }
+    // Hidden pages never act on a layout request, so they would keep their old (larger) size and the stack the
+    // scroll area holds would ask for it.
+    for (Row& row : rows_) {
+        row.grid->activate();
+        row.box->layout()->invalidate();
+        row.box->layout()->activate();
+    }
+    pages_->updateGeometry();
+}
+
 bool TalentEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (scroll_ && watched == scroll_->viewport() && event->type() == QEvent::Resize) fitBoard();
     // Show the talent's details at once and keep them while the pointer is over it (Qt's own tooltip
     // would wait, then hide on the next mouse move).
     auto* b = qobject_cast<QToolButton*>(watched);

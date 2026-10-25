@@ -10,6 +10,7 @@ class QGridLayout;
 class QLabel;
 class QSpinBox;
 class QPushButton;
+class QScrollArea;
 class QStackedWidget;
 class LinkCanvas;
 class TalentNode;
@@ -94,6 +95,9 @@ private:
     void slotMenu(int page, bool inverse);
     QString placementPreview(int page, int col, int row) const;
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void fitBoard();   // talents sized to the space the page has
+    QScrollArea* scroll_ = nullptr;
+    int nodeSize_ = 96;
 
     const nlohmann::json& boards_;
     const nlohmann::json& prisms_;

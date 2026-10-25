@@ -21,6 +21,8 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QCheckBox>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QDir>
 
@@ -392,6 +394,46 @@ int main(int argc, char* argv[]) {
         check(issues.isEmpty(), "Youga talents follow the panel rules");
         TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
+        {
+            // The board scales with the window (owner): small windows keep 56 px talents, a 4K window fills up.
+            TalentEditor sized(game.boards, data.prisms);
+            sized.setBuild(&talentBuild);
+            auto nodeAt = [&](int w, int h) {
+                sized.resize(w, h);
+                sized.show();
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                for (QToolButton* b : sized.findChildren<QToolButton*>())
+                    if (b->property("page").toInt() == 0) return b->width();
+                return 0;
+            };
+            const int small = nodeAt(900, 600), large = nodeAt(3600, 2000);
+            std::printf("    talent size: %d px at 900x600, %d px at 3600x2000\n", small, large);
+            check(small >= 56 && small < 70 && large > 150, "the talent board scales with the window");
+            // On a 1080p screen the page fits without scroll bars, whatever page is shown.
+            bool scrolls = false;
+            for (const QSize size : {QSize(1700, 900), QSize(1900, 980), QSize(1400, 800), QSize(1280, 700)}) {
+                for (int page = 0; page < 4; ++page) {
+                    sized.showPage(page);
+                    const int n = nodeAt(size.width(), size.height());
+                    for (QScrollArea* area : sized.findChildren<QScrollArea*>())
+                        if (area->verticalScrollBar()->isVisible() || area->horizontalScrollBar()->isVisible()) {
+                            scrolls = true;
+                            std::printf("    scroll bar at %dx%d on page %d (talents %d px, viewport %dx%d, page %dx%d)\n",
+                                        size.width(), size.height(), page + 1, n, area->viewport()->width(),
+                                        area->viewport()->height(), area->widget()->minimumSizeHint().width(),
+                                        area->widget()->minimumSizeHint().height());
+                        }
+                }
+            }
+            sized.showPage(0);
+            check(!scrolls, "no scroll bars on 1080p-sized windows");
+            if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {
+                sized.grab().save(QString(shot).replace(".png", "_4k.png"));
+                nodeAt(1500, 1000);
+                sized.grab().save(QString(shot).replace(".png", "_mid.png"));
+            }
+            sized.hide();
+        }
         if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {   // optional screenshots for a visual check
             talents.resize(1500, 1000);
             talents.show();
