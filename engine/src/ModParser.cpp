@@ -623,10 +623,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     strip(s, " when hitting an enemy with elemental damage");
     strip(s, " every time you hit an enemy with elemental damage recently");
     strip(s, " to enemies on the path");
-    // A follower skill's buff for "this unit and (nearby) allies", which reaches the player: counted as always up
-    // (owner, for Swift Shadow Raid's +40% Projectile Speed on the dummy; ASSUMED for the other such buffs).
+    // A follower skill's buff for "(this unit and) (nearby) allies", which reaches the player (owner). A skill with
+    // a cooldown is up only part of the time: the Follower tab works that out and saves the line with its uptime.
     static const std::regex kFollowerBuff =
-        re(R"( for this unit and (?:nearby )?allies(?: for [\d.]+ ?s)?(?: when (?:casting this skill|this skill is used))?$)");
+        re(R"( for (?:this unit and )?(?:nearby )?allies(?: for [\d.]+ ?s)?(?: when (?:casting this skill|this skill is used))?$)");
     s = std::regex_replace(s, kFollowerBuff, "");
 
     // "+19% additional Elemental Damage dealt by Spell Skills" -> "+19% additional spell elemental damage";

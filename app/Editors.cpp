@@ -209,10 +209,23 @@ bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::jso
             }
         return false;
     }
-    // Only Main Active Spell Skills (ASSUMED: every main spell counts as tanglable).
+    // Only spells that can be tangled (owner): not channelled, sentry, Terra, defensive or buff (Empower) spells.
+    // Summon, Synthetic Troop, Curse and Mobility spells are left out too (ASSUMED, the owner's "etc.").
     const auto* card = cardFor(skillData, active[0].value("name", ""));
     const auto tags = card ? card->value("tags", nlohmann::json::array()) : nlohmann::json::array();
-    if (std::find(tags.begin(), tags.end(), "Spell") == tags.end()) return false;
+    auto has = [&](const char* tag) { return std::find(tags.begin(), tags.end(), tag) != tags.end(); };
+    bool tanglable = has("Spell");
+    for (const char* tag : {"Channeled", "Sentry", "Terra", "Defensive", "Empower", "Summon", "Synthetic Troop", "Curse", "Mobility"})
+        tanglable = tanglable && !has(tag);
+    if (!tanglable) {
+        // A skill that cannot be tangled loses the support the trait placed on it.
+        for (auto& s : arrayAt(active[0], "supports"))
+            if (s.is_object() && s.value("trait", false)) {
+                s = nullptr;
+                return true;
+            }
+        return false;
+    }
     nlohmann::json& supports = arrayAt(active[0], "supports");
     while (supports.size() < kSupportSlots) supports.push_back(nullptr);
     if (supports[1].is_object() && supports[1].value("name", "") == "Clockwork Core") return false;

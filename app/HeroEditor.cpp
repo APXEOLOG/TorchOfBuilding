@@ -74,9 +74,16 @@ QString formatNumber(double v) {
     return s == "-0" ? "0" : s;
 }
 
+// A whole value reduced by a base trait slot, rounded to a whole number as in game (owner: +104% at -60% shows
+// +42%, a 44-46 roll +18%). Unreduced values are kept as they are.
+double reducedValue(double v, double scale) {
+    if (scale == 1.0) return v;
+    return v == std::floor(v) ? std::floor(v * scale + 0.5) : v * scale;
+}
+
 // A text with each rolled range ("(39–45)") replaced by its chosen value (the top of the range when none is
-// set) times scale. A line without ranges has its first number scaled instead (ASSUMED for the reduced
-// base trait memory's fixed-value random affixes, e.g. "+32% Skill Area"; the game may also round).
+// set) times scale. A line without ranges has its first number scaled instead (owner: the base trait memory's
+// fixed-value random affixes, e.g. "+104% Spell Critical Strike Rating" -> +42% at -60%).
 QString resolveScaled(const QString& text, const std::vector<double>& values, double scale) {
     static const QRegularExpression range(QStringLiteral("\\(\\s*(-?\\d+(?:\\.\\d+)?)\\s*[–-]\\s*(-?\\d+(?:\\.\\d+)?)\\s*\\)"));
     QString out;
@@ -87,7 +94,7 @@ QString resolveScaled(const QString& text, const std::vector<double>& values, do
         const auto m = it.next();
         const double top = std::max(m.captured(1).toDouble(), m.captured(2).toDouble());
         out += text.mid(last, m.capturedStart() - last);
-        out += formatNumber((i < values.size() ? values[i] : top) * scale);
+        out += formatNumber(reducedValue(i < values.size() ? values[i] : top, scale));
         last = m.capturedEnd();
         ++i;
     }
@@ -95,7 +102,7 @@ QString resolveScaled(const QString& text, const std::vector<double>& values, do
     if (i == 0 && scale != 1.0) {
         static const QRegularExpression first(QStringLiteral("\\d+(?:\\.\\d+)?"));
         const auto m = first.match(out);
-        if (m.hasMatch()) out.replace(m.capturedStart(), m.capturedLength(), formatNumber(m.captured(0).toDouble() * scale));
+        if (m.hasMatch()) out.replace(m.capturedStart(), m.capturedLength(), formatNumber(reducedValue(m.captured(0).toDouble(), scale)));
     }
     return out;
 }
@@ -141,6 +148,10 @@ HeroEditor::BaseSlot HeroEditor::baseSlotOf(const QString& line) {
     return slot;
 }
 
+QString HeroEditor::scaledAffix(const QString& text, const std::vector<double>& values, double scale) {
+    return resolveScaled(text, values, scale);
+}
+
 QStringList HeroEditor::revivalModLines(const QString& line) {
     QString text = line;
     text.remove(QRegularExpression(QStringLiteral("^\\[[^\\]]*\\]\\s*")));
@@ -156,7 +167,7 @@ QStringList HeroEditor::revivalModLines(const QString& line) {
 // The attribute curve is a straight line from level 1 to the rarity's cap, rounded to the nearest
 // whole number (checked in game at several levels). Other base stats scale from their Ultimate level 50
 // value; that is tlidb's top value x 110/90, except Movement Speed (+30%, tlidb already lists the
-// Ultimate value) and Damage (+132%; tlidb's +90% is wrong). Minion Damage is ASSUMED to match Damage.
+// Ultimate value) and Damage (+132%; tlidb's +90% is wrong). Minion Damage matches Damage (owner: +132% at 50/50).
 double HeroEditor::baseStatValue(const std::string& statText, int rarity, int level) {
     rarity = std::clamp(rarity, 0, 4);
     level = std::clamp(level, 1, kCap[rarity]);
@@ -825,7 +836,7 @@ void HeroEditor::refreshAffixRows(int i) {
     p.baseValue->setText(QString("= %1").arg(
         qs(p.baseStat->currentData().toString().toStdString())
             .replace(QRegularExpression("\\d+(?:\\.\\d+)?"),
-                     formatNumber(factor * baseStatValue(p.baseStat->currentData().toString().toStdString(), rarity, level))),
+                     formatNumber(reducedValue(baseStatValue(p.baseStat->currentData().toString().toStdString(), rarity, level), factor))),
         0));
     for (auto [rows, kind, count] : {std::tuple{p.fixed, "Fixed Affix", kFixed[rarity]},
                                      std::tuple{p.random, "Random Affix", randomCount(rarity, level)}}) {
@@ -894,7 +905,7 @@ QStringList HeroEditor::memoryLines(int i) const {
         if (!base.isEmpty())
             out << QString(base).replace(
                 QRegularExpression("\\d+(?:\\.\\d+)?"),
-                formatNumber(factor * baseStatValue(base.toStdString(), p.rarity->currentIndex(), p.level->value())));
+                formatNumber(reducedValue(baseStatValue(base.toStdString(), p.rarity->currentIndex(), p.level->value()), factor)));
         const int rarity = p.rarity->currentIndex();
         for (int r = 0; r < kFixed[rarity]; ++r)
             if (!p.fixed[r].roll->text().isEmpty()) out << p.fixed[r].roll->resolved();

@@ -24,6 +24,7 @@ class QSpinBox;
 // supports, tempered, stacks}], line_choices {"source|text": bool}, custom_lines, player_lines, ailments,
 // projectile_amplification_stacks}. Supports and tempered are pool mod names; stacks are those of a stacking buff
 // the skill grants. Ailments and Projectile Amplification stacks are worked out from the skills and their mods.
+// A player line is its text, or {text, uptime} when its skill's buff is not always up (see skillUptime).
 // The engine reads player_lines, the stacks and the ailments. Without a letter, custom_lines (or an older file's
 // player_lines), ailments and stacks are used as written.
 class FollowerEditor : public QWidget {
@@ -37,7 +38,13 @@ public:
         QString source;
         QString text;
         bool preset;   // ticked by the allies / enemy-debuff rule
+        double uptime = 1.0;   // share of the time its skill's buff or debuff is up
     };
+    // A follower skill used as soon as it is off cooldown (owner): its buff or debuff is up duration / cooldown of
+    // the time, at most 1. Duration is the card's "Lasts Xs" / "for Xs"; its mods' "+X% (additional) Duration for
+    // this skill", "+X% (additional) Cooldown Recovery Speed for this skill" and "+Xs Cooldown for this skill"
+    // change them. A skill without a cooldown, or without a duration, is always up.
+    static double skillUptime(const nlohmann::json& card, const QStringList& modLines);
     // followers: {"letters": followers.json, "mods": follower_mods.json {skill: {drop, temper}}}.
     // Every line the follower's letter, skills, supports and tempering bring, in order.
     static std::vector<Candidate> candidates(const nlohmann::json& follower, const nlohmann::json& followers,

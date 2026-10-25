@@ -228,6 +228,16 @@ int main(int argc, char* argv[]) {
     build["skills"]["active"][0]["supports"][1] = {{"name", "Multiple Projectiles"}};
     check(SkillsEditor::applyTraitSupports(build, game.skills, game.traits), "trait restores Clockwork Core");
     check(build["skills"]["active"][0]["supports"][1].value("name", "") == "Clockwork Core", "Clockwork Core in slot 2");
+    {   // Tangles go on spells, not channelled, sentry, Terra, defensive or buff ones (owner).
+        nlohmann::json other = build;
+        other["skills"]["active"][0]["name"] = "Frost Terra";
+        SkillsEditor::applyTraitSupports(other, game.skills, game.traits);
+        const bool removed = !other["skills"]["active"][0]["supports"][1].is_object();
+        other["skills"]["active"][0]["name"] = "Lightning Beam";   // a beam that is not channelled
+        SkillsEditor::applyTraitSupports(other, game.skills, game.traits);
+        check(removed && other["skills"]["active"][0]["supports"][1].value("name", "") == "Clockwork Core",
+              "a Terra spell cannot be tangled, a non-channelled beam can");
+    }
     build["skills"]["active"][0]["supports"][1] = {{"name", "Clockwork Core"}};
     build["skills"]["active"][0]["supports"][3] = {{"name", "Multiple Projectiles"}};
     const double slotted = tob::calculateMainSkillDps(tob::loadBuild(game, build)).dps;
@@ -255,7 +265,7 @@ int main(int argc, char* argv[]) {
                              Reading{"+180 Max Mana", 4, 50, 220}, Reading{"+4320 Armor", 4, 50, 5280},
                              Reading{"+36% Cast Speed", 4, 50, 44}, Reading{"+30% Movement Speed", 4, 50, 30},
                              Reading{"+30% Movement Speed", 3, 40, 25}, Reading{"+90% damage", 4, 50, 132},
-                             Reading{"+90% damage", 3, 40, 108}}) {
+                             Reading{"+90% damage", 3, 40, 108}, Reading{"+90% Minion Damage", 4, 50, 132}}) {
         const double v = HeroEditor::baseStatValue(r.stat, r.rarity, r.level);
         check(v == r.value, std::string(r.stat) + " rarity " + std::to_string(r.rarity) + " level " +
                                 std::to_string(r.level) + " = " + std::to_string(static_cast<int>(v)));
@@ -284,6 +294,11 @@ int main(int argc, char* argv[]) {
                                                  "Memory installed in this slot: -32%");
         check(rare.open && rare.type == 1 && rare.maxRarity == 2 && std::abs(rare.factor - 0.68) < 1e-9,
               "Rare Discipline base slot at 68%");
+        // Reduced values round to whole numbers (owner's Memory of Progress at -60%).
+        check(HeroEditor::scaledAffix("+104% Spell Critical Strike Rating", {}, 0.4) == "+42% Spell Critical Strike Rating" &&
+                  HeroEditor::scaledAffix("+(36–44)% Spell Critical Strike Damage", {44}, 0.4) == "+18% Spell Critical Strike Damage" &&
+                  HeroEditor::baseStatValue("+30% Movement Speed", 4, 50) * 0.4 == 12,
+              "a reduced memory's values round to whole numbers");
         check(!HeroEditor::baseSlotOf("+(144–150) Critical Strike Rating against Frostbitten enemies").open,
               "an ordinary revival line opens no slot");
         check(HeroEditor::revivalModLines("[Telepathy Expert] When Spacetime Illusion consumes Spell Burst, it also attempts to "
@@ -360,8 +375,8 @@ int main(int argc, char* argv[]) {
             check(memories.size() == 4 && memories[3].value("slot", "") == "Base" &&
                       memories[3].value("name", "") == "Memory of Origin",
                   "Artificial Moon: Origin opens an Origin base trait memory");
-            check(memories[3]["lines"].size() >= 1 && memories[3]["lines"][0] == "+14.8 Strength",
-                  "base stat at 40% (Ultimate level 1: 37 Strength -> 14.8)");
+            check(memories[3]["lines"].size() >= 1 && memories[3]["lines"][0] == "+15 Strength",
+                  "base stat at 40%, rounded (Ultimate level 1: 37 Strength -> 14.8 -> 15)");
             check(std::find(memories[0]["lines"].begin(), memories[0]["lines"].end(),
                             "Base Traits gain additional affixes upon reaching max level") != memories[0]["lines"].end(),
                   "the revival line is part of the revived memory's lines");
@@ -1274,9 +1289,34 @@ int main(int argc, char* argv[]) {
         rat["follower"]["line_choices"]["Robin Hood Rampaging Rat|+2 Projectile Quantity"] = true;
         FollowerEditor::writeLines(rat, data.followers, game.skills);
         check(has("+2 Projectile Quantity"), "a ticked line is added");
+        {   // A follower buff with a cooldown is up duration / cooldown of the time, used off cooldown (owner).
+            const auto& warcry = game.skills["Tartarus: Fearless Warcry III"];
+            check(std::abs(FollowerEditor::skillUptime(warcry, {}) - 0.75) < 1e-9 &&
+                      FollowerEditor::skillUptime(warcry, {"+50% additional Duration for this skill"}) == 1.0 &&
+                      std::abs(FollowerEditor::skillUptime(warcry, {"+1s Cooldown for this skill"}) - 0.6) < 1e-9 &&
+                      std::abs(FollowerEditor::skillUptime(warcry, {"+25% Cooldown Recovery Speed for this skill"}) - 0.9375) < 1e-9,
+                  "Fearless Warcry: 3s every 4s is up 75%, changed by its duration and cooldown mods");
+            check(FollowerEditor::skillUptime(game.skills["Tartarus: Swift Shadow Raid III"], {}) == 1.0,
+                  "a buff without a cooldown is always up");
+            nlohmann::json shout = {{"follower", {{"letter", rat["follower"]["letter"]},
+                                                  {"innate", {{"name", "Tartarus: Fearless Warcry III"}}}}}};
+            FollowerEditor::writeLines(shout, data.followers, game.skills);
+            const auto& shoutLines = shout["follower"]["player_lines"];
+            const bool scaled = std::any_of(shoutLines.begin(), shoutLines.end(), [](const nlohmann::json& l) {
+                return l.is_object() && l.value("text", "") == "+160% Attack Critical Strike Rating for allies" &&
+                       std::abs(l.value("uptime", 0.0) - 0.75) < 1e-9;
+            });
+            check(scaled, "the warcry's ally buff is written with its uptime");
+            const tob::BuildState state = tob::loadBuild(game, shout);
+            const bool counted = std::any_of(state.mods.mods().begin(), state.mods.mods().end(), [](const tob::Mod& m) {
+                return m.source.starts_with("Follower") && std::abs(m.value - 120.0) < 1e-9;
+            });
+            check(counted, "the engine counts the buff at 75%: +120% Attack Critical Strike Rating");
+        }
         check(FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "a Witch Rat Origin skill fits");
         check(std::none_of(lines.begin(), lines.end(), [](const nlohmann::json& l) {
-                  return l.get<std::string>().find("for Followers while being Silenced") != std::string::npos;
+                  return (l.is_string() ? l.get<std::string>() : l.value("text", "")).find("for Followers while being Silenced") !=
+                         std::string::npos;
               }),
               "a support that only helps followers stays off");
         rat["follower"]["skills"][0]["name"] = "Tartarus: Lightning Storm III";

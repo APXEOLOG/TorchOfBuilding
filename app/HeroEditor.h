@@ -50,6 +50,9 @@ public:
     static BaseSlot baseSlotOf(const QString& revivalLine);
     // A revival line as modifier lines: "[Name]" dropped, split at " | ", "Hero Trait Exclusive" cut off.
     static QStringList revivalModLines(const QString& revivalLine);
+    // A memory affix with its rolls (or, without ranges, its first number) times `scale`, rounded to whole
+    // numbers when reduced (the base trait slot's memory).
+    static QString scaledAffix(const QString& text, const std::vector<double>& values, double scale);
 
 signals:
     void changed();

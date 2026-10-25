@@ -118,7 +118,14 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     };
 
     // --- Situational state derived from the build ------------------------------------------------
-    if (cfg.flag("dual wielding")) db.add(builtin("AttackBlock", ModType::Base, kDualWieldAttackBlock, "Dual wielding"));
+    // Dual wielding (in game): +30% Attack Block and +10% additional Attack Speed as its own multiplier (owner's
+    // sheet: 6% -> 17% Additional Attack Speed). On whenever two weapons are held, also with Conspire / Joined
+    // Forces, where the off-hand does not attack (owner).
+    if (build.weapons.size() >= 2) cfg.flags["dual wielding"] = true;
+    if (cfg.flag("dual wielding")) {
+        db.add(builtin("AttackBlock", ModType::Base, kDualWieldAttackBlock, "Dual wielding"));
+        db.add(builtin("AttackSpeed", ModType::Additional, kDualWieldAttackSpeed, "Dual wielding"));
+    }
 
     r.tangles = s.clockworkCore ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
     if (s.clockworkCore) cfg.vars["activated tangles"] = r.tangles;
@@ -379,10 +386,11 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             if (trigger == "hit") triggerRate = hitsPerSecond;
             else if (trigger == "dot") triggerRate = std::numeric_limits<double>::infinity();   // DoT ticks continuously
             else if (trigger == "affliction") triggerRate = affliction >= 100.0 ? std::numeric_limits<double>::infinity() : 0.0;
-            // Beam reaps happen once per channel cycle (stacks build to 4-5, then reset; confirmed). Channelling
-            // is not modelled yet, so the rate comes from config and defaults to none.
+            // Beam reaps happen once per channel cycle: at max channeled stacks the stacks reset (confirmed), so
+            // the rate is how fast cast speed rebuilds them, capped by any stated cooldown (owner: Wilting Beam).
+            // Channelling is not modelled yet, so the rate comes from config and defaults to none.
             else if (trigger == "channel") triggerRate = cfg.var("beam reaps per second").value_or(0.0);
-            // ASSUMED: a source without a stated recovery time reaps on every trigger.
+            // A source without a stated recovery time reaps every time it triggers (owner).
             const double cooldownRate = rec.empty() ? std::numeric_limits<double>::infinity()
                                                     : recoveryScale / std::stod(rec);
             const double rate = std::min(triggerRate, cooldownRate);
@@ -445,6 +453,10 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
         const double onCrit = db.more({"CritHitDamage"}, ctx);
 
+        // Both hands attack at the average of the weapons' speeds (owner's sheet: 1.35 and 1.46 swords give
+        // 1.405 x bonuses on each hand, whichever hand holds which).
+        double weaponSpeed = 0.0;
+        for (const WeaponStats& w : weapons) weaponSpeed += w.attackSpeed / static_cast<double>(weapons.size());
         double damagePerCycle = 0.0, timePerCycle = 0.0, erosionPerCycle = 0.0;
         for (const WeaponStats& w : weapons) {
             DamageByType raw{};
@@ -483,15 +495,14 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             hit *= hitScale;
             erosion *= hitScale;
 
-            const double aps = w.attackSpeed * (1.0 + speedInc / 100.0) * speedMore;
+            const double aps = weaponSpeed * (1.0 + speedInc / 100.0) * speedMore;
             r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
             if (&w == &weapons.front()) r.critChance = chance;
             damagePerCycle += hit;
             erosionPerCycle += erosion;
             timePerCycle += aps > 0 ? 1.0 / aps : 0.0;
         }
-        // Skills alternate weapons by default, one hit per weapon in turn (confirmed); each swing
-        // takes its own weapon's time (ASSUMED; the owner is not sure yet).
+        // Skills alternate weapons by default, one hit per weapon in turn (confirmed), at the shared speed.
         r.castsPerSecond = timePerCycle > 0 ? static_cast<double>(weapons.size()) / timePerCycle : 0.0;
 
         // Multistrike (owner, confirmed): each full 100% chance is a guaranteed extra attack, the rest is the
@@ -499,7 +510,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         // (1 + increment)^k as its own multiplier, where additional increment multiplies the increment, and
         // gets +20% increased attack speed (flat, not growing per strike). Moving interrupts it; the dummy is
         // fought standing still. The increment does not apply to ailments (owner's best guess, untested).
-        // ASSUMED: increment mods from several sources add.
+        // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
         const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) | bit(SkillTag::Sentry);
         const double msChance = std::max(0.0, base("MultistrikeChance") / 100.0);

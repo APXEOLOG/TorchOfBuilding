@@ -20,6 +20,7 @@ inline constexpr double kBaseMaxBlessings = 4.0;
 inline constexpr double kBaseMaxTangles = 2.0;
 inline constexpr double kMaxTangleCap = 4.0;
 inline constexpr double kDualWieldAttackBlock = 30.0;
+inline constexpr double kDualWieldAttackSpeed = 10.0;   // additional
 inline constexpr int kUnfiredBoltHoldCap = 10;
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst

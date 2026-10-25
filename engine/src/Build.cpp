@@ -495,7 +495,13 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
     if (build.contains("follower")) {
         const auto& f = build["follower"];
-        addLines(b, f.value("player_lines", nlohmann::json::array()), "Follower: " + f.value("name", ""));
+        // A line with an uptime (a follower skill's buff or debuff that is not always up, owner) counts at that
+        // share of its value: the time-averaged effect of an independent multiplier.
+        for (const auto& l : f.value("player_lines", nlohmann::json::array())) {
+            if (l.is_string()) addLine(b, l.get<std::string>(), "Follower: " + f.value("name", ""));
+            else if (l.is_object())
+                addLine(b, l.value("text", ""), "Follower: " + f.value("name", ""), {.multiplier = l.value("uptime", 1.0)});
+        }
         if (f.contains("projectile_amplification_stacks"))
             b.config.vars["projectile amplification"] = f["projectile_amplification_stacks"].get<double>();
         for (const auto& a : f.value("ailments", nlohmann::json::array())) b.externalAilments.push_back(a.get<std::string>());

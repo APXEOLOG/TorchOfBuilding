@@ -267,19 +267,32 @@ TEST_CASE("Attack DPS uses the weapon, skill weapon %, and enemy mitigation") {
 }
 
 TEST_CASE("Dual wielding alternates weapons; Conspire merges the off-hand into the main hand") {
+    // Both hands attack at the average weapon speed, (1.8 + 1.0) / 2, and dual wielding gives +10% additional
+    // Attack Speed (owner's sheet).
     SkillDpsResult dual = calculateMainSkillDps(loadBuild(attackData(), attackBuild(true, false)));
     const double mainHit = 240 * 1.0375, offHit = 50 * 1.025;   // off hand: 50 x 200% x 0.5 armor, 5% crit
-    CHECK(dual.dps == Approx((mainHit + offHit) / (1 / 1.8 + 1 / 1.0)));
+    CHECK(dual.castsPerSecond == Approx(1.4 * 1.1));
+    CHECK(dual.dps == Approx((mainHit + offHit) / 2 * 1.4 * 1.1));
 
     SkillDpsResult merged = calculateMainSkillDps(loadBuild(attackData(), attackBuild(true, true)));
-    CHECK(merged.dps == Approx(290 * 1.0375 * 1.8));   // (240 + 50) x 200% x 0.5, main-hand crit and speed
+    CHECK(merged.dps == Approx(290 * 1.0375 * 1.8 * 1.1));   // (240 + 50) x 200% x 0.5, main-hand crit and speed
+}
+
+TEST_CASE("Dual-wield speed matches the owner's character sheet") {
+    // 1.35 and 1.46 swords with +38% Attack Speed and +6% additional: 1.405 x 1.38 x 1.06 x 1.10 = 2.26 per hand.
+    nlohmann::json build = attackBuild(true, false);
+    build["items"][0]["lines"] = {"100 - 100 Physical Damage", "1.35 Attack Speed"};
+    build["items"][1]["lines"] = {"100 - 100 Physical Damage", "1.46 Attack Speed"};
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                              {"lines", {"+38% Attack Speed", "+6% additional Attack Speed"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond == Approx(1.405 * 1.38 * 1.06 * 1.1));
 }
 
 TEST_CASE("Joined Forces adds 60% of the off-hand to the main hand") {
     nlohmann::json build = attackBuild(true, false);
     build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"Joined Forces"}}});
     SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
-    CHECK(r.dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8));   // (240 + 30) x 200% x 0.5 armor
+    CHECK(r.dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8 * 1.1));   // (240 + 30) x 200% x 0.5 armor; still dual wielding
 }
 
 TEST_CASE("Multi-part attacks report each part and can leave parts out of the total") {
@@ -521,6 +534,10 @@ TEST_CASE("Multistrike: extra attacks with compounding increment and faster foll
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
                      "+50% additional Multistrike damage increment"}).hitDps ==
           Approx(plain.hitDps * (1.0 + 1.15 + 0.5 * 1.15 * 1.15) / time));
+    // Increments from several sources add (owner's sheet: talent +16 and slate +32 = 48%): 10% + 10% = 20%.
+    CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
+                     "Multistrikes deal 10% increasing damage"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 1.2 + 0.5 * 1.2 * 1.2) / time));
     // Extra speed during Multistrike is one flat bonus, not growing per strike (confirmed).
     CHECK(withLines({"+200% Multistrike Chance", "+10% Attack Speed for this skill for every attack made during Multistrike"}).hitDps ==
           Approx(plain.hitDps * 3.0 / (1.0 + 2.0 / 1.3)));

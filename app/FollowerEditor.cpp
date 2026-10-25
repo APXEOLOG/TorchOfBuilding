@@ -15,6 +15,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -82,6 +83,37 @@ bool reachesPlayer(const QString& line) {
 
 } // namespace
 
+double FollowerEditor::skillUptime(const nlohmann::json& card, const QStringList& modLines) {
+    static const QRegularExpression number("(\\d+(?:\\.\\d+)?)");
+    const QString cooldownText = qs(card.value("stats", nlohmann::json::object()).value("Cooldown", ""));
+    double cooldown = number.match(cooldownText).captured(1).toDouble();
+    double duration = 0.0;
+    static const QRegularExpression lasts("\\b(?:lasts|for) (\\d+(?:\\.\\d+)?) ?s\\b", QRegularExpression::CaseInsensitiveOption);
+    for (const QString& l : skillLines(card))
+        if (const auto m = lasts.match(l); m.hasMatch()) {
+            duration = m.captured(1).toDouble();
+            break;
+        }
+    if (cooldown <= 0.0 || duration <= 0.0) return 1.0;
+    static const QRegularExpression durationMod("([+-]\\d+(?:\\.\\d+)?)% (additional )?Duration for this skill",
+                                                QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression recoveryMod("([+-]\\d+(?:\\.\\d+)?)% (additional )?Cooldown Recovery Speed for this skill",
+                                                QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression extraCooldown("([+-]\\d+(?:\\.\\d+)?) ?s Cooldown for this skill", QRegularExpression::CaseInsensitiveOption);
+    double durInc = 0.0, durMore = 1.0, recInc = 0.0, recMore = 1.0;
+    for (const QString& l : modLines) {
+        if (const auto m = durationMod.match(l); m.hasMatch())
+            m.captured(2).isEmpty() ? void(durInc += m.captured(1).toDouble()) : void(durMore *= 1.0 + m.captured(1).toDouble() / 100.0);
+        if (const auto m = recoveryMod.match(l); m.hasMatch())
+            m.captured(2).isEmpty() ? void(recInc += m.captured(1).toDouble()) : void(recMore *= 1.0 + m.captured(1).toDouble() / 100.0);
+        if (const auto m = extraCooldown.match(l); m.hasMatch()) cooldown += m.captured(1).toDouble();
+    }
+    duration *= (1.0 + durInc / 100.0) * durMore;
+    const double recovery = (1.0 + recInc / 100.0) * recMore;
+    if (cooldown <= 0.0 || recovery <= 0.0) return 1.0;
+    return std::clamp(duration / (cooldown / recovery), 0.0, 1.0);
+}
+
 std::vector<FollowerEditor::Candidate> FollowerEditor::candidates(const nlohmann::json& f, const nlohmann::json& followers,
                                                                   const nlohmann::json& skills) {
     std::vector<Candidate> out;
@@ -97,18 +129,25 @@ std::vector<FollowerEditor::Candidate> FollowerEditor::candidates(const nlohmann
         const nlohmann::json* c = card(skills, s.value("name", ""));
         if (!c) continue;
         const QString skill = qs(s.value("name", ""));
+        const std::size_t first = out.size();
         for (const QString& l : skillLines(*c)) out.push_back({skill, l, reachesPlayer(l)});
         nlohmann::json mods = s.value("supports", nlohmann::json::array());
         const bool hasTempered = !s.value("tempered", "").empty();
         if (hasTempered) mods.push_back(s.value("tempered", ""));
+        QStringList modLines;
         for (std::size_t i = 0; i < mods.size(); ++i) {
             const std::string mod = mods[i].is_string() ? mods[i].get<std::string>() : "";
             const bool tempered = hasTempered && i + 1 == mods.size();
             if (const nlohmann::json* m = poolMod(followers, s.value("name", ""), mod, tempered ? "temper" : "drop"))
-                for (const auto& l : (*m)["lines"])
+                for (const auto& l : (*m)["lines"]) {
+                    modLines << qs(l.get<std::string>());
                     out.push_back({skill + " / " + qs(mod) + (tempered ? " (tempered)" : ""), qs(l.get<std::string>()),
                                    reachesPlayer(qs(l.get<std::string>()))});
+                }
         }
+        // The skill's lines and its mods' lines are up while its buff or debuff is.
+        const double uptime = skillUptime(*c, modLines);
+        for (std::size_t i = first; i < out.size(); ++i) out[i].uptime = uptime;
     }
     return out;
 }
@@ -160,7 +199,9 @@ void FollowerEditor::writeLines(nlohmann::json& build, const nlohmann::json& fol
     const auto choices = f.value("line_choices", nlohmann::json::object());
     for (const Candidate& c : candidates(f, followers, skills)) {
         const std::string key = (c.source + "|" + c.text).toStdString();
-        if (choices.contains(key) ? choices[key].get<bool>() : c.preset) lines.push_back(c.text.toStdString());
+        if (!(choices.contains(key) ? choices[key].get<bool>() : c.preset)) continue;
+        if (c.uptime < 1.0) lines.push_back({{"text", c.text.toStdString()}, {"uptime", c.uptime}});
+        else lines.push_back(c.text.toStdString());
     }
     for (const auto& l : f.value("custom_lines", nlohmann::json::array())) lines.push_back(l);
     f["player_lines"] = lines;
@@ -389,7 +430,8 @@ void FollowerEditor::refresh() {
     const auto choices = f.value("line_choices", nlohmann::json::object());
     for (const Candidate& c : candidates(f, followers_, skills_)) {
         const QString key = c.source + "|" + c.text;
-        auto* item = new QListWidgetItem(QString("%1   [%2]").arg(c.text, c.source));
+        const QString up = c.uptime < 1.0 ? QString("   (up %1% of the time)").arg(std::round(c.uptime * 1000.0) / 10.0) : QString();
+        auto* item = new QListWidgetItem(QString("%1   [%2]%3").arg(c.text, c.source, up));
         item->setData(Qt::UserRole, key);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         const bool on = choices.contains(key.toStdString()) ? choices[key.toStdString()].get<bool>() : c.preset;
