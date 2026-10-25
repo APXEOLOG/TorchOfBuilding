@@ -846,9 +846,12 @@ TEST_CASE("Combo: Spectral Slash style Clones, a full-damage base Clone plus 30%
     // Owner's dummy with 2 points: the Finisher's hit and the base Clone at full damage, 2 Clones at 30%
     // (268, ~268, 80, 81). Starter 1 inflicts Mark, +30% additional damage taken for Starter 2 and the Finisher.
     CHECK(skillWith("Test Clones", {}).dps == Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 2 * 0.3)) / (3 * t)));
-    // 4 points: capped at 4 Clones in total, the base one included (ASSUMED reading of "up to 4 Clone(s)").
+    // "Up to 4 Clone(s)" caps the Clones from points, on top of the base Clone (owner's recording with 4 points:
+    // 455, 455 and four 136/137s); 6 points still make 4.
     CHECK(skillWith("Test Clones", {"+1 Combo Points gained from Combo Starters"}).dps ==
-          Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 3 * 0.3)) / (3 * t)));
+          Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 4 * 0.3)) / (3 * t)));
+    CHECK(skillWith("Test Clones", {"+2 Combo Points gained from Combo Starters"}).dps ==
+          Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 4 * 0.3)) / (3 * t)));
 }
 
 TEST_CASE("Combo: Multistrike's extra attacks are the next stages") {

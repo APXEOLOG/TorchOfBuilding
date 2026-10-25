@@ -293,7 +293,7 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     static const std::regex kHits(R"(deals (\d+) hit(?:\(s\)|s)? of damage in total)");
     static const std::regex kPerPoint(R"(deals an additional hit of damage for every combo point consumed, up to (\d+))");
     // Spectral Slash (owner's test): the Finisher always makes 1 Clone, and 2 points made 2 more; each Clone hit
-    // showed 30% of the Finisher's own hit. ASSUMED: "up to 4 Clone(s)" caps the Clones in total, base one included.
+    // showed 30% of the Finisher's own hit. "Up to 4 Clone(s)" caps the Clones from points, not the base one.
     static const std::regex kPerPointClone(R"(generates 1 additional clone for every combo point consumed, up to (\d+))");
     static const std::regex kCloneFalloff(R"(falloff coefficient of the clones' shotgun effect is (\d+(?:\.\d+)?)%)");
     std::string component;

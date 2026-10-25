@@ -612,10 +612,10 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                 double perHit = st.hits;
                 if (st.hitsPerPointCap > 0) {
                     // Spectral Slash (owner's dummy numbers 268, ~268, 80, 81 with 2 points): the base Clone hits as hard
-                    // as the Finisher; the Clones gained from points hit for (100 - falloff)% (30% at 70%).
-                    const double cap = st.hitsPerPointCap;
-                    const double always = std::min(static_cast<double>(st.baseExtraHits), cap);
-                    const double more = std::min(points, cap - always);
+                    // as the Finisher; the Clones gained from points hit for (100 - falloff)% (30% at 70%). The card's
+                    // cap counts only the Clones from points (recording with 4 points: 455, 455 and four 136/137s).
+                    const double always = st.baseExtraHits;
+                    const double more = std::min(points, static_cast<double>(st.hitsPerPointCap));
                     hits[i] += always + more;
                     perHit += always + more * (1.0 - st.extraHitFalloffPct / 100.0);
                 }
