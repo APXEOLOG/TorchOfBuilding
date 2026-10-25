@@ -23,6 +23,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
+class QPlainTextEdit;
 class QTableWidget;
 class QTextBrowser;
 class QTimer;
@@ -75,6 +76,7 @@ private:
     SlateEditor* slateEditor_ = nullptr;
     PactEditor* pactEditor_ = nullptr;
     FollowerEditor* followerEditor_ = nullptr;
+    QPlainTextEdit* extraLines_ = nullptr;   // Config tab: Extra modifiers
     QFormLayout* flagsForm_;
     QFormLayout* varsForm_;
     QDoubleSpinBox* enemyRes_;

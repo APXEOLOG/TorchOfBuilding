@@ -646,3 +646,12 @@ TEST_CASE("Youga build without Biting Cold matches the curse-off prediction") {
     describe(r);
     CHECK(r.dps == Approx(3.631e12).epsilon(0.005));
 }
+
+TEST_CASE("Extra modifier lines count like any other source") {
+    nlohmann::json build = youga();
+    const double before = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    build["extra_lines"] = {"+100% additional damage"};
+    const BuildState b = loadBuild(gameData(), build);
+    CHECK(calculateMainSkillDps(b).dps == Approx(before * 2));
+    CHECK(std::any_of(b.lines.begin(), b.lines.end(), [](const LineReport& l) { return l.source == "Extra modifiers" && l.ok; }));
+}

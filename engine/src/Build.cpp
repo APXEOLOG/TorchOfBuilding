@@ -483,6 +483,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             b.config.vars["projectile amplification"] = f["projectile_amplification_stacks"].get<double>();
         for (const auto& a : f.value("ailments", nlohmann::json::array())) b.externalAilments.push_back(a.get<std::string>());
     }
+    // Lines typed in the Config tab's Extra modifiers box: anything no other editor produces yet.
+    addLines(b, arr(build, "extra_lines"), "Extra modifiers");
 
     // Skills last: their levels depend on every "+X Skill Level" mod loaded above.
     const auto& skills = build.value("skills", nlohmann::json::object());

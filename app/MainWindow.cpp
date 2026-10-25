@@ -28,6 +28,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPalette>
+#include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QSettings>
 #include <QStyle>
@@ -266,6 +267,25 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* varsBox = new QGroupBox("Values (auto = engine default)");
     varsForm_ = new QFormLayout(varsBox);
     panelLayout->addWidget(varsBox);
+    // Modifier lines no editor produces yet (a buff from an unmodelled mechanic, a line to try out).
+    auto* extraBox = new QGroupBox("Extra modifiers");
+    auto* extraLayout = new QVBoxLayout(extraBox);
+    auto* extraHint = new QLabel("One modifier per line, as shown in game. They count like any other source.");
+    extraHint->setWordWrap(true);
+    extraLayout->addWidget(extraHint);
+    extraLines_ = new QPlainTextEdit;
+    extraLines_->setMinimumHeight(110);
+    extraLayout->addWidget(extraLines_);
+    panelLayout->addWidget(extraBox);
+    connect(extraLines_, &QPlainTextEdit::textChanged, this, [this] {
+        if (updating_ || !loaded_) return;
+        nlohmann::json lines = nlohmann::json::array();
+        for (const QString& l : extraLines_->toPlainText().split('\n'))
+            if (!l.trimmed().isEmpty()) lines.push_back(l.trimmed().toStdString());
+        if (lines.empty()) build_.erase("extra_lines");
+        else build_["extra_lines"] = lines;
+        buildEdited(true);
+    });
     panelLayout->addStretch(1);
     auto* configScroll = new QScrollArea;
     configScroll->setWidget(panel);
@@ -492,6 +512,11 @@ void MainWindow::rebuildConfigPanel() {
     enemyRes_->setValue(base.enemyResistance);
     armorPhys_->setValue(base.enemyArmorPhysical);
     armorNonPhys_->setValue(base.enemyArmorNonPhysical);
+    QStringList extra, shown;
+    for (const auto& l : build_.value("extra_lines", nlohmann::json::array())) extra << QString::fromStdString(l.get<std::string>());
+    for (const QString& l : extraLines_->toPlainText().split('\n'))
+        if (!l.trimmed().isEmpty()) shown << l.trimmed();
+    if (shown != extra) extraLines_->setPlainText(extra.join('\n'));   // leaves the box alone while typing
 
     std::set<std::string> flagNames, varNames(std::begin(kEngineVars), std::end(kEngineVars));
     for (const auto& [name, on] : base.config.flags) flagNames.insert(name);

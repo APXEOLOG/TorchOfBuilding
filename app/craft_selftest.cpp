@@ -128,6 +128,21 @@ int main(int argc, char* argv[]) {
     const double after = tob::calculateMainSkillDps(tob::loadBuild(game, build)).dps;
     std::cout << "Youga DPS before " << before << ", after inventory migration " << after << "\n";
     check(build["inventory"].size() == build["items"].size(), "every item is in the inventory and worn");
+    {
+        // An older build's "Custom" gear item becomes Extra modifiers; the DPS is the same.
+        nlohmann::json custom = build;
+        custom["inventory"].push_back({{"id", 99}, {"slot", "Custom"}, {"name", "Custom modifiers"}, {"lines", {"+10% damage"}}});
+        custom["equipped"]["Custom"] = 99;
+        custom["items"].push_back({{"slot", "Custom"}, {"name", "Custom modifiers"}, {"lines", {"+10% damage"}}});
+        const double withItem = tob::calculateMainSkillDps(tob::loadBuild(game, custom)).dps;
+        GearEditor moved(data);
+        moved.setBuild(&custom);
+        check(custom["extra_lines"] == nlohmann::json{"+10% damage"} && !custom["equipped"].contains("Custom") &&
+                  custom["inventory"].size() == build["inventory"].size(),
+              "a Custom gear item moves to Extra modifiers");
+        check(std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, custom)).dps - withItem) <= withItem * 1e-9,
+              "same DPS after moving Custom lines");
+    }
     check(std::abs(after - before) <= before * 1e-9, "same DPS after migration");
 
     // Active slots list active skills only, passive slots passive skills only (alpha bug: auras in active slots).

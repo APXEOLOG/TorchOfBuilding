@@ -616,7 +616,7 @@ void SkillsEditor::mediumEdited() {
 namespace {
 
 const char* kEquipSlots[] = {"Helmet", "Chest", "Gloves", "Boots", "Belt", "Amulet",
-                             "Ring 1", "Ring 2", "Main Hand", "Off Hand", "Custom"};
+                             "Ring 1", "Ring 2", "Main Hand", "Off Hand"};
 
 // "Ring 1" -> "ring", "Main Hand" -> "mainhand", "Necklace" -> "amulet".
 std::string slotCategory(const QString& slot) {
@@ -679,8 +679,9 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     name_ = new QLineEdit;
     form->addRow("Name", name_);
     inventoryLayout->addLayout(form);
-    auto* hint = new QLabel("Lines of the selected item. Crafted items are changed with Edit...; custom items "
-                            "(one modifier per line, as shown in game) are typed here.");
+    auto* hint = new QLabel("Lines of the selected item. Crafted items are changed with Edit...; items from older "
+                            "build files (one modifier per line, as shown in game) are typed here. Modifiers that are "
+                            "not gear go in the Config tab's Extra modifiers.");
     hint->setWordWrap(true);
     inventoryLayout->addWidget(hint);
     lines_ = new QPlainTextEdit;
@@ -716,6 +717,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
 void GearEditor::setBuild(nlohmann::json* build) {
     build_ = build;
     migrate();
+    moveCustomItems();
     refresh();
     if (items_->count() > 0) items_->setCurrentRow(0);
 }
@@ -759,6 +761,26 @@ void GearEditor::migrate() {
         inv.push_back(item);
     }
     (*build_)["equipped"] = equipped;
+}
+
+// Older builds kept free modifier lines as a "Custom" gear item. They are not gear: their lines move to the
+// Config tab's Extra modifiers ("extra_lines") and the item leaves the inventory.
+void GearEditor::moveCustomItems() {
+    if (!build_) return;
+    nlohmann::json& inv = inventory();
+    nlohmann::json& extra = arrayAt(*build_, "extra_lines");
+    bool moved = false;
+    for (auto it = inv.begin(); it != inv.end();) {
+        if (it->contains("craft") || slotCategory(qs(it->value("slot", ""))) != "custom") {
+            ++it;
+            continue;
+        }
+        for (const auto& l : it->value("lines", nlohmann::json::array())) extra.push_back(l);
+        it = inv.erase(it);
+        moved = true;
+    }
+    if (extra.empty()) build_->erase("extra_lines");
+    if (moved) syncEquipped();   // drops the equipped entries of the removed items
 }
 
 // Writes the worn items to "items", the list the engine reads. A two-handed main hand drops the off hand.
@@ -883,18 +905,13 @@ void GearEditor::showItem() {
 void GearEditor::newItem() {
     if (!build_) return;
     bool ok = false;
-    const QStringList kinds = {"Helmet", "Chest", "Gloves", "Boots", "Belt", "Amulet", "Ring", "Main Hand", "Off Hand",
-                               "Custom lines"};
+    // Free modifier lines that are not gear go in the Config tab's Extra modifiers box.
+    const QStringList kinds = {"Helmet", "Chest", "Gloves", "Boots", "Belt", "Amulet", "Ring", "Main Hand", "Off Hand"};
     const QString kind = QInputDialog::getItem(this, "New item", "Slot:", kinds, 0, false, &ok);
     if (!ok) return;
-    nlohmann::json item;
-    if (kind == "Custom lines") {
-        item = {{"slot", "Custom"}, {"name", "Custom modifiers"}, {"lines", nlohmann::json::array()}};
-    } else {
-        CraftDialog dialog(data_, kind, {{"slot", kind.toStdString()}}, this);
-        if (dialog.exec() != QDialog::Accepted) return;
-        item = dialog.item();
-    }
+    CraftDialog dialog(data_, kind, {{"slot", kind.toStdString()}}, this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    nlohmann::json item = dialog.item();
     item["id"] = nextId();
     inventory().push_back(item);
     // Wear it straight away when a fitting slot is empty.

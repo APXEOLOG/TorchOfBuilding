@@ -102,6 +102,7 @@ private:
     nlohmann::json* itemById(long long id);
     long long nextId();
     void migrate();
+    void moveCustomItems();
     void syncEquipped();
     void refresh();
     void showItem();
