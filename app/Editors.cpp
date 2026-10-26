@@ -1042,6 +1042,7 @@ void GearEditor::setBuild(nlohmann::json* build) {
     build_ = build;
     migrate();
     moveCustomItems();
+    if (build_) syncEquipped();   // e.g. an item a build file wears in two slots stays in one
     refresh();
     if (items_->count() > 0) items_->setCurrentRow(0);
 }
@@ -1116,9 +1117,10 @@ void GearEditor::syncEquipped() {
         if (const nlohmann::json* main = itemById(equipped["Main Hand"].get<long long>()); main && isTwoHanded(*main))
             equipped.erase("Off Hand");
     nlohmann::json items = nlohmann::json::array();
+    std::set<long long> worn;   // an item worn in two slots (an older build file) stays in the first only
     for (auto it = equipped.begin(); it != equipped.end();) {
         const nlohmann::json* item = itemById(it.value().get<long long>());
-        if (!item) {
+        if (!item || !worn.insert(it.value().get<long long>()).second) {
             it = equipped.erase(it);
             continue;
         }
@@ -1135,6 +1137,57 @@ const nlohmann::json* GearEditor::findItem(long long id) const {
     for (const auto& item : (*build_)["inventory"])
         if (item.value("id", 0LL) == id) return &item;
     return nullptr;
+}
+
+QStringList GearEditor::slotChoices(const QString& slot) const {
+    QStringList out;
+    for (const auto& [name, combo] : equip_)
+        if (name == slot)
+            for (int i = 0; i < combo->count(); ++i) out << combo->itemText(i);
+    return out;
+}
+
+QStringList GearEditor::inventoryLabels() const {
+    QStringList out;
+    for (int i = 0; i < items_->count(); ++i) out << items_->item(i)->text();
+    return out;
+}
+
+QString GearEditor::itemLabel(const nlohmann::json& item) const {
+    const std::string name = item.value("name", "");
+    QString label = qs(name);
+    if (!build_ || !build_->contains("inventory")) return label;
+    std::vector<const nlohmann::json*> same;
+    for (const auto& other : (*build_)["inventory"])
+        if (other.value("name", "") == name) same.push_back(&other);
+    if (same.size() < 2) return label;
+    const long long id = item.value("id", 0LL);
+    const auto at = std::find_if(same.begin(), same.end(), [id](const nlohmann::json* o) { return o->value("id", 0LL) == id; });
+    label += QString(" #%1").arg(at - same.begin() + 1);
+    for (const auto& line : item.value("lines", nlohmann::json::array())) {
+        const bool shared = std::any_of(same.begin(), same.end(), [&](const nlohmann::json* o) {
+            if (o->value("id", 0LL) == id) return false;
+            const auto& lines = o->value("lines", nlohmann::json::array());
+            return std::find(lines.begin(), lines.end(), line) != lines.end();
+        });
+        if (!shared) {
+            QString text = qs(line.get<std::string>());
+            if (text.size() > 40) text = text.left(38) + "…";
+            return label + " (" + text + ")";
+        }
+    }
+    // No line of its own: the first line another same-named item lacks, or say it is a copy.
+    for (const nlohmann::json* o : same) {
+        if (o->value("id", 0LL) == id) continue;
+        const auto& lines = o->value("lines", nlohmann::json::array());
+        for (const auto& line : item.value("lines", nlohmann::json::array()))
+            if (std::find(lines.begin(), lines.end(), line) == lines.end()) {
+                QString text = qs(line.get<std::string>());
+                if (text.size() > 40) text = text.left(38) + "…";
+                return label + " (" + text + ")";
+            }
+    }
+    return label + " (identical copy)";
 }
 
 // The same rules as syncEquipped, on a copy.
@@ -1172,7 +1225,7 @@ QString GearEditor::slotTooltip(const QString& slot, long long id) const {
     const long long current = equipped.contains(key) ? equipped[key].get<long long>() : 0;
     if (id == current) return "Worn now: " + dpsText(base) + " DPS";
     const nlohmann::json* item = findItem(id);
-    const QString what = id == 0 ? QString("Empty") : item ? qs(item->value("name", "")) : QString("?");
+    const QString what = id == 0 ? QString("Empty") : item ? itemLabel(*item) : QString("?");
     return "<b>" + what.toHtmlEscaped() + "</b> in " + slot + ": " + changeText(base, dpsOf_(withWorn(slot, id)));
 }
 
@@ -1190,11 +1243,11 @@ QString GearEditor::dpsTooltip(long long id) const {
             if (!fits(slot, *item) || !combo->isEnabled()) continue;
             const std::string key = slot.toStdString();
             const nlohmann::json* current = equipped.contains(key) ? findItem(equipped[key].get<long long>()) : nullptr;
-            const QString replacing = current ? "replacing " + qs(current->value("name", "")).toHtmlEscaped() : "empty now";
+            const QString replacing = current ? "replacing " + itemLabel(*current).toHtmlEscaped() : "empty now";
             rows << "In " + slot + " (" + replacing + "): " + changeText(base, dpsOf_(withWorn(slot, id)));
         }
     if (rows.isEmpty()) return {};
-    return "<b>" + qs(item->value("name", "")).toHtmlEscaped() + "</b><br>" + rows.join("<br>");
+    return "<b>" + itemLabel(*item).toHtmlEscaped() + "</b><br>" + rows.join("<br>");
 }
 
 bool GearEditor::eventFilter(QObject* watched, QEvent* event) {
@@ -1264,7 +1317,7 @@ void GearEditor::refresh() {
         QString wornIn;
         for (auto it = equipped.begin(); it != equipped.end(); ++it)
             if (it.value().get<long long>() == id) wornIn = qs(it.key());
-        QString label = "[" + qs(item.value("slot", "")) + "] " + qs(item.value("name", ""));
+        QString label = "[" + qs(item.value("slot", "")) + "] " + itemLabel(item);
         if (!item.contains("craft")) label += "  (custom)";
         if (!wornIn.isEmpty()) label += "  — worn: " + wornIn;
         auto* row = new QListWidgetItem(label);
@@ -1276,11 +1329,17 @@ void GearEditor::refresh() {
     bool twoHanded = false;
     if (equipped.contains("Main Hand"))
         if (const nlohmann::json* main = itemById(equipped["Main Hand"].get<long long>())) twoHanded = isTwoHanded(*main);
+    // One item is worn in one slot: a dropdown leaves out what another slot already wears.
+    auto wornElsewhere = [&](const QString& slot, long long id) {
+        for (auto it = equipped.begin(); it != equipped.end(); ++it)
+            if (it.key() != slot.toStdString() && it.value().get<long long>() == id) return true;
+        return false;
+    };
     for (auto& [slot, combo] : equip_) {
         combo->clear();
         combo->addItem("(empty)", 0LL);
         for (const auto& item : inventory())
-            if (fits(slot, item)) combo->addItem(qs(item.value("name", "")), item.value("id", 0LL));
+            if (fits(slot, item) && !wornElsewhere(slot, item.value("id", 0LL))) combo->addItem(itemLabel(item), item.value("id", 0LL));
         const std::string key = slot.toStdString();
         const int index = equipped.contains(key) ? combo->findData(equipped[key].get<long long>()) : 0;
         combo->setCurrentIndex(std::max(0, index));

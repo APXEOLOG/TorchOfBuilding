@@ -134,6 +134,8 @@ public:
     QString dpsTooltip(long long id) const;
     // The tooltip text for wearing item `id` (0 = nothing) in `slot`.
     QString slotTooltip(const QString& slot, long long id) const;
+    QStringList slotChoices(const QString& slot) const;   // an Equipped dropdown's entries (self-test)
+    QStringList inventoryLabels() const;                  // the inventory list's rows (self-test)
 
 signals:
     void changed();
@@ -145,6 +147,9 @@ private:
     // A copy of the build with `id` worn in `slot` (0 = slot emptied), its worn items rewritten for the engine.
     nlohmann::json withWorn(const QString& slot, long long id) const;
     const nlohmann::json* findItem(long long id) const;
+    // "Headless Cleric Wand #2 (+30% Cast Speed)" when another inventory item has the same name: a number, and
+    // the first line no same-named item shares.
+    QString itemLabel(const nlohmann::json& item) const;
     nlohmann::json& inventory();
     nlohmann::json* selectedItem();
     nlohmann::json* itemById(long long id);

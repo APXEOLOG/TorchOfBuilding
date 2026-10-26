@@ -264,6 +264,34 @@ int main(int argc, char* argv[]) {
         const QString empty = gearTab.slotTooltip("Ring 2", 0);
         std::printf("    worn ring: %s\n    spare ring: %s\n    empty Ring 2: %s\n", qPrintable(worn), qPrintable(swap),
                     qPrintable(empty));
+        // Two wands of the same name tell themselves apart, and one item is never worn in both hands.
+        {
+            nlohmann::json twins = myth;
+            GearEditor twinTab(data);
+            twinTab.setBuild(&twins);
+            long long mainId = 0;
+            for (const auto& [slot, id] : twins["equipped"].items())
+                if (slot == "Main Hand") mainId = id.get<long long>();
+            nlohmann::json copy;
+            for (const auto& it : twins["inventory"])
+                if (it.value("id", 0LL) == mainId) copy = it;
+            copy["id"] = 900;
+            copy.erase("craft");
+            copy["lines"].back() = "+31% Minion Cast Speed";   // differs only in its last line
+            twins["inventory"].push_back(copy);
+            twins["equipped"]["Off Hand"] = mainId;            // a build file wearing one wand in both hands
+            twinTab.setBuild(&twins);
+            int wornTimes = 0;
+            for (const auto& [slot, id] : twins["equipped"].items()) wornTimes += id.get<long long>() == mainId;
+            const QStringList off = twinTab.slotChoices("Off Hand"), inv = twinTab.inventoryLabels();
+            std::printf("    Off Hand choices: %s\n    inventory: %s\n", qPrintable(off.join(" / ")), qPrintable(inv.join(" / ")));
+            // Myth owns two of these wands already (#1 main hand, #2 off hand); the copy is #3.
+            const bool numbered = inv.join("\n").contains("Headless Cleric Wand #1 (") && inv.join("\n").contains("Headless Cleric Wand #2 (") &&
+                                  inv.join("\n").contains("Headless Cleric Wand #3 (+31% Minion Cast Speed)");
+            const bool mainOffered = std::any_of(off.begin(), off.end(), [](const QString& c) { return c.startsWith("Headless Cleric Wand #1"); });
+            check(wornTimes == 1 && numbered && !mainOffered && off.join("\n").contains("Headless Cleric Wand #3"),
+                  "same-named items are numbered with a line of their own, and an item is worn in one slot only");
+        }
         check(worn.contains("Worn in Ring 1. Without it:") && worn.contains("-") && swap.contains("In Ring 1") &&
                   swap.contains("In Ring 2") && swap.contains("+0.00%") && empty.contains("Empty</b> in Ring 2"),
               "gear tooltips show the DPS change of wearing or removing an item");
