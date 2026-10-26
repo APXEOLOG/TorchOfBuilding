@@ -273,10 +273,14 @@ int main(int argc, char* argv[]) {
         TalentEditor talentTab(game.boards, data.prisms);
         talentTab.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
         talentTab.setBuild(&talentBuild);
-        const QString sealed = talentTab.nodeDpsText(3, 6, 3), micro = talentTab.nodeDpsText(3, 0, 0);
-        std::printf("    Lich sealed node: %s\n    Lich micro node: %s\n", qPrintable(sealed), qPrintable(micro));
-        check(sealed.contains("Empty") && sealed.contains("-9.09%") && micro.startsWith("Fill (3/3)") && micro.contains("+"),
-              "talent tooltips show the DPS change of filling or emptying a talent");
+        const QString sealed = talentTab.nodeDpsText(3, 6, 3), micro = talentTab.nodeDpsText(3, 0, 0),
+                      full = talentTab.nodeDpsText(3, 5, 0);
+        std::printf("    Lich sealed node: %s\n    Lich micro node: %s\n    Lich 3/3 node: %s\n", qPrintable(sealed),
+                    qPrintable(micro), qPrintable(full));
+        check(sealed.startsWith("Unallocating this point:") && sealed.contains("-9.09%") && !sealed.contains("when empty") &&
+                  micro.startsWith("Allocating this point:") && micro.contains("when full (3/3)") &&
+                  full.startsWith("Unallocating this point:") && full.contains("when empty"),
+              "talent tooltips show the DPS change per point and for the whole talent");
 
         // Share codes: a build survives the round trip, line breaks in a pasted code are ignored, junk is refused.
         const QString code = sharecode::encode(myth);

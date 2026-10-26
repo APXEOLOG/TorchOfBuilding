@@ -916,7 +916,8 @@ bool TalentEditor::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-// "Fill: +3.20%" / "Empty: -5.10%": the DPS change of putting all of a talent's points in, or taking them out.
+// "Allocating this point: +1.10% DPS, +3.40% DPS when full (3/3)" / "Unallocating this point: ...": the DPS change
+// of one more or one fewer point, and of filling or emptying the talent.
 // A what-if: it ignores whether the talent can be reached yet.
 QString TalentEditor::nodeDpsText(int page, int col, int row) const {
     if (!dpsOf_ || !build_ || !build_->contains("talents") || page >= static_cast<int>((*build_)["talents"].size())) return {};
@@ -945,9 +946,18 @@ QString TalentEditor::nodeDpsText(int page, int col, int row) const {
         const QString color = c > 1e-9 ? "#3aa655" : c < -1e-9 ? "#e05555" : "";
         return color.isEmpty() ? text : "<span style='color:" + color + "'>" + text + "</span>";
     };
+    // One point either way, and the whole way (full or empty) when that is more than one point.
     QStringList parts;
-    if (current < max) parts << QString("Fill (%1/%2): %3 DPS").arg(max).arg(max).arg(change(withPoints(max)));
-    if (current > 0) parts << QString("Empty: %1 DPS").arg(change(withPoints(0)));
+    if (current < max) {
+        QString text = QString("Allocating this point: %1 DPS").arg(change(withPoints(current + 1)));
+        if (max - current > 1) text += QString(", %1 DPS when full (%2/%2)").arg(change(withPoints(max))).arg(max);
+        parts << text;
+    }
+    if (current > 0) {
+        QString text = QString("Unallocating this point: %1 DPS").arg(change(withPoints(current - 1)));
+        if (current > 1) text += QString(", %1 DPS when empty").arg(change(withPoints(0)));
+        parts << text;
+    }
     return parts.join("<br>");
 }
 
