@@ -1015,8 +1015,9 @@ def _image_cards(html: str, folder: str) -> list[tuple[str, Tag]]:
 
 
 def cmd_images(f: Fetcher) -> None:
-    """Pictures for the editors, from tlidb's index and talent board pages: legendary gear, legendary and
-    god slates, talent nodes, core talents and the board emblems. Each picture is saved once at its own size
+    """Pictures for the editors, from tlidb's index and talent board pages: legendary gear and gear bases, legendary,
+    god and Nether King slates, talent nodes, core talents, board emblems, Pactspirits, fates, heroes and their traits,
+    followers and their skills, Ethereal Prisms and Hero Memories. Each picture is saved once at its own size
     as data/icons/<kind>/<file>.png (the game's art: kept out of git) and listed in data/json/images.json,
     which says which picture belongs to which item, slate or talent. Resumable: files already saved are skipped."""
     from io import BytesIO
@@ -1065,7 +1066,40 @@ def cmd_images(f: Fetcher) -> None:
             else:   # the same grid as parse_talent_board: the image's top-left is 32 px up and left of the node centre
                 index["nodes"].append({"board": slug, "col": round((x + 32 - BOARD_X0) / BOARD_DX),
                                        "row": round((y + 32 - BOARD_Y0) / BOARD_DY), "image": keep("talents", url)})
+
+    # Index pages with one card per entry: (list in images.json, picture folder, pages, cdn folder of the pictures).
+    # Gear bases share the gear folder; a base's slug matches its "slug" in gear_types.json.
+    simple = [
+        ("slates", "slates", ["Nether_Kings_Divinity"], "TalentSlate"),
+        ("pactspirits", "pactspirits", ["Pactspirit"], "Pet"),
+        ("fates", "fates", ["Destiny"], "DestinyFate"),
+        ("heroes", "heroes", ["Hero"], "Portrait"),
+        ("follower_skills", "skills", ["Modularization_Skill", "Tartarus_Skill", "Origin_Tartarus_Skill"], "CommonSkill"),
+        ("followers", "followers", ["Follower"], "S16"),
+        ("prisms", "prisms", ["Ethereal_Prism"], "Item"),
+        ("memories", "memories", ["Hero_Memories"], "NoAtlas_112_160"),
+        ("gear_bases", "gear", [t.replace(" ", "_") for t in GEAR_TYPES], "EquipCommon"),
+    ]
+    for key, kind, pages, folder in simple:
+        entries = index.setdefault(key, [])
+        for page in pages:
+            for url, card in _image_cards(f.get(page), folder):
+                a = card.select_one("div.flex-grow-1 a[href]")
+                if a:
+                    entry = {"slug": a["href"], "name": a.get_text(strip=True), "image": keep(kind, url)}
+                    if key == "gear_bases":
+                        entry["type"] = page.replace("_", " ")
+                    entries.append(entry)
+    # Hero traits: one page per hero (the Hero page's cards link to them), the trait name in bold beside each picture.
+    index["hero_traits"] = []
+    for hero in index["heroes"]:
+        for url, card in _image_cards(f.get(hero["slug"]), "HeroTraits"):
+            name = card.select_one("div.flex-grow-1 .fw-bold")
+            if name:
+                index["hero_traits"].append({"hero": hero["slug"], "name": name.get_text(strip=True),
+                                             "image": keep("traits", url)})
     write_json("images.json", index)
+    print("  " + ", ".join(f"{k} {len(v)}" for k, v in index.items()))
 
     todo = [(u, p) for u, p in downloads.items() if f.refresh or not p.exists()]
     print(f"{len(downloads)} pictures, {len(todo)} to download (about {len(todo) * IMAGE_DELAY / 60:.0f} min)")
@@ -1076,7 +1110,13 @@ def cmd_images(f: Fetcher) -> None:
             if wait > 0:
                 time.sleep(wait)
             last = time.monotonic()
-            resp = f._session.get(url, timeout=30)
+            try:
+                resp = f._session.get(url, timeout=30)
+            except requests.RequestException as e:   # dropped connection or timeout: back off as for a 5xx
+                backoff = 60 * (2 ** attempt)
+                print(f"  {type(e).__name__} on {url}, backing off {backoff}s", file=sys.stderr, flush=True)
+                time.sleep(backoff)
+                continue
             if resp.status_code == 200:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 Image.open(BytesIO(resp.content)).convert("RGBA").save(out)
