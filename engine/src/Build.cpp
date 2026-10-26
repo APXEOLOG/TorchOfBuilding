@@ -409,7 +409,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
     // Energy (owner's character sheet): +1 per character level plus each worn item's Energy (up to 61, 122 on
     // chests and two-handed weapons, rolled by Gear Empowerment), plus "Max Energy" mods added at the end.
-    double energy = b.config.var("character level").value_or(0.0);
+    // The level is the Config tab's, else the build's own (the Talents tab and the game-log import set that one).
+    double energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         energy += item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");

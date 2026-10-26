@@ -1100,6 +1100,10 @@ TEST_CASE("Energy: character level, item Energy and Max Energy feed remaining En
     b = loadBuild(attackData(), build);
     CHECK(b.config.var("energy").value_or(0) == Approx(1222));
     CHECK(calculateMainSkillDps(b).dps == Approx(plain * 1.5));
+    // Without a Config level, the build's own character_level (Talents tab, game-log import) counts.
+    build["config"]["vars"].erase("character level");
+    build["character_level"] = 97;
+    CHECK(loadBuild(attackData(), build).config.var("energy").value_or(0) == Approx(1219));
 }
 
 TEST_CASE("Energy unlocks support skill slots: 0/10/15/50/100 for actives, 10/10/15/50/100 for passives") {

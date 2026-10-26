@@ -61,6 +61,9 @@
 #include <QSet>
 #include <QRegularExpression>
 #include <QTimer>
+#include <QToolButton>
+#include <QMenu>
+#include <QFontDatabase>
 #include <QToolBar>
 #include <QVBoxLayout>
 
@@ -519,6 +522,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         QSettings().setValue("darkMode", on);
         applyTheme(on);
     });
+    // Help: the patch notes (also shown once when a new version first opens) and the read-me.
+    auto* help = new QToolButton;
+    help->setText("Help");
+    help->setPopupMode(QToolButton::InstantPopup);
+    auto* helpMenu = new QMenu(help);
+    connect(helpMenu->addAction("Patch notes"), &QAction::triggered, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
+    connect(helpMenu->addAction("Read me"), &QAction::triggered, this, [this] { showTextFile("README.txt", "Read me"); });
+    help->setMenu(helpMenu);
+    toolbar->addWidget(help);
     toolbar->addSeparator();
     buildLabel_ = new QLabel("No build loaded");
     toolbar->addWidget(buildLabel_);
@@ -682,6 +694,37 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
     if (QFileInfo::exists(youga)) loadBuildPath(youga);
     else newBuild();
+
+    // The first time a version opens, its patch notes come up once (not for the TOB_SHOT screenshot hook).
+    if (QSettings().value("patchNotesSeen").toString() != TOB_VERSION && qEnvironmentVariableIsEmpty("TOB_SHOT")) {
+        QSettings().setValue("patchNotesSeen", TOB_VERSION);
+        QTimer::singleShot(0, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
+    }
+}
+
+void MainWindow::showTextFile(const QString& file, const QString& title) {
+    // The package has the file next to the exe; a checkout keeps it in tools/release (the read-me as ALPHA_README.txt).
+    QString path = QDir(QCoreApplication::applicationDirPath()).filePath(file);
+    if (!QFileInfo::exists(path))
+        path = QDir(dataDir_).filePath(QString("../tools/release/") + (file == "README.txt" ? "ALPHA_README.txt" : file));
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QMessageBox::information(this, title, file + " was not found next to TorchOfBuilding.exe.");
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(title + " - TorchOfBuilding " TOB_VERSION);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* text = new QPlainTextEdit(QString::fromUtf8(in.readAll()));
+    text->setReadOnly(true);
+    text->setLineWrapMode(QPlainTextEdit::NoWrap);
+    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));   // the notes line up in columns
+    layout->addWidget(text);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.resize(820, 640);
+    dialog.exec();
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -1095,7 +1138,7 @@ void MainWindow::recalculate() {
     out += "</table>";
     if (remaining < 0)
         out += "<p style='color:#e05555'>The support skill slots in use need more Energy than the character has. Set the "
-               "character level (Config tab) and each item's Energy (Gear tab).</p>";
+               "character level (Talents tab) and each item's Energy (Gear tab).</p>";
 
     if (r.components.size() > 1) {
         out += QString("<p style='color:%1; font-weight:bold'>Parts</p><table width='100%' cellspacing='3' cellpadding='6'>").arg(muted);

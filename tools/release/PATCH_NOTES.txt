@@ -1,6 +1,66 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.7
+-------------
+Help menu (new)
+- These patch notes open by themselves the first time a new version starts. "Help" in the toolbar
+  opens them again, and the read-me.
+
+Fixes
+- Energy: the character level set on the Talents tab (or by the import) now counts for Energy; before,
+  only the Config tab's level did. The example builds still show an Energy shortfall in red: their
+  items have no Energy set yet (Gear tab). It does not change their DPS.
+
+Import from game (new)
+- Read your character straight from the game's log, one tab at a time. Set the game's folder once with
+  "Game folder..." in the toolbar (the Torchlight Infinite install folder, or its Saved\Logs folder).
+  Then each tab has an "Import from game" button that replaces only that tab's part of the build.
+- Log in to your character first: the game writes your character to its log at login, and rewrites
+  the log every time it starts.
+- What each tab imports:
+  Hero         hero, trait picks and the three Hero Memories, including Memory Revival's +60% base
+               stat boost and affixes revival raised past the normal tiers
+  Talents      character level and all four talent pages, with an installed Ethereal Prism
+  Slates       every slate in its place on the board, turned the right way, with its lines; Nether
+               King's Divinity with its talents; Sparks of Moth Fire's side
+  Pactspirits  the three battle Pactspirits and their Fates
+  Skills       skills and supports, with Activation Medium and Canvas Support tiers and rolls
+  Gear         your worn items, built through the crafter (the items they replace stay in the inventory)
+- The game's log leaves some things out, so each import says what to check:
+  - Talents: the log lists at most 30 talents per page. Check all talent pages again; a page that
+    shows fewer points than your level allows is named.
+  - Pactspirits: check the Fates (the log lists only part of the Pact page). A Pactspirit's level
+    and its Undetermined slot are not in the log; a new one starts at level 6.
+  - Skills: check Activation Mediums and Canvas Supports (tiers, rolls and a medium's bonus).
+- The Follower tab has no import: the log never names the follower or its innate skill.
+
+Hero Memories
+- Fixed affixes now go up to T0, as in game (tlidb stops at T1). For example: Skill Area +52%,
+  damage +(70-84)%, Critical Strike Rating +128%, and the immunities that also give +6% additional
+  damage. The T0 rows are marked "(in game, not on tlidb)".
+- "Memory Revival: base affix +60%" tick on each memory.
+- An affix with two lines (such as "Immune to Slow" and "+6% additional damage") now counts both.
+
+Skills
+- Activation Mediums: each line has its own tier box, as in game (one line can be T2 and another
+  T0), plus the Cooldown or Duration bonus choice.
+- Canvas Supports (Noble, Magnificent) have T2 / T1 / T0 tiers with their own rolls.
+
+Talents
+- An Ethereal Prism whose mutation adds its core talent (for example Spell Ripple) adds it once,
+  on top of the page's own core talent.
+
+Character sheet (new results tabs)
+- Next to DPS: a Sheet tab laid out like the in-game character sheet (Overall, Damage, Defense,
+  Other), showing the stats that count for DPS. Click a stat to see where it comes from (Gear,
+  Talents, Slate, Pactspirit, ...).
+- A Calcs tab with the full breakdown, Hit and DPS first.
+- The talent tree is drawn like the game's, and buttons and dropdowns light up on hover.
+- Pactspirit wheel nodes show their pictures.
+- More lines are understood (two-sentence stat lines, "Critical Strike Rating for ... Skills").
+  The example builds' DPS is unchanged.
+
 0.1.0-alpha.6
 -------------
 Fixes

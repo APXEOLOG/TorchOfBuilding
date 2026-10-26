@@ -49,6 +49,8 @@ private:
     void importFromGame(GamePart part);
     QString gameLogPath(bool ask);   // empty when not set (ask: let the owner pick the folder first)
     bool chooseGameFolder();
+    // A text file shipped next to the exe (PATCH_NOTES.txt, README.txt), shown read-only.
+    void showTextFile(const QString& file, const QString& title);
     QWidget* withImport(QWidget* editor, GamePart part, const QString& what);
     bool saveBuild();
     bool saveBuildAs();

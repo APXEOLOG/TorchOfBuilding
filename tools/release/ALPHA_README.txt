@@ -14,16 +14,20 @@ Running it
    Two more Youga builds, checked against dummy runs, are in data\builds (youga_myth_test.json,
    youga_lewis_test.json).
 
-New in alpha.6 - please try these and tell me what feels off
+New in alpha.7 - please try these and tell me what feels off
 -------------------------------------------------------------
-- Fix: slates count for DPS only when they are on the board (a slate taken off in Edit layout, or
-  never placed, used to still count).
-- Pictures from the game on the Talents, Slates and Pactspirits tabs, and animated slates.
-Full list, including what alpha.5 added: PATCH_NOTES.txt next to this file.
+- Import from game: set "Game folder..." in the toolbar once, log in to your character in game,
+  then press "Import from game" on the Hero, Talents, Slates, Pactspirits, Skills or Gear tab.
+  Each import lists what to double-check (the game's log leaves some things out).
+- Hero Memory fixed affixes go up to T0, as in game.
+- Activation Mediums take a tier per line; Canvas Supports have tiers.
+- Sheet and Calcs tabs next to DPS, laid out like the in-game character sheet.
+Full list, including earlier alphas: PATCH_NOTES.txt next to this file, or Help -> Patch notes in
+the app (they also open by themselves the first time a new version starts).
 
 Layout
 ------
-Left: DPS with a full breakdown, and "Modifier lines" (every line and whether the calculator uses it).
+Left: DPS, the Sheet and Calcs tabs, and "Modifier lines" (every line and whether the calculator uses it).
 Right: the editors.
   Hero         hero, trait tree, trait picks, the three Hero Memories and Memory Revival
   Talents      four talent pages, core talents, Ethereal Prism and Inverse Image
@@ -52,6 +56,6 @@ Known gaps
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.6"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.7"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).
