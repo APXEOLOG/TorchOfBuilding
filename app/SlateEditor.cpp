@@ -21,6 +21,10 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QApplication>
+#include <QHelpEvent>
+#include <QMessageBox>
+#include <QToolTip>
 
 #include <algorithm>
 #include <cmath>
@@ -576,6 +580,11 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     cancelLayout_ = new QPushButton("Cancel");
     takeOff_ = new QPushButton("Take off board");
     layoutRow->addWidget(layoutButton_);
+    bestSpot_ = new QPushButton("Best spot");
+    bestSpot_->setToolTip("Try the selected slate in every free spot, turned and flipped, and in every other slate's "
+                          "place; copies and the Nether King are worked out for each. Then move it to the best one.");
+    layoutRow->addWidget(bestSpot_);
+    connect(bestSpot_, &QPushButton::clicked, this, [this] { moveToBestSpot(); });
     layoutRow->addWidget(takeOff_);
     layoutRow->addWidget(cancelLayout_);
     layoutRow->addStretch(1);
@@ -603,6 +612,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     auto* side = new QVBoxLayout;
     list_ = new QListWidget;
     list_->setMaximumHeight(170);
+    list_->viewport()->installEventFilter(this);   // hover: DPS without the slate and its best spot
     side->addWidget(list_);
     auto* buttons = new QHBoxLayout;
     auto* add = addSlate_ = new QPushButton("Add slate");
@@ -1602,6 +1612,25 @@ bool SlateEditor::eventFilter(QObject* watched, QEvent* event) {
     }
     if (event->type() == QEvent::KeyPress && layoutMode_ && build_ && layoutKey(static_cast<QKeyEvent*>(event)->key()))
         return true;
+    // Hovering a slate (on the board or in the list): DPS without it and its best spot.
+    if (event->type() == QEvent::ToolTip && dpsOf_ && build_ && !layoutMode_) {
+        auto* help = static_cast<QHelpEvent*>(event);
+        int index = -1;
+        QString head;
+        if (watched == list_->viewport()) {
+            if (QListWidgetItem* item = list_->itemAt(help->pos())) index = list_->row(item);
+        } else if (auto* cell = qobject_cast<QToolButton*>(watched); cell && cell->property("col").isValid()) {
+            index = slateAt({cell->property("col").toInt(), cell->property("row").toInt()});
+            head = cell->toolTip();
+        }
+        if (index >= 0) {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            const QString dps = slateTooltip(index);
+            QApplication::restoreOverrideCursor();
+            QToolTip::showText(help->globalPos(), head.isEmpty() ? dps : head + "<hr>" + dps, static_cast<QWidget*>(watched));
+            return true;
+        }
+    }
     auto* button = qobject_cast<QToolButton*>(watched);
     const bool mouse = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove ||
                        event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::MouseButtonDblClick;
@@ -1732,4 +1761,234 @@ QString SlateEditor::pickMod(const std::string& type, int legendaryMods) {
     dialog.resize(760, 460);
     if (dialog.exec() != QDialog::Accepted || !list->currentItem() || list->currentItem()->isHidden()) return {};
     return list->currentItem()->text();
+}
+
+// --- DPS: what a slate is worth and its best spot -------------------------------------------------------------
+
+namespace {
+
+// 7.941e12 -> "7.941T".
+QString dpsText(double v) {
+    static const char* kSuffix[] = {"", "K", "M", "B", "T", "Qa", "Qi"};
+    int i = 0;
+    while (std::abs(v) >= 1000.0 && i < 6) {
+        v /= 1000.0;
+        ++i;
+    }
+    return QString::number(v, 'f', i == 0 ? 1 : 3) + kSuffix[i];
+}
+
+QString changeText(double base, double now) {
+    if (base <= 0.0) return dpsText(now) + " DPS";
+    const double change = now / base - 1.0;
+    QString pct = (change >= 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";
+    const QString color = change > 1e-9 ? "#3aa655" : change < -1e-9 ? "#e05555" : "";
+    if (!color.isEmpty()) pct = "<span style='color:" + color + "'>" + pct + "</span>";
+    return dpsText(now) + " DPS (" + pct + ")";
+}
+
+} // namespace
+
+void SlateEditor::boardEffects(nlohmann::json& build) {
+    nlohmann::json* saved = build_;
+    build_ = &build;
+    updateSparks();   // also works out the Nether King
+    build_ = saved;
+}
+
+nlohmann::json SlateEditor::withoutSlate(int index) {
+    nlohmann::json copy = *build_;
+    auto& list = copy["slates"];
+    list.erase(list.begin() + index);
+    boardEffects(copy);
+    return copy;
+}
+
+nlohmann::json SlateEditor::withPlacement(int index, const Placement& p, bool apply) {
+    nlohmann::json copy = *build_;
+    auto& list = copy["slates"];
+    auto place = [](nlohmann::json& s, const std::vector<int>& cell, int rotation, bool flip) {
+        s["cell"] = cell;
+        if (isNetherKing(s)) {
+            applyAnchor(s);
+        } else {
+            s["rotation"] = rotation;
+            s["flip"] = flip;
+        }
+    };
+    place(list[index], p.cell, p.rotation, p.flip);
+    if (p.swapWith >= 0) place(list[p.swapWith], p.otherCell, p.otherRotation, p.otherFlip);
+    boardEffects(copy);
+    if (apply) {
+        (*build_)["slates"] = copy["slates"];
+        commit();
+    }
+    return copy;
+}
+
+std::vector<SlateEditor::Placement> SlateEditor::placements(int index, int* checked) {
+    std::vector<Placement> out;
+    if (!dpsOf_ || !build_ || index < 0 || index >= static_cast<int>(slates().size())) return out;
+    const std::size_t key = std::hash<std::string>{}(build_->dump());
+    if (key == searchKey_ && index == searchIndex_) {
+        if (checked) *checked = searchChecked_;
+        return searchResult_;
+    }
+    const auto& list = slates();
+    const nlohmann::json& s = list[index];
+    const std::string shape = s.value("shape", "");
+    const bool nk = isNetherKing(s);
+    const std::vector<int> rotations =
+        turnable(shape) && !nk ? std::vector<int>{0, 1, 2, 3} : std::vector<int>{s.value("rotation", 0)};
+    const std::vector<bool> flips =
+        !symmetric(shape) && !nk ? std::vector<bool>{false, true} : std::vector<bool>{s.value("flip", false)};
+    std::set<Cell> others;
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (static_cast<int>(i) != index)
+            for (const Cell& c : cellsOf(list[i])) others.insert(c);
+    const auto here = cellsOf(s);
+    const std::set<Cell> current(here.begin(), here.end());
+    std::set<std::set<Cell>> seen;   // the same cells turned another way change nothing
+    for (int r = 0; r < 6; ++r)
+        for (int c = 0; c < 6; ++c)
+            for (int rot : rotations)
+                for (bool flip : flips) {
+                    nlohmann::json test = s;
+                    test["cell"] = {c, r};
+                    test["rotation"] = rot;
+                    test["flip"] = flip;
+                    if (nk) applyAnchor(test);
+                    const auto cells = cellsOf(test);
+                    if (cells.empty()) continue;
+                    const std::set<Cell> set(cells.begin(), cells.end());
+                    const bool blocked = std::any_of(cells.begin(), cells.end(),
+                                                     [&](const Cell& x) { return !onBoard(x) || others.contains(x); });
+                    if (blocked || !seen.insert(set).second) continue;
+                    Placement p;
+                    p.cell = {c, r};
+                    p.rotation = test.value("rotation", 0);
+                    p.flip = test.value("flip", false);
+                    if (set == current) {
+                        p.text = "Where it is now";
+                    } else {
+                        p.text = QString("Move to column %1, row %2").arg(c + 1).arg(r + 1);
+                        if (!nk && p.rotation != s.value("rotation", 0)) p.text += QString(", turned %1°").arg(p.rotation * 90);
+                        if (!nk && p.flip != s.value("flip", false)) p.text += p.flip ? ", flipped" : ", unflipped";
+                    }
+                    out.push_back(p);
+                }
+    // Rearranging with one other slate: the two re-tile the cells they cover between them, each in any legal
+    // turn and flip (on a full board this is the only way a slate can move).
+    struct Option {
+        std::vector<int> cell;
+        int rotation;
+        bool flip;
+        std::set<Cell> cells;
+    };
+    auto optionsWithin = [&](const nlohmann::json& slate, const std::set<Cell>& region) {
+        std::vector<Option> found;
+        const std::string sh = slate.value("shape", "");
+        const bool king = isNetherKing(slate);
+        const std::vector<int> rots = turnable(sh) && !king ? std::vector<int>{0, 1, 2, 3} : std::vector<int>{slate.value("rotation", 0)};
+        const std::vector<bool> fls = !symmetric(sh) && !king ? std::vector<bool>{false, true} : std::vector<bool>{slate.value("flip", false)};
+        std::set<std::set<Cell>> known;
+        for (const Cell& at : region)   // an anchor can only sit on one of the region's cells
+            for (int rot : rots)
+                for (bool flip : fls) {
+                    nlohmann::json test = slate;
+                    test["cell"] = {at.first, at.second};
+                    test["rotation"] = rot;
+                    test["flip"] = flip;
+                    if (king) applyAnchor(test);
+                    const auto cells = cellsOf(test);
+                    const std::set<Cell> set(cells.begin(), cells.end());
+                    if (cells.empty() || !std::all_of(cells.begin(), cells.end(), [&](const Cell& x) { return region.contains(x); }) ||
+                        !known.insert(set).second)
+                        continue;
+                    found.push_back({{at.first, at.second}, test.value("rotation", 0), test.value("flip", false), set});
+                }
+        return found;
+    };
+    if (!here.empty())
+        for (std::size_t j = 0; j < list.size(); ++j) {
+            const auto theirs = cellsOf(list[j]);
+            if (static_cast<int>(j) == index || theirs.empty()) continue;
+            std::set<Cell> region(here.begin(), here.end());
+            region.insert(theirs.begin(), theirs.end());
+            const std::set<Cell> theirSet(theirs.begin(), theirs.end());
+            for (const Option& a : optionsWithin(s, region))
+                for (const Option& b : optionsWithin(list[j], region)) {
+                    if (a.cells.size() + b.cells.size() != region.size()) continue;
+                    std::set<Cell> both = a.cells;
+                    both.insert(b.cells.begin(), b.cells.end());
+                    if (both != region || (a.cells == current && b.cells == theirSet)) continue;
+                    Placement p;
+                    p.cell = a.cell;
+                    p.rotation = a.rotation;
+                    p.flip = a.flip;
+                    p.swapWith = static_cast<int>(j);
+                    p.otherCell = b.cell;
+                    p.otherRotation = b.rotation;
+                    p.otherFlip = b.flip;
+                    p.text = QString("Rearrange with slate %1 (%2)").arg(j + 1).arg(qs(list[j].value("name", "")));
+                    if (a.cells == theirSet && b.cells == current) p.text = QString("Trade places with slate %1 (%2)").arg(j + 1).arg(qs(list[j].value("name", "")));
+                    if (!nk && a.rotation != s.value("rotation", 0)) p.text += QString(", turned %1°").arg(a.rotation * 90);
+                    if (!nk && a.flip != s.value("flip", false)) p.text += a.flip ? ", flipped" : ", unflipped";
+                    out.push_back(p);
+                }
+        }
+    for (Placement& p : out) p.dps = dpsOf_(withPlacement(index, p));
+    std::stable_sort(out.begin(), out.end(), [](const Placement& a, const Placement& b) { return a.dps > b.dps; });
+    searchKey_ = key;
+    searchIndex_ = index;
+    searchResult_ = out;
+    searchChecked_ = static_cast<int>(out.size());
+    if (checked) *checked = searchChecked_;
+    return out;
+}
+
+QString SlateEditor::slateTooltip(int index) {
+    if (!dpsOf_ || !build_ || index < 0 || index >= static_cast<int>(slates().size())) return {};
+    const nlohmann::json& s = slates()[index];
+    const double base = dpsOf_(*build_);
+    QString tip = "<b>" + qs(s.value("name", "")).toHtmlEscaped() + "</b>";
+    if (!cellsOf(s).empty()) tip += "<br>Without it: " + changeText(base, dpsOf_(withoutSlate(index)));
+    int checked = 0;
+    const auto spots = placements(index, &checked);
+    if (spots.empty()) return tip + "<br>No free spot on the board fits it.";
+    const Placement& best = spots.front();
+    const auto now = std::find_if(spots.begin(), spots.end(), [](const Placement& p) { return p.text == "Where it is now"; });
+    const double from = now != spots.end() ? now->dps : base;
+    if (now != spots.end() && best.dps <= from * (1.0 + 1e-6))
+        return tip + QString("<br>Best spot: where it is now (%1 placements checked)").arg(checked);
+    tip += "<br>Best spot: " + best.text.toHtmlEscaped() + ", " + changeText(from, best.dps);
+    tip += QString("<br><i>%1 placements checked. Select it and press Best spot to move it.</i>").arg(checked);
+    return tip;
+}
+
+void SlateEditor::moveToBestSpot() {
+    const int index = list_->currentRow();
+    if (!dpsOf_ || !build_ || index < 0) return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    int checked = 0;
+    const auto spots = placements(index, &checked);
+    QApplication::restoreOverrideCursor();
+    if (spots.empty()) {
+        QMessageBox::information(this, "Best spot", "No free spot on the board fits this slate.");
+        return;
+    }
+    const Placement best = spots.front();
+    const auto now = std::find_if(spots.begin(), spots.end(), [](const Placement& p) { return p.text == "Where it is now"; });
+    const double from = now != spots.end() ? now->dps : dpsOf_(*build_);
+    if (now != spots.end() && best.dps <= from * (1.0 + 1e-6)) {
+        QMessageBox::information(this, "Best spot", QString("It is already in its best spot (%1 placements checked).").arg(checked));
+        return;
+    }
+    QString list;
+    for (std::size_t k = 0; k < spots.size() && k < 5; ++k)
+        list += "<br>" + spots[k].text.toHtmlEscaped() + ": " + changeText(from, spots[k].dps);
+    if (QMessageBox::question(this, "Best spot",
+                              QString("%1 placements checked. Best first:%2<br><br>Move it to the best one?").arg(checked).arg(list)) ==
+        QMessageBox::Yes)
+        withPlacement(index, best, true);
 }

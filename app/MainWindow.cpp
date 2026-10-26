@@ -414,6 +414,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     editTabs->addTab(heroEditor_, "Hero");
     editTabs->addTab(talentEditor_, "Talents");
     slateEditor_ = new SlateEditor(craftData_.slates);
+    slateEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
     editTabs->addTab(slateEditor_, "Slates");
     pactEditor_ = new PactEditor(craftData_.pactspirits, craftData_.fates);
     editTabs->addTab(pactEditor_, "Pactspirits");

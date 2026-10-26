@@ -5,6 +5,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <functional>
+#include <vector>
+
 class QComboBox;
 class QGridLayout;
 class QLabel;
@@ -63,6 +66,28 @@ public:
     static bool onBoard(std::pair<int, int> cell);
     // Placement and slate rule breaks, as warnings.
     static QStringList problems(const nlohmann::json& build);
+
+    // Main-skill DPS of a build; when set, hovering a slate shows the DPS without it and its best spot.
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
+    // One way to place slate `index`: an anchor cell, turn and flip, or trading places with slate `swapWith`.
+    struct Placement {
+        std::vector<int> cell;
+        int rotation = 0;
+        bool flip = false;
+        int swapWith = -1;   // the other slate, which moves to otherCell / otherRotation / otherFlip
+        std::vector<int> otherCell;
+        int otherRotation = 0;
+        bool otherFlip = false;
+        double dps = 0.0;
+        QString text;   // "Move to column 3, row 2, turned 90°" / "Trade places with ..."
+    };
+    // Every legal placement of the slate, best DPS first, the board's copies and Nether King worked out for each
+    // (other slates stay put, except a traded one). `checked` gets how many were calculated.
+    std::vector<Placement> placements(int index, int* checked = nullptr);
+    // The board with slate `index` placed so, copies and Nether King updated; applied to the build when `apply`.
+    nlohmann::json withPlacement(int index, const Placement& p, bool apply = false);
+    QString slateTooltip(int index);
+    nlohmann::json withoutSlate(int index);
 
 signals:
     void changed();
@@ -136,6 +161,15 @@ private:
     bool layoutMode_ = false;          // Edit layout: free placement, checked on Done
     nlohmann::json layoutBackup_;      // the slates before Edit layout, for Cancel
     QPushButton* layoutButton_;
+    QPushButton* bestSpot_ = nullptr;   // moves the selected slate to its best spot
+    std::function<double(const nlohmann::json&)> dpsOf_;
+    void moveToBestSpot();
+    void boardEffects(nlohmann::json& build);   // copies and Nether King worked out on another build (a copy)
+    // The last search, kept while the build is unchanged (hovering again costs nothing).
+    std::size_t searchKey_ = 0;
+    int searchIndex_ = -1;
+    std::vector<Placement> searchResult_;
+    int searchChecked_ = 0;
     QPushButton* cancelLayout_;
     QPushButton* takeOff_;
     QPushButton* addSlate_;

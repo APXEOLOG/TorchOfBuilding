@@ -18,6 +18,7 @@
 #include "tob/Upgrades.h"
 
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QApplication>
 #include <QComboBox>
 #include <QGroupBox>
@@ -296,6 +297,52 @@ int main(int argc, char* argv[]) {
         check(now.startsWith("In this slot now") && mass.contains("cannot support Homing Frost Bolt") && !mass.contains("%") &&
                   control.contains("(replacing Ailment Termination)") && control.contains(" DPS (<span"),
               "support tooltips show the DPS change, or that the card rules the skill out");
+
+        // Slates: each slate's search includes where it is now, at exactly the build's DPS (the copies and Nether
+        // King worked out on a copy agree with the board), and the tooltip has its worth and best spot.
+        nlohmann::json slateBuild = myth;
+        SlateEditor slateDps(data.slates);
+        slateDps.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+        slateDps.setBuild(&slateBuild);
+        const double slateBase = tob::buildDps(game, slateBuild);
+        bool nowMatches = true;
+        int total = 0;
+        QElapsedTimer slateClock;
+        slateClock.start();
+        for (int i = 0; i < static_cast<int>(slateBuild["slates"].size()); ++i) {
+            int checked = 0;
+            const auto spots = slateDps.placements(i, &checked);
+            total += checked;
+            const auto now = std::find_if(spots.begin(), spots.end(), [](const auto& p) { return p.text == "Where it is now"; });
+            nowMatches = nowMatches && now != spots.end() && std::abs(now->dps / slateBase - 1.0) < 1e-9;
+            std::printf("    slate %d: %d placements, best \"%s\" %.4gT (now %.4gT)\n", i + 1, checked,
+                        qPrintable(spots.empty() ? QString() : spots.front().text), spots.empty() ? 0.0 : spots.front().dps / 1e12,
+                        now != spots.end() ? now->dps / 1e12 : 0.0);
+        }
+        const QString slateTip = slateDps.slateTooltip(0);
+        std::printf("    %d placements in %lld ms\n    slate 1 tooltip: %s\n", total, static_cast<long long>(slateClock.elapsed()),
+                    qPrintable(slateTip));
+        check(nowMatches && total > static_cast<int>(slateBuild["slates"].size()) && slateTip.contains("Without it:") &&
+                  slateTip.contains("Best spot:"),
+              "slate tooltips: DPS without it, and a best-spot search that agrees with the board where it is now");
+        // The owner's Youga board has copying slates: where it is now still matches, and the spots differ.
+        nlohmann::json ownBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        SlateEditor ownSlates(data.slates);
+        ownSlates.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+        ownSlates.setBuild(&ownBuild);
+        const double ownBase = tob::buildDps(game, ownBuild);
+        bool ownMatches = true;
+        for (int i = 0; i < static_cast<int>(ownBuild["slates"].size()); ++i) {
+            int checked = 0;
+            const auto spots = ownSlates.placements(i, &checked);
+            const auto now = std::find_if(spots.begin(), spots.end(), [](const auto& p) { return p.text == "Where it is now"; });
+            ownMatches = ownMatches && (now == spots.end() || std::abs(now->dps / ownBase - 1.0) < 1e-9);
+            std::printf("    own slate %d (%s): %d placements, best \"%s\" %.4gT, worst %.4gT, now %.4gT\n", i + 1,
+                        ownBuild["slates"][i].value("name", "").c_str(), checked,
+                        qPrintable(spots.empty() ? QString() : spots.front().text), spots.empty() ? 0.0 : spots.front().dps / 1e12,
+                        spots.empty() ? 0.0 : spots.back().dps / 1e12, now != spots.end() ? now->dps / 1e12 : 0.0);
+        }
+        check(ownMatches, "the owner's slate board: where each slate is now matches the build's DPS");
 
         // Share codes: a build survives the round trip, line breaks in a pasted code are ignored, junk is refused.
         const QString code = sharecode::encode(myth);
