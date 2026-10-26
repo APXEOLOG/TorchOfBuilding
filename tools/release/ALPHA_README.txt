@@ -14,15 +14,12 @@ Running it
    Two more Youga builds, checked against dummy runs, are in data\builds (youga_myth_test.json,
    youga_lewis_test.json).
 
-New in alpha.5 - please try these and tell me what feels off
+New in alpha.6 - please try these and tell me what feels off
 -------------------------------------------------------------
-- Upgrades tab (left, next to DPS): press Calculate. It lists the DPS change from common stat lines
-  and what each part of your build is worth (the DPS without it).
-- DPS tooltips: hover an item in Gear, a talent in Talents, a support in a Skills dropdown or a slate.
-- Slates: "Best spot" moves the selected slate to where it gives the most DPS.
-- Share codes: "Copy code" in the toolbar copies the build as text; "Import code..." opens one.
-- Support dropdowns no longer list supports that cannot support the skill.
-- An item can be worn in one slot only; items with the same name are told apart.
+- Fix: slates count for DPS only when they are on the board (a slate taken off in Edit layout, or
+  never placed, used to still count).
+- Pictures from the game on the Talents, Slates and Pactspirits tabs, and animated slates.
+Full list, including what alpha.5 added: PATCH_NOTES.txt next to this file.
 
 Layout
 ------
@@ -55,6 +52,6 @@ Known gaps
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.5"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.6"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).

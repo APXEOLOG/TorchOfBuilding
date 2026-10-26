@@ -1,0 +1,38 @@
+TorchOfBuilding - patch notes
+=============================
+
+0.1.0-alpha.6
+-------------
+Fixes
+- Slates count for DPS only when they are on the board. Before, a slate taken off in Edit layout, or
+  added but never placed, still added its DPS. It is now listed as inactive ("not on the board").
+  If you used alpha.5, re-check builds where you moved slates around.
+
+Pictures (game art from tlidb)
+- Talents: talent nodes, core talents and each god's board show their in-game pictures. An allocated
+  talent stays dark with a gold glow, so its picture stays readable.
+- Slates: each slate is drawn as one shape with one outline, filled with a slowly drifting nebula in
+  its god's colours, twinkling stars and the god's emblem. This also fixes the inside corners of L and
+  T slates being cut off. Pedigree of Gods shows its portrait, and Nether King's Divinity shows its own
+  picture for Judgment, Contamination and Banishment.
+- Pactspirits: each Pactspirit shows its portrait, and Fates show their pictures inside their circles,
+  with the ring coloured by the Fate's kind. The Pactspirit and Fate dropdowns show pictures too.
+
+Smaller changes
+- Goddess of Deception's slates are magenta and Nether King's a very dark indigo, like their in-game
+  icons.
+- Rows in the slate list are all the same height.
+
+Good to know
+- Hovering a slate works out its DPS without it and its best spot, so the first hover on a slate can
+  take a moment; later hovers are instant until the build changes.
+
+0.1.0-alpha.5
+-------------
+- Upgrades tab (left, next to DPS): press Calculate. It lists the DPS change from common stat lines
+  and what each part of your build is worth (the DPS without it).
+- DPS tooltips: hover an item in Gear, a talent in Talents, a support in a Skills dropdown or a slate.
+- Slates: "Best spot" moves the selected slate to where it gives the most DPS.
+- Share codes: "Copy code" in the toolbar copies the build as text; "Import code..." opens one.
+- Support dropdowns no longer list supports that cannot support the skill.
+- An item can be worn in one slot only; items with the same name are told apart.

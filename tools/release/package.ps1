@@ -1,6 +1,6 @@
 # Packages a Release build into dist\TorchOfBuilding-<version>\ and a zip next to it.
 # Run from a VS Developer PowerShell after: cmake --preset msvc; cmake --build --preset msvc-release --target TorchOfBuilding
-param([string]$Version = "0.1.0-alpha.5")
+param([string]$Version = "0.1.0-alpha.6")
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\.."
@@ -22,13 +22,14 @@ if (-not (Test-Path "$root\data\icons\*.png")) {
 }
 New-Item -ItemType Directory -Force "$out\data\icons" | Out-Null
 Copy-Item "$root\data\icons\*.png" "$out\data\icons"
-# Slate and talent pictures (scraper "images"; not in git), indexed by data\json\images.json, and the sharper
+# Slate, talent, Pactspirit and Fate pictures (scraper "images"; not in git), indexed by data\json\images.json, and the sharper
 # slate pictures cut from in-game screenshots (tools\art\slates_from_screenshot.py). Gear pictures are
 # indexed too but not shown, so they stay out of the package.
-foreach ($sub in "slates", "slates_hd", "talents") {
+foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates") {
     if (Test-Path "$root\data\icons\$sub") { Copy-Item "$root\data\icons\$sub" "$out\data\icons\$sub" -Recurse }
 }
 Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"
+Copy-Item "$PSScriptRoot\PATCH_NOTES.txt" "$out\PATCH_NOTES.txt"
 
 # Qt libraries and plugins, plus the Visual C++ runtime so testers need nothing installed.
 & "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations --no-opengl-sw "$out\TorchOfBuilding.exe" | Out-Null
