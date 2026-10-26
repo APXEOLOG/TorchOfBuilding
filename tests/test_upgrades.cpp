@@ -67,3 +67,39 @@ TEST_CASE("Contributions match removing each part by hand") {
     for (std::size_t i = 1; i < parts.size(); ++i)
         if (parts[i - 1].worth > 0.0 && parts[i].worth > 0.0) CHECK(parts[i - 1].worth >= parts[i].worth);
 }
+
+TEST_CASE("Support fit is read from the support card's text") {
+    const nlohmann::json& skills = gameData().skills;
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Multiple Projectiles") == SupportFit::Fits);
+    std::string why;
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Mass Effect", &why) == SupportFit::DoesNotFit);
+    CHECK(why == "it supports Empower Skills");
+    CHECK(supportFits(skills, "Aim", "Mass Effect") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Aim", "Well-Fought Battle") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Biting Cold", "Preparation") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Summon Thunder Magus", "Preparation") == SupportFit::DoesNotFit);   // a passive skill
+    CHECK(supportFits(skills, "Biting Cold", "Deepened Curse") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Summon Thunder Magus", "Precise: Superpower") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Focused Shot: Aspire (Magnificent)", &why) == SupportFit::DoesNotFit);
+    CHECK(why == "it only supports Focused Shot");
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Ailment Termination") == SupportFit::Unknown);   // "skills that hit enemies"
+    // A summon's supports act on its minion's skills: Target Projection works on Thunder Magus (confirmed in game).
+    CHECK(supportFits(skills, "Summon Thunder Magus", "Target Projection") != SupportFit::DoesNotFit);
+}
+
+// Every support in the test builds was set up in game, so none may be refused.
+TEST_CASE("No support in the Youga builds is refused") {
+    for (const char* file : {"youga_ultimate_one", "youga_myth_test", "youga_lewis_test"}) {
+        std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/" + file + ".json");
+        const nlohmann::json build = nlohmann::json::parse(in);
+        for (const char* kind : {"active", "passive"})
+            for (const auto& skill : build["skills"].value(kind, nlohmann::json::array()))
+                for (const auto& sup : skill.value("supports", nlohmann::json::array())) {
+                    if (!sup.is_object()) continue;
+                    std::string why;
+                    const std::string s = skill.value("name", ""), p = sup.value("name", "");
+                    INFO(file << ": " << p << " on " << s);
+                    CHECK(supportFits(gameData().skills, s, p, &why) != SupportFit::DoesNotFit);
+                }
+    }
+}

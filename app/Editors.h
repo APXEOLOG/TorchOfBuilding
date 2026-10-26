@@ -50,11 +50,21 @@ public:
     bool moveSkill(const std::string& kind, int from, int to);
     bool canMoveSupport(int from, int to);
     bool moveSupport(int from, int to);
+    // Main-skill DPS of a build; when set, hovering a support in a slot's dropdown shows the DPS change of
+    // putting it there (or that its card rules this skill out).
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
+    // That tooltip for support `name` ("(empty)" to clear) in support slot `slot` of the selected skill.
+    QString supportTooltip(int slot, const QString& name);
+    void selectSkillForTest(const std::string& kind, int index) { selectSkill(kind, index); }
 
 signals:
     void changed();
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+    std::function<double(const nlohmann::json&)> dpsOf_;
     void selectSkill(const std::string& kind, int index);
     nlohmann::json* selectedSkill();
     nlohmann::json* selectedSupport();

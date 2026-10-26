@@ -282,6 +282,21 @@ int main(int argc, char* argv[]) {
                   full.startsWith("Unallocating this point:") && full.contains("when empty"),
               "talent tooltips show the DPS change per point and for the whole talent");
 
+        // Support tooltips on Homing Frost Bolt (slot 4 holds Ailment Termination): a support its card rules out is
+        // refused without a number, another one shows the change against what it replaces.
+        nlohmann::json skillBuild = myth;
+        SkillsEditor skillTab(game.skills, game.traits);
+        skillTab.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+        skillTab.setBuild(&skillBuild);
+        skillTab.selectSkillForTest("active", 0);
+        const QString now = skillTab.supportTooltip(3, "Ailment Termination"), mass = skillTab.supportTooltip(3, "Mass Effect"),
+                      control = skillTab.supportTooltip(3, "Control Spell");
+        std::printf("    support now: %s\n    Mass Effect: %s\n    Control Spell: %s\n", qPrintable(now), qPrintable(mass),
+                    qPrintable(control));
+        check(now.startsWith("In this slot now") && mass.contains("cannot support Homing Frost Bolt") && !mass.contains("%") &&
+                  control.contains("(replacing Ailment Termination)") && control.contains(" DPS (<span"),
+              "support tooltips show the DPS change, or that the card rules the skill out");
+
         // Share codes: a build survives the round trip, line breaks in a pasted code are ignored, junk is refused.
         const QString code = sharecode::encode(myth);
         QString wrapped = code;

@@ -3,6 +3,7 @@
 #include "SkillBoard.h"
 
 #include "tob/Build.h"
+#include "tob/Upgrades.h"
 
 #include <QCheckBox>
 #include <QSpinBox>
@@ -52,6 +53,30 @@ QPushButton* button(const QString& text, QHBoxLayout* row) {
     auto* b = new QPushButton(text);
     row->addWidget(b);
     return b;
+}
+
+} // namespace
+
+namespace {
+
+// 7.941e12 -> "7.941T".
+QString dpsText(double v) {
+    static const char* kSuffix[] = {"", "K", "M", "B", "T", "Qa", "Qi"};
+    int i = 0;
+    while (std::abs(v) >= 1000.0 && i < 6) {
+        v /= 1000.0;
+        ++i;
+    }
+    return QString::number(v, 'f', i == 0 ? 1 : 3) + kSuffix[i];
+}
+
+QString changeText(double base, double now) {
+    if (base <= 0.0) return dpsText(now) + " DPS";
+    const double change = now / base - 1.0;
+    QString pct = (change >= 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";
+    const QString color = change > 1e-9 ? "#3aa655" : change < -1e-9 ? "#e05555" : "";
+    if (!color.isEmpty()) pct = "<span style='color:" + color + "'>" + pct + "</span>";
+    return dpsText(now) + " DPS (" + pct + ")";
 }
 
 } // namespace
@@ -453,6 +478,9 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         cellLayout->addWidget(supportLevel_[k], 0, Qt::AlignHCenter);
         supportGroup_->addButton(pick, k);
         supportSlots_[k] = combo;
+        // Hovering a support in the dropdown shows the DPS change of putting it in this slot.
+        combo->view()->viewport()->setProperty("tobSupportSlot", k);
+        combo->view()->viewport()->installEventFilter(this);
         connect(combo, &QComboBox::currentIndexChanged, this, [this, k, combo] {
             nlohmann::json* skill = selectedSkill();
             if (updating_ || !skill) return;
@@ -749,6 +777,52 @@ void SkillsEditor::showSupports() {
 
 // Default settings for a newly slotted support: canvas supports get 5 stars and their lines at the top
 // of each roll; Activation Mediums use the engine's defaults until changed.
+QString SkillsEditor::supportTooltip(int slot, const QString& name) {
+    nlohmann::json* skill = selectedSkill();
+    if (!dpsOf_ || !build_ || !skill || slot < 0 || slot >= kSupportSlots) return {};
+    const std::string skillName = skill->value("name", "");
+    const nlohmann::json& list = arrayAt(*skill, "supports");
+    const QString current = slot < static_cast<int>(list.size()) && list[slot].is_object() ? qs(list[slot].value("name", ""))
+                                                                                          : QString("(empty)");
+    const double base = dpsOf_(*build_);
+    if (name == current) return "In this slot now: " + dpsText(base) + " DPS";
+    if (name != "(empty)") {
+        std::string why;
+        if (tob::supportFits(skillData_, skillName, name.toStdString(), &why) == tob::SupportFit::DoesNotFit)
+            return "<b>" + name.toHtmlEscaped() + "</b> cannot support " + qs(skillName).toHtmlEscaped() + ": " +
+                   qs(why).toHtmlEscaped() + ".";
+    }
+    nlohmann::json after = *build_;
+    nlohmann::json& afterList = arrayAt(arrayAt(after["skills"], selKind_.c_str())[selIndex_], "supports");
+    while (static_cast<int>(afterList.size()) <= slot) afterList.push_back(nullptr);
+    if (name == "(empty)") {
+        afterList[slot] = nullptr;
+    } else {
+        afterList[slot] = {{"name", name.toStdString()}};
+        initSupport(afterList[slot]);
+    }
+    const QString head = name == "(empty)" ? QString("Emptying this slot") : "<b>" + name.toHtmlEscaped() + "</b>";
+    QString tip = head + (current == "(empty)" ? QString() : " (replacing " + current.toHtmlEscaped() + ")") + ": " +
+                  changeText(base, dpsOf_(after));
+    if (name != "(empty)" && tob::supportFits(skillData_, skillName, name.toStdString()) == tob::SupportFit::Unknown)
+        tip += "<br><i>Its card's rule (" +
+               qs(skillData_[name.toStdString()]["description"][0][0].get<std::string>()).toHtmlEscaped() +
+               ") was not checked.</i>";
+    return tip;
+}
+
+bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
+    const QVariant slot = watched->property("tobSupportSlot");
+    if (event->type() != QEvent::ToolTip || !dpsOf_ || !slot.isValid()) return QWidget::eventFilter(watched, event);
+    auto* help = static_cast<QHelpEvent*>(event);
+    QComboBox* combo = supportSlots_[slot.toInt()];
+    const QModelIndex index = combo->view()->indexAt(help->pos());
+    const QString text = index.isValid() ? supportTooltip(slot.toInt(), combo->itemText(index.row()).remove("  (hero trait)")) : QString();
+    if (text.isEmpty()) QToolTip::hideText();
+    else QToolTip::showText(help->globalPos(), text, static_cast<QWidget*>(watched));
+    return true;
+}
+
 void SkillsEditor::initSupport(nlohmann::json& sup) {
     const nlohmann::json* card = cardFor(skillData_, sup.value("name", ""));
     if (!card || !isCanvas(sup.value("name", ""))) return;
@@ -1089,29 +1163,6 @@ nlohmann::json GearEditor::withWorn(const QString& slot, long long id) const {
     return copy;
 }
 
-namespace {
-
-// 7.941e12 -> "7.941T".
-QString dpsText(double v) {
-    static const char* kSuffix[] = {"", "K", "M", "B", "T", "Qa", "Qi"};
-    int i = 0;
-    while (std::abs(v) >= 1000.0 && i < 6) {
-        v /= 1000.0;
-        ++i;
-    }
-    return QString::number(v, 'f', i == 0 ? 1 : 3) + kSuffix[i];
-}
-
-QString changeText(double base, double now) {
-    if (base <= 0.0) return dpsText(now) + " DPS";
-    const double change = now / base - 1.0;
-    QString pct = (change >= 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";
-    const QString color = change > 1e-9 ? "#3aa655" : change < -1e-9 ? "#e05555" : "";
-    if (!color.isEmpty()) pct = "<span style='color:" + color + "'>" + pct + "</span>";
-    return dpsText(now) + " DPS (" + pct + ")";
-}
-
-} // namespace
 
 QString GearEditor::slotTooltip(const QString& slot, long long id) const {
     if (!dpsOf_ || !build_) return {};

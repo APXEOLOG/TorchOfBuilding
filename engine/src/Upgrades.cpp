@@ -5,6 +5,10 @@
 #include "tob/SkillDps.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <optional>
+#include <set>
 
 namespace tob {
 
@@ -35,6 +39,122 @@ nlohmann::json without(const nlohmann::json& build, std::initializer_list<const 
 }
 
 } // namespace
+
+namespace {
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// "Empower, Defensive, Restoration, Curse, and Elixir" -> {"empower", ..., "elixir"}; "Attack Skills or Spell"
+// -> {"attack", "spell"}. Empty when a part is not a plain skill type.
+std::vector<std::string> skillTypes(std::string list) {
+    list = lower(list);
+    for (const char* filler : {" skills", " skill"})
+        for (std::size_t at; (at = list.find(filler)) != std::string::npos;) list.erase(at, std::strlen(filler));
+    for (const char* joiner : {", and ", ", or ", " and ", " or "})
+        for (std::size_t at; (at = list.find(joiner)) != std::string::npos;) list.replace(at, std::strlen(joiner), ",");
+    std::vector<std::string> out;
+    for (std::size_t start = 0; start <= list.size();) {
+        const std::size_t end = std::min(list.find(',', start), list.size());
+        std::string part = list.substr(start, end - start);
+        while (!part.empty() && (part.front() == ' ')) part.erase(part.begin());
+        while (!part.empty() && (part.back() == ' ' || part.back() == '.')) part.pop_back();
+        if (!part.empty()) out.push_back(part);
+        start = end + 1;
+    }
+    return out;
+}
+
+// A skill type a support names: a card tag ("Spell", "Spirit Magus") or the skill's kind ("Active", "Passive").
+// "Active Spell" and "Melee Attack" need both words. nullopt when the word is no known tag.
+std::optional<bool> hasType(const nlohmann::json& card, const std::string& type, const std::set<std::string>& known) {
+    const std::string category = lower(card.value("category", ""));
+    std::set<std::string> tags;
+    for (const auto& t : card.value("tags", nlohmann::json::array())) tags.insert(lower(t.get<std::string>()));
+    if (tags.count(type)) return true;
+    if (type == "active" || type == "passive") return category == type;
+    if (known.count(type)) return false;
+    // Two words, both known: "active spell", "melee attack".
+    if (const auto space = type.find(' '); space != std::string::npos) {
+        const auto a = hasType(card, type.substr(0, space), known), b = hasType(card, type.substr(space + 1), known);
+        if (a && b) return *a && *b;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
+                       std::string* reason) {
+    if (!skillData.contains(skill) || !skillData.contains(support)) return SupportFit::Unknown;
+    const nlohmann::json& card = skillData[skill];
+    const auto& desc = skillData[support].value("description", nlohmann::json::array());
+    if (desc.empty() || !desc[0].is_array() || desc[0].empty()) return SupportFit::Unknown;
+    // Every tag any skill has: a word in that list is a skill type.
+    static std::set<std::string> known = [&] {
+        std::set<std::string> k;
+        for (const auto& [name, c] : skillData.items())
+            for (const auto& t : c.value("tags", nlohmann::json::array())) k.insert(lower(t.get<std::string>()));
+        return k;
+    }();
+    std::string text = desc[0][0].get<std::string>();
+    SupportFit result = SupportFit::Unknown;
+    // Sentences: "Supports Empower Skills. Cannot support Summon Skills."
+    for (std::size_t start = 0; start < text.size();) {
+        std::size_t end = text.find(". ", start);
+        std::string sentence = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        start = end == std::string::npos ? text.size() : end + 2;
+        while (!sentence.empty() && (sentence.back() == '.' || sentence.back() == ' ')) sentence.pop_back();
+        const std::string low = lower(sentence);
+        const bool cannot = low.rfind("cannot support ", 0) == 0;
+        const bool supports = low.rfind("supports ", 0) == 0 || low.rfind("support ", 0) == 0;
+        if (!cannot && !supports) continue;
+        const std::string what = sentence.substr(sentence.find(' ', cannot ? 7 : 0) + 1);
+        // A single named skill: "Supports Focused Shot".
+        if (!cannot && skillData.contains(what) && lower(what) != "passive skill") {
+            if (what == skill) {
+                result = SupportFit::Fits;
+                continue;
+            }
+            if (reason) *reason = "it only supports " + what;
+            return SupportFit::DoesNotFit;
+        }
+        const std::string lowWhat = lower(what);
+        if (lowWhat.find("skill") == std::string::npos) return SupportFit::Unknown;
+        const auto types = skillTypes(what);
+        bool any = false, understood = !types.empty();
+        for (const std::string& t : types) {
+            const auto has = hasType(card, t, known);
+            if (!has) understood = false;
+            else any = any || *has;
+        }
+        if (!understood) {
+            if (cannot) continue;   // an unknown exclusion does not decide
+            return SupportFit::Unknown;
+        }
+        if (cannot && any) {
+            if (reason) *reason = "it cannot support " + what;
+            return SupportFit::DoesNotFit;
+        }
+        if (!cannot) {
+            // A summon's supports apply to its minion's own skills (Target Projection, "Supports Projectile Skills",
+            // works on Summon Thunder Magus), so the summon's card tags cannot rule a support out.
+            // Active or Passive is the summon skill's own slot, which does decide.
+            const bool kindOnly = std::any_of(types.begin(), types.end(), [](const std::string& t) {
+                return t == "active" || t == "passive" || t.rfind("active ", 0) == 0 || t.rfind("passive ", 0) == 0;
+            });
+            if (!any && !kindOnly && hasType(card, "summon", known).value_or(false)) return SupportFit::Unknown;
+            if (!any) {
+                if (reason) *reason = "it supports " + what;
+                return SupportFit::DoesNotFit;
+            }
+            result = SupportFit::Fits;
+        }
+    }
+    return result;
+}
 
 double buildDps(const GameData& data, const nlohmann::json& build) {
     const BuildState state = loadBuild(data, build);
