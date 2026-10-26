@@ -1,0 +1,8054 @@
+{
+ "gear": [
+  {
+   "slug": "Crosser",
+   "name": "Crosser",
+   "image": "gear/Icon_Equip_Weapon_2HSword_Epic_105_112.png"
+  },
+  {
+   "slug": "Frozen_Sight",
+   "name": "Frozen Sight",
+   "image": "gear/Icon_Equip_Weapon_Pistol_Epic_103_112.png"
+  },
+  {
+   "slug": "Glorious_Journey",
+   "name": "Glorious Journey",
+   "image": "gear/Icon_Equip_Armor_Epic_401_112.png"
+  },
+  {
+   "slug": "Omniscient_Prototype",
+   "name": "Omniscient Prototype",
+   "image": "gear/Icon_Equip_Armor_Epic_310_112.png"
+  },
+  {
+   "slug": "Awaiting",
+   "name": "Awaiting",
+   "image": "gear/Icon_Equip_Shoes_Epic_411_112.png"
+  },
+  {
+   "slug": "Enamor",
+   "name": "Enamor",
+   "image": "gear/Icon_Equip_Belt_Epic_213_112.png"
+  },
+  {
+   "slug": "Rock_Lizards_Skull",
+   "name": "Rock Lizard's Skull",
+   "image": "gear/Icon_Equip_Helmet_Epic_401_112.png"
+  },
+  {
+   "slug": "Siren_Faceguard",
+   "name": "Siren Faceguard",
+   "image": "gear/Icon_Equip_Helmet_Epic_410_112.png"
+  },
+  {
+   "slug": "Lone_Survivor",
+   "name": "Lone Survivor",
+   "image": "gear/Icon_Equip_Ring_Epic_213_112.png"
+  },
+  {
+   "slug": "Lonesome",
+   "name": "Lonesome",
+   "image": "gear/Icon_Equip_Ring_Epic_212_112.png"
+  },
+  {
+   "slug": "Spring_Resurrection",
+   "name": "Spring Resurrection",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_104_112.png"
+  },
+  {
+   "slug": "Shamed",
+   "name": "Shamed",
+   "image": "gear/Icon_Equip_Weapon_2HSword_Epic_105_112.png"
+  },
+  {
+   "slug": "Scorching_Words",
+   "name": "Scorching Words",
+   "image": "gear/Icon_Equip_Weapon_1HMace_Epic_101_112.png"
+  },
+  {
+   "slug": "Eternal_Moon",
+   "name": "Eternal Moon",
+   "image": "gear/Icon_Equip_Weapon_Claw_Epic_101_112.png"
+  },
+  {
+   "slug": "Phantasm",
+   "name": "Phantasm",
+   "image": "gear/Icon_Equip_Armor_Epic_412_112.png"
+  },
+  {
+   "slug": "Dragon_Scale_Shoes",
+   "name": "Dragon Scale Shoes",
+   "image": "gear/Icon_Equip_Shoes_Epic_401_112.png"
+  },
+  {
+   "slug": "Shield_of_Judgment",
+   "name": "Shield of Judgment",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_106_112.png"
+  },
+  {
+   "slug": "Last_Stand",
+   "name": "Last Stand",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_106_112.png"
+  },
+  {
+   "slug": "Blessing_Pendant",
+   "name": "Blessing Pendant",
+   "image": "gear/Icon_Equip_Amulet_Epic_411_112.png"
+  },
+  {
+   "slug": "Elemental_Whisper_Belt",
+   "name": "Elemental Whisper Belt",
+   "image": "gear/Icon_Equip_Belt_Epic_405_112.png"
+  },
+  {
+   "slug": "Scorching_Wave",
+   "name": "Scorching Wave",
+   "image": "gear/Icon_Equip_Weapon_Shotgun_Epic_101_112.png"
+  },
+  {
+   "slug": "Ralphs_Ambition",
+   "name": "Ralph's Ambition",
+   "image": "gear/Icon_Equip_Weapon_crossbow_Epic_104_112.png"
+  },
+  {
+   "slug": "Fire_Shielding_Prosthetics",
+   "name": "Fire Shielding Prosthetics",
+   "image": "gear/Icon_Equip_Shoes_Epic_416_112.png"
+  },
+  {
+   "slug": "Thunder_Channeling_Prosthetics",
+   "name": "Thunder Channeling Prosthetics",
+   "image": "gear/Icon_Equip_Shoes_Epic_418_112.png"
+  },
+  {
+   "slug": "Cold_Sanctuary_Prosthetics",
+   "name": "Cold Sanctuary Prosthetics",
+   "image": "gear/Icon_Equip_Shoes_Epic_417_112.png"
+  },
+  {
+   "slug": "Pentagram_Astrolabe",
+   "name": "Pentagram Astrolabe",
+   "image": "gear/Icon_Equip_Amulet_Epic_412_112.png"
+  },
+  {
+   "slug": "Desire_of_Survival",
+   "name": "Desire of Survival",
+   "image": "gear/Icon_Equip_Belt_Epic_412_112.png"
+  },
+  {
+   "slug": "Interlocking_Soul",
+   "name": "Interlocking Soul",
+   "image": "gear/Icon_Equip_Weapon_1HMace_Epic_104_112.png"
+  },
+  {
+   "slug": "Ice_Pulse",
+   "name": "Ice Pulse",
+   "image": "gear/Icon_Equip_Gloves_Epic_409_112.png"
+  },
+  {
+   "slug": "Despised_Shadow",
+   "name": "Despised Shadow",
+   "image": "gear/Icon_Equip_Amulet_Epic_322_112.png"
+  },
+  {
+   "slug": "Boots_of_Sinned_Fire",
+   "name": "Boots of Sinned Fire",
+   "image": "gear/Icon_Equip_Shoes_Epic_402_112.png"
+  },
+  {
+   "slug": "Revered_Light",
+   "name": "Revered Light",
+   "image": "gear/Icon_Equip_Ring_Epic_219_112.png"
+  },
+  {
+   "slug": "Sages_Foresight",
+   "name": "Sage's Foresight",
+   "image": "gear/Icon_Equip_Weapon_Staff_Epic_103_112.png"
+  },
+  {
+   "slug": "Grace_Boots",
+   "name": "Grace Boots",
+   "image": "gear/Icon_Equip_Shoes_Epic_407_112.png"
+  },
+  {
+   "slug": "Air_Treaders",
+   "name": "Air Treaders",
+   "image": "gear/Icon_Equip_Shoes_Epic_421_112.png"
+  },
+  {
+   "slug": "Scepter_of_Excommunication",
+   "name": "Scepter of Excommunication",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_103_112.png"
+  },
+  {
+   "slug": "Born_in_Fire",
+   "name": "Born in Fire",
+   "image": "gear/Icon_Equip_Ring_Epic_401_112.png"
+  },
+  {
+   "slug": "Berserker_Bracer",
+   "name": "Berserker Bracer",
+   "image": "gear/Icon_Equip_Gloves_Epic_404_112.png"
+  },
+  {
+   "slug": "Wind_Chasers",
+   "name": "Wind Chasers",
+   "image": "gear/Icon_Equip_Shoes_Epic_422_112.png"
+  },
+  {
+   "slug": "Cover_the_Sun",
+   "name": "Cover the Sun",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_103_112.png"
+  },
+  {
+   "slug": "Reverse-Reverse-Reverse_Mirror",
+   "name": "Reverse-Reverse-Reverse Mirror",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_103_112.png"
+  },
+  {
+   "slug": "Steels_Lament",
+   "name": "Steel's Lament",
+   "image": "gear/Icon_Equip_Belt_Epic_401_112.png"
+  },
+  {
+   "slug": "Silent_Sentry_Shield",
+   "name": "Silent Sentry Shield",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_105_112.png"
+  },
+  {
+   "slug": "Ownerless",
+   "name": "Ownerless",
+   "image": "gear/Icon_Equip_Amulet_Epic_414_112.png"
+  },
+  {
+   "slug": "Shadow_of_Thunderlights_Touch",
+   "name": "Shadow of Thunderlight's Touch",
+   "image": "gear/Icon_Equip_Weapon_Bow_Epic_103_112.png"
+  },
+  {
+   "slug": "Plain_Echo",
+   "name": "Plain Echo",
+   "image": "gear/Icon_Equip_Weapon_crossbow_Epic_104_112.png"
+  },
+  {
+   "slug": "Brainwave_Emitter",
+   "name": "Brainwave Emitter",
+   "image": "gear/Icon_Equip_Helmet_Epic_327_112.png"
+  },
+  {
+   "slug": "Feline_Gloves",
+   "name": "Feline Gloves",
+   "image": "gear/Icon_Equip_Gloves_Epic_408_112.png"
+  },
+  {
+   "slug": "Fighting_Stompers",
+   "name": "Fighting Stompers",
+   "image": "gear/Icon_Equip_Shoes_Epic_412_112.png"
+  },
+  {
+   "slug": "Silver_Frost",
+   "name": "Silver Frost",
+   "image": "gear/Icon_Equip_Ring_Epic_225_112.png"
+  },
+  {
+   "slug": "Boors_Iron_Crown",
+   "name": "Boor's Iron Crown",
+   "image": "gear/Icon_Equip_Helmet_Epic_319_112.png"
+  },
+  {
+   "slug": "Ralphs_Journey",
+   "name": "Ralph's Journey",
+   "image": "gear/Icon_Equip_Shoes_Epic_426_112.png"
+  },
+  {
+   "slug": "Photophobia",
+   "name": "Photophobia",
+   "image": "gear/Icon_Equip_Amulet_Epic_318_112.png"
+  },
+  {
+   "slug": "Scarlet_Decree",
+   "name": "Scarlet Decree",
+   "image": "gear/Icon_Equip_Helmet_Epic_411_112.png"
+  },
+  {
+   "slug": "Varagons_Attack",
+   "name": "Varagon's Attack",
+   "image": "gear/Icon_Equip_Weapon_2HAxe_Epic_106_112.png"
+  },
+  {
+   "slug": "Thunder_Branch",
+   "name": "Thunder Branch",
+   "image": "gear/Icon_Equip_Weapon_1HSword_Epic_103_112.png"
+  },
+  {
+   "slug": "Frozen_Will",
+   "name": "Frozen Will",
+   "image": "gear/Icon_Equip_Weapon_1HMace_Epic_104_112.png"
+  },
+  {
+   "slug": "Imploration_Dagger",
+   "name": "Imploration Dagger",
+   "image": "gear/Icon_Equip_Weapon_Dagger_Epic_103_112.png"
+  },
+  {
+   "slug": "Sun-shooter_Long_Bow",
+   "name": "Sun-shooter Long Bow",
+   "image": "gear/Icon_Equip_Weapon_Bow_Epic_105_112.png"
+  },
+  {
+   "slug": "Fire_Lords_Promise",
+   "name": "Fire Lord's Promise",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_105_112.png"
+  },
+  {
+   "slug": "Furious_Mans_Body",
+   "name": "Furious Man's Body",
+   "image": "gear/Icon_Equip_Armor_Epic_316_112.png"
+  },
+  {
+   "slug": "Magnus_Jealousy",
+   "name": "Magnus' Jealousy",
+   "image": "gear/Icon_Equip_Armor_Epic_318_112.png"
+  },
+  {
+   "slug": "Ralphs_Burial",
+   "name": "Ralph's Burial",
+   "image": "gear/Icon_Equip_Armor_Epic_319_112.png"
+  },
+  {
+   "slug": "Israfels_Sorrow",
+   "name": "Israfel's Sorrow",
+   "image": "gear/Icon_Equip_Armor_Epic_320_112.png"
+  },
+  {
+   "slug": "Genius_Battlegear",
+   "name": "Genius Battlegear",
+   "image": "gear/Icon_Equip_Armor_Epic_441_112.png"
+  },
+  {
+   "slug": "Vendettas_Sleeve-Blade",
+   "name": "Vendetta's Sleeve-Blade",
+   "image": "gear/Icon_Equip_Gloves_Epic_439_112.png"
+  },
+  {
+   "slug": "Searing_Finger_Bone",
+   "name": "Searing Finger Bone",
+   "image": "gear/Icon_Equip_Ring_Epic_410_112.png"
+  },
+  {
+   "slug": "Unholy_Prayer",
+   "name": "Unholy Prayer",
+   "image": "gear/Icon_Equip_Ring_Epic_220_112.png"
+  },
+  {
+   "slug": "Unholy_Prayer",
+   "name": "Unholy Prayer",
+   "image": "gear/Icon_Equip_Ring_Epic_220_112.png"
+  },
+  {
+   "slug": "Unholy_Prayer",
+   "name": "Unholy Prayer",
+   "image": "gear/Icon_Equip_Ring_Epic_220_112.png"
+  },
+  {
+   "slug": "Ladys_Tears",
+   "name": "Lady's Tears",
+   "image": "gear/Icon_Equip_Amulet_Epic_321_112.png"
+  },
+  {
+   "slug": "Broken_Dream",
+   "name": "Broken Dream",
+   "image": "gear/Icon_Equip_Amulet_Epic_334_112.png"
+  },
+  {
+   "slug": "Cry_of_Divinity",
+   "name": "Cry of Divinity",
+   "image": "gear/Icon_Equip_Belt_Epic_415_112.png"
+  },
+  {
+   "slug": "Call_of_Souls",
+   "name": "Call of Souls",
+   "image": "gear/Icon_Equip_Belt_Epic_216_112.png"
+  },
+  {
+   "slug": "Marksman_Bracers",
+   "name": "Marksman Bracers",
+   "image": "gear/Icon_Equip_Gloves_Epic_411_112.png"
+  },
+  {
+   "slug": "Vestment_of_Song",
+   "name": "Vestment of Song",
+   "image": "gear/Icon_Equip_Armor_Epic_410_112.png"
+  },
+  {
+   "slug": "Corrupted_Marrow",
+   "name": "Corrupted Marrow",
+   "image": "gear/Icon_Equip_Helmet_Epic_307_112.png"
+  },
+  {
+   "slug": "Frozen_Lightning",
+   "name": "Frozen Lightning",
+   "image": "gear/Icon_Equip_Ring_Epic_414_112.png"
+  },
+  {
+   "slug": "Clay_Dolls_Broken_Finger",
+   "name": "Clay Doll's Broken Finger",
+   "image": "gear/Icon_Equip_Ring_Epic_215_112.png"
+  },
+  {
+   "slug": "Will",
+   "name": "Will",
+   "image": "gear/Icon_Equip_Weapon_2HSword_Epic_105_112.png"
+  },
+  {
+   "slug": "Misubes_Refusal",
+   "name": "Misube's Refusal",
+   "image": "gear/Icon_Equip_Weapon_1HMace_Epic_104_112.png"
+  },
+  {
+   "slug": "Royal_Guards_Boots",
+   "name": "Royal Guard's Boots",
+   "image": "gear/Icon_Equip_Shoes_Epic_406_112.png"
+  },
+  {
+   "slug": "Tricksters_Tread",
+   "name": "Trickster's Tread",
+   "image": "gear/Icon_Equip_Shoes_Epic_432_112.png"
+  },
+  {
+   "slug": "Chain_of_Resistance",
+   "name": "Chain of Resistance",
+   "image": "gear/Icon_Equip_Amulet_Epic_401_112.png"
+  },
+  {
+   "slug": "Mercurial_Torment",
+   "name": "Mercurial Torment",
+   "image": "gear/Icon_Equip_Amulet_Epic_328_112.png"
+  },
+  {
+   "slug": "Boom_Gloves",
+   "name": "Boom Gloves",
+   "image": "gear/Icon_Equip_Gloves_Epic_407_112.png"
+  },
+  {
+   "slug": "Witchdoctors_Herb_Bag",
+   "name": "Witchdoctor's Herb Bag",
+   "image": "gear/Icon_Equip_Belt_Epic_408_112.png"
+  },
+  {
+   "slug": "Scorching_Tempo",
+   "name": "Scorching Tempo",
+   "image": "gear/Icon_Equip_Weapon_Staff_Epic_001_112.png"
+  },
+  {
+   "slug": "Sages_Shackle",
+   "name": "Sage's Shackle",
+   "image": "gear/Icon_Equip_Amulet_Epic_415_112.png"
+  },
+  {
+   "slug": "Entangled_Root",
+   "name": "Entangled Root",
+   "image": "gear/Icon_Equip_Belt_Epic_222_112.png"
+  },
+  {
+   "slug": "Oathkeeper",
+   "name": "Oathkeeper",
+   "image": "gear/Icon_Equip_Weapon_1HSword_Epic_105_112.png"
+  },
+  {
+   "slug": "Silent_Aria",
+   "name": "Silent Aria",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_103_112.png"
+  },
+  {
+   "slug": "Gauze_of_Phantom_Sin",
+   "name": "Gauze of Phantom Sin",
+   "image": "gear/Icon_Equip_Armor_Epic_321_112.png"
+  },
+  {
+   "slug": "Varagons_Lament",
+   "name": "Varagon's Lament",
+   "image": "gear/Icon_Equip_Armor_Epic_445_112.png"
+  },
+  {
+   "slug": "Sea_Splitter",
+   "name": "Sea Splitter",
+   "image": "gear/Icon_Equip_Gloves_Epic_417_112.png"
+  },
+  {
+   "slug": "Vows_Grasp",
+   "name": "Vow's Grasp",
+   "image": "gear/Icon_Equip_Gloves_Epic_425_112.png"
+  },
+  {
+   "slug": "Tyrants_Smoldering_Hold",
+   "name": "Tyrant's Smoldering Hold",
+   "image": "gear/Icon_Equip_Gloves_Epic_426_112.png"
+  },
+  {
+   "slug": "Alloy_Covenant",
+   "name": "Alloy Covenant",
+   "image": "gear/Icon_Equip_Gloves_Epic_427_112.png"
+  },
+  {
+   "slug": "Providential_Grace",
+   "name": "Providential Grace",
+   "image": "gear/Icon_Equip_Gloves_Epic_430_112.png"
+  },
+  {
+   "slug": "Hand_of_Malice",
+   "name": "Hand of Malice",
+   "image": "gear/Icon_Equip_Gloves_Epic_432_112.png"
+  },
+  {
+   "slug": "Golden_Touch",
+   "name": "Golden Touch",
+   "image": "gear/Icon_Equip_Gloves_Epic_440_112.png"
+  },
+  {
+   "slug": "Prayer_Bead_of_Evil",
+   "name": "Prayer Bead of Evil",
+   "image": "gear/Icon_Equip_Amulet_Epic_325_112.png"
+  },
+  {
+   "slug": "Throat-Slasher",
+   "name": "Throat-Slasher",
+   "image": "gear/Icon_Equip_Weapon_Claw_Epic_102_112.png"
+  },
+  {
+   "slug": "On_the_Sublime",
+   "name": "On the Sublime",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_103_112.png"
+  },
+  {
+   "slug": "Imperious_Verdict",
+   "name": "Imperious Verdict",
+   "image": "gear/Icon_Equip_Armor_Epic_446_112.png"
+  },
+  {
+   "slug": "Agony_of_Lost_Self",
+   "name": "Agony of Lost Self",
+   "image": "gear/Icon_Equip_Armor_Epic_444_112.png"
+  },
+  {
+   "slug": "Ice_and_Fire",
+   "name": "Ice and Fire",
+   "image": "gear/Icon_Equip_Gloves_Epic_406_112.png"
+  },
+  {
+   "slug": "Pathfinders_Path",
+   "name": "Pathfinder's Path",
+   "image": "gear/Icon_Equip_Shoes_Epic_431_112.png"
+  },
+  {
+   "slug": "Necklace_of_Inverse",
+   "name": "Necklace of Inverse",
+   "image": "gear/Icon_Equip_Amulet_Epic_331_112.png"
+  },
+  {
+   "slug": "Frostbolt",
+   "name": "Frostbolt",
+   "image": "gear/Icon_Equip_Amulet_Epic_332_112.png"
+  },
+  {
+   "slug": "Arminius_Guillotine",
+   "name": "Arminius Guillotine",
+   "image": "gear/Icon_Equip_Weapon_2HAxe_Epic_101_112.png"
+  },
+  {
+   "slug": "Highest_Glance",
+   "name": "Highest Glance",
+   "image": "gear/Icon_Equip_Weapon_2HAxe_Epic_001_112.png"
+  },
+  {
+   "slug": "End_Night_Banquet",
+   "name": "End Night Banquet",
+   "image": "gear/Icon_Equip_Weapon_1HAxe_Epic_101_112.png"
+  },
+  {
+   "slug": "Ominous_Gift",
+   "name": "Ominous Gift",
+   "image": "gear/Icon_Equip_Weapon_1HAxe_Epic_001_112.png"
+  },
+  {
+   "slug": "Circular_Clearing",
+   "name": "Circular Clearing",
+   "image": "gear/Icon_Equip_Weapon_2HSword_Epic_101_112.png"
+  },
+  {
+   "slug": "Cursed_Flame",
+   "name": "Cursed Flame",
+   "image": "gear/Icon_Equip_Weapon_2HSword_Epic_101_112.png"
+  },
+  {
+   "slug": "Harbingers_Reversed_Plumes",
+   "name": "Harbinger's Reversed Plumes",
+   "image": "gear/Icon_Equip_Weapon_2HSword_Epic_104_112.png"
+  },
+  {
+   "slug": "Farewell_Desire",
+   "name": "Farewell Desire",
+   "image": "gear/Icon_Equip_Weapon_1HSword_Epic_001_112.png"
+  },
+  {
+   "slug": "Fleeting_Regret",
+   "name": "Fleeting Regret",
+   "image": "gear/Icon_Equip_Weapon_1HSword_Epic_106_112.png"
+  },
+  {
+   "slug": "Incorrect_Arbitration",
+   "name": "Incorrect Arbitration",
+   "image": "gear/Icon_Equip_Weapon_2HMace_Epic_103_112.png"
+  },
+  {
+   "slug": "Steel_Stagnation",
+   "name": "Steel Stagnation",
+   "image": "gear/Icon_Equip_Weapon_1HMace_Epic_001_112.png"
+  },
+  {
+   "slug": "Elemental_Whirl",
+   "name": "Elemental Whirl",
+   "image": "gear/Icon_Equip_Weapon_Claw_Epic_003_112.png"
+  },
+  {
+   "slug": "Flying_Bird",
+   "name": "Flying Bird",
+   "image": "gear/Icon_Equip_Weapon_Claw_Epic_004_112.png"
+  },
+  {
+   "slug": "Memory",
+   "name": "Memory",
+   "image": "gear/Icon_Equip_Weapon_Dagger_Epic_001_112.png"
+  },
+  {
+   "slug": "Shadow_of_Thunderlights_Eyes",
+   "name": "Shadow of Thunderlight's Eyes",
+   "image": "gear/Icon_Equip_Weapon_Dagger_Epic_105_112.png"
+  },
+  {
+   "slug": "Frantic_Shadow",
+   "name": "Frantic Shadow",
+   "image": "gear/Icon_Equip_Weapon_Dagger_Epic_002_112.png"
+  },
+  {
+   "slug": "Mountain_Howling",
+   "name": "Mountain Howling",
+   "image": "gear/Icon_Equip_Weapon_Bow_Epic_103_112.png"
+  },
+  {
+   "slug": "Bow_of_Endless_Dusk",
+   "name": "Bow of Endless Dusk",
+   "image": "gear/Icon_Equip_Weapon_Bow_Epic_001_112.png"
+  },
+  {
+   "slug": "Glacial_Abyss_Arrow",
+   "name": "Glacial Abyss Arrow",
+   "image": "gear/Icon_Equip_Weapon_Bow_Epic_001_112.png"
+  },
+  {
+   "slug": "King_Lionhearts_Ambition",
+   "name": "King Lionheart's Ambition",
+   "image": "gear/Icon_Equip_Weapon_Shotgun_Epic_002_112.png"
+  },
+  {
+   "slug": "Severed_Wrist",
+   "name": "Severed Wrist",
+   "image": "gear/Icon_Equip_Weapon_Pistol_Epic_003_112.png"
+  },
+  {
+   "slug": "Buzzing",
+   "name": "Buzzing",
+   "image": "gear/Icon_Equip_Weapon_Pistol_Epic_103_112.png"
+  },
+  {
+   "slug": "Gravel",
+   "name": "Gravel",
+   "image": "gear/Icon_Equip_Weapon_Pistol_Epic_002_112.png"
+  },
+  {
+   "slug": "Dumb_Voice",
+   "name": "Dumb Voice",
+   "image": "gear/Icon_Equip_Weapon_crossbow_Epic_101_112.png"
+  },
+  {
+   "slug": "Jumble_Ice",
+   "name": "Jumble Ice",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_001_112.png"
+  },
+  {
+   "slug": "Shadow_of_Thunderlights_Fury",
+   "name": "Shadow of Thunderlight's Fury",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_001_112.png"
+  },
+  {
+   "slug": "Twisted_Branch",
+   "name": "Twisted Branch",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_105_112.png"
+  },
+  {
+   "slug": "Oversight",
+   "name": "Oversight",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_104_112.png"
+  },
+  {
+   "slug": "Supreme_Throne",
+   "name": "Supreme Throne",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_001_112.png"
+  },
+  {
+   "slug": "Fiery_Oath",
+   "name": "Fiery Oath",
+   "image": "gear/Icon_Equip_Weapon_Wand_Epic_001_112.png"
+  },
+  {
+   "slug": "Unbreakable_Armor",
+   "name": "Unbreakable Armor",
+   "image": "gear/Icon_Equip_Armor_Epic_403_112.png"
+  },
+  {
+   "slug": "Dragon_Breath_Armor",
+   "name": "Dragon Breath Armor",
+   "image": "gear/Icon_Equip_Armor_Epic_404_112.png"
+  },
+  {
+   "slug": "Evil_Heart_Armor",
+   "name": "Evil Heart Armor",
+   "image": "gear/Icon_Equip_Armor_Epic_201_112.png"
+  },
+  {
+   "slug": "Shattered_Moonlight",
+   "name": "Shattered Moonlight",
+   "image": "gear/Icon_Equip_Armor_Epic_202_112.png"
+  },
+  {
+   "slug": "Crimson_King",
+   "name": "Crimson King",
+   "image": "gear/Icon_Equip_Armor_Epic_203_112.png"
+  },
+  {
+   "slug": "Kingly_Armor",
+   "name": "Kingly Armor",
+   "image": "gear/Icon_Equip_Armor_Epic_408_112.png"
+  },
+  {
+   "slug": "Iced_Drinkers_Cage",
+   "name": "Iced Drinker's Cage",
+   "image": "gear/Icon_Equip_Armor_Epic_315_112.png"
+  },
+  {
+   "slug": "Royal_Cycle",
+   "name": "Royal Cycle",
+   "image": "gear/Icon_Equip_Armor_Epic_301_112.png"
+  },
+  {
+   "slug": "Undying_Faith",
+   "name": "Undying Faith",
+   "image": "gear/Icon_Equip_Armor_Epic_415_112.png"
+  },
+  {
+   "slug": "Endless_Fortress",
+   "name": "Endless Fortress",
+   "image": "gear/Icon_Equip_Armor_Epic_205_112.png"
+  },
+  {
+   "slug": "Martyrs_Staff",
+   "name": "Martyr's Staff",
+   "image": "gear/Icon_Equip_Armor_Epic_416_112.png"
+  },
+  {
+   "slug": "Corrupted_Bulwark",
+   "name": "Corrupted Bulwark",
+   "image": "gear/Icon_Equip_Armor_Epic_417_112.png"
+  },
+  {
+   "slug": "Void_Embankment",
+   "name": "Void Embankment",
+   "image": "gear/Icon_Equip_Armor_Epic_419_112.png"
+  },
+  {
+   "slug": "Double_Rainbow",
+   "name": "Double Rainbow",
+   "image": "gear/Icon_Equip_Armor_Epic_423_112.png"
+  },
+  {
+   "slug": "Flaming_Evil",
+   "name": "Flaming Evil",
+   "image": "gear/Icon_Equip_Armor_Epic_424_112.png"
+  },
+  {
+   "slug": "Frozen_Path",
+   "name": "Frozen Path",
+   "image": "gear/Icon_Equip_Armor_Epic_425_112.png"
+  },
+  {
+   "slug": "Fleeting_Sky",
+   "name": "Fleeting Sky",
+   "image": "gear/Icon_Equip_Armor_Epic_426_112.png"
+  },
+  {
+   "slug": "Cicada_Shell",
+   "name": "Cicada Shell",
+   "image": "gear/Icon_Equip_Armor_Epic_427_112.png"
+  },
+  {
+   "slug": "Heavyware",
+   "name": "Heavyware",
+   "image": "gear/Icon_Equip_Armor_Epic_206_112.png"
+  },
+  {
+   "slug": "Stellar_Vestment_of_Eminence",
+   "name": "Stellar Vestment of Eminence",
+   "image": "gear/Icon_Equip_Armor_Epic_304_112.png"
+  },
+  {
+   "slug": "Twilight_Vestment",
+   "name": "Twilight Vestment",
+   "image": "gear/Icon_Equip_Armor_Epic_306_112.png"
+  },
+  {
+   "slug": "Devouring_Tide",
+   "name": "Devouring Tide",
+   "image": "gear/Icon_Equip_Armor_Epic_308_112.png"
+  },
+  {
+   "slug": "Arrival_of_the_Polar_Night",
+   "name": "Arrival of the Polar Night",
+   "image": "gear/Icon_Equip_Armor_Epic_428_112.png"
+  },
+  {
+   "slug": "Mere_Eternity",
+   "name": "Mere Eternity",
+   "image": "gear/Icon_Equip_Armor_Epic_311_112.png"
+  },
+  {
+   "slug": "Friend_Nemesis",
+   "name": "Friend Nemesis",
+   "image": "gear/Icon_Equip_Armor_Epic_312_112.png"
+  },
+  {
+   "slug": "Mad_Doctors_Silver-Plated_Lung",
+   "name": "Mad Doctor's Silver-Plated Lung",
+   "image": "gear/Icon_Equip_Armor_Epic_317_112.png"
+  },
+  {
+   "slug": "Blight",
+   "name": "Blight",
+   "image": "gear/Icon_Equip_Armor_Epic_324_112.png"
+  },
+  {
+   "slug": "Ruinous_Star",
+   "name": "Ruinous Star",
+   "image": "gear/Icon_Equip_Armor_Epic_325_112.png"
+  },
+  {
+   "slug": "Agonys_Embrace",
+   "name": "Agony's Embrace",
+   "image": "gear/Icon_Equip_Armor_Epic_322_112.png"
+  },
+  {
+   "slug": "Lightning_Strikers_Sacrum",
+   "name": "Lightning Striker's Sacrum",
+   "image": "gear/Icon_Equip_Armor_Epic_323_112.png"
+  },
+  {
+   "slug": "Trinity",
+   "name": "Trinity",
+   "image": "gear/Icon_Equip_Armor_Epic_440_112.png"
+  },
+  {
+   "slug": "Futile_Tradeoff",
+   "name": "Futile Tradeoff",
+   "image": "gear/Icon_Equip_Armor_Epic_449_112.png"
+  },
+  {
+   "slug": "Silent_Avowal",
+   "name": "Silent Avowal",
+   "image": "gear/Icon_Equip_Armor_Epic_448_112.png"
+  },
+  {
+   "slug": "The_Three_Saints",
+   "name": "The Three Saints",
+   "image": "gear/Icon_Equip_Armor_Epic_451_112.png"
+  },
+  {
+   "slug": "Silent_Monologue",
+   "name": "Silent Monologue",
+   "image": "gear/Icon_Equip_Armor_Epic_450_112.png"
+  },
+  {
+   "slug": "Uross_Bond",
+   "name": "Uros's Bond",
+   "image": "gear/Icon_Equip_Armor_Epic_452_112.png"
+  },
+  {
+   "slug": "Last_Words_of_Chaos",
+   "name": "Last Words of Chaos",
+   "image": "gear/Icon_Equip_Helmet_Epic_403_112.png"
+  },
+  {
+   "slug": "Legendary_Soldier_Spectacles",
+   "name": "Legendary Soldier Spectacles",
+   "image": "gear/Icon_Equip_Helmet_Epic_301_112.png"
+  },
+  {
+   "slug": "Machine_Lord",
+   "name": "Machine Lord",
+   "image": "gear/Icon_Equip_Helmet_Epic_303_112.png"
+  },
+  {
+   "slug": "Opening_Heart",
+   "name": "Opening Heart",
+   "image": "gear/Icon_Equip_Helmet_Epic_405_112.png"
+  },
+  {
+   "slug": "Cold_Breath",
+   "name": "Cold Breath",
+   "image": "gear/Icon_Equip_Helmet_Epic_406_112.png"
+  },
+  {
+   "slug": "Surging_Inspiration",
+   "name": "Surging Inspiration",
+   "image": "gear/Icon_Equip_Helmet_Epic_302_112.png"
+  },
+  {
+   "slug": "Fiend_Crown",
+   "name": "Fiend Crown",
+   "image": "gear/Icon_Equip_Helmet_Epic_201_112.png"
+  },
+  {
+   "slug": "Webbed_Arcane_Headscarf",
+   "name": "Webbed Arcane Headscarf",
+   "image": "gear/Icon_Equip_Helmet_Epic_408_112.png"
+  },
+  {
+   "slug": "Blind_Vision",
+   "name": "Blind Vision",
+   "image": "gear/Icon_Equip_Helmet_Epic_409_112.png"
+  },
+  {
+   "slug": "Awakening_Skull",
+   "name": "Awakening Skull",
+   "image": "gear/Icon_Equip_Helmet_Epic_412_112.png"
+  },
+  {
+   "slug": "Imperial_Iron_Sentry",
+   "name": "Imperial Iron Sentry",
+   "image": "gear/Icon_Equip_Helmet_Epic_202_112.png"
+  },
+  {
+   "slug": "Tide_of_the_Styx",
+   "name": "Tide of the Styx",
+   "image": "gear/Icon_Equip_Helmet_Epic_203_112.png"
+  },
+  {
+   "slug": "Suns_Embrace",
+   "name": "Sun's Embrace",
+   "image": "gear/Icon_Equip_Helmet_Epic_305_112.png"
+  },
+  {
+   "slug": "Thunder_Jawbone",
+   "name": "Thunder Jawbone",
+   "image": "gear/Icon_Equip_Helmet_Epic_306_112.png"
+  },
+  {
+   "slug": "When_Winter_Comes",
+   "name": "When Winter Comes",
+   "image": "gear/Icon_Equip_Helmet_Epic_309_112.png"
+  },
+  {
+   "slug": "Fools_Crown",
+   "name": "Fool's Crown",
+   "image": "gear/Icon_Equip_Helmet_Epic_311_112.png"
+  },
+  {
+   "slug": "Divine_Ember",
+   "name": "Divine Ember",
+   "image": "gear/Icon_Equip_Helmet_Epic_312_112.png"
+  },
+  {
+   "slug": "Hekates_Vision",
+   "name": "Hekate's Vision",
+   "image": "gear/Icon_Equip_Helmet_Epic_313_112.png"
+  },
+  {
+   "slug": "Hunting_the_Eye_of_the_Kraken",
+   "name": "Hunting the Eye of the Kraken",
+   "image": "gear/Icon_Equip_Helmet_Epic_314_112.png"
+  },
+  {
+   "slug": "Flying_Light_at_Daybreak",
+   "name": "Flying Light at Daybreak",
+   "image": "gear/Icon_Equip_Helmet_Epic_413_112.png"
+  },
+  {
+   "slug": "Troublemaker",
+   "name": "Troublemaker",
+   "image": "gear/Icon_Equip_Helmet_Epic_317_112.png"
+  },
+  {
+   "slug": "Legless_Birds_Lament",
+   "name": "Legless Bird's Lament",
+   "image": "gear/Icon_Equip_Helmet_Epic_322_112.png"
+  },
+  {
+   "slug": "Hanging_Two-Tone_Mask",
+   "name": "Hanging Two-Tone Mask",
+   "image": "gear/Icon_Equip_Helmet_Epic_323_112.png"
+  },
+  {
+   "slug": "Magnus_Scar",
+   "name": "Magnus' Scar",
+   "image": "gear/Icon_Equip_Helmet_Epic_324_112.png"
+  },
+  {
+   "slug": "Headless_Crown",
+   "name": "Headless Crown",
+   "image": "gear/Icon_Equip_Helmet_Epic_325_112.png"
+  },
+  {
+   "slug": "Mask_of_Infernal_Iron",
+   "name": "Mask of Infernal Iron",
+   "image": "gear/Icon_Equip_Helmet_Epic_329_112.png"
+  },
+  {
+   "slug": "Kragols_Roar",
+   "name": "Kragol's Roar",
+   "image": "gear/Icon_Equip_Helmet_Epic_328_112.png"
+  },
+  {
+   "slug": "Iron_and_Bloom",
+   "name": "Iron and Bloom",
+   "image": "gear/Icon_Equip_Helmet_Epic_332_112.png"
+  },
+  {
+   "slug": "Malign_Embrace",
+   "name": "Malign Embrace",
+   "image": "gear/Icon_Equip_Helmet_Epic_333_112.png"
+  },
+  {
+   "slug": "Ralphs_Dreadcrest",
+   "name": "Ralph's Dreadcrest",
+   "image": "gear/Icon_Equip_Helmet_Epic_334_112.png"
+  },
+  {
+   "slug": "Magmaskull",
+   "name": "Magmaskull",
+   "image": "gear/Icon_Equip_Helmet_Epic_335_112.png"
+  },
+  {
+   "slug": "Contained_Mind",
+   "name": "Contained Mind",
+   "image": "gear/Icon_Equip_Helmet_Epic_336_112.png"
+  },
+  {
+   "slug": "Praise_for_Injury",
+   "name": "Praise for Injury",
+   "image": "gear/Icon_Equip_Gloves_Epic_403_112.png"
+  },
+  {
+   "slug": "Chaos_Abyss",
+   "name": "Chaos Abyss",
+   "image": "gear/Icon_Equip_Gloves_Epic_202_112.png"
+  },
+  {
+   "slug": "Sages_Insight",
+   "name": "Sage's Insight",
+   "image": "gear/Icon_Equip_Gloves_Epic_203_112.png"
+  },
+  {
+   "slug": "Thunder_Manipulator",
+   "name": "Thunder Manipulator",
+   "image": "gear/Icon_Equip_Gloves_Epic_204_112.png"
+  },
+  {
+   "slug": "Malevolent_Hand",
+   "name": "Malevolent Hand",
+   "image": "gear/Icon_Equip_Gloves_Epic_412_112.png"
+  },
+  {
+   "slug": "Blinding_Bracers",
+   "name": "Blinding Bracers",
+   "image": "gear/Icon_Equip_Gloves_Epic_413_112.png"
+  },
+  {
+   "slug": "Tyrants_Iron_Fist",
+   "name": "Tyrant's Iron Fist",
+   "image": "gear/Icon_Equip_Gloves_Epic_205_112.png"
+  },
+  {
+   "slug": "Ardor",
+   "name": "Ardor",
+   "image": "gear/Icon_Equip_Gloves_Epic_206_112.png"
+  },
+  {
+   "slug": "Varagon_Shroud",
+   "name": "Varagon Shroud",
+   "image": "gear/Icon_Equip_Gloves_Epic_209_112.png"
+  },
+  {
+   "slug": "Ghost_Slaughter",
+   "name": "Ghost Slaughter",
+   "image": "gear/Icon_Equip_Gloves_Epic_210_112.png"
+  },
+  {
+   "slug": "Torturers_Touch",
+   "name": "Torturer's Touch",
+   "image": "gear/Icon_Equip_Gloves_Epic_213_112.png"
+  },
+  {
+   "slug": "Miniature_Void_Sea",
+   "name": "Miniature Void Sea",
+   "image": "gear/Icon_Equip_Gloves_Epic_215_112.png"
+  },
+  {
+   "slug": "Wings_of_Light",
+   "name": "Wings of Light",
+   "image": "gear/Icon_Equip_Gloves_Epic_415_112.png"
+  },
+  {
+   "slug": "Clenched_Spring",
+   "name": "Clenched Spring",
+   "image": "gear/Icon_Equip_Gloves_Epic_419_112.png"
+  },
+  {
+   "slug": "Blade-dancers_Fingers",
+   "name": "Blade-dancer's Fingers",
+   "image": "gear/Icon_Equip_Gloves_Epic_420_112.png"
+  },
+  {
+   "slug": "Magnus_Laws",
+   "name": "Magnus' Laws",
+   "image": "gear/Icon_Equip_Gloves_Epic_421_112.png"
+  },
+  {
+   "slug": "Ralphs_Laws",
+   "name": "Ralph's Laws",
+   "image": "gear/Icon_Equip_Gloves_Epic_422_112.png"
+  },
+  {
+   "slug": "Israfels_Laws",
+   "name": "Israfel's Laws",
+   "image": "gear/Icon_Equip_Gloves_Epic_423_112.png"
+  },
+  {
+   "slug": "Aeterna_Martyr",
+   "name": "Aeterna Martyr",
+   "image": "gear/Icon_Equip_Gloves_Epic_207_112.png"
+  },
+  {
+   "slug": "Archmages_Hands",
+   "name": "Archmage's Hands",
+   "image": "gear/Icon_Equip_Gloves_Epic_212_112.png"
+  },
+  {
+   "slug": "Stray_Birds_Return",
+   "name": "Stray Bird's Return",
+   "image": "gear/Icon_Equip_Gloves_Epic_428_112.png"
+  },
+  {
+   "slug": "Deaths_Touch",
+   "name": "Death's Touch",
+   "image": "gear/Icon_Equip_Gloves_Epic_429_112.png"
+  },
+  {
+   "slug": "Blade-Dancers_Edges",
+   "name": "Blade-Dancer's Edges",
+   "image": "gear/Icon_Equip_Gloves_Epic_431_112.png"
+  },
+  {
+   "slug": "Quantum_Convergence",
+   "name": "Quantum Convergence",
+   "image": "gear/Icon_Equip_Gloves_Epic_433_112.png"
+  },
+  {
+   "slug": "Grandmasters_Hands",
+   "name": "Grandmaster's Hands",
+   "image": "gear/Icon_Equip_Gloves_Epic_434_112.png"
+  },
+  {
+   "slug": "Vajra_Handguards",
+   "name": "Vajra Handguards",
+   "image": "gear/Icon_Equip_Gloves_Epic_438_112.png"
+  },
+  {
+   "slug": "Grasp_of_Truth",
+   "name": "Grasp of Truth",
+   "image": "gear/Icon_Equip_Gloves_Epic_435_112.png"
+  },
+  {
+   "slug": "Demons_Touch",
+   "name": "Demons' Touch",
+   "image": "gear/Icon_Equip_Gloves_Epic_437_112.png"
+  },
+  {
+   "slug": "First_Aember",
+   "name": "First Aember",
+   "image": "gear/Icon_Equip_Gloves_Epic_441_112.png"
+  },
+  {
+   "slug": "Lone_Walkers_Boots",
+   "name": "Lone Walker's Boots",
+   "image": "gear/Icon_Equip_Shoes_Epic_201_112.png"
+  },
+  {
+   "slug": "Resolution_Steps",
+   "name": "Resolution Steps",
+   "image": "gear/Icon_Equip_Shoes_Epic_403_112.png"
+  },
+  {
+   "slug": "Final_Bastion",
+   "name": "Final Bastion",
+   "image": "gear/Icon_Equip_Shoes_Epic_404_112.png"
+  },
+  {
+   "slug": "Valeries_Night_Stroll",
+   "name": "Valerie's Night Stroll",
+   "image": "gear/Icon_Equip_Shoes_Epic_206_112.png"
+  },
+  {
+   "slug": "Powered_Battle_Greaves",
+   "name": "Powered Battle Greaves",
+   "image": "gear/Icon_Equip_Shoes_Epic_409_112.png"
+  },
+  {
+   "slug": "Guild_Guard_Boots",
+   "name": "Guild Guard Boots",
+   "image": "gear/Icon_Equip_Shoes_Epic_410_112.png"
+  },
+  {
+   "slug": "Blade-dancers_Steps",
+   "name": "Blade-dancer's Steps",
+   "image": "gear/Icon_Equip_Shoes_Epic_207_112.png"
+  },
+  {
+   "slug": "Kings_Boon",
+   "name": "King's Boon",
+   "image": "gear/Icon_Equip_Shoes_Epic_204_112.png"
+  },
+  {
+   "slug": "Mind_Infusion",
+   "name": "Mind Infusion",
+   "image": "gear/Icon_Equip_Shoes_Epic_205_112.png"
+  },
+  {
+   "slug": "Ralphs_Footsteps",
+   "name": "Ralph's Footsteps",
+   "image": "gear/Icon_Equip_Shoes_Epic_208_112.png"
+  },
+  {
+   "slug": "Feline_Steps",
+   "name": "Feline Steps",
+   "image": "gear/Icon_Equip_Shoes_Epic_209_112.png"
+  },
+  {
+   "slug": "Rat_Kings_Escape_Show",
+   "name": "Rat King's Escape Show",
+   "image": "gear/Icon_Equip_Shoes_Epic_212_112.png"
+  },
+  {
+   "slug": "Crows_Plume",
+   "name": "Crow's Plume",
+   "image": "gear/Icon_Equip_Shoes_Epic_415_112.png"
+  },
+  {
+   "slug": "Shadow_Dance",
+   "name": "Shadow Dance",
+   "image": "gear/Icon_Equip_Shoes_Epic_420_112.png"
+  },
+  {
+   "slug": "Wriggling_Tango",
+   "name": "Wriggling Tango",
+   "image": "gear/Icon_Equip_Shoes_Epic_424_112.png"
+  },
+  {
+   "slug": "Heels_of_Hands",
+   "name": "Heels of Hands",
+   "image": "gear/Icon_Equip_Shoes_Epic_425_112.png"
+  },
+  {
+   "slug": "Boots_of_Devastation",
+   "name": "Boots of Devastation",
+   "image": "gear/Icon_Equip_Shoes_Epic_427_112.png"
+  },
+  {
+   "slug": "Fire_Lords_Pyric_Stride",
+   "name": "Fire Lord's Pyric Stride",
+   "image": "gear/Icon_Equip_Shoes_Epic_428_112.png"
+  },
+  {
+   "slug": "Verdant_Steps",
+   "name": "Verdant Steps",
+   "image": "gear/Icon_Equip_Shoes_Epic_429_112.png"
+  },
+  {
+   "slug": "Frozen_Ripples",
+   "name": "Frozen Ripples",
+   "image": "gear/Icon_Equip_Shoes_Epic_430_112.png"
+  },
+  {
+   "slug": "Beneath_the_Styx",
+   "name": "Beneath the Styx",
+   "image": "gear/Icon_Equip_Shoes_Epic_433_112.png"
+  },
+  {
+   "slug": "Illusory_Chimera",
+   "name": "Illusory Chimera",
+   "image": "gear/Icon_Equip_Shoes_Epic_434_112.png"
+  },
+  {
+   "slug": "Arcane_Shield",
+   "name": "Arcane Shield",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_103_112.png"
+  },
+  {
+   "slug": "Heavy_Soul",
+   "name": "Heavy Soul",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_106_112.png"
+  },
+  {
+   "slug": "Electricity_Amplifier",
+   "name": "Electricity Amplifier",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_105_112.png"
+  },
+  {
+   "slug": "Glacier_Caster_Shield",
+   "name": "Glacier Caster Shield",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_103_112.png"
+  },
+  {
+   "slug": "The_Cowards_Counterfire",
+   "name": "The Coward's Counterfire",
+   "image": "gear/Icon_Equip_Weapon_Shield_Epic_001_112.png"
+  },
+  {
+   "slug": "Fury_Heart",
+   "name": "Fury Heart",
+   "image": "gear/Icon_Equip_Ring_Epic_222_112.png"
+  },
+  {
+   "slug": "Horn_Ring",
+   "name": "Horn Ring",
+   "image": "gear/Icon_Equip_Ring_Epic_407_112.png"
+  },
+  {
+   "slug": "Decayed_Mind",
+   "name": "Decayed Mind",
+   "image": "gear/Icon_Equip_Ring_Epic_201_112.png"
+  },
+  {
+   "slug": "Restless_Glacier",
+   "name": "Restless Glacier",
+   "image": "gear/Icon_Equip_Ring_Epic_408_112.png"
+  },
+  {
+   "slug": "Chaotic_Ending",
+   "name": "Chaotic Ending",
+   "image": "gear/Icon_Equip_Ring_Epic_202_112.png"
+  },
+  {
+   "slug": "Exemption_Thunderhell",
+   "name": "Exemption Thunderhell",
+   "image": "gear/Icon_Equip_Ring_Epic_413_112.png"
+  },
+  {
+   "slug": "Stream_of_Steel",
+   "name": "Stream of Steel",
+   "image": "gear/Icon_Equip_Ring_Epic_417_112.png"
+  },
+  {
+   "slug": "Frozen_Flame",
+   "name": "Frozen Flame",
+   "image": "gear/Icon_Equip_Ring_Epic_205_112.png"
+  },
+  {
+   "slug": "Burning_Ice",
+   "name": "Burning Ice",
+   "image": "gear/Icon_Equip_Ring_Epic_206_112.png"
+  },
+  {
+   "slug": "Windbreath_Convergence",
+   "name": "Windbreath Convergence",
+   "image": "gear/Icon_Equip_Ring_Epic_209_112.png"
+  },
+  {
+   "slug": "Windbreath_Dispersion",
+   "name": "Windbreath Dispersion",
+   "image": "gear/Icon_Equip_Ring_Epic_208_112.png"
+  },
+  {
+   "slug": "Traceless_Pain",
+   "name": "Traceless Pain",
+   "image": "gear/Icon_Equip_Ring_Epic_207_112.png"
+  },
+  {
+   "slug": "Kaleidoscope",
+   "name": "Kaleidoscope",
+   "image": "gear/Icon_Equip_Ring_Epic_211_112.png"
+  },
+  {
+   "slug": "Folklore_of_Locking_Fingers",
+   "name": "Folklore of Locking Fingers",
+   "image": "gear/Icon_Equip_Ring_Epic_216_112.png"
+  },
+  {
+   "slug": "Passing_of_Time",
+   "name": "Passing of Time",
+   "image": "gear/Icon_Equip_Ring_Epic_217_112.png"
+  },
+  {
+   "slug": "Time_of_Vow",
+   "name": "Time of Vow",
+   "image": "gear/Icon_Equip_Ring_Epic_218_112.png"
+  },
+  {
+   "slug": "Heart_of_Rock",
+   "name": "Heart of Rock",
+   "image": "gear/Icon_Equip_Ring_Epic_223_112.png"
+  },
+  {
+   "slug": "Heart_of_Magic",
+   "name": "Heart of Magic",
+   "image": "gear/Icon_Equip_Ring_Epic_224_112.png"
+  },
+  {
+   "slug": "Forlorn_Crystal",
+   "name": "Forlorn Crystal",
+   "image": "gear/Icon_Equip_Amulet_Epic_201_112.png"
+  },
+  {
+   "slug": "Vortex_Heart",
+   "name": "Vortex Heart",
+   "image": "gear/Icon_Equip_Amulet_Epic_402_112.png"
+  },
+  {
+   "slug": "Master_Defender_Pendant",
+   "name": "Master Defender Pendant",
+   "image": "gear/Icon_Equip_Amulet_Epic_404_112.png"
+  },
+  {
+   "slug": "Magnus_Mindflame",
+   "name": "Magnus' Mindflame",
+   "image": "gear/Icon_Equip_Amulet_Epic_406_112.png"
+  },
+  {
+   "slug": "I_Am_Truth",
+   "name": "I Am Truth",
+   "image": "gear/Icon_Equip_Amulet_Epic_339_112.png"
+  },
+  {
+   "slug": "Wardens_Breastpin",
+   "name": "Warden's Breastpin",
+   "image": "gear/Icon_Equip_Amulet_Epic_408_112.png"
+  },
+  {
+   "slug": "Ocean_of_Rock",
+   "name": "Ocean of Rock",
+   "image": "gear/Icon_Equip_Amulet_Epic_409_112.png"
+  },
+  {
+   "slug": "Necklace_of_Firebird",
+   "name": "Necklace of Firebird",
+   "image": "gear/Icon_Equip_Amulet_Epic_202_112.png"
+  },
+  {
+   "slug": "Phantom",
+   "name": "Phantom",
+   "image": "gear/Icon_Equip_Amulet_Epic_204_112.png"
+  },
+  {
+   "slug": "Illusory_Ocean_Silk_-_Iron_Rain",
+   "name": "Illusory Ocean Silk - Iron Rain",
+   "image": "gear/Icon_Equip_Amulet_Epic_206_112.png"
+  },
+  {
+   "slug": "Illusory_Ocean_Silk_-_Ash",
+   "name": "Illusory Ocean Silk - Ash",
+   "image": "gear/Icon_Equip_Amulet_Epic_207_112.png"
+  },
+  {
+   "slug": "Illusory_Ocean_Silk_-_Thunder",
+   "name": "Illusory Ocean Silk - Thunder",
+   "image": "gear/Icon_Equip_Amulet_Epic_208_112.png"
+  },
+  {
+   "slug": "Illusory_Ocean_Silk_-_Chilly",
+   "name": "Illusory Ocean Silk - Chilly",
+   "image": "gear/Icon_Equip_Amulet_Epic_209_112.png"
+  },
+  {
+   "slug": "Illusory_Ocean_Silk_-_Unreal",
+   "name": "Illusory Ocean Silk - Unreal",
+   "image": "gear/Icon_Equip_Amulet_Epic_210_112.png"
+  },
+  {
+   "slug": "Broken_Sun_Ring",
+   "name": "Broken Sun Ring",
+   "image": "gear/Icon_Equip_Amulet_Epic_303_112.png"
+  },
+  {
+   "slug": "Crimson_Gash",
+   "name": "Crimson Gash",
+   "image": "gear/Icon_Equip_Amulet_Epic_335_112.png"
+  },
+  {
+   "slug": "Clarity",
+   "name": "Clarity",
+   "image": "gear/Icon_Equip_Amulet_Epic_306_112.png"
+  },
+  {
+   "slug": "Chain_behind_the_Curtain",
+   "name": "Chain behind the Curtain",
+   "image": "gear/Icon_Equip_Amulet_Epic_307_112.png"
+  },
+  {
+   "slug": "Strange_Snow",
+   "name": "Strange Snow",
+   "image": "gear/Icon_Equip_Amulet_Epic_308_112.png"
+  },
+  {
+   "slug": "False_Gods_Skin",
+   "name": "False God's Skin",
+   "image": "gear/Icon_Equip_Amulet_Epic_309_112.png"
+  },
+  {
+   "slug": "Rat_Kings_Megagon_Dice",
+   "name": "Rat King's Megagon Dice",
+   "image": "gear/Icon_Equip_Amulet_Epic_312_112.png"
+  },
+  {
+   "slug": "Iron_Nest",
+   "name": "Iron Nest",
+   "image": "gear/Icon_Equip_Amulet_Epic_315_112.png"
+  },
+  {
+   "slug": "Elegy_of_Immortality",
+   "name": "Elegy of Immortality",
+   "image": "gear/Icon_Equip_Amulet_Epic_316_112.png"
+  },
+  {
+   "slug": "Howling_Wind",
+   "name": "Howling Wind",
+   "image": "gear/Icon_Equip_Amulet_Epic_317_112.png"
+  },
+  {
+   "slug": "Decaying_Blessing",
+   "name": "Decaying Blessing",
+   "image": "gear/Icon_Equip_Amulet_Epic_323_112.png"
+  },
+  {
+   "slug": "Heart_of_the_Storm",
+   "name": "Heart of the Storm",
+   "image": "gear/Icon_Equip_Amulet_Epic_324_112.png"
+  },
+  {
+   "slug": "Coldness_Tracers_Tear",
+   "name": "Coldness Tracer's Tear",
+   "image": "gear/Icon_Equip_Amulet_Epic_326_112.png"
+  },
+  {
+   "slug": "Mortals_Reverie",
+   "name": "Mortal's Reverie",
+   "image": "gear/Icon_Equip_Amulet_Epic_327_112.png"
+  },
+  {
+   "slug": "Heart_of_Animitta",
+   "name": "Heart of Animitta",
+   "image": "gear/Icon_Equip_Amulet_Epic_330_112.png"
+  },
+  {
+   "slug": "Law_of_Greed",
+   "name": "Law of Greed",
+   "image": "gear/Icon_Equip_Amulet_Epic_329_112.png"
+  },
+  {
+   "slug": "Old_Grudge",
+   "name": "Old Grudge",
+   "image": "gear/Icon_Equip_Amulet_Epic_333_112.png"
+  },
+  {
+   "slug": "Immolating_World",
+   "name": "Immolating World",
+   "image": "gear/Icon_Equip_Amulet_Epic_338_112.png"
+  },
+  {
+   "slug": "Realm_Beyond_Reach",
+   "name": "Realm Beyond Reach",
+   "image": "gear/Icon_Equip_Amulet_Epic_337_112.png"
+  },
+  {
+   "slug": "Eternal_Sun",
+   "name": "Eternal Sun",
+   "image": "gear/Icon_Equip_Belt_Epic_201_112.png"
+  },
+  {
+   "slug": "Insulation",
+   "name": "Insulation",
+   "image": "gear/Icon_Equip_Belt_Epic_403_112.png"
+  },
+  {
+   "slug": "Strayed_Healers_Waistguard",
+   "name": "Strayed Healer's Waistguard",
+   "image": "gear/Icon_Equip_Belt_Epic_404_112.png"
+  },
+  {
+   "slug": "Confusion_Elemental_Belt",
+   "name": "Confusion Elemental Belt",
+   "image": "gear/Icon_Equip_Belt_Epic_406_112.png"
+  },
+  {
+   "slug": "Pale_Mists_Embrace",
+   "name": "Pale Mist's Embrace",
+   "image": "gear/Icon_Equip_Belt_Epic_407_112.png"
+  },
+  {
+   "slug": "Winter_of_Origin",
+   "name": "Winter of Origin",
+   "image": "gear/Icon_Equip_Belt_Epic_203_112.png"
+  },
+  {
+   "slug": "Compensatory_Life",
+   "name": "Compensatory Life",
+   "image": "gear/Icon_Equip_Belt_Epic_410_112.png"
+  },
+  {
+   "slug": "Everburn_Thunderfire",
+   "name": "Everburn Thunderfire",
+   "image": "gear/Icon_Equip_Belt_Epic_414_112.png"
+  },
+  {
+   "slug": "Light_Hunter_Belt",
+   "name": "Light Hunter Belt",
+   "image": "gear/Icon_Equip_Belt_Epic_204_112.png"
+  },
+  {
+   "slug": "Embrace_of_the_Dark_Surge",
+   "name": "Embrace of the Dark Surge",
+   "image": "gear/Icon_Equip_Belt_Epic_416_112.png"
+  },
+  {
+   "slug": "Polygonal_Enclosure",
+   "name": "Polygonal Enclosure",
+   "image": "gear/Icon_Equip_Belt_Epic_207_112.png"
+  },
+  {
+   "slug": "Corrosion_of_Manifolds",
+   "name": "Corrosion of Manifolds",
+   "image": "gear/Icon_Equip_Belt_Epic_206_112.png"
+  },
+  {
+   "slug": "Eternal_Sea_Fog",
+   "name": "Eternal Sea Fog",
+   "image": "gear/Icon_Equip_Belt_Epic_210_112.png"
+  },
+  {
+   "slug": "Formation_Breaker",
+   "name": "Formation Breaker",
+   "image": "gear/Icon_Equip_Belt_Epic_214_112.png"
+  },
+  {
+   "slug": "Rat_Herders_Golden_Rein",
+   "name": "Rat Herder's Golden Rein",
+   "image": "gear/Icon_Equip_Belt_Epic_217_112.png"
+  },
+  {
+   "slug": "Hot_Nights_Embrace",
+   "name": "Hot Night's Embrace",
+   "image": "gear/Icon_Equip_Belt_Epic_220_112.png"
+  },
+  {
+   "slug": "Dawn_Break",
+   "name": "Dawn Break",
+   "image": "gear/Icon_Equip_Belt_Epic_221_112.png"
+  },
+  {
+   "slug": "Bodhi_Girdle",
+   "name": "Bodhi Girdle",
+   "image": "gear/Icon_Equip_Belt_Epic_224_112.png"
+  },
+  {
+   "slug": "Silent_Observer",
+   "name": "Silent Observer",
+   "image": "gear/Icon_Equip_Belt_Epic_225_112.png"
+  },
+  {
+   "slug": "Tranquil_Stir",
+   "name": "Tranquil Stir",
+   "image": "gear/Icon_Equip_Belt_Epic_223_112.png"
+  },
+  {
+   "slug": "Omni-Elixir_Notes",
+   "name": "Omni-Elixir Notes",
+   "image": "gear/Icon_Equip_Belt_Epic_226_112.png"
+  },
+  {
+   "slug": "Eternity",
+   "name": "Eternity",
+   "image": "gear/Icon_Equip_Belt_Epic_218_112.png"
+  },
+  {
+   "slug": "Pantheons_Elegy",
+   "name": "Pantheon's Elegy",
+   "image": "gear/Icon_Equip_Belt_Epic_227_112.png"
+  }
+ ],
+ "slates": [
+  {
+   "slug": "Sparks_of_Moth_Fire",
+   "name": "Sparks of Moth Fire",
+   "image": "slates/UI_MI_TalantNG_Gold_O1_0_Icon_112.png"
+  },
+  {
+   "slug": "Fallen_Starlight",
+   "name": "Fallen Starlight",
+   "image": "slates/UI_MI_TalantNG_Gold_I1_0_Icon_112.png"
+  },
+  {
+   "slug": "A_Corner_of_Divinity",
+   "name": "A Corner of Divinity",
+   "image": "slates/UI_MI_TalantNG_Gold_V1_0_Icon_112.png"
+  },
+  {
+   "slug": "Space_Rift",
+   "name": "Space Rift",
+   "image": "slates/UI_MI_TalantNG_Gold_II1_0_Icon_112.png"
+  },
+  {
+   "slug": "Pedigree_of_Gods",
+   "name": "Pedigree of Gods",
+   "image": "slates/UI_MI_TalantNG_Gold_ZZ1_0_Icon_112.png"
+  },
+  {
+   "slug": "Residence_of_Stars",
+   "name": "Residence of Stars",
+   "image": "slates/UI_MI_TalantNG_Gold_LL1_0_Icon_112.png"
+  },
+  {
+   "slug": "When_Sparks_Set_the_Prairie_Ablaze",
+   "name": "When Sparks Set the Prairie Ablaze",
+   "image": "slates/UI_MI_TalantNG_Gold_O3_0_Icon_112.png"
+  },
+  {
+   "slug": "Goddess_of_Huntings_Divinity",
+   "name": "Goddess of Hunting's Divinity",
+   "image": "slates/UI_TalantNG_Z1_0_Icon_Agi_112.png"
+  },
+  {
+   "slug": "Goddess_of_Huntings_Divinity",
+   "name": "Goddess of Hunting's Divinity",
+   "image": "slates/UI_TalantNG_Z2_0_Icon_Agi_112.png"
+  },
+  {
+   "slug": "Goddess_of_Huntings_Divinity",
+   "name": "Goddess of Hunting's Divinity",
+   "image": "slates/UI_TalantNG_L1_0_Icon_Agi_112.png"
+  },
+  {
+   "slug": "Goddess_of_Huntings_Divinity",
+   "name": "Goddess of Hunting's Divinity",
+   "image": "slates/UI_TalantNG_L2_0_Icon_Agi_112.png"
+  },
+  {
+   "slug": "Goddess_of_Huntings_Divinity",
+   "name": "Goddess of Hunting's Divinity",
+   "image": "slates/UI_TalantNG_O1_0_Icon_Agi_112.png"
+  },
+  {
+   "slug": "Goddess_of_Huntings_Divinity",
+   "name": "Goddess of Hunting's Divinity",
+   "image": "slates/UI_TalantNG_T1_0_Icon_Agi_112.png"
+  },
+  {
+   "slug": "Goddess_of_Deceptions_Divinity",
+   "name": "Goddess of Deception's Divinity",
+   "image": "slates/UI_TalantNG_Z1_0_Icon_AI_112.png"
+  },
+  {
+   "slug": "Goddess_of_Deceptions_Divinity",
+   "name": "Goddess of Deception's Divinity",
+   "image": "slates/UI_TalantNG_Z2_0_Icon_AI_112.png"
+  },
+  {
+   "slug": "Goddess_of_Deceptions_Divinity",
+   "name": "Goddess of Deception's Divinity",
+   "image": "slates/UI_TalantNG_L1_0_Icon_AI_112.png"
+  },
+  {
+   "slug": "Goddess_of_Deceptions_Divinity",
+   "name": "Goddess of Deception's Divinity",
+   "image": "slates/UI_TalantNG_L2_0_Icon_AI_112.png"
+  },
+  {
+   "slug": "Goddess_of_Deceptions_Divinity",
+   "name": "Goddess of Deception's Divinity",
+   "image": "slates/UI_TalantNG_O1_0_Icon_AI_112.png"
+  },
+  {
+   "slug": "Goddess_of_Deceptions_Divinity",
+   "name": "Goddess of Deception's Divinity",
+   "image": "slates/UI_TalantNG_T1_0_Icon_AI_112.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledges_Divinity",
+   "name": "Goddess of Knowledge's Divinity",
+   "image": "slates/UI_TalantNG_Z1_0_Icon_Int_112.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledges_Divinity",
+   "name": "Goddess of Knowledge's Divinity",
+   "image": "slates/UI_TalantNG_Z2_0_Icon_Int_112.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledges_Divinity",
+   "name": "Goddess of Knowledge's Divinity",
+   "image": "slates/UI_TalantNG_L1_0_Icon_Int_112.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledges_Divinity",
+   "name": "Goddess of Knowledge's Divinity",
+   "image": "slates/UI_TalantNG_L2_0_Icon_Int_112.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledges_Divinity",
+   "name": "Goddess of Knowledge's Divinity",
+   "image": "slates/UI_TalantNG_O1_0_Icon_Int_112.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledges_Divinity",
+   "name": "Goddess of Knowledge's Divinity",
+   "image": "slates/UI_TalantNG_T1_0_Icon_Int_112.png"
+  },
+  {
+   "slug": "God_of_Wars_Divinity",
+   "name": "God of War's Divinity",
+   "image": "slates/UI_TalantNG_Z1_0_Icon_SA_112.png"
+  },
+  {
+   "slug": "God_of_Wars_Divinity",
+   "name": "God of War's Divinity",
+   "image": "slates/UI_TalantNG_Z2_0_Icon_SA_112.png"
+  },
+  {
+   "slug": "God_of_Wars_Divinity",
+   "name": "God of War's Divinity",
+   "image": "slates/UI_TalantNG_L1_0_Icon_SA_112.png"
+  },
+  {
+   "slug": "God_of_Wars_Divinity",
+   "name": "God of War's Divinity",
+   "image": "slates/UI_TalantNG_L2_0_Icon_SA_112.png"
+  },
+  {
+   "slug": "God_of_Wars_Divinity",
+   "name": "God of War's Divinity",
+   "image": "slates/UI_TalantNG_O1_0_Icon_SA_112.png"
+  },
+  {
+   "slug": "God_of_Wars_Divinity",
+   "name": "God of War's Divinity",
+   "image": "slates/UI_TalantNG_T1_0_Icon_SA_112.png"
+  },
+  {
+   "slug": "God_of_Machines_Divinity",
+   "name": "God of Machines' Divinity",
+   "image": "slates/UI_TalantNG_Z1_0_Icon_SI_112.png"
+  },
+  {
+   "slug": "God_of_Machines_Divinity",
+   "name": "God of Machines' Divinity",
+   "image": "slates/UI_TalantNG_Z2_0_Icon_SI_112.png"
+  },
+  {
+   "slug": "God_of_Machines_Divinity",
+   "name": "God of Machines' Divinity",
+   "image": "slates/UI_TalantNG_L1_0_Icon_SI_112.png"
+  },
+  {
+   "slug": "God_of_Machines_Divinity",
+   "name": "God of Machines' Divinity",
+   "image": "slates/UI_TalantNG_L2_0_Icon_SI_112.png"
+  },
+  {
+   "slug": "God_of_Machines_Divinity",
+   "name": "God of Machines' Divinity",
+   "image": "slates/UI_TalantNG_O1_0_Icon_SI_112.png"
+  },
+  {
+   "slug": "God_of_Machines_Divinity",
+   "name": "God of Machines' Divinity",
+   "image": "slates/UI_TalantNG_T1_0_Icon_SI_112.png"
+  },
+  {
+   "slug": "God_of_Mights_Divinity",
+   "name": "God of Might's Divinity",
+   "image": "slates/UI_TalantNG_Z1_0_Icon_Str_112.png"
+  },
+  {
+   "slug": "God_of_Mights_Divinity",
+   "name": "God of Might's Divinity",
+   "image": "slates/UI_TalantNG_Z2_0_Icon_Str_112.png"
+  },
+  {
+   "slug": "God_of_Mights_Divinity",
+   "name": "God of Might's Divinity",
+   "image": "slates/UI_TalantNG_L1_0_Icon_Str_112.png"
+  },
+  {
+   "slug": "God_of_Mights_Divinity",
+   "name": "God of Might's Divinity",
+   "image": "slates/UI_TalantNG_L2_0_Icon_Str_112.png"
+  },
+  {
+   "slug": "God_of_Mights_Divinity",
+   "name": "God of Might's Divinity",
+   "image": "slates/UI_TalantNG_O1_0_Icon_Str_112.png"
+  },
+  {
+   "slug": "God_of_Mights_Divinity",
+   "name": "God of Might's Divinity",
+   "image": "slates/UI_TalantNG_T1_0_Icon_Str_112.png"
+  },
+  {
+   "slug": "Sparks_of_Moth_Fire",
+   "name": "Sparks of Moth Fire",
+   "image": "slates/UI_MI_TalantNG_Gold_O1_0_Icon_112.png"
+  },
+  {
+   "slug": "Fallen_Starlight",
+   "name": "Fallen Starlight",
+   "image": "slates/UI_MI_TalantNG_Gold_I1_0_Icon_112.png"
+  },
+  {
+   "slug": "A_Corner_of_Divinity",
+   "name": "A Corner of Divinity",
+   "image": "slates/UI_MI_TalantNG_Gold_V1_0_Icon_112.png"
+  },
+  {
+   "slug": "Space_Rift",
+   "name": "Space Rift",
+   "image": "slates/UI_MI_TalantNG_Gold_II1_0_Icon_112.png"
+  },
+  {
+   "slug": "Pedigree_of_Gods",
+   "name": "Pedigree of Gods",
+   "image": "slates/UI_MI_TalantNG_Gold_ZZ1_0_Icon_112.png"
+  },
+  {
+   "slug": "Residence_of_Stars",
+   "name": "Residence of Stars",
+   "image": "slates/UI_MI_TalantNG_Gold_LL1_0_Icon_112.png"
+  },
+  {
+   "slug": "When_Sparks_Set_the_Prairie_Ablaze",
+   "name": "When Sparks Set the Prairie Ablaze",
+   "image": "slates/UI_MI_TalantNG_Gold_O3_0_Icon_112.png"
+  }
+ ],
+ "board_icons": [
+  {
+   "slug": "God_of_Might",
+   "name": "God of Might",
+   "image": "talents/TalentStr_Small.png"
+  },
+  {
+   "slug": "Goddess_of_Hunting",
+   "name": "Goddess of Hunting",
+   "image": "talents/TalentAgi_Small.png"
+  },
+  {
+   "slug": "Goddess_of_Knowledge",
+   "name": "Goddess of Knowledge",
+   "image": "talents/TalentInt_Small.png"
+  },
+  {
+   "slug": "God_of_War",
+   "name": "God of War",
+   "image": "talents/TalentSA_Small.png"
+  },
+  {
+   "slug": "Goddess_of_Deception",
+   "name": "Goddess of Deception",
+   "image": "talents/TalentAI_Small.png"
+  },
+  {
+   "slug": "God_of_Machines",
+   "name": "God of Machines",
+   "image": "talents/TalentSI_Small.png"
+  },
+  {
+   "slug": "The_Brave",
+   "name": "The Brave",
+   "image": "talents/TalentStr01_Small.png"
+  },
+  {
+   "slug": "Onslaughter",
+   "name": "Onslaughter",
+   "image": "talents/TalentStrS02_Small.png"
+  },
+  {
+   "slug": "Warlord",
+   "name": "Warlord",
+   "image": "talents/TalentStrS03_Small.png"
+  },
+  {
+   "slug": "Warrior",
+   "name": "Warrior",
+   "image": "talents/TalentStrS04_Small.png"
+  },
+  {
+   "slug": "Marksman",
+   "name": "Marksman",
+   "image": "talents/TalentAgiS01_Small.png"
+  },
+  {
+   "slug": "Bladerunner",
+   "name": "Bladerunner",
+   "image": "talents/TalentAgiS02_Small.png"
+  },
+  {
+   "slug": "Druid",
+   "name": "Druid",
+   "image": "talents/TalentAgiS03_Small.png"
+  },
+  {
+   "slug": "Assassin",
+   "name": "Assassin",
+   "image": "talents/TalentAgiS04_Small.png"
+  },
+  {
+   "slug": "Magister",
+   "name": "Magister",
+   "image": "talents/TalentIntS01_Small.png"
+  },
+  {
+   "slug": "Arcanist",
+   "name": "Arcanist",
+   "image": "talents/TalentIntS02_Small.png"
+  },
+  {
+   "slug": "Elementalist",
+   "name": "Elementalist",
+   "image": "talents/TalentIntS03_Small.png"
+  },
+  {
+   "slug": "Prophet",
+   "name": "Prophet",
+   "image": "talents/TalentIntS04_Small.png"
+  },
+  {
+   "slug": "Shadowdancer",
+   "name": "Shadowdancer",
+   "image": "talents/TalentSA01_Small.png"
+  },
+  {
+   "slug": "Ronin",
+   "name": "Ronin",
+   "image": "talents/TalentSA02_Small.png"
+  },
+  {
+   "slug": "Ranger",
+   "name": "Ranger",
+   "image": "talents/TalentSAS03_Small.png"
+  },
+  {
+   "slug": "Sentinel",
+   "name": "Sentinel",
+   "image": "talents/TalentSAS04_Small.png"
+  },
+  {
+   "slug": "Shadowmaster",
+   "name": "Shadowmaster",
+   "image": "talents/TalentAI01_Small.png"
+  },
+  {
+   "slug": "Psychic",
+   "name": "Psychic",
+   "image": "talents/TalentAIS02_Small.png"
+  },
+  {
+   "slug": "Warlock",
+   "name": "Warlock",
+   "image": "talents/TalentAIS03_Small.png"
+  },
+  {
+   "slug": "Lich",
+   "name": "Lich",
+   "image": "talents/TalentAIS04_Small.png"
+  },
+  {
+   "slug": "Machinist",
+   "name": "Machinist",
+   "image": "talents/TalentSIS01_Small.png"
+  },
+  {
+   "slug": "Steel_Vanguard",
+   "name": "Steel Vanguard",
+   "image": "talents/TalentSIS02_Small.png"
+  },
+  {
+   "slug": "Alchemist",
+   "name": "Alchemist",
+   "image": "talents/TalentSIS03_Small.png"
+  },
+  {
+   "slug": "Artisan",
+   "name": "Artisan",
+   "image": "talents/TalentSIS04_Small.png"
+  }
+ ],
+ "core_talents": [
+  {
+   "board": "God_of_Might",
+   "name": "Elimination",
+   "image": "talents/UI_CoreTalentIcon_taotai_Icon_128.png"
+  },
+  {
+   "board": "God_of_Might",
+   "name": "Momentum",
+   "image": "talents/UI_CoreTalentIcon_jieshi_Icon_128.png"
+  },
+  {
+   "board": "God_of_Might",
+   "name": "Tenacity",
+   "image": "talents/UI_CoreTalentIcon_jianren_Icon_128.png"
+  },
+  {
+   "board": "God_of_Might",
+   "name": "Great Strength",
+   "image": "talents/UI_CoreTalentIcon_shidalichen_Icon_128.png"
+  },
+  {
+   "board": "God_of_Might",
+   "name": "Hidden Mastery",
+   "image": "talents/UI_CoreTalentIcon_cangqiaoyuzhuo_Icon_128.png"
+  },
+  {
+   "board": "God_of_Might",
+   "name": "Judgment",
+   "image": "talents/UI_CoreTalentIcon_shenpan_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "name": "Perception",
+   "image": "talents/UI_CoreTalentIcon_minrui_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "name": "Third time's a charm",
+   "image": "talents/UI_CoreTalentIcon_sansierdong_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "name": "Impermanence",
+   "image": "talents/UI_CoreTalentIcon_shishiwuchang_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "name": "Rushed",
+   "image": "talents/UI_CoreTalentIcon_xingsecongcong_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "name": "Three Birds with One Stone",
+   "image": "talents/UI_CoreTalentIcon_yijiansandiao_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "name": "Steady Accumulation",
+   "image": "talents/UI_CoreTalentIcon_shanshuo_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "name": "Beacon",
+   "image": "talents/UI_CoreTalentIcon_dengta_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "name": "Insight",
+   "image": "talents/UI_CoreTalentIcon_biejuhuiyan_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "name": "Peculiar Vibe",
+   "image": "talents/UI_CoreTalentIcon_qihuanmoce_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "name": "Chilly",
+   "image": "talents/UI_CoreTalentIcon_kuhan_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "name": "Burning Touch",
+   "image": "talents/UI_CoreTalentIcon_zhishoukere_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "name": "Acquaintance",
+   "image": "talents/UI_CoreTalentIcon_sicengxiangshi_Icon_128.png"
+  },
+  {
+   "board": "God_of_War",
+   "name": "Cohesion",
+   "image": "talents/UI_CoreTalentIcon_ningju_Icon_128.png"
+  },
+  {
+   "board": "God_of_War",
+   "name": "Blunt",
+   "image": "talents/UI_CoreTalentIcon_dunqi_Icon_128.png"
+  },
+  {
+   "board": "God_of_War",
+   "name": "Determined",
+   "image": "talents/UI_CoreTalentIcon_jianqiang_Icon_128.png"
+  },
+  {
+   "board": "God_of_War",
+   "name": "Ambition",
+   "image": "talents/UI_CoreTalentIcon_yexin_Icon_128.png"
+  },
+  {
+   "board": "God_of_War",
+   "name": "Gravity",
+   "image": "talents/UI_CoreTalentIcon_yinli_Icon_128.png"
+  },
+  {
+   "board": "God_of_War",
+   "name": "Shooting Arrows",
+   "image": "talents/UI_CoreTalentIcon_liushi_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "name": "Plague",
+   "image": "talents/UI_CoreTalentIcon_wenyi_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "name": "Mixture",
+   "image": "talents/UI_CoreTalentIcon_hunru_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "name": "Affliction",
+   "image": "talents/UI_CoreTalentIcon_jiaju_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "name": "Subtle Impact",
+   "image": "talents/UI_CoreTalentIcon_qianyimohua_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "name": "Forbidden Power",
+   "image": "talents/UI_CoreTalentIcon_jinjililiang_Icon_128.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "name": "Deceiver's Might",
+   "image": "talents/UI_CoreTalentIcon_yinzhenzhike_Icon_128.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "name": "Orders",
+   "image": "talents/UI_CoreTalentIcon_haoling_Icon_128.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "name": "Sentry",
+   "image": "talents/UI_CoreTalentIcon_shaobing_Icon_128.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "name": "Boss",
+   "image": "talents/UI_CoreTalentIcon_lingzhu_Icon_128.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "name": "Mighty Guard",
+   "image": "talents/UI_CoreTalentIcon_qianglihuwei_Icon_128.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "name": "Overly Modified",
+   "image": "talents/UI_CoreTalentIcon_guodugaizhuang_Icon_128.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "name": "Isomorphic Arms",
+   "image": "talents/UI_CoreTalentIcon_tonggouwuzhuang_Icon_128.png"
+  },
+  {
+   "board": "The_Brave",
+   "name": "Static",
+   "image": "talents/UI_CoreTalentIcon_rujing_Icon_128.png"
+  },
+  {
+   "board": "The_Brave",
+   "name": "Formless",
+   "image": "talents/UI_CoreTalentIcon_daxiangwuxing_Icon_128.png"
+  },
+  {
+   "board": "The_Brave",
+   "name": "Resolve",
+   "image": "talents/UI_CoreTalentIcon_jianyi_Icon_128.png"
+  },
+  {
+   "board": "The_Brave",
+   "name": "Ember Armor",
+   "image": "talents/UI_CoreTalentIcon_huijinzhuangjia_Icon_128.png"
+  },
+  {
+   "board": "Onslaughter",
+   "name": "Sweep",
+   "image": "talents/UI_CoreTalentIcon_qingsao_Icon_128.png"
+  },
+  {
+   "board": "Onslaughter",
+   "name": "Focused Strike",
+   "image": "talents/UI_CoreTalentIcon_junengzhiji_Icon_128.png"
+  },
+  {
+   "board": "Onslaughter",
+   "name": "Sacrifice",
+   "image": "talents/UI_CoreTalentIcon_sheming_Icon_128.png"
+  },
+  {
+   "board": "Onslaughter",
+   "name": "Well Matched",
+   "image": "talents/UI_CoreTalentIcon_shijunlidi_Icon_128.png"
+  },
+  {
+   "board": "Warlord",
+   "name": "Starfire",
+   "image": "talents/UI_CoreTalentIcon_xinhuo_Icon_128.png"
+  },
+  {
+   "board": "Warlord",
+   "name": "Fueling",
+   "image": "talents/UI_CoreTalentIcon_huoshangjiaoyou_Icon_128.png"
+  },
+  {
+   "board": "Warlord",
+   "name": "Rock",
+   "image": "talents/UI_CoreTalentIcon_jianruopanshi_Icon_128.png"
+  },
+  {
+   "board": "Warlord",
+   "name": "True Flame",
+   "image": "talents/UI_CoreTalentIcon_zhenshizhiyan_Icon_128.png"
+  },
+  {
+   "board": "Warrior",
+   "name": "Arcane",
+   "image": "talents/UI_CoreTalentIcon_mifa_Icon_128.png"
+  },
+  {
+   "board": "Warrior",
+   "name": "No Loose Ends",
+   "image": "talents/UI_CoreTalentIcon_shanshishanzhong_Icon_128.png"
+  },
+  {
+   "board": "Warrior",
+   "name": "Life Path",
+   "image": "talents/UI_CoreTalentIcon_shengmingtongdao_Icon_128.png"
+  },
+  {
+   "board": "Warrior",
+   "name": "Survival Will",
+   "image": "talents/UI_CoreTalentIcon_shengcunyizhi_Icon_128.png"
+  },
+  {
+   "board": "Marksman",
+   "name": "Gale",
+   "image": "talents/UI_CoreTalentIcon_kuangfeng_Icon_128.png"
+  },
+  {
+   "board": "Marksman",
+   "name": "Euphoria",
+   "image": "talents/UI_CoreTalentIcon_kangfen_Icon_128.png"
+  },
+  {
+   "board": "Marksman",
+   "name": "Close Range Fire",
+   "image": "talents/UI_CoreTalentIcon_dijinsheji_Icon_128.png"
+  },
+  {
+   "board": "Marksman",
+   "name": "Master Escapist",
+   "image": "talents/UI_CoreTalentIcon_taotuodashi_Icon_128.png"
+  },
+  {
+   "board": "Bladerunner",
+   "name": "Waiting Attack",
+   "image": "talents/UI_CoreTalentIcon_sijierdong_Icon_128.png"
+  },
+  {
+   "board": "Bladerunner",
+   "name": "Joined Force",
+   "image": "talents/UI_CoreTalentIcon_heli_Icon_128.png"
+  },
+  {
+   "board": "Bladerunner",
+   "name": "Quick Advancement",
+   "image": "talents/UI_CoreTalentIcon_shirupozhu_Icon_128.png"
+  },
+  {
+   "board": "Bladerunner",
+   "name": "Preemptive Strike",
+   "image": "talents/UI_CoreTalentIcon_xianfazhiren_Icon_128.png"
+  },
+  {
+   "board": "Druid",
+   "name": "Cultivation",
+   "image": "talents/UI_CoreTalentIcon_zaipei_Icon_128.png"
+  },
+  {
+   "board": "Druid",
+   "name": "Full Load",
+   "image": "talents/UI_CoreTalentIcon_manzai_Icon_128.png"
+  },
+  {
+   "board": "Druid",
+   "name": "Rebirth",
+   "image": "talents/UI_CoreTalentIcon_tuotaihuangu_Icon_128.png"
+  },
+  {
+   "board": "Druid",
+   "name": "Poisoned Relief",
+   "image": "talents/UI_CoreTalentIcon_wujikexun_Icon_128.png"
+  },
+  {
+   "board": "Assassin",
+   "name": "Conductive",
+   "image": "talents/UI_CoreTalentIcon_daodian_Icon_128.png"
+  },
+  {
+   "board": "Assassin",
+   "name": "Transition",
+   "image": "talents/UI_CoreTalentIcon_yueqian_Icon_128.png"
+  },
+  {
+   "board": "Assassin",
+   "name": "Queer Angle",
+   "image": "talents/UI_CoreTalentIcon_qimiaojiaodu_Icon_128.png"
+  },
+  {
+   "board": "Assassin",
+   "name": "Thunderclap",
+   "image": "talents/UI_CoreTalentIcon_pingdijinglei_Icon_128.png"
+  },
+  {
+   "board": "Magister",
+   "name": "Bunch",
+   "image": "talents/UI_CoreTalentIcon_jiju_Icon_128.png"
+  },
+  {
+   "board": "Magister",
+   "name": "Play Safe",
+   "image": "talents/UI_CoreTalentIcon_wenzhawenda_Icon_128.png"
+  },
+  {
+   "board": "Magister",
+   "name": "Shell",
+   "image": "talents/UI_CoreTalentIcon_jiaqiao_Icon_128.png"
+  },
+  {
+   "board": "Magister",
+   "name": "Barrier of Radiance",
+   "image": "talents/UI_CoreTalentIcon_guanghuijiejie_Icon_128.png"
+  },
+  {
+   "board": "Arcanist",
+   "name": "Mana",
+   "image": "talents/UI_CoreTalentIcon_moneng_Icon_128.png"
+  },
+  {
+   "board": "Arcanist",
+   "name": "Mind Focus",
+   "image": "talents/UI_CoreTalentIcon_juqiningshen_Icon_128.png"
+  },
+  {
+   "board": "Arcanist",
+   "name": "Quick Wits",
+   "image": "talents/UI_CoreTalentIcon_yongdongzhizhou_Icon_128.png"
+  },
+  {
+   "board": "Arcanist",
+   "name": "Preparation",
+   "image": "talents/UI_CoreTalentIcon_yangjingxurui_Icon_128.png"
+  },
+  {
+   "board": "Elementalist",
+   "name": "Translucent",
+   "image": "talents/UI_CoreTalentIcon_touming_Icon_128.png"
+  },
+  {
+   "board": "Elementalist",
+   "name": "Penetrating",
+   "image": "talents/UI_CoreTalentIcon_rumusanfen_Icon_128.png"
+  },
+  {
+   "board": "Elementalist",
+   "name": "Focus",
+   "image": "talents/UI_CoreTalentIcon_zhuanzhu_Icon_128.png"
+  },
+  {
+   "board": "Elementalist",
+   "name": "Quick Ritual",
+   "image": "talents/UI_CoreTalentIcon_kuaisuyishi_Icon_128.png"
+  },
+  {
+   "board": "Prophet",
+   "name": "Frostbitten",
+   "image": "talents/UI_CoreTalentIcon_dongshang_Icon_128.png"
+  },
+  {
+   "board": "Prophet",
+   "name": "Extreme Coldness",
+   "image": "talents/UI_CoreTalentIcon_bingdian_Icon_128.png"
+  },
+  {
+   "board": "Prophet",
+   "name": "Mind Blade",
+   "image": "talents/UI_CoreTalentIcon_xinlingliren_Icon_128.png"
+  },
+  {
+   "board": "Prophet",
+   "name": "Frozen Lotus",
+   "image": "talents/UI_CoreTalentIcon_bingdongzhilian_Icon_128.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "name": "Brutality",
+   "image": "talents/UI_CoreTalentIcon_canbao_Icon_128.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "name": "Hair-trigger",
+   "image": "talents/UI_CoreTalentIcon_lingguangzhaxian_Icon_128.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "name": "Instant Smash",
+   "image": "talents/UI_CoreTalentIcon_yingtoutongji_Icon_128.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "name": "Open Wounds",
+   "image": "talents/UI_CoreTalentIcon_shangkousilie_Icon_128.png"
+  },
+  {
+   "board": "Ronin",
+   "name": "Falling Leaves",
+   "image": "talents/UI_CoreTalentIcon_juediyiji_Icon_128.png"
+  },
+  {
+   "board": "Ronin",
+   "name": "Tradeoff",
+   "image": "talents/UI_CoreTalentIcon_quanhengqingzhong_Icon_128.png"
+  },
+  {
+   "board": "Ronin",
+   "name": "Centralize",
+   "image": "talents/UI_CoreTalentIcon_juquan_Icon_128.png"
+  },
+  {
+   "board": "Ronin",
+   "name": "Endless Fervor",
+   "image": "talents/UI_CoreTalentIcon_wubianzhanyi_Icon_128.png"
+  },
+  {
+   "board": "Ranger",
+   "name": "Fluke",
+   "image": "talents/UI_CoreTalentIcon_jiaoxing_Icon_128.png"
+  },
+  {
+   "board": "Ranger",
+   "name": "Keep It Up",
+   "image": "talents/UI_CoreTalentIcon_zaijiezaili_Icon_128.png"
+  },
+  {
+   "board": "Ranger",
+   "name": "Impending",
+   "image": "talents/UI_CoreTalentIcon_jinzaimeijie_Icon_128.png"
+  },
+  {
+   "board": "Ranger",
+   "name": "Rapid Shots",
+   "image": "talents/UI_CoreTalentIcon_qianggongjinnu_Icon_128.png"
+  },
+  {
+   "board": "Sentinel",
+   "name": "Automatic Upgrade",
+   "image": "talents/UI_CoreTalentIcon_zizhushengji_Icon_128.png"
+  },
+  {
+   "board": "Sentinel",
+   "name": "Defensiveness",
+   "image": "talents/UI_CoreTalentIcon_shoushi_Icon_128.png"
+  },
+  {
+   "board": "Sentinel",
+   "name": "Full Defense",
+   "image": "talents/UI_CoreTalentIcon_quanmianfangyu_Icon_128.png"
+  },
+  {
+   "board": "Sentinel",
+   "name": "Last Stand",
+   "image": "talents/UI_CoreTalentIcon_beishuiyizhan_Icon_128.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "name": "Dirt",
+   "image": "talents/UI_CoreTalentIcon_xuewu_Icon_128.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "name": "Stealth Stab",
+   "image": "talents/UI_CoreTalentIcon_yinci_Icon_128.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "name": "Beyond Cure",
+   "image": "talents/UI_CoreTalentIcon_bingrugaohuang_Icon_128.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "name": "Twisted Belief",
+   "image": "talents/UI_CoreTalentIcon_niuquxinyang_Icon_128.png"
+  },
+  {
+   "board": "Psychic",
+   "name": "Windwalk",
+   "image": "talents/UI_CoreTalentIcon_jixu_Icon_128.png"
+  },
+  {
+   "board": "Psychic",
+   "name": "Holiness",
+   "image": "talents/UI_CoreTalentIcon_shengjie_Icon_128.png"
+  },
+  {
+   "board": "Psychic",
+   "name": "Inexorable Doom",
+   "image": "talents/UI_CoreTalentIcon_shibangongbei_Icon_128.png"
+  },
+  {
+   "board": "Psychic",
+   "name": "Reap Purification",
+   "image": "talents/UI_CoreTalentIcon_jinghuaqiege_Icon_128.png"
+  },
+  {
+   "board": "Warlock",
+   "name": "Verbal Abuse",
+   "image": "talents/UI_CoreTalentIcon_wuyanhuiyu_Icon_128.png"
+  },
+  {
+   "board": "Warlock",
+   "name": "Vile",
+   "image": "talents/UI_CoreTalentIcon_beilie_Icon_128.png"
+  },
+  {
+   "board": "Warlock",
+   "name": "Dirty Tricks",
+   "image": "talents/UI_CoreTalentIcon_angzangjiqiao_Icon_128.png"
+  },
+  {
+   "board": "Warlock",
+   "name": "Daze",
+   "image": "talents/UI_CoreTalentIcon_miluan_Icon_128.png"
+  },
+  {
+   "board": "Lich",
+   "name": "Indifference",
+   "image": "talents/UI_CoreTalentIcon_lengxue_Icon_128.png"
+  },
+  {
+   "board": "Lich",
+   "name": "Ward",
+   "image": "talents/UI_CoreTalentIcon_jiejie_Icon_128.png"
+  },
+  {
+   "board": "Lich",
+   "name": "Off The Beaten Track",
+   "image": "talents/UI_CoreTalentIcon_dupixijing_Icon_128.png"
+  },
+  {
+   "board": "Lich",
+   "name": "Stab In The Back",
+   "image": "talents/UI_CoreTalentIcon_anyingtuxi_Icon_128.png"
+  },
+  {
+   "board": "Machinist",
+   "name": "Shrink Back",
+   "image": "talents/UI_CoreTalentIcon_guisuo_Icon_128.png"
+  },
+  {
+   "board": "Machinist",
+   "name": "Rally",
+   "image": "talents/UI_CoreTalentIcon_dianbing_Icon_128.png"
+  },
+  {
+   "board": "Machinist",
+   "name": "Burning Aggression",
+   "image": "talents/UI_CoreTalentIcon_qinlueruhuo_Icon_128.png"
+  },
+  {
+   "board": "Machinist",
+   "name": "United Stand",
+   "image": "talents/UI_CoreTalentIcon_zhongzhichengcheng_Icon_128.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "name": "Reflection",
+   "image": "talents/UI_CoreTalentIcon_yingshe_Icon_128.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "name": "Resistance",
+   "image": "talents/UI_CoreTalentIcon_dikang_Icon_128.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "name": "Knowledgeable",
+   "image": "talents/UI_CoreTalentIcon_bowenqiangshi_Icon_128.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "name": "Tailored Remedy",
+   "image": "talents/UI_CoreTalentIcon_lingdanmiaoyao_Icon_128.png"
+  },
+  {
+   "board": "Alchemist",
+   "name": "Source",
+   "image": "talents/UI_CoreTalentIcon_yuanquan_Icon_128.png"
+  },
+  {
+   "board": "Alchemist",
+   "name": "Empower",
+   "image": "talents/UI_CoreTalentIcon_funeng_Icon_128.png"
+  },
+  {
+   "board": "Alchemist",
+   "name": "Battle Trumpet",
+   "image": "talents/UI_CoreTalentIcon_chongfenghaojiao_Icon_128.png"
+  },
+  {
+   "board": "Alchemist",
+   "name": "Talons of Abyss",
+   "image": "talents/UI_CoreTalentIcon_shenyuanzhaoya_Icon_128.png"
+  },
+  {
+   "board": "Artisan",
+   "name": "Heat Up",
+   "image": "talents/UI_CoreTalentIcon_yure_Icon_128.png"
+  },
+  {
+   "board": "Artisan",
+   "name": "Co-resonance",
+   "image": "talents/UI_CoreTalentIcon_tongpingongzhen_Icon_128.png"
+  },
+  {
+   "board": "Artisan",
+   "name": "Kinetic Conversion",
+   "image": "talents/UI_CoreTalentIcon_dongnengzhuanhua_Icon_128.png"
+  },
+  {
+   "board": "Artisan",
+   "name": "Shared Fate",
+   "image": "talents/UI_CoreTalentIcon_tongzhougongji_Icon_128.png"
+  }
+ ],
+ "nodes": [
+  {
+   "board": "God_of_Might",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JL_Dagger01_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JL_Dagger01_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "God_of_Might",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 4,
+   "row": 0,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 5,
+   "row": 0,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 6,
+   "row": 0,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 1,
+   "row": 1,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 2,
+   "row": 1,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 3,
+   "row": 1,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 4,
+   "row": 1,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 5,
+   "row": 1,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 6,
+   "row": 1,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 0,
+   "row": 2,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 1,
+   "row": 2,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 2,
+   "row": 2,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 3,
+   "row": 2,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 5,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 6,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 1,
+   "row": 3,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 2,
+   "row": 3,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 3,
+   "row": 3,
+   "image": "talents/SL_Axe01_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 4,
+   "row": 3,
+   "image": "talents/SL_Axe01_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 5,
+   "row": 3,
+   "image": "talents/SL_Claw03_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 6,
+   "row": 3,
+   "image": "talents/SL_Claw03_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 2,
+   "row": 4,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 3,
+   "row": 4,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 4,
+   "row": 4,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Hunting",
+   "col": 5,
+   "row": 4,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZS_Crit04_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZS_Crit04_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZS_CastSpeed_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZS_CastSpeed_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZS_Aura_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZS_Aura_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZS_Area_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZS_Area_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Goddess_of_Knowledge",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZZ_Area_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 6,
+   "row": 2,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZZ_Area_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZZ_Area_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZZ_Bleed_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZZ_Bleed_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZZ_Aura_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZZ_Aura_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_War",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 2,
+   "row": 0,
+   "image": "talents/QZ_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 3,
+   "row": 0,
+   "image": "talents/QZ_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 4,
+   "row": 0,
+   "image": "talents/QZ_Dot_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 5,
+   "row": 0,
+   "image": "talents/QZ_Dot_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 6,
+   "row": 0,
+   "image": "talents/QZ_Dot_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 1,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 2,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 3,
+   "row": 1,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 4,
+   "row": 1,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 5,
+   "row": 1,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 6,
+   "row": 1,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 0,
+   "row": 2,
+   "image": "talents/QZ_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 1,
+   "row": 2,
+   "image": "talents/QZ_DmgAll_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 2,
+   "row": 2,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 3,
+   "row": 2,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 4,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 5,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 1,
+   "row": 3,
+   "image": "talents/QZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 2,
+   "row": 3,
+   "image": "talents/QZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 3,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 4,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 5,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 6,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 2,
+   "row": 4,
+   "image": "talents/QZ_Crit03_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 3,
+   "row": 4,
+   "image": "talents/QZ_Crit03_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 5,
+   "row": 4,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Goddess_of_Deception",
+   "col": 6,
+   "row": 4,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JX_Crit03_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JX_Crit03_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JX_Atk_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JX_Atk_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 6,
+   "row": 2,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JX_Bow01_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JX_Bow01_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JX_Duration_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JX_Duration_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JX_Channel02_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JX_Channel02_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "God_of_Machines",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JL_DmgPhys_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JL_DmgPhys_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JL_DmgPhys_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JL_DmgPhys_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JL_DmgPhys_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JL_Crossbow02_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JL_Crossbow02_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 6,
+   "row": 2,
+   "image": "talents/JL_Crossbow02_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "The_Brave",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JL_Atk_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JL_Dagger01_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JL_Dagger01_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JL_Dagger03_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JL_Dagger03_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Onslaughter",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JL_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JL_Crit01_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JL_Crit01_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JL_Area_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JL_Area_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JL_Dot_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JL_Dot_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JL_Dot_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JL_Dot_64.png"
+  },
+  {
+   "board": "Warlord",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JL_Dot_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JL_Crit01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JL_Crit01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JL_Defence02_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 6,
+   "row": 2,
+   "image": "talents/JL_Armor_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JL_DmgAll_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JL_Es_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JL_DmgEle_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JL_Flask01_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Warrior",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JL_Agi_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 0,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 1,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 2,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 3,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 4,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 6,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 1,
+   "row": 1,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 2,
+   "row": 1,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 3,
+   "row": 1,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 4,
+   "row": 1,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 5,
+   "row": 1,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 6,
+   "row": 1,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 0,
+   "row": 2,
+   "image": "talents/SL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 1,
+   "row": 2,
+   "image": "talents/SL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 2,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 3,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 4,
+   "row": 2,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 5,
+   "row": 2,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 6,
+   "row": 2,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 1,
+   "row": 3,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 2,
+   "row": 3,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 3,
+   "row": 3,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 4,
+   "row": 3,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 5,
+   "row": 3,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 6,
+   "row": 3,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 0,
+   "row": 4,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 1,
+   "row": 4,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 2,
+   "row": 4,
+   "image": "talents/SL_Defence01_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 3,
+   "row": 4,
+   "image": "talents/SL_Defence01_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 5,
+   "row": 4,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Marksman",
+   "col": 6,
+   "row": 4,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 0,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 1,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 2,
+   "row": 0,
+   "image": "talents/SL_Crit01_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 3,
+   "row": 0,
+   "image": "talents/SL_Crit01_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 4,
+   "row": 0,
+   "image": "talents/SL_DmgLightning_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 5,
+   "row": 0,
+   "image": "talents/SL_DmgLightning_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 6,
+   "row": 0,
+   "image": "talents/SL_DmgLightning_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 1,
+   "row": 1,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 2,
+   "row": 1,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 3,
+   "row": 1,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 5,
+   "row": 1,
+   "image": "talents/SL_DmgLightning_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 6,
+   "row": 1,
+   "image": "talents/SL_DmgLightning_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 0,
+   "row": 2,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 1,
+   "row": 2,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 2,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 3,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 4,
+   "row": 2,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 5,
+   "row": 2,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 6,
+   "row": 2,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 1,
+   "row": 3,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 2,
+   "row": 3,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 4,
+   "row": 3,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 5,
+   "row": 3,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 6,
+   "row": 3,
+   "image": "talents/SL_Atk_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 0,
+   "row": 4,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 1,
+   "row": 4,
+   "image": "talents/SL_Agi_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 2,
+   "row": 4,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 3,
+   "row": 4,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 5,
+   "row": 4,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Bladerunner",
+   "col": 6,
+   "row": 4,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 0,
+   "row": 0,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 1,
+   "row": 0,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 2,
+   "row": 0,
+   "image": "talents/SL_Crit04_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 3,
+   "row": 0,
+   "image": "talents/SL_Crit04_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 4,
+   "row": 0,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 5,
+   "row": 0,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 6,
+   "row": 0,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 1,
+   "row": 1,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 2,
+   "row": 1,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 4,
+   "row": 1,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 5,
+   "row": 1,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 6,
+   "row": 1,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 0,
+   "row": 2,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 1,
+   "row": 2,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 2,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 3,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 4,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 5,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 6,
+   "row": 2,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 1,
+   "row": 3,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 2,
+   "row": 3,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 3,
+   "row": 3,
+   "image": "talents/SL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 4,
+   "row": 3,
+   "image": "talents/SL_AtkSpeed_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 0,
+   "row": 4,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 1,
+   "row": 4,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 3,
+   "row": 4,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Druid",
+   "col": 4,
+   "row": 4,
+   "image": "talents/SL_Es_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 0,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 1,
+   "row": 0,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 2,
+   "row": 0,
+   "image": "talents/SL_Crit04_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 3,
+   "row": 0,
+   "image": "talents/SL_Crit04_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 6,
+   "row": 0,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 1,
+   "row": 1,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 2,
+   "row": 1,
+   "image": "talents/SL_CastSpeed_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 3,
+   "row": 1,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 4,
+   "row": 1,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 5,
+   "row": 1,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 6,
+   "row": 1,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 0,
+   "row": 2,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 1,
+   "row": 2,
+   "image": "talents/SL_Aura_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 2,
+   "row": 2,
+   "image": "talents/SL_Defence02_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 3,
+   "row": 2,
+   "image": "talents/SL_Defence02_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 4,
+   "row": 2,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 6,
+   "row": 2,
+   "image": "talents/SL_DmgAll_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 1,
+   "row": 3,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 2,
+   "row": 3,
+   "image": "talents/SL_Evasion_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 3,
+   "row": 3,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 4,
+   "row": 3,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 5,
+   "row": 3,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 6,
+   "row": 3,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 0,
+   "row": 4,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 1,
+   "row": 4,
+   "image": "talents/SL_Area_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 2,
+   "row": 4,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 3,
+   "row": 4,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 4,
+   "row": 4,
+   "image": "talents/SL_Armor_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 5,
+   "row": 4,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Assassin",
+   "col": 6,
+   "row": 4,
+   "image": "talents/SL_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZS_Crit04_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZS_Crit04_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZS_CastSpeed_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZS_CastSpeed_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZS_Area_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZS_Area_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZS_BlockSpell_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZS_BlockSpell_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 4,
+   "row": 4,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Magister",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZS_Bow03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZS_Bow03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Arcanist",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZS_Flask02_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZS_Aura_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZS_Aura_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZS_DmgAll_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 6,
+   "row": 2,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZS_DmgEle_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZS_DmgEle_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZS_DmgEle_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZS_DmgEle_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 4,
+   "row": 4,
+   "image": "talents/ZS_DmgEle_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZS_DmgEle_64.png"
+  },
+  {
+   "board": "Elementalist",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZS_Claw02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZS_Claw02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZS_Bow02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZS_Bow02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZS_Bow02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZS_Atk_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZS_DmgExtra_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZS_Aura_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZS_Aura_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZS_Dual03_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZS_Dual03_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZS_Blind_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZS_Defence03_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZS_Defence02_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZS_Crit01_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZS_DmgCold_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZS_DmgCold_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 4,
+   "row": 4,
+   "image": "talents/ZS_Es_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZS_DmgCold_64.png"
+  },
+  {
+   "board": "Prophet",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZS_DmgCold_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZZ_Crit03_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZZ_Crit03_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZZ_Bleed_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZZ_Bleed_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZZ_Bow01_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZZ_Bow01_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 6,
+   "row": 2,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZZ_Area_64.png"
+  },
+  {
+   "board": "Shadowdancer",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZZ_Area_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZZ_AtkSpeed_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZZ_AtkSpeed_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZZ_Crossbow02_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZZ_Crossbow02_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZZ_Aura_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZZ_Aura_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 6,
+   "row": 2,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 4,
+   "row": 4,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Ronin",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZZ_Channel01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 6,
+   "row": 0,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZZ_Crit01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZZ_Crit01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZZ_Crit01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 4,
+   "row": 2,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZZ_Crit02_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 4,
+   "row": 3,
+   "image": "talents/ZZ_Flask01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZZ_Flask01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZZ_Flask01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZZ_DmgAll_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 4,
+   "row": 4,
+   "image": "talents/ZZ_Dual01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZZ_Dual01_64.png"
+  },
+  {
+   "board": "Ranger",
+   "col": 6,
+   "row": 4,
+   "image": "talents/ZZ_Dual01_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 0,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 1,
+   "row": 0,
+   "image": "talents/ZZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 2,
+   "row": 0,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 3,
+   "row": 0,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 4,
+   "row": 0,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 5,
+   "row": 0,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 1,
+   "row": 1,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 2,
+   "row": 1,
+   "image": "talents/ZZ_CastSpeed_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 3,
+   "row": 1,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 4,
+   "row": 1,
+   "image": "talents/ZZ_Crit04_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 5,
+   "row": 1,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 6,
+   "row": 1,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 0,
+   "row": 2,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 1,
+   "row": 2,
+   "image": "talents/ZZ_Defence02_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 2,
+   "row": 2,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 3,
+   "row": 2,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 5,
+   "row": 2,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 6,
+   "row": 2,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 1,
+   "row": 3,
+   "image": "talents/ZZ_BlockSpell_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 2,
+   "row": 3,
+   "image": "talents/ZZ_BlockSpell_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 3,
+   "row": 3,
+   "image": "talents/ZZ_Accuracy_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 5,
+   "row": 3,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 6,
+   "row": 3,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 0,
+   "row": 4,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 1,
+   "row": 4,
+   "image": "talents/ZZ_Atk_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 2,
+   "row": 4,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 3,
+   "row": 4,
+   "image": "talents/ZZ_Armor_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 4,
+   "row": 4,
+   "image": "talents/ZZ_Evasion_64.png"
+  },
+  {
+   "board": "Sentinel",
+   "col": 5,
+   "row": 4,
+   "image": "talents/ZZ_Evasion_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 0,
+   "row": 0,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 1,
+   "row": 0,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 2,
+   "row": 0,
+   "image": "talents/QZ_Crit01_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 3,
+   "row": 0,
+   "image": "talents/QZ_Crit01_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 4,
+   "row": 0,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 5,
+   "row": 0,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 6,
+   "row": 0,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 1,
+   "row": 1,
+   "image": "talents/QZ_Atk_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 2,
+   "row": 1,
+   "image": "talents/QZ_Atk_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 3,
+   "row": 1,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 4,
+   "row": 1,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 5,
+   "row": 1,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 6,
+   "row": 1,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 0,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 1,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 2,
+   "row": 2,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 3,
+   "row": 2,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 4,
+   "row": 2,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 5,
+   "row": 2,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 1,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 2,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 3,
+   "row": 3,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 4,
+   "row": 3,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 5,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 6,
+   "row": 3,
+   "image": "talents/QZ_DmgChaos_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 0,
+   "row": 4,
+   "image": "talents/QZ_Channel02_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 1,
+   "row": 4,
+   "image": "talents/QZ_Channel02_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 3,
+   "row": 4,
+   "image": "talents/QZ_Channel02_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 4,
+   "row": 4,
+   "image": "talents/QZ_Channel02_64.png"
+  },
+  {
+   "board": "Shadowmaster",
+   "col": 5,
+   "row": 4,
+   "image": "talents/QZ_Channel02_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 0,
+   "row": 0,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 1,
+   "row": 0,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 2,
+   "row": 0,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 3,
+   "row": 0,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 4,
+   "row": 0,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 5,
+   "row": 0,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 6,
+   "row": 0,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 1,
+   "row": 1,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 2,
+   "row": 1,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 3,
+   "row": 1,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 4,
+   "row": 1,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 5,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 6,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 0,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 1,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 2,
+   "row": 2,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 3,
+   "row": 2,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 5,
+   "row": 2,
+   "image": "talents/QZ_DmgEle_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 6,
+   "row": 2,
+   "image": "talents/QZ_DmgEle_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 1,
+   "row": 3,
+   "image": "talents/QZ_Area_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 2,
+   "row": 3,
+   "image": "talents/QZ_Area_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 3,
+   "row": 3,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 4,
+   "row": 3,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 5,
+   "row": 3,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 0,
+   "row": 4,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 1,
+   "row": 4,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 2,
+   "row": 4,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Psychic",
+   "col": 3,
+   "row": 4,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 0,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 1,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 2,
+   "row": 0,
+   "image": "talents/QZ_Cannon03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 3,
+   "row": 0,
+   "image": "talents/QZ_Cannon03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 4,
+   "row": 0,
+   "image": "talents/QZ_Cannon03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 6,
+   "row": 0,
+   "image": "talents/QZ_Crit03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 1,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 2,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 3,
+   "row": 1,
+   "image": "talents/QZ_Cannon03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 4,
+   "row": 1,
+   "image": "talents/QZ_Cannon03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 5,
+   "row": 1,
+   "image": "talents/QZ_Crit03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 6,
+   "row": 1,
+   "image": "talents/QZ_Crit03_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 0,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 1,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 2,
+   "row": 2,
+   "image": "talents/QZ_DmgAll_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 3,
+   "row": 2,
+   "image": "talents/QZ_DmgAll_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 4,
+   "row": 2,
+   "image": "talents/QZ_DmgEle_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 5,
+   "row": 2,
+   "image": "talents/QZ_DmgEle_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 1,
+   "row": 3,
+   "image": "talents/QZ_Ailment_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 2,
+   "row": 3,
+   "image": "talents/QZ_Ailment_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 3,
+   "row": 3,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 4,
+   "row": 3,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 5,
+   "row": 3,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 6,
+   "row": 3,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 0,
+   "row": 4,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 1,
+   "row": 4,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 2,
+   "row": 4,
+   "image": "talents/QZ_Crit01_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 3,
+   "row": 4,
+   "image": "talents/QZ_Crit01_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 4,
+   "row": 4,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 5,
+   "row": 4,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Warlock",
+   "col": 6,
+   "row": 4,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 0,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 1,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 2,
+   "row": 0,
+   "image": "talents/QZ_Crit04_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 3,
+   "row": 0,
+   "image": "talents/QZ_Crit04_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 4,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 5,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 6,
+   "row": 0,
+   "image": "talents/QZ_DmgExtra_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 1,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 2,
+   "row": 1,
+   "image": "talents/QZ_Curse_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 3,
+   "row": 1,
+   "image": "talents/QZ_Dagger03_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 4,
+   "row": 1,
+   "image": "talents/QZ_Dagger03_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 5,
+   "row": 1,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 6,
+   "row": 1,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 0,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 1,
+   "row": 2,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 2,
+   "row": 2,
+   "image": "talents/QZ_Es_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 3,
+   "row": 2,
+   "image": "talents/QZ_Es_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 4,
+   "row": 2,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 5,
+   "row": 2,
+   "image": "talents/QZ_Duration_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 1,
+   "row": 3,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 2,
+   "row": 3,
+   "image": "talents/QZ_Agi_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 3,
+   "row": 3,
+   "image": "talents/QZ_DmgEle_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 4,
+   "row": 3,
+   "image": "talents/QZ_DmgEle_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 5,
+   "row": 3,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 6,
+   "row": 3,
+   "image": "talents/QZ_Defence02_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 0,
+   "row": 4,
+   "image": "talents/QZ_Area_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 1,
+   "row": 4,
+   "image": "talents/QZ_Area_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 4,
+   "row": 4,
+   "image": "talents/QZ_Bow01_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 5,
+   "row": 4,
+   "image": "talents/QZ_Bow01_64.png"
+  },
+  {
+   "board": "Lich",
+   "col": 6,
+   "row": 4,
+   "image": "talents/QZ_Bow01_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JX_Crit04_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JX_Crit04_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JX_Atk_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JX_Atk_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JX_Defence02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JX_Defence02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JX_Crit02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JX_Crit02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JX_Crit02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JX_Defence02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JX_Defence02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JX_Crit02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JX_Crit02_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Machinist",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JX_Crit04_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JX_Crit04_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 4,
+   "row": 0,
+   "image": "talents/JX_Bow03_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JX_Bow03_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JX_AtkSpeed_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JX_Accuracy_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JX_Accuracy_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 6,
+   "row": 2,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JX_DmgChaos_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JX_DmgChaos_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JX_Armor_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JX_Armor_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JX_Armor_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JX_Crit04_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JX_Crit04_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JX_Area_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JX_Flask02_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JX_Flask02_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 6,
+   "row": 2,
+   "image": "talents/JX_DmgAll_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JX_DmgExtra_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JX_DmgEle_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Alchemist",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JX_Es_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 0,
+   "row": 0,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 1,
+   "row": 0,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 2,
+   "row": 0,
+   "image": "talents/JX_Dagger02_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 3,
+   "row": 0,
+   "image": "talents/JX_Dagger02_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 5,
+   "row": 0,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 6,
+   "row": 0,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 1,
+   "row": 1,
+   "image": "talents/JX_Bow01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 2,
+   "row": 1,
+   "image": "talents/JX_Bow01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 3,
+   "row": 1,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 4,
+   "row": 1,
+   "image": "talents/JX_Channel01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 5,
+   "row": 1,
+   "image": "talents/JX_Bow01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 6,
+   "row": 1,
+   "image": "talents/JX_Bow01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 0,
+   "row": 2,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 1,
+   "row": 2,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 2,
+   "row": 2,
+   "image": "talents/JX_Defence02_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 3,
+   "row": 2,
+   "image": "talents/JX_Defence02_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 4,
+   "row": 2,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 5,
+   "row": 2,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 1,
+   "row": 3,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 2,
+   "row": 3,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 3,
+   "row": 3,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 4,
+   "row": 3,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 5,
+   "row": 3,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 6,
+   "row": 3,
+   "image": "talents/JX_Flask01_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 0,
+   "row": 4,
+   "image": "talents/JX_Channel02_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 1,
+   "row": 4,
+   "image": "talents/JX_Channel02_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 2,
+   "row": 4,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 3,
+   "row": 4,
+   "image": "talents/JX_Agi_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 4,
+   "row": 4,
+   "image": "talents/JX_Armor_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 5,
+   "row": 4,
+   "image": "talents/JX_Armor_64.png"
+  },
+  {
+   "board": "Artisan",
+   "col": 6,
+   "row": 4,
+   "image": "talents/JX_Flask01_64.png"
+  }
+ ]
+}

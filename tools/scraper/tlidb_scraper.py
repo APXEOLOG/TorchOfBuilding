@@ -1000,6 +1000,100 @@ def cmd_icons(f: Fetcher, size: int) -> None:
     print(f"  {have} of {len(wanted)} icons in {ICON_DIR}")
 
 
+IMAGE_DELAY = 6.0   # seconds between image downloads, slower than pages (owner: don't trip tlidb's limits)
+
+
+def _image_cards(html: str, folder: str) -> list[tuple[str, Tag]]:
+    """(image url, its card) for every index card whose picture lives in `folder` on the cdn."""
+    soup = BeautifulSoup(html, "html.parser")
+    out = []
+    for card in soup.select("div.d-flex.border-top"):
+        img = card.select_one("img[src]")
+        if img and f"/{folder}/" in img["src"]:
+            out.append((img["src"], card))
+    return out
+
+
+def cmd_images(f: Fetcher) -> None:
+    """Pictures for the editors, from tlidb's index and talent board pages: legendary gear, legendary and
+    god slates, talent nodes, core talents and the board emblems. Each picture is saved once at its own size
+    as data/icons/<kind>/<file>.png (the game's art: kept out of git) and listed in data/json/images.json,
+    which says which picture belongs to which item, slate or talent. Resumable: files already saved are skipped."""
+    from io import BytesIO
+    from PIL import Image
+
+    index: dict[str, list] = {"gear": [], "slates": [], "board_icons": [], "core_talents": [], "nodes": []}
+    downloads: dict[str, Path] = {}   # url -> file
+
+    def keep(kind: str, url: str) -> str:
+        name = re.sub(r"\.\w+$", "", url.rsplit("/", 1)[-1])
+        downloads.setdefault(url, ICON_DIR / kind / f"{name}.png")
+        return f"{kind}/{name}.png"
+
+    for url, card in _image_cards(f.get("Legendary_Gear"), "NoAtlas_112_160"):
+        a = card.select_one("div.flex-grow-1 a[href]")
+        if not a:
+            continue
+        kind = "slates" if "/TalentSlate/" in url else "gear"
+        index[kind].append({"slug": a["href"], "name": a.get_text(strip=True), "image": keep(kind, url)})
+    for url, card in _image_cards(f.get("Divinity_Slate"), "NoAtlas_112_160"):
+        a = card.select_one("div.flex-grow-1 a[href]")
+        if a:   # one card per god and shape: the file name says which shape (Z1, L2, ...)
+            index["slates"].append({"slug": a["href"], "name": a.get_text(strip=True), "image": keep("slates", url)})
+
+    talent = BeautifulSoup(f.get("Talent"), "html.parser")
+    pane = talent.select_one("div#Profession")
+    boards = list(dict.fromkeys(a["href"] for a in (pane.select("div.flex-grow-1 > a[href]") if pane else [])
+                                if _is_entry_link(a["href"])))
+    for url, card in _image_cards(f.get("Talent"), "Atlas"):
+        a = card.select_one("div.flex-grow-1 a[href]")
+        if a:
+            index["board_icons"].append({"slug": a["href"], "name": a.get_text(strip=True), "image": keep("talents", url)})
+    for i, slug in enumerate(boards, 1):
+        print(f"[{i}/{len(boards)}] {slug}")
+        svg = next((s for s in BeautifulSoup(f.get(slug), "html.parser").find_all("svg") if s.select_one("g.nodes")), None)
+        if svg is None:
+            continue
+        for img in svg.select("g.nodes > image"):
+            url = img.get("xlink:href") or img.get("href")
+            if not url:
+                continue
+            x, y = float(img["x"]), float(img["y"])
+            if y < 0:
+                name, _ = _tooltip(img)
+                index["core_talents"].append({"board": slug, "name": name, "image": keep("talents", url)})
+            else:   # the same grid as parse_talent_board: the image's top-left is 32 px up and left of the node centre
+                index["nodes"].append({"board": slug, "col": round((x + 32 - BOARD_X0) / BOARD_DX),
+                                       "row": round((y + 32 - BOARD_Y0) / BOARD_DY), "image": keep("talents", url)})
+    write_json("images.json", index)
+
+    todo = [(u, p) for u, p in downloads.items() if f.refresh or not p.exists()]
+    print(f"{len(downloads)} pictures, {len(todo)} to download (about {len(todo) * IMAGE_DELAY / 60:.0f} min)")
+    last = 0.0
+    for i, (url, out) in enumerate(todo, 1):
+        for attempt in range(4):
+            wait = IMAGE_DELAY - (time.monotonic() - last)
+            if wait > 0:
+                time.sleep(wait)
+            last = time.monotonic()
+            resp = f._session.get(url, timeout=30)
+            if resp.status_code == 200:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                Image.open(BytesIO(resp.content)).convert("RGBA").save(out)
+                break
+            if resp.status_code in (429, 500, 502, 503, 504):
+                backoff = 60 * (2 ** attempt)   # a minute, then 2, 4, 8
+                print(f"  {resp.status_code} on {url}, backing off {backoff}s", file=sys.stderr, flush=True)
+                time.sleep(backoff)
+                continue
+            print(f"  {resp.status_code} for {url}", file=sys.stderr, flush=True)
+            break
+        if i % 25 == 0:
+            print(f"  {i}/{len(todo)}", flush=True)
+    have = sum(1 for p in downloads.values() if p.exists())
+    print(f"  {have} of {len(downloads)} pictures in {ICON_DIR}")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--delay", type=float, default=2.0, help="seconds between requests (default 2)")
@@ -1023,6 +1117,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("pactspirits")
     sub.add_parser("followers")
     sub.add_parser("skilltypes")
+    sub.add_parser("images")
     ic = sub.add_parser("icons"); ic.add_argument("--size", type=int, default=96, help="icon size in px (default 96)")
     args = ap.parse_args(argv)
 
@@ -1043,6 +1138,8 @@ def main(argv: list[str] | None = None) -> int:
         write_json("alternate_spacetime_youga.json", parse_alternate_youga(f.get("Alternate_Spacetime_Youga")))
     elif args.cmd == "gear":
         cmd_gear(f)
+    elif args.cmd == "images":
+        cmd_images(f)
     elif args.cmd == "icons":
         cmd_icons(f, args.size)
     elif args.cmd == "pactspirits":
