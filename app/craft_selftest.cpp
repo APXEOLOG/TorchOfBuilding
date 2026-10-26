@@ -50,6 +50,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 
 #ifdef _WIN32
 #include <crtdbg.h>
@@ -64,6 +65,14 @@ nlohmann::json readJson(const std::filesystem::path& p) {
 }
 
 int failures = 0;
+
+// A dev switch's value (an environment variable), or nullptr when it is not set. Read through Qt, which has no CRT
+// deprecation warning; each value stays alive for the run.
+const char* env(const char* name) {
+    static std::map<std::string, QByteArray> values;
+    if (!qEnvironmentVariableIsSet(name)) return nullptr;
+    return (values[name] = qgetenv(name)).constData();
+}
 
 void check(bool ok, const std::string& what) {
     std::cout << (ok ? "  ok   " : "  FAIL ") << what << std::endl;
@@ -157,7 +166,7 @@ int main(int argc, char* argv[]) {
         const QStringList slateIssues = SlateEditor::problems(board);
         for (const QString& p : slateIssues) std::printf("    %s\n", qPrintable(p));
         check(slateIssues.isEmpty() && board["slates"] == youga["slates"], "the Youga slate board is legal and unchanged by the editor");
-        if (const char* shot = std::getenv("TOB_YOUGA_SLATES")) {
+        if (const char* shot = env("TOB_YOUGA_SLATES")) {
             slateTab.resize(1400, 900);
             slateTab.show();
             for (int k = 0; k < 3; ++k) QApplication::processEvents();
@@ -259,7 +268,7 @@ int main(int argc, char* argv[]) {
         UpgradesPage page(game);
         page.setBuild(&myth);
         page.calculate();
-        if (const char* shot = std::getenv("TOB_UPGRADES_SHOT")) {
+        if (const char* shot = env("TOB_UPGRADES_SHOT")) {
             page.resize(520, 900);
             page.show();
             for (int k = 0; k < 3; ++k) QApplication::processEvents();
@@ -374,11 +383,11 @@ int main(int argc, char* argv[]) {
             int checked = 0;
             const auto spots = slateDps.placements(i, &checked);
             total += checked;
-            const auto now = std::find_if(spots.begin(), spots.end(), [](const auto& p) { return p.text == "Where it is now"; });
-            nowMatches = nowMatches && now != spots.end() && std::abs(now->dps / slateBase - 1.0) < 1e-9;
+            const auto here = std::find_if(spots.begin(), spots.end(), [](const auto& p) { return p.text == "Where it is now"; });
+            nowMatches = nowMatches && here != spots.end() && std::abs(here->dps / slateBase - 1.0) < 1e-9;
             std::printf("    slate %d: %d placements, best \"%s\" %.4gT (now %.4gT)\n", i + 1, checked,
                         qPrintable(spots.empty() ? QString() : spots.front().text), spots.empty() ? 0.0 : spots.front().dps / 1e12,
-                        now != spots.end() ? now->dps / 1e12 : 0.0);
+                        here != spots.end() ? here->dps / 1e12 : 0.0);
         }
         const QString slateTip = slateDps.slateTooltip(0);
         std::printf("    %d placements in %lld ms\n    slate 1 tooltip: %s\n", total, static_cast<long long>(slateClock.elapsed()),
@@ -396,12 +405,12 @@ int main(int argc, char* argv[]) {
         for (int i = 0; i < static_cast<int>(ownBuild["slates"].size()); ++i) {
             int checked = 0;
             const auto spots = ownSlates.placements(i, &checked);
-            const auto now = std::find_if(spots.begin(), spots.end(), [](const auto& p) { return p.text == "Where it is now"; });
-            ownMatches = ownMatches && (now == spots.end() || std::abs(now->dps / ownBase - 1.0) < 1e-9);
+            const auto here = std::find_if(spots.begin(), spots.end(), [](const auto& p) { return p.text == "Where it is now"; });
+            ownMatches = ownMatches && (here == spots.end() || std::abs(here->dps / ownBase - 1.0) < 1e-9);
             std::printf("    own slate %d (%s): %d placements, best \"%s\" %.4gT, worst %.4gT, now %.4gT\n", i + 1,
                         ownBuild["slates"][i].value("name", "").c_str(), checked,
                         qPrintable(spots.empty() ? QString() : spots.front().text), spots.empty() ? 0.0 : spots.front().dps / 1e12,
-                        spots.empty() ? 0.0 : spots.back().dps / 1e12, now != spots.end() ? now->dps / 1e12 : 0.0);
+                        spots.empty() ? 0.0 : spots.back().dps / 1e12, here != spots.end() ? here->dps / 1e12 : 0.0);
         }
         check(ownMatches, "the owner's slate board: where each slate is now matches the build's DPS");
         // A real hover: a tooltip event on a board cell under a slate shows the DPS part.
@@ -471,7 +480,7 @@ int main(int argc, char* argv[]) {
             }
         check(mainLevel && levelBoxes == 14 && mainLevel->isEnabled() && mainLevel->value() == 20,
               "every skill and support slot has a gem level box");
-        if (const char* shot = std::getenv("TOB_SKILLS_SHOT")) {   // optional screenshot for a visual check
+        if (const char* shot = env("TOB_SKILLS_SHOT")) {   // optional screenshot for a visual check
             setSkillIconDir(QString::fromStdString((dataDir / "icons").string()));
             levels.setBuild(&leveled);
             levels.setEnergy(188, 175);
@@ -495,14 +504,14 @@ int main(int argc, char* argv[]) {
         QSpinBox* energy = nullptr;
         for (QSpinBox* box : gearEnergy.findChildren<QSpinBox*>())
             if (box->toolTip().contains("Energy")) energy = box;
-        const double before = tob::loadBuild(game, leveled).config.var("energy").value_or(-1);
+        const double energyBefore = tob::loadBuild(game, leveled).config.var("energy").value_or(-1);
         const auto& first = leveled["inventory"][0];
         bool worn = false;
         for (const auto& [slot, id] : leveled["equipped"].items()) worn = worn || id == first["id"];
         if (energy) energy->setValue(40);
-        const double after = tob::loadBuild(game, leveled).config.var("energy").value_or(-1);
+        const double energyAfter = tob::loadBuild(game, leveled).config.var("energy").value_or(-1);
         check(energy && (energy->maximum() == 61 || energy->maximum() == 122) &&
-                  leveled["inventory"][0].value("energy", 0) == 40 && after - before == (worn ? 40 : 0),
+                  leveled["inventory"][0].value("energy", 0) == 40 && energyAfter - energyBefore == (worn ? 40 : 0),
               "item Energy is saved and counted when worn");
     }
     // Drag and drop: slot rules for supports, trait slots fixed, skills swapping with the main slot.
@@ -705,7 +714,7 @@ int main(int argc, char* argv[]) {
             for (QComboBox* b : legacyHero.findChildren<QComboBox*>())
                 if (b->currentData().toString() == "Immune to Ignite Damage | -#% Ignite Effect received") found = true;
             check(found, "an affix saved under the old family key still loads");
-            if (const char* shot = std::getenv("TOB_HERO_SHOT")) {   // optional screenshot for a visual check
+            if (const char* shot = env("TOB_HERO_SHOT")) {   // optional screenshot for a visual check
                 box->setCurrentIndex(box->findText("[Approaching Nightfall]", Qt::MatchStartsWith));
                 hero.resize(1300, 900);
                 hero.show();
@@ -796,14 +805,14 @@ int main(int argc, char* argv[]) {
             }
             sized.showPage(0);
             check(!scrolls, "no scroll bars on 1080p-sized windows");
-            if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {
+            if (const char* shot = env("TOB_TALENT_SHOT")) {
                 sized.grab().save(QString(shot).replace(".png", "_4k.png"));
                 nodeAt(1500, 1000);
                 sized.grab().save(QString(shot).replace(".png", "_mid.png"));
             }
             sized.hide();
         }
-        if (const char* shot = std::getenv("TOB_TALENT_SHOT")) {   // optional screenshots for a visual check
+        if (const char* shot = env("TOB_TALENT_SHOT")) {   // optional screenshots for a visual check
             talents.resize(1500, 1000);
             talents.show();
             QApplication::processEvents();
@@ -838,7 +847,7 @@ int main(int argc, char* argv[]) {
             check(!core.empty() && !picker.setCore(0, 0, core) && empty["talents"][0]["core"].empty(),
                   "a core talent is refused before the page has its points");
         }
-        if (const char* dir = std::getenv("TOB_DARK_TALENT_SHOTS")) {
+        if (const char* dir = env("TOB_DARK_TALENT_SHOTS")) {
             // Optional dark-mode screenshots of every talent page, for showing the look: Myth's pages (her Haze
             // prism) with an Inverse Image added to the first profession page without a prism.
             QApplication::setStyle("Fusion");
@@ -1046,8 +1055,8 @@ int main(int argc, char* argv[]) {
                                        [&](const nlohmann::json& n) { return n[0] == microCol && n[1] == microRow; }),
                         nodes.end());
             nodes.push_back({microCol, microRow, 5});
-            const QStringList issues = TalentEditor::problems(prismBuild, game.boards);
-            check(std::none_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("too many points"); }),
+            const QStringList prismIssues = TalentEditor::problems(prismBuild, game.boards);
+            check(std::none_of(prismIssues.begin(), prismIssues.end(), [](const QString& s) { return s.contains("too many points"); }),
                   "slot 3 extra allocation allows 5 points");
             prismBuild["talents"][1]["prism"] = {{"name", "Second"}, {"slot", {0, 2}}};
             const QStringList two = TalentEditor::problems(prismBuild, game.boards);
@@ -1055,7 +1064,7 @@ int main(int argc, char* argv[]) {
             check(std::any_of(two.begin(), two.end(), [](const QString& s) { return s.contains("3 Ethereal Prisms installed"); }),
                   "more than one prism is reported");
             prismBuild["talents"][1].erase("prism");
-            if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {
+            if (const char* shot = env("TOB_PRISM_SHOT")) {
                 TalentEditor view(game.boards, data.prisms);
                 view.setBuild(&prismBuild);
                 view.resize(1000, 2400);
@@ -1095,7 +1104,7 @@ int main(int argc, char* argv[]) {
             check(shown, "a prism's area gain shows on the talents it reaches");
             check(!prismEditor.removePrism(3) && pb["talents"][3].contains("prism"),
                   "taking it off is refused while (6, 1) would lose its prerequisite");
-            if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {
+            if (const char* shot = env("TOB_PRISM_SHOT")) {
                 prismEditor.resize(1500, 1000);
                 prismEditor.showPage(3);
                 prismEditor.show();
@@ -1154,8 +1163,8 @@ int main(int argc, char* argv[]) {
             check(cell(0, 2) && cell(0, 2)->isHidden(), "an empty source leaves its reflected cell empty");
             // (1, 3) is linked from (0, 3) on the page, but reflected it needs only 3 points in column 1.
             ib["talents"][1]["nodes"].push_back({1, 3, 1});
-            const QStringList issues = TalentEditor::problems(ib, game.boards);
-            check(std::none_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("row 4") && s.contains("needs"); }),
+            const QStringList imageIssues = TalentEditor::problems(ib, game.boards);
+            check(std::none_of(imageIssues.begin(), imageIssues.end(), [](const QString& s) { return s.contains("row 4") && s.contains("needs"); }),
                   "reflected talents need no linked prerequisites");
             ib["talents"][1]["nodes"].erase(ib["talents"][1]["nodes"].end() - 1);
             check(inverseEditor.removeInverse(1) && !ib["talents"][1].contains("inverse") && ib["inverse_inventory"].size() == 1,
@@ -1221,13 +1230,13 @@ int main(int argc, char* argv[]) {
                 };
                 QComboBox *rarity = nullptr, *base = nullptr, *slot3 = nullptr;
                 for (QComboBox* box : boxes) {
-                    const QString all = items(box).join("\n");
-                    if (all.contains("Rare (purple)")) rarity = box;
-                    else if (all.contains("Replace core talent with")) base = box;
-                    else if (all.contains("Mutated Core Talents")) slot3 = box;
+                    const QString shown = items(box).join("\n");
+                    if (shown.contains("Rare (purple)")) rarity = box;
+                    else if (shown.contains("Replace core talent with")) base = box;
+                    else if (shown.contains("Mutated Core Talents")) slot3 = box;
                 }
                 check(rarity && base && slot3 && base->currentText().contains("Spell Ripple"), "the crafter restores a Spell Ripple base");
-                if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {   // tall, as when maximised: no gaps between rows
+                if (const char* shot = env("TOB_PRISM_SHOT")) {   // tall, as when maximised: no gaps between rows
                     if (slot3) slot3->setCurrentIndex(slot3->count() - 1);
                     craft.resize(1000, 1400);
                     craft.show();
@@ -1244,7 +1253,7 @@ int main(int argc, char* argv[]) {
                           "a rare prism offers Haze-type bases and keeps Spell Ripple");
                 }
             }
-            if (const char* shot = std::getenv("TOB_PRISM_SHOT")) {
+            if (const char* shot = env("TOB_PRISM_SHOT")) {
                 inverseEditor.resize(1500, 1000);
                 inverseEditor.showPage(1);
                 inverseEditor.show();
@@ -1263,7 +1272,7 @@ int main(int argc, char* argv[]) {
     // Every tab on one build, in the main window's order, as the app loads it: the DPS stays the same.
     {
         nlohmann::json shared = readJson(dataDir / "builds" / "youga_ultimate_one.json");
-        HeroEditor hero(game.traits, data.crafting);
+        HeroEditor memoryHero(game.traits, data.crafting);
         TalentEditor talents(game.boards, data.prisms);
         SlateEditor slates(data.slates);
         PactEditor pacts(data.pactspirits, data.fates);
@@ -1272,7 +1281,7 @@ int main(int argc, char* argv[]) {
         GearEditor gearTab(data);
         auto dps = [&] { return tob::calculateMainSkillDps(tob::loadBuild(game, shared)).dps; };
         const std::pair<const char*, std::function<void()>> steps[] = {
-            {"Hero", [&] { hero.setBuild(&shared); }},       {"Talents", [&] { talents.setBuild(&shared); }},
+            {"Hero", [&] { memoryHero.setBuild(&shared); }},       {"Talents", [&] { talents.setBuild(&shared); }},
             {"Slates", [&] { slates.setBuild(&shared); }},   {"Pactspirits", [&] { pacts.setBuild(&shared); }},
             {"Follower", [&] { follower.setBuild(&shared); }}, {"Skills", [&] { skills.setBuild(&shared); }},
             {"Gear", [&] { gearTab.setBuild(&shared); }}};
@@ -1327,16 +1336,16 @@ int main(int argc, char* argv[]) {
               "a duplicate Max Active Divinity talent is reported");
 
         // Sparks (up) copies the bottom mod of the slate above; Prairie copies every neighbour; no core talents.
-        auto legendary = [](const char* name, int col, int row, nlohmann::json mods) {
+        auto legendaryAt = [](const char* name, int col, int row, nlohmann::json mods) {
             return nlohmann::json{{"name", name}, {"kind", "legendary"}, {"shape", "Box"}, {"rotation", 0},
                                   {"cell", {col, row}}, {"mods", mods}, {"lines", nlohmann::json::array()}};
         };
         nlohmann::json copies = {{"slates", nlohmann::json::array()}};
-        copies["slates"].push_back(legendary("Above", 2, 0, {{{"kind", "medium"}, {"text", "+18% damage"}},
+        copies["slates"].push_back(legendaryAt("Above", 2, 0, {{{"kind", "medium"}, {"text", "+18% damage"}},
                                                               {{"kind", "micro"}, {"text", "+9% damage"}}}));
         copies["slates"].push_back({{"name", "Sparks"}, {"kind", "sparks"}, {"side", "Up"}, {"shape", "Box"},
                                     {"rotation", 0}, {"cell", {2, 2}}});
-        copies["slates"].push_back(legendary("Below", 2, 4, {{{"kind", "micro"}, {"text", "+3% Cast Speed"}}}));
+        copies["slates"].push_back(legendaryAt("Below", 2, 4, {{{"kind", "micro"}, {"text", "+3% Cast Speed"}}}));
         SlateEditor copyEditor(data.slates);
         copyEditor.setBuild(&copies);
         check(copies["slates"][1]["lines"] == nlohmann::json{"+9% damage"}, "Sparks copies the bottom mod above it");
@@ -1350,7 +1359,7 @@ int main(int argc, char* argv[]) {
         // Space Rift (left variant) copies Medium, Legendary Medium and Ultimate Nether King talents from its left;
         // Residence of Stars only Medium talents.
         nlohmann::json rift = {{"slates", nlohmann::json::array()}};
-        rift["slates"].push_back(legendary("Left", 1, 2, {{{"kind", "medium"}, {"text", "+18% damage"}},
+        rift["slates"].push_back(legendaryAt("Left", 1, 2, {{{"kind", "medium"}, {"text", "+18% damage"}},
                                                           {{"kind", "micro"}, {"text", "+9% damage"}},
                                                           {{"kind", "legendary"}, {"text", "+30% damage"}},
                                                           {{"kind", "core"}, {"text", "+1 Max Spell Burst"},
@@ -1456,7 +1465,7 @@ int main(int argc, char* argv[]) {
         }
         check(std::find(js[0]["lines"].begin(), js[0]["lines"].end(), "+12.6% damage") != js[0]["lines"].end(),
               "Judgment's own Brands at -30% (18% -> 12.6%)");
-        if (const char* shot = std::getenv("TOB_NK_SHOT")) {
+        if (const char* shot = env("TOB_NK_SHOT")) {
             judge.resize(1400, 900);
             judge.show();
             QApplication::processEvents();
@@ -1596,7 +1605,7 @@ int main(int argc, char* argv[]) {
         layoutButton()->click();
         check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{4, 2} && layoutButton()->text() == "Edit layout",
               "Done applies a board without overlaps");
-        if (const char* shot = std::getenv("TOB_SLATE_SHOT")) {
+        if (const char* shot = env("TOB_SLATE_SHOT")) {
             copies["slates"].push_back({{"name", "L slate"}, {"kind", "custom"}, {"shape", "L"}, {"rotation", 1},
                                         {"cell", {0, 2}}, {"lines", {"+9% damage"}}});
             copyEditor.setBuild(&copies);
@@ -1672,7 +1681,7 @@ int main(int argc, char* argv[]) {
             check(page["pactspirits"][2]["name"] == "Dreamweaver" && page["pactspirits"][2]["kind"] == "pact",
                   "a Pactspirit chosen from an empty portrait");
             check(!PactEditor::problems(page, data.fates).filter("equipped 2 times").isEmpty(), "the same Pactspirit twice is reported");
-            if (const char* shot = std::getenv("TOB_PACT_SHOT")) {
+            if (const char* shot = env("TOB_PACT_SHOT")) {
                 box("pactChoice")->setCurrentIndex(box("pactChoice")->findData("Kitty Express"));
                 shown.select({1, Part::Extra, 0});
                 shown.resize(1500, 900);
@@ -1770,7 +1779,7 @@ int main(int argc, char* argv[]) {
         rat["follower"]["skills"].push_back({{"name", "Origin Tartarus: Ice Shot I"}});
         check(!FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "too many equipped skills are reported");
         std::cout << "Follower lines: " << lines.dump() << "\n";
-        if (const char* shot = std::getenv("TOB_FOLLOWER_SHOT")) {
+        if (const char* shot = env("TOB_FOLLOWER_SHOT")) {
             rat["follower"]["skills"] = nlohmann::json::array({rat["follower"]["skills"][0]});
             FollowerEditor shown(data.followers, game.skills);
             shown.setBuild(&rat);
@@ -2151,12 +2160,12 @@ int main(int argc, char* argv[]) {
     }
 
     // Dev hook: TOB_GAMELOG=<UE_game.log> (and TOB_ITEM_IDS=<item_ids.json>, else data's) prints that log's import.
-    if (const char* logPath = std::getenv("TOB_GAMELOG")) {
+    if (const char* logPath = env("TOB_GAMELOG")) {
         std::cout << std::unitbuf;   // a crash in the import still shows how far it got
         std::setvbuf(stdout, nullptr, _IONBF, 0);
         std::ifstream in(logPath, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const char* idsPath = std::getenv("TOB_ITEM_IDS");
+        const char* idsPath = env("TOB_ITEM_IDS");
         const nlohmann::json ids = idsPath ? readJson(idsPath) : data.itemIds;
         nlohmann::json logBuild = nlohmann::json::object();
         GearEditor logTab(data);
@@ -2199,7 +2208,7 @@ int main(int argc, char* argv[]) {
         }
         // The same character over the owner's saved build: what changes, and the DPS before and after.
         nlohmann::json own = readJson(dataDir / "builds" / "youga_ultimate_one.json");
-        const double before = tob::buildDps(game, own);
+        const double ownBefore = tob::buildDps(game, own);
         for (const auto& n : gamelog::applyCharacter(own, character)) std::cout << "  left (own build): " << n << "\n";
         // As the app does next: the Hero tab writes the trait nodes, then the trait's Clockwork Core is placed.
         HeroEditor ownHero(game.traits, data.crafting);
@@ -2208,7 +2217,7 @@ int main(int argc, char* argv[]) {
         std::cout << "  memories over the own build: " << own["hero_memories"].dump() << "\n";
         SkillsEditor::applyTraitSupports(own, game.skills, game.traits);
         try {
-            std::printf("  own build DPS %.4gT, with the log's skills, talents and traits %.4gT\n", before / 1e12,
+            std::printf("  own build DPS %.4gT, with the log's skills, talents and traits %.4gT\n", ownBefore / 1e12,
                         tob::buildDps(game, own) / 1e12);
         } catch (const std::exception& e) {
             std::cout << "  imported DPS failed: " << e.what() << "\n";

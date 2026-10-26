@@ -1232,9 +1232,9 @@ void GearEditor::syncEquipped() {
             it = equipped.erase(it);
             continue;
         }
-        nlohmann::json worn = *item;
-        worn["slot"] = it.key();
-        items.push_back(worn);
+        nlohmann::json wornItem = *item;
+        wornItem["slot"] = it.key();
+        items.push_back(wornItem);
         ++it;
     }
     (*build_)["items"] = items;

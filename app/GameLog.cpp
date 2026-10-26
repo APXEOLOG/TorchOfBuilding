@@ -663,10 +663,6 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
     return out;
 }
 
-}  // namespace
-
-namespace {
-
 void findWithKey(const Node& n, const std::string& key, std::vector<const Node*>& out) {
     if (n.get(key)) out.push_back(&n);
     for (const Node& k : n.kids) findWithKey(k, key, out);
