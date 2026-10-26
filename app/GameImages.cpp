@@ -17,6 +17,7 @@ struct Index {
     std::map<std::string, std::string> boards;                             // board slug -> file
     std::map<std::pair<std::string, std::string>, std::string> cores;     // (board, name) -> file
     std::map<std::tuple<std::string, int, int>, std::string> nodes;       // (board, col, row) -> file
+    std::map<std::string, std::string> pactspirits, fates;                // name -> file
 };
 
 Index& index() {
@@ -68,6 +69,8 @@ void loadGameImages(const QString& dataDir) {
         k.cores[{e.value("board", ""), e.value("name", "")}] = e.value("image", "");
     for (const auto& e : j.value("nodes", nlohmann::json::array()))
         k.nodes[{e.value("board", ""), e.value("col", -1), e.value("row", -1)}] = e.value("image", "");
+    for (const auto& e : j.value("pactspirits", nlohmann::json::array())) k.pactspirits[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("fates", nlohmann::json::array())) k.fates[e.value("name", "")] = e.value("image", "");
 }
 
 QPixmap slateImage(const std::string& named, const std::string& god, const std::string& shape, bool flip) {
@@ -103,4 +106,14 @@ QPixmap coreTalentImage(const std::string& boardSlug, const std::string& name) {
 QPixmap talentImage(const std::string& boardSlug, int col, int row) {
     const auto it = index().nodes.find({boardSlug, col, row});
     return it == index().nodes.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap pactspiritImage(const std::string& name) {
+    const auto it = index().pactspirits.find(name);
+    return it == index().pactspirits.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap fateImage(const std::string& name) {
+    const auto it = index().fates.find(name);
+    return it == index().fates.end() ? QPixmap() : load(it->second);
 }

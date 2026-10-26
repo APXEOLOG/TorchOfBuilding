@@ -299,10 +299,22 @@ protected:
         case Look::Inverse: top = QColor(240, 120, 110), bottom = QColor(120, 25, 30), ink = QColor(255, 255, 255); break;
         case Look::Empty: top = QColor(50, 52, 58), bottom = QColor(30, 32, 36), ink = QColor(140, 140, 140); break;
         }
+        // With a picture an allocated talent stays dark (white would drown the picture) and glows gold instead.
+        const bool glow = look == Look::Allocated && !icon.isNull();
+        if (glow) top = QColor(96, 80, 44), bottom = QColor(26, 22, 14);
         QColor ring = type == 4 ? QColor(224, 176, 64) : type == 3 ? accent : QColor(200, 205, 215);
         if (look == Look::Locked) ring = ring.darker(170);
         if (look == Look::Inverse) ring = QColor(230, 70, 70);   // red as in game, like its area frames
         if (look == Look::Prism) ring = legendaryPrism ? QColor(240, 190, 70) : QColor(190, 130, 250);
+        if (glow) {
+            QRadialGradient halo(c, r + 4);
+            halo.setColorAt(0.80, QColor(255, 200, 80, 0));
+            halo.setColorAt(0.93, QColor(255, 200, 80, 170));
+            halo.setColorAt(1.00, QColor(255, 200, 80, 0));
+            g.setPen(Qt::NoPen);
+            g.setBrush(halo);
+            g.drawEllipse(c, r + 4, r + 4);
+        }
         QRadialGradient fill(c - QPointF(r / 3, r / 3), r * 1.5);
         fill.setColorAt(0, top);
         fill.setColorAt(1, bottom);

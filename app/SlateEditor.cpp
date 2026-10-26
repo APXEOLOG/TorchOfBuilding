@@ -79,7 +79,7 @@ const QColor kSlateColours[] = {QColor(52, 101, 164), QColor(115, 72, 160), QCol
                                 QColor(90, 90, 160),  QColor(60, 120, 60)};
 
 // The six god slates (owner). A god slate rolls its god's talents and its professions' talents; there are no
-// profession slates. Each god's colour: Knowledge blue, Deception purple, War red, Machines light blue,
+// profession slates. Each god's colour: Knowledge blue, Deception magenta, War red, Machines light blue,
 // Hunting green, Might light brown.
 struct God {
     const char* name;
@@ -89,7 +89,7 @@ struct God {
 const std::vector<God>& gods() {
     static const std::vector<God> k = {
         {"Goddess of Knowledge", QColor(45, 95, 205), {"Magister", "Arcanist", "Elementalist", "Prophet"}},
-        {"Goddess of Deception", QColor(130, 70, 185), {"Shadowmaster", "Psychic", "Warlock", "Lich"}},
+        {"Goddess of Deception", QColor(170, 65, 165), {"Shadowmaster", "Psychic", "Warlock", "Lich"}},
         {"God of War", QColor(185, 50, 50), {"Shadowdancer", "Ronin", "Ranger", "Sentinel"}},
         {"God of Machines", QColor(90, 180, 230), {"Machinist", "Steel Vanguard", "Alchemist", "Artisan"}},
         {"Goddess of Hunting", QColor(50, 150, 70), {"Marksman", "Bladerunner", "Druid", "Assassin"}},
@@ -234,7 +234,23 @@ QPixmap slatePicture(const nlohmann::json& s) {
             if (title.find(g.name) != std::string::npos) return slateImage("", g.name, shape, flip);
         return {};
     }
+    if (type == "Nether King's Divinity")   // one picture per divinity; Judgment until one is chosen
+        return slateImage(type + " " + s.value("divinity", std::string("Judgment")), "", "", false);
     return slateImage(type, "", "", false);
+}
+
+// A list icon: the picture fitted into one square, so every row of the list is as tall as the others.
+QIcon listIcon(const QPixmap& picture, int side, double dpr) {
+    QPixmap square(QSize(side, side) * dpr);
+    square.setDevicePixelRatio(dpr);
+    square.fill(Qt::transparent);
+    if (!picture.isNull()) {
+        const QSizeF size = QSizeF(picture.size()).scaled(QSizeF(side, side), Qt::KeepAspectRatio);
+        QPainter p(&square);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawPixmap(QRectF(QPointF((side - size.width()) / 2, (side - size.height()) / 2), size), picture, picture.rect());
+    }
+    return QIcon(square);
 }
 
 // --- How slates look on the board ---------------------------------------------------------------------------
@@ -269,14 +285,14 @@ struct Palette {
 Palette lookPalette(const std::string& look, const QColor& tint) {
     static const std::map<std::string, Palette> k = {
         {"Goddess of Knowledge", {QColor("#060a33"), QColor("#1a35a8"), QColor("#5d86ff"), QColor("#7a4dff")}},
-        {"Goddess of Deception", {QColor("#12052a"), QColor("#55209a"), QColor("#c46bff"), QColor("#ff5fd0")}},
+        {"Goddess of Deception", {QColor("#24072e"), QColor("#82278f"), QColor("#d66ad6"), QColor("#ff6ab8")}},
         {"God of War", {QColor("#250405"), QColor("#a3131b"), QColor("#ff5a3c"), QColor("#ffae4a")}},
         {"God of Machines", {QColor("#03203a"), QColor("#0b7cc2"), QColor("#55e0ff"), QColor("#2ad0a8")}},
         {"Goddess of Hunting", {QColor("#03231b"), QColor("#1a8656"), QColor("#8fe070"), QColor("#ffd060")}},
         {"God of Might", {QColor("#1c0c05"), QColor("#73361a"), QColor("#d68a52"), QColor("#ffb070")}},
         {"legendary", {QColor("#5a2400"), QColor("#d9840f"), QColor("#ffe062"), QColor("#fff3b8")}},
         {"prairie", {QColor("#6e1040"), QColor("#f25c98"), QColor("#ffc8dc"), QColor("#ffd060")}},
-        {"netherking", {QColor("#120420"), QColor("#4a1080"), QColor("#b050ff"), QColor("#ff40c0")}},
+        {"netherking", {QColor("#05030f"), QColor("#24104f"), QColor("#5a3fc0"), QColor("#4f8cff")}},
     };
     const auto it = k.find(look);
     if (it != k.end()) return it->second;
@@ -787,7 +803,8 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     auto* side = new QVBoxLayout;
     list_ = new QListWidget;
     list_->setMaximumHeight(170);
-    list_->setIconSize(QSize(36, 36));
+    list_->setIconSize(QSize(30, 30));
+    list_->setUniformItemSizes(true);   // every row as tall as the others (see listIcon())
     list_->viewport()->installEventFilter(this);   // hover: DPS without the slate and its best spot
     side->addWidget(list_);
     auto* buttons = new QHBoxLayout;
@@ -1104,7 +1121,7 @@ void SlateEditor::refresh() {
         auto* item = new QListWidgetItem(QString("%1. %2%3").arg(i + 1).arg(qs(s.value("name", ""))).arg(
             s.contains("cell") ? QString() : QString("   (not on the board)")));
         item->setForeground(slateColour(s, i).lighter(115));   // the board colour, a touch brighter for text
-        if (const QPixmap pic = slatePicture(s); !pic.isNull()) item->setIcon(QIcon(pic));
+        item->setIcon(listIcon(slatePicture(s), list_->iconSize().width(), list_->devicePixelRatioF()));
         list_->addItem(item);
     }
     list_->setCurrentRow(std::min(current, list_->count() - 1));
@@ -1159,7 +1176,7 @@ void SlateEditor::refreshBoard() {
             slate.portrait = slatePicture(list[i]).toImage();
         slate.inner = colour.darker(135);
         slate.line = overlapped ? QColor("#e05555") : chosen ? QColor("#4fc3f7") : touched ? QColor("#2ec4a0")
-                     : netherKing ? QColor("#d040d0") : colour.lighter(165);
+                     : netherKing ? QColor("#7d6cff") : colour.lighter(165);
         slate.shape.assign(own.begin(), own.end());
         std::vector<std::pair<int, int>> shown;
         for (std::size_t k = 0; k < own.size(); ++k) {

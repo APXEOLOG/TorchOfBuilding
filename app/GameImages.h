@@ -6,9 +6,9 @@
 #include <string>
 
 // Game pictures from the scraper's "images" command: data/json/images.json says which file under data/icons/
-// belongs to which slate, talent page, core talent and talent (legendary gear pictures are indexed too, but the
-// Gear tab does not show them). They are the game's art and kept out of git, so every lookup returns a null
-// pixmap when a picture is missing.
+// belongs to which slate, talent page, core talent, talent, Pactspirit and Fate (legendary gear pictures are
+// indexed too, but the Gear tab does not show them). They are the game's art and kept out of git, so every
+// lookup returns a null pixmap when a picture is missing.
 
 void loadGameImages(const QString& dataDir);
 
@@ -17,3 +17,5 @@ QPixmap slateImage(const std::string& named, const std::string& god, const std::
 QPixmap boardImage(const std::string& boardSlug);   // the page's emblem, e.g. "God_of_Might", "Prophet"
 QPixmap coreTalentImage(const std::string& boardSlug, const std::string& name);   // any page's, if not this one's
 QPixmap talentImage(const std::string& boardSlug, int col, int row);
+QPixmap pactspiritImage(const std::string& name);   // "Red Umbrella"
+QPixmap fateImage(const std::string& name);         // "Micro Fate: Fire Resistance"

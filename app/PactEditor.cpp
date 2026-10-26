@@ -2,6 +2,7 @@
 #include "Searchable.h"
 
 #include "CraftDialog.h"
+#include "GameImages.h"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -9,6 +10,7 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QToolTip>
@@ -206,6 +208,7 @@ struct NodeView {
     QString tip;
     QString label;   // portraits only
     QString badge;   // the portrait's level
+    QPixmap picture;   // the Pactspirit's portrait or the Fate's picture, inside the circle
 };
 
 QString tipLines(const QString& title, const QStringList& lines) {
@@ -294,7 +297,8 @@ std::vector<NodeView> PactBoard::views() const {
         const nlohmann::json* f = fateNamed(editor_->fates_, name);
         const std::string kind = f ? f->value("kind", "") : "";
         v.fill = fateColour(kind);
-        v.ring = QColor(240, 214, 140);
+        v.picture = fateImage(name);
+        v.ring = v.picture.isNull() ? QColor(240, 214, 140) : fateColour(kind).lighter(130);   // the picture hides the fill
         v.dashed = kind == "Dual Kismet" && counts.count(name) && counts.at(name) < 2;
         v.tip = tipLines(slotName + ": " + qs(name), fateLines(editor_->fates_, chosen)) +
                 (v.dashed ? "<br><i>Needs a second copy on the pact page</i>" : "");
@@ -309,6 +313,7 @@ std::vector<NodeView> PactBoard::views() const {
                                                     : QString("Choose a Pactspirit");
         portrait.badge = chosen ? QString::number(std::clamp(p.value("level", 6), 1, 6)) : custom ? QString() : QString("+");
         portrait.tip = tipLines(QString("Pactspirit %1").arg(i + 1), {portrait.label});
+        if (chosen) portrait.picture = pactspiritImage(name);
         out.push_back(portrait);
         if (!chosen) continue;
         const nlohmann::json& pact = editor_->pacts_[name];
@@ -389,6 +394,18 @@ void PactBoard::paintEvent(QPaintEvent*) {
         g.setBrush(fill);
         g.setPen(QPen(v.ring, std::max(2.0, r / 7), v.dashed ? Qt::DashLine : Qt::SolidLine));
         g.drawEllipse(c, r, r);
+        if (!v.picture.isNull()) {   // the picture fills the circle, the ring drawn again over its edge
+            g.save();
+            QPainterPath round;
+            round.addEllipse(c, r, r);
+            g.setClipPath(round);
+            g.setRenderHint(QPainter::SmoothPixmapTransform);
+            const double side = 2 * r * 1.08;
+            g.drawPixmap(QRectF(c.x() - side / 2, c.y() - side / 2, side, side), v.picture, QRectF(v.picture.rect()));
+            g.restore();
+            g.setBrush(Qt::NoBrush);
+            g.drawEllipse(c, r, r);
+        }
         if (v.pick == editor_->pick_) {
             g.setBrush(Qt::NoBrush);
             g.setPen(QPen(kSelected, std::max(3.0, r / 5)));
@@ -502,7 +519,8 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     makeSearchable(pact_);
     pact_->addItem("(none)", QString());
     pact_->addItem("(custom lines)", "custom");
-    for (const QString& b : battle) pact_->addItem(b, b);
+    pact_->setIconSize(QSize(24, 24));
+    for (const QString& b : battle) pact_->addItem(QIcon(pactspiritImage(b.toStdString())), b, b);
     level_ = new QSpinBox;
     level_->setRange(1, 6);
     major_ = new QLabel;
@@ -528,6 +546,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     fate_ = new QComboBox;
     fate_->setObjectName("nodeFate");
     makeSearchable(fate_);
+    fate_->setIconSize(QSize(24, 24));
     roll_ = new RollEditor;
     nodeLayout->addWidget(nodeText_);
     nodeLayout->addWidget(new QLabel("Fate in this node"));
@@ -555,6 +574,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     extraFate_ = new QComboBox;
     extraFate_->setObjectName("extraFate");
     makeSearchable(extraFate_);
+    extraFate_->setIconSize(QSize(24, 24));
     extraRoll_ = new RollEditor;
     extraLayout->addWidget(extraFate_);
     extraLayout->addWidget(extraRoll_);
@@ -646,7 +666,8 @@ void PactEditor::showDetails() {
         box->clear();
         box->addItem(none, QString());
         for (const auto& f : fates_)
-            if (f.value("slot", "") == slot) box->addItem(qs(f.value("name", "")), qs(f.value("name", "")));
+            if (f.value("slot", "") == slot)
+                box->addItem(QIcon(fateImage(f.value("name", ""))), qs(f.value("name", "")), qs(f.value("name", "")));
         const QString fate = saved.is_object() ? qs(saved.value("name", "")) : QString();
         box->setCurrentIndex(std::max(0, box->findData(fate)));
         QStringList texts;
