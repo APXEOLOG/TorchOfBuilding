@@ -75,6 +75,19 @@ int main(int argc, char* argv[]) {
             QTimer::singleShot(ms, &loop, &QEventLoop::quit);
             loop.exec();
         };
+        // With TOB_UITEST_RECOVER the settings folder holds an autosave (the extra line "+7% Cast Speed"): the window
+        // must come up with it, unsaved.
+        if (qEnvironmentVariableIsSet("TOB_UITEST_RECOVER")) {
+            QTimer::singleShot(1500, &w, [=, &w] {
+                QPlainTextEdit* box = extra();
+                check(box && box->toPlainText() == "+7% Cast Speed" && w.windowTitle().contains('*'),
+                      "an autosave left by a crash is offered back and loads unsaved");
+                QFile out(report);
+                if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines->join('\n').toUtf8() + '\n');
+                QApplication::exit(0);
+            });
+            return QApplication::exec();
+        }
         QTimer::singleShot(1500, &w, [=, &w] {
             QAction* undo = action("Undo");
             QAction* redo = action("Redo");

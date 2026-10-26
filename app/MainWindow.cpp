@@ -819,7 +819,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         QTimer::singleShot(0, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
     }
     if (autosave.is_object() && autosave.contains("build") && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
-        qEnvironmentVariableIsEmpty("TOB_UITEST"))
+        (qEnvironmentVariableIsEmpty("TOB_UITEST") || qEnvironmentVariableIsSet("TOB_UITEST_RECOVER")))
         QTimer::singleShot(0, this, [this, autosave] { offerRecovery(autosave); });
 }
 
@@ -1206,7 +1206,8 @@ void MainWindow::offerRecovery(const nlohmann::json& autosave) {
     const QString path = QString::fromStdString(autosave.value("path", ""));
     const QString name = path.isEmpty() ? "an unsaved build" : QFileInfo(path).fileName();
     const QDateTime time = QDateTime::fromString(QString::fromStdString(autosave.value("time", "")), Qt::ISODate);
-    const auto answer = QMessageBox::question(
+    // Dev: TOB_UITEST_RECOVER answers yes, for the UI test.
+    const auto answer = qEnvironmentVariableIsSet("TOB_UITEST_RECOVER") ? QMessageBox::Yes : QMessageBox::question(
         this, "Recover unsaved changes",
         QString("TorchOfBuilding closed with unsaved changes to %1 (autosaved %2).\n\nRecover them?")
             .arg(name, time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : "earlier"),
