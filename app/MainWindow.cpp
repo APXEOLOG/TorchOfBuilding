@@ -38,6 +38,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
+#include <QLineEdit>
+#include <QDateTime>
+#include <QStandardPaths>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPalette>
@@ -110,6 +113,14 @@ QString findDataDir() {
         }
     }
     return {};
+}
+
+// Where unsaved changes are autosaved: the app's data folder, or TOB_SETTINGS_DIR (dev runs, kept apart from the
+// owner's own settings; main.cpp puts QSettings there too).
+QString autosavePath() {
+    const QString dev = qEnvironmentVariable("TOB_SETTINGS_DIR");
+    const QString dir = dev.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : dev;
+    return QDir(dir).filePath("autosave.json");
 }
 
 nlohmann::json readJsonFile(const QString& path) {
@@ -331,6 +342,75 @@ void fillTree(QTreeWidget* tree, const std::vector<TreeNode>& groups, const QSet
     tree->verticalScrollBar()->setValue(scroll);
 }
 
+// Shows only the rows that match the tree's search text (its "search" property; case-insensitive, in a row's text or
+// value), with the rows above them, opened so the match shows, and everything under a matching row. The rows that
+// were open before a search are open again once it is cleared.
+void filterTree(QTreeWidget* tree) {
+    const QString text = tree->property("search").toString().trimmed();
+    std::function<QString(const QTreeWidgetItem*)> pathOf = [&](const QTreeWidgetItem* item) {
+        return item->parent() ? pathOf(item->parent()) + "\n" + item->text(0) : item->text(0);
+    };
+    std::function<void(QTreeWidgetItem*, const std::function<void(QTreeWidgetItem*)>&)> each =
+        [&](QTreeWidgetItem* item, const std::function<void(QTreeWidgetItem*)>& f) {
+            f(item);
+            for (int i = 0; i < item->childCount(); ++i) each(item->child(i), f);
+        };
+    auto all = [&](const std::function<void(QTreeWidgetItem*)>& f) {
+        for (int g = 0; g < tree->topLevelItemCount(); ++g) each(tree->topLevelItem(g), f);
+    };
+    tree->setUpdatesEnabled(false);
+    if (text.isEmpty()) {
+        const QStringList before = tree->property("openBeforeSearch").toStringList();
+        const bool searched = tree->property("searched").toBool();
+        all([&](QTreeWidgetItem* item) {
+            item->setHidden(false);
+            if (searched) item->setExpanded(before.contains(pathOf(item)));
+        });
+        tree->setProperty("searched", false);
+    } else {
+        if (!tree->property("searched").toBool()) {
+            QStringList open;
+            all([&](QTreeWidgetItem* item) {
+                if (item->isExpanded()) open << pathOf(item);
+            });
+            tree->setProperty("openBeforeSearch", open);
+            tree->setProperty("searched", true);
+        }
+        auto matches = [&](const QTreeWidgetItem* item) {
+            return item->text(0).contains(text, Qt::CaseInsensitive) ||
+                   item->data(0, kValueRole).toString().contains(text, Qt::CaseInsensitive);
+        };
+        // Returns whether the item or a row under it matches; `shown` is true under a matching row.
+        std::function<bool(QTreeWidgetItem*, bool)> visit = [&](QTreeWidgetItem* item, bool shown) {
+            const bool self = matches(item);
+            bool below = false;
+            for (int i = 0; i < item->childCount(); ++i) below = visit(item->child(i), shown || self) || below;
+            item->setHidden(!(shown || self || below));
+            item->setExpanded(below);
+            return self || below;
+        };
+        for (int g = 0; g < tree->topLevelItemCount(); ++g) visit(tree->topLevelItem(g), false);
+    }
+    tree->setUpdatesEnabled(true);
+}
+
+// A tree with a search box above it (see filterTree).
+QWidget* withSearch(QTreeWidget* tree, const QString& hint) {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 4, 0, 0);
+    auto* search = new QLineEdit;
+    search->setPlaceholderText(hint);
+    search->setClearButtonEnabled(true);
+    layout->addWidget(search);
+    layout->addWidget(tree, 1);
+    QObject::connect(search, &QLineEdit::textChanged, tree, [tree](const QString& t) {
+        tree->setProperty("search", t);
+        filterTree(tree);
+    });
+    return page;
+}
+
 // A stat's sources nested by kind: "Talents: Goddess_of_Knowledge" goes under a "Talents" row, with that kind's total
 // (a sum, or a product for additional bonuses). Sources without a kind ("Base") stay directly under the stat.
 std::vector<TreeNode> nestSources(const std::vector<tob::SheetSource>& sources) {
@@ -457,6 +537,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     toolbar->setMovable(false);
     QAction* newAction = toolbar->addAction("New");
     QAction* open = toolbar->addAction("Open...");
+    // Recent builds: the last ten opened or saved, newest first.
+    auto* recent = new QToolButton;
+    recent->setText("Recent");
+    recent->setPopupMode(QToolButton::InstantPopup);
+    recentMenu_ = new QMenu(recent);
+    recent->setMenu(recentMenu_);
+    connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
+    toolbar->addWidget(recent);
     QAction* save = toolbar->addAction("Save");
     QAction* saveAs = toolbar->addAction("Save as...");
     QAction* reload = toolbar->addAction("Reload");
@@ -471,6 +559,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(reload, &QAction::triggered, this, [this] {
         if (!buildPath_.isEmpty() && confirmDiscard()) loadBuildPath(buildPath_);
     });
+    // Undo / Redo of build edits. A text box being typed in keeps Ctrl+Z for its own text.
+    undoAction_ = toolbar->addAction("Undo");
+    redoAction_ = toolbar->addAction("Redo");
+    undoAction_->setShortcut(QKeySequence::Undo);
+    redoAction_->setShortcut(QKeySequence::Redo);
+    undoAction_->setToolTip("Undo the last change to the build (Ctrl+Z)");
+    redoAction_->setToolTip("Redo the change undone last (Ctrl+Y)");
+    connect(undoAction_, &QAction::triggered, this, [this] { undoRedo(false); });
+    connect(redoAction_, &QAction::triggered, this, [this] { undoRedo(true); });
+    updateHistoryActions();
     // Share codes: the whole build as one line of text, to paste in a chat.
     QAction* copyCode = toolbar->addAction("Copy code");
     copyCode->setToolTip("Copy this build as a share code (paste it in a chat; Import code reads it back)");
@@ -539,10 +637,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     recalcTimer_->setSingleShot(true);
     recalcTimer_->setInterval(300);   // typing in a line editor recalculates once it pauses
     connect(recalcTimer_, &QTimer::timeout, this, [this] {
+        commitEdit();
         recalculate();
         if (rebuildPending_) rebuildConfigPanel();
         rebuildPending_ = false;
     });
+    // Unsaved changes are written aside every minute, and offered back after a crash.
+    autosaveTimer_ = new QTimer(this);
+    const int autosaveMs = qEnvironmentVariableIntValue("TOB_AUTOSAVE_MS");   // dev: a shorter interval for the UI test
+    autosaveTimer_->setInterval(autosaveMs > 0 ? autosaveMs : 60 * 1000);
+    connect(autosaveTimer_, &QTimer::timeout, this, &MainWindow::writeAutosave);
+    autosaveTimer_->start();
 
     // Config tab: enemy, conditions and values.
     auto* panel = new QWidget;
@@ -594,7 +699,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* linesLayout = new QVBoxLayout(linesPage);
     lineFilter_ = new QComboBox;
     lineFilter_->addItems({"Unsupported", "All", "Used", "No DPS effect"});
-    linesLayout->addWidget(lineFilter_);
+    lineSearch_ = new QLineEdit;
+    lineSearch_->setPlaceholderText("Search lines, sources and reasons");
+    lineSearch_->setClearButtonEnabled(true);
+    auto* lineBar = new QHBoxLayout;
+    lineBar->addWidget(lineFilter_);
+    lineBar->addWidget(lineSearch_, 1);
+    linesLayout->addLayout(lineBar);
     lines_ = new QTableWidget(0, 4);
     lines_->setHorizontalHeaderLabels({"Status", "Source", "Line", "Reason"});
     lines_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
@@ -603,12 +714,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     lines_->setWordWrap(true);
     linesLayout->addWidget(lines_);
     connect(lineFilter_, &QComboBox::currentIndexChanged, this, &MainWindow::showLines);
+    connect(lineSearch_, &QLineEdit::textChanged, this, &MainWindow::showLines);
     sheet_ = makeSheetTree();
     calcs_ = makeSheetTree();
     auto* resultTabs = new QTabWidget;
     resultTabs->addTab(output_, "DPS");
-    resultTabs->addTab(sheet_, "Sheet");
-    resultTabs->addTab(calcs_, "Calcs");
+    resultTabs->addTab(withSearch(sheet_, "Search stats and sources (e.g. Spell Damage, Helmet)"), "Sheet");
+    resultTabs->addTab(withSearch(calcs_, "Search the calculation"), "Calcs");
     resultTabs->addTab(linesPage, "Modifier lines");
     upgrades_ = new UpgradesPage(data_);
     resultTabs->addTab(upgrades_, "Upgrades");
@@ -691,15 +803,24 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         buildEdited(true);
     });
 
+    // An autosave left by a run that ended with unsaved changes; read before the example build (loading it, a clean
+    // build, removes the file).
+    nlohmann::json autosave;
+    if (QFile in(autosavePath()); in.open(QIODevice::ReadOnly))
+        autosave = nlohmann::json::parse(in.readAll().toStdString(), nullptr, false);
     const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
     if (QFileInfo::exists(youga)) loadBuildPath(youga);
     else newBuild();
 
-    // The first time a version opens, its patch notes come up once (not for the TOB_SHOT screenshot hook).
-    if (QSettings().value("patchNotesSeen").toString() != TOB_VERSION && qEnvironmentVariableIsEmpty("TOB_SHOT")) {
+    // The first time a version opens, its patch notes come up once (not for the TOB_SHOT and TOB_UITEST dev hooks).
+    if (QSettings().value("patchNotesSeen").toString() != TOB_VERSION && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
+        qEnvironmentVariableIsEmpty("TOB_UITEST")) {
         QSettings().setValue("patchNotesSeen", TOB_VERSION);
         QTimer::singleShot(0, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
     }
+    if (autosave.is_object() && autosave.contains("build") && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
+        qEnvironmentVariableIsEmpty("TOB_UITEST"))
+        QTimer::singleShot(0, this, [this, autosave] { offerRecovery(autosave); });
 }
 
 void MainWindow::showTextFile(const QString& file, const QString& title) {
@@ -737,6 +858,7 @@ bool MainWindow::confirmDiscard() {
     const auto answer = QMessageBox::question(this, "Unsaved changes", "Save the changes to this build first?",
                                               QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
     if (answer == QMessageBox::Save) return saveBuild();
+    if (answer == QMessageBox::Discard) removeAutosave();
     return answer == QMessageBox::Discard;
 }
 
@@ -819,7 +941,7 @@ void MainWindow::importFromGame(GamePart part) {
             return;
         }
         build["slates"] = slates;
-        setBuild(build);   // the Slates tab fills in what Sparks of Moth Fire and the like copy
+        setBuild(build, true);   // the Slates tab fills in what Sparks of Moth Fire and the like copy
         done << QString("%1 slates").arg(slates.size());
     } else if (part == GamePart::Pacts) {
         // The game's Pactspirit ids are not on tlidb: the owner's table names them.
@@ -838,7 +960,7 @@ void MainWindow::importFromGame(GamePart part) {
         nlohmann::json build = loaded_ ? build_ : emptyBuild();
         addNotes(gamelog::applyPacts(build, pacts));
         PactEditor::writeLines(build, craftData_.pactspirits, craftData_.fates);
-        setBuild(build);
+        setBuild(build, true);
         done << QString("%1 battle Pactspirits with their Fates").arg(found);
         // Standing reminder (owner): the log lists only part of the page, and a new build has no Fates to keep.
         reminders << "Check all Fates on the Pactspirits tab: the game's log lists only part of the Pact page, so Fates "
@@ -888,13 +1010,15 @@ void MainWindow::importFromGame(GamePart part) {
         // and a trait's Clockwork Core is then placed.
         nlohmann::json build = loaded_ ? build_ : emptyBuild();
         addNotes(gamelog::applyCharacter(build, only));
-        setBuild(build);
+        setBuild(build, true);
         if (part == GamePart::Hero) heroEditor_->refreshMemoryLines();
         if (SkillsEditor::applyTraitSupports(build_, data_.skills, data_.traits)) {
             skillsEditor_->setBuild(&build_);
             recalculate();
         }
     }
+    committed_ = build_;   // what the tabs wrote after loading is part of the import's undo step
+    updateHistoryActions();
     setDirty(true);
     QString message = "Imported " + done.join(", ") + ".";
     if (!reminders.isEmpty()) message += "\n\n" + reminders.join("\n");
@@ -937,6 +1061,7 @@ void MainWindow::loadBuildPath(const QString& path) {
     }
     buildPath_ = path;
     setBuild(std::move(build));
+    addRecent(path);
 }
 
 bool MainWindow::saveBuild() {
@@ -947,7 +1072,9 @@ bool MainWindow::saveBuild() {
         return false;
     }
     out << build_.dump(1) << '\n';
+    saved_ = build_;
     setDirty(false);
+    addRecent(buildPath_);
     return true;
 }
 
@@ -959,9 +1086,32 @@ bool MainWindow::saveBuildAs() {
     return saveBuild();
 }
 
-void MainWindow::setBuild(nlohmann::json build) {
+void MainWindow::setBuild(nlohmann::json build, bool keepHistory) {
+    if (keepHistory) commitEdit();   // an edit still waiting for the pause is its own step
+    const nlohmann::json before = committed_;
+    applyBuild(std::move(build));
+    if (keepHistory) {
+        if (before != committed_) {
+            undo_.push_back(before);
+            redo_.clear();
+        }
+    } else {
+        undo_.clear();
+        redo_.clear();
+        saved_ = build_;
+        setDirty(false);
+    }
+    updateHistoryActions();
+}
+
+void MainWindow::applyBuild(nlohmann::json build) {
+    recalcTimer_->stop();
+    rebuildPending_ = false;
     build_ = std::move(build);
     loaded_ = true;
+    // What the tabs write while loading (trait nodes, memory lines) is part of the build, not an edit.
+    const bool wasUpdating = updating_;
+    updating_ = true;
     if (heroEditor_) heroEditor_->setBuild(&build_);
     if (talentEditor_) talentEditor_->setBuild(&build_);
     if (slateEditor_) slateEditor_->setBuild(&build_);
@@ -970,13 +1120,107 @@ void MainWindow::setBuild(nlohmann::json build) {
     if (skillsEditor_) skillsEditor_->setBuild(&build_);
     if (gearEditor_) gearEditor_->setBuild(&build_);
     if (upgrades_) upgrades_->setBuild(&build_);
-    setDirty(false);
+    updating_ = wasUpdating;
     recalculate();
     rebuildConfigPanel();
+    committed_ = build_;
+}
+
+void MainWindow::commitEdit() {
+    if (!loaded_ || build_ == committed_) return;
+    constexpr std::size_t kSteps = 100;
+    undo_.push_back(std::move(committed_));
+    if (undo_.size() > kSteps) undo_.erase(undo_.begin());
+    redo_.clear();
+    committed_ = build_;
+    updateHistoryActions();
+}
+
+void MainWindow::undoRedo(bool redo) {
+    if (!loaded_) return;
+    commitEdit();   // the change still waiting for the pause is the one undone
+    std::vector<nlohmann::json>& from = redo ? redo_ : undo_;
+    std::vector<nlohmann::json>& to = redo ? undo_ : redo_;
+    if (from.empty()) return;
+    to.push_back(committed_);
+    nlohmann::json target = std::move(from.back());
+    from.pop_back();
+    applyBuild(std::move(target));
+    if (upgrades_) upgrades_->buildChanged();
+    setDirty(build_ != saved_);
+    updateHistoryActions();
+}
+
+void MainWindow::updateHistoryActions() {
+    if (undoAction_) undoAction_->setEnabled(!undo_.empty() || (loaded_ && build_ != committed_));
+    if (redoAction_) redoAction_->setEnabled(!redo_.empty());
+}
+
+void MainWindow::addRecent(const QString& path) {
+    QSettings settings;
+    QStringList list = settings.value("recentBuilds").toStringList();
+    const QString full = QFileInfo(path).absoluteFilePath();
+    list.removeAll(full);
+    list.prepend(full);
+    while (list.size() > 10) list.removeLast();
+    settings.setValue("recentBuilds", list);
+}
+
+// Builds that no longer exist are dropped from the list.
+void MainWindow::fillRecentMenu() {
+    recentMenu_->clear();
+    QSettings settings;
+    QStringList list = settings.value("recentBuilds").toStringList();
+    list.erase(std::remove_if(list.begin(), list.end(), [](const QString& p) { return !QFileInfo::exists(p); }), list.end());
+    settings.setValue("recentBuilds", list);
+    if (list.isEmpty()) recentMenu_->addAction("(no recent builds)")->setEnabled(false);
+    for (const QString& path : list) {
+        QAction* a = recentMenu_->addAction(QFileInfo(path).fileName());
+        a->setToolTip(QDir::toNativeSeparators(path));
+        connect(a, &QAction::triggered, this, [this, path] {
+            if (confirmDiscard()) loadBuildPath(path);
+        });
+    }
+    recentMenu_->setToolTipsVisible(true);
+    if (!list.isEmpty()) {
+        recentMenu_->addSeparator();
+        connect(recentMenu_->addAction("Clear list"), &QAction::triggered, this, [] { QSettings().remove("recentBuilds"); });
+    }
+}
+
+void MainWindow::writeAutosave() {
+    if (!loaded_ || !dirty_) return;
+    const QString path = autosavePath();
+    QDir().mkpath(QFileInfo(path).path());
+    const nlohmann::json out = {{"path", buildPath_.toStdString()},
+                                {"time", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()},
+                                {"build", build_}};
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(QByteArray::fromStdString(out.dump()));
+}
+
+void MainWindow::removeAutosave() { QFile::remove(autosavePath()); }
+
+// The last run ended with unsaved changes (it crashed or was killed): offer them back.
+void MainWindow::offerRecovery(const nlohmann::json& autosave) {
+    const QString path = QString::fromStdString(autosave.value("path", ""));
+    const QString name = path.isEmpty() ? "an unsaved build" : QFileInfo(path).fileName();
+    const QDateTime time = QDateTime::fromString(QString::fromStdString(autosave.value("time", "")), Qt::ISODate);
+    const auto answer = QMessageBox::question(
+        this, "Recover unsaved changes",
+        QString("TorchOfBuilding closed with unsaved changes to %1 (autosaved %2).\n\nRecover them?")
+            .arg(name, time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : "earlier"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+    if (answer != QMessageBox::Yes) return;   // loading the example build at start already removed the file
+    buildPath_ = path;
+    setBuild(autosave["build"]);
+    setDirty(true);
+    writeAutosave();
 }
 
 void MainWindow::setDirty(bool dirty) {
     dirty_ = dirty;
+    if (!dirty) removeAutosave();
     const QString name = buildPath_.isEmpty() ? "Untitled build" : QFileInfo(buildPath_).fileName();
     buildLabel_->setText(name + (dirty ? " *" : ""));
     setWindowTitle(name + (dirty ? " *" : "") + " - TorchOfBuilding " TOB_VERSION);
@@ -990,6 +1234,7 @@ void MainWindow::buildEdited(bool linesChanged) {
     if (upgrades_) upgrades_->buildChanged();
     rebuildPending_ = rebuildPending_ || linesChanged;
     recalcTimer_->start();
+    if (undoAction_) undoAction_->setEnabled(true);
 }
 
 void MainWindow::setConfigFlag(const std::string& name, bool on) {
@@ -1168,6 +1413,7 @@ void MainWindow::recalculate() {
         return rank(a.text) < rank(b.text);
     });
     fillTree(calcs_, calcSections, {"Hit", "DPS"});
+    filterTree(calcs_);
     std::vector<TreeNode> groups;
     for (const SheetStat& s : r.sheet) {
         const QString group = QString::fromStdString(s.group), name = QString::fromStdString(s.name);
@@ -1176,6 +1422,7 @@ void MainWindow::recalculate() {
         groups.back().kids.push_back({name, value, nestSources(s.sources)});
     }
     fillTree(sheet_, groups, {});
+    filterTree(sheet_);
     linesStale_ = true;
     if (lines_->isVisible()) showLines();
 }
@@ -1183,10 +1430,15 @@ void MainWindow::recalculate() {
 void MainWindow::showLines() {
     linesStale_ = false;
     const int filter = lineFilter_->currentIndex();   // Unsupported, All, Used, No DPS effect
+    const QString search = lineSearch_->text().trimmed();
     lines_->setRowCount(0);
     for (const LineReport& l : state_.lines) {
         const QString status = !l.ok ? "Unsupported" : l.inert ? "No DPS effect" : "Used";
         if (filter != 1 && status != lineFilter_->currentText()) continue;
+        if (!search.isEmpty() && !QString::fromStdString(l.line).contains(search, Qt::CaseInsensitive) &&
+            !QString::fromStdString(l.source).contains(search, Qt::CaseInsensitive) &&
+            !QString::fromStdString(l.error).contains(search, Qt::CaseInsensitive))
+            continue;
         const int row = lines_->rowCount();
         lines_->insertRow(row);
         auto* statusItem = new QTableWidgetItem(status);

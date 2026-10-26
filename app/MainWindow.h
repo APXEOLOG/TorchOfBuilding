@@ -8,6 +8,7 @@
 #include <QString>
 
 #include <map>
+#include <vector>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -24,6 +25,9 @@ class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
+class QLineEdit;
+class QAction;
+class QMenu;
 class QPlainTextEdit;
 class QTableWidget;
 class QTextBrowser;
@@ -56,7 +60,21 @@ private:
     bool saveBuildAs();
     bool confirmDiscard();
     void loadBuildPath(const QString& path);
-    void setBuild(nlohmann::json build);
+    // A build into the editors. A new document (open, new, reload) starts a fresh undo history and is clean; with
+    // keepHistory (a game-log import) the build it replaces is one undo step.
+    void setBuild(nlohmann::json build, bool keepHistory = false);
+    // Loads a build into the editors and recalculates; committed_ becomes it. Leaves the undo history alone.
+    void applyBuild(nlohmann::json build);
+    // Undo / Redo: whole-build snapshots. Edits made before the recalculation pause (300 ms) are one step.
+    void commitEdit();
+    void undoRedo(bool redo);
+    void updateHistoryActions();
+    // Recent builds (QSettings "recentBuilds") and the autosave of unsaved changes (see autosavePath).
+    void addRecent(const QString& path);
+    void fillRecentMenu();
+    void writeAutosave();
+    void removeAutosave();
+    void offerRecovery(const nlohmann::json& autosave);
     void buildEdited(bool linesChanged);
     void setDirty(bool dirty);
     void rebuildConfigPanel();
@@ -76,6 +94,13 @@ private:
     bool updating_ = false;
     bool rebuildPending_ = false;
     bool linesStale_ = true;
+    std::vector<nlohmann::json> undo_, redo_;
+    nlohmann::json committed_;   // the build as of the last undo step
+    nlohmann::json saved_;       // the build as last opened or saved (undoing back to it is clean again)
+    QAction* undoAction_ = nullptr;
+    QAction* redoAction_ = nullptr;
+    QMenu* recentMenu_ = nullptr;
+    QTimer* autosaveTimer_ = nullptr;
 
     QLabel* buildLabel_;
     SkillsEditor* skillsEditor_ = nullptr;
@@ -97,6 +122,7 @@ private:
     QTreeWidget* calcs_;    // the calculation breakdown, one collapsible section per part
     QTableWidget* lines_;
     QComboBox* lineFilter_;
+    QLineEdit* lineSearch_;
     QTimer* recalcTimer_;
     tob::BuildState state_;
 };

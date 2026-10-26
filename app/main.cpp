@@ -2,14 +2,30 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QSettings>
 #include <QTabWidget>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QAction>
+#include <QComboBox>
+#include <QEventLoop>
+#include <QFile>
+#include <QGroupBox>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QTableWidget>
+
+#include <functional>
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setOrganizationName("TorchOfBuilding");
     QApplication::setApplicationName("TorchOfBuilding");
+    // Dev: TOB_SETTINGS_DIR=<folder> keeps settings (and the autosave) there instead of the user's own.
+    if (const QString dir = qEnvironmentVariable("TOB_SETTINGS_DIR"); !dir.isEmpty()) {
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir);
+    }
     MainWindow w;
     w.resize(1280, 800);
     w.show();
@@ -20,7 +36,7 @@ int main(int argc, char* argv[]) {
                 if (tabs->count() == 0 || tabs->tabText(0) != "DPS") continue;
                 for (int i = 0; i < tabs->count(); ++i) {
                     tabs->setCurrentIndex(i);
-                    if (auto* tree = qobject_cast<QTreeWidget*>(tabs->currentWidget()); tree && tabs->tabText(i) == "Sheet")
+                    if (auto* tree = tabs->currentWidget()->findChild<QTreeWidget*>(); tree && tabs->tabText(i) == "Sheet")
                         for (int g = 1; g < tree->topLevelItemCount() && g < 2; ++g)
                             if (QTreeWidgetItem* stat = tree->topLevelItem(g)->child(0)) {
                                 stat->setExpanded(true);
@@ -31,6 +47,111 @@ int main(int argc, char* argv[]) {
                 }
             }
             QApplication::quit();
+        });
+    }
+    // Dev: TOB_UITEST=<report file> drives the window (run offscreen, with TOB_SETTINGS_DIR and a short TOB_AUTOSAVE_MS):
+    // an edit, Undo and Redo, the search boxes, the recent list and the autosave, then writes ok/FAIL lines and quits.
+    if (const QString report = qEnvironmentVariable("TOB_UITEST"); !report.isEmpty()) {
+        auto* lines = new QStringList;
+        auto check = [lines](bool ok, const QString& what) { *lines << QString(ok ? "ok   " : "FAIL ") + what; };
+        auto action = [&w](const QString& text) -> QAction* {
+            for (QAction* a : w.findChildren<QAction*>())
+                if (a->text() == text) return a;
+            return nullptr;
+        };
+        auto extra = [&w]() -> QPlainTextEdit* {
+            for (QGroupBox* box : w.findChildren<QGroupBox*>())
+                if (box->title() == "Extra modifiers") return box->findChild<QPlainTextEdit*>();
+            return nullptr;
+        };
+        auto searchBox = [&w](const QString& hintStart) -> QLineEdit* {
+            for (QLineEdit* e : w.findChildren<QLineEdit*>())
+                if (e->placeholderText().startsWith(hintStart)) return e;
+            return nullptr;
+        };
+        const QString autosave = QDir(qEnvironmentVariable("TOB_SETTINGS_DIR")).filePath("autosave.json");
+        auto wait = [](int ms) {
+            QEventLoop loop;
+            QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+            loop.exec();
+        };
+        QTimer::singleShot(1500, &w, [=, &w] {
+            QAction* undo = action("Undo");
+            QAction* redo = action("Redo");
+            QPlainTextEdit* box = extra();
+            check(undo && redo && box, "Undo, Redo and the Extra modifiers box exist");
+            if (!undo || !redo || !box) return QApplication::quit();
+            check(!undo->isEnabled() && !w.windowTitle().contains('*'), "a freshly opened build has nothing to undo");
+            const QStringList recent = QSettings().value("recentBuilds").toStringList();
+            check(!recent.isEmpty() && recent.first().endsWith("youga_ultimate_one.json"), "the opened build is first in Recent");
+
+            box->setPlainText("+10% Spell Damage");
+            wait(700);   // past the recalculation pause: one undo step
+            check(undo->isEnabled() && w.windowTitle().contains('*'), "an edit can be undone and marks the build unsaved");
+            wait(700);
+            check(QFile::exists(autosave), "unsaved changes are autosaved");
+            undo->trigger();
+            QApplication::processEvents();
+            check(box->toPlainText().isEmpty() && !w.windowTitle().contains('*') && redo->isEnabled(),
+                  "Undo restores the build as opened (clean again), and Redo is offered");
+            check(!QFile::exists(autosave), "the autosave goes once the build is back to its saved state");
+            redo->trigger();
+            QApplication::processEvents();
+            check(box->toPlainText() == "+10% Spell Damage" && w.windowTitle().contains('*') && !redo->isEnabled(),
+                  "Redo brings the edit back");
+            box->setPlainText("+10% Spell Damage\n+5% Cast Speed");
+            wait(700);
+            box->setPlainText("+10% Spell Damage\n+5% Cast Speed\n+3% Attack Speed");
+            wait(700);
+            undo->trigger();
+            undo->trigger();
+            QApplication::processEvents();
+            check(box->toPlainText() == "+10% Spell Damage", "two separate edits are two undo steps");
+
+            // Search: the Sheet keeps matching rows and the rows above them.
+            QLineEdit* sheetSearch = searchBox("Search stats");
+            QTreeWidget* sheet = sheetSearch ? sheetSearch->parentWidget()->findChild<QTreeWidget*>() : nullptr;
+            check(sheet != nullptr, "the Sheet has a search box");
+            if (sheet) {
+                auto visibleLeaves = [sheet] {
+                    int shown = 0, hidden = 0;
+                    std::function<void(QTreeWidgetItem*)> walk = [&](QTreeWidgetItem* item) {
+                        (item->isHidden() ? hidden : shown) += item->childCount() == 0 ? 1 : 0;
+                        for (int i = 0; i < item->childCount(); ++i) walk(item->child(i));
+                    };
+                    for (int g = 0; g < sheet->topLevelItemCount(); ++g) walk(sheet->topLevelItem(g));
+                    return std::pair{shown, hidden};
+                };
+                const auto [allShown, allHidden] = visibleLeaves();
+                sheetSearch->setText("cast speed");
+                const auto [shown, hidden] = visibleLeaves();
+                bool matchOpen = false;
+                for (QTreeWidgetItem* item : sheet->findItems("Cast Speed", Qt::MatchContains | Qt::MatchRecursive))
+                    if (!item->isHidden()) matchOpen = matchOpen || (item->parent() && item->parent()->isExpanded());
+                check(allHidden == 0 && shown > 0 && hidden > 0 && matchOpen,
+                      QString("Sheet search keeps %1 of %2 rows, opened to the match").arg(shown).arg(allShown));
+                sheetSearch->clear();
+                check(visibleLeaves().second == 0, "clearing the Sheet search shows every row again");
+            }
+            QLineEdit* lineSearch = searchBox("Search lines");
+            QTableWidget* table = lineSearch ? lineSearch->parentWidget()->findChild<QTableWidget*>() : nullptr;
+            if (lineSearch && table) {
+                for (QComboBox* c : lineSearch->parentWidget()->findChildren<QComboBox*>()) c->setCurrentText("All");
+                const int all = table->rowCount();
+                lineSearch->setText("Spell Damage");
+                bool every = table->rowCount() > 0;
+                for (int r = 0; r < table->rowCount(); ++r)
+                    every = every && (table->item(r, 1)->text().contains("Spell Damage", Qt::CaseInsensitive) ||
+                                      table->item(r, 2)->text().contains("Spell Damage", Qt::CaseInsensitive) ||
+                                      table->item(r, 3)->text().contains("Spell Damage", Qt::CaseInsensitive));
+                check(every && table->rowCount() < all,
+                      QString("Modifier lines search keeps %1 of %2 lines, all matching").arg(table->rowCount()).arg(all));
+            } else {
+                check(false, "the Modifier lines tab has a search box");
+            }
+            QFile out(report);
+            if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines->join('\n').toUtf8() + '\n');
+            QApplication::exit(0);
         });
     }
     return QApplication::exec();
