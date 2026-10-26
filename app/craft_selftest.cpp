@@ -18,8 +18,12 @@
 #include "tob/Upgrades.h"
 
 #include <QTimer>
+#include <QToolTip>
+#include <QHelpEvent>
+#include <QToolButton>
 #include <QElapsedTimer>
 #include <QApplication>
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QGroupBox>
 #include <QListWidget>
@@ -325,6 +329,13 @@ int main(int argc, char* argv[]) {
         check(now.startsWith("In this slot now") && mass.contains("cannot support Homing Frost Bolt") && !mass.contains("%") &&
                   control.contains("(replacing Ailment Termination)") && control.contains(" DPS (<span"),
               "support tooltips show the DPS change, or that the card rules the skill out");
+        QComboBox* slot4 = nullptr;
+        for (QComboBox* c : skillTab.findChildren<QComboBox*>())
+            if (c->view()->viewport()->property("tobSupportSlot").toInt() == 3 && c->view()->viewport()->property("tobSupportSlot").isValid())
+                slot4 = c;
+        check(slot4 && slot4->findText("Mass Effect") < 0 && slot4->findText("Control Spell") >= 0 &&
+                  slot4->findText("Ailment Termination") >= 0,
+              "support dropdowns leave out supports that cannot support the skill");
 
         // Slates: each slate's search includes where it is now, at exactly the build's DPS (the copies and Nether
         // King worked out on a copy agree with the board), and the tooltip has its worth and best spot.
@@ -371,6 +382,22 @@ int main(int argc, char* argv[]) {
                         spots.empty() ? 0.0 : spots.back().dps / 1e12, now != spots.end() ? now->dps / 1e12 : 0.0);
         }
         check(ownMatches, "the owner's slate board: where each slate is now matches the build's DPS");
+        // A real hover: a tooltip event on a board cell under a slate shows the DPS part.
+        {
+            ownSlates.resize(1200, 800);
+            ownSlates.show();
+            for (int k = 0; k < 3; ++k) QApplication::processEvents();
+            QString shown;
+            for (QToolButton* cell : ownSlates.findChildren<QToolButton*>()) {
+                if (!cell->property("col").isValid() || !cell->isVisible() || cell->toolTip().isEmpty()) continue;
+                QHelpEvent hover(QEvent::ToolTip, cell->rect().center(), cell->mapToGlobal(cell->rect().center()));
+                QApplication::sendEvent(cell, &hover);
+                shown = QToolTip::text();
+                break;
+            }
+            std::printf("    hovered cell tooltip: %s\n", qPrintable(shown.left(300)));
+            check(shown.contains("Without it:"), "hovering a slate on the board shows its DPS tooltip");
+        }
 
         // Share codes: a build survives the round trip, line breaks in a pasted code are ignored, junk is refused.
         const QString code = sharecode::encode(myth);

@@ -704,6 +704,9 @@ QStringList SkillsEditor::supportsForSlot(int k, const QString& skill) const {
         const int want = card ? requiredSupportSlot(*card) : 0;
         if (want && want != k + 1) continue;
         if (isCanvas(name.toStdString()) && !name.startsWith(skill + ":")) continue;
+        // Supports whose card rules this skill out are not offered (one the build already has stays, see showSupports).
+        if (!skill.isEmpty() && tob::supportFits(skillData_, skill.toStdString(), name.toStdString()) == tob::SupportFit::DoesNotFit)
+            continue;
         out << name;
     }
     return out;
