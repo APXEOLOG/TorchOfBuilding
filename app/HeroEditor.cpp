@@ -1,6 +1,7 @@
 #include "HeroEditor.h"
 #include "Searchable.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -41,14 +42,16 @@ int randomCount(int rarity, int level) {
     return std::min(kRandomMax[rarity], (level >= 20 ? 1 : 0) + (level >= 40 ? 1 : 0));
 }
 
-// "+(39–45)% Skill Area" -> "+#% Skill Area": rows of one affix share this key across tiers. A sign
-// outside a range stays ("-#% ..."), and a full stop is not a number.
+}  // namespace
+
 QString familyKey(const QString& text) {
     static const QRegularExpression number(QStringLiteral("\\(\\s*-?\\d+(?:\\.\\d+)?\\s*[–-]\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|\\d+(?:\\.\\d+)?"));
     QString k = text;
     k.replace(number, "#");
     return k;
 }
+
+namespace {
 
 // The key build files saved before the sign and full-stop fix, so their memory affixes still load.
 QString legacyFamilyKey(const QString& text) {
@@ -299,10 +302,12 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         p.level->setRange(1, 50);
         p.baseStat = new QComboBox;
         p.baseValue = new QLabel;
+        p.baseBoost = new QCheckBox("Memory Revival: base affix +60%");
         form->addRow("Rarity", p.rarity);
         form->addRow("Level", p.level);
         form->addRow("Base stat", p.baseStat);
         form->addRow("", p.baseValue);
+        form->addRow("", p.baseBoost);
         fillBaseStats(i);
         for (int f = 0; f < 2; ++f) {
             AffixRow& r = p.fixed[f];
@@ -377,6 +382,11 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
             memoryEdited(i);
         });
         connect(p.baseStat, &QComboBox::currentIndexChanged, this, edited);
+        connect(p.baseBoost, &QCheckBox::toggled, this, [this, i] {
+            if (updating_) return;
+            refreshAffixRows(i);
+            memoryEdited(i);
+        });
         for (AffixRow* r : {&p.fixed[0], &p.fixed[1], &p.random[0], &p.random[1]}) {
             connect(r->family, &QComboBox::currentIndexChanged, this, [this, i] {
                 if (updating_) return;
@@ -617,6 +627,34 @@ const nlohmann::json* HeroEditor::tree() const {
 
 nlohmann::json& HeroEditor::memory(int i) { return (*build_)["hero_memories"][i]; }
 
+void HeroEditor::refreshMemoryLines() {
+    if (!build_) return;
+    for (int i = 0; i < 3; ++i) {
+        if (!memory(i).contains("memory")) continue;
+        nlohmann::json& mem = memory(i)["memory"];
+        if (mem.contains("logged_base")) {
+            // Rounded like any reduced value (ASSUMED for the boost).
+            const MemoryPanel& p = panels_[i];
+            const double plain = baseStatValue(p.baseStat->currentData().toString().toStdString(), p.rarity->currentIndex(),
+                                               p.level->value());
+            const double logged = mem["logged_base"].get<double>();
+            mem.erase("logged_base");
+            if (std::abs(logged - reducedValue(plain, 1.6)) < 0.5 && std::abs(logged - plain) >= 0.5) {
+                const bool wasUpdating = updating_;
+                updating_ = true;
+                p.baseBoost->setChecked(true);
+                updating_ = wasUpdating;
+                refreshAffixRows(i);
+            }
+        }
+        memoryEdited(i);
+    }
+}
+
+double HeroEditor::baseFactor(int i) const {
+    return (i == 3 ? baseSlot().factor : 1.0) * (panels_[i].baseBoost->isChecked() ? 1.6 : 1.0);
+}
+
 // Older build files: picks from the chosen nodes (in order, after the base trait), and one memory entry
 // per slot in Origin, Discipline, Progress order, kept as custom lines with their trait level. The base
 // trait memory follows them, and only while a revival line opens its slot.
@@ -790,6 +828,7 @@ void HeroEditor::showMemory(int i) {
         p.level->setRange(1, kCap[p.rarity->currentIndex()]);
         p.level->setValue(mem.value("level", 1));
         p.baseStat->setCurrentIndex(std::clamp(mem.value("base", 0), 0, std::max(0, p.baseStat->count() - 1)));
+        p.baseBoost->setChecked(mem.value("base_boost", false));
         // Affix rows: restore families and tiers, then values.
         for (auto [rows, key] : {std::pair{p.fixed, "fixed"}, std::pair{p.random, "random"}}) {
             const auto& saved = mem.value(key, nlohmann::json::array());
@@ -833,15 +872,17 @@ void HeroEditor::refreshAffixRows(int i) {
     MemoryPanel& p = panels_[i];
     const int rarity = p.rarity->currentIndex();
     const int level = p.level->value();
-    const double factor = i == 3 ? baseSlot().factor : 1.0;
     p.baseValue->setText(QString("= %1").arg(
         qs(p.baseStat->currentData().toString().toStdString())
             .replace(QRegularExpression("\\d+(?:\\.\\d+)?"),
-                     formatNumber(reducedValue(baseStatValue(p.baseStat->currentData().toString().toStdString(), rarity, level), factor))),
+                     formatNumber(reducedValue(baseStatValue(p.baseStat->currentData().toString().toStdString(), rarity, level), baseFactor(i)))),
         0));
-    for (auto [rows, kind, count] : {std::tuple{p.fixed, "Fixed Affix", kFixed[rarity]},
-                                     std::tuple{p.random, "Random Affix", randomCount(rarity, level)}}) {
+    for (auto [rows, kind, savedKey, count] : {std::tuple{p.fixed, "Fixed Affix", "fixed", kFixed[rarity]},
+                                          std::tuple{p.random, "Random Affix", "random", randomCount(rarity, level)}}) {
         const auto& rowsData = pool(crafting_, memoryType(i), kind);
+        nlohmann::json savedRows = nlohmann::json::array();
+        if (build_ && (*build_)["hero_memories"].is_array() && i < static_cast<int>((*build_)["hero_memories"].size()))
+            savedRows = memory(i).value("memory", nlohmann::json::object()).value(savedKey, nlohmann::json::array());
         for (int r = 0; r < 2; ++r) {
             AffixRow& row = rows[r];
             const bool active = r < count;
@@ -879,8 +920,31 @@ void HeroEditor::refreshAffixRows(int i) {
                     const int tier = std::atoi(a.value("tier", "9").c_str());
                     if (tier >= kBestTier[rarity]) tiers.emplace_back(tier, qs(a.value("text", "")));
                 }
+            // Tiers tlidb leaves out: the owner's table (memory_tiers_owner.json, e.g. T0 Critical Strike Damage
+            // +(60–68)%), then a tier only the game log named (an imported row's own text, e.g. a Memory Revival
+            // upgrade). Each keeps its text in the saved row.
+            std::map<int, QString> extra;   // tier -> label suffix
+            auto addExtra = [&](int tier, const QString& text, const QString& why) {
+                if (tier < kBestTier[rarity] || text.isEmpty() ||
+                    std::any_of(tiers.begin(), tiers.end(), [tier](const auto& t) { return t.first == tier; }))
+                    return;
+                tiers.emplace_back(tier, text);
+                extra[tier] = why;
+            };
+            // An owner row names the tlidb line it upgrades ("upgrades"): a T0 can add a line ("Immune to Slow | +6%
+            // additional damage"), so its own text need not share the family's pattern.
+            for (const auto& o : crafting_.value("memory_tiers_owner", nlohmann::json::object()).value(kind, nlohmann::json::array()))
+                if (familyKey(qs(o.value("upgrades", o.value("text", "")))) == family)
+                    addExtra(std::atoi(o.value("tier", "9").c_str()), qs(o.value("text", "")), " (in game, not on tlidb)");
+            if (r < static_cast<int>(savedRows.size()) && savedRows[r].value("upgraded", false) &&
+                qs(savedRows[r].value("family", "")) == family)
+                addExtra(std::atoi(savedRows[r].value("tier", "9").c_str()), qs(savedRows[r].value("text", "")), " (from the game log)");
             std::sort(tiers.begin(), tiers.end());
-            for (const auto& [tier, text] : tiers) row.tier->addItem("T" + QString::number(tier), QString::number(tier));
+            for (const auto& [tier, text] : tiers) {
+                const auto e = extra.find(tier);
+                row.tier->addItem("T" + QString::number(tier) + (e != extra.end() ? e->second : QString()), QString::number(tier));
+                if (e != extra.end()) row.tier->setItemData(row.tier->count() - 1, text, Qt::UserRole + 1);
+            }
             row.tier->setCurrentIndex(std::max(0, row.tier->findData(currentTier)));
             QString text;
             for (const auto& [tier, t] : tiers)
@@ -906,13 +970,14 @@ QStringList HeroEditor::memoryLines(int i) const {
         if (!base.isEmpty())
             out << QString(base).replace(
                 QRegularExpression("\\d+(?:\\.\\d+)?"),
-                formatNumber(reducedValue(baseStatValue(base.toStdString(), p.rarity->currentIndex(), p.level->value()), factor)));
+                formatNumber(reducedValue(baseStatValue(base.toStdString(), p.rarity->currentIndex(), p.level->value()), baseFactor(i))));
         const int rarity = p.rarity->currentIndex();
+        // An affix of several lines ("Immune to Slow | +6% additional damage") is one engine line each.
         for (int r = 0; r < kFixed[rarity]; ++r)
-            if (!p.fixed[r].roll->text().isEmpty()) out << p.fixed[r].roll->resolved();
+            if (!p.fixed[r].roll->text().isEmpty()) out << p.fixed[r].roll->resolved().split(" | ");
         for (int r = 0; r < randomCount(rarity, p.level->value()); ++r)
             if (!p.random[r].roll->text().isEmpty())
-                out << resolveScaled(p.random[r].roll->text(), p.random[r].roll->values(), factor);
+                out << resolveScaled(p.random[r].roll->text(), p.random[r].roll->values(), factor).split(" | ");
     }
     if (i < 3 && build_) out << revivalModLines(revivalText((*build_)["hero_memories"][i]));
     return out;
@@ -931,15 +996,21 @@ void HeroEditor::memoryEdited(int i) {
     } else {
         nlohmann::json mem = {{"rarity", p.rarity->currentIndex()}, {"level", p.level->value()},
                               {"base", p.baseStat->currentIndex()}};
+        if (p.baseBoost->isChecked()) mem["base_boost"] = true;
         const int rarity = p.rarity->currentIndex();
         for (auto [rows, key, count] : {std::tuple{p.fixed, "fixed", kFixed[rarity]},
                                         std::tuple{p.random, "random", randomCount(rarity, p.level->value())}}) {
             mem[key] = nlohmann::json::array();
             for (int r = 0; r < count; ++r)
-                if (!rows[r].family->currentData().toString().isEmpty())
+                if (!rows[r].family->currentData().toString().isEmpty()) {
                     mem[key].push_back({{"family", rows[r].family->currentData().toString().toStdString()},
                                         {"tier", rows[r].tier->currentData().toString().toStdString()},
                                         {"values", rows[r].roll->values()}});
+                    if (const QString text = rows[r].tier->currentData(Qt::UserRole + 1).toString(); !text.isEmpty()) {
+                        mem[key].back()["text"] = text.toStdString();
+                        mem[key].back()["upgraded"] = true;
+                    }
+                }
         }
         m["memory"] = mem;
         m["trait_level_bonus"] = traitLevel(i);

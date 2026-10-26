@@ -9,7 +9,15 @@
 
 #include <functional>
 
+// A Divinity Canvas support's (Noble, Magnificent) lines for a tier: the card's fixed lines, then the tier's rolled
+// ones (skills.json "tiers", scraper `canvas`). Without tiers, the card text's lines.
+std::vector<std::string> canvasLines(const nlohmann::json& card, const std::string& tier);
+// The tier a canvas support entry uses: its "tier"; else the tier whose lines the card text shows (entries made
+// before tiers, whose rolls were read against that text); else the best (the last).
+std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup);
+
 class QButtonGroup;
+class QFormLayout;
 class HexButton;
 class SkillBoard;
 class QCheckBox;
@@ -56,6 +64,10 @@ public:
     // That tooltip for support `name` ("(empty)" to clear) in support slot `slot` of the selected skill.
     QString supportTooltip(int slot, const QString& name);
     void selectSkillForTest(const std::string& kind, int index) { selectSkill(kind, index); }
+    void selectSupportForTest(int slot) {
+        selSupport_ = slot;
+        showSupportDetails();
+    }
 
 signals:
     void changed();
@@ -77,7 +89,6 @@ private:
     void storeCanvasLines(nlohmann::json& sup);
     void showMedium();
     void mediumEdited();
-    QString mediumText(const nlohmann::json& card, const QString& tier, const QString& bonus) const;
 
     bool traitLocked(int supportSlot) const;
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
@@ -109,11 +120,14 @@ private:
     QButtonGroup* supportGroup_;
     QComboBox* supportSlots_[5];
     QGroupBox* mediumBox_;
-    QComboBox* mediumTier_;
+    QFormLayout* mediumTierForm_;
+    std::vector<QComboBox*> mediumTierBoxes_;   // one per line group (tob::mediumGroups)
     QComboBox* mediumBonus_;
     RollEditor* mediumRoll_;
     QGroupBox* canvasBox_;
     QSpinBox* canvasStars_;
+    QComboBox* canvasTier_;
+    QLabel* canvasTierLabel_;
     RollEditor* canvasRoll_;
     bool updating_ = false;
 };
@@ -136,6 +150,9 @@ public:
     QString slotTooltip(const QString& slot, long long id) const;
     QStringList slotChoices(const QString& slot) const;   // an Equipped dropdown's entries (self-test)
     QStringList inventoryLabels() const;                  // the inventory list's rows (self-test)
+    // Adds items read from the game log (gamelog::importGear: slot + craft block) to the inventory and wears each in
+    // its slot. Returns how many were added.
+    int importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items);
 
 signals:
     void changed();

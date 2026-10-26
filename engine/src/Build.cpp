@@ -332,60 +332,6 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     if (std::regex_search(text, m, kEfficiency)) s.condensationCastSpeedEfficiency = std::stod(m[1].str()) / 100.0;
 }
 
-// Activation Medium supports have tiers instead of levels. The build entry picks "tier" (default: the
-// best one) and, for mediums with "<Cooldown Recovery Speed or Duration Bonus>", one "bonus" ("cooldown"
-// or "duration", default cooldown). Rolled ranges "(12–19)" take "values" in order, else the top.
-// Mediums without a tier table use their description lines.
-std::vector<std::string> activationMediumLines(const nlohmann::json& card, const nlohmann::json& sup) {
-    std::vector<std::string> lines;
-    const auto& tiers = card["tiers"];
-    if (tiers.empty()) {
-        const auto& description = card.value("description", nlohmann::json::array());
-        for (std::size_t i = 1; i < description.size(); ++i)
-            for (const auto& l : description[i]) lines.push_back(l.get<std::string>());
-        return lines;
-    }
-    const std::string wanted = sup.value("tier", tiers.back().value("tier", ""));
-    const nlohmann::json* tier = &tiers.back();
-    for (const auto& t : tiers)
-        if (t.value("tier", "") == wanted) tier = &t;
-    const bool choice = card.value("bonus_choice", false);
-    const std::string bonus = sup.value("bonus", "cooldown");
-    for (const auto& l : (*tier)["lines"]) {
-        const std::string line = l.get<std::string>();
-        if (choice) {
-            const bool cooldown = line.find("Cooldown Recovery Speed") != std::string::npos;
-            const bool duration = line.find("Duration") != std::string::npos;
-            if ((cooldown && bonus != "cooldown") || (duration && !cooldown && bonus != "duration")) continue;
-        }
-        // Multi-line effects are joined with " | ".
-        std::size_t start = 0;
-        for (std::size_t bar; (bar = line.find(" | ", start)) != std::string::npos; start = bar + 3)
-            lines.push_back(line.substr(start, bar - start));
-        lines.push_back(line.substr(start));
-    }
-    // Rolled ranges, in order across the kept lines.
-    static const std::regex kRange(R"(\(\s*(-?[\d.]+)\s*(?:–|-)\s*(-?[\d.]+)\s*\))");
-    const auto values = sup.value("values", nlohmann::json::array());
-    std::size_t next = 0;
-    for (std::string& line : lines) {
-        std::string out;
-        auto begin = std::sregex_iterator(line.begin(), line.end(), kRange);
-        std::size_t last = 0;
-        for (auto it = begin; it != std::sregex_iterator(); ++it) {
-            const std::smatch& m = *it;
-            const double lo = std::stod(m[1].str()), hi = std::stod(m[2].str());
-            double v = next < values.size() ? values[next].get<double>() : std::max(lo, hi);
-            ++next;
-            std::ostringstream num;
-            num << v;
-            out += line.substr(last, m.position(0) - last) + num.str();
-            last = m.position(0) + m.length(0);
-        }
-        line = out + line.substr(last);
-    }
-    return lines;
-}
 
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill) {
     for (const auto& sup : supports) {
@@ -410,7 +356,8 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
             continue;
         }
         const nlohmann::json* card = data.skill(name);
-        if (card && card->contains("tiers")) {
+        // Canvas supports (Noble, Magnificent) have tiers too, but keep their lines in the build ("stars" above).
+        if (card && card->contains("tiers") && !name.ends_with("(Noble)") && !name.ends_with("(Magnificent)")) {
             for (const std::string& line : activationMediumLines(*card, sup)) addLine(b, line, source, {.scope = skill});
             continue;
         }
@@ -666,6 +613,130 @@ BuildState loadBuildFile(const GameData& data, const std::string& path) {
     std::ifstream in(path);
     if (!in) throw std::runtime_error("cannot open " + path);
     return loadBuild(data, nlohmann::json::parse(in));
+}
+
+namespace {
+
+// A medium line with its numbers, ranges and signs blanked: the same line at every tier ("every 8 s", "every
+// (6–7) s"; "(-25–-15)% additional", "+(7–11)% additional").
+std::string mediumLineShape(const std::string& line) {
+    static const std::regex kNumber(R"([+-]?\(\s*[+-]?[\d.]+\s*(?:–|-)\s*[+-]?[\d.]+\s*\)|[+-]?[\d.]+)");
+    return std::regex_replace(line, kNumber, "#");
+}
+
+bool isBonusLine(const std::string& line) {
+    return line.find("Cooldown Recovery Speed") != std::string::npos || line.find("Duration") != std::string::npos;
+}
+
+// A tier's lines, multi-line effects split at " | ".
+std::vector<std::string> splitLines(const nlohmann::json& tier) {
+    std::vector<std::string> out;
+    for (const auto& l : tier["lines"]) {
+        const std::string line = l.get<std::string>();
+        std::size_t start = 0;
+        for (std::size_t bar; (bar = line.find(" | ", start)) != std::string::npos; start = bar + 3)
+            out.push_back(line.substr(start, bar - start));
+        out.push_back(line.substr(start));
+    }
+    return out;
+}
+
+std::string groupKey(const nlohmann::json& card, const std::string& line) {
+    return card.value("bonus_choice", false) && isBonusLine(line) ? std::string("bonus") : mediumLineShape(line);
+}
+
+} // namespace
+
+std::vector<MediumGroup> mediumGroups(const nlohmann::json& card) {
+    std::vector<MediumGroup> groups;
+    for (const auto& t : card.value("tiers", nlohmann::json::array()))
+        for (const std::string& line : splitLines(t)) {
+            const std::string key = groupKey(card, line);
+            auto g = std::find_if(groups.begin(), groups.end(), [&](const MediumGroup& x) { return x.key == key; });
+            if (g == groups.end()) {
+                groups.push_back({key, line, {}});
+                g = groups.end() - 1;
+            }
+            if (g->tiers.empty() || g->tiers.back() != t.value("tier", "")) g->tiers.push_back(t.value("tier", ""));
+        }
+    return groups;
+}
+
+// Activation Medium supports have tiers instead of levels, and each line rolls its own tier (owner): the build
+// entry's "line_tiers" holds one tier per line group (mediumGroups order; a missing or unknown one: the group's
+// best). Entries with one "tier" (default: the best), as saved before, take that tier's lines only. Mediums with
+// "<Cooldown Recovery Speed or Duration Bonus>" keep one "bonus" ("cooldown" or "duration", default cooldown).
+std::vector<MediumLine> mediumTemplate(const nlohmann::json& card, const nlohmann::json& sup) {
+    std::vector<MediumLine> out;
+    const auto& tiers = card.value("tiers", nlohmann::json::array());
+    if (tiers.empty()) {
+        const auto& description = card.value("description", nlohmann::json::array());
+        for (std::size_t i = 1; i < description.size(); ++i)
+            for (const auto& l : description[i]) out.push_back({-1, l.get<std::string>()});
+        return out;
+    }
+    const std::vector<MediumGroup> groups = mediumGroups(card);
+    auto groupOf = [&](const std::string& line) {
+        const std::string key = groupKey(card, line);
+        for (std::size_t g = 0; g < groups.size(); ++g)
+            if (groups[g].key == key) return static_cast<int>(g);
+        return -1;
+    };
+    const bool choice = card.value("bonus_choice", false);
+    const std::string bonus = sup.value("bonus", "cooldown");
+    auto keep = [&](const std::string& line) {
+        if (!choice) return true;
+        const bool cooldown = line.find("Cooldown Recovery Speed") != std::string::npos;
+        const bool duration = line.find("Duration") != std::string::npos;
+        return !((cooldown && bonus != "cooldown") || (duration && !cooldown && bonus != "duration"));
+    };
+    const auto lineTiers = sup.value("line_tiers", nlohmann::json::array());
+    if (lineTiers.is_array() && !lineTiers.empty()) {
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            std::string tier = g < lineTiers.size() && lineTiers[g].is_string() ? lineTiers[g].get<std::string>() : "";
+            if (std::find(groups[g].tiers.begin(), groups[g].tiers.end(), tier) == groups[g].tiers.end())
+                tier = groups[g].tiers.back();
+            for (const auto& t : tiers)
+                if (t.value("tier", "") == tier)
+                    for (const std::string& line : splitLines(t))
+                        if (groupOf(line) == static_cast<int>(g) && keep(line)) out.push_back({static_cast<int>(g), line});
+        }
+        return out;
+    }
+    const std::string wanted = sup.value("tier", tiers.back().value("tier", ""));
+    const nlohmann::json* tier = &tiers.back();
+    for (const auto& t : tiers)
+        if (t.value("tier", "") == wanted) tier = &t;
+    for (const auto& l : (*tier)["lines"]) {
+        if (!keep(l.get<std::string>())) continue;   // the bonus picks whole lines, as saved before
+        for (const std::string& line : splitLines(nlohmann::json{{"lines", {l}}})) out.push_back({groupOf(line), line});
+    }
+    return out;
+}
+
+// The template with its rolled ranges "(12–19)" taking "values" in order, else the top.
+std::vector<std::string> activationMediumLines(const nlohmann::json& card, const nlohmann::json& sup) {
+    static const std::regex kRange(R"(\(\s*(-?[\d.]+)\s*(?:–|-)\s*(-?[\d.]+)\s*\))");
+    const auto values = sup.value("values", nlohmann::json::array());
+    std::size_t next = 0;
+    std::vector<std::string> lines;
+    for (const MediumLine& ml : mediumTemplate(card, sup)) {
+        const std::string& line = ml.text;
+        std::string out;
+        std::size_t last = 0;
+        for (auto it = std::sregex_iterator(line.begin(), line.end(), kRange); it != std::sregex_iterator(); ++it) {
+            const std::smatch& m = *it;
+            const double lo = std::stod(m[1].str()), hi = std::stod(m[2].str());
+            const double v = next < values.size() ? values[next].get<double>() : std::max(lo, hi);
+            ++next;
+            std::ostringstream num;
+            num << v;
+            out += line.substr(last, m.position(0) - last) + num.str();
+            last = m.position(0) + m.length(0);
+        }
+        lines.push_back(out + line.substr(last));
+    }
+    return lines;
 }
 
 } // namespace tob

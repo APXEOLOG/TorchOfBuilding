@@ -1,0 +1,1518 @@
+#include "GameLog.h"
+
+#include "HeroEditor.h"
+#include "PrismDialog.h"
+#include "SlateEditor.h"
+#include "TalentEditor.h"
+
+#include "CraftDialog.h"
+#include "Editors.h"
+#include "tob/Build.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <regex>
+#include <set>
+#include <sstream>
+
+namespace gamelog {
+
+const Node* Node::get(const std::string& k) const {
+    for (const Node& n : kids)
+        if (n.key == k) return &n;
+    return nullptr;
+}
+
+std::string Node::val(const std::string& k) const {
+    const Node* n = get(k);
+    return n ? n->value : std::string();
+}
+
+namespace {
+
+std::string trim(const std::string& s) {
+    const auto a = s.find_first_not_of(' ');
+    if (a == std::string::npos) return {};
+    return s.substr(a, s.find_last_not_of(' ') - a + 1);
+}
+
+// A dump line: its first non-space character is '|' or '+', and it names at least one key.
+bool isTreeLine(const std::string& line) {
+    const auto a = line.find_first_not_of(' ');
+    return a != std::string::npos && (line[a] == '|' || line[a] == '+') && line.find('+') != std::string::npos;
+}
+
+}  // namespace
+
+// "|   |    +Prefix+1+Id [107320000]": each "+key" starts at a column; a key's parent is the nearest key before it at
+// a smaller column (an earlier line's, or the previous key on the same line). Continuation lines repeat the parents'
+// columns as '|'.
+std::vector<Node> parseDumps(const std::string& text) {
+    std::vector<Node> dumps;
+    std::vector<std::pair<std::size_t, Node*>> stack;   // (column, node); pointers stay valid, see below
+    std::istringstream in(text);
+    std::string line;
+    bool inDump = false;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!isTreeLine(line)) {
+            inDump = false;
+            continue;
+        }
+        if (!inDump) {
+            dumps.emplace_back();
+            stack.assign(1, {0, &dumps.back()});
+            stack[0].first = static_cast<std::size_t>(-1);   // the root sits left of every column
+            inDump = true;
+        }
+        std::string value;
+        std::string body = line;
+        if (!line.empty() && line.back() == ']')
+            if (const auto open = line.rfind('['); open != std::string::npos) {
+                value = line.substr(open + 1, line.size() - open - 2);
+                body = line.substr(0, open);
+            }
+        std::vector<std::size_t> pluses;
+        for (std::size_t i = 0; i < body.size(); ++i)
+            if (body[i] == '+') pluses.push_back(i);
+        if (pluses.empty()) continue;
+        // Only the top of the stack gains children, and a node's own position (in its parent's list) does not
+        // move while it is on the stack, so the stored pointers stay valid.
+        while (stack.size() > 1 && stack.back().first >= pluses.front()) stack.pop_back();
+        Node* parent = stack.back().second;
+        for (std::size_t i = 0; i < pluses.size(); ++i) {
+            const std::size_t end = i + 1 < pluses.size() ? pluses[i + 1] : body.size();
+            Node child;
+            child.key = trim(body.substr(pluses[i] + 1, end - pluses[i] - 1));
+            parent->kids.push_back(std::move(child));
+            parent = &parent->kids.back();
+            stack.push_back({pluses[i], parent});
+        }
+        parent->value = value;
+    }
+    return dumps;
+}
+
+namespace {
+
+// The game's worn-item slot numbers (page -1), read from the owner's character on 2026-10-26: each slot's item
+// type is unambiguous there (a wand pair, one helmet, two rings, ...).
+const std::map<int, std::string> kSlots = {
+    {1, "Helmet"}, {2, "Main Hand"}, {3, "Off Hand"}, {4, "Chest"}, {5, "Amulet"},
+    {6, "Ring 1"}, {7, "Ring 2"}, {8, "Belt"}, {9, "Gloves"}, {10, "Boots"},
+};
+
+long long toId(const std::string& s) {
+    try {
+        return s.empty() ? 0 : std::stoll(s);
+    } catch (...) {
+        return 0;
+    }
+}
+
+std::vector<Affix> affixes(const Node& item, const std::string& key) {
+    std::vector<Affix> out;
+    const Node* list = item.get(key);
+    if (!list) return out;
+    for (const Node& entry : list->kids) {
+        Affix a;
+        a.id = toId(entry.val("Id"));
+        if (const Node* dyn = entry.get("DynArgs"))
+            for (const Node& d : dyn->kids) {
+                try {
+                    a.values.push_back(std::stod(d.value));
+                } catch (...) {
+                }
+            }
+        if (a.id) out.push_back(std::move(a));
+    }
+    return out;
+}
+
+void collect(const Node& n, std::map<int, Item>& worn) {
+    if (n.val("PageId") == "-1")
+        if (const Node* item = n.get("Item"); item && n.get("Index")) {
+            Item it;
+            it.gameSlot = static_cast<int>(toId(n.val("Index")));
+            if (auto s = kSlots.find(it.gameSlot); s != kSlots.end()) it.slot = s->second;
+            it.base = toId(item->val("BaseId"));
+            it.legendary = toId(item->val("UniqueItmId"));
+            it.level = static_cast<int>(toId(item->val("Level")));
+            it.corroded = item->val("Corrode") == "true";
+            it.prefixes = affixes(*item, "Prefix");
+            it.suffixes = affixes(*item, "Suffix");
+            it.baseAffixes = affixes(*item, "BaseAffix");
+            it.tower = affixes(*item, "ChipAffix");
+            it.blending = affixes(*item, "EnchantAffixs");
+            worn[it.gameSlot] = std::move(it);   // a later login replaces an earlier one
+        }
+    for (const Node& k : n.kids) collect(k, worn);
+}
+
+}  // namespace
+
+std::vector<Item> wornItems(const std::string& text) {
+    std::map<int, Item> worn;
+    for (const Node& dump : parseDumps(text)) collect(dump, worn);
+    std::vector<Item> out;
+    for (auto& [_, it] : worn) out.push_back(std::move(it));
+    return out;
+}
+
+namespace {
+
+// For comparing tlidb's page text with our data: lower case, no spaces, one kind of dash.
+std::string norm(const std::string& s) {
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c == 0xE2 && i + 2 < s.size() && static_cast<unsigned char>(s[i + 1]) == 0x80 &&
+            (static_cast<unsigned char>(s[i + 2]) == 0x93 || static_cast<unsigned char>(s[i + 2]) == 0x94)) {
+            out += '-';
+            i += 2;
+        } else if (!std::isspace(c)) {
+            out += static_cast<char>(std::tolower(c));
+        }
+    }
+    return out;
+}
+
+// The "(a–b)" ranges of a line, in order.
+std::vector<std::pair<double, double>> ranges(const std::string& text) {
+    static const std::regex kRange(R"(\((-?[0-9.]+)\s*(?:\xE2\x80\x93|-)\s*(-?[0-9.]+)\))");
+    std::vector<std::pair<double, double>> out;
+    for (auto it = std::sregex_iterator(text.begin(), text.end(), kRange); it != std::sregex_iterator(); ++it) {
+        const double a = std::stod((*it)[1].str()), b = std::stod((*it)[2].str());
+        out.push_back({std::min(a, b), std::max(a, b)});
+    }
+    return out;
+}
+
+bool within(double v, const std::pair<double, double>& r) { return v >= r.first - 1e-9 && v <= r.second + 1e-9; }
+
+// The log's rolls placed on a line's ranges. The log keeps one roll per distinct value, so a line that repeats a
+// range ("+(37–47)% Cast Speed | +(37–47)% Minion Cast Speed") reuses it; a roll outside its range is still taken
+// in order, and a range with no roll left gets its top (as the crafter and Skills tab start a roll).
+std::vector<double> fit(const std::vector<double>& rolls, const std::string& text) {
+    std::vector<double> out;
+    const auto rs = ranges(text);
+    for (std::size_t i = 0; i < rs.size(); ++i) {
+        if (i < rolls.size() && within(rolls[i], rs[i])) {
+            out.push_back(rolls[i]);
+            continue;
+        }
+        auto in = std::find_if(rolls.begin(), rolls.end(), [&](double v) { return within(v, rs[i]); });
+        out.push_back(in != rolls.end() ? *in : i < rolls.size() ? rolls[i] : rs[i].second);
+    }
+    return out;
+}
+
+bool fits(const std::vector<double>& rolls, const std::string& text) {
+    const auto rs = ranges(text);
+    const auto v = fit(rolls, text);
+    for (std::size_t i = 0; i < rs.size(); ++i)
+        if (!within(v[i], rs[i])) return false;
+    return true;
+}
+
+std::string idText(const nlohmann::json& table, long long id) {
+    const std::string key = std::to_string(id);
+    return table.contains(key) ? table[key].get<std::string>() : std::string();
+}
+
+// A crafted or Vorax affix: family = id / 100, tier = id % 100 ("0", "1", ...). The tier whose ranges hold the rolls
+// is taken, the id's own tier first.
+bool affixRow(const nlohmann::json& rows, const Affix& a, nlohmann::json& out) {
+    const long long family = a.id / 100;
+    const std::string tier = std::to_string(a.id % 100);
+    const nlohmann::json* pick = nullptr;
+    for (const auto& r : rows) {
+        if (r.value("family", 0LL) != family) continue;
+        const bool rollsFit = fits(a.values, r.value("text", ""));
+        if (rollsFit && r.value("tier", "") == tier) {
+            pick = &r;
+            break;
+        }
+        if (rollsFit && !pick) pick = &r;
+    }
+    if (!pick)
+        for (const auto& r : rows)
+            if (r.value("family", 0LL) == family && r.value("tier", "") == tier) pick = &r;
+    if (!pick) return false;
+    out = {{"family", family}, {"tier", pick->value("tier", "")}, {"upgrade", 0}, {"values", fit(a.values, pick->value("text", ""))}};
+    return true;
+}
+
+// `text` matched against a list of lines (strings, or objects with "text"); the list's own spelling is returned.
+std::string findLine(const nlohmann::json& list, const std::string& text) {
+    if (text.empty() || !list.is_array()) return {};
+    const std::string want = norm(text);
+    for (const auto& e : list) {
+        const std::string t = e.is_string() ? e.get<std::string>() : e.value("text", "");
+        if (norm(t) == want) return t;
+    }
+    return {};
+}
+
+const nlohmann::json* legendaryNamed(const nlohmann::json& legendaries, const std::string& name) {
+    if (legendaries.contains(name)) return &legendaries[name];
+    for (const auto& [_, l] : legendaries.items())
+        if (l.value("name", "") == name) return &l;
+    return nullptr;
+}
+
+// The legendary whose fixed line has this id (legendaries.json "lines"[].id), and the line's index.
+const nlohmann::json* legendaryWithLine(const nlohmann::json& legendaries, long long lineId, std::size_t& index) {
+    for (const auto& [_, l] : legendaries.items()) {
+        const auto& lines = l.value("lines", nlohmann::json::array());
+        for (std::size_t i = 0; i < lines.size(); ++i)
+            if (lines[i].value("id", 0LL) == lineId) {
+                index = i;
+                return &l;
+            }
+    }
+    return nullptr;
+}
+
+std::string slotNote(const Item& it) { return it.slot.empty() ? "game slot " + std::to_string(it.gameSlot) : it.slot; }
+
+Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::json& ids) {
+    Imported out{it.slot, nullptr, {}};
+    const std::string key = std::to_string(it.legendary);
+    const nlohmann::json* known =
+        ids.contains("legendaries") && ids["legendaries"].contains(key) ? &ids["legendaries"][key] : nullptr;
+    const nlohmann::json* leg = known ? legendaryNamed(data.legendaries, known->value("name", "")) : nullptr;
+    // Not in item_ids.json: its fixed lines' ids name it too.
+    std::size_t unused = 0;
+    for (const auto* list : {&it.prefixes, &it.suffixes})
+        for (const Affix& a : *list)
+            if (!leg) leg = legendaryWithLine(data.legendaries, a.id / 10, unused);
+    if (!leg) {
+        out.notes.push_back(slotNote(it) + ": unknown legendary (game id " + key + ")");
+        return out;
+    }
+    const auto& defs = leg->value("lines", nlohmann::json::array());
+    nlohmann::json lines = nlohmann::json::array();
+    for (const auto& d : defs) lines.push_back({{"corroded", false}, {"values", fit({}, d.value("text", ""))}});
+    nlohmann::json choices = nlohmann::json::array();
+    int corrodedLines = 0;
+    for (const auto* list : {&it.prefixes, &it.suffixes})
+        for (const Affix& a : *list) {
+            const bool corroded = a.id % 10 == 0;
+            bool placed = false;
+            for (std::size_t i = 0; i < defs.size(); ++i)
+                if (defs[i].value("id", 0LL) == a.id / 10) {
+                    const std::string text = corroded && defs[i].contains("corroded") ? defs[i].value("corroded", "")
+                                                                                      : defs[i].value("text", "");
+                    lines[i] = {{"corroded", corroded}, {"values", fit(a.values, text)}};
+                    placed = true;
+                }
+            // A random line ("<You have a random Lv. 20 Precise Bonus Damage Aura>"): found by its text in the
+            // legendary's choice groups; "... Corroded" groups hold the corroded texts.
+            const std::string text = known && known->contains("lines") ? idText((*known)["lines"], a.id) : std::string();
+            const nlohmann::json variants = leg->value("variants", nlohmann::json::object());
+            if (!placed && !text.empty())
+                for (const auto& [group, options] : variants.items()) {
+                    if (group.empty() || group[0] != '<') continue;
+                    const std::string found = findLine(options, text);
+                    if (found.empty()) continue;
+                    const bool corrodedGroup = group.size() > 9 && group.ends_with(" Corroded");
+                    const std::string base = corrodedGroup ? group.substr(0, group.size() - 9) : group;
+                    const int index = static_cast<int>(
+                        std::find(options.begin(), options.end(), nlohmann::json(found)) - options.begin());
+                    choices.push_back({{"group", base}, {"index", index}, {"corroded", corrodedGroup}, {"values", fit(a.values, found)}});
+                    placed = true;
+                    break;
+                }
+            if (!placed) out.notes.push_back(slotNote(it) + ": " + leg->value("name", "") + " line " + std::to_string(a.id) +
+                                             (text.empty() ? "" : " (" + text + ")") + " left out");
+            else if (corroded) ++corrodedLines;
+        }
+    nlohmann::json legendary = {{"name", leg->value("name", "")}, {"lines", lines}};
+    if (!choices.empty()) legendary["choices"] = choices;
+    std::string corrosion = "none";
+    for (const Affix& a : it.baseAffixes) {
+        const std::string text = idText(ids["affixes"], a.id);
+        if (text.empty()) {
+            out.notes.push_back(slotNote(it) + ": unknown base line " + std::to_string(a.id) + " left out");
+            continue;
+        }
+        // A legendary's only base line is its corrosion mutation ("Has Hasten"), one of its gear type's Corrosion
+        // Base lines.
+        std::string line;
+        for (const auto& [_, type] : data.gearTypes.items())
+            if (line.empty()) line = findLine(type.value("corrosion_base", nlohmann::json::array()), text);
+        if (line.empty()) {
+            out.notes.push_back(slotNote(it) + ": mutation " + std::to_string(a.id) + " (" + text + ") left out");
+            continue;
+        }
+        corrosion = "mutation";
+        legendary["mutation"] = {{"text", line}, {"values", fit(a.values, line)}};
+    }
+    if (corrosion == "none" && corrodedLines > 0) {
+        // ASSUMED: one corroded line is Arrogance, two Desecration, more Void (matches the owner's Israfel's Laws).
+        corrosion = corrodedLines == 1 ? "arrogance" : corrodedLines == 2 ? "desecration" : "void";
+        out.notes.push_back(slotNote(it) + ": corrosion read as " + corrosion + " from " + std::to_string(corrodedLines) +
+                            " corroded line(s); check it");
+    }
+    out.craft = {{"kind", "legendary"}, {"corrosion", corrosion}, {"legendary", legendary}};
+    return out;
+}
+
+Imported craftedItem(const Item& it, const nlohmann::json& base, const CraftData& data, const nlohmann::json& ids) {
+    Imported out{it.slot, nullptr, {}};
+    const bool vorax = base.value("vorax", false);
+    const std::string type = base.value("type", "");
+    const nlohmann::json& pool = vorax ? data.vorax : data.gearTypes;
+    if (!pool.contains(type)) {
+        out.notes.push_back(slotNote(it) + ": gear type " + type + " not in our data");
+        return out;
+    }
+    const nlohmann::json& typeData = pool[type];
+    nlohmann::json craft = {{"kind", vorax ? "vorax" : "crafted"}, {"type", type}, {"ilvl", it.level}, {"corrosion", "none"},
+                            {"base_affixes", nlohmann::json::array()}, {"prefixes", nlohmann::json::array()},
+                            {"suffixes", nlohmann::json::array()}};
+    if (!vorax) craft["base"] = base.value("name", "");
+    nlohmann::json organ;
+    for (auto [list, key] : {std::pair{&it.prefixes, "prefixes"}, std::pair{&it.suffixes, "suffixes"}})
+        for (const Affix& a : *list) {
+            nlohmann::json row;
+            if (affixRow(typeData.value(key, nlohmann::json::array()), a, row)) {
+                craft[key].push_back(row);
+                continue;
+            }
+            // A Vorax limb's grafted organ: a legendary's fixed line ("Absolve My Sin" of Silent Avowal).
+            std::size_t index = 0;
+            if (const nlohmann::json* leg = vorax ? legendaryWithLine(data.legendaries, a.id / 10, index) : nullptr) {
+                const bool corroded = a.id % 10 == 0;
+                const auto& def = (*leg)["lines"][index];
+                if (organ.is_null()) organ = {{"legendary", leg->value("name", "")}, {"lines", nlohmann::json::array()}};
+                organ["lines"].push_back({{"text", def.value("text", "")}, {"corroded", corroded},
+                                          {"values", fit(a.values, def.value(corroded ? "corroded" : "text", ""))}});
+                continue;
+            }
+            const std::string text = idText(ids["affixes"], a.id);
+            out.notes.push_back(slotNote(it) + ": affix " + std::to_string(a.id) + (text.empty() ? "" : " (" + text + ")") +
+                                " left out");
+        }
+    if (!organ.is_null()) craft["organ"] = organ;
+    for (const Affix& a : it.baseAffixes) {
+        const std::string text = idText(ids["affixes"], a.id);
+        std::string line = findLine(typeData.value("base_affixes", nlohmann::json::array()), text);
+        if (line.empty()) {
+            // A corrosion base replaces the base affixes (Mutation).
+            line = findLine(typeData.value("corrosion_base", nlohmann::json::array()), text);
+            if (!line.empty()) craft["corrosion"] = "mutation";
+        }
+        if (line.empty()) {
+            out.notes.push_back(slotNote(it) + ": base affix " + std::to_string(a.id) + (text.empty() ? "" : " (" + text + ")") +
+                                " left out");
+            continue;
+        }
+        craft["base_affixes"].push_back({{"text", line}, {"values", fit(a.values, line)}});
+    }
+    auto extra = [&](const std::vector<Affix>& list, const nlohmann::json& options, const char* key, const char* what) {
+        for (const Affix& a : list) {
+            const std::string text = idText(ids["affixes"], a.id);
+            const std::string line = findLine(options, text);
+            if (line.empty()) {
+                out.notes.push_back(slotNote(it) + ": " + what + " " + std::to_string(a.id) + (text.empty() ? "" : " (" + text + ")") +
+                                    " left out");
+                continue;
+            }
+            craft[key] = {{"text", line}, {"values", fit(a.values, line)}};
+        }
+    };
+    extra(it.tower, data.crafting.value("tower_sequence", nlohmann::json::array()), "tower", "tower line");
+    extra(it.blending, data.crafting.value("blending", nlohmann::json::array()), "blending", "blending line");
+    if (it.corroded && craft["corrosion"] == "none") {
+        craft["corrosion"] = "void";   // ASSUMED: tiers and values already show any other corrosion's effect
+        out.notes.push_back(slotNote(it) + ": corroded; read as Void (values only), check it");
+    }
+    out.craft = craft;
+    return out;
+}
+
+}  // namespace
+
+std::vector<Imported> importGear(const std::vector<Item>& items, const CraftData& data, const nlohmann::json& itemIds) {
+    std::vector<Imported> out;
+    // Every table present, so lookups below never index a missing key.
+    nlohmann::json ids = itemIds.is_object() ? itemIds : nlohmann::json::object();
+    for (const char* table : {"bases", "legendaries", "affixes"})
+        if (!ids[table].is_object()) ids[table] = nlohmann::json::object();
+    for (const Item& it : items) {
+        if (it.slot.empty()) {
+            out.push_back({it.slot, nullptr, {slotNote(it) + ": unknown slot, left out"}});
+            continue;
+        }
+        if (it.legendary) {
+            out.push_back(legendaryItem(it, data, ids));
+            continue;
+        }
+        const std::string key = std::to_string(it.base);
+        if (!ids.contains("bases") || !ids["bases"].contains(key)) {
+            out.push_back({it.slot, nullptr, {slotNote(it) + ": unknown base (game id " + key + ")"}});
+            continue;
+        }
+        out.push_back(craftedItem(it, ids["bases"][key], data, ids));
+    }
+    return out;
+}
+
+namespace {
+
+// Every node named `key` in the dumps, in log order.
+void findAll(const Node& n, const std::string& key, std::vector<const Node*>& out) {
+    if (n.key == key) out.push_back(&n);
+    for (const Node& k : n.kids) findAll(k, key, out);
+}
+
+const Node* findLast(const std::vector<Node>& dumps, const std::string& key) {
+    std::vector<const Node*> all;
+    for (const Node& d : dumps) findAll(d, key, all);
+    return all.empty() ? nullptr : all.back();
+}
+
+// The game writes at most 30 entries of a list and then "+31+...".
+bool cutOff(const Node& list) {
+    for (const Node& k : list.kids)
+        if (k.key == "..." || k.get("...")) return true;
+    return false;
+}
+
+// A talent page's board from the game's career id. The six gods are 1-6 and each god's four boards are
+// god * 10 + 1..4, both in tlidb's order, which talent_boards.json keeps (ASSUMED from the owner's character:
+// 3 Goddess of Knowledge, 34 Prophet, 53 Warlock, 54 Lich).
+const nlohmann::json* boardOf(const nlohmann::json& boards, long long career) {
+    long long index = -1;
+    if (career >= 1 && career <= 6) index = career - 1;
+    else if (const long long god = career / 10, k = career % 10; god >= 1 && god <= 6 && k >= 1 && k <= 4)
+        index = 6 + (god - 1) * 4 + (k - 1);
+    return index >= 0 && index < static_cast<long long>(boards.size()) ? &boards[static_cast<std::size_t>(index)] : nullptr;
+}
+
+const char* kPageSlots[] = {"main", "sub", "advanced", "advanced"};
+
+// Prism texts compared without tlidb's " | " line breaks and spacing.
+std::string flat(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if (c == '|') continue;
+        if (std::isspace(static_cast<unsigned char>(c)) && (out.empty() || out.back() == ' ')) continue;
+        out += std::isspace(static_cast<unsigned char>(c)) ? ' ' : c;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+// An installed Ethereal Prism ("prismInfo": its place as a talent id, and the item). BaseAffix is the base affix and
+// Prefix 1-3 the crafted slots, each matched by text against prisms.json (ids through item_ids.json "prisms"). The
+// result goes through the prism crafter, so it reads as one crafted by hand. Rarity: legendary when it has a slot 3
+// effect, else rare (ASSUMED; the log's RareValue 100 is not read).
+nlohmann::json prismOf(const Node& prismInfo, const nlohmann::json& prisms, const nlohmann::json& ids, const std::string& page,
+                       std::vector<std::string>& notes) {
+    const long long at = toId(prismInfo.val("geniusId"));
+    const std::string where = page + "'s Ethereal Prism";
+    const Node* item = prismInfo.get("item");
+    if (!item || !ids.contains("prisms") || prisms.is_null()) {
+        notes.push_back(page + ": add its Ethereal Prism by hand, at column " + std::to_string(at / 10000 % 100) + ", row " +
+                        std::to_string(at / 100 % 100) + (ids.contains("prisms") ? "" : " (item_ids.json has no prism ids)"));
+        return nullptr;
+    }
+    const nlohmann::json& texts = ids["prisms"];
+    nlohmann::json partial = {{"rarity", "rare"}, {"lines", nlohmann::json::array()}};
+    auto unknown = [&](const char* what, long long id, const std::string& text) {
+        notes.push_back(where + ": " + what + " " + std::to_string(id) +
+                        (text.empty() ? " is not on tlidb" : " (\"" + text + "\") is not in prisms.json") + ", left out");
+    };
+    for (const Affix& a : affixes(*item, "BaseAffix")) {
+        const std::string text = idText(texts, a.id);
+        bool found = false;
+        for (const auto& b : prisms["base"])
+            if (!text.empty() && flat(b.value("text", "")) == flat(text)) {
+                partial["base_text"] = b.value("text", "");
+                partial["base_values"] = a.values;
+                found = true;
+            }
+        if (!found) unknown("base affix", a.id, text);
+    }
+    // The implicit 1204509011 is the card's "Effect Area: 1x1 Rectangle" (owner's Spell Ripple prism, 2026-10-27), the
+    // area before a slot affix expands it; it has no effect of its own.
+    for (const Affix& a : affixes(*item, "BaseAttrAffix"))
+        if (a.id != 1204509011) unknown("implicit affix", a.id, idText(texts, a.id));
+    static const std::regex kArea(R"(expands to (\d+x\d+))");
+    for (const Affix& a : affixes(*item, "Prefix")) {
+        const std::string text = idText(texts, a.id);
+        std::smatch m;
+        bool found = false;
+        if (std::regex_search(text, m, kArea)) {
+            partial["area"] = m[1].str();
+            found = true;
+        }
+        for (const auto& s : prisms["slot2"])
+            if (!found && !text.empty() && flat(s.get<std::string>()) == flat(text)) {
+                partial["slot2_text"] = s.get<std::string>();
+                partial["slot2_values"] = fit(a.values, text);
+                found = true;
+            }
+        for (const auto& s : prisms["slot3"])
+            if (!found && !text.empty() && flat(s.value("text", "")) == flat(text)) {
+                partial["slot3_text"] = s.value("text", "");
+                partial["slot3_values"] = fit(a.values, text);
+                partial["rarity"] = "legendary";
+                found = true;
+            }
+        if (!found) unknown("affix", a.id, text);
+    }
+    nlohmann::json prism = PrismDialog(prisms, partial).prism();
+    prism["slot"] = {at / 10000 % 100 - 1, at / 100 % 100 - 1};
+    return prism;
+}
+
+// `hidden` gets, for a page the log cut off, a note per left-off talent the board's rules allow points in; it is empty
+// when the page was written in full.
+nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::size_t page, const nlohmann::json& prisms,
+                          const nlohmann::json& ids, std::vector<std::string>& notes, std::vector<std::string>& hidden,
+                          bool& cut) {
+    const std::string name = board.value("name", "");
+    nlohmann::json nodes = nlohmann::json::array();
+    if (const Node* list = info.get("geniusList")) {
+        std::set<std::pair<long long, long long>> listed;
+        for (const Node& g : list->kids) {
+            const Node* pos = g.get("position");
+            if (!pos) continue;
+            // The log's x is the board's row and y its column, both from 1.
+            const long long col = toId(pos->val("y")) - 1, row = toId(pos->val("x")) - 1;
+            listed.insert({col, row});
+            const long long points = toId(g.val("point"));
+            if (points <= 0) continue;
+            const bool exists = std::any_of(board["nodes"].begin(), board["nodes"].end(), [&](const nlohmann::json& n) {
+                return n.value("col", -1LL) == col && n.value("row", -1LL) == row;
+            });
+            if (exists) nodes.push_back({col, row, points});
+            else notes.push_back(name + ": talent at column " + std::to_string(col + 1) + ", row " + std::to_string(row + 1) + " left out");
+        }
+        // The game writes at most 30 of a page's talents. A left-off talent the board's rules keep empty (too few
+        // points in the earlier columns, or a talent linking into it not full; the prism's place counts as full) has
+        // no points; any other is named for the owner to check (columns and rows from 1, as the Talents tab shows).
+        cut = cutOff(*list);
+        if (cut) {
+            std::map<std::pair<long long, long long>, long long> pointsAt;
+            for (const auto& n : nodes) pointsAt[{n[0].get<long long>(), n[1].get<long long>()}] = n[2].get<long long>();
+            std::pair<long long, long long> prismAt{-1, -1};
+            if (const Node* prism = info.get("prismInfo"); prism && !prism->kids.empty()) {
+                const long long id = toId(prism->val("geniusId"));
+                prismAt = {id / 10000 % 100 - 1, id / 100 % 100 - 1};
+            }
+            auto full = [&](long long col, long long row) {
+                if (std::pair{col, row} == prismAt) return true;
+                for (const auto& n : board["nodes"])
+                    if (n.value("col", -1LL) == col && n.value("row", -1LL) == row)
+                        return pointsAt[{col, row}] >= n.value("max_points", 1LL);
+                return false;
+            };
+            for (const auto& n : board["nodes"]) {
+                const long long col = n.value("col", 0LL), row = n.value("row", 0LL);
+                if (listed.contains({col, row})) continue;
+                long long left = 0;
+                for (const auto& [cell, pts] : pointsAt)
+                    if (cell.first < col) left += pts;
+                bool possible = left >= n.value("required_points", 0LL);
+                for (const auto& link : board.value("links", nlohmann::json::array()))
+                    if (link["to"][0] == col && link["to"][1] == row && !full(link["from"][0], link["from"][1])) possible = false;
+                if (possible)
+                    hidden.push_back(name + ": the game's log leaves out the talent at column " + std::to_string(col + 1) + ", row " +
+                                     std::to_string(row + 1) + "; add its points by hand if it has any");
+            }
+        }
+    }
+    // Core talents: the id's last four digits are the tier (by required points, from 1) and the option in it.
+    std::vector<long long> tiers;
+    for (const auto& c : board["core_talents"]) tiers.push_back(c.value("required_points", 0LL));
+    std::sort(tiers.begin(), tiers.end());
+    tiers.erase(std::unique(tiers.begin(), tiers.end()), tiers.end());
+    std::map<long long, std::string> cores;
+    if (const Node* bonus = info.get("bonusGeniusInfo"))
+        for (const Node& b : bonus->kids) {
+            const long long id = b.get("value") ? toId(b.get("value")->val("geniusId")) : 0;
+            const long long tier = id / 1000 % 10, option = id / 100 % 10;
+            std::string core;
+            long long seen = 0;
+            for (const auto& c : board["core_talents"])
+                if (tier >= 1 && tier <= static_cast<long long>(tiers.size()) &&
+                    c.value("required_points", 0LL) == tiers[static_cast<std::size_t>(tier - 1)] && ++seen == option)
+                    core = c.value("name", "");
+            if (core.empty()) notes.push_back(name + ": core talent " + std::to_string(id) + " left out");
+            else cores[toId(b.val("key"))] = core;
+        }
+    nlohmann::json core = nlohmann::json::array();
+    for (const auto& [_, c] : cores) core.push_back(c);
+    nlohmann::json out = {{"board", board.value("slug", "")}, {"slot", kPageSlots[std::min<std::size_t>(page, 3)]}, {"core", core},
+                          {"nodes", nodes}};
+    // The prism's place is a talent id (y and x, from 1). A replacement core talent is the page's only core option
+    // (as installing it in the Talents tab does).
+    if (const Node* prism = info.get("prismInfo"); prism && !prism->kids.empty())
+        if (nlohmann::json p = prismOf(*prism, prisms, ids, name, notes); p.is_object()) {
+            if (p.contains("core") && !core.empty()) out["core"] = {p["core"]};
+            out["prism"] = p;
+        }
+    return out;
+}
+
+}  // namespace
+
+namespace {
+
+void findWithKey(const Node& n, const std::string& key, std::vector<const Node*>& out) {
+    if (n.get(key)) out.push_back(&n);
+    for (const Node& k : n.kids) findWithKey(k, key, out);
+}
+
+// A line's ranges replaced by values ("+(23–25)%" -> "+25%"), whole numbers without a decimal point.
+std::string resolve(const std::string& text, const std::vector<double>& values) {
+    static const std::regex kRange(R"(\((-?[0-9.]+)\s*(?:\xE2\x80\x93|-)\s*(-?[0-9.]+)\))");
+    std::string out;
+    std::size_t i = 0, last = 0;
+    for (auto it = std::sregex_iterator(text.begin(), text.end(), kRange); it != std::sregex_iterator(); ++it, ++i) {
+        out += text.substr(last, static_cast<std::size_t>(it->position()) - last);
+        const double v = i < values.size() ? values[i] : std::max(std::stod((*it)[1].str()), std::stod((*it)[2].str()));
+        std::ostringstream num;
+        num << v;
+        out += num.str();
+        last = static_cast<std::size_t>(it->position() + it->length());
+    }
+    return out + text.substr(last);
+}
+
+bool isCanvasName(const std::string& name) { return name.ends_with("(Noble)") || name.ends_with("(Magnificent)"); }
+
+nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlohmann::json& card) {
+    nlohmann::json e = {{"name", name}};
+    if (isCanvasName(name)) {
+        // Its gem level is its star count (the owner's 5-star supports log Level 5), and the last digit of its
+        // affix id the tier (T0: the owner's 30% Frost Barb, inside tlidb's T0 range).
+        e["stars"] = std::clamp(s.level > 0 ? s.level : 5, 1, 5);
+        std::string tier = canvasTier(card, nlohmann::json::object());
+        if (!s.affixIds.empty())
+            for (const auto& t : card.value("tiers", nlohmann::json::array()))
+                if (t.value("tier", "") == std::to_string(s.affixIds.front() % 10)) tier = t.value("tier", "");
+        if (!tier.empty()) e["tier"] = tier;
+        const std::vector<std::string> templ = canvasLines(card, tier);
+        std::string joined;
+        for (const auto& t : templ) joined += (joined.empty() ? "" : " | ") + t;
+        const bool read = !s.rolls.empty() && fits(s.rolls, joined);
+        if (!read) e["_keep"] = true;   // rolls not read: the build's own, or the top of each range
+        const std::vector<double> values = read ? fit(s.rolls, joined) : fit({}, joined);
+        nlohmann::json lines = nlohmann::json::array();
+        std::size_t used = 0;
+        for (const auto& t : templ) {
+            const std::size_t n = ranges(t).size();
+            lines.push_back(resolve(t, std::vector<double>(values.begin() + static_cast<long>(used),
+                                                           values.begin() + static_cast<long>(used + n))));
+            used += n;
+        }
+        e["values"] = values;
+        e["lines"] = lines;
+    } else if (card.contains("tiers")) {
+        // An Activation Medium: each affix is one line at its own tier (the id's last digit, owner). It goes to the
+        // line group whose range at that tier holds its value. Which bonus (Cooldown or Duration) is not in the
+        // log: the build's own is kept ("_bonus").
+        const std::vector<tob::MediumGroup> groups = tob::mediumGroups(card);
+        std::vector<std::string> lineTiers;
+        for (const auto& g : groups) lineTiers.push_back(g.tiers.empty() ? std::string() : g.tiers.back());
+        std::map<int, std::vector<double>> groupValues;
+        bool allPlaced = !s.affixes.empty();
+        for (const Affix& a : s.affixes) {
+            const std::string tier = std::to_string(a.id % 10);
+            bool placed = false;
+            for (std::size_t g = 0; g < groups.size() && !placed; ++g) {
+                if (groupValues.contains(static_cast<int>(g))) continue;
+                nlohmann::json probe = {{"line_tiers", nlohmann::json::array()}};
+                for (std::size_t k = 0; k < groups.size(); ++k) probe["line_tiers"].push_back(k == g ? tier : lineTiers[k]);
+                for (const char* bonus : {"cooldown", "duration"}) {
+                    probe["bonus"] = bonus;
+                    for (const tob::MediumLine& l : tob::mediumTemplate(card, probe))
+                        if (l.group == static_cast<int>(g) && std::find(groups[g].tiers.begin(), groups[g].tiers.end(), tier) != groups[g].tiers.end() &&
+                            !ranges(l.text).empty() && fits(a.values, l.text))
+                            placed = true;
+                    if (placed) break;
+                }
+                if (placed) {
+                    lineTiers[g] = tier;
+                    groupValues[static_cast<int>(g)] = a.values;
+                }
+            }
+            allPlaced = allPlaced && placed;
+        }
+        if (!allPlaced) {
+            e["_keep"] = true;   // rolls not read: the build's own
+        } else {
+            e["line_tiers"] = lineTiers;
+            e["_bonus"] = true;
+            e["bonus"] = "cooldown";
+            nlohmann::json values = nlohmann::json::array();
+            for (const tob::MediumLine& l : tob::mediumTemplate(card, e)) {
+                const auto vs = groupValues.contains(l.group) ? fit(groupValues[l.group], l.text) : fit({}, l.text);
+                for (double v : vs) values.push_back(v);
+            }
+            e["values"] = values;
+        }
+    } else if (s.level > 0 && s.level < 20) {
+        e["level"] = s.level;   // the build keeps "level" only below 20
+    }
+    return e;
+}
+
+}  // namespace
+
+std::vector<SkillItem> equippedSkills(const std::string& text) {
+    static const std::regex kChange(R"(ItemChange@ (\w+) Id=(\d+)_(\S+) BagNum=\d+ in PageId=-6 SlotId=(\d+))");
+    std::map<int, SkillItem> bySlot;
+    std::istringstream in(text);
+    std::string line;
+    std::smatch m;
+    while (std::getline(in, line)) {
+        if (line.find("GetPlayerData") != std::string::npos) bySlot.clear();   // a new login lists them all again
+        if (line.find("ItemChange@") == std::string::npos || !std::regex_search(line, m, kChange)) continue;
+        const int slot = std::stoi(m[4].str());
+        if (m[1] == "Add" || m[1] == "Update") {
+            SkillItem s;
+            s.slot = slot;
+            s.id = toId(m[2].str());
+            s.uid = m[2].str() + "_" + m[3].str();
+            bySlot[slot] = s;
+        } else {
+            bySlot.erase(slot);
+        }
+    }
+    // Levels and affixes: the item records in the dumps (any of them, as long as the game did not cut it).
+    std::map<std::string, const Node*> records;
+    const std::vector<Node> dumps = parseDumps(text);
+    std::vector<const Node*> withBase;
+    for (const Node& d : dumps) findWithKey(d, "BaseId", withBase);
+    for (const Node* n : withBase) records[n->val("Id")] = n;
+    std::vector<SkillItem> out;
+    for (auto& [_, s] : bySlot) {
+        if (auto r = records.find(s.uid); r != records.end()) {
+            s.level = static_cast<int>(toId(r->second->val("Level")));
+            for (const Affix& a : affixes(*r->second, "Prefix")) {
+                s.affixIds.push_back(a.id);
+                s.affixes.push_back(a);
+                s.rolls.insert(s.rolls.end(), a.values.begin(), a.values.end());
+            }
+        }
+        out.push_back(s);
+    }
+    return out;
+}
+
+namespace {
+
+nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann::json& skillData, std::vector<std::string>& notes) {
+    std::map<long long, std::string> nameById;
+    for (const auto& [name, card] : skillData.items())
+        if (card.contains("id")) nameById[card.value("id", 0LL)] = name;
+    const nlohmann::json emptySupports = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr, nullptr});
+    nlohmann::json active = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr, nullptr});
+    nlohmann::json passive = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr});
+    std::vector<std::string> unleveled;
+    auto skillAt = [&](int slot, int& support) -> nlohmann::json* {
+        if (slot >= 1 && slot <= 5) {
+            support = 0;
+            return &active[static_cast<std::size_t>(slot - 1)];
+        }
+        if (slot >= 101 && slot <= 505 && slot % 100 >= 1 && slot % 100 <= 5) {
+            support = slot % 100;
+            return &active[static_cast<std::size_t>(slot / 100 - 1)];
+        }
+        if (slot >= 1001 && slot <= 1024) {
+            support = (slot - 1001) % 6;
+            return &passive[static_cast<std::size_t>((slot - 1001) / 6)];
+        }
+        return nullptr;
+    };
+    // The skills first, so their supports find them.
+    std::vector<SkillItem> ordered = items;
+    std::stable_sort(ordered.begin(), ordered.end(), [&](const SkillItem& a, const SkillItem& b) {
+        int sa = 0, sb = 0;
+        skillAt(a.slot, sa);
+        skillAt(b.slot, sb);
+        return (sa == 0) > (sb == 0);
+    });
+    for (const SkillItem& s : ordered) {
+        int support = 0;
+        nlohmann::json* skill = skillAt(s.slot, support);
+        const auto known = nameById.find(s.id);
+        if (!skill || known == nameById.end()) {
+            notes.push_back("skill slot " + std::to_string(s.slot) + ": game skill " + std::to_string(s.id) +
+                            " is not in our skill data, left out (a hero trait's Clockwork Core is added by the Hero tab)");
+            continue;
+        }
+        const std::string& name = known->second;
+        if (s.level == 0 && !isCanvasName(name) && !skillData[name].contains("tiers")) unleveled.push_back(name);
+        nlohmann::json entry = skillEntry(s, name, skillData[name]);
+        if (support == 0) {
+            const nlohmann::json supports = skill->is_object() ? (*skill)["supports"] : emptySupports;
+            *skill = entry;
+            (*skill)["supports"] = supports;
+            if (skill >= &passive[0] && skill <= &passive[3]) (*skill)["enabled"] = true;
+        } else {
+            if (!skill->is_object()) *skill = {{"name", ""}, {"supports", emptySupports}};
+            (*skill)["supports"][static_cast<std::size_t>(support - 1)] = entry;
+        }
+    }
+    if (!unleveled.empty()) {
+        std::string list;
+        for (const auto& n : unleveled) list += (list.empty() ? "" : ", ") + n;
+        notes.push_back("skill levels the game's log cut off, set to 20: " + list);
+    }
+    nlohmann::json out = {{"active", active}, {"passive", passive}};
+    for (const auto& a : active)
+        if (a.is_object() && !a.value("name", "").empty()) {
+            out["main"] = a["name"];
+            break;
+        }
+    return out;
+}
+
+}  // namespace
+
+// The game writes the whole sheet at once (a stat appearing again starts the next one). Each is taken to belong to
+// the hero the game last showed ("GetHeroShowResourceInfo HeroPurchaseId ==  8003"), as the log has no other marker.
+std::vector<SheetValue> gameSheet(const std::string& text, long long hero) {
+    static const std::regex kStat(R"(RoleAttrMgr@Attri\.Id\s+(.*\S)\s+(\d+)\s*$)");
+    static const std::regex kValue(R"(\[(\d+)\] = (-?[0-9.]+(?:e[-+]?\d+)?))");
+    static const std::regex kHero(R"(GetHeroShowResourceInfo HeroPurchaseId ==\s*(\d+))");
+    std::vector<SheetValue> out, current;
+    std::set<long long> seen;
+    long long shown = 0, currentHero = 0;
+    std::size_t last = std::string::npos;   // the stat whose values come next
+    auto close = [&] {
+        if (!current.empty() && (hero == 0 || currentHero == hero)) out = current;
+        current.clear();
+        seen.clear();
+    };
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::smatch m;
+        const std::size_t at = line.find("RoleAttrMgr@");
+        if (at == std::string::npos) {
+            if (std::regex_search(line, m, kHero)) shown = toId(m[1].str());
+            continue;
+        }
+        if (std::regex_search(line, m, kStat)) {
+            const long long id = toId(m[2].str());
+            if (seen.contains(id)) close();
+            if (current.empty()) currentHero = shown;
+            seen.insert(id);
+            last = current.size();
+            current.push_back({m[1].str(), id, {}});
+        } else if (last != std::string::npos && line.compare(at, 13, "RoleAttrMgr@[") == 0) {
+            const std::string rest = line.substr(at);
+            for (auto it = std::sregex_iterator(rest.begin(), rest.end(), kValue); it != std::sregex_iterator(); ++it)
+                current[last].values.push_back(std::stod((*it)[2].str()));
+            last = std::string::npos;
+        }
+    }
+    close();
+    return out;
+}
+
+Character importCharacter(const std::string& text, const nlohmann::json& skills, const nlohmann::json& boards,
+                          const nlohmann::json& heroTraits, const nlohmann::json& itemIds, const nlohmann::json& prisms) {
+    Character out;
+    if (const auto equipped = equippedSkills(text); !equipped.empty()) out.skills = importSkills(equipped, skills, out.skillNotes);
+    const std::vector<Node> dumps = parseDumps(text);
+
+    // The login dump's player record: "+HeroPurchaseId [8003]", "+Level [97]", ...
+    std::vector<const Node*> players;
+    for (const Node& d : dumps) findWithKey(d, "HeroPurchaseId", players);
+    for (const Node* p : players)
+        if (p->get("Level") && p->get("HeroId")) {
+            out.level = static_cast<int>(toId(p->val("Level")));
+            out.heroId = toId(p->val("HeroPurchaseId"));
+        }
+
+    if (const Node* genius = findLast(dumps, "geniusInfos"); genius && genius->get("info")) {
+        // Pages in the character's order (GeniusCareerId), else the order the log lists them.
+        std::vector<const Node*> pages;
+        for (const Node& p : genius->get("info")->kids) pages.push_back(&p);
+        if (const Node* order = findLast(dumps, "GeniusCareerId")) {
+            std::vector<const Node*> ordered;
+            for (const Node& c : order->kids)
+                for (const Node* p : pages)
+                    if (p->val("geniusCareerId") == c.value) ordered.push_back(p);
+            if (ordered.size() == pages.size()) pages = ordered;
+        }
+        out.talents = nlohmann::json::array();
+        std::vector<std::string> hidden, cutPages;
+        for (const Node* p : pages) {
+            const long long career = toId(p->val("geniusCareerId"));
+            const nlohmann::json* board = boardOf(boards, career);
+            if (!board) {
+                out.talentNotes.push_back("talent page " + std::to_string(career) + ": unknown board, left out");
+                continue;
+            }
+            bool cut = false;
+            out.talents.push_back(talentPage(*p, *board, out.talents.size(), prisms, itemIds, out.talentNotes, hidden, cut));
+            if (cut) cutPages.push_back(board->value("name", ""));
+        }
+        // The log never gives a page's total, but the level gives the character's points: when the pages show them
+        // all, nothing was cut off; otherwise the rest are unspent or on the cut-off pages (named when one).
+        long long shown = 0;
+        for (const auto& page : out.talents)
+            for (const auto& n : page["nodes"]) shown += n[2].get<long long>();
+        const long long missing = out.level > 0 ? TalentEditor::availablePoints(out.level) - shown : -1;
+        if (!cutPages.empty() && missing != 0) {
+            std::string pagesText;
+            for (std::size_t i = 0; i < cutPages.size(); ++i)
+                pagesText += (i == 0 ? "" : i + 1 == cutPages.size() ? " or " : ", ") + cutPages[i];
+            if (missing > 0)
+                out.talentNotes.push_back(std::to_string(missing) + " of the level's " + std::to_string(shown + missing) +
+                                    " talent points are not in the log: unspent, or on " + pagesText +
+                                    " (the game writes only 30 talents a page)");
+            out.talentNotes.insert(out.talentNotes.end(), hidden.begin(), hidden.end());
+        }
+    }
+
+    if (const Node* active = findLast(dumps, "treeActivatedNodes")) {
+        const nlohmann::json* tree = nullptr;
+        std::map<long long, const nlohmann::json*> nodeById;
+        for (const Node& a : active->kids) {
+            const long long id = toId(a.val("node_id"));
+            for (const auto& t : heroTraits)
+                for (const auto& n : t["nodes"])
+                    if (n.value("id", 0LL) == id) {
+                        tree = &t;
+                        nodeById[id] = &n;
+                    }
+        }
+        if (tree) {
+            out.hero = tree->value("hero", "");
+            nlohmann::json picks = nlohmann::json::array({"", "", ""}), second = picks;
+            for (const Node& a : active->kids) {
+                const long long id = toId(a.val("node_id")), slot = toId(a.val("matched_slot"));
+                if (!nodeById.contains(id) || nodeById[id]->value("required_level", 0) <= 1) continue;   // the base trait
+                if (slot < 1 || slot > 3) {
+                    out.heroNotes.push_back("trait " + nodeById[id]->value("name", "") + ": no Hero Memory slot, left out");
+                    continue;
+                }
+                // A level that offers two node groups (Creative Genius) takes one of each from the same memory.
+                const std::size_t i = static_cast<std::size_t>(slot - 1);
+                (picks[i] == "" ? picks : second)[i] = nodeById[id]->value("name", "");
+            }
+            out.traits = {{"tree", tree->value("slug", "")}, {"picks", picks}, {"picks_b", second}};
+        } else if (!active->kids.empty()) {
+            out.heroNotes.push_back("hero traits: unknown trait ids, left out");
+        }
+    }
+
+    // Hero Memory levels set the picks' trait levels. Slot index 1-3 is taken as Origin, Discipline, Progress
+    // (ASSUMED: the owner's memories are bases 71001-71003 in that order).
+    // Their affixes: BaseAttrAffix is the base stat (4031NN501: NN 1-15, the type's base stat (NN - 1) % 5; verified
+    // on 03 Intelligence, 10 Max Energy Shield, 13 Movement Speed), BaseAffix the fixed affixes, Suffix the random
+    // ones; an affix id's last two digits are its tier. Rarity is RareValue - 1 (ASSUMED: 5 -> Ultimate).
+    static const nlohmann::json kNoIds = nlohmann::json::object();
+    const nlohmann::json& memoryTexts = itemIds.contains("memories") ? itemIds["memories"] : kNoIds;
+    if (const Node* overview = findLast(dumps, "reminiscenceOverView"); overview && overview->get("reminiscence")) {
+        out.memoryLevels.assign(3, 0);
+        out.memories = nlohmann::json::array({nullptr, nullptr, nullptr});
+        for (const Node& m : overview->get("reminiscence")->kids) {
+            const long long index = toId(m.val("index"));
+            const Node* detail = m.get("detail");
+            if (index < 1 || index > 3 || !detail) continue;
+            const int level = static_cast<int>(toId(detail->val("ReminiscenceLevel")));
+            out.memoryLevels[static_cast<std::size_t>(index - 1)] = level;
+            if (memoryTexts.empty()) continue;
+            nlohmann::json mem = {{"rarity", std::clamp(static_cast<int>(toId(detail->val("RareValue"))) - 1, 0, 4)},
+                                  {"level", level}, {"base", 0}};
+            for (const Affix& a : affixes(*detail, "BaseAttrAffix")) {
+                const long long nn = (a.id / 1000) % 100;
+                if (nn >= 1 && nn <= 15) mem["base"] = (nn - 1) % 5;
+                // Its value tells whether Memory Revival boosted it (the Hero tab checks, see refreshMemoryLines).
+                if (!a.values.empty()) mem["logged_base"] = a.values[0];
+            }
+            for (auto [key, logKey] : {std::pair{"fixed", "BaseAffix"}, std::pair{"random", "Suffix"}}) {
+                mem[key] = nlohmann::json::array();
+                for (const Affix& a : affixes(*detail, logKey)) {
+                    const std::string line = idText(memoryTexts, a.id);
+                    if (line.empty()) {
+                        // Memory Revival can raise an affix a tier past what tlidb lists (owner: T0 Critical Strike
+                        // Rating +128%, id 402155900). The same family's next tier names it; its value is the log's.
+                        std::string lower;
+                        for (long long up = 1; up <= 3 && lower.empty(); ++up) lower = idText(memoryTexts, a.id + up);
+                        if (lower.empty() || a.id % 100 >= 9) {
+                            mem[key].push_back({{"unknown", a.id}, {"values", a.values}});
+                            continue;
+                        }
+                        const std::string family = familyKey(QString::fromStdString(lower)).toStdString();
+                        std::string upgradedText;
+                        std::size_t v = 0;
+                        for (char ch : family) {
+                            if (ch != '#') {
+                                upgradedText += ch;
+                                continue;
+                            }
+                            std::ostringstream num;
+                            num << (v < a.values.size() ? a.values[v++] : 0.0);
+                            upgradedText += num.str();
+                        }
+                        mem[key].push_back({{"family", family}, {"tier", std::to_string(a.id % 100)}, {"values", a.values},
+                                            {"text", upgradedText}, {"upgraded", true}});
+                        continue;
+                    }
+                    mem[key].push_back({{"family", familyKey(QString::fromStdString(line)).toStdString()},
+                                        {"tier", std::to_string(a.id % 100)},
+                                        {"values", ranges(line).empty() ? std::vector<double>{} : fit(a.values, line)}});
+                }
+            }
+            out.memories[static_cast<std::size_t>(index - 1)] = mem;
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& c) {
+    std::vector<std::string> notes;
+    if (c.level > 0) build["character_level"] = c.level;
+    if (c.skills.is_object()) {
+        // Supports whose rolls the log does not give ("_keep") take the build's own when the same skill had the
+        // same support; passives keep their on/off switch, and the main skill stays when it is still equipped.
+        const nlohmann::json old = build.value("skills", nlohmann::json::object());
+        nlohmann::json skills = c.skills;
+        for (const char* group : {"active", "passive"})
+            for (std::size_t i = 0; i < skills[group].size(); ++i) {
+                nlohmann::json& skill = skills[group][i];
+                if (!skill.is_object()) continue;
+                const nlohmann::json* before = nullptr;
+                const nlohmann::json& oldGroup = old.contains(group) ? old[group] : nlohmann::json::array();
+                for (const auto& o : oldGroup)
+                    if (o.is_object() && o.value("name", "") == skill.value("name", "")) before = &o;
+                if (before && before->contains("enabled")) skill["enabled"] = (*before)["enabled"];
+                for (auto& sup : skill["supports"]) {
+                    if (sup.is_object() && sup.value("_bonus", false)) {
+                        // The bonus choice is not in the log: the build's own for the same medium on this skill.
+                        sup.erase("_bonus");
+                        bool kept = false;
+                        if (before)
+                            for (const auto& o : before->value("supports", nlohmann::json::array()))
+                                if (o.is_object() && o.value("name", "") == sup.value("name", "")) {
+                                    sup["bonus"] = o.value("bonus", "cooldown");   // no "bonus": the default
+                                    kept = true;
+                                }
+                        if (!kept && skills.is_object())
+                            notes.push_back(skill.value("name", "") + ": check " + sup.value("name", "") +
+                                            "'s bonus (Cooldown Recovery Speed or Duration); the log does not say");
+                    }
+                    if (!sup.is_object() || !sup.value("_keep", false)) continue;
+                    sup.erase("_keep");
+                    bool kept = false;
+                    if (before)
+                        for (const auto& o : before->value("supports", nlohmann::json::array()))
+                            if (o.is_object() && o.value("name", "") == sup.value("name", "")) {
+                                sup = o;
+                                kept = true;
+                            }
+                    if (!kept)
+                        notes.push_back(skill.value("name", "") + ": set " + sup.value("name", "") +
+                                        "'s rolls in the Skills tab (the log does not give them yet)");
+                }
+            }
+        for (const auto& a : skills["active"])
+            if (a.is_object() && a.value("name", "") == old.value("main", "")) skills["main"] = old["main"];
+        build["skills"] = skills;
+    }
+    if (c.talents.is_array() && !c.talents.empty()) build["talents"] = c.talents;
+    if (c.traits.is_object()) {
+        build["hero"] = c.hero;
+        build["traits"] = c.traits;
+    }
+    // A memory takes its trait level as "trait_level_bonus": +1 at levels 30 and 50 (the Hero tab's rule, which then
+    // also counts a "+2 Hero Trait Level" affix). Memories the log gives the affixes of are written whole; without
+    // them, a memory whose affixes were entered by hand is left as it is.
+    const char* memorySlots[] = {"Origin", "Discipline", "Progress"};
+    const char* memoryNames[] = {"Memory of Origin", "Memory of Discipline", "Memory of Progress"};
+    nlohmann::json& memories = build["hero_memories"];
+    if (!memories.is_array()) memories = nlohmann::json::array();
+    for (std::size_t i = 0; i < c.memoryLevels.size() && i < 3; ++i) {
+        if (c.memoryLevels[i] <= 0) continue;
+        nlohmann::json* entry = nullptr;
+        for (auto& m : memories)
+            if (m.value("slot", "") == memorySlots[i]) entry = &m;
+        if (!entry) {
+            memories.push_back({{"slot", memorySlots[i]}, {"name", memoryNames[i]}, {"lines", nlohmann::json::array()}});
+            entry = &memories.back();
+        }
+        if (i < c.memories.size() && c.memories[i].is_object()) {
+            // Rows the log names by an unknown id keep the build's own row at that place.
+            nlohmann::json mem = c.memories[i];
+            const nlohmann::json before = entry->value("memory", nlohmann::json::object());
+            for (const char* key : {"fixed", "random"}) {
+                nlohmann::json rows = nlohmann::json::array();
+                const nlohmann::json oldRows = before.value(key, nlohmann::json::array());
+                for (std::size_t r = 0; r < mem[key].size(); ++r) {
+                    const nlohmann::json& row = mem[key][r];
+                    if (!row.contains("unknown")) {
+                        rows.push_back(row);
+                    } else if (r < oldRows.size()) {
+                        rows.push_back(oldRows[r]);
+                        notes.push_back(std::string(memoryNames[i]) + ": " + (std::string(key) == "fixed" ? "fixed" : "random") +
+                                        " affix " + std::to_string(row["unknown"].get<long long>()) +
+                                        " is not on tlidb; kept the build's " + oldRows[r].value("family", "") + " row");
+                    } else {
+                        notes.push_back(std::string(memoryNames[i]) + ": set the " + key + " affix with id " +
+                                        std::to_string(row["unknown"].get<long long>()) + " by hand (not on tlidb)");
+                    }
+                }
+                mem[key] = rows;
+            }
+            (*entry)["memory"] = mem;
+        } else if (entry->contains("memory")) {
+            continue;
+        }
+        (*entry)["trait_level_bonus"] = 1 + (c.memoryLevels[i] >= 30 ? 1 : 0) + (c.memoryLevels[i] >= 50 ? 1 : 0);
+    }
+    return notes;
+}
+
+nlohmann::json importPacts(const std::string& text, const nlohmann::json& itemIds, const nlohmann::json& fates,
+                           const nlohmann::json& servants, std::vector<std::string>& notes) {
+    nlohmann::json out = nlohmann::json::array({nullptr, nullptr, nullptr});
+    const std::vector<Node> dumps = parseDumps(text);
+    const Node* page = findLast(dumps, "ContractInfosV2");
+    if (!page) return out;
+    static const nlohmann::json kNone = nlohmann::json::object();
+    const nlohmann::json& fateTexts = itemIds.contains("fates") ? itemIds["fates"] : kNone;
+    const nlohmann::json& names = servants.is_object() ? servants : kNone;
+    std::map<long long, std::size_t> areaSlot;   // area -> 0-2
+    if (const Node* list = page->get("ContractDatas"))
+        for (const Node& c : list->kids) {
+            const long long area = toId(c.val("areaId")), servant = toId(c.val("servantId"));
+            if (area < 1 || area > 3) continue;
+            const std::string key = std::to_string(servant);
+            if (!names.contains(key)) {
+                notes.push_back("battle Pactspirit " + std::to_string(area) + ": game id " + key +
+                                " is not in data/json/pactspirit_ids_owner.json; left as it is");
+                continue;
+            }
+            out[static_cast<std::size_t>(area - 1)] = {{"name", names[key]}, {"fates", nlohmann::json::object()},
+                                                         {"listed", nlohmann::json::array()}};
+            areaSlot[area] = static_cast<std::size_t>(area - 1);
+        }
+    const Node* points = page->get("pointDatas");
+    if (!points) return out;
+    for (const Node& p : points->kids) {
+        const long long id = toId(p.val("contractPointId")), area = id / 100, point = id % 100;
+        if (!areaSlot.contains(area) || point < 1 || point > 9) continue;   // 10 major node, 11 Undetermined slot
+        nlohmann::json& pact = out[areaSlot[area]];
+        const std::string index = std::to_string(point - 1);
+        pact["listed"].push_back(point - 1);
+        const Node* tattoo = p.get("tattoInfo");
+        if (!tattoo) continue;
+        const auto base = affixes(*tattoo, "BaseAffix");
+        if (base.empty()) continue;
+        std::vector<double> values = base[0].values;
+        for (const Affix& m : affixes(p, "Modifiers"))
+            if (m.id == base[0].id && !m.values.empty()) values = m.values;
+        const std::string line = idText(fateTexts, base[0].id);
+        // The Fate whose lines read as the logged one, of a kind this node takes (Micro on 1-6, the rest on 7-9).
+        const nlohmann::json* fate = nullptr;
+        for (const auto& f : fates) {
+            std::string lines;
+            for (const auto& l : f.value("lines", nlohmann::json::array())) lines += " " + l.get<std::string>();
+            const bool micro = f.value("kind", "") == "Micro Fate";
+            if (!line.empty() && flat(lines) == flat(line) && micro == (point <= 6)) fate = &f;
+        }
+        if (!fate) {
+            notes.push_back(pact.value("name", "") + ": Fate " + std::to_string(base[0].id) +
+                            (line.empty() ? "" : " (\"" + line + "\")") + " on node " + std::to_string(point) + " left out");
+            continue;
+        }
+        pact["fates"][index] = {{"name", fate->value("name", "")}, {"values", ranges(line).empty() ? std::vector<double>{} : fit(values, line)}};
+    }
+    if (cutOff(*points))
+        notes.push_back("the game's log lists only 30 of the Pact page's nodes: Fates on the others are kept from the build; "
+                        "check them on the Pactspirits tab");
+    return out;
+}
+
+std::vector<std::string> applyPacts(nlohmann::json& build, const nlohmann::json& pacts) {
+    std::vector<std::string> notes;
+    nlohmann::json& list = build["pactspirits"];
+    if (!list.is_array()) list = nlohmann::json::array();
+    while (list.size() < 3) list.push_back({{"name", ""}, {"kind", "custom"}, {"lines", nlohmann::json::array()}});
+    const nlohmann::json before = list;   // the build's own, matched by name: its order may differ from the page's
+    for (std::size_t i = 0; i < 3 && i < pacts.size(); ++i) {
+        if (!pacts[i].is_object()) continue;
+        nlohmann::json old = nlohmann::json::object();
+        for (const auto& b : before)
+            if (b.value("kind", "") == "pact" && b.value("name", "") == pacts[i].value("name", "")) old = b;
+        const bool same = !old.empty();
+        nlohmann::json entry = {{"name", pacts[i]["name"]}, {"kind", "pact"}, {"level", same ? old.value("level", 6) : 6},
+                                {"fates", nlohmann::json::object()}};
+        if (same && old.contains("undetermined")) entry["undetermined"] = old["undetermined"];
+        std::set<long long> listed;
+        for (const auto& x : pacts[i]["listed"]) listed.insert(x.get<long long>());
+        const nlohmann::json oldFates = old.value("fates", nlohmann::json::object());
+        if (same)
+            for (const auto& [index, fate] : oldFates.items())
+                if (!listed.contains(toId(index))) entry["fates"][index] = fate;
+        for (const auto& [index, fate] : pacts[i]["fates"].items()) entry["fates"][index] = fate;
+        if (!same) notes.push_back(pacts[i].value("name", "") + ": set its level (the log does not give it; 6 for now)");
+        list[i] = entry;
+    }
+    // A place the log did not fill takes the build's next Pactspirit the log did not name, so none appears twice.
+    std::set<std::string> named;
+    for (std::size_t i = 0; i < 3 && i < pacts.size(); ++i)
+        if (pacts[i].is_object()) named.insert(pacts[i].value("name", ""));
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (i < pacts.size() && pacts[i].is_object()) continue;
+        while (next < before.size() && named.contains(before[next].value("name", "")) && !before[next].value("name", "").empty()) ++next;
+        list[i] = next < before.size() ? before[next++] : nlohmann::json{{"name", ""}, {"kind", "custom"}, {"lines", nlohmann::json::array()}};
+    }
+    return notes;
+}
+
+namespace {
+
+// A talent id's node on its board ("34070100": board 34, column 7, row 1, from 1); a god board's prefix is the god
+// times 10. Null when the id names no node.
+const nlohmann::json* talentNode(const nlohmann::json& boards, long long id, const nlohmann::json** board) {
+    const long long prefix = id / 1000000, col = id / 10000 % 100 - 1, row = id / 100 % 100 - 1;
+    *board = boardOf(boards, prefix % 10 == 0 ? prefix / 10 : prefix);
+    if (!*board) return nullptr;
+    for (const auto& n : (**board)["nodes"])
+        if (n.value("col", -1LL) == col && n.value("row", -1LL) == row) return &n;
+    return nullptr;
+}
+
+// A core talent id's name (column 0; the last four digits are its tier by required points and the option in it).
+std::string coreName(const nlohmann::json& board, long long id) {
+    std::vector<long long> tiers;
+    for (const auto& c : board["core_talents"]) tiers.push_back(c.value("required_points", 0LL));
+    std::sort(tiers.begin(), tiers.end());
+    tiers.erase(std::unique(tiers.begin(), tiers.end()), tiers.end());
+    const long long tier = id / 1000 % 10, option = id / 100 % 10;
+    long long seen = 0;
+    for (const auto& c : board["core_talents"])
+        if (tier >= 1 && tier <= static_cast<long long>(tiers.size()) &&
+            c.value("required_points", 0LL) == tiers[static_cast<std::size_t>(tier - 1)] && ++seen == option)
+            return c.value("name", "");
+    return "";
+}
+
+std::string joined(const nlohmann::json& mods) {
+    std::string out;
+    for (const auto& m : mods) out += (out.empty() ? "" : " | ") + m.get<std::string>();
+    return out;
+}
+
+// The game's shapes as cells round the anchor, before turning (from the owner's board).
+const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
+    static const std::map<long long, std::vector<std::pair<int, int>>> k = {
+        {1032, {{0, 0}, {1, 0}, {2, 0}, {0, -1}}},   // an L (god slate)
+        {1042, {{0, 0}, {-1, 0}, {-2, 0}, {0, -1}}},  // the mirrored L
+        {2010, {{0, 0}}},                              // Sparks of Moth Fire
+        {2012, {{0, 0}}},                              // When Sparks Set the Prairie Ablaze (unique 1012)
+        {2020, {{0, 0}, {0, -1}}},                     // Fallen Starlight
+        {2090, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
+    };
+    return k;
+}
+
+}  // namespace
+
+nlohmann::json importSlates(const std::string& text, const nlohmann::json& boards, const nlohmann::json& itemIds,
+                            const nlohmann::json& before, std::vector<std::string>& notes) {
+    nlohmann::json out = nlohmann::json::array();
+    // The board as the last dump that lists it has it.
+    std::vector<const Node*> board;
+    const std::vector<Node> dumps = parseDumps(text);   // the slates point into it
+    for (const Node& d : dumps) {
+        std::vector<const Node*> pages;
+        findWithKey(d, "PageId", pages);
+        std::vector<const Node*> here;
+        for (const Node* p : pages)
+            if (p->val("PageId") == "-4" && p->get("Item")) here.push_back(p);
+        if (!here.empty()) board = here;
+    }
+    const nlohmann::json beforeList = before.is_array() ? before : nlohmann::json::array();
+    // A talent id's mod as the Slates tab keeps it.
+    auto mod = [&](long long id, std::string& where) -> nlohmann::json {
+        const nlohmann::json* b = nullptr;
+        const nlohmann::json* n = talentNode(boards, id, &b);
+        if (!n) return nullptr;
+        where = b->value("name", "");
+        const long long type = n->value("type", 0LL);
+        return {{"god", where}, {"kind", type == 4 ? "legendary" : type == 3 ? "medium" : "micro"},
+                {"text", joined((*n)["mods"])}, {"name", ""}};
+    };
+    for (const Node* p : board) {
+        const Node& item = *p->get("Item");
+        const long long index = toId(p->val("Index")), unique = toId(item.val("UniqueItmId")), shapeId = toId(item.val("ShapeId"));
+        const int col = static_cast<int>(index / 10 - 1), row = static_cast<int>(index % 10 - 1);
+        const int dir = static_cast<int>(toId(item.val("Direction")));
+        std::vector<long long> talents, branded;
+        if (const Node* list = item.get("BaseTalentList"))
+            for (const Node& t : list->kids) talents.push_back(toId(t.value));
+        if (const Node* list = item.get("talentSlotList"))
+            for (const Node& t : list->kids)
+                if (const long long id = toId(t.val("talentId"))) branded.push_back(id);
+        const std::string where = "slate at column " + std::to_string(col + 1) + ", row " + std::to_string(row + 1);
+
+        nlohmann::json slate;
+        if (toId(item.val("BaseId")) == 394004) {
+            // Nether King's Divinity (owner: the three skulls are one slate): its fixed talent and Brands are talent ids
+            // on tlidb's Nether King's Divinity page (item_ids.json "slate_talents"); the Source is the anchor cell.
+            // Its Divinity is the one its talents name ("When Judgment is active, ..."), else Judgment (ASSUMED).
+            static const nlohmann::json kNoTalents = nlohmann::json::object();
+            const nlohmann::json& nkTexts = itemIds.contains("slate_talents") ? itemIds["slate_talents"] : kNoTalents;
+            nlohmann::json fixed = nlohmann::json::array(), brands = nlohmann::json::array();
+            std::string divinity;
+            for (auto [ids, into] : {std::pair{&talents, &fixed}, std::pair{&branded, &brands}})
+                for (long long id : *ids) {
+                    const std::string t = idText(nkTexts, id);
+                    if (t.empty()) {
+                        notes.push_back("Nether King's Divinity: talent " + std::to_string(id) + " is not in item_ids.json; set it by hand");
+                        into->push_back("");
+                        continue;
+                    }
+                    into->push_back(t);
+                    for (const char* d : {"Judgment", "Contamination", "Banishment"})
+                        if (divinity.empty() && t.find(std::string("When ") + d + " is active") != std::string::npos) divinity = d;
+                }
+            if (divinity.empty()) divinity = "Judgment";
+            slate = {{"name", "Nether King's Divinity"}, {"kind", "netherking"}, {"slate", "Nether King's Divinity"},
+                     {"shape", "Nether King"}, {"divinity", divinity}, {"cell", {col, row}}, {"rotation", 0},
+                     {"fixed", fixed}, {"branded", brands}};
+            // Judgment and Banishment turn with the anchor cell their Source is on (quarter turns about the board
+            // centre), as the Slates tab places them.
+            const std::pair<int, int> anchor = divinity == "Banishment" ? std::pair{3, 5} : std::pair{1, 4};
+            if (divinity != "Contamination")
+                for (int t = 0; t < 4; ++t) {
+                    std::pair<int, int> c = anchor;
+                    for (int k = 0; k < t; ++k) c = {5 - c.second, c.first};
+                    if (c == std::pair{col, row}) slate["rotation"] = t;
+                }
+            out.push_back(slate);
+            continue;
+        }
+        if (!gameShapes().contains(shapeId)) {
+            notes.push_back(where + ": shape " + std::to_string(shapeId) + " is not known yet; add it by hand");
+            continue;
+        }
+        // The cells it covers, and the Slates tab's shape, turn and flip covering the same.
+        std::set<std::pair<int, int>> cells;
+        for (auto [x, y] : gameShapes().at(shapeId)) {
+            for (int r = 0; r < dir % 4; ++r) std::tie(x, y) = std::pair{-y, x};
+            cells.insert({col + x, row + y});
+        }
+        int minC = 99, minR = 99;
+        for (const auto& [c, r] : cells) {
+            minC = std::min(minC, c);
+            minR = std::min(minR, r);
+        }
+        std::string type = unique == 1010 ? "Pedigree of Gods" : unique == 1003 ? "Fallen Starlight"
+                         : unique == 1001 ? "Sparks of Moth Fire" : unique == 1012 ? "When Sparks Set the Prairie Ablaze" : "";
+        const std::vector<std::string> candidates = !type.empty() ? std::vector<std::string>{type == "Sparks of Moth Fire" ||
+                                                                       type == "When Sparks Set the Prairie Ablaze" ? "1x1" : type}
+                                                                  : std::vector<std::string>{"L", "T", "Box", "S"};
+        std::string shape;
+        int rotation = 0;
+        bool flip = false;
+        for (const std::string& sh : candidates)
+            for (int rot = 0; rot < 4 && shape.empty(); ++rot)
+                for (bool f : {false, true}) {
+                    const auto mine = SlateEditor::shapeCells(sh, rot, {minC, minR}, f);
+                    if (shape.empty() && std::set<std::pair<int, int>>(mine.begin(), mine.end()) == cells) {
+                        shape = sh;
+                        rotation = rot;
+                        flip = f;
+                    }
+                }
+        if (shape.empty()) {
+            notes.push_back(where + ": its shape does not match the Slates tab's; add it by hand");
+            continue;
+        }
+        slate = {{"shape", shape}, {"rotation", rotation}, {"flip", flip}, {"cell", {minC, minR}}};
+        if (type == "Sparks of Moth Fire" || type == "When Sparks Set the Prairie Ablaze") {
+            // Sparks of Moth Fire's side is its InfluenceId, in the order tlidb's Sparks of Moth Fire page lists them
+            // (owner, 2026-10-27): 1001 above, 1002 left, 1003 below, 1004 right (1001 and 1003 checked in the owner's
+            // log); another keeps the build's side, else up. Unique 1012 is When Sparks Set the Prairie Ablaze (owner).
+            const nlohmann::json* old = nullptr;
+            for (const auto& b : beforeList)
+                if (b.value("slate", "") == type) old = &b;
+            const long long influence = toId(item.val("InfluenceId"));
+            const std::string logged = influence == 1001 ? "Up" : influence == 1002 ? "Left" : influence == 1003 ? "Down"
+                                      : influence == 1004 ? "Right" : "";
+            const std::string side = type != "Sparks of Moth Fire" ? "All"
+                                     : !logged.empty()            ? logged
+                                                                  : (old ? old->value("side", "Up") : "Up");
+            slate.update({{"name", type}, {"kind", "sparks"}, {"slate", type}, {"side", side}});
+            if (type == "Sparks of Moth Fire" && logged.empty())
+                notes.push_back("Sparks of Moth Fire: its side (InfluenceId " + std::to_string(influence) + ") is not known yet; " +
+                                (old ? "kept the build's" : "up for now") + ", check it");
+        } else if (!type.empty()) {
+            // Pedigree of Gods or Fallen Starlight: mods from talent ids, core talents by name.
+            nlohmann::json mods = nlohmann::json::array(), cores = nlohmann::json::array();
+            for (long long id : talents) {
+                std::string god;
+                if (nlohmann::json m = mod(id, god); m.is_object()) {
+                    mods.push_back(m);
+                    continue;
+                }
+                const nlohmann::json* b = nullptr;
+                talentNode(boards, id, &b);
+                const std::string core = b ? coreName(*b, id) : "";
+                if (!core.empty()) cores.push_back(core);
+                else notes.push_back(type + ": talent " + std::to_string(id) + " left out");
+            }
+            const std::string level = item.val("Level");
+            slate.update({{"name", type == "Fallen Starlight" ? type + " (Lv" + level + ")" : type}, {"kind", "legendary"},
+                          {"slate", type}, {"side", ""}, {"mods", mods}});
+            if (!cores.empty()) {
+                slate["core_count"] = cores.size();
+                slate["core_talents"] = cores;
+            }
+            nlohmann::json lines = nlohmann::json::array();
+            for (const auto& m : mods)
+                for (const QString& l : QString::fromStdString(m.value("text", "")).split(" | ")) lines.push_back(l.toStdString());
+            slate["lines"] = lines;
+        } else {
+            // A god slate: its god from its talents' boards, 2 fixed talents and up to 3 branded.
+            nlohmann::json fixed = nlohmann::json::array(), brandedText = nlohmann::json::array();
+            std::string god;
+            for (auto [ids, into] : {std::pair{&talents, &fixed}, std::pair{&branded, &brandedText}})
+                for (long long id : *ids) {
+                    const nlohmann::json* b = nullptr;
+                    const nlohmann::json* n = talentNode(boards, id, &b);
+                    if (!n) {
+                        notes.push_back(where + ": talent " + std::to_string(id) + " left out");
+                        continue;
+                    }
+                    into->push_back(joined((*n)["mods"]));
+                    if (god.empty())
+                        if (const nlohmann::json* g = boardOf(boards, id / 10000000)) god = g->value("name", "");
+                }
+            const std::string label = shape == "Box" ? "2x2" : shape == "S" ? (flip ? "Z" : "S") : shape;
+            slate.update({{"name", god + "'s Divinity (" + label + ")"}, {"kind", "god"}, {"god", god}, {"fixed", fixed},
+                          {"branded", brandedText}});
+            nlohmann::json lines = nlohmann::json::array();
+            for (const char* key : {"fixed", "branded"})
+                for (const auto& t : slate[key])
+                    for (const QString& l : QString::fromStdString(t.get<std::string>()).split(" | ")) lines.push_back(l.toStdString());
+            slate["lines"] = lines;
+        }
+        out.push_back(slate);
+    }
+    return out;
+}
+
+}  // namespace gamelog

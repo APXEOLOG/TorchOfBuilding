@@ -1,0 +1,227 @@
+{
+  "_note": "Hero Memory affix tiers seen in game that tlidb (crafting.json) leaves out, from the owner. Not scraped; edit by hand. Each line is added as its tier to every memory pool (Origin, Discipline, Progress: the same pool, owner) holding the line named in \"upgrades\" (the tier it replaces; its text when left out).",
+  "Fixed Affix": [
+    {
+      "tier": "0",
+      "text": "+2 to Hero Trait Level | +6% additional damage",
+      "upgrades": "+2 to Hero Trait Level",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(31–36)% Movement Speed",
+      "upgrades": "+(18–22)% Movement Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(5–6)% Max Fire Resistance",
+      "upgrades": "+(2–4)% Max Fire Resistance",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(5–6)% Max Cold Resistance",
+      "upgrades": "+(2–4)% Max Cold Resistance",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(5–6)% Max Lightning Resistance",
+      "upgrades": "+(2–4)% Max Lightning Resistance",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(5–6)% Max Erosion Resistance",
+      "upgrades": "+(2–4)% Max Erosion Resistance",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+52% Skill Area",
+      "upgrades": "+32% Skill Area",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(60–68)% Critical Strike Damage",
+      "upgrades": "+(38–42)% Critical Strike Damage",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+48% Projectile Speed",
+      "upgrades": "+30% Projectile Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+128% Critical Strike Rating",
+      "upgrades": "+80% Critical Strike Rating",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27); also the owner's Memory of Progress in the game log (id 402155900)"
+    },
+    {
+      "tier": "0",
+      "text": "+26% Attack Speed",
+      "upgrades": "+16% Attack Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+26% Cast Speed",
+      "upgrades": "+16% Cast Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(32–48)% Affliction Effect",
+      "upgrades": "+(20–30)% Affliction Effect",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(42–52)% Reaping Recovery Speed",
+      "upgrades": "+(24–32)% Reaping Recovery Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(70–84)% damage",
+      "upgrades": "+(44–52)% damage",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(20–22)% Max Life",
+      "upgrades": "+(10–14)% Max Life",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(20–22)% Max Energy Shield",
+      "upgrades": "+(10–14)% Max Energy Shield",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(44–52)% Armor",
+      "upgrades": "+(26–30)% Armor",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(44–52)% Evasion",
+      "upgrades": "+(26–30)% Evasion",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(44–49)% Minion Critical Strike Damage",
+      "upgrades": "+(28–31)% Minion Critical Strike Damage",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+128% Minion Critical Strike Rating",
+      "upgrades": "+80% Minion Critical Strike Rating",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+26% Minion Attack Speed",
+      "upgrades": "+16% Minion Attack Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+26% Minion Cast Speed",
+      "upgrades": "+16% Minion Cast Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(70–84)% Minion Damage",
+      "upgrades": "+(44–52)% Minion Damage",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(30–33)% Attack Block Chance",
+      "upgrades": "+(15–21)% Attack Block Chance",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(30–33)% Spell Block Chance",
+      "upgrades": "+(15–21)% Spell Block Chance",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+(42–48)% chance to avoid Elemental Ailments",
+      "upgrades": "+(26–30)% chance to avoid Elemental Ailments",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Slow | +6% additional damage",
+      "upgrades": "Immune to Slow",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Blinding | +6% additional damage",
+      "upgrades": "Immune to Blinding",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Weaken | +6% additional damage",
+      "upgrades": "Immune to Weaken",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Paralysis | +6% additional damage",
+      "upgrades": "Immune to Paralysis",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "(-96–-64)% Curse effect against you",
+      "upgrades": "(-60–-40)% Curse effect against you",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+16% Cooldown Recovery Speed",
+      "upgrades": "+10% Cooldown Recovery Speed",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Ignite Damage | -100% Ignite Effect received | +6% additional damage",
+      "upgrades": "Immune to Ignite Damage | -100% Ignite Effect received",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Wilt Damage | +6% additional damage",
+      "upgrades": "Immune to Wilt Damage",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "Immune to Trauma Damage | +6% additional damage",
+      "upgrades": "Immune to Trauma Damage",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    },
+    {
+      "tier": "0",
+      "text": "+16% Skill Effect Duration",
+      "upgrades": "+10% Skill Effect Duration",
+      "source": "owner screenshots of the in-game Fixed Affix pool (2026-10-27)"
+    }
+  ]
+}

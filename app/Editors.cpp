@@ -27,10 +27,12 @@
 #include <QAbstractItemView>
 #include <QHelpEvent>
 #include <QToolTip>
+#include <QSet>
 
 #include <cmath>
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace {
@@ -126,14 +128,10 @@ const nlohmann::json* cardFor(const nlohmann::json& skillData, const std::string
     return skillData.contains(name) ? &skillData[name] : nullptr;
 }
 
-// A canvas support's lines from its card: the fixed lines, then the rolled ones.
-QStringList canvasTemplate(const nlohmann::json& card) {
+// A canvas support's lines for a tier (see canvasLines).
+QStringList canvasTemplate(const nlohmann::json& card, const std::string& tier) {
     QStringList out;
-    const auto& d = card.value("description", nlohmann::json::array());
-    for (std::size_t b = 1; b < d.size(); ++b)
-        for (const auto& l : d[b])
-            for (const QString& part : qs(l.get<std::string>()).replace("\\n", "\n").split('\n'))
-                if (!part.trimmed().isEmpty()) out << part.trimmed();
+    for (const auto& l : canvasLines(card, tier)) out << qs(l);
     return out;
 }
 
@@ -508,21 +506,21 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     connect(board_, &SkillBoard::resized, this, [this] { placeBoard(); });
     right->addWidget(board_, 1);
 
-    // Activation Mediums have tiers instead of levels; most also offer a Cooldown or a Duration bonus.
+    // Activation Mediums have tiers instead of levels, one per line (owner); most also offer a Cooldown or a
+    // Duration bonus. The tier boxes are made per medium in showMedium.
     mediumBox_ = new QGroupBox("Activation Medium");
     auto* mediumForm = new QFormLayout(mediumBox_);
-    mediumTier_ = new QComboBox;
+    auto* tiers = new QWidget;
+    mediumTierForm_ = new QFormLayout(tiers);
+    mediumTierForm_->setContentsMargins(0, 0, 0, 0);
     mediumBonus_ = new QComboBox;
     mediumBonus_->addItem("Cooldown Recovery Speed", "cooldown");
     mediumBonus_->addItem("Duration", "duration");
     mediumRoll_ = new RollEditor;
-    mediumForm->addRow("Tier", mediumTier_);
+    mediumForm->addRow(tiers);
     mediumForm->addRow("Bonus", mediumBonus_);
     mediumForm->addRow(mediumRoll_);
     right->addWidget(mediumBox_);
-    connect(mediumTier_, &QComboBox::currentIndexChanged, this, [this] {
-        if (!updating_) mediumEdited();
-    });
     connect(mediumBonus_, &QComboBox::currentIndexChanged, this, [this] {
         if (!updating_) mediumEdited();
     });
@@ -539,13 +537,27 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     canvasStars_ = new QSpinBox;
     canvasStars_->setRange(1, 5);
     canvasRoll_ = new RollEditor;
+    canvasTier_ = new QComboBox;
+    canvasTierLabel_ = new QLabel("Tier");
     canvasForm->addRow("Stars", canvasStars_);
+    canvasForm->addRow(canvasTierLabel_, canvasTier_);
     canvasForm->addRow(canvasRoll_);
     right->addWidget(canvasBox_);
     connect(canvasStars_, &QSpinBox::valueChanged, this, [this](int stars) {
         nlohmann::json* sup = selectedSupport();
         if (updating_ || !sup) return;
         (*sup)["stars"] = stars;
+        emit changed();
+    });
+    // A new tier: its rolls start at the top of their ranges.
+    connect(canvasTier_, &QComboBox::currentIndexChanged, this, [this] {
+        nlohmann::json* sup = selectedSupport();
+        if (updating_ || !sup) return;
+        (*sup)["tier"] = canvasTier_->currentData().toString().toStdString();
+        sup->erase("values");
+        sup->erase("lines");
+        showSupportDetails();
+        storeCanvasLines(*sup);
         emit changed();
     });
     connect(canvasRoll_, &RollEditor::changed, this, [this] {
@@ -831,7 +843,9 @@ void SkillsEditor::initSupport(nlohmann::json& sup) {
     if (!card || !isCanvas(sup.value("name", ""))) return;
     sup["stars"] = 5;
     RollEditor roll;
-    roll.setText(canvasTemplate(*card).join(" | "));
+    // A new canvas support starts at its best tier (the last).
+    if (!card->value("tiers", nlohmann::json::array()).empty()) sup["tier"] = (*card)["tiers"].back().value("tier", "");
+    roll.setText(canvasTemplate(*card, sup.value("tier", "")).join(" | "));
     sup["values"] = roll.values();
     nlohmann::json lines = nlohmann::json::array();
     for (const QString& l : roll.resolved().split(" | ")) lines.push_back(l.toStdString());
@@ -859,7 +873,14 @@ void SkillsEditor::showSupportDetails() {
         updating_ = true;
         canvasBox_->setTitle(qs(name));
         canvasStars_->setValue(std::clamp(sup->value("stars", 5), 1, 5));
-        const QStringList templ = canvasTemplate(*card);
+        const std::string tier = canvasTier(*card, *sup);
+        canvasTier_->clear();
+        for (const auto& t : card->value("tiers", nlohmann::json::array()))
+            canvasTier_->addItem("T" + qs(t.value("tier", "")), qs(t.value("tier", "")));
+        canvasTier_->setCurrentIndex(std::max(0, canvasTier_->findData(qs(tier))));
+        canvasTier_->setVisible(canvasTier_->count() > 0);
+        canvasTierLabel_->setVisible(canvasTier_->count() > 0);
+        const QStringList templ = canvasTemplate(*card, tier);
         std::vector<double> values;
         if (sup->contains("values"))
             for (const auto& v : (*sup)["values"]) values.push_back(v.get<double>());
@@ -870,23 +891,51 @@ void SkillsEditor::showSupportDetails() {
     }
 }
 
-// The medium's lines for a tier and bonus, joined with " | " (same selection as the engine's loader).
-QString SkillsEditor::mediumText(const nlohmann::json& card, const QString& tier, const QString& bonus) const {
-    QStringList out;
-    for (const auto& t : card["tiers"]) {
-        if (qs(t.value("tier", "")) != tier) continue;
-        for (const auto& l : t["lines"]) {
-            const QString line = qs(l.get<std::string>());
-            if (card.value("bonus_choice", false)) {
-                const bool cooldown = line.contains("Cooldown Recovery Speed");
-                const bool duration = line.contains("Duration");
-                if ((cooldown && bonus != "cooldown") || (duration && !cooldown && bonus != "duration")) continue;
-            }
-            out << line;
+namespace {
+
+// The tier each line group of a medium entry uses: "line_tiers", or the one "tier" of entries saved before ("" for
+// a group that tier lacks: that line is not on the item), or the group's best.
+std::vector<std::string> mediumLineTiers(const nlohmann::json& card, const nlohmann::json& sup) {
+    const std::vector<tob::MediumGroup> groups = tob::mediumGroups(card);
+    const auto saved = sup.value("line_tiers", nlohmann::json::array());
+    std::vector<std::string> out;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const auto& tiers = groups[g].tiers;
+        std::string tier;
+        if (saved.is_array() && !saved.empty()) {
+            tier = g < saved.size() && saved[g].is_string() ? saved[g].get<std::string>() : "";
+            if (std::find(tiers.begin(), tiers.end(), tier) == tiers.end()) tier = tiers.back();
+        } else if (sup.contains("tier")) {
+            tier = sup.value("tier", "");
+            if (std::find(tiers.begin(), tiers.end(), tier) == tiers.end()) tier.clear();
+        } else {
+            tier = card["tiers"].back().value("tier", "");
+            if (std::find(tiers.begin(), tiers.end(), tier) == tiers.end()) tier.clear();
         }
+        out.push_back(tier);
     }
-    return out.join(" | ");
+    return out;
 }
+
+// The number of rolled ranges in a line.
+std::size_t rangeCount(const std::string& line) {
+    static const QRegularExpression range(QStringLiteral("\\(\\s*-?[\\d.]+\\s*[–-]\\s*-?[\\d.]+\\s*\\)"));
+    std::size_t n = 0;
+    for (auto it = range.globalMatch(qs(line)); it.hasNext(); it.next()) ++n;
+    return n;
+}
+
+// An entry's rolls by line group (the values in template order, split by each line's ranges).
+std::map<int, std::vector<double>> mediumValuesByGroup(const nlohmann::json& card, const nlohmann::json& sup) {
+    std::map<int, std::vector<double>> out;
+    const auto values = sup.value("values", nlohmann::json::array());
+    std::size_t next = 0;
+    for (const tob::MediumLine& l : tob::mediumTemplate(card, sup))
+        for (std::size_t i = rangeCount(l.text); i > 0 && next < values.size(); --i) out[l.group].push_back(values[next++].get<double>());
+    return out;
+}
+
+} // namespace
 
 void SkillsEditor::showMedium() {
     nlohmann::json* sup = selectedSupport();
@@ -895,27 +944,83 @@ void SkillsEditor::showMedium() {
     const bool wasUpdating = updating_;
     updating_ = true;
     mediumBox_->setTitle(qs(sup->value("name", "")));
-    mediumTier_->clear();
-    for (const auto& t : (*card)["tiers"]) mediumTier_->addItem("T" + qs(t.value("tier", "")), qs(t.value("tier", "")));
-    const QString tier = qs(sup->value("tier", (*card)["tiers"].back().value("tier", "")));
-    mediumTier_->setCurrentIndex(std::max(0, mediumTier_->findData(tier)));
+    // One tier box per line, named by the line ("Bonus" for the Cooldown/Duration choice).
+    // The old boxes go later: this may run inside one of their own signals.
+    while (mediumTierForm_->rowCount() > 0) {
+        const QFormLayout::TakeRowResult row = mediumTierForm_->takeRow(0);
+        for (QLayoutItem* item : {row.labelItem, row.fieldItem}) {
+            if (item && item->widget()) {
+                item->widget()->hide();
+                item->widget()->deleteLater();
+            }
+            delete item;
+        }
+    }
+    mediumTierBoxes_.clear();
+    const std::vector<tob::MediumGroup> groups = tob::mediumGroups(*card);
+    const std::vector<std::string> current = mediumLineTiers(*card, *sup);
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        auto* box = new QComboBox;
+        if (current[g].empty()) box->addItem("(not on this tier)", QString());
+        for (const std::string& t : groups[g].tiers) box->addItem("T" + qs(t), qs(t));
+        box->setCurrentIndex(std::max(0, box->findData(qs(current[g]))));
+        QString label = groups[g].key == "bonus" ? QString("Bonus tier") : qs(groups[g].example);
+        static const QRegularExpression number(QStringLiteral("[+-]?\\([^)]*\\)|[+-]?[\\d.]+"));
+        label = label.replace(number, "#").trimmed();
+        if (label.size() > 34) label = label.left(32) + "…";
+        box->setToolTip(qs(groups[g].example));
+        mediumTierForm_->addRow(label, box);
+        mediumTierBoxes_.push_back(box);
+        connect(box, &QComboBox::currentIndexChanged, this, [this] {
+            if (!updating_) mediumEdited();
+        });
+    }
     mediumBonus_->setEnabled(card->value("bonus_choice", false));
     mediumBonus_->setCurrentIndex(std::max(0, mediumBonus_->findData(qs(sup->value("bonus", "cooldown")))));
     std::vector<double> values;
     for (const auto& v : sup->value("values", nlohmann::json::array())) values.push_back(v.get<double>());
-    mediumRoll_->setText(mediumText(*card, mediumTier_->currentData().toString(), mediumBonus_->currentData().toString()),
-                         values);
+    QStringList lines;
+    for (const tob::MediumLine& l : tob::mediumTemplate(*card, *sup)) lines << qs(l.text);
+    mediumRoll_->setText(lines.join(" | "), values);
     updating_ = wasUpdating;
 }
 
+// A tier or bonus changed: the entry keeps one tier per line, and the lines whose tier stayed keep their rolls (a
+// line at a new tier starts at the top of its ranges).
 void SkillsEditor::mediumEdited() {
     nlohmann::json* sup = selectedSupport();
-    if (!sup) return;
-    (*sup)["tier"] = mediumTier_->currentData().toString().toStdString();
+    const nlohmann::json* card = sup ? cardFor(skillData_, sup->value("name", "")) : nullptr;
+    if (!card) return;
+    const std::vector<tob::MediumGroup> groups = tob::mediumGroups(*card);
+    const std::vector<std::string> before = mediumLineTiers(*card, *sup);
+    const auto oldValues = mediumValuesByGroup(*card, *sup);
+    const std::string oldBonus = sup->value("bonus", "cooldown");
+    nlohmann::json lineTiers = nlohmann::json::array();
+    for (std::size_t g = 0; g < mediumTierBoxes_.size() && g < groups.size(); ++g) {
+        const std::string t = mediumTierBoxes_[g]->currentData().toString().toStdString();
+        lineTiers.push_back(t.empty() ? groups[g].tiers.back() : t);
+    }
+    sup->erase("tier");
+    (*sup)["line_tiers"] = lineTiers;
     (*sup)["bonus"] = mediumBonus_->currentData().toString().toStdString();
-    sup->erase("values");   // new lines: rolls start at the top of their ranges
+    nlohmann::json values = nlohmann::json::array();
+    for (const tob::MediumLine& l : tob::mediumTemplate(*card, *sup)) {
+        const bool same = l.group >= 0 && static_cast<std::size_t>(l.group) < before.size() &&
+                          before[l.group] == lineTiers[l.group].get<std::string>() && oldValues.contains(l.group) &&
+                          (groups[l.group].key != "bonus" || oldBonus == sup->value("bonus", "cooldown"));
+        const std::size_t n = rangeCount(l.text);
+        for (std::size_t i = 0; i < n; ++i) {
+            if (same && i < oldValues.at(l.group).size()) values.push_back(oldValues.at(l.group)[i]);
+            else values.push_back(nullptr);   // filled below with the top of the range
+        }
+    }
+    sup->erase("values");
     showMedium();
-    (*sup)["values"] = mediumRoll_->values();
+    const std::vector<double> tops = mediumRoll_->values();
+    for (std::size_t i = 0; i < values.size() && i < tops.size(); ++i)
+        if (values[i].is_null()) values[i] = tops[i];
+    (*sup)["values"] = values;
+    showMedium();
     emit changed();
 }
 
@@ -1403,6 +1508,28 @@ void GearEditor::newItem() {
     emit changed();
 }
 
+// Each item goes through the crafter (unshown), which writes its lines as a hand-made item would get them.
+int GearEditor::importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items) {
+    if (!build_) return 0;
+    nlohmann::json& equipped = (*build_)["equipped"];
+    if (!equipped.is_object()) equipped = nlohmann::json::object();
+    int added = 0;
+    for (const auto& [slot, craft] : items) {
+        QString kind = qs(slot);
+        if (kind.startsWith("Ring")) kind = "Ring";
+        CraftDialog dialog(data_, kind, {{"slot", kind.toStdString()}, {"craft", craft}}, this);
+        nlohmann::json item = dialog.item();
+        item["id"] = nextId();
+        inventory().push_back(item);
+        equipped[slot] = item["id"];
+        ++added;
+    }
+    syncEquipped();
+    refresh();
+    emit changed();
+    return added;
+}
+
 // Crafted items reopen in the crafter; custom items are edited in the lines box.
 void GearEditor::editItem() {
     nlohmann::json* item = selectedItem();
@@ -1446,4 +1573,57 @@ void GearEditor::deleteItem() {
     syncEquipped();   // drops slots that wore it
     refresh();
     emit changed();
+}
+
+namespace {
+
+// The card text's lines after the first block, one per line.
+std::vector<std::string> cardTextLines(const nlohmann::json& card) {
+    std::vector<std::string> out;
+    const auto& d = card.value("description", nlohmann::json::array());
+    for (std::size_t b = 1; b < d.size(); ++b)
+        for (const auto& l : d[b])
+            for (const QString& part : qs(l.get<std::string>()).replace("\\n", "\n").split('\n'))
+                if (!part.trimmed().isEmpty()) out.push_back(part.trimmed().toStdString());
+    return out;
+}
+
+// A line with its numbers and ranges blanked, to match a line across tiers.
+QString lineShape(const std::string& line) {
+    static const QRegularExpression number(QStringLiteral("\\(\\s*-?[\\d.]+\\s*[–-]\\s*-?[\\d.]+\\s*\\)|-?[\\d.]+"));
+    return qs(line).replace(number, "#");
+}
+
+} // namespace
+
+std::vector<std::string> canvasLines(const nlohmann::json& card, const std::string& tier) {
+    const std::vector<std::string> text = cardTextLines(card);
+    const auto& tiers = card.value("tiers", nlohmann::json::array());
+    const nlohmann::json* picked = nullptr;
+    for (const auto& t : tiers)
+        if (t.value("tier", "") == tier) picked = &t;
+    if (!picked) return text;
+    // The tier's lines replace the card text's lines of the same shape (its rolled ones); the rest stay.
+    std::vector<std::string> rolled;
+    QSet<QString> shapes;
+    for (const auto& l : (*picked)["lines"]) {
+        rolled.push_back(l.get<std::string>());
+        shapes.insert(lineShape(l.get<std::string>()));
+    }
+    std::vector<std::string> out;
+    for (const auto& l : text)
+        if (!shapes.contains(lineShape(l))) out.push_back(l);
+    out.insert(out.end(), rolled.begin(), rolled.end());
+    return out;
+}
+
+std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup) {
+    const auto& tiers = card.value("tiers", nlohmann::json::array());
+    if (tiers.empty()) return {};
+    if (sup.contains("tier")) return sup.value("tier", "");
+    const std::vector<std::string> text = cardTextLines(card);
+    for (const auto& t : tiers)
+        for (const auto& l : t["lines"])
+            if (std::find(text.begin(), text.end(), l.get<std::string>()) != text.end()) return t.value("tier", "");
+    return tiers.back().value("tier", "");
 }

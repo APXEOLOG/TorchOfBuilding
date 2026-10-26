@@ -48,6 +48,8 @@ public:
 
     // Every rule a build's talents break, empty when valid (used by the self-test).
     static QStringList problems(const nlohmann::json& build, const nlohmann::json& boards);
+    // Talent points a character has at a level (one per level from 2, the extra points, capped; owner).
+    static int availablePoints(int level);
     void showPage(int page);
     // Sets a page's core talent (tier 0: the first, or the main god's 12-point one; 1: the main god's 24-point
     // one); refused, and false, when it breaks a rule. An empty name removes it.

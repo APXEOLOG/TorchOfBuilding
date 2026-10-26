@@ -13,6 +13,7 @@
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
+#include "GameLog.h"
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
@@ -99,7 +100,9 @@ int main(int argc, char* argv[]) {
     CraftData data{readJson(json / "gear_types.json"), readJson(json / "vorax.json"), readJson(json / "crafting.json"),
                    readJson(json / "legendaries.json"), readJson(json / "prisms.json"), readJson(json / "slates.json"),
                    readJson(json / "pactspirits.json"), readJson(json / "fates.json"),
-                   {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}}};
+                   {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}},
+                   std::filesystem::exists(json / "item_ids.json") ? readJson(json / "item_ids.json") : nlohmann::json()};
+    data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
 
     // Game pictures (scraper "images", not in git): checked only where they were downloaded.
     const QString dataRoot = QString::fromStdString(json.parent_path().string());
@@ -569,6 +572,39 @@ int main(int argc, char* argv[]) {
     check(build["skills"]["active"][1]["supports"][0].value("name", "") == "Activation Medium: Preparation",
           "Activation Medium in slot 1");
     check(std::abs(slotted - before) <= before * 1e-9, "same DPS after slotting skills");
+
+    {   // Each medium line has its own tier box (owner); changing one keeps the other line's roll.
+        nlohmann::json mediumBuild = build;
+        SkillsEditor mediumTab(game.skills, game.traits);
+        mediumTab.setBuild(&mediumBuild);
+        mediumTab.selectSkillForTest("active", 1);
+        mediumTab.selectSupportForTest(0);
+        auto tierBoxes = [&] {
+            std::vector<QComboBox*> out;
+            for (QGroupBox* g : mediumTab.findChildren<QGroupBox*>())
+                if (g->title() == "Activation Medium: Preparation")
+                    for (QComboBox* c : g->findChildren<QComboBox*>())
+                        if (c->findData("cooldown") < 0 && !c->isHidden()) out.push_back(c);
+            return out;
+        };
+        const nlohmann::json& prep = mediumBuild["skills"]["active"][1]["supports"][0];
+        auto boxes = tierBoxes();
+        check(boxes.size() == 2, "Preparation shows a tier box for its trigger line and one for its bonus");
+        if (boxes.size() == 2) {
+            boxes[0]->setCurrentIndex(boxes[0]->findData("2"));
+            QApplication::processEvents();   // the old boxes go with deleteLater
+            const nlohmann::json first = prep;
+            boxes = tierBoxes();
+            if (boxes.size() == 2) boxes[1]->setCurrentIndex(boxes[1]->findData("1"));
+            QApplication::processEvents();
+            std::cout << "    medium after trigger T2: " << first.dump() << "\n    then bonus T1: " << prep.dump() << "\n";
+            check(first.value("line_tiers", nlohmann::json()) == nlohmann::json::array({"2", "0"}) &&
+                      first.value("values", nlohmann::json()) == nlohmann::json::array({7.0, 25.0}) &&
+                      prep.value("line_tiers", nlohmann::json()) == nlohmann::json::array({"2", "1"}) &&
+                      prep.value("values", nlohmann::json()) == nlohmann::json::array({7.0, 19.0}),
+                  "a medium line's tier changes on its own; the other line keeps its roll");
+        }
+    }
 
     // Hero Memory base stats against the owner's in-game readings.
     struct Reading { const char* stat; int rarity; int level; double value; };
@@ -1768,6 +1804,465 @@ int main(int argc, char* argv[]) {
     std::cout << "tier lists: " << tierLists.join(" | ").toStdString() << "\n";
     check(std::any_of(tierLists.begin(), tierLists.end(), [](const QString& s) { return s.startsWith("T0"); }),
           "Ultimate random affix offers T0");
+
+    // Gear from the game log: a crafted STR Helmet and a Crosser with one corroded line, worn in game slots 1 and 2.
+    {
+        const std::string log =
+            "[2026.10.26] LogTemp: role data\n"
+            "|   +equip+1+PageId [-1]\n"
+            "|   |     | +Item+Level [100]\n"
+            "|   |     | |    +BaseId [999]\n"
+            "|   |     | |    +Prefix+1+Id [104700001]\n"
+            "|   |     | |    |      | +DynArgs+1 [200.0]\n"
+            "|   |     | |    +Suffix+1+Id [104700101]\n"
+            "|   |     | |    |      | +DynArgs+1 [300.0]\n"
+            "|   |     | |    +BaseAffix+1+Id [77]\n"
+            "|   |     | |    |         | +DynArgs+1 [60.0]\n"
+            "|   |     | +Index [1]\n"
+            "|   |     +2+PageId [-1]\n"
+            "|   |     | +Item+UniqueItmId [888]\n"
+            "|   |     | |    +Prefix+1+Id [51230110]\n"
+            "|   |     | |    |      | +DynArgs+1 [85.0]\n"
+            "|   |     | +Index [2]\n"
+            "[2026.10.26] LogTemp: done\n";
+        const auto worn = gamelog::wornItems(log);
+        check(worn.size() == 2 && worn[0].slot == "Helmet" && worn[0].prefixes.size() == 1 &&
+                  worn[0].prefixes[0].values == std::vector<double>{200} && worn[1].slot == "Main Hand" && worn[1].legendary == 888,
+              "the game log's worn items are read with their slots and rolls");
+        const nlohmann::json ids = {
+            {"bases", {{"999", {{"type", "STR Helmet"}, {"name", "Ranger's Broken Mask"}}}}},
+            {"legendaries", {{"888", {{"name", "Crosser"}}}}},
+            {"affixes", {{"77", "+(54\xE2\x80\x93" "74) Max Life"}}},
+        };
+        const auto imported = gamelog::importGear(worn, data, ids);
+        for (const auto& i : imported)
+            for (const auto& n : i.notes) std::cout << "    import note: " << n << "\n";
+        check(imported.size() == 2 && imported[0].craft.value("kind", "") == "crafted" &&
+                  imported[0].craft["prefixes"].size() == 1 && imported[0].craft["prefixes"][0].value("tier", "") == "1" &&
+                  imported[0].craft["base_affixes"].size() == 1 && imported[1].craft["corrosion"] == "arrogance" &&
+                  imported[1].craft["legendary"]["lines"][0].value("corroded", false),
+              "the game log's items become crafter blocks (tier from the id, corroded legendary line)");
+        nlohmann::json logBuild = nlohmann::json::object();
+        GearEditor logTab(data);
+        logTab.setBuild(&logBuild);
+        std::vector<std::pair<std::string, nlohmann::json>> items;
+        for (const auto& i : imported) items.push_back({i.slot, i.craft});
+        logTab.importItems(items);
+        std::cout << "    imported items: " << logBuild["items"].dump() << "\n";
+        auto hasLine = [&](const std::string& slot, const std::string& line) {
+            for (const auto& it : logBuild["items"])
+                if (it.value("slot", "") == slot)
+                    for (const auto& l : it["lines"])
+                        if (l == line) return true;
+            return false;
+        };
+        check(logBuild["items"].size() == 2 && hasLine("Helmet", "+200 Max Life") && hasLine("Helmet", "+60 Max Life") &&
+                  hasLine("Main Hand", "+85% Gear Physical Damage"),
+              "imported game-log items are worn with their rolled lines");
+
+        // Talents (Goddess of Knowledge: x 3, y 1 is column 0, row 2; core 1200 is the second 12-point core), the
+        // trait tree from its node ids, and a level 50 Origin memory (trait level 3).
+        // Skills come from the per-item login lines; a support's level from its record in a dump.
+        const std::string charLog =
+            "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=7349_aa BagNum=1 in PageId=-6 SlotId=1\n"
+            "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=7416_bb BagNum=1 in PageId=-6 SlotId=101\n"
+            "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=8315_cc BagNum=1 in PageId=-6 SlotId=1013\n"
+            "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=8118_dd BagNum=1 in PageId=-6 SlotId=103\n"
+            "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=8000_ee BagNum=1 in PageId=-6 SlotId=104\n"
+            "+dressSkillItems+1+Item+Level [6]\n"
+            "|               | |    +BaseId [7416]\n"
+            "|               | |    +Id [7416_bb]\n"
+            "|               +2+Item+Level [5]\n"
+            "|               | |    +BaseId [8118]\n"
+            "|               | |    +Id [8118_dd]\n"
+            "|               | |    +Prefix+1+Id [771033160]\n"
+            "|               | |    |      | +DynArgs+1 [30.0]\n"
+            "|               +3+Item+Level [20]\n"
+            "|               | |    +BaseId [8000]\n"
+            "|               | |    +Id [8000_ee]\n"
+            "|               | |    +Prefix+1+Id [771000002]\n"
+            "|               | |    |      | +DynArgs+1 [6.0]\n"
+            "|               | |    |      +2+Id [771000020]\n"
+            "|               | |    |      | +DynArgs+1 [25.0]\n"
+            "+player+GeniusCareerId+1 [3]\n"
+            "+geniusInfos+info+1+geniusCareerId [3]\n"
+            "|           |    | +geniusList+1+geniusId [30010300]\n"
+            "|           |    | |          | +point [3]\n"
+            "|           |    | |          | +position+x [3]\n"
+            "|           |    | |          | |        +y [1]\n"
+            "|           |    | +bonusGeniusInfo+1+key [0]\n"
+            "|           |    |                 | +value+geniusId [30001200]\n"
+            "+heroCharacterv3OverView+treeActivatedNodes+1+node_id [1320001]\n"
+            "|                       |                  +2+node_id [1320013]\n"
+            "|                       |                  | +matched_slot [1]\n"
+            "|                       +reminiscenceOverView+reminiscence+1+index [1]\n"
+            "|                       |                    |            | +detail+ReminiscenceLevel [50]\n"
+            "|                       |                    |            | |      +RareValue [5]\n"
+            "|                       |                    |            | |      +BaseId [71001]\n"
+            "|                       |                    |            | |      +BaseAttrAffix+1+Id [403103501]\n"
+            "|                       |                    |            | |      |             | +DynArgs+1 [110.0]\n"
+            "|                       |                    |            | |      +BaseAffix+1+Id [402172801]\n"
+            "|                       |                    |            | |      |         | +DynArgs+1 [21.0]\n"
+            "|                       |                    |            | |      |         +2+Id [402152003]\n"
+            "|                       |                    |            | |      |         | +DynArgs+1 [16.0]\n"
+            "|                       |                    |            | |      +Suffix+1+Id [402157701]\n"
+            "|                       |                    |            | |      |      | +DynArgs+1 [40.0]\n"
+            "|                       |                    |            | |      |      +2+Id [402167500]\n"
+            "|                       |                    |            | |      |      | +DynArgs+1 [26.0]\n"
+            "+playerData+HeroPurchaseId [8003]\n"
+            "|          +Level [97]\n"
+            "|          +HeroId [1300]\n";
+        const nlohmann::json boards = readJson(json / "talent_boards.json");
+        // Frost Barb's tier table as tlidb's page shows it (scraper `canvas`); the card text shows T1.
+        nlohmann::json skillJson = readJson(json / "skills.json");
+        const std::string barb = "Homing Frost Bolt: Frost Barb (Magnificent)";
+        const std::string barbLine = "% additional damage for the supported skill when having at least 6 unfired Frost Bolt(s)";
+        skillJson[barb]["tiers"] = {{{"tier", "2"}, {"lines", {"+(19\xE2\x80\x93" "21)" + barbLine}}},
+                                    {{"tier", "1"}, {"lines", {"+(23\xE2\x80\x93" "25)" + barbLine}}},
+                                    {{"tier", "0"}, {"lines", {"+(27\xE2\x80\x93" "31)" + barbLine}}}};
+        // Memory affix texts as tlidb's Hero Memories page gives them; 402167500 is left out to stand for an id the page
+        // lacks.
+        const nlohmann::json memoryIds = {{"memories",
+                                           {{"402172801", "+(15\xE2\x80\x93" "21)% Spell Block Chance"},
+                                            {"402152003", "+16% Projectile Speed"},
+                                            {"402157701", "+40% Projectile Speed"}}}};
+        const auto character = gamelog::importCharacter(charLog, skillJson, boards, readJson(json / "hero_traits.json"), memoryIds);
+        nlohmann::json charBuild = nlohmann::json::object();
+        const auto charNotes = gamelog::applyCharacter(charBuild, character);
+        std::cout << "    imported character: " << charBuild.dump() << "\n";
+        check(charBuild.value("character_level", 0) == 97, "a game-log character level is read from the player record");
+        // Two sheets: the imported hero's (8003), then another character's (18001) after a switch.
+        const std::string sheetLog =
+            "[x][0]TLLua: Display: [Game] UIModelShowCfgMgr:GetHeroShowResourceInfo HeroPurchaseId ==  8003\n"
+            "[x][1]TLLua: Display: [Game] RoleAttrMgr@Attri.Id  Damage Bonus  20212\r\n"
+            "[x][1]TLLua: Display: [Game] RoleAttrMgr@[1] = 534.1\r\n"
+            "[x][1]TLLua: Display: [Game] RoleAttrMgr@Attri.Id  Total Spell Damage  11800\n"
+            "[x][1]TLLua: Display: [Game] RoleAttrMgr@[1] = 29254344.623913, [2] = 32362618.740204\n"
+            "[x][2]TLLua: Display: [Game] UIModelShowCfgMgr:GetHeroShowResourceInfo HeroPurchaseId ==  18001\n"
+            "[x][2]TLLua: Display: [Game] RoleAttrMgr@Attri.Id  Damage Bonus  20212\n"
+            "[x][2]TLLua: Display: [Game] RoleAttrMgr@[1] = 435.0\n";
+        const auto sheet = gamelog::gameSheet(sheetLog, 8003), anySheet = gamelog::gameSheet(sheetLog, 0);
+        check(character.heroId == 8003 && sheet.size() == 2 && sheet[0].name == "Damage Bonus" &&
+                  sheet[0].values == std::vector<double>{534.1} && sheet[1].values.size() == 2 && sheet[1].values[1] > 3.2e7 &&
+                  anySheet.size() == 1 && anySheet[0].values == std::vector<double>{435.0},
+              "the game's logged character sheet is read, the last one of the imported character's hero");
+        const nlohmann::json origin = charBuild["hero_memories"][0].value("memory", nlohmann::json());
+        check(origin.value("rarity", -1) == 4 && origin.value("level", 0) == 50 && origin.value("base", -1) == 2 &&
+                  origin["fixed"] == nlohmann::json::array({{{"family", "+#% Spell Block Chance"}, {"tier", "1"}, {"values", {21.0}}},
+                                                            {{"family", "+#% Projectile Speed"}, {"tier", "3"}, {"values", nlohmann::json::array()}}}) &&
+                  origin["random"].size() == 1 && origin["random"][0].value("family", "") == "+#% Projectile Speed" &&
+                  std::any_of(charNotes.begin(), charNotes.end(), [](const std::string& n) { return n.find("402167500") != std::string::npos; }),
+              "a game-log Hero Memory is read with rarity, level, base stat and affix tiers; an unknown affix is flagged");
+        {
+            HeroEditor memoryHero(game.traits, data.crafting);
+            memoryHero.setBuild(&charBuild);
+            memoryHero.refreshMemoryLines();
+            const auto lines = charBuild["hero_memories"][0].value("lines", nlohmann::json::array());
+            std::cout << "    imported memory lines: " << lines.dump() << "\n";
+            check(std::find(lines.begin(), lines.end(), "+110 Intelligence") != lines.end() &&
+                      std::find(lines.begin(), lines.end(), "+21% Spell Block Chance") != lines.end() &&
+                      std::find(lines.begin(), lines.end(), "+40% Projectile Speed") != lines.end(),
+                  "an imported Hero Memory gets its lines from the Hero tab");
+        }
+        {
+            // Memory Revival lifted a fixed affix past the pool (owner): T0 Critical Strike Rating +128%, which tlidb
+            // lacks (402155900; T1 is 402155901, +80%). The log's value is kept, and the Hero tab keeps the tier.
+            // Also a T0 Critical Strike Damage (in game +(60–68)%, owner's screenshot; tlidb stops at T1), and a base
+            // stat Memory Revival raised by 60% (owner): Movement Speed 30 at Ultimate level 50 -> 48.
+            const nlohmann::json upIds = {{"memories",
+                                           {{"402155901", "+80% Critical Strike Rating"},
+                                            {"402155701", "+(38\xE2\x80\x93" "42)% Critical Strike Damage"}}}};
+            const std::string upLog =
+                "+reminiscenceOverView+reminiscence+1+index [3]\n"
+                "|                    |            | +detail+ReminiscenceLevel [50]\n"
+                "|                    |            | |      +RareValue [5]\n"
+                "|                    |            | |      +BaseAttrAffix+1+Id [403113501]\n"
+                "|                    |            | |      |             | +DynArgs+1 [48.0]\n"
+                "|                    |            | |      +BaseAffix+1+Id [402155900]\n"
+                "|                    |            | |      |         | +DynArgs+1 [128.0]\n"
+                "|                    |            | |      |         +2+Id [402155700]\n"
+                "|                    |            | |      |         | +DynArgs+1 [64.0]\n";
+            const auto up = gamelog::importCharacter(upLog, skillJson, boards, readJson(json / "hero_traits.json"), upIds);
+            nlohmann::json upBuild = nlohmann::json::object();
+            gamelog::applyCharacter(upBuild, up);
+            HeroEditor upHero(game.traits, data.crafting);
+            upHero.setBuild(&upBuild);
+            upHero.refreshMemoryLines();
+            const nlohmann::json progress = upBuild["hero_memories"][2];
+            std::cout << "    upgraded memory: " << progress.dump() << "\n";
+            const auto upLines = progress.value("lines", nlohmann::json::array());
+            check(progress["memory"]["fixed"].size() == 2 && progress["memory"]["fixed"][0].value("tier", "") == "0" &&
+                      progress["memory"]["fixed"][0].value("upgraded", false) &&
+                      std::find(upLines.begin(), upLines.end(), "+128% Critical Strike Rating") != upLines.end(),
+                  "a Hero Memory affix Memory Revival raised past tlidb's tiers keeps its tier and logged value");
+            check(progress["memory"]["fixed"][1].value("tier", "") == "0" &&
+                      progress["memory"]["fixed"][1].value("text", "").find("(60") != std::string::npos &&
+                      std::find(upLines.begin(), upLines.end(), "+64% Critical Strike Damage") != upLines.end(),
+                  "a fixed T0 the game has and tlidb lacks (Critical Strike Damage 60-68%) comes from the owner's table");
+            check(progress["memory"].value("base_boost", false) &&
+                      std::find(upLines.begin(), upLines.end(), "+48% Movement Speed") != upLines.end(),
+                  "a logged base stat 60% above its curve value reads as Memory Revival's base affix boost");
+        }
+        {
+            // A T0 fixed affix whose in-game line adds a second one (owner's pool screenshots, 2026-10-27): T0 Immune
+            // to Slow is "Immune to Slow | +6% additional damage". Its id is T1's minus 1 (402173801 -> 402173800); the
+            // owner's table names the line, and each part is its own engine line.
+            const nlohmann::json slowIds = {{"memories", {{"402173801", "Immune to Slow"}}}};
+            const std::string slowLog =
+                "+reminiscenceOverView+reminiscence+1+index [1]\n"
+                "|                    |            | +detail+ReminiscenceLevel [50]\n"
+                "|                    |            | |      +RareValue [5]\n"
+                "|                    |            | |      +BaseAffix+1+Id [402173800]\n"
+                "|                    |            | |      |         | +DynArgs+1 [6.0]\n";
+            const auto slow = gamelog::importCharacter(slowLog, skillJson, boards, readJson(json / "hero_traits.json"), slowIds);
+            nlohmann::json slowBuild = nlohmann::json::object();
+            gamelog::applyCharacter(slowBuild, slow);
+            HeroEditor slowHero(game.traits, data.crafting);
+            slowHero.setBuild(&slowBuild);
+            slowHero.refreshMemoryLines();
+            const auto slowLines = slowBuild["hero_memories"][0].value("lines", nlohmann::json::array());
+            std::cout << "    T0 Slow memory lines: " << slowLines.dump() << "\n";
+            check(std::find(slowLines.begin(), slowLines.end(), "Immune to Slow") != slowLines.end() &&
+                      std::find(slowLines.begin(), slowLines.end(), "+6% additional damage") != slowLines.end(),
+                  "a logged T0 fixed affix reads as the owner's in-game line, split into its own lines");
+        }
+        {
+            // The Pact page (owner, 2026-10-26): area 1 is the first battle Pactspirit (Witch of the Night, 21230), area 3 the
+            // third (Preserver of Eternity, 5330); node area*100+point, points 1-6 Micro, 7-9 Medium, index = point - 1.
+            // Witch's point 1 is listed without a Fate (the build's Block Ratio there goes), point 2 has one; Preserver,
+            // new to the build, gets Kismet: Stone Bear on point 9.
+            const std::string pactLog =
+                "+ContractInfosV2+schemeIndex [7]\n"
+                "|               +pointDatas+1+contractPointId [102]\n"
+                "|               |          | +selectContract [2]\n"
+                "|               |          | +tattoInfo+BaseAffix+1+Id [100350102]\n"
+                "|               |          | |         |         | +DynArgs+1 [2.0]\n"
+                "|               |          +2+contractPointId [101]\n"
+                "|               |          | +selectContract [1]\n"
+                "|               |          +3+contractPointId [309]\n"
+                "|               |          | +tattoInfo+BaseAffix+1+Id [100350536]\n"
+                "|               +ContractDatas+1+servantId [21230]\n"
+                "|               |             | +areaId [1]\n"
+                "|               |             +2+servantId [5330]\n"
+                "|               |             | +areaId [3]\n";
+            const nlohmann::json pactIds = {{"fates",
+                                             {{"100350102", "+(1\xE2\x80\x93" "3)% Block Ratio"},
+                                              {"100350536", "Gains 1 stack(s) of Tenacity Blessing when Regaining"}}}};
+            const nlohmann::json servants = {{"21230", "Witch of the Night"}, {"5330", "Preserver of Eternity"}};
+            std::vector<std::string> pactNotes;
+            const nlohmann::json pacts = gamelog::importPacts(pactLog, pactIds, data.fates, servants, pactNotes);
+            nlohmann::json witchBefore = {{"name", "Witch of the Night"}, {"kind", "pact"}, {"level", 5}, {"fates", nlohmann::json::object()}};
+            witchBefore["fates"]["0"] = {{"name", "Micro Fate: Block Ratio"}, {"values", {2.5}}};
+            nlohmann::json pactBuild = nlohmann::json::object();
+            // The build's order differs from the page's (as the owner's does): Witch is matched by name.
+            pactBuild["pactspirits"] = nlohmann::json::array(
+                {{{"name", "Dreamweaver"}, {"kind", "pact"}, {"level", 6}, {"fates", nlohmann::json::object()}},
+                 witchBefore,
+                 {{"name", ""}, {"kind", "custom"}, {"lines", nlohmann::json::array()}}});
+            gamelog::applyPacts(pactBuild, pacts);
+            std::cout << "    imported Pact page: " << pactBuild["pactspirits"].dump() << "\n";
+            const nlohmann::json& witch = pactBuild["pactspirits"][0];
+            const nlohmann::json& preserver = pactBuild["pactspirits"][2];
+            check(witch.value("level", 0) == 5 && witch["fates"].size() == 1 && witch["fates"].contains("1") &&
+                      witch["fates"]["1"].value("name", "") == "Micro Fate: Block Ratio" &&
+                      witch["fates"]["1"]["values"] == nlohmann::json::array({2.0}) &&
+                      pactBuild["pactspirits"][1].value("name", "") == "Dreamweaver" &&
+                      preserver.value("name", "") == "Preserver of Eternity" && preserver.value("level", 0) == 6 &&
+                      preserver["fates"].contains("8") && preserver["fates"]["8"].value("name", "") == "Kismet: Stone Bear",
+                  "the game log's Pact page fills the battle Pactspirits and their Fates by area and point");
+        }
+        {
+            // Slates (owner's board, 2026-10-26): Index = 10 * (column + 1) + (row + 1) of the anchor, Direction quarter
+            // turns clockwise. Fallen Starlight at 31 turned once lies across columns 3-4 of row 1; the Nether King slate
+            // (Judgment) has its Source at 25 (column 2, row 5).
+            const std::string slateLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+UniqueItmId [1003]\n"
+                "|   | |    +ShapeId [2020]\n"
+                "|   | |    +Direction [1]\n"
+                "|   | |    +Level [86]\n"
+                "|   | +Index [31]\n"
+                "|   +2+PageId [-4]\n"
+                "|   | +Item+BaseId [394004]\n"
+                "|   | |    +talentSlotList+1+talentId [92100014]\n"
+                "|   | +Index [25]\n"
+                "|   +3+PageId [-4]\n"
+                "|   | +Item+UniqueItmId [1001]\n"
+                "|   | |    +ShapeId [2010]\n"
+                "|   | |    +InfluenceId [1003]\n"
+                "|   | +Index [64]\n";
+            std::vector<std::string> slateNotes;
+            const nlohmann::json slates = gamelog::importSlates(slateLog, boards, {{"slate_talents", {{"92100014", "+1 to All Skills' Levels"}}}},
+                                                                nlohmann::json::array(), slateNotes);
+            std::cout << "    imported slates: " << slates.dump() << "\n";
+            check(slates.size() == 3 && slates[0].value("shape", "") == "Fallen Starlight" && slates[0].value("rotation", 0) % 2 == 1 &&
+                      slates[0]["cell"] == nlohmann::json::array({2, 0}) && slates[0].value("name", "") == "Fallen Starlight (Lv86)" &&
+                      slates[1].value("kind", "") == "netherking" && slates[1]["cell"] == nlohmann::json::array({1, 4}) &&
+                      slates[1]["branded"] == nlohmann::json::array({"+1 to All Skills' Levels"}) &&
+                      slates[1].value("divinity", "") == "Judgment" && slates[1].value("rotation", -1) == 0 &&
+                      slates[2].value("slate", "") == "Sparks of Moth Fire" && slates[2].value("side", "") == "Down" &&
+                      slates[2]["cell"] == nlohmann::json::array({5, 3}),
+                  "game-log slates land on their board cells, turned as the log says (Sparks' InfluenceId 1003: down)");
+        }
+        {
+            // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).
+            const std::string ripple = "Replaces the Core Talent on the God of Might/Goddess of Hunting/Goddess of Knowledge/God of War/"
+                                       "Goddess of Deception/God of Machines Advanced Talent Panel with Spell Ripple";
+            std::string mutation;
+            for (const auto& s : data.prisms["slot3"])
+                if (s.value("text", "").find("[Spell Ripple]") != std::string::npos) mutation = s.value("text", "");
+            const nlohmann::json plain = PrismDialog(data.prisms, {{"rarity", "legendary"}, {"base_text", ripple}}).prism();
+            const nlohmann::json mutated =
+                PrismDialog(data.prisms, {{"rarity", "legendary"}, {"base_text", ripple}, {"slot3_text", mutation}}).prism();
+            check(plain.contains("core_replace") && !plain.contains("core_add") && !mutated.contains("core_replace") &&
+                      mutated.value("core_add", nlohmann::json::array()).size() == 1,
+                  "Spell Ripple replaces the core talent, and with its mutation adds to it once");
+        }
+        check(charBuild["talents"].size() == 1 && charBuild["talents"][0]["board"] == "Goddess_of_Knowledge" &&
+                  charBuild["talents"][0]["nodes"] == nlohmann::json::array({nlohmann::json::array({0, 2, 3})}) &&
+                  charBuild["talents"][0]["core"] == nlohmann::json::array({"Insight"}),
+              "a game-log talent page is read with its board, talents and core");
+        check(charBuild["traits"].value("tree", "") == "The_Ultimate_One" && charBuild["traits"]["picks"][0] == "I Meet the Selves" &&
+                  charBuild["hero_memories"][0].value("trait_level_bonus", 0) == 3,
+              "game-log hero traits fill the memory slot they match, at the memory's trait level");
+        check(charBuild["skills"]["main"] == "Homing Frost Bolt" &&
+                  charBuild["skills"]["active"][0]["supports"][0].value("name", "") == "Extended Duration" &&
+                  charBuild["skills"]["active"][0]["supports"][0].value("level", 0) == 6 &&
+                  charBuild["skills"]["passive"][2].value("name", "") == "Precise: Steadfast",
+              "game-log skills land in their slots, with a level from the dump");
+        const nlohmann::json barbEntry = charBuild["skills"]["active"][0]["supports"][2];
+        std::cout << "    imported Frost Barb: " << barbEntry.dump() << "\n";
+        const auto barbLines = barbEntry.value("lines", nlohmann::json::array());
+        check(barbEntry.value("tier", "") == "0" && barbEntry.value("stars", 0) == 5 &&
+                  std::find(barbLines.begin(), barbLines.end(), "+30" + barbLine) != barbLines.end() &&
+                  std::find(barbLines.begin(), barbLines.end(),
+                            "+2 Penetration(s) for the supported skill when having at least 6 unfired Frost Bolt(s)") != barbLines.end() &&
+                  barbLines.size() == 2,
+              "a game-log canvas support takes its tier from the affix id and its roll inside that tier");
+        // The owner's Preparation: trigger T2 (6 s), bonus T0 (25%); no saved bonus to keep, so it is flagged.
+        const nlohmann::json prep = charBuild["skills"]["active"][0]["supports"][3];
+        std::cout << "    imported medium: " << prep.dump() << "\n";
+        check(prep.value("name", "") == "Activation Medium: Preparation" &&
+                  prep.value("line_tiers", nlohmann::json()) == nlohmann::json::array({"2", "0"}) &&
+                  prep.value("values", nlohmann::json()) == nlohmann::json::array({6.0, 25.0}) && !prep.contains("_bonus"),
+              "a game-log Activation Medium takes each line's own tier and roll");
+        check(canvasTier(skillJson[barb], nlohmann::json::object({{"name", barb}})) == "1",
+              "a canvas support saved before tiers reads as the tier its card text shows (T1)");
+    }
+
+    // Dev hook: TOB_GAMELOG=<UE_game.log> (and TOB_ITEM_IDS=<item_ids.json>, else data's) prints that log's import.
+    if (const char* logPath = std::getenv("TOB_GAMELOG")) {
+        std::cout << std::unitbuf;   // a crash in the import still shows how far it got
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+        std::ifstream in(logPath, std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const char* idsPath = std::getenv("TOB_ITEM_IDS");
+        const nlohmann::json ids = idsPath ? readJson(idsPath) : data.itemIds;
+        nlohmann::json logBuild = nlohmann::json::object();
+        GearEditor logTab(data);
+        logTab.setBuild(&logBuild);
+        std::vector<std::pair<std::string, nlohmann::json>> items;
+        for (const auto& i : gamelog::importGear(gamelog::wornItems(text), data, ids)) {
+            for (const auto& n : i.notes) std::cout << "  note: " << n << "\n";
+            if (!i.craft.is_null()) items.push_back({i.slot, i.craft});
+        }
+        logTab.importItems(items);
+        for (const auto& it : logBuild["items"]) std::cout << "  " << it.dump() << "\n";
+        const nlohmann::json boards = readJson(json / "talent_boards.json");
+        const auto character = gamelog::importCharacter(text, readJson(json / "skills.json"), boards, readJson(json / "hero_traits.json"), ids,
+                                                        data.prisms);
+        std::cout << "  skills: " << character.skills.dump() << "\n";
+        for (const auto* list : {&character.skillNotes, &character.talentNotes, &character.heroNotes})
+            for (const auto& n : *list) std::cout << "  note: " << n << "\n";
+        gamelog::applyCharacter(logBuild, character);
+        std::cout << "  talents: " << logBuild["talents"].dump() << "\n  hero: " << logBuild["hero"].dump()
+                  << "\n  traits: " << logBuild["traits"].dump() << "\n  memories: " << logBuild["hero_memories"].dump() << "\n";
+        for (const QString& p : TalentEditor::problems(logBuild, boards)) std::cout << "  talent problem: " << p.toStdString() << "\n";
+        for (const auto& t : logBuild["talents"])
+            if (t.contains("prism")) std::cout << "  prism on " << t.value("board", "") << ": " << t["prism"].dump() << "\n";
+        // The game's sheet beside the engine's rows of the owner's build, by name.
+        {
+            std::map<std::string, std::vector<double>> gameRows;
+            for (const auto& s : gamelog::gameSheet(text, character.heroId)) gameRows.try_emplace(QString::fromStdString(s.name).toLower().toStdString(), s.values);
+            const auto r = tob::calculateMainSkillDps(tob::loadBuild(game, readJson(dataDir / "builds" / "youga_ultimate_one.json")));
+            int matched = 0;
+            for (const auto& s : r.sheet) {
+                const auto g = gameRows.find(QString::fromStdString(s.name).toLower().toStdString());
+                std::cout << "  sheet " << s.group << " / " << s.name << ": " << s.value;
+                if (g != gameRows.end()) {
+                    ++matched;
+                    std::cout << "   game " << nlohmann::json(g->second).dump();
+                }
+                std::cout << "\n";
+            }
+            std::printf("  sheet rows with a game value: %d of %zu (the game logs %zu stats)\n", matched, r.sheet.size(), gameRows.size());
+        }
+        // The same character over the owner's saved build: what changes, and the DPS before and after.
+        nlohmann::json own = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        const double before = tob::buildDps(game, own);
+        for (const auto& n : gamelog::applyCharacter(own, character)) std::cout << "  left (own build): " << n << "\n";
+        // As the app does next: the Hero tab writes the trait nodes, then the trait's Clockwork Core is placed.
+        HeroEditor ownHero(game.traits, data.crafting);
+        ownHero.setBuild(&own);
+        ownHero.refreshMemoryLines();
+        std::cout << "  memories over the own build: " << own["hero_memories"].dump() << "\n";
+        SkillsEditor::applyTraitSupports(own, game.skills, game.traits);
+        try {
+            std::printf("  own build DPS %.4gT, with the log's skills, talents and traits %.4gT\n", before / 1e12,
+                        tob::buildDps(game, own) / 1e12);
+        } catch (const std::exception& e) {
+            std::cout << "  imported DPS failed: " << e.what() << "\n";
+        }
+        {
+            // The log's slates over the owner's build: placed, with their mods; the Slates tab fills in the copies.
+            nlohmann::json slateOwn = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            std::vector<std::string> slateNotes;
+            slateOwn["slates"] = gamelog::importSlates(text, boards, ids, slateOwn["slates"], slateNotes);
+            for (const auto& n : slateNotes) std::cout << "  slate note: " << n << "\n";
+            SlateEditor slateTab(data.slates);
+            slateTab.setBuild(&slateOwn);
+            for (const auto& s : slateOwn["slates"])
+                std::cout << "  slate " << s.value("name", "") << " " << s.value("shape", "") << " rot " << s.value("rotation", 0)
+                          << (s.value("flip", false) ? " flipped" : "") << " at " << s.value("cell", nlohmann::json()).dump() << ": "
+                          << s.value("lines", nlohmann::json::array()).dump() << " cores "
+                          << s.value("core_talents", nlohmann::json::array()).dump() << "\n";
+            for (const QString& p : SlateEditor::problems(slateOwn)) std::cout << "  slate problem: " << p.toStdString() << "\n";
+            std::printf("  only the log's slates: %.4gT\n", tob::buildDps(game, slateOwn) / 1e12);
+        }
+        {
+            // The log's Pact page over the owner's build.
+            nlohmann::json pactOwn = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            std::vector<std::string> pactNotes;
+            const nlohmann::json pacts = gamelog::importPacts(text, ids, data.fates, readJson(json / "pactspirit_ids_owner.json")["servants"],
+                                                              pactNotes);
+            for (const auto& n : gamelog::applyPacts(pactOwn, pacts)) pactNotes.push_back(n);
+            for (const auto& n : pactNotes) std::cout << "  pact note: " << n << "\n";
+            PactEditor::writeLines(pactOwn, data.pactspirits, data.fates);
+            for (const auto& p : pactOwn["pactspirits"]) std::cout << "  pact " << p.value("name", "") << ": " << p["fates"].dump() << "\n";
+            std::printf("  only the log's Pactspirits: %.4gT\n", tob::buildDps(game, pactOwn) / 1e12);
+        }
+        for (const char* part : {"skills", "talents", "traits", "memories"}) {
+            nlohmann::json one = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+            gamelog::Character only;
+            if (std::string(part) == "skills") only.skills = character.skills;
+            if (std::string(part) == "talents") only.talents = character.talents;
+            if (std::string(part) == "traits") {
+                only.hero = character.hero;
+                only.traits = character.traits;
+                only.memoryLevels = character.memoryLevels;
+            }
+            if (std::string(part) == "memories") {
+                only.memoryLevels = character.memoryLevels;
+                only.memories = character.memories;
+            }
+            gamelog::applyCharacter(one, only);
+            HeroEditor oneHero(game.traits, data.crafting);
+            oneHero.setBuild(&one);
+            oneHero.refreshMemoryLines();
+            SkillsEditor::applyTraitSupports(one, game.skills, game.traits);
+            std::printf("  only the log's %s: %.4gT\n", part, tob::buildDps(game, one) / 1e12);
+        }
+    }
 
     std::cout << (failures ? "FAILED" : "all passed") << "\n";
     return failures ? 1 : 0;

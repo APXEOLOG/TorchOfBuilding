@@ -10,6 +10,8 @@ Usage:
     python tlidb_scraper.py traits                   # all hero trait trees -> data/json/hero_traits.json
     python tlidb_scraper.py boards                   # all talent panels -> data/json/talent_boards.json
     python tlidb_scraper.py tables Talent            # generic table dump of any index page
+    python tlidb_scraper.py --delay 6 ids            # game ids of bases, legendaries, affixes -> data/json/item_ids.json
+    python tlidb_scraper.py --delay 6 canvas         # Noble/Magnificent support tiers -> skills.json "tiers"
 """
 
 from __future__ import annotations
@@ -811,6 +813,23 @@ def cmd_mediums(f: Fetcher) -> None:
     write_json("skills.json", skills)
 
 
+def cmd_canvas(f: Fetcher) -> None:
+    """Adds tier tables (T2, T1, T0) to the Divinity Canvas supports (Noble, Magnificent) in skills.json: the
+    card text shows one tier's roll (T1 on the pages checked), the "Progression" table every tier's rolled lines."""
+    path = JSON_DIR / "skills.json"
+    skills = json.loads(path.read_text(encoding="utf-8"))
+    for name, card in skills.items():
+        if not (name.endswith("(Noble)") or name.endswith("(Magnificent)")):
+            continue
+        try:
+            card["tiers"] = parse_medium_tiers(f.get(card["slug"]))
+        except (RuntimeError, requests.RequestException) as e:
+            print(f"  ? {name}: {e}", file=sys.stderr)
+            continue
+        print(f"  {name}: {len(card['tiers'])} tiers", flush=True)
+    write_json("skills.json", skills)
+
+
 def cmd_crafting(f: Fetcher) -> None:
     """Crafting pools beyond the gear types: Hero Memories (with tiers), Blending Rituals (belts), TOWER
     Sequence (weapons), Soul Candle and Memory Revival affixes, from tlidb's Craft and Hero Memories pages."""
@@ -841,6 +860,77 @@ def cmd_crafting(f: Fetcher) -> None:
         "memory_revival": by_type(find("Memory Revival")),
     }
     write_json("crafting.json", data)
+
+
+def _modifier_texts(html: str) -> dict[str, str]:
+    """Every "data-modifier-id" on a page -> its line text, ranges kept ("+(55–65)% Tangle Damage Enhancement")."""
+    out: dict[str, str] = {}
+    for span in BeautifulSoup(html, "html.parser").select("[data-modifier-id]"):
+        text = " ".join(span.get_text(" ", strip=True).split())
+        out.setdefault(span["data-modifier-id"], text.replace(" %", "%").replace("( ", "(").replace(" )", ")"))
+    return out
+
+
+def cmd_ids(f: Fetcher) -> None:
+    """The game's own ids, for reading characters from the game log (UE_game.log): each gear base's and legendary's
+    id from its page ("id: 2019"), a legendary's line ids, and the gear type pages' affix ids. -> item_ids.json."""
+    gear = json.loads((JSON_DIR / "gear_types.json").read_text(encoding="utf-8"))
+    legendaries = list(json.loads((JSON_DIR / "legendaries.json").read_text(encoding="utf-8")).values())
+    out: dict = {"bases": {}, "legendaries": {}, "affixes": {}}
+    for name in list(GEAR_TYPES) + list(VORAX_TYPES):
+        slug = name.replace(": ", "_").replace(" ", "_")
+        out["affixes"].update(_modifier_texts(f.get(slug)))
+    # The Craft page: corrosion mutations ("Has Hasten"), blending lines, and the Vorax Limb bases' ids
+    # ("ItemBase%2F380004" -> Vorax_Limb_Chest -> "Vorax Limb: Chest").
+    craft = f.get("Craft")
+    out["affixes"].update(_modifier_texts(craft))
+    vorax_by_slug = {n.replace(": ", "_").replace(" ", "_"): n for n in VORAX_TYPES}
+    for base_id, slug in re.findall(r'ItemBase%2F(\d+)" href="([^"]+)"', craft):
+        if slug in vorax_by_slug:
+            out["bases"][base_id] = {"type": vorax_by_slug[slug], "name": vorax_by_slug[slug], "vorax": True}
+    # Hero Memory, Ethereal Prism, Fate and Divinity Slate affix ids, one table each.
+    for key, slug in (("memories", "Hero_Memories"), ("prisms", "Ethereal_Prism"), ("fates", "Destiny"),
+                      ("divinity", "Divinity_Slate")):
+        out[key] = _modifier_texts(f.get(slug))
+    # Nether King slate talents: talent cards ("data-talent-id") rather than modifier ids; a card's lines joined " | ".
+    out["slate_talents"] = {}
+    for slug in ("Nether_Kings_Divinity",):
+        for span in BeautifulSoup(f.get(slug), "html.parser").select("[data-talent-id]"):
+            card = span.find_parent(class_="flex-grow-1")
+            body = card.select_one("[data-source]") if card else None
+            if not body:
+                continue
+            for br in body.find_all("br"):
+                br.replace_with(" | ")
+            text = " ".join(body.get_text(" ", strip=True).split()).replace(" %", "%").replace("( ", "(").replace(" )", ")")
+            out["slate_talents"].setdefault(span["data-talent-id"], text)
+    todo = [(t, b) for t, g in gear.items() for b in g["bases"]]
+    for i, (type_name, b) in enumerate(todo, 1):
+        try:
+            html = f.get(b["slug"])
+        except (RuntimeError, requests.RequestException) as e:
+            print(f"  ? {b['slug']}: {e}", file=sys.stderr)
+            continue
+        m = re.search(r"id: (\d+)", html)
+        if m:
+            out["bases"][m.group(1)] = {"type": type_name, "name": b["name"]}
+        if i % 25 == 0:
+            print(f"  bases {i}/{len(todo)}", flush=True)
+    for i, leg in enumerate(legendaries, 1):
+        try:
+            html = f.get(leg["slug"])
+        except (RuntimeError, requests.RequestException) as e:
+            print(f"  ? {leg['slug']}: {e}", file=sys.stderr)
+            continue
+        m = re.search(r"id: (\d+)", html)
+        base = re.search(r"ItemBase%2F(\d+)", html)
+        if m:
+            out["legendaries"][m.group(1)] = {"name": leg["name"], "base": base.group(1) if base else None,
+                                              "lines": _modifier_texts(html)}
+        if i % 25 == 0:
+            print(f"  legendaries {i}/{len(legendaries)}", flush=True)
+    write_json("item_ids.json", out)
+    print(f"  {len(out['bases'])} bases, {len(out['legendaries'])} legendaries, {len(out['affixes'])} affixes")
 
 
 def cmd_gear(f: Fetcher) -> None:
@@ -929,7 +1019,12 @@ def cmd_followers(f: Fetcher) -> None:
             mod_name, _, rest = first.partition(":")
             lines = [rest] + [BeautifulSoup(x, "html.parser").get_text(" ", strip=True) for x in parts[1:]]
             lines = [re.sub(r"\s+", " ", x).strip() for x in lines]
-            mods.append({"name": re.sub(r"\s+", " ", mod_name).strip(), "lines": [x for x in lines if x]})
+            mod = {"name": re.sub(r"\s+", " ", mod_name).strip(), "lines": [x for x in lines if x]}
+            # The game log's MercenarySkillDebug "Prefix" ids are these modifier ids.
+            id_span = div.select_one("span[data-modifier-id]")
+            if id_span and id_span["data-modifier-id"].isdigit():
+                mod["id"] = int(id_span["data-modifier-id"])
+            mods.append(mod)
         return mods
 
     pools = {}
@@ -945,6 +1040,10 @@ def cmd_followers(f: Fetcher) -> None:
         drop_end = temper_at if temper_at > 0 else source_at
         pools[name] = {"drop": parse_mods(html[drop_at:drop_end]),
                        "temper": parse_mods(html[temper_at:source_at]) if temper_at > 0 else []}
+        # The page's Info card ("id: 3980011") is the skill's game id (the log's MercenarySkillDebug BaseId).
+        game_id = re.search(r">\s*id:\s*(\d+)\s*<", html)
+        if game_id:
+            pools[name]["id"] = int(game_id.group(1))
     print(f"  {len(pools)} Tartarus skill pools")
     write_json("follower_mods.json", pools)
 
@@ -1162,8 +1261,10 @@ def main(argv: list[str] | None = None) -> int:
         b.add_argument("--dry-run", action="store_true", help="only count entries")
     t = sub.add_parser("tables"); t.add_argument("slug")
     sub.add_parser("gear")
+    sub.add_parser("ids")
     sub.add_parser("crafting")
     sub.add_parser("mediums")
+    sub.add_parser("canvas")
     sub.add_parser("prisms")
     sub.add_parser("slates")
     sub.add_parser("pactspirits")
@@ -1188,6 +1289,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_bulk(f, "skills" if args.cmd == "skills-all" else "legendaries", args.dry_run)
     elif args.cmd == "altyouga":
         write_json("alternate_spacetime_youga.json", parse_alternate_youga(f.get("Alternate_Spacetime_Youga")))
+    elif args.cmd == "ids":
+        cmd_ids(f)
     elif args.cmd == "gear":
         cmd_gear(f)
     elif args.cmd == "images":
@@ -1206,6 +1309,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_prisms(f)
     elif args.cmd == "mediums":
         cmd_mediums(f)
+    elif args.cmd == "canvas":
+        cmd_canvas(f)
     elif args.cmd == "crafting":
         cmd_crafting(f)
     elif args.cmd == "tables":

@@ -178,6 +178,27 @@ TEST_CASE("Activation Mediums use the chosen tier, bonus and rolls") {
     CHECK(lines[0] == "The supported skill +25% additional Cooldown Recovery Speed");
 }
 
+// Each line of a medium rolls its own tier (owner, 2026-10-26): the owner's Preparation has its trigger at T2 (6 s)
+// and its bonus at T0 (25%), which no single tier has.
+TEST_CASE("Activation Medium lines take their own tiers") {
+    const nlohmann::json& card = gameData().skills["Activation Medium: Preparation"];
+    const std::vector<MediumGroup> groups = mediumGroups(card);
+    REQUIRE(groups.size() == 2);   // the trigger, and the Cooldown/Duration bonus
+    CHECK(groups[0].tiers == std::vector<std::string>{"3", "2", "1"});
+    CHECK(groups[1].key == "bonus");
+    nlohmann::json build = youga();
+    for (auto& skill : build["skills"]["active"])
+        if (skill["name"] == "Selves of All Realms")
+            skill["supports"][0] = {{"name", "Activation Medium: Preparation"}, {"line_tiers", {"2", "0"}},
+                                    {"bonus", "cooldown"}, {"values", {6, 25}}};
+    std::vector<std::string> lines;
+    for (const LineReport& l : loadBuild(gameData(), build).lines)
+        if (l.source == "Support: Activation Medium: Preparation (Selves of All Realms)") lines.push_back(l.line);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[0] == "Prepares the supported skill every 6 s");
+    CHECK(lines[1] == "The supported skill +25% additional Cooldown Recovery Speed");
+}
+
 // Regression check. tools/verify/youga_handcalc.py (no blinking) gave 7.941T without Deep Chill's nova, which was in
 // the four 60 s dummy runs (7.64-8.37T, 2026-10-22). With the nova firing only on a Frost-Sealed target the engine
 // gives 8.31T, inside that range. That setup no longer exists; the dummy-verified build is Lewis's below.

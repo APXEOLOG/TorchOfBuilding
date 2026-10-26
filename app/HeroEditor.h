@@ -6,6 +6,11 @@
 
 #include <nlohmann/json.hpp>
 
+// "+(39–45)% Skill Area" -> "+#% Skill Area": rows of one memory affix share this key across tiers (the build's
+// "family"). A sign outside a range stays ("-#% ..."), and a full stop is not a number.
+QString familyKey(const QString& text);
+
+class QCheckBox;
 class QComboBox;
 class QGroupBox;
 class QLabel;
@@ -35,6 +40,10 @@ class HeroEditor : public QWidget {
 public:
     HeroEditor(const nlohmann::json& traitData, const nlohmann::json& crafting, QWidget* parent = nullptr);
     void setBuild(nlohmann::json* build);
+    // Rewrites the lines and trait levels of the memories built from pools (after an import set only their
+    // "memory" part). An imported memory's logged base stat value ("logged_base") turns on the +60% revival boost
+    // when it matches the boosted value and not the plain one.
+    void refreshMemoryLines();
 
     // Base stat value of a memory: the attribute curve for its rarity and level, scaled to the stat.
     static double baseStatValue(const std::string& statText, int rarity, int level);
@@ -76,6 +85,7 @@ private:
         QComboBox* rarity;
         QSpinBox* level;
         QComboBox* baseStat;
+        QCheckBox* baseBoost;     // Memory Revival's +60% to the base affix (owner)
         QLabel* baseValue;
         AffixRow fixed[2];
         AffixRow random[2];
@@ -86,6 +96,8 @@ private:
     nlohmann::json& memory(int i);
     int memoryType(int i) const;
     BaseSlot baseSlot() const;
+    // What memory i's base stat is multiplied by: the base trait slot's reduction, and Memory Revival's +60%.
+    double baseFactor(int i) const;
     void migrate();
     void refreshTrees();
     void refreshPicks();

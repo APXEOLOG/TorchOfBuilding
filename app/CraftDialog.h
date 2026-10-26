@@ -26,6 +26,7 @@ struct CraftData {
     nlohmann::json pactspirits;   // pactspirits.json: Pactspirit levels and nodes
     nlohmann::json fates;         // fates.json: Micro/Medium Fates, Kismets, Dual Kismets
     nlohmann::json followers;     // {"letters": followers.json, "mods": follower_mods.json (Tartarus skill pools)}
+    nlohmann::json itemIds;       // item_ids.json: the game's item ids (scraper `ids`), for importing gear from the game log
 };
 
 // One modifier text with rolled ranges, "+(154–220) Max Life", and a value chosen for each range.

@@ -1557,3 +1557,5 @@ void TalentEditor::slotMenu(int page, bool inverse) {
     refreshWarnings();
     emit changed();
 }
+
+int TalentEditor::availablePoints(int level) { return pointsAtLevel(level); }

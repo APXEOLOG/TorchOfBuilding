@@ -94,6 +94,23 @@ struct BuildState {
 };
 
 BuildState loadBuild(const GameData& data, const nlohmann::json& build);
+
+// Activation Medium line groups: one per line a medium rolls, matched across its tiers with numbers and signs
+// blanked; with a "<Cooldown Recovery Speed or Duration Bonus>" choice, both bonus lines are one group.
+struct MediumGroup {
+    std::string key;
+    std::string example;               // the line at the first tier that has it
+    std::vector<std::string> tiers;    // tiers that have it, in the card's order (best last)
+};
+std::vector<MediumGroup> mediumGroups(const nlohmann::json& card);
+struct MediumLine {
+    int group;          // index in mediumGroups, -1 for a medium without tiers
+    std::string text;   // with its ranges, "(12–19)"
+};
+// A medium support's lines for a build entry ("line_tiers", or one "tier", and "bonus"), ranges not yet rolled.
+std::vector<MediumLine> mediumTemplate(const nlohmann::json& card, const nlohmann::json& sup);
+// The same lines with the entry's "values" rolled in (the top of each range when missing).
+std::vector<std::string> activationMediumLines(const nlohmann::json& card, const nlohmann::json& sup);
 BuildState loadBuildFile(const GameData& data, const std::string& path);
 
 } // namespace tob

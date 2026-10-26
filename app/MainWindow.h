@@ -45,6 +45,11 @@ protected:
 private:
     void newBuild();
     void openBuild();
+    enum class GamePart { Gear, Skills, Talents, Hero, Pacts, Slates };
+    void importFromGame(GamePart part);
+    QString gameLogPath(bool ask);   // empty when not set (ask: let the owner pick the folder first)
+    bool chooseGameFolder();
+    QWidget* withImport(QWidget* editor, GamePart part, const QString& what);
     bool saveBuild();
     bool saveBuildAs();
     bool confirmDiscard();

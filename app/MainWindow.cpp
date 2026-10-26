@@ -11,6 +11,7 @@
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
+#include "GameLog.h"
 
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
@@ -29,16 +30,19 @@
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPalette>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
 #include <QStyle>
@@ -500,6 +504,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         setBuild(*build);
         setDirty(true);   // not saved anywhere yet
     });
+    // The character from the game's own log: the game writes it there on login.
+    // Each of the Gear, Skills, Talents and Hero tabs has its own "Import from game" button.
+    QAction* gameFolder = toolbar->addAction("Game folder...");
+    gameFolder->setToolTip("Where Torchlight Infinite is installed, for the tabs' \"Import from game\" buttons (they read "
+                           "the game's log, UE_game.log)");
+    connect(gameFolder, &QAction::triggered, this, [this] { chooseGameFolder(); });
     // Dark mode is the default; the choice is remembered between runs.
     QAction* dark = toolbar->addAction("Dark mode");
     dark->setCheckable(true);
@@ -623,12 +633,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         craftData_.gearTypes = readJsonFile(json.filePath("gear_types.json"));
         craftData_.vorax = readJsonFile(json.filePath("vorax.json"));
         craftData_.crafting = readJsonFile(json.filePath("crafting.json"));
+        // Hero Memory tiers seen in game that tlidb lacks (owner, hand-kept).
+        if (QFile::exists(json.filePath("memory_tiers_owner.json")))
+            craftData_.crafting["memory_tiers_owner"] = readJsonFile(json.filePath("memory_tiers_owner.json"));
         craftData_.prisms = readJsonFile(json.filePath("prisms.json"));
         craftData_.slates = readJsonFile(json.filePath("slates.json"));
         craftData_.pactspirits = readJsonFile(json.filePath("pactspirits.json"));
         craftData_.fates = readJsonFile(json.filePath("fates.json"));
         craftData_.followers = {{"letters", readJsonFile(json.filePath("followers.json"))},
                                 {"mods", readJsonFile(json.filePath("follower_mods.json"))}};
+        if (QFile::exists(json.filePath("item_ids.json"))) craftData_.itemIds = readJsonFile(json.filePath("item_ids.json"));
     } catch (const std::exception& e) {
         output_->setHtml("<h2>Could not load game data</h2><p>" + html(e.what()) + "</p>");
         return;
@@ -641,17 +655,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
     talentEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
-    editTabs->addTab(heroEditor_, "Hero");
-    editTabs->addTab(talentEditor_, "Talents");
+    editTabs->addTab(withImport(heroEditor_, GamePart::Hero, "hero, traits and Hero Memories"), "Hero");
+    editTabs->addTab(withImport(talentEditor_, GamePart::Talents, "character level and talent pages (with their Ethereal Prisms)"), "Talents");
     slateEditor_ = new SlateEditor(craftData_.slates);
     slateEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
-    editTabs->addTab(slateEditor_, "Slates");
+    editTabs->addTab(withImport(slateEditor_, GamePart::Slates, "slates and their places on the board"), "Slates");
     pactEditor_ = new PactEditor(craftData_.pactspirits, craftData_.fates);
-    editTabs->addTab(pactEditor_, "Pactspirits");
+    editTabs->addTab(withImport(pactEditor_, GamePart::Pacts, "battle Pactspirits and their Fates"), "Pactspirits");
     followerEditor_ = new FollowerEditor(craftData_.followers, data_.skills);
     editTabs->addTab(followerEditor_, "Follower");
-    editTabs->addTab(skillsEditor_, "Skills");
-    editTabs->addTab(gearEditor_, "Gear");
+    editTabs->addTab(withImport(skillsEditor_, GamePart::Skills, "skills and supports"), "Skills");
+    editTabs->addTab(withImport(gearEditor_, GamePart::Gear, "worn gear (the items it replaces stay in the inventory)"), "Gear");
     editTabs->addTab(configScroll, "Config");
     connect(skillsEditor_, &SkillsEditor::changed, this, [this] { buildEdited(true); });
     connect(gearEditor_, &GearEditor::changed, this, [this] { buildEdited(true); });
@@ -687,6 +701,180 @@ void MainWindow::newBuild() {
     if (!confirmDiscard()) return;
     buildPath_.clear();
     setBuild(emptyBuild());
+}
+
+// The game's log: UE_game.log in the folder set with "Game folder..." (the game's install folder, or its Logs folder).
+QString MainWindow::gameLogPath(bool ask) {
+    QSettings settings;
+    auto logIn = [](const QString& dir) {
+        for (const QString& p : {QDir(dir).filePath("UE_game.log"), QDir(dir).filePath("UE_game/TorchLight/Saved/Logs/UE_game.log")})
+            if (QFileInfo::exists(p)) return p;
+        return QString();
+    };
+    const QString found = logIn(settings.value("gameLogDir").toString());
+    if (!found.isEmpty() || !ask) return found;
+    return chooseGameFolder() ? logIn(settings.value("gameLogDir").toString()) : QString();
+}
+
+bool MainWindow::chooseGameFolder() {
+    QSettings settings;
+    const QString start = settings.value("gameLogDir", "C:/Program Files (x86)/Steam/steamapps/common/Torchlight Infinite").toString();
+    const QString dir = QFileDialog::getExistingDirectory(this, "Torchlight Infinite folder (or its Saved/Logs folder)", start);
+    if (dir.isEmpty()) return false;
+    settings.setValue("gameLogDir", dir);
+    const bool ok = !gameLogPath(false).isEmpty();
+    if (!ok)
+        QMessageBox::warning(this, "Game folder",
+                             "No UE_game.log in that folder or in its UE_game/TorchLight/Saved/Logs folder. Pick the game's "
+                             "install folder, or the Logs folder itself.");
+    return ok;
+}
+
+// One section from the game's log. Each replaces only its own part of the build and lists only its own warnings.
+void MainWindow::importFromGame(GamePart part) {
+    const QString title = "Import from game";
+    const QString path = gameLogPath(true);
+    if (path.isEmpty()) return;
+    QFile file(path);   // the game keeps the log open; reading alongside it is fine
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, title, "Cannot read " + path);
+        return;
+    }
+    const std::string text = file.readAll().toStdString();
+    const QString noCharacter = "Nothing for this section in the game's log. Log in to the character (the game rewrites the "
+                                "log each time it starts), then import again.";
+    QStringList done, notes, reminders;
+    auto addNotes = [&notes](const std::vector<std::string>& list) {
+        for (const auto& n : list) notes << QString::fromStdString(n);
+    };
+
+    if (part == GamePart::Gear) {
+        const auto worn = gamelog::wornItems(text);
+        if (worn.empty()) {
+            QMessageBox::information(this, title, noCharacter);
+            return;
+        }
+        if (craftData_.itemIds.is_null()) {
+            QMessageBox::warning(this, title, "data/json/item_ids.json is missing (made by the scraper's `ids` command).");
+            return;
+        }
+        std::vector<std::pair<std::string, nlohmann::json>> items;
+        for (const auto& imported : gamelog::importGear(worn, craftData_, craftData_.itemIds)) {
+            if (!imported.craft.is_null()) items.push_back({imported.slot, imported.craft});
+            addNotes(imported.notes);
+        }
+        done << QString("%1 of %2 worn items (equipped; the items they replace stay in the inventory)")
+                    .arg(gearEditor_->importItems(items)).arg(worn.size());
+    } else if (part == GamePart::Slates) {
+        std::vector<std::string> slateNotes;
+        nlohmann::json build = loaded_ ? build_ : emptyBuild();
+        const nlohmann::json slates =
+            gamelog::importSlates(text, data_.boards, craftData_.itemIds, build.value("slates", nlohmann::json::array()), slateNotes);
+        addNotes(slateNotes);
+        if (slates.empty()) {
+            QMessageBox::information(this, title, notes.isEmpty() ? noCharacter : "No slate read:\n• " + notes.join("\n• "));
+            return;
+        }
+        build["slates"] = slates;
+        setBuild(build);   // the Slates tab fills in what Sparks of Moth Fire and the like copy
+        done << QString("%1 slates").arg(slates.size());
+    } else if (part == GamePart::Pacts) {
+        // The game's Pactspirit ids are not on tlidb: the owner's table names them.
+        nlohmann::json servants;
+        if (const QString owner = QDir(dataDir_).filePath("json/pactspirit_ids_owner.json"); QFileInfo::exists(owner))
+            servants = readJsonFile(owner).value("servants", nlohmann::json::object());
+        std::vector<std::string> pactNotes;
+        const nlohmann::json pacts = gamelog::importPacts(text, craftData_.itemIds, craftData_.fates, servants, pactNotes);
+        int found = 0;
+        for (const auto& p : pacts) found += p.is_object() ? 1 : 0;
+        addNotes(pactNotes);
+        if (found == 0) {
+            QMessageBox::information(this, title, notes.isEmpty() ? noCharacter : "No battle Pactspirit read:\n• " + notes.join("\n• "));
+            return;
+        }
+        nlohmann::json build = loaded_ ? build_ : emptyBuild();
+        addNotes(gamelog::applyPacts(build, pacts));
+        PactEditor::writeLines(build, craftData_.pactspirits, craftData_.fates);
+        setBuild(build);
+        done << QString("%1 battle Pactspirits with their Fates").arg(found);
+        // Standing reminder (owner): the log lists only part of the page, and a new build has no Fates to keep.
+        reminders << "Check all Fates on the Pactspirits tab: the game's log lists only part of the Pact page, so Fates "
+                     "can be missing (in a new build especially) or left over from the build.";
+    } else {
+        const gamelog::Character all = gamelog::importCharacter(text, data_.skills, data_.boards, data_.traits,
+                                                                craftData_.itemIds, craftData_.prisms);
+        // Only this section's parts go into the build.
+        gamelog::Character only;
+        if (part == GamePart::Skills) {
+            only.skills = all.skills;
+            addNotes(all.skillNotes);
+            if (all.skills.is_object()) done << "skills";
+            bool slotted = false;
+            for (const char* group : {"active", "passive"})
+                for (const auto& skill : all.skills.is_object() ? all.skills[group] : nlohmann::json::array())
+                    for (const auto& sup : skill.is_object() ? skill.value("supports", nlohmann::json::array()) : nlohmann::json::array())
+                        if (sup.is_object() && (sup.contains("line_tiers") || sup.contains("tier") || sup.contains("stars"))) slotted = true;
+            // Standing reminder (owner): skill affixes come only as ids, and a medium's bonus choice is not logged.
+            if (slotted) reminders << "Check all Activation Mediums and Canvas Supports (tiers, rolls and a medium's bonus).";
+        } else if (part == GamePart::Talents) {
+            only.talents = all.talents;
+            only.level = all.level;
+            addNotes(all.talentNotes);
+            if (all.level > 0) done << QString("level %1").arg(all.level);
+            if (all.talents.is_array()) done << QString("%1 talent pages").arg(all.talents.size());
+            // Standing reminder (owner): the log cuts each page's talent list at 30.
+            if (all.talents.is_array() && !all.talents.empty())
+                reminders << "Check all talent pages again: the game's log leaves some talents out, so the import may have "
+                             "made minor errors.";
+        } else {
+            only.hero = all.hero;
+            only.traits = all.traits;
+            only.memoryLevels = all.memoryLevels;
+            only.memories = all.memories;
+            addNotes(all.heroNotes);
+            if (all.traits.is_object()) done << "hero and traits";
+            int memories = 0;
+            for (const auto& m : all.memories) memories += m.is_object() ? 1 : 0;
+            if (memories > 0) done << QString("%1 Hero Memories").arg(memories);
+        }
+        if (done.isEmpty()) {
+            QMessageBox::information(this, title, noCharacter);
+            return;
+        }
+        // The editors are reloaded with the build. The Hero tab writes the trait nodes and memory lines on loading,
+        // and a trait's Clockwork Core is then placed.
+        nlohmann::json build = loaded_ ? build_ : emptyBuild();
+        addNotes(gamelog::applyCharacter(build, only));
+        setBuild(build);
+        if (part == GamePart::Hero) heroEditor_->refreshMemoryLines();
+        if (SkillsEditor::applyTraitSupports(build_, data_.skills, data_.traits)) {
+            skillsEditor_->setBuild(&build_);
+            recalculate();
+        }
+    }
+    setDirty(true);
+    QString message = "Imported " + done.join(", ") + ".";
+    if (!reminders.isEmpty()) message += "\n\n" + reminders.join("\n");
+    if (!notes.isEmpty()) message += "\n\nCheck these:\n• " + notes.join("\n• ");
+    QMessageBox::information(this, title, message);
+}
+
+// An editor with an "Import from game" row above it.
+QWidget* MainWindow::withImport(QWidget* editor, GamePart part, const QString& what) {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(6, 6, 6, 0);
+    auto* button = new QPushButton("Import from game");
+    button->setToolTip("Replaces this tab's " + what + " with your character's, read from the game's log (log in to the "
+                       "character first). Set the game's folder with \"Game folder...\" in the toolbar.");
+    connect(button, &QPushButton::clicked, this, [this, part] { importFromGame(part); });
+    row->addWidget(button);
+    row->addStretch(1);
+    layout->addLayout(row);
+    layout->addWidget(editor, 1);
+    return page;
 }
 
 void MainWindow::openBuild() {

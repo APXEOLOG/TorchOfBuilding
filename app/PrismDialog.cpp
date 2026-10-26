@@ -208,9 +208,9 @@ nlohmann::json PrismDialog::prism() const {
         for (const QString& l : splitLines(baseRoll_->resolved())) lines.push_back(l.toStdString());
         if (kind == "amplify") p["amplify"] = true;
         // A replacement core talent replaces the page's core talent; with a mutation in slot 3 it is
-        // added on top instead (owner).
+        // added on top instead, once (owner): the mutation's own text below brings it.
         else if (kind == "replacement" && !mutation) p["core_replace"] = lines;
-        else p["core_add"] = lines;
+        else if (kind != "replacement") p["core_add"] = lines;
         if (kind == "replacement" && !mutation) p["core"] = base.value("core", "");   // the page's only core option
     }
     if (!area_->currentData().toString().isEmpty()) p["area"] = area_->currentData().toString().toStdString();
