@@ -347,8 +347,10 @@ void PrismInventoryDialog::showCards() {
         install->setObjectName(QString("install%1").arg(i));
         install->setEnabled(canInstall_);
         install->setStyleSheet("QPushButton { color: #1b1b1b; font-weight: bold; padding: 6px 18px; border: none; background: "
-                               "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #f0c040, stop:1 #e0a020); } QPushButton:disabled "
-                               "{ color: #6a6e76; background: #3a3d44; }");
+                               "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #f0c040, stop:1 #e0a020); } QPushButton:hover { background: "
+                               "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ffd866, stop:1 #f4b838); } QPushButton:pressed { "
+                               "background: #c88a10; } QPushButton:disabled { color: #6a6e76; background: #3a3d44; }");
+        install->setCursor(Qt::PointingHandCursor);
         actions->addWidget(edit);
         actions->addWidget(drop);
         actions->addStretch(1);

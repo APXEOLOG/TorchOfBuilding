@@ -1090,6 +1090,18 @@ def cmd_images(f: Fetcher) -> None:
                     if key == "gear_bases":
                         entry["type"] = page.replace("_", " ")
                     entries.append(entry)
+    # Pactspirit wheel nodes: each Pactspirit's page numbers its node pictures with data-level, matching "order" in
+    # pactspirits.json (1-9 the branch, 10 the Major node, then the Undetermined and Destiny slots).
+    index["pact_nodes"] = []
+    for i, pact in enumerate(index["pactspirits"], 1):
+        print(f"[{i}/{len(index['pactspirits'])}] {pact['slug']}")
+        soup = BeautifulSoup(f.get(pact["slug"]), "html.parser")
+        seen = set()
+        for img in soup.select("img[data-level][src]"):
+            level = img["data-level"]
+            if "/Contract/" in img["src"] and level.isdigit() and level not in seen:
+                seen.add(level)
+                index["pact_nodes"].append({"pactspirit": pact["name"], "order": int(level), "image": keep("pactnodes", img["src"])})
     # Hero traits: one page per hero (the Hero page's cards link to them), the trait name in bold beside each picture.
     index["hero_traits"] = []
     for hero in index["heroes"]:

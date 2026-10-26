@@ -272,6 +272,8 @@ const std::vector<std::regex>& inertPatterns() {
            R"(cannot block)\b)"),
         // Damage reflected onto attackers, and defence against enemy crits.
         re(R"(^[+-]?\d+(?:\.\d+)? (?:[a-z]+ )?damage reflection$|critical strike damage mitigation$)"),
+        // The damage enemies deal to you ("-15% additional damage dealt by Blinded enemies"), and gear binding.
+        re(R"(^[+-]?\d+(?:\.\d+)?% (?:additional )?damage dealt by (?:[a-z]+ )?enemies$|^does not render this gear bound)"),
         // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
         re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate )?)"
            R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by ultimate)?\.?$)"),
@@ -880,9 +882,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         }
     }
     // "+8% additional damage for Channeled Skills" -> "+8% additional channeled damage";
-    // "+14% Elemental Resistance Penetration for Spell Skills" -> "+14% spell elemental resistance penetration".
-    static const std::regex kForKind =
-        re(R"(^(.*?% (?:additional )?)(.*?)(damage|resistance penetration|penetration) for (\w+) skills$)");
+    // "+14% Elemental Resistance Penetration for Spell Skills" -> "+14% spell elemental resistance penetration";
+    // "+80% Critical Strike Rating for Melee Skills" -> "+80% melee critical strike rating".
+    static const std::regex kForKind = re(
+        R"(^(.*?% (?:additional )?)(.*?)(damage|resistance penetration|penetration|critical strike rating) for (\w+) skills$)");
     if (std::regex_match(s, m, kForKind)) s = m[1].str() + m[4].str() + " " + m[2].str() + m[3].str();
     // "Damage penetrates 35% Elemental Resistance of Frostbitten enemies": a condition on the target.
     static const std::regex kPenOf = re(R"(^(damage penetrates .*resistance) of (\w+) enemies$)");
@@ -1115,11 +1118,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     }
     s = trim(s);
 
-    // Compound lines: "+180 Spell Critical Strike Rating and +18% additional damage on Critical Strike".
+    // Compound lines: "+180 Spell Critical Strike Rating and +18% additional damage on Critical Strike", or two
+    // sentences: "+230 Dexterity. -100 Strength and Intelligence" (the second with its sign, so "Lv. 20" stays whole).
     std::vector<std::string> cores;
-    static const std::regex kAnd = re(R"(^(.+?) and ([+-]?\d.*)$)");
+    static const std::regex kAnd = re(R"(^(.+?)(?: and ([+-]?\d.*)|\. ([+-]\d.*))$)");
     if (std::regex_match(s, m, kAnd)) {
-        cores = {trim(m[1].str()), trim(m[2].str())};
+        cores = {trim(m[1].str()), trim(m[m[2].matched ? 2 : 3].str())};
     } else {
         cores = {s};
     }

@@ -161,7 +161,7 @@ void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& tale
             b.lines.push_back({"Talent board", slug, false, false, "unknown talent board"});
             continue;
         }
-        const std::string source = "Talent: " + slug;
+        const std::string source = "Talents: " + slug;
         const auto prism = prismSlot(panel);
         const auto inverse = inverseSlot(panel);
         auto nodeAt = [&](Cell cell) -> const nlohmann::json* {
@@ -466,7 +466,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         energy += item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");
-        const std::string source = "Item: " + slot + " " + item.value("name", "");
+        const std::string source = "Gear: " + slot + ": " + item.value("name", "");   // "Gear: Main Hand: Headless Cleric Wand"
         // A line that is just a named effect (a Vorax graft's "Wield My Sword") stands for that effect's lines.
         nlohmann::json lines = nlohmann::json::array();
         for (const auto& l : arr(item, "lines")) {

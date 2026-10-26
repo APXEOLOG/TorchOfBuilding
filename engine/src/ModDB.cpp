@@ -102,14 +102,15 @@ double ModDB::sum(ModType type, std::initializer_list<std::string_view> stats, c
     return total;
 }
 
-double ModDB::more(std::initializer_list<std::string_view> stats, const EvalContext& ctx) const {
+double ModDB::more(std::initializer_list<std::string_view> stats, const EvalContext& ctx,
+                   const std::function<bool(const Mod&)>& only) const {
     double product = 1.0;
     std::map<std::string, double> additionalGroups;
     std::map<std::string, double> buckets;
 
     for (const Mod& m : mods_) {
         if ((m.type != ModType::Additional && m.type != ModType::Bucket) || !statMatches(m, stats) ||
-            !applies(m, ctx))
+            !applies(m, ctx) || (only && !only(m)))
             continue;
 
         if (m.type == ModType::Additional && m.per && m.per->multiplies) {

@@ -1137,7 +1137,8 @@ void SlateEditor::refreshBoard() {
             cells_[c][r]->setText(QString());
             cells_[c][r]->setToolTip(QString());
             cells_[c][r]->setStyleSheet(
-                "QToolButton { background: #1c1f26; border: 2px solid transparent; border-radius: 4px; }");
+                "QToolButton { background: #1c1f26; border: 2px solid transparent; border-radius: 4px; }"
+                " QToolButton:hover { border-color: #5a6272; }");
         }
     const auto& list = slates();
     std::map<Cell, QStringList> occupants;   // overlaps only happen while the layout is edited

@@ -320,6 +320,7 @@ std::vector<NodeView> PactBoard::views() const {
         const std::string level = std::to_string(std::clamp(p.value("level", 6), 1, 6));
         NodeView major{{i, PactEditor::Part::Major, 0}, turned(kMajor, i), 66, QColor(58, 66, 92), QColor(235, 238, 245)};
         major.tip = tipLines(QString("Major node (level %1)").arg(qs(level)), jsonLines(pact["levels"].value(level, nlohmann::json::array())));
+        major.picture = pactNodeImage(name, 10);
         out.push_back(major);
         const auto nodes = branchNodes(pact);
         const auto fates = p.value("fates", nlohmann::json::object());
@@ -329,7 +330,10 @@ std::vector<NodeView> PactBoard::views() const {
             NodeView v{{i, PactEditor::Part::Node, n}, turned(kNodes[n], i), medium ? 42.0 : 27.0, kGroup[group], QColor(200, 205, 215)};
             const QString slotName = medium ? QString("Medium %1").arg(n - 5) : QString("Micro %1").arg(n + 1);
             if (const std::string key = std::to_string(n); fates.contains(key)) withFate(v, fates[key], slotName);
-            else v.tip = tipLines(slotName + ": " + qs(nodes[n]->value("name", "")), jsonLines((*nodes[n])["lines"]));
+            else {   // the node's own picture, as in game
+                v.tip = tipLines(slotName + ": " + qs(nodes[n]->value("name", "")), jsonLines((*nodes[n])["lines"]));
+                v.picture = pactNodeImage(name, nodes[n]->value("order", n + 1));
+            }
             out.push_back(v);
         }
         const nlohmann::json und = p.value("undetermined", nlohmann::json::object());
@@ -338,6 +342,7 @@ std::vector<NodeView> PactBoard::views() const {
                       var ? kUndeterminedColour : QColor(70, 72, 84), QColor(200, 205, 215)};
         slot.tip = var ? tipLines(QString("Undetermined Fate: %1").arg(var->name), {"Opens extra Fate slots"})
                        : tipLines("Undetermined slot (empty)", {kDefaultUndetermined});
+        slot.picture = pactNodeImage(name, 11);
         out.push_back(slot);
         if (!var) continue;
         const auto saved = und.value("slots", nlohmann::json::array());
@@ -350,6 +355,7 @@ std::vector<NodeView> PactBoard::views() const {
             else {
                 v.dashed = true;
                 v.tip = tipLines(slotName + " (empty)", {});
+                v.picture = pactNodeImage(name, 12 + e);
             }
             out.push_back(v);
         }

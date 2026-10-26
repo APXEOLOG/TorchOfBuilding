@@ -17,7 +17,8 @@ struct Index {
     std::map<std::string, std::string> boards;                             // board slug -> file
     std::map<std::pair<std::string, std::string>, std::string> cores;     // (board, name) -> file
     std::map<std::tuple<std::string, int, int>, std::string> nodes;       // (board, col, row) -> file
-    std::map<std::string, std::string> pactspirits, fates;                // name -> file
+    std::map<std::string, std::string> pactspirits, fates, prisms;        // name -> file
+    std::map<std::pair<std::string, int>, std::string> pactNodes;          // (Pactspirit, order) -> file
 };
 
 Index& index() {
@@ -71,6 +72,9 @@ void loadGameImages(const QString& dataDir) {
         k.nodes[{e.value("board", ""), e.value("col", -1), e.value("row", -1)}] = e.value("image", "");
     for (const auto& e : j.value("pactspirits", nlohmann::json::array())) k.pactspirits[e.value("name", "")] = e.value("image", "");
     for (const auto& e : j.value("fates", nlohmann::json::array())) k.fates[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("prisms", nlohmann::json::array())) k.prisms[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("pact_nodes", nlohmann::json::array()))
+        k.pactNodes[{e.value("pactspirit", ""), e.value("order", 0)}] = e.value("image", "");
 }
 
 QPixmap slateImage(const std::string& named, const std::string& god, const std::string& shape, bool flip) {
@@ -116,4 +120,14 @@ QPixmap pactspiritImage(const std::string& name) {
 QPixmap fateImage(const std::string& name) {
     const auto it = index().fates.find(name);
     return it == index().fates.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap prismImage(const std::string& name) {
+    const auto it = index().prisms.find(name);
+    return it == index().prisms.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap pactNodeImage(const std::string& pactspirit, int order) {
+    const auto it = index().pactNodes.find({pactspirit, order});
+    return it == index().pactNodes.end() ? QPixmap() : load(it->second);
 }

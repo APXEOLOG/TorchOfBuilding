@@ -7,6 +7,7 @@
 #include "PactEditor.h"
 #include "FollowerEditor.h"
 #include "GameImages.h"
+#include "HoverStyle.h"
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
@@ -46,6 +47,15 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
+#include <QTreeWidget>
+#include <QFrame>
+#include <QTreeView>
+#include <QPainter>
+#include <QPainterPath>
+#include <QStyledItemDelegate>
+#include <QScrollBar>
+#include <QSet>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -53,7 +63,9 @@
 #include <cmath>
 #include <QEvent>
 #include <filesystem>
+#include <functional>
 #include <fstream>
+#include <map>
 #include <set>
 
 #ifdef Q_OS_WIN
@@ -133,6 +145,218 @@ QDoubleSpinBox* percentSpin(double value) {
     return s;
 }
 
+// A row of the Sheet or Calcs tree: text, value and the rows under it.
+struct TreeNode {
+    QString text, value;
+    std::vector<TreeNode> kids;
+};
+
+constexpr int kValueRole = Qt::UserRole;
+
+// Paints the Sheet and Calcs trees like the in-game character sheet: group names as muted captions beside a thin rule,
+// stats as rounded dark rows with the value right-aligned in bold, and their sources as lighter lines beside a guide.
+// A row with rows under it shows a chevron; a click opens it (see makeSheetTree).
+class SheetDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    static int depth(const QModelIndex& index) {
+        int d = 0;
+        for (QModelIndex p = index.parent(); p.isValid(); p = p.parent()) ++d;
+        return d;
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const int d = depth(index);
+        const int h = QFontMetrics(option.font).height();
+        return {option.rect.width(), d == 0 ? h + 18 : d == 1 ? h + 12 : h + 5};
+    }
+
+    void paint(QPainter* p, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const int d = depth(index);
+        const QPalette& pal = option.palette;
+        const QColor text = pal.color(QPalette::Text), window = pal.color(QPalette::Window);
+        auto mix = [](const QColor& a, const QColor& b, double t) {
+            return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                                    a.blueF() + (b.blueF() - a.blueF()) * t);
+        };
+        const bool hover = option.state & QStyle::State_MouseOver;
+        const bool kids = index.model()->hasChildren(index);
+        const auto* view = qobject_cast<const QTreeView*>(option.widget);
+        const bool open = view && view->isExpanded(index);
+        const QString name = index.data(Qt::DisplayRole).toString();
+        const QString value = index.data(kValueRole).toString();
+        const QRect r = option.rect;
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+
+        if (d == 0) {   // group caption
+            QFont f = option.font;
+            f.setBold(true);
+            f.setPointSizeF(f.pointSizeF() * 1.05);
+            const QFontMetrics fm(f);
+            const QRect t = r.adjusted(6, 0, -6, -4);
+            p->setFont(f);
+            p->setPen(mix(text, window, 0.42));
+            p->drawText(t, Qt::AlignLeft | Qt::AlignBottom, name);
+            const double y = t.bottom() - fm.height() / 2.0 + 1;
+            p->setPen(QPen(mix(text, window, 0.82), 1));
+            p->drawLine(QPointF(t.left() + fm.horizontalAdvance(name) + 10, y), QPointF(t.right(), y));
+            p->restore();
+            return;
+        }
+
+        QFont nameFont = option.font, valueFont = option.font;
+        QColor nameInk = text, valueInk = text;
+        const int left = r.left() + 8;
+        if (d == 1) {   // a stat: a rounded row like the game's
+            QColor fill = mix(window, text, 0.07);
+            if (hover && kids) fill = mix(fill, pal.color(QPalette::Highlight), 0.18);
+            p->setPen(Qt::NoPen);
+            p->setBrush(fill);
+            p->drawRoundedRect(QRectF(r).adjusted(3, 2, -4, -2), 4, 4);
+            valueFont.setBold(true);
+        } else {        // a source kind (depth 2) or a single source (deeper): lighter, beside a guide line
+            p->setPen(QPen(mix(text, window, 0.8), 1));
+            p->drawLine(QPointF(r.left() + 2.5, r.top()), QPointF(r.left() + 2.5, r.bottom() + 1));
+            nameInk = valueInk = mix(text, window, d == 2 ? 0.18 : 0.38);
+            if (d == 2 && kids) nameFont.setBold(true);
+            if (d > 2) {
+                nameFont.setPointSizeF(nameFont.pointSizeF() * 0.95);
+                valueFont.setPointSizeF(valueFont.pointSizeF() * 0.95);
+            }
+            if (hover && kids) {
+                p->setPen(Qt::NoPen);
+                p->setBrush(mix(window, pal.color(QPalette::Highlight), 0.15));
+                p->drawRoundedRect(QRectF(r).adjusted(5, 1, -4, -1), 3, 3);
+            }
+        }
+        if (value.startsWith('-')) valueInk = QColor(224, 108, 108);
+
+        if (kids) {     // chevron: right when closed, down when open
+            const double cx = left + 4, cy = r.center().y() + 0.5, s = 3.5;
+            QPainterPath arrow;
+            if (open) {
+                arrow.moveTo(cx - s, cy - s / 2);
+                arrow.lineTo(cx + s, cy - s / 2);
+                arrow.lineTo(cx, cy + s / 2 + 1);
+            } else {
+                arrow.moveTo(cx - s / 2, cy - s);
+                arrow.lineTo(cx + s / 2 + 1, cy);
+                arrow.lineTo(cx - s / 2, cy + s);
+            }
+            arrow.closeSubpath();
+            p->setPen(Qt::NoPen);
+            p->setBrush(mix(nameInk, window, 0.3));
+            p->drawPath(arrow);
+        }
+
+        const int textLeft = left + 14, right = r.right() - 12;
+        int valueWidth = 0;
+        if (!value.isEmpty()) {
+            p->setFont(valueFont);
+            p->setPen(valueInk);
+            valueWidth = QFontMetrics(valueFont).horizontalAdvance(value);
+            p->drawText(QRect(right - valueWidth, r.top(), valueWidth + 1, r.height()), Qt::AlignRight | Qt::AlignVCenter, value);
+        }
+        p->setFont(nameFont);
+        p->setPen(nameInk);
+        const int room = right - textLeft - (valueWidth ? valueWidth + 12 : 0);
+        p->drawText(QRect(textLeft, r.top(), room, r.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                    QFontMetrics(nameFont).elidedText(name, Qt::ElideRight, room));
+        p->restore();
+    }
+};
+
+// A tree drawn by SheetDelegate: one column, no header, no selection; a click opens or closes a row. Qt's own branch
+// arrows are left out (the delegate draws a chevron in the row).
+class SheetTree : public QTreeWidget {
+protected:
+    void drawBranches(QPainter*, const QRect&, const QModelIndex&) const override {}
+};
+
+QTreeWidget* makeSheetTree() {
+    auto* tree = new SheetTree;
+    tree->setColumnCount(1);
+    tree->setHeaderHidden(true);
+    tree->setRootIsDecorated(false);
+    tree->setIndentation(12);
+    tree->setItemDelegate(new SheetDelegate(tree));
+    tree->setSelectionMode(QAbstractItemView::NoSelection);
+    tree->setFocusPolicy(Qt::NoFocus);
+    tree->setMouseTracking(true);
+    tree->setFrameShape(QFrame::NoFrame);
+    tree->setExpandsOnDoubleClick(false);
+    QObject::connect(tree, &QTreeWidget::itemClicked, tree, [](QTreeWidgetItem* item) {
+        if (item->childCount() > 0) item->setExpanded(!item->isExpanded());
+    });
+    return tree;
+}
+
+// Refills a tree whose top rows are group captions. Rows the user expanded stay expanded across refills (by
+// their path of texts); on the first fill the groups in `openGroups` start open (every group when empty).
+void fillTree(QTreeWidget* tree, const std::vector<TreeNode>& groups, const QSet<QString>& openGroups) {
+    const bool first = !tree->property("filled").toBool();
+    QSet<QString> open;
+    std::function<void(const QTreeWidgetItem*, const QString&)> remember = [&](const QTreeWidgetItem* item, const QString& path) {
+        if (item->isExpanded()) open.insert(path);
+        for (int i = 0; i < item->childCount(); ++i) remember(item->child(i), path + "\n" + item->child(i)->text(0));
+    };
+    for (int g = 0; g < tree->topLevelItemCount(); ++g) remember(tree->topLevelItem(g), tree->topLevelItem(g)->text(0));
+    const int scroll = tree->verticalScrollBar()->value();
+    tree->setUpdatesEnabled(false);
+    tree->clear();
+    std::function<void(QTreeWidgetItem*, const TreeNode&, const QString&)> build =
+        [&](QTreeWidgetItem* parent, const TreeNode& node, const QString& path) {
+            auto* item = new QTreeWidgetItem(parent, {node.text});
+            item->setData(0, kValueRole, node.value);
+            item->setToolTip(0, node.value.isEmpty() ? node.text : node.text + ": " + node.value);
+            for (const TreeNode& kid : node.kids) build(item, kid, path + "\n" + kid.text);
+            item->setExpanded(open.contains(path));
+        };
+    for (const TreeNode& g : groups) {
+        auto* group = new QTreeWidgetItem(tree, {g.text});
+        for (const TreeNode& kid : g.kids) build(group, kid, g.text + "\n" + kid.text);
+        group->setExpanded(first ? openGroups.isEmpty() || openGroups.contains(g.text) : open.contains(g.text));
+    }
+    tree->setProperty("filled", true);
+    tree->setUpdatesEnabled(true);
+    tree->verticalScrollBar()->setValue(scroll);
+}
+
+// A stat's sources nested by kind: "Talents: Goddess_of_Knowledge" goes under a "Talents" row, with that kind's total
+// (a sum, or a product for additional bonuses). Sources without a kind ("Base") stay directly under the stat.
+std::vector<TreeNode> nestSources(const std::vector<tob::SheetSource>& sources) {
+    std::vector<TreeNode> out;
+    std::map<QString, std::size_t> kinds;
+    for (const tob::SheetSource& src : sources) {
+        const QString text = QString::fromStdString(src.source).replace('_', ' ');
+        const QString value = QString::fromStdString(src.value);
+        const int colon = text.indexOf(": ");
+        if (colon < 0) {
+            out.push_back({text, value, {}});
+            continue;
+        }
+        const QString kind = text.left(colon);
+        auto [it, added] = kinds.try_emplace(kind, out.size());
+        if (added) out.push_back({kind, {}, {}});
+        out[it->second].kids.push_back({text.mid(colon + 2), value, {}});
+    }
+    for (TreeNode& kind : out) {
+        if (kind.kids.empty()) continue;
+        const bool additional = kind.kids.front().value.contains("additional");
+        const bool percent = kind.kids.front().value.contains('%');
+        double total = additional ? 1.0 : 0.0;
+        for (const TreeNode& k : kind.kids) {
+            const double v = QStringView(k.value).left(k.value.indexOf(QRegularExpression("[^-+0-9.e]"))).toDouble();
+            total = additional ? total * (1.0 + v / 100.0) : total + v;
+        }
+        kind.value = additional ? QString("x%1").arg(total, 0, 'f', 3)
+                                : QString("%1%2%3").arg(total >= 0 ? "+" : "").arg(total, 0, 'g', 4).arg(percent ? "%" : "");
+    }
+    return out;
+}
+
 void removeString(nlohmann::json& list, const std::string& value) {
     if (!list.is_array()) return;
     list.erase(std::remove(list.begin(), list.end(), nlohmann::json(value)), list.end());
@@ -182,7 +406,7 @@ void applyTheme(bool dark) {
     for (QWidget* w : QApplication::topLevelWidgets())
         if (w->isVisible() && (w->windowType() == Qt::Window || w->windowType() == Qt::Dialog)) setTitleBarDark(w, dark);
 
-    QApplication::setStyle("Fusion");
+    if (!dynamic_cast<HoverStyle*>(QApplication::style())) QApplication::setStyle(new HoverStyle);
     if (!dark) {
         QApplication::setPalette(QApplication::style()->standardPalette());
         return;
@@ -357,8 +581,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     lines_->setWordWrap(true);
     linesLayout->addWidget(lines_);
     connect(lineFilter_, &QComboBox::currentIndexChanged, this, &MainWindow::showLines);
+    sheet_ = makeSheetTree();
+    calcs_ = makeSheetTree();
     auto* resultTabs = new QTabWidget;
     resultTabs->addTab(output_, "DPS");
+    resultTabs->addTab(sheet_, "Sheet");
+    resultTabs->addTab(calcs_, "Calcs");
     resultTabs->addTab(linesPage, "Modifier lines");
     upgrades_ = new UpgradesPage(data_);
     resultTabs->addTab(upgrades_, "Upgrades");
@@ -615,10 +843,14 @@ void MainWindow::recalculate() {
         statusBar()->showMessage(QString("Recalculated in %1 ms").arg(clock.elapsed()));
     } catch (const std::exception& e) {
         output_->setHtml("<h2>Calculation failed</h2><p>" + html(e.what()) + "</p>");
+        sheet_->clear();
+        calcs_->clear();
         return;
     }
     if (state_.main.name.empty()) {
         output_->setHtml("<h2>No main skill</h2><p>Pick a main skill on the <i>Skills</i> tab.</p>");
+        sheet_->clear();
+        calcs_->clear();
         linesStale_ = true;
         if (lines_->isVisible()) showLines();
         return;
@@ -628,15 +860,27 @@ void MainWindow::recalculate() {
     for (const LineReport& l : state_.lines) unsupported += l.ok ? 0 : 1;
 
     QString out;
-    out += QString("<h2>%1</h2>").arg(html(state_.main.name));
-    out += QString("<h1>%1 DPS</h1>").arg(shortNumber(r.dps));
+    // Styled like the Sheet tab: a muted caption, the headline number, and rounded-looking rows of the window's card
+    // colour (QTextBrowser takes table colours, not CSS radii).
+    const QPalette pal = QApplication::palette();
+    auto mixed = [&pal](double t) {
+        const QColor a = pal.color(QPalette::Base), b = pal.color(QPalette::Text);
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                                a.blueF() + (b.blueF() - a.blueF()) * t).name();
+    };
+    const QString card = mixed(0.07), muted = mixed(0.55);
+    out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>%2</p>").arg(muted, html(state_.main.name));
+    out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
+                   "font-size:large'>DPS</span></p>").arg(shortNumber(r.dps), muted);
     if (unsupported > 0)
         out += QString("<p style='color:#e05555'>%1 modifier lines are not supported yet and were left out; see the "
                        "<i>Modifier lines</i> tab.</p>").arg(unsupported);
 
-    out += "<table cellspacing='0' cellpadding='3'>";
-    auto row = [&out](const QString& name, const QString& value) {
-        out += "<tr><td>" + name + "</td><td align='right'><b>" + value + "</b></td></tr>";
+    out += "<table width='100%' cellspacing='3' cellpadding='6'>";
+    auto row = [&out, &card](const QString& name, const QString& value) {
+        // One box per row: name and value in a table inside it.
+        out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
+               "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
     };
     row("Hit DPS", shortNumber(r.hitDps));
     for (const AilmentDps& a : r.ailments)
@@ -666,17 +910,41 @@ void MainWindow::recalculate() {
                "character level (Config tab) and each item's Energy (Gear tab).</p>";
 
     if (r.components.size() > 1) {
-        out += "<h3>Parts</h3><ul>";
+        out += QString("<p style='color:%1; font-weight:bold'>Parts</p><table width='100%' cellspacing='3' cellpadding='6'>").arg(muted);
         for (const ComponentDps& c : r.components)
-            out += QString("<li>%1: %2%3</li>").arg(html(c.name), shortNumber(c.dps), c.included ? "" : " (excluded)");
-        out += "</ul>";
+            row(html(c.name) + (c.included ? "" : " (excluded)"), shortNumber(c.dps));
+        out += "</table>";
     }
-    for (const auto& [section, lines] : r.breakdown.sections) {
-        out += "<h3>" + html(section) + "</h3><ul>";
-        for (const std::string& line : lines) out += "<li>" + html(line) + "</li>";
-        out += "</ul>";
-    }
+    out += QString("<p style='color:%1'>Stats and their sources are on the <i>Sheet</i> tab; the full calculation is on "
+                   "<i>Calcs</i>.</p>").arg(muted);
     output_->setHtml(out);
+
+    // Sheet: group > stat > source kind > source. Calcs: section > line. Rows the user opened stay open.
+    std::vector<TreeNode> calcSections;
+    for (const auto& [section, lines] : r.breakdown.sections) {
+        TreeNode& node = calcSections.emplace_back(TreeNode{QString::fromStdString(section), {}, {}});
+        // "Skill level 36: x4.116" -> name and value.
+        static const QRegularExpression kFactor(R"(^(.*): (x[\d.]+)$)");
+        for (const std::string& line : lines) {
+            const QString text = QString::fromStdString(line);
+            const QRegularExpressionMatch m = kFactor.match(text);
+            node.kids.push_back(m.hasMatch() ? TreeNode{m.captured(1), m.captured(2), {}} : TreeNode{text, {}, {}});
+        }
+    }
+    // The hit and the DPS it adds up to first, the rest (sources, buffs) after.
+    std::stable_sort(calcSections.begin(), calcSections.end(), [](const TreeNode& a, const TreeNode& b) {
+        auto rank = [](const QString& s) { return s == "Hit" ? 0 : s == "DPS" ? 1 : 2; };
+        return rank(a.text) < rank(b.text);
+    });
+    fillTree(calcs_, calcSections, {"Hit", "DPS"});
+    std::vector<TreeNode> groups;
+    for (const SheetStat& s : r.sheet) {
+        const QString group = QString::fromStdString(s.group), name = QString::fromStdString(s.name);
+        if (groups.empty() || groups.back().text != group) groups.push_back({group, {}, {}});
+        const QString value = s.group == "Overall" && name.endsWith("DPS") ? shortNumber(r.dps) : QString::fromStdString(s.value);
+        groups.back().kids.push_back({name, value, nestSources(s.sources)});
+    }
+    fillTree(sheet_, groups, {});
     linesStale_ = true;
     if (lines_->isVisible()) showLines();
 }

@@ -475,6 +475,194 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                                                      std::min(active, 99.0)));
     };
 
+    // --- Character sheet: the totals the in-game sheet shows, each with every source behind it -------------
+    // Filled from the same sums the DPS uses (with the engine's buffs and debuffs), for the main skill. Called at
+    // both exits, once crit and speed are known.
+    auto fillSheet = [&] {
+        // Groups and order as the in-game sheet's tabs (owner's screenshots, 2026-10-26): Overall, Damage, Defense,
+        // Other; then what the engine uses that the sheet does not show.
+        const bool spell = (s.tags & bit(SkillTag::Spell)) != 0;
+        const std::string kind = spell ? "Spell" : "Attack";
+        const char* speedStat = spell ? "CastSpeed" : "AttackSpeed";
+        const std::string speedName = spell ? "Cast Speed" : "Attack Speed";
+        auto typedCtx = [&](DamageType t) {
+            EvalContext c = ctx;
+            c.damageTypes = bit(t);
+            return c;
+        };
+        const EvalContext typed = typedCtx(s.damageType);
+        // The damage types the skill deals: its own, converted to and gained as.
+        std::vector<DamageType> types{s.damageType};
+        auto addType = [&types](DamageType t) {
+            if (std::find(types.begin(), types.end(), t) == types.end()) types.push_back(t);
+        };
+        for (const Conversion& c : conversions) addType(c.to);
+        for (const Mod& m : db.mods())
+            if (m.stat == "GainAs" && db.applies(m, ctx))
+                if (const auto to = damageTypeMaskFromString(m.group.substr(m.group.find('>') + 1)))
+                    for (DamageType t : kAllDamageTypeList)
+                        if (*to == bit(t)) addType(t);
+
+        using Filter = std::function<bool(const Mod&)>;
+        const Filter generic = [](const Mod& m) { return m.damageTypes == 0; };
+        auto ofType = [](DamageType t) -> Filter { return [t](const Mod& m) { return (m.damageTypes & bit(t)) != 0; }; };
+        auto num = [](double v, int decimals) { return std::format("{:.{}f}", v, decimals); };
+        // Like the sheet: "534%", "119883%", "17.5%".
+        auto pct = [](double v) { return std::abs(v) >= 1000.0 ? std::format("{:.0f}%", v) : std::format("{:.4g}%", v); };
+        auto add = [&](const std::string& group, const std::string& name, const std::string& value) -> SheetStat& {
+            r.sheet.push_back({group, name, value, {}});
+            return r.sheet.back();
+        };
+        // Lists the sources and returns the total of their values (Base and Increased add).
+        auto sources = [&](SheetStat& row, ModType type, std::initializer_list<std::string_view> stats, const EvalContext& c,
+                           bool percent, const Filter& only = {}) {
+            double total = 0.0;
+            for (const auto& x : db.contributions(type, stats, c)) {
+                if (only && !only(*x.mod)) continue;
+                total += x.value;
+                std::string v = type == ModType::Increased ? std::format("{:+.4g}%", x.value)
+                                : type == ModType::Base     ? (percent ? std::format("{:+.4g}%", x.value) : std::format("{:+.4g}", x.value))
+                                                            : std::format("{:+.4g}% additional", x.value);
+                row.sources.push_back({x.mod->source, std::move(v)});
+            }
+            return total;
+        };
+        // A percentage the sheet shows as one bonus: the sum of its Increased (or Base) sources.
+        auto bonusRow = [&](const std::string& group, const std::string& name, ModType type,
+                            std::initializer_list<std::string_view> stats, const EvalContext& c, const Filter& only = {}) {
+            SheetStat& row = add(group, name, "");
+            row.value = pct(sources(row, type, stats, c, true, only));
+        };
+        // An additional bonus: the product of its Additional and Bucket sources, shown as a percentage like the sheet.
+        auto additionalRow = [&](const std::string& group, const std::string& name, std::initializer_list<std::string_view> stats,
+                                 const EvalContext& c, const Filter& only = {}) {
+            SheetStat& row = add(group, name, pct((db.more(stats, c, only) - 1.0) * 100.0));
+            sources(row, ModType::Additional, stats, c, true, only);
+            sources(row, ModType::Bucket, stats, c, true, only);
+        };
+
+        // Overall.
+        add("Overall", kind + " DPS", std::format("{:.4g}", r.dps));
+        add("Overall", "Main skill", std::format("{} (level {})", s.name, s.level));
+        for (const std::string& a : s.mainStats) {   // only the skill's own main stats add damage
+            SheetStat& row = add("Overall", a, num(attribute(a), 0));
+            sources(row, ModType::Base, {a}, ctx, false);
+            sources(row, ModType::Increased, {a}, ctx, false);
+        }
+        const std::size_t firstOptional = r.sheet.size();
+
+        // Damage.
+        bonusRow("Damage", "Damage Bonus", ModType::Increased, {"Damage", "HitDamage"}, typed, generic);
+        for (DamageType t : types)
+            bonusRow("Damage", std::format("{} Damage Bonus", toString(t)), ModType::Increased, {"Damage", "HitDamage"},
+                     typedCtx(t), ofType(t));
+        additionalRow("Damage", "Additional Damage Bonus", {"Damage", "HitDamage"}, typed, generic);
+        for (DamageType t : types)
+            additionalRow("Damage", std::format("Additional {} Damage", toString(t)), {"Damage", "HitDamage"}, typedCtx(t), ofType(t));
+        {
+            SheetStat& row = add("Damage", "Projectile Quantity Bonus", "");
+            row.value = num(sources(row, ModType::Base, {"ProjectileQuantity"}, ctx, false), 0);
+        }
+        {
+            SheetStat& row = add("Damage", spell ? "Spells cast per second" : "Attacks per second", num(r.castsPerSecond, 2) + " /s");
+            if (spell) row.sources.push_back({"Skill base", num(s.baseCastSpeed, 3) + " /s"});
+        }
+        bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx);
+        additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);
+        {
+            SheetStat& row = add("Damage", kind + " Critical Strike Chance", num(r.critChance * 100.0, 2) + "%");
+            if (spell) row.sources.push_back({"Skill base rating", num(kBaseSpellCritRating, 0)});
+            sources(row, ModType::Base, {"CritRating"}, ctx, false);
+        }
+        {
+            SheetStat& row = add("Damage", kind + " Critical Strike Rating Bonus", "");
+            row.value = pct(sources(row, ModType::Increased, {"CritRating"}, ctx, true));
+            sources(row, ModType::Additional, {"CritRating"}, ctx, true);
+        }
+        {
+            SheetStat& row = add("Damage", kind + " Critical Strike Damage", num(r.critMultiplier * 100.0, 0) + "%");
+            row.sources.push_back({"Base", num(100.0 + kBaseCritDamagePct, 0) + "%"});
+            sources(row, ModType::Base, {"CritDamage"}, ctx, true);
+            sources(row, ModType::Additional, {"CritHitDamage"}, ctx, true);
+        }
+        for (DamageType t : types)
+            if (t != DamageType::Physical)
+                bonusRow("Damage", std::format("{} Penetration", toString(t)), ModType::Base, {"Penetration"}, typedCtx(t));
+        bonusRow("Damage", "Armor DMG Mitigation Penetration", ModType::Base, {"ArmorPenetration"}, typed);
+        bonusRow("Damage", "Double Damage Chance", ModType::Base, {"DoubleDamageChance"}, ctx);
+        {
+            // Effects of the build's auras and curses, whichever skill they are on.
+            EvalContext any = ctx;
+            any.skillTags = ~TagMask{0};
+            bonusRow("Damage", "Aura Effect", ModType::Increased, {"AuraEffect"}, any);
+            bonusRow("Damage", "Curse Effect", ModType::Increased, {"CurseEffect"}, any);
+        }
+        if (s.tags & bit(SkillTag::Projectile))
+            bonusRow("Damage", "Projectile Speed", ModType::Increased, {"ProjectileSpeed"}, ctx);
+        if (flagSet("InflictFrostbite")) {
+            // The sheet shows the uncapped total (owner); 120 still applies in combat.
+            SheetStat& row = add("Damage", "Max Frostbite Rating", num(kBaseFrostbiteRating + base("FrostbiteRating"), 0));
+            row.sources.push_back({"Base", num(kBaseFrostbiteRating, 0)});
+            sources(row, ModType::Base, {"FrostbiteRating"}, ctx, false);
+        }
+        if (s.clockworkCore) {
+            SheetStat& row = add("Damage", "Max Tangle Quantity", num(r.tangles, 0));
+            row.sources.push_back({"Base", num(kBaseMaxTangles, 0)});
+            sources(row, ModType::Base, {"MaxTangle"}, ctx, false);
+        }
+
+        // Defense and Other: only what a damage line reads.
+        bool readsBlock = false, readsSealedMana = false;
+        for (const Mod& m : db.mods())
+            if (m.per && db.applies(m, ctx)) {
+                readsBlock = readsBlock || m.per->var.find("block chance") != std::string::npos;
+                readsSealedMana = readsSealedMana || m.per->var.find("sealed mana") != std::string::npos;
+            }
+        if (readsBlock) {
+            bonusRow("Defense", "Attack Block Chance", ModType::Base, {"AttackBlock"}, ctx);
+            bonusRow("Defense", "Spell Block Chance", ModType::Base, {"SpellBlock"}, ctx);
+        }
+        if (!build.buffUptimes.empty()) {   // they set the uptime of timed buffs
+            bonusRow("Other", "Skill Effect Duration", ModType::Increased, {"SkillEffectDuration"}, ctx);
+            bonusRow("Other", "Cooldown Recovery Speed", ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
+        }
+        if (readsSealedMana)
+            bonusRow("Other", "Sealed Mana Compensation", ModType::Increased, {"SealedManaCompensation"}, ctx);
+
+        // Used by the engine, not on the in-game sheet.
+        const std::string engineOnly = "Not on the in-game sheet";
+        additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken"}, typed);
+        if (flagSet("InflictFrostbite"))
+            bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
+        if (focus > 0) {
+            SheetStat& row = add(engineOnly, "Max Focus Blessing", num(maxFocus, 0));
+            row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
+            sources(row, ModType::Base, {"MaxFocusBlessing"}, ctx, false);
+        }
+        if (agility > 0) {
+            SheetStat& row = add(engineOnly, "Max Agility Blessing", num(maxAgility, 0));
+            row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
+            sources(row, ModType::Base, {"MaxAgilityBlessing"}, ctx, false);
+        }
+        if (spell) {
+            SheetStat& row = add(engineOnly, "Max Spell Burst", "");
+            row.value = num(sources(row, ModType::Base, {"MaxSpellBurst"}, ctx, false), 0);
+            bonusRow(engineOnly, "Spell Burst Charge Speed", ModType::Increased, {"SpellBurstChargeSpeed"}, ctx);
+        }
+
+        // Only stats the build has: a row with nothing behind it (or only its base) is left out. Crit chance, crit
+        // damage and casts per second always stay.
+        std::vector<SheetStat> kept(r.sheet.begin(), r.sheet.begin() + static_cast<std::ptrdiff_t>(firstOptional));
+        for (std::size_t i = firstOptional; i < r.sheet.size(); ++i) {
+            const SheetStat& row = r.sheet[i];
+            const bool always = row.name.ends_with("Critical Strike Chance") || row.name.ends_with("Critical Strike Damage") ||
+                                row.name.ends_with("per second");
+            if (always || std::any_of(row.sources.begin(), row.sources.end(), [](const SheetSource& x) { return x.source != "Base"; }))
+                kept.push_back(row);
+        }
+        r.sheet = std::move(kept);
+    };
+
     // --- Attacks: weapon damage, per-weapon crit and speed, weapons alternate ------------------------
     if ((s.tags & bit(SkillTag::Attack)) && !build.weapons.empty()) {
         std::vector<WeaponStats> weapons = build.weapons;
@@ -756,6 +944,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         addAilments(r.castsPerSecond * projectiles * r.tangles * includedParts, flat);
 
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
+        fillSheet();
         return r;
     }
 
@@ -902,6 +1091,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     r.breakdown.add("DPS", std::format("{:.2f} hits/cast ({:.0f} projectiles), {:.2f} casts/s, {:.0f} Tangles, {:.0f} unfired bolts",
                                        r.hitsPerCast, projectiles, r.castsPerSecond, r.tangles, r.unfiredBolts));
     r.breakdown.add("DPS", std::format("DPS {:.4g}", r.dps));
+    fillSheet();
     return r;
 }
 

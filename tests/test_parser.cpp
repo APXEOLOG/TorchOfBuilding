@@ -149,6 +149,42 @@ TEST_CASE("Legendary wordings: attributes, main skill level, labels, flags") {
     CHECK(parseModLine("Lucky Critical Strike").mods.at(0).stat == "LuckyCrit");
 }
 
+TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skills") {
+    ParseResult focus = parseModLine("+15% additional damage for Focus Skills");
+    REQUIRE(focus.ok);
+    CHECK(focus.mods[0].requiredTags == bit(SkillTag::Focus));
+    CHECK(parseModLine("+20% additional damage for Barrage Skills").mods.at(0).requiredTags == bit(SkillTag::Barrage));
+    ParseResult level = parseModLine("-1 Focus Skill Level");
+    REQUIRE(level.ok);
+    CHECK(level.mods[0].stat == "SkillLevel");
+    CHECK(level.mods[0].requiredTags == bit(SkillTag::Focus));
+    CHECK(parseModLine("+8% Elixir Skill Effect").mods.at(0).requiredTags == bit(SkillTag::Elixir));
+    CHECK(parseModLine("+1% additional Terra Skill Damage").mods.at(0).requiredTags == bit(SkillTag::Terra));
+    // A Defensive skill's level stays a line with no DPS effect.
+    CHECK(parseModLine("+15 Defensive Skill Level").inert);
+}
+
+TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy damage dealt") {
+    ParseResult trade = parseModLine("+230 Dexterity. -100 Strength and Intelligence");
+    REQUIRE(trade.ok);
+    REQUIRE(trade.mods.size() == 3);
+    CHECK(trade.mods[0].stat == "Dexterity");
+    CHECK(trade.mods[0].value == Approx(230));
+    CHECK(trade.mods[1].stat == "Strength");
+    CHECK(trade.mods[2].value == Approx(-100));
+    // The first sentence is not a stat: the line is reported, not half read.
+    CHECK_FALSE(parseModLine("The base main stat no longer additionally increases damage. -99% additional Dexterity and Intelligence").ok);
+
+    ParseResult melee = parseModLine("+80% Critical Strike Rating for Melee Skills");
+    REQUIRE(melee.ok);
+    CHECK(melee.mods[0].requiredTags == bit(SkillTag::Melee));
+    CHECK(melee.mods[0].stat == parseModLine("+80% Critical Strike Rating").mods.at(0).stat);
+
+    CHECK(parseModLine("-15% additional damage dealt by Blinded enemies").inert);
+    CHECK(parseModLine("+20% additional damage dealt by Nearby enemies").inert);
+    CHECK(parseModLine("Does not render this gear Bound during Void Corrosion").inert);
+}
+
 TEST_CASE("Weapon base and local gear lines become weapon stats") {
     ParseResult base = parseModLine("190 - 190 Physical Damage");
     REQUIRE(base.ok);

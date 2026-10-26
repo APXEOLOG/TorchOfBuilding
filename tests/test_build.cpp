@@ -130,7 +130,7 @@ TEST_CASE("Crafted prisms: per-point area effects, amplify, core replacement; In
     nlohmann::json mirrored = youga();
     auto talentLines = [](const BuildState& b) {
         int n = 0;
-        for (const LineReport& l : b.lines) n += l.source == "Talent: Lich";
+        for (const LineReport& l : b.lines) n += l.source == "Talents: Lich";
         return n;
     };
     const int before = talentLines(loadBuild(data, mirrored));
@@ -223,6 +223,33 @@ TEST_CASE("Youga 3 build matches its dummy runs") {
     CHECK(r.frostbiteRating == 120);
     CHECK(r.critChance == Approx(1.0));
     CHECK(r.dps == Approx(7.699e12).epsilon(0.005));
+}
+
+TEST_CASE("Character sheet totals match the DPS calculation and list their sources") {
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3()));
+    auto row = [&r](const std::string& name) -> const SheetStat& {
+        for (const SheetStat& s : r.sheet)
+            if (s.name == name) return s;
+        FAIL("no sheet row " << name);
+        return r.sheet.front();
+    };
+    // The same numbers as the Hit breakdown: the generic and Cold Damage Bonus make its +695%, x6.82 crit, and a
+    // Frostbite total above the 120 cap.
+    CHECK(std::stod(row("Damage Bonus").value) + std::stod(row("Cold Damage Bonus").value) == Approx(695.0).epsilon(0.001));
+    CHECK(row("Spell Critical Strike Damage").value == "682%");
+    CHECK(row("Spells cast per second").value == "4.79 /s");
+    CHECK(std::stod(row("Max Frostbite Rating").value) >= 120);
+    // A bonus is the sum of its sources; the additional bonuses' product is the Hit's Additional damage factor.
+    double sum = 0.0;
+    for (const SheetSource& src : row("Damage Bonus").sources) sum += std::stod(src.value);
+    CHECK(sum == Approx(std::stod(row("Damage Bonus").value)).epsilon(0.001));
+    const double additional = (1.0 + std::stod(row("Additional Damage Bonus").value) / 100.0) *
+                              (1.0 + std::stod(row("Additional Cold Damage").value) / 100.0);
+    for (const DpsFactor& f : r.factors)
+        if (f.name == "Additional damage") CHECK(additional == Approx(f.value).epsilon(0.001));
+    CHECK_FALSE(row("Intelligence").sources.empty());
+    // A Fire bonus does nothing for a Cold skill, so it is not listed.
+    for (const SheetStat& s : r.sheet) CHECK(s.name != "Fire Damage Bonus");
 }
 
 TEST_CASE("Lewis's Youga build: every line parses") {

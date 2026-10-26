@@ -51,8 +51,10 @@ public:
     // Sum of Base or Increased values over the listed stats.
     double sum(ModType type, std::initializer_list<std::string_view> stats, const EvalContext& ctx) const;
 
-    // Combined multiplier from Additional and Bucket mods over the listed stats (1.0 = none).
-    double more(std::initializer_list<std::string_view> stats, const EvalContext& ctx) const;
+    // Combined multiplier from Additional and Bucket mods over the listed stats (1.0 = none). `only`, when set,
+    // keeps just the mods it accepts (the character sheet's generic and per-type parts).
+    double more(std::initializer_list<std::string_view> stats, const EvalContext& ctx,
+                const std::function<bool(const Mod&)>& only = {}) const;
 
     bool flag(std::string_view stat, const EvalContext& ctx) const;
 

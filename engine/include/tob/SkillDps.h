@@ -50,8 +50,21 @@ struct AilmentDps {
     double baseDamage = 0.0;    // per stack per second, before scaling
 };
 
+// One row of the character sheet: a total as the in-game sheet shows it, and every source behind it.
+struct SheetSource {
+    std::string source;   // "Gear: Belt: Arcanist Girdle", "Base"
+    std::string value;    // "+52% bonus", "+15% additional", "+80"
+};
+struct SheetStat {
+    std::string group;    // "Attributes", "Damage", "Critical Strike", ...
+    std::string name;
+    std::string value;
+    std::vector<SheetSource> sources;
+};
+
 struct SkillDpsResult {
     std::vector<ComponentDps> components;
+    std::vector<SheetStat> sheet;   // character-sheet totals for the main skill, in display order
     std::vector<AilmentDps> ailments;
     double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + deteriorationDps
     double reapingDps = 0.0;

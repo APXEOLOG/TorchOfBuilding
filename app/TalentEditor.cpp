@@ -13,6 +13,7 @@
 #include <QEvent>
 #include <QFrame>
 #include <QGridLayout>
+#include <QHash>
 #include <QIcon>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -258,6 +259,31 @@ QString twoLines(const QString& name) {
     return best < 0 ? name : name.left(best) + "\n" + name.mid(best + 1);
 }
 
+// A white glyph recoloured, kept per picture and colour (the board repaints often).
+QPixmap tinted(const QPixmap& glyph, const QColor& colour) {
+    static QHash<QPair<qint64, QRgb>, QPixmap> cache;
+    const auto key = qMakePair(glyph.cacheKey(), colour.rgba());
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        QPixmap out(glyph.size());
+        out.setDevicePixelRatio(glyph.devicePixelRatio());
+        out.fill(Qt::transparent);
+        QPainter p(&out);
+        p.drawPixmap(0, 0, glyph);
+        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        p.fillRect(out.rect(), colour);
+        p.end();
+        it = cache.insert(key, out);
+    }
+    return *it;
+}
+
+// A colour part way to another (t = 0 keeps a, 1 gives b).
+QColor mix(const QColor& a, const QColor& b, double t) {
+    return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                            a.blueF() + (b.blueF() - a.blueF()) * t);
+}
+
 } // namespace
 
 // One talent, drawn round as in game: white once allocated, grey when it can take points, dark when locked,
@@ -286,11 +312,25 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         const double r = std::min(width(), height()) / 2.0 - 4;
         const QPointF c(width() / 2.0, height() / 2.0);
+        // An installed prism or Inverse Image shows its own framed orb, as in game, in place of a disc.
+        if ((look == Look::Prism || look == Look::Inverse) && !icon.isNull()) {
+            g.setRenderHint(QPainter::SmoothPixmapTransform);
+            const double s = 2 * r + 8;
+            g.drawPixmap(QRectF(c.x() - s / 2, c.y() - s / 2, s, s), icon, QRectF(icon.rect()));
+            if (underMouse()) {
+                g.setBrush(Qt::NoBrush);
+                g.setPen(QPen(QColor(255, 255, 255, 160), 2));
+                g.drawEllipse(c, r - 2, r - 2);
+            }
+            return;
+        }
+        // As in game: a white disc with a black picture once allocated, grey with a light picture while it can
+        // take points, dark with a dim picture while locked.
         QColor top, bottom, ink;
         switch (look) {
-        case Look::Allocated: top = QColor(255, 255, 255), bottom = QColor(200, 205, 214), ink = QColor(20, 22, 28); break;
-        case Look::Open: top = QColor(150, 155, 165), bottom = QColor(80, 85, 95), ink = QColor(245, 245, 245); break;
-        case Look::Locked: top = QColor(62, 66, 74), bottom = QColor(32, 35, 41), ink = QColor(135, 140, 150); break;
+        case Look::Allocated: top = QColor(255, 255, 255), bottom = QColor(206, 209, 216), ink = QColor(16, 17, 22); break;
+        case Look::Open: top = QColor(178, 181, 188), bottom = QColor(92, 96, 104), ink = QColor(240, 241, 244); break;
+        case Look::Locked: top = QColor(76, 80, 88), bottom = QColor(34, 36, 42), ink = QColor(112, 116, 124); break;
         case Look::Prism:
             top = legendaryPrism ? QColor(250, 215, 120) : QColor(205, 160, 245);
             bottom = legendaryPrism ? QColor(130, 85, 20) : QColor(90, 50, 140);
@@ -299,27 +339,17 @@ protected:
         case Look::Inverse: top = QColor(240, 120, 110), bottom = QColor(120, 25, 30), ink = QColor(255, 255, 255); break;
         case Look::Empty: top = QColor(50, 52, 58), bottom = QColor(30, 32, 36), ink = QColor(140, 140, 140); break;
         }
-        // With a picture an allocated talent stays dark (white would drown the picture) and glows gold instead.
-        const bool glow = look == Look::Allocated && !icon.isNull();
-        if (glow) top = QColor(96, 80, 44), bottom = QColor(26, 22, 14);
-        QColor ring = type == 4 ? QColor(224, 176, 64) : type == 3 ? accent : QColor(200, 205, 215);
-        if (look == Look::Locked) ring = ring.darker(170);
+        // The edge follows the disc; Medium talents keep a thin ring in the page's colour and Legendary Medium
+        // ones a gold one.
+        QColor ring = type == 4 ? QColor(224, 176, 64) : type == 3 ? accent : bottom.lighter(look == Look::Locked ? 120 : 150);
+        if (look == Look::Locked) ring = ring.darker(type == 1 ? 100 : 170);
         if (look == Look::Inverse) ring = QColor(230, 70, 70);   // red as in game, like its area frames
         if (look == Look::Prism) ring = legendaryPrism ? QColor(240, 190, 70) : QColor(190, 130, 250);
-        if (glow) {
-            QRadialGradient halo(c, r + 4);
-            halo.setColorAt(0.80, QColor(255, 200, 80, 0));
-            halo.setColorAt(0.93, QColor(255, 200, 80, 170));
-            halo.setColorAt(1.00, QColor(255, 200, 80, 0));
-            g.setPen(Qt::NoPen);
-            g.setBrush(halo);
-            g.drawEllipse(c, r + 4, r + 4);
-        }
         QRadialGradient fill(c - QPointF(r / 3, r / 3), r * 1.5);
         fill.setColorAt(0, top);
         fill.setColorAt(1, bottom);
         g.setBrush(fill);
-        g.setPen(QPen(ring, 3, reflected || look == Look::Empty ? Qt::DotLine : Qt::SolidLine));
+        g.setPen(QPen(ring, type == 1 ? 1.5 : 2.5, reflected || look == Look::Empty ? Qt::DotLine : Qt::SolidLine));
         g.drawEllipse(c, r, r);
         if (underMouse()) {
             g.setBrush(Qt::NoBrush);
@@ -339,11 +369,11 @@ protected:
         if (icon.isNull()) {
             g.drawText(QRectF(c.x() - w / 2, c.y() - w / 2, w, w), Qt::AlignCenter | Qt::TextWordWrap, text());
         } else {
-            // The picture, dimmed while the talent is locked; the line it gives is in the tooltip. A prism's bonus
-            // still shows as a gold diamond.
+            // tlidb's talent pictures are white glyphs: recoloured to the state's ink, as the game does. The line it
+            // gives is in the tooltip. A prism's bonus still shows as a gold diamond.
             const double s = r * 1.35;
-            g.drawPixmap(QRectF(c.x() - s / 2, c.y() - s / 2, s, s), icon, QRectF(icon.rect()));
-            if (look == Look::Locked) g.fillRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), QColor(0, 0, 0, 140));
+            const bool tint = look == Look::Allocated || look == Look::Open || look == Look::Locked;
+            g.drawPixmap(QRectF(c.x() - s / 2, c.y() - s / 2, s, s), tint ? tinted(icon, ink) : icon, QRectF(icon.rect()));
             if (text().contains(QChar(0x25C6))) {
                 g.setPen(QColor(255, 200, 60));
                 g.drawText(QRectF(c.x() - r, c.y() - r * 0.95, 2 * r, r * 0.6), Qt::AlignHCenter | Qt::AlignTop, QString(QChar(0x25C6)));
@@ -429,10 +459,18 @@ protected:
                 painter.setPen(QPen(f.colour.lighter(130), 3 * scale, f.dashed ? Qt::DashLine : Qt::SolidLine));
                 painter.drawRoundedRect(box, 6, 6);
             }
+        // As in game, a met link is a pale line with a soft glow in the page's colour; the others stay dark.
+        const QColor pale = mix(accent, Qt::white, 0.7);
         for (const Link& l : links) {
             if (!l.from->isVisible() || !l.to->isVisible()) continue;
-            painter.setPen(QPen(l.met ? accent.lighter(130) : QColor(14, 15, 18), (l.met ? 4 : 3) * scale));
             const QRect a = l.from->geometry(), b = l.to->geometry();
+            if (l.met) {
+                QColor halo = accent;
+                halo.setAlpha(90);
+                painter.setPen(QPen(halo, 8 * scale, Qt::SolidLine, Qt::RoundCap));
+                painter.drawLine(a.center(), b.center());
+            }
+            painter.setPen(QPen(l.met ? pale : QColor(14, 15, 18), (l.met ? 2.5 : 3) * scale));
             painter.drawLine(a.center(), b.center());
         }
     }
@@ -501,7 +539,10 @@ public:
                 auto* select = new QPushButton("Select");
                 select->setObjectName(name);
                 select->setStyleSheet("QPushButton { color: #15171c; font-size: 16px; font-weight: bold; padding: 6px 30px; border: none;"
-                                      " background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #c9b6e4, stop:1 #e6d9c0); }");
+                                      " background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #c9b6e4, stop:1 #e6d9c0); }"
+                                      " QPushButton:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #dccbf4,"
+                                      " stop:1 #f6ead2); } QPushButton:pressed { background: #b3a0cf; }");
+                select->setCursor(Qt::PointingHandCursor);
                 connect(select, &QPushButton::clicked, this, [this, name] {
                     chosen_ = name;
                     accept();
@@ -666,7 +707,9 @@ TalentEditor::TalentEditor(const nlohmann::json& boards, const nlohmann::json& p
         for (QPushButton* b : {row.prism, row.inverse}) {
             b->setMinimumSize(170, 34);
             b->setStyleSheet("QPushButton { color: #15171c; font-weight: bold; border: none; background: qlineargradient(x1:0, y1:0, "
-                             "x2:1, y2:1, stop:0 #f0f1f4, stop:1 #b9bdc6); } QPushButton:disabled { color: #6a6e76; background: "
+                             "x2:1, y2:1, stop:0 #f0f1f4, stop:1 #b9bdc6); } QPushButton:hover { background: qlineargradient("
+                             "x1:0, y1:0, x2:1, y2:1, stop:0 #ffffff, stop:1 #d6dae2); border: 1px solid #ffffff; } "
+                             "QPushButton:pressed { background: #a4a8b2; } QPushButton:disabled { color: #6a6e76; background: "
                              "#3a3d44; }");
             install->addWidget(b);
         }
@@ -1141,8 +1184,8 @@ void TalentEditor::refreshRow(int r) {
     row.tab->setIcon(emblem.isNull() ? QIcon() : QIcon(emblem));
     row.tab->setIconSize(QSize(40, 40));
     row.tab->setStyleSheet(QString("QPushButton { text-align: left; color: #f2f2f2; font-size: 13px; border: 1px solid #50545c; background: "
-                                   "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %1, stop:1 %2); } QPushButton:checked { border: 2px "
-                                   "solid #ffffff; }")
+                                   "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %1, stop:1 %2); } QPushButton:hover { border: 1px solid "
+                                   "#c8ccd4; } QPushButton:checked { border: 2px solid #ffffff; }")
                                .arg(accent.darker(320).name(), accent.darker(160).name()));
     row.box->setStyleSheet(QString("#talentPage { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #15171d, stop:0.55 "
                                    "#1b1e26, stop:1 %1); }")
@@ -1170,9 +1213,11 @@ void TalentEditor::refreshRow(int r) {
         row.core[k]->setToolTip(tip + "<br><br>Click to choose the core talent.");
         row.core[k]->setStyleSheet(
             chosen.isEmpty()
-                ? QString("QPushButton { border-radius: 46px; border: 2px dashed #6a6e76; color: #b8bcc4; background: #23262d; }")
+                ? QString("QPushButton { border-radius: 46px; border: 2px dashed #6a6e76; color: #b8bcc4; background: #23262d; }"
+                          " QPushButton:hover { border-color: #c8ccd4; color: #e6e8ec; background: #2e323a; }")
                 : QString("QPushButton { border-radius: 46px; border: 3px solid #e6e8ec; color: white; font-weight: bold; background: "
-                          "qradialgradient(cx:0.35, cy:0.35, radius:0.8, fx:0.35, fy:0.35, stop:0 %1, stop:1 %2); }")
+                          "qradialgradient(cx:0.35, cy:0.35, radius:0.8, fx:0.35, fy:0.35, stop:0 %1, stop:1 %2); }"
+                          " QPushButton:hover { border-color: #ffffff; }")
                       .arg(accent.lighter(130).name(), accent.darker(220).name()));
     }
     refreshNodes(r);
@@ -1255,6 +1300,7 @@ void TalentEditor::refreshNodes(int r) {
                 const auto& inv = p["inverse"];
                 b->look = TalentNode::Look::Inverse;
                 b->setText("Inverse Image");
+                b->icon = prismImage("Inverse Image");
                 b->setToolTip(QString("<b>Inverse Image</b><br>Mirrors the 3x3 around this slot to the opposite corner."
                                       "<br>Micro %1%, Medium %2%, Legendary Medium %3% effect")
                                   .arg(inv.value("micro", -100.0)).arg(inv.value("medium", -100.0)).arg(inv.value("legendary", -100.0)));
@@ -1307,6 +1353,7 @@ void TalentEditor::refreshNodes(int r) {
                 b->look = TalentNode::Look::Prism;
                 b->legendaryPrism = p["prism"].value("rarity", "legendary") != "rare";
                 b->setText("Prism " + qs(p["prism"].value("name", "")).remove("Ethereal Prism: ").remove("Ethereal Prism"));
+                b->icon = prismImage(p["prism"].value("name", ""));
                 QString prismTip = "<b>" + qs(p["prism"].value("name", "Ethereal Prism")).toHtmlEscaped() + "</b>";
                 for (const char* key : {"core_replace", "core_add", "lines"})
                     for (const auto& l : p["prism"].value(key, nlohmann::json::array()))

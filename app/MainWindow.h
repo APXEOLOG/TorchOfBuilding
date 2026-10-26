@@ -27,6 +27,7 @@ class QLabel;
 class QPlainTextEdit;
 class QTableWidget;
 class QTextBrowser;
+class QTreeWidget;
 class QTimer;
 class SkillsEditor;
 
@@ -85,6 +86,8 @@ private:
     QDoubleSpinBox* armorPhys_;
     QDoubleSpinBox* armorNonPhys_;
     QTextBrowser* output_;
+    QTreeWidget* sheet_;    // character sheet: totals by group, each expanding to its sources
+    QTreeWidget* calcs_;    // the calculation breakdown, one collapsible section per part
     QTableWidget* lines_;
     QComboBox* lineFilter_;
     QTimer* recalcTimer_;

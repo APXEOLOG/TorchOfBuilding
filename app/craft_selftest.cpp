@@ -9,6 +9,7 @@
 #include "PactEditor.h"
 #include "FollowerEditor.h"
 #include "GameImages.h"
+#include "HoverStyle.h"
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
@@ -26,6 +27,12 @@
 #include <QApplication>
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QPalette>
+#include <QStyle>
+#include <QStyleOption>
+#include <QTabBar>
+#include <QPainter>
+#include <QImage>
 #include <QGroupBox>
 #include <QListWidget>
 #include <QSpinBox>
@@ -794,6 +801,97 @@ int main(int argc, char* argv[]) {
                         if (core.empty() && c.value("required_points", 24) < 24) core = c.value("name", "");
             check(!core.empty() && !picker.setCore(0, 0, core) && empty["talents"][0]["core"].empty(),
                   "a core talent is refused before the page has its points");
+        }
+        if (const char* dir = std::getenv("TOB_DARK_TALENT_SHOTS")) {
+            // Optional dark-mode screenshots of every talent page, for showing the look: Myth's pages (her Haze
+            // prism) with an Inverse Image added to the first profession page without a prism.
+            QApplication::setStyle("Fusion");
+            QPalette p;
+            const QColor window(37, 37, 38), base(30, 30, 30), alternate(45, 45, 48), text(220, 220, 220);
+            p.setColor(QPalette::Window, window);
+            p.setColor(QPalette::WindowText, text);
+            p.setColor(QPalette::Base, base);
+            p.setColor(QPalette::AlternateBase, alternate);
+            p.setColor(QPalette::Text, text);
+            p.setColor(QPalette::Button, alternate);
+            p.setColor(QPalette::ButtonText, text);
+            p.setColor(QPalette::Highlight, QColor(42, 130, 218));
+            QApplication::setPalette(p);
+            const QFont oldFont = QApplication::font();
+            QApplication::setFont(QFont("Segoe UI", 9));
+            nlohmann::json shown = readJson(dataDir / "builds" / "youga_myth_test.json");
+            for (std::size_t i = 1; i < shown["talents"].size(); ++i)   // page 1 is the god page; the rest are professions
+                if (auto& page = shown["talents"][i]; !page.contains("prism")) {
+                    page["inverse"] = {{"slot", {3, 2}}, {"micro", 50.0}, {"medium", 50.0}, {"legendary", 50.0}};
+                    break;
+                }
+            TalentEditor dark(game.boards, data.prisms);
+            dark.setBuild(&shown);
+            dark.resize(1600, 900);
+            dark.show();
+            for (int page = 0; page < static_cast<int>(shown["talents"].size()); ++page) {
+                dark.showPage(page);
+                QApplication::processEvents();
+                dark.grab().save(QString("%1/talents_page%2.png").arg(dir).arg(page + 1));
+            }
+            dark.hide();
+            PactEditor pact(data.pactspirits, data.fates);   // her three Pactspirits, Fates and plain nodes
+            pact.setBuild(&shown);
+            pact.resize(1600, 900);
+            pact.show();
+            QApplication::processEvents();
+            pact.grab().save(QString("%1/pactspirits.png").arg(dir));
+            pact.hide();
+            {   // The app's hover feedback: a button, a dropdown and a tab drawn plain, hovered and pressed.
+                HoverStyle hover;
+                QPushButton button("Select");
+                QComboBox combo;
+                combo.addItem("Youga (Myth)");
+                QTabBar tabs;
+                tabs.addTab("Talents");
+                tabs.addTab("Pactspirits");
+                for (QWidget* w : std::initializer_list<QWidget*>{&button, &combo, &tabs}) {
+                    w->setStyle(&hover);
+                    w->resize(150, 30);
+                }
+                QImage sheet(3 * 170 + 10, 3 * 44 + 10, QImage::Format_ARGB32);
+                sheet.fill(QColor(37, 37, 38));
+                QPainter painter(&sheet);
+                const QStyle::State plain = QStyle::State_Enabled, hovered = plain | QStyle::State_MouseOver,
+                                    pressed = hovered | QStyle::State_Sunken;
+                const QStyle::State states[] = {plain, hovered, pressed};
+                for (int c = 0; c < 3; ++c) {
+                    painter.save();
+                    painter.translate(10 + c * 170, 10);
+                    QStyleOptionButton b;
+                    b.initFrom(&button);
+                    b.rect = QRect(0, 0, 150, 30);
+                    b.text = button.text();
+                    b.state = states[c] | (c == 2 ? QStyle::State_Sunken : QStyle::State_Raised);
+                    hover.drawControl(QStyle::CE_PushButton, &b, &painter, &button);
+                    painter.translate(0, 44);
+                    QStyleOptionComboBox cb;
+                    cb.initFrom(&combo);
+                    cb.rect = QRect(0, 0, 150, 30);
+                    cb.currentText = combo.currentText();
+                    cb.state = states[c];
+                    hover.drawComplexControl(QStyle::CC_ComboBox, &cb, &painter, &combo);
+                    hover.drawControl(QStyle::CE_ComboBoxLabel, &cb, &painter, &combo);
+                    painter.translate(0, 44);
+                    QStyleOptionTab t;
+                    t.initFrom(&tabs);
+                    t.rect = QRect(0, 0, 110, 30);
+                    t.text = "Pactspirits";
+                    t.shape = QTabBar::RoundedNorth;
+                    t.state = states[c] & ~QStyle::State_Sunken;
+                    hover.drawControl(QStyle::CE_TabBarTab, &t, &painter, &tabs);
+                    painter.restore();
+                }
+                painter.end();
+                sheet.save(QString("%1/hover.png").arg(dir));
+            }
+            QApplication::setPalette(QApplication::style()->standardPalette());
+            QApplication::setFont(oldFont);
         }
         {   // As in game, taking a page below a core talent's points removes that core talent (owner): the Youga
             // god page has 24 points; taking back its last-column point drops the 24-point core, keeps the 12.
