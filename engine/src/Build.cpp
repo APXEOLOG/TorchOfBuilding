@@ -489,9 +489,16 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // copy on another slate is reported as inactive (owner). The slate editor writes "effective_lines" when
     // the board changes a slate's talents (Nether King: Judgment's boost, Contamination's projections), and
     // "core_talent_effect" for a Judgment-boosted Pedigree of Gods' core talents.
+    // Only slates placed on the board count; one in the slate list but not on the board is listed as inactive.
     std::set<std::string> activeDivinity;
     for (const auto& slate : build.value("slates", nlohmann::json::array())) {
         const std::string source = "Slate: " + slate.value("name", "");
+        if (!slate.contains("cell")) {
+            for (const auto& l : arr(slate, "lines")) b.lines.push_back({source, l.get<std::string>(), true, true, "inactive: not on the board"});
+            for (const auto& core : arr(slate, "core_talents"))
+                b.lines.push_back({source, core.get<std::string>(), true, true, "inactive: not on the board"});
+            continue;
+        }
         nlohmann::json lines = nlohmann::json::array();
         for (const auto& l : arr(slate, slate.contains("effective_lines") ? "effective_lines" : "lines")) {
             const std::string line = l.get<std::string>();

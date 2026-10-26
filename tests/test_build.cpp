@@ -144,7 +144,7 @@ TEST_CASE("A Max Active Divinity 1 slate talent counts once across the board") {
     auto spellDamage = [&](int copies) {
         build["slates"] = nlohmann::json::array();
         for (int i = 0; i < copies; ++i)
-            build["slates"].push_back({{"name", "Test " + std::to_string(i)},
+            build["slates"].push_back({{"name", "Test " + std::to_string(i)}, {"cell", {2, i}},
                                        {"lines", {"+8% additional Spell Damage(Max Active Divinity: 1)", "+9% damage"}}});
         const BuildState b = loadBuild(gameData(), build);
         double additional = 0, increased = 0;
@@ -903,12 +903,26 @@ TEST_CASE("Memory Revival lines that open the base trait slot are recognised") {
 TEST_CASE("Board-adjusted slate lines replace a slate's own lines; core talents take the slate's effect") {
     const double base = calculateMainSkillDps(loadBuild(gameData(), youga())).dps;
     nlohmann::json build = youga();
-    build["slates"].push_back({{"name", "Boosted"}, {"lines", {"+1000% damage"}}, {"effective_lines", nlohmann::json::array()}});
+    build["slates"].push_back({{"name", "Boosted"}, {"cell", {0, 2}}, {"lines", {"+1000% damage"}}, {"effective_lines", nlohmann::json::array()}});
     CHECK(calculateMainSkillDps(loadBuild(gameData(), build)).dps == Approx(base));
     build["slates"].back()["effective_lines"] = {"+10% damage"};
     const double boosted = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
     CHECK(boosted > base);
     CHECK(boosted < base * 1.2);
+}
+
+TEST_CASE("Only slates on the board count; others are listed as inactive") {
+    nlohmann::json build = youga();
+    const double placed = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    build["slates"][0].erase("cell");   // Pedigree of Gods taken off the board, still in the slate list
+    const BuildState b = loadBuild(gameData(), build);
+    CHECK(calculateMainSkillDps(b).dps < placed * 0.5);
+    CHECK(std::any_of(b.lines.begin(), b.lines.end(), [](const LineReport& l) {
+        return l.source == "Slate: Pedigree of Gods" && l.error == "inactive: not on the board";
+    }));
+    nlohmann::json removed = youga();
+    removed["slates"].erase(removed["slates"].begin());
+    CHECK(calculateMainSkillDps(b).dps == Approx(calculateMainSkillDps(loadBuild(gameData(), removed)).dps));
 }
 
 TEST_CASE("Nether King board lines are recognised") {
