@@ -8,6 +8,7 @@
 #include "SlateEditor.h"
 #include "PactEditor.h"
 #include "FollowerEditor.h"
+#include "GameImages.h"
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
@@ -92,6 +93,17 @@ int main(int argc, char* argv[]) {
                    readJson(json / "legendaries.json"), readJson(json / "prisms.json"), readJson(json / "slates.json"),
                    readJson(json / "pactspirits.json"), readJson(json / "fates.json"),
                    {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}}};
+
+    // Game pictures (scraper "images", not in git): checked only where they were downloaded.
+    const QString dataRoot = QString::fromStdString(json.parent_path().string());
+    loadGameImages(dataRoot);
+    if (std::filesystem::exists(json.parent_path() / "icons" / "talents")) {
+        check(!slateImage("", "Goddess of Knowledge", "S", false).isNull() && !slateImage("Pedigree of Gods", "", "", false).isNull(),
+              "god and named slates have their pictures");
+        check(!boardImage("God_of_Might").isNull() && !coreTalentImage("God_of_Might", "Elimination").isNull() &&
+                  !talentImage("God_of_Might", 2, 0).isNull(),
+              "talent pages, core talents and talents have their pictures");
+    }
 
     // tob_craft_selftest <data> --resolve <build.json>: writes the lines the editors derive from a build's choices
     // (crafted items, Pactspirit Fates) back into it, for build files written by hand or converted from custom lines.

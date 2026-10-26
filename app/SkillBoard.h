@@ -18,6 +18,7 @@ QColor skillColor(const nlohmann::json* card);
 // Skill icons from the scraper's "icons" command (data/icons/<slug>.png), when they were downloaded.
 void setSkillIconDir(const QString& dir);
 QPixmap skillIcon(const nlohmann::json* card);
+QPixmap skillIcon(const nlohmann::json* card, const QString& name);   // falls back to <name slug>.png without a card
 
 // A pointy-top hexagon with the skill's initials, and its name underneath. Empty slots show a "+", locked
 // ones a padlock; `badge` is a small line under the name (e.g. "+50 Energy").

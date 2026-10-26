@@ -764,7 +764,7 @@ void SkillsEditor::showSupports() {
         const bool leveled = card && !locked && !isMedium(*card) && !isCanvas(entry->value("name", ""));
         showLevel(supportLevel_[k], entry, leveled);
         supportCell_[k]->setEnabled(skill != nullptr);
-        supportHex_[k]->setSkill(entry ? current : QString(), skillColor(card), skillIcon(card));
+        supportHex_[k]->setSkill(entry ? current : QString(), skillColor(card), entry ? skillIcon(card, current) : QPixmap());
         if (k > lastUsed) unlock += cost[k];
         const bool short_ = energyTotal_ >= 0 && k > lastUsed && unlock > left;
         supportHex_[k]->setLocked(!entry && short_);

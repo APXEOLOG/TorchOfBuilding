@@ -1,0 +1,106 @@
+#include "GameImages.h"
+
+#include <QDir>
+#include <QFile>
+#include <QHash>
+
+#include <map>
+#include <tuple>
+
+#include <nlohmann/json.hpp>
+
+namespace {
+
+struct Index {
+    QString iconDir;
+    std::map<std::string, std::vector<std::string>> slates;                // slate slug -> files
+    std::map<std::string, std::string> boards;                             // board slug -> file
+    std::map<std::pair<std::string, std::string>, std::string> cores;     // (board, name) -> file
+    std::map<std::tuple<std::string, int, int>, std::string> nodes;       // (board, col, row) -> file
+};
+
+Index& index() {
+    static Index k;
+    return k;
+}
+
+QPixmap load(const std::string& file) {
+    static QHash<QString, QPixmap> cache;
+    if (file.empty() || index().iconDir.isEmpty()) return {};
+    const QString key = QString::fromStdString(file);
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        // A sharper slate picture cut from an in-game screenshot (tools/art/slates_from_screenshot.py) wins over
+        // tlidb's small icon of the same name.
+        const QDir dir(index().iconDir);
+        QString path = dir.filePath(key);
+        if (key.startsWith("slates/")) {
+            const QString hd = dir.filePath("slates_hd/" + key.mid(7));
+            if (QFile::exists(hd)) path = hd;
+        }
+        it = cache.insert(key, QPixmap(path));
+    }
+    return *it;
+}
+
+// "Goddess of Hunting's Divinity" -> "Goddess_of_Huntings_Divinity", as tlidb's slugs.
+std::string slug(std::string name) {
+    std::string out;
+    for (char c : name)
+        if (c == ' ') out += '_';
+        else if (c != '\'') out += c;
+    return out;
+}
+
+} // namespace
+
+void loadGameImages(const QString& dataDir) {
+    Index& k = index();
+    k = Index{};
+    QFile f(QDir(dataDir).filePath("json/images.json"));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const auto j = nlohmann::json::parse(f.readAll().toStdString(), nullptr, false);
+    if (!j.is_object()) return;
+    k.iconDir = QDir(dataDir).filePath("icons");
+    for (const auto& e : j.value("slates", nlohmann::json::array())) k.slates[e.value("slug", "")].push_back(e.value("image", ""));
+    for (const auto& e : j.value("board_icons", nlohmann::json::array())) k.boards[e.value("slug", "")] = e.value("image", "");
+    for (const auto& e : j.value("core_talents", nlohmann::json::array()))
+        k.cores[{e.value("board", ""), e.value("name", "")}] = e.value("image", "");
+    for (const auto& e : j.value("nodes", nlohmann::json::array()))
+        k.nodes[{e.value("board", ""), e.value("col", -1), e.value("row", -1)}] = e.value("image", "");
+}
+
+QPixmap slateImage(const std::string& named, const std::string& god, const std::string& shape, bool flip) {
+    const bool isGod = named.empty();
+    const auto it = index().slates.find(slug(isGod ? god + "s Divinity" : named));
+    if (it == index().slates.end() || it->second.empty()) return {};
+    if (!isGod) return load(it->second.front());
+    // tlidb's god slate pictures by shape: Z1 is the S, Z2 the flipped S (Z), L2 the L, L1 the flipped L, O1 the
+    // 2x2 and T1 the T (matched cell by cell against the pictures).
+    const std::string code = shape == "S" ? (flip ? "Z2" : "Z1") : shape == "L" ? (flip ? "L1" : "L2") : shape == "Box" ? "O1"
+                             : shape == "T"                     ? "T1"
+                                                                : "";
+    if (code.empty()) return {};
+    for (const std::string& file : it->second)
+        if (file.find("_" + code + "_") != std::string::npos) return load(file);
+    return {};
+}
+
+QPixmap boardImage(const std::string& boardSlug) {
+    const auto it = index().boards.find(boardSlug);
+    return it == index().boards.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap coreTalentImage(const std::string& boardSlug, const std::string& name) {
+    const auto it = index().cores.find({boardSlug, name});
+    if (it != index().cores.end()) return load(it->second);
+    // A core talent from another page (a prism's added core talent): the first page that has it.
+    for (const auto& [key, file] : index().cores)
+        if (key.second == name) return load(file);
+    return {};
+}
+
+QPixmap talentImage(const std::string& boardSlug, int col, int row) {
+    const auto it = index().nodes.find({boardSlug, col, row});
+    return it == index().nodes.end() ? QPixmap() : load(it->second);
+}

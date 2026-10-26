@@ -1,4 +1,5 @@
 #include "SlateEditor.h"
+#include "GameImages.h"
 #include "Searchable.h"
 
 #include <QCheckBox>
@@ -14,6 +15,8 @@
 #include <QKeyEvent>
 #include <QListWidget>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -23,11 +26,16 @@
 #include <QVBoxLayout>
 #include <QApplication>
 #include <QHelpEvent>
+#include <QIcon>
 #include <QMessageBox>
+#include <QTimer>
 #include <QToolTip>
+#include <QTransform>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <tuple>
 #include <map>
 #include <optional>
 #include <set>
@@ -208,6 +216,159 @@ QColor slateColour(const nlohmann::json& slate, std::size_t index) {
     if (const God* g = godOf(god)) return g->colour;
     return kSlateColours[index % std::size(kSlateColours)];
 }
+
+// The slate's picture: a god slate by its god, shape and flip, a named slate by its name; custom slates by what
+// their title names ("Fallen Starlight (Lv93)", "Goddess of Knowledge's Divinity (Z, Lv86)").
+QPixmap slatePicture(const nlohmann::json& s) {
+    const std::string type = slateType(s);
+    const std::string shape = s.value("shape", "");
+    const bool flip = s.value("flip", false);
+    if (type == "god") {
+        const God* g = godOf(s.value("god", ""));
+        return g ? slateImage("", g->name, shape, flip) : QPixmap();
+    }
+    if (type == "custom") {
+        const std::string title = s.value("name", "");
+        if (const NamedSlate* n = namedByTitle(title)) return slateImage(n->name, "", "", false);
+        for (const God& g : gods())
+            if (title.find(g.name) != std::string::npos) return slateImage("", g.name, shape, flip);
+        return {};
+    }
+    return slateImage(type, "", "", false);
+}
+
+// --- How slates look on the board ---------------------------------------------------------------------------
+// Drawn, not pictures (owner): each slate is filled with a nebula in its kind's colours that drifts slowly, with
+// twinkling stars and the divinity emblem upright in every cell, so it stays sharp at any size, turn or flip.
+
+// A slate's nebula: its god, "legendary" (gold), "prairie" (pink), "netherking", or "" (custom lines naming no god:
+// its own colour).
+std::string slateLook(const nlohmann::json& s) {
+    const std::string type = slateType(s);
+    if (type == "Nether King's Divinity") return "netherking";
+    if (type == "When Sparks Set the Prairie Ablaze") return "prairie";
+    if (type == "god") {
+        const God* g = godOf(s.value("god", ""));
+        return g ? g->name : "";
+    }
+    if (type == "custom") {
+        const std::string title = s.value("name", "");
+        if (const NamedSlate* n = namedByTitle(title)) return std::string(n->side) == "All" ? "prairie" : "legendary";
+        for (const God& g : gods())
+            if (title.find(g.name) != std::string::npos) return g.name;
+        return "";
+    }
+    return "legendary";
+}
+
+struct Palette {
+    QColor dark, mid, bright, accent;
+};
+
+// Colours sampled from the owner's in-game screenshots.
+Palette lookPalette(const std::string& look, const QColor& tint) {
+    static const std::map<std::string, Palette> k = {
+        {"Goddess of Knowledge", {QColor("#060a33"), QColor("#1a35a8"), QColor("#5d86ff"), QColor("#7a4dff")}},
+        {"Goddess of Deception", {QColor("#12052a"), QColor("#55209a"), QColor("#c46bff"), QColor("#ff5fd0")}},
+        {"God of War", {QColor("#250405"), QColor("#a3131b"), QColor("#ff5a3c"), QColor("#ffae4a")}},
+        {"God of Machines", {QColor("#03203a"), QColor("#0b7cc2"), QColor("#55e0ff"), QColor("#2ad0a8")}},
+        {"Goddess of Hunting", {QColor("#03231b"), QColor("#1a8656"), QColor("#8fe070"), QColor("#ffd060")}},
+        {"God of Might", {QColor("#1c0c05"), QColor("#73361a"), QColor("#d68a52"), QColor("#ffb070")}},
+        {"legendary", {QColor("#5a2400"), QColor("#d9840f"), QColor("#ffe062"), QColor("#fff3b8")}},
+        {"prairie", {QColor("#6e1040"), QColor("#f25c98"), QColor("#ffc8dc"), QColor("#ffd060")}},
+        {"netherking", {QColor("#120420"), QColor("#4a1080"), QColor("#b050ff"), QColor("#ff40c0")}},
+    };
+    const auto it = k.find(look);
+    if (it != k.end()) return it->second;
+    return {tint.darker(320), tint, tint.lighter(160), tint.lighter(130)};
+}
+
+// Value noise that wraps every `period` cells, so the texture tiles without a seam.
+double tiledNoise(double x, double y, int period, unsigned seed) {
+    auto hash = [&](int ix, int iy) {
+        ix = ((ix % period) + period) % period;
+        iy = ((iy % period) + period) % period;
+        unsigned h = seed ^ (unsigned(ix) * 374761393u) ^ (unsigned(iy) * 668265263u);
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return double((h ^ (h >> 16)) & 0xffff) / 65535.0;
+    };
+    const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
+    const double fx = x - x0, fy = y - y0;
+    const double sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const double a = hash(x0, y0) + (hash(x0 + 1, y0) - hash(x0, y0)) * sx;
+    const double b = hash(x0, y0 + 1) + (hash(x0 + 1, y0 + 1) - hash(x0, y0 + 1)) * sx;
+    return a + (b - a) * sy;
+}
+
+// A seamless nebula for one look: billowing clouds in its colours, with darker lanes and lighter wisps.
+const QPixmap& nebulaTexture(const std::string& look, const QColor& tint) {
+    static std::map<std::string, QPixmap> cache;
+    const std::string key = look.empty() ? "tint" + tint.name().toStdString() : look;
+    if (const auto it = cache.find(key); it != cache.end()) return it->second;
+    const Palette pal = lookPalette(look, tint);
+    constexpr int size = 256;
+    const unsigned seed = unsigned(std::hash<std::string>{}(key));
+    QImage img(size, size, QImage::Format_RGB32);
+    auto mix = [](const QColor& a, const QColor& b, double t) {
+        t = std::clamp(t, 0.0, 1.0);
+        return QColor::fromRgbF(float(a.redF() + (b.redF() - a.redF()) * t), float(a.greenF() + (b.greenF() - a.greenF()) * t),
+                                float(a.blueF() + (b.blueF() - a.blueF()) * t));
+    };
+    for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x) {
+            double cloud = 0, wisp = 0, amp = 0.5;
+            for (int o = 0, period = 4; o < 5; ++o, period *= 2, amp *= 0.5) {
+                cloud += amp * tiledNoise(x * period / double(size), y * period / double(size), period, seed + o);
+                wisp += amp * tiledNoise(x * period / double(size), y * period / double(size), period, seed + 101 + o);
+            }
+            const double v = std::pow(std::clamp((cloud - 0.25) / 0.6, 0.0, 1.0), 1.4);
+            QColor c = v < 0.55 ? mix(pal.dark, pal.mid, v / 0.55) : mix(pal.mid, pal.bright, (v - 0.55) / 0.45);
+            c = mix(c, pal.accent, std::clamp((wisp - 0.55) * 2.2, 0.0, 0.45));
+            img.setPixel(x, y, c.rgb());
+        }
+    return cache[key] = QPixmap::fromImage(img);
+}
+
+// The nebula texture already scaled by `factor` for a screen scale of `dpr`, so a frame tiles it without scaling.
+const QPixmap& scaledNebula(const std::string& look, const QColor& tint, double factor, double dpr) {
+    static std::map<std::tuple<std::string, int, int>, QPixmap> cache;
+    const int px = std::max(8, int(std::lround(256 * factor * dpr)));
+    const auto key = std::make_tuple(look.empty() ? "tint" + tint.name().toStdString() : look, px, int(std::lround(dpr * 100)));
+    if (const auto it = cache.find(key); it != cache.end()) return it->second;
+    if (cache.size() > 64) cache.clear();   // the window was resized many times
+    QPixmap p = nebulaTexture(look, tint).scaled(px, px, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    p.setDevicePixelRatio(dpr);
+    return cache[key] = p;
+}
+
+// The divinity emblem (in a unit square), upright: a diamond over two swept wings and a stem.
+const QPainterPath& emblemPath() {
+    static const QPainterPath path = [] {
+        QPainterPath p;
+        p.setFillRule(Qt::WindingFill);
+        p.addPolygon(QPolygonF({{0.5, 0.17}, {0.58, 0.27}, {0.5, 0.37}, {0.42, 0.27}}));
+        p.addPolygon(QPolygonF({{0.5, 0.56}, {0.24, 0.36}, {0.17, 0.40}, {0.30, 0.52}, {0.46, 0.64}}));
+        p.addPolygon(QPolygonF({{0.5, 0.56}, {0.76, 0.36}, {0.83, 0.40}, {0.70, 0.52}, {0.54, 0.64}}));
+        p.addPolygon(QPolygonF({{0.46, 0.50}, {0.54, 0.50}, {0.54, 0.80}, {0.5, 0.86}, {0.46, 0.80}}));
+        p.addPolygon(QPolygonF({{0.30, 0.60}, {0.36, 0.58}, {0.44, 0.72}, {0.40, 0.76}}));
+        p.addPolygon(QPolygonF({{0.70, 0.60}, {0.64, 0.58}, {0.56, 0.72}, {0.60, 0.76}}));
+        return p.simplified();
+    }();
+    return path;
+}
+
+// A see-through widget that paints with a callback (the slate pictures over the board cells).
+class PaintLayer : public QWidget {
+public:
+    using QWidget::QWidget;
+    std::function<void(QPainter&)> paint;
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        if (paint) paint(p);
+    }
+};
 
 QStringList splitLines(const std::string& text) {
     QStringList out;
@@ -568,6 +729,20 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
             cells_[c][r] = b;
             b->setVisible(onBoard({c, r}));
         }
+    auto* layer = new PaintLayer(boardArea_);   // above the cells: see paintArt()
+    layer->paint = [this](QPainter& p) { paintArt(p); };
+    layer->setAttribute(Qt::WA_TransparentForMouseEvents);
+    layer->setAttribute(Qt::WA_OpaquePaintEvent);   // it draws the board's background and empty cells itself
+    artLayer_ = layer;
+    // The nebulae drift and the stars twinkle (about 30 frames a second, fewer when a frame is slow to paint), only
+    // while the board is on screen.
+    clock_.start();
+    auto* tick = new QTimer(this);
+    connect(tick, &QTimer::timeout, this, [this, tick] {
+        tick->setInterval(std::clamp(int(paintMs_ * 4), 33, 250));
+        if (artLayer_->isVisible() && !window()->isMinimized() && !drawn_.empty()) artLayer_->update();
+    });
+    tick->start(33);
     board_ = boardBox;
     boardLayout->addWidget(boardArea_, 1);
     below_ = new QWidget(boardArea_);   // Edit layout, hint and warnings, kept right under the cells
@@ -612,6 +787,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     auto* side = new QVBoxLayout;
     list_ = new QListWidget;
     list_->setMaximumHeight(170);
+    list_->setIconSize(QSize(36, 36));
     list_->viewport()->installEventFilter(this);   // hover: DPS without the slate and its best spot
     side->addWidget(list_);
     auto* buttons = new QHBoxLayout;
@@ -649,7 +825,13 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     place->addWidget(col_);
     place->addWidget(new QLabel("Row"));
     place->addWidget(row_);
-    form->addRow("Name", name_);
+    picture_ = new QLabel;   // the slate's picture from tlidb, when downloaded
+    picture_->setFixedSize(72, 72);
+    picture_->setAlignment(Qt::AlignCenter);
+    auto* named = new QHBoxLayout;
+    named->addWidget(name_, 1);
+    named->addWidget(picture_);
+    form->addRow("Name", named);
     form->addRow("Slate", kind_);
     form->addRow("Placement", place);
     side->addLayout(form);
@@ -922,6 +1104,7 @@ void SlateEditor::refresh() {
         auto* item = new QListWidgetItem(QString("%1. %2%3").arg(i + 1).arg(qs(s.value("name", ""))).arg(
             s.contains("cell") ? QString() : QString("   (not on the board)")));
         item->setForeground(slateColour(s, i).lighter(115));   // the board colour, a touch brighter for text
+        if (const QPixmap pic = slatePicture(s); !pic.isNull()) item->setIcon(QIcon(pic));
         list_->addItem(item);
     }
     list_->setCurrentRow(std::min(current, list_->count() - 1));
@@ -932,7 +1115,6 @@ void SlateEditor::refresh() {
 
 void SlateEditor::refreshBoard() {
     if (!build_) return;
-    const QString fontSize = QString(" font-size: %1px;").arg(std::max(10, cellPx_ / 6));   // labels follow the cell size
     for (int r = 0; r < 6; ++r)
         for (int c = 0; c < 6; ++c) {
             cells_[c][r]->setText(QString());
@@ -945,7 +1127,18 @@ void SlateEditor::refreshBoard() {
     for (std::size_t i = 0; i < list.size(); ++i)
         for (const Cell& cell : cellsOf(list[i]))
             if (onBoard(cell)) occupants[cell] << QString::number(i + 1);
-    for (std::size_t i = 0; i < list.size(); ++i) {
+    // Each slate is one shape: its colour (and picture), one outline round the whole shape in a light shade of
+    // its colour (light blue when selected, red on an overlap, teal when a Nether King's Divinity changes it), set
+    // in evenly from the cells, inside corners too, so the board shows through between neighbouring slates; a
+    // faint line between its own cells. Each Nether King cell is its own 1x1, labelled Source or Offspring. The
+    // selected slate is drawn last, on top of an overlap. The cell buttons stay (clicks, drags, tooltips) but are
+    // see-through under a slate.
+    drawn_.clear();
+    std::vector<std::size_t> order;
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (static_cast<int>(i) != list_->currentRow()) order.push_back(i);
+    if (list_->currentRow() >= 0 && list_->currentRow() < static_cast<int>(list.size())) order.push_back(list_->currentRow());
+    for (const std::size_t i : order) {
         const QColor colour = slateColour(list[i], i);
         const bool chosen = static_cast<int>(i) == list_->currentRow();
         const bool netherKing = isNetherKing(list[i]);
@@ -954,42 +1147,38 @@ void SlateEditor::refreshBoard() {
         if (list[i].contains("status")) tip += "<br><i>" + qs(list[i].value("status", "")).toHtmlEscaped() + "</i>";
         for (const auto& l : list[i].value(touched ? "effective_lines" : "lines", nlohmann::json::array()))
             tip += "<br>" + qs(l.get<std::string>()).toHtmlEscaped();
-        // One outline around the whole shape, in a light shade of the slate's colour (light blue when selected, red
-        // on an overlap, teal when a Nether King's Divinity changes it), set in from the cell edge so the board shows
-        // through between neighbouring slates in either theme; a faint line between the slate's own cells. Each
-        // Nether King cell is its own 1x1, labelled Source or Offspring.
         const std::vector<Cell> own = cellsOf(list[i]);
-        const std::set<Cell> ownSet(own.begin(), own.end());
-        const QString inner = "1px solid " + colour.darker(135).name();
-        const int gap = std::max(2, cellPx_ / 24);
+        bool overlapped = false;
+        for (const Cell& cell : own) overlapped = overlapped || (onBoard(cell) && occupants[cell].size() > 1);
+        BoardSlate slate;
+        slate.look = slateLook(list[i]);
+        slate.tint = colour;
+        slate.flip = list[i].value("flip", false);
+        slate.seed = int(i) * 7919 + 17;
+        if (slateType(list[i]) == "Pedigree of Gods" || (slate.look == "legendary" && list[i].value("name", "").starts_with("Pedigree")))
+            slate.portrait = slatePicture(list[i]).toImage();
+        slate.inner = colour.darker(135);
+        slate.line = overlapped ? QColor("#e05555") : chosen ? QColor("#4fc3f7") : touched ? QColor("#2ec4a0")
+                     : netherKing ? QColor("#d040d0") : colour.lighter(165);
+        slate.shape.assign(own.begin(), own.end());
+        std::vector<std::pair<int, int>> shown;
         for (std::size_t k = 0; k < own.size(); ++k) {
             const Cell& cell = own[k];
             if (!onBoard(cell)) continue;
-            // The selected slate is drawn on top of an overlap.
+            shown.push_back(cell);
+            if (netherKing) slate.groups.push_back({cell});
             const QStringList& here = occupants[cell];
-            if (here.size() > 1 && !chosen && slateAt(cell) != static_cast<int>(i)) continue;
+            slate.labels[cell] = netherKing && here.size() == 1 ? QString("%1\n%2").arg(i + 1).arg(k == 0 ? "Source" : QString("Offspring %1").arg(k))
+                                                                : here.join("+");
             QToolButton* b = cells_[cell.first][cell.second];
-            b->setText(netherKing && here.size() == 1 ? QString("%1\n%2").arg(i + 1).arg(k == 0 ? "Source" : QString("Offspring %1").arg(k))
-                                                      : here.join("+"));
             b->setToolTip(tip);
-            const QString outline = here.size() > 1 ? "3px solid #e05555"
-                                    : chosen         ? "3px solid #4fc3f7"
-                                    : touched        ? "3px solid #2ec4a0"
-                                    : netherKing     ? "3px solid #d040d0"
-                                                     : "3px solid " + colour.lighter(165).name();
-            auto inside = [&](int dc, int dr) { return !netherKing && ownSet.contains({cell.first + dc, cell.second + dr}); };
-            auto edge = [&](int dc, int dr) { return inside(dc, dr) ? inner : outline; };
-            auto margin = [&](int dc, int dr) { return inside(dc, dr) ? 0 : gap; };
-            b->setStyleSheet(QString("QToolButton { background: %1; color: #f0f0f0; font-weight: bold; border: none;"
-                                     " border-top: %2; border-right: %3; border-bottom: %4; border-left: %5;%6"
-                                     " margin: %7px %8px %9px %10px; }")
-                                 .arg(colour.name(), edge(0, -1), edge(1, 0), edge(0, 1), edge(-1, 0), fontSize)
-                                 .arg(margin(0, -1))
-                                 .arg(margin(1, 0))
-                                 .arg(margin(0, 1))
-                                 .arg(margin(-1, 0)));
+            b->setStyleSheet("QToolButton { background: transparent; border: none; }");
         }
+        if (!netherKing && !shown.empty()) slate.groups.push_back(shown);
+        if (!slate.groups.empty()) drawn_.push_back(std::move(slate));
     }
+    art_.valid = false;
+    artLayer_->update();
     const QStringList issues = problems(*build_);
     warnings_->setText(issues.join("\n"));
     warnings_->setVisible(!issues.isEmpty());
@@ -1006,6 +1195,9 @@ void SlateEditor::showSlate() {
     sparksPage_->setVisible(kind == "sparks");
     customPage_->setVisible(kind == "custom");
     netherPage_->setVisible(kind == "netherking");
+    const QPixmap pic = s ? slatePicture(*s) : QPixmap();
+    picture_->setPixmap(pic.isNull() ? QPixmap() : pic.scaled(picture_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    picture_->setVisible(!pic.isNull());
     if (s) {
         const std::string type = slateType(*s);
         name_->setText(qs(s->value("name", "")));
@@ -1584,6 +1776,233 @@ bool SlateEditor::layoutKey(int key) {
     return true;
 }
 
+// The outline of a group of cells (union of squares) set in by `by` on every side, inside corners included: each
+// corner of the rectilinear outline moves `by` along both of its edges' inward normals.
+static QPainterPath insetOutline(const std::vector<QRectF>& squares, double by) {
+    QPainterPath all;
+    for (const QRectF& s : squares) {
+        QPainterPath p;
+        p.addRect(s);
+        all = all.united(p);
+    }
+    QPainterPath out;
+    for (QPolygonF poly : all.simplified().toSubpathPolygons()) {
+        if (!poly.isEmpty() && poly.first() == poly.last()) poly.removeLast();
+        // Drop points in the middle of a straight edge.
+        QPolygonF corners;
+        for (int k = 0; k < poly.size(); ++k) {
+            const QPointF a = poly[(k + poly.size() - 1) % poly.size()], b = poly[k], c = poly[(k + 1) % poly.size()];
+            const double cross = (b.x() - a.x()) * (c.y() - b.y()) - (b.y() - a.y()) * (c.x() - b.x());
+            if (std::abs(cross) > 1e-6) corners << b;
+        }
+        if (corners.size() < 4) continue;
+        double area = 0;
+        for (int k = 0; k < corners.size(); ++k) {
+            const QPointF& p = corners[k];
+            const QPointF& q = corners[(k + 1) % corners.size()];
+            area += p.x() * q.y() - q.x() * p.y();
+        }
+        const double side = area > 0 ? 1 : -1;
+        auto inward = [&](const QPointF& from, const QPointF& to) {
+            const QPointF e = to - from;
+            const double len = std::hypot(e.x(), e.y());
+            return QPointF(-e.y() / len, e.x() / len) * side;
+        };
+        QPolygonF moved;
+        for (int k = 0; k < corners.size(); ++k) {
+            const QPointF& prev = corners[(k + corners.size() - 1) % corners.size()];
+            const QPointF& here = corners[k];
+            const QPointF& next = corners[(k + 1) % corners.size()];
+            moved << here + (inward(prev, here) + inward(here, next)) * by;
+        }
+        moved << moved.first();
+        out.addPolygon(moved);
+    }
+    return out;
+}
+
+double SlateEditor::animationSeconds() const { return clock_.elapsed() / 1000.0; }
+
+void SlateEditor::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        art_.valid = false;
+        artLayer_->update();
+    }
+    QWidget::changeEvent(event);
+}
+
+// Each slate as one set-in shape: its nebula (or picture) across the whole shape, twinkling stars, its emblem in
+// each cell, faint lines between its own cells, one outline, and the cells' labels. The still parts are drawn
+// once into art_ (buildArt); a frame paints the drifting nebulae and the stars between them.
+void SlateEditor::buildArt() {
+    const double dpr = artLayer_->devicePixelRatioF();
+    art_ = {};
+    art_.valid = true;
+    art_.size = artLayer_->size();
+    art_.dpr = dpr;
+    art_.cellPx = cellPx_;
+    art_.origin = cells_[0][0]->geometry().topLeft();
+    auto canvas = [&] {
+        QPixmap p(art_.size * dpr);
+        p.setDevicePixelRatio(dpr);
+        p.fill(Qt::transparent);
+        return p;
+    };
+    art_.under = canvas();
+    art_.over = canvas();
+    QPainter under(&art_.under), over(&art_.over);
+    for (QPainter* p : {&under, &over}) {
+        p->setRenderHint(QPainter::Antialiasing);
+        p->setRenderHint(QPainter::SmoothPixmapTransform);
+    }
+    QFont f = font();
+    f.setBold(true);
+    f.setPixelSize(std::max(10, cellPx_ / 6));
+    over.setFont(f);
+    auto rectOf = [&](int c, int r) { return QRectF(art_.origin + QPoint(c * cellPx_, r * cellPx_), QSizeF(cellPx_, cellPx_)); };
+    // The layer hides what is under it (so a frame repaints only the layer): the board's background and its empty
+    // cells, as their buttons would draw them.
+    {
+        QPixmap back(art_.size * dpr);
+        back.setDevicePixelRatio(dpr);
+        board_->render(&back, QPoint(), QRegion(QRect(artLayer_->mapTo(board_, QPoint()), art_.size)), QWidget::DrawWindowBackground);
+        under.drawPixmap(0, 0, back);
+    }
+    std::set<std::pair<int, int>> covered;
+    for (const BoardSlate& slate : drawn_)
+        for (const auto& group : slate.groups) covered.insert(group.begin(), group.end());
+    under.setPen(Qt::NoPen);
+    under.setBrush(QColor("#1c1f26"));
+    for (int r = 0; r < 6; ++r)
+        for (int c = 0; c < 6; ++c)
+            if (onBoard({c, r}) && !covered.contains({c, r})) under.drawRoundedRect(rectOf(c, r), 4, 4);
+    const double gap = std::max(2, cellPx_ / 24);
+    const double pen = std::max(2.0, cellPx_ / 36.0);
+    const double scale = cellPx_ / 64.0;
+    for (const BoardSlate& slate : drawn_) {
+        QRectF whole;
+        for (const auto& [c, r] : slate.shape) whole |= rectOf(c, r);
+        QRegion area;
+        const Palette pal = lookPalette(slate.look, slate.tint);
+        for (const auto& group : slate.groups) {
+            std::vector<QRectF> squares;
+            for (const auto& [c, r] : group) squares.push_back(rectOf(c, r));
+            const QPainterPath outline = insetOutline(squares, gap + pen / 2);
+            area += QRegion(outline.toFillPolygon().toPolygon());
+            if (!slate.portrait.isNull()) {
+                // Cover the slate's whole shape, mirrored to match its flip (the screenshot's slate is flipped).
+                const QImage art = slate.flip ? slate.portrait : slate.portrait.mirrored(true, false);
+                const QSizeF size = QSizeF(art.size()).scaled(whole.size(), Qt::KeepAspectRatioByExpanding);
+                under.save();
+                under.setClipPath(outline);
+                under.drawImage(QRectF(whole.center() - QPointF(size.width() / 2, size.height() / 2), size), art);
+                under.restore();
+            } else {
+                // The emblem in each cell, softly glowing.
+                QColor light = pal.bright.lighter(130);
+                light.setAlphaF(0.34f);
+                over.setPen(Qt::NoPen);
+                over.setBrush(light);
+                for (const auto& [c, r] : group) {
+                    const QRectF cell = rectOf(c, r);
+                    const QRectF box = cell.adjusted(cell.width() * 0.16, cell.height() * 0.14, -cell.width() * 0.16, -cell.height() * 0.18);
+                    QTransform map;
+                    map.translate(box.left(), box.top());
+                    map.scale(box.width(), box.height());
+                    over.drawPath(map.map(emblemPath()));
+                }
+            }
+            // Faint lines where two of the slate's own cells meet.
+            over.save();
+            over.setClipPath(outline);
+            over.setPen(QPen(slate.inner, 1));
+            for (const auto& [c, r] : group)
+                for (const auto& [dc, dr] : {std::pair{1, 0}, std::pair{0, 1}})
+                    if (std::find(group.begin(), group.end(), std::pair{c + dc, r + dr}) != group.end()) {
+                        const QRectF cell = rectOf(c, r);
+                        over.drawLine(dc ? QLineF(cell.topRight(), cell.bottomRight()) : QLineF(cell.bottomLeft(), cell.bottomRight()));
+                    }
+            over.restore();
+            over.setPen(QPen(slate.line, pen, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+            over.setBrush(Qt::NoBrush);
+            over.drawPath(outline);
+            for (const auto& cell : group) {
+                const auto it = slate.labels.find(cell);
+                if (it == slate.labels.end() || it->second.isEmpty()) continue;
+                const QRectF box = rectOf(cell.first, cell.second);
+                over.setPen(QColor(0, 0, 0, 200));
+                over.drawText(box.translated(1, 1), Qt::AlignCenter, it->second);
+                over.setPen(QColor(245, 245, 245));
+                over.drawText(box, Qt::AlignCenter, it->second);
+            }
+        }
+        // Stars: fixed spots per slate, inside its shape, each twinkling at its own pace.
+        std::vector<Star> stars;
+        const std::size_t wanted = slate.shape.size() * 5;
+        unsigned h = unsigned(slate.seed) * 2654435761u + 40503u;
+        auto next = [&h] {
+            h ^= h << 13, h ^= h >> 17, h ^= h << 5;
+            return (h & 0xffff) / 65535.0;
+        };
+        for (std::size_t k = 0; k < wanted * 4 && stars.size() < wanted; ++k) {
+            Star s{QPointF(whole.left() + next() * whole.width(), whole.top() + next() * whole.height()),
+                   (0.3 + 0.7 * next()) * scale, 0.8 + 2.2 * next(), next() * 6.283};
+            const double reach = s.size * 2.6;
+            if (area.contains(QRectF(s.at - QPointF(reach, reach), QSizeF(2 * reach, 2 * reach)).toAlignedRect())) stars.push_back(s);
+        }
+        art_.areas.push_back(area);
+        art_.wholes.push_back(whole);
+        art_.stars.push_back(std::move(stars));
+    }
+}
+
+void SlateEditor::paintArt(QPainter& painter) {
+    QElapsedTimer cost;
+    cost.start();
+    if (!art_.valid || art_.size != artLayer_->size() || art_.dpr != artLayer_->devicePixelRatioF() || art_.cellPx != cellPx_ ||
+        art_.origin != cells_[0][0]->geometry().topLeft())
+        buildArt();
+    const double t = animationSeconds();
+    const double scale = cellPx_ / 64.0;   // the texture is drawn for 64 px cells
+    painter.drawPixmap(0, 0, art_.under);
+    // The nebulae: two layers of each slate's texture drifting apart, inside its shape.
+    for (std::size_t i = 0; i < drawn_.size(); ++i) {
+        const BoardSlate& slate = drawn_[i];
+        if (!slate.portrait.isNull()) continue;   // its picture covers it
+        painter.setClipRegion(art_.areas[i]);
+        const QRectF& whole = art_.wholes[i];
+        auto layer = [&](double zoom, QPointF drift, double opacity, QPainter::CompositionMode mode) {
+            const QPixmap& tex = scaledNebula(slate.look, slate.tint, scale * zoom, art_.dpr);
+            const double w = tex.width() / art_.dpr, z = scale * zoom;
+            painter.setOpacity(opacity);
+            painter.setCompositionMode(mode);
+            painter.drawTiledPixmap(whole, tex, QPointF(std::fmod((drift.x() * t + slate.seed) * z, w),
+                                                        std::fmod((drift.y() * t + slate.seed * 0.37) * z, w)));
+        };
+        layer(1.0, {6, 2.5}, 1.0, QPainter::CompositionMode_SourceOver);
+        layer(1.7, {-4, 3.5}, 0.45, QPainter::CompositionMode_Screen);
+    }
+    painter.setClipping(false);
+    painter.setOpacity(1.0);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    for (std::size_t i = 0; i < drawn_.size(); ++i) {
+        QColor glow = lookPalette(drawn_[i].look, drawn_[i].tint).accent.lighter(150);
+        for (const Star& s : art_.stars[i]) {
+            const double twinkle = 0.5 + 0.5 * std::sin(t * s.speed + s.phase);
+            const double r = s.size * (0.6 + 0.4 * twinkle);
+            glow.setAlphaF(float(0.08 + 0.35 * twinkle));
+            painter.setBrush(glow);
+            painter.drawEllipse(s.at, r * 2.6, r * 2.6);
+            painter.setBrush(QColor(255, 255, 255, int(90 + 165 * twinkle)));
+            painter.drawEllipse(s.at, r, r);
+        }
+    }
+    painter.drawPixmap(0, 0, art_.over);
+    paintMs_ = cost.nsecsElapsed() / 1e6;
+}
+
 // Board mouse handling. Outside Edit layout a click only selects a slate. In Edit layout: drag a slate to move
 // it, right-click to turn it, click an empty cell to put the selected slate there.
 // Square cells as big as the board area allows (44-128 px), centred, with the controls right under them.
@@ -1594,6 +2013,8 @@ void SlateEditor::layoutCells() {
     const int left = (w - 6 * px) / 2;
     for (int r = 0; r < 6; ++r)
         for (int c = 0; c < 6; ++c) cells_[c][r]->setGeometry(left + c * px, r * px, px, px);
+    artLayer_->setGeometry(0, 0, w, 6 * px);
+    artLayer_->update();
     below_->setGeometry(0, 6 * px + 8, w, belowHeight);
     boardArea_->setMinimumHeight(6 * 44 + 8 + belowHeight);
     if (px != cellPx_) {

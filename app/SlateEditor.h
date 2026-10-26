@@ -1,11 +1,16 @@
 #pragma once
 
+#include <QElapsedTimer>
+#include <QImage>
+#include <QPixmap>
+#include <QRegion>
 #include <QStringList>
 #include <QWidget>
 
 #include <nlohmann/json.hpp>
 
 #include <functional>
+#include <map>
 #include <vector>
 
 class QComboBox;
@@ -13,6 +18,7 @@ class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPainter;
 class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
@@ -94,6 +100,7 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void changeEvent(QEvent* event) override;   // a new theme redraws the board's still parts
 
 private:
     nlohmann::json& slates();
@@ -131,6 +138,46 @@ private:
     QWidget* board_;
     QWidget* boardArea_;                 // the cells, square and sized to fit it (see layoutCells())
     QWidget* below_;                     // Edit layout, hint and warnings, right under the cells
+    // The slates are painted on a layer above the cell buttons (which still take the mouse and tooltips): each
+    // slate as one shape set in evenly from its cells, filled with its colour and picture, with one outline round
+    // it, faint lines between its own cells and each cell's label.
+    struct BoardSlate {
+        std::string look;                                      // its nebula: a god, "legendary", "prairie", ...
+        QColor tint;                                           // custom slates' own colour (no god named)
+        QImage portrait;                                       // Pedigree of Gods' portrait, drawn upright
+        bool flip = false;
+        int seed = 0;                                          // where its stars sit
+        QColor line, inner;
+        std::vector<std::pair<int, int>> shape;                // every cell (the picture spans them all)
+        std::vector<std::vector<std::pair<int, int>>> groups;  // cells outlined together (Nether King: one each)
+        std::map<std::pair<int, int>, QString> labels;
+    };
+    std::vector<BoardSlate> drawn_;
+    QWidget* artLayer_;
+    void paintArt(QPainter& painter);
+    double animationSeconds() const;   // the nebulae drift and the stars twinkle while the board is shown
+    QElapsedTimer clock_;
+    // What stays still between frames, drawn once (again when the board, its size or the screen's scale changes):
+    // the board's background, empty cells and portraits under the nebulae, the emblems, lines, outlines and labels
+    // over the stars, each slate's area and where its stars sit. Each frame only paints the drifting nebulae and
+    // the stars.
+    struct Star {
+        QPointF at;
+        double size, speed, phase;
+    };
+    struct ArtCache {
+        bool valid = false;
+        QSize size;
+        double dpr = 0;
+        int cellPx = 0;
+        QPoint origin;
+        QPixmap under, over;
+        std::vector<QRegion> areas;   // one per drawn_ slate
+        std::vector<QRectF> wholes;
+        std::vector<std::vector<Star>> stars;
+    } art_;
+    void buildArt();
+    double paintMs_ = 0;   // the last frame's cost; a slow machine gets fewer frames
     int cellPx_ = 64;
     void layoutCells();
     int dragSlate_ = -1;                 // slate being dragged on the board
@@ -140,6 +187,7 @@ private:
     QListWidget* list_;
     QLabel* warnings_;
     QLineEdit* name_;
+    QLabel* picture_;
     QComboBox* kind_;
     QComboBox* shape_;
     QSpinBox* rotation_;

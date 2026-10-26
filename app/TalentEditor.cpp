@@ -1,4 +1,5 @@
 #include "TalentEditor.h"
+#include "GameImages.h"
 #include "Searchable.h"
 
 #include "PrismDialog.h"
@@ -12,6 +13,7 @@
 #include <QEvent>
 #include <QFrame>
 #include <QGridLayout>
+#include <QIcon>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -271,6 +273,7 @@ public:
     bool reflected = false;   // mirrored by the Inverse Image
     bool legendaryPrism = false;   // a legendary prism is gold, a rare one purple (as in game)
     bool inArea = false;      // in the prism's area (framed by the canvas)
+    QPixmap icon;             // the talent's picture from tlidb; without one the button shows its text
 
     TalentNode() {
         setCursor(Qt::PointingHandCursor);
@@ -321,7 +324,19 @@ protected:
         g.setFont(f);
         g.setPen(ink);
         const double w = r * 1.5;
-        g.drawText(QRectF(c.x() - w / 2, c.y() - w / 2, w, w), Qt::AlignCenter | Qt::TextWordWrap, text());
+        if (icon.isNull()) {
+            g.drawText(QRectF(c.x() - w / 2, c.y() - w / 2, w, w), Qt::AlignCenter | Qt::TextWordWrap, text());
+        } else {
+            // The picture, dimmed while the talent is locked; the line it gives is in the tooltip. A prism's bonus
+            // still shows as a gold diamond.
+            const double s = r * 1.35;
+            g.drawPixmap(QRectF(c.x() - s / 2, c.y() - s / 2, s, s), icon, QRectF(icon.rect()));
+            if (look == Look::Locked) g.fillRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), QColor(0, 0, 0, 140));
+            if (text().contains(QChar(0x25C6))) {
+                g.setPen(QColor(255, 200, 60));
+                g.drawText(QRectF(c.x() - r, c.y() - r * 0.95, 2 * r, r * 0.6), Qt::AlignHCenter | Qt::AlignTop, QString(QChar(0x25C6)));
+            }
+        }
         g.restore();
         if (look == Look::Locked || look == Look::Open || look == Look::Allocated) {
             const double br = std::max(9.0, r / 4.5);
@@ -416,7 +431,7 @@ protected:
 class CoreDialog : public QDialog {
 public:
     CoreDialog(const std::vector<const nlohmann::json*>& options, const QString& current, int pagePoints, const QColor& accent,
-               QWidget* parent)
+               const std::string& board, QWidget* parent)
         : QDialog(parent) {
         setWindowTitle("Core talent");
         setStyleSheet("QDialog { background: #14161b; } QLabel { color: #e8e8e8; }");
@@ -442,6 +457,11 @@ public:
                                        " font-weight: bold; background: qradialgradient(cx:0.35, cy:0.35, radius:0.8, fx:0.35, "
                                        "fy:0.35, stop:0 %1, stop:1 %2); }")
                                    .arg(accent.lighter(150).name(), accent.darker(200).name()));
+            if (const QPixmap pic = coreTalentImage(board, name.toStdString()); !pic.isNull()) {
+                orb->setText(QString());
+                orb->setPixmap(pic.scaled(orb->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                orb->setStyleSheet("QLabel { border: none; background: transparent; }");
+            }
             v->addWidget(orb, 0, Qt::AlignHCenter);
             auto* title = new QLabel(name);
             title->setStyleSheet("QLabel { font-size: 17px; font-weight: bold; }");
@@ -1041,7 +1061,7 @@ void TalentEditor::pickCore(int row, int tier) {
     if (!board) return;
     std::vector<nlohmann::json> storage;
     CoreDialog dialog(coreCards(*board, panel(row), row, tier, storage), coreIn(*board, panel(row), row, tier), panelPoints(row),
-                      godColour(panel(row).value("board", "")), this);
+                      godColour(panel(row).value("board", "")), panel(row).value("board", ""), this);
     if (dialog.exec() == QDialog::Accepted) setCore(row, tier, dialog.chosen().toStdString());
 }
 
@@ -1094,7 +1114,7 @@ void TalentEditor::refreshRow(int r) {
             const std::string god = panel(0).value("board", "");
             allowed = professions().contains(god) && std::ranges::find(professions().at(god), s) != professions().at(god).end();
         } else allowed = !isGod(s);
-        if (allowed && (!elsewhere.contains(s) || s == slug)) row.board->addItem(qs(b.value("name", s)), qs(s));
+        if (allowed && (!elsewhere.contains(s) || s == slug)) row.board->addItem(QIcon(boardImage(s)), qs(b.value("name", s)), qs(s));
     }
     if (row.board->findData(qs(slug)) < 0 && !slug.empty()) row.board->addItem(qs(slug), qs(slug));
     row.board->setCurrentIndex(std::max(0, row.board->findData(qs(slug))));
@@ -1105,6 +1125,9 @@ void TalentEditor::refreshRow(int r) {
     const QString name = board ? qs(board->value("name", slug)) : QString(r == 0 ? "Choose a god" : "Choose a profession");
     const bool locked = build_->value("character_level", kDefaultLevel) < kPageLevel[r];
     row.tab->setText(QString("  Talent Page %1%2\n  %3").arg(r + 1).arg(locked ? QString("  (opens at level %1)").arg(kPageLevel[r]) : QString()).arg(name));
+    const QPixmap emblem = boardImage(slug);   // the page's emblem, as on the in-game page list
+    row.tab->setIcon(emblem.isNull() ? QIcon() : QIcon(emblem));
+    row.tab->setIconSize(QSize(40, 40));
     row.tab->setStyleSheet(QString("QPushButton { text-align: left; color: #f2f2f2; font-size: 13px; border: 1px solid #50545c; background: "
                                    "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %1, stop:1 %2); } QPushButton:checked { border: 2px "
                                    "solid #ffffff; }")
@@ -1125,7 +1148,13 @@ void TalentEditor::refreshRow(int r) {
                     for (const auto& m : option->value("mods", nlohmann::json::array())) tip += "<br>" + qs(m.get<std::string>()).toHtmlEscaped();
                 }
         row.core[k]->setEnabled(board != nullptr);
-        row.core[k]->setText(chosen.isEmpty() ? QString("Core\n%1").arg(need) : twoLines(chosen) + QString("\n%1").arg(need));
+        // The chosen core talent's picture fills the round button (its name is in the tooltip); without one, its name.
+        const QPixmap pic = chosen.isEmpty() ? QPixmap() : coreTalentImage(slug, chosen.toStdString());
+        row.core[k]->setIcon(pic.isNull() ? QIcon() : QIcon(pic));
+        row.core[k]->setIconSize(QSize(80, 80));
+        row.core[k]->setText(chosen.isEmpty() ? QString("Core\n%1").arg(need)
+                             : pic.isNull()   ? twoLines(chosen) + QString("\n%1").arg(need)
+                                              : QString());
         row.core[k]->setToolTip(tip + "<br><br>Click to choose the core talent.");
         row.core[k]->setStyleSheet(
             chosen.isEmpty()
@@ -1200,6 +1229,7 @@ void TalentEditor::refreshNodes(int r) {
             b->reflected = false;
             b->inArea = false;
             b->type = 1;
+            b->icon = QPixmap();
             const auto it = alloc.find({c, rr});
             const int points = it == alloc.end() ? 0 : it->second;
             const int max = effectiveMax(p, *n, c, rr);
@@ -1279,6 +1309,9 @@ void TalentEditor::refreshNodes(int r) {
             // Open: its column is reached and its prerequisites are met, so it can take points.
             const bool open = c < reached && (noPrerequisites(p, *n, c, rr) || !prerequisitesMet.contains({c, rr}));
             b->look = points > 0 ? TalentNode::Look::Allocated : open ? TalentNode::Look::Open : TalentNode::Look::Locked;
+            // A reflected talent shows the picture of the talent it mirrors.
+            const tob::Cell from = source ? *source : tob::Cell{c, rr};
+            b->icon = talentImage(p.value("board", ""), from.first, from.second);
             b->setText((source ? "⇄ " : "") + first + (gained.isEmpty() ? QString() : "\n◆ " + gained));
             b->setToolTip(tip);
             b->update();

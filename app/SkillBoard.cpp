@@ -64,6 +64,16 @@ QPixmap skillIcon(const nlohmann::json* card) {
     return *it;
 }
 
+QPixmap skillIcon(const nlohmann::json* card, const QString& name) {
+    if (card) return skillIcon(card);
+    // Supports with no card, such as Clockwork Core from Youga's traits: an icon saved under the name's slug.
+    QString slug = name;
+    slug.remove('\'').replace(' ', '_');
+    if (slug.isEmpty()) return {};
+    const nlohmann::json byName = {{"slug", slug.toStdString()}};
+    return skillIcon(&byName);
+}
+
 QColor skillColor(const nlohmann::json* card) {
     if (hasTag(card, "Support")) return QColor(46, 160, 120);
     if (card && card->value("category", "") == "passive") return QColor(150, 120, 120);

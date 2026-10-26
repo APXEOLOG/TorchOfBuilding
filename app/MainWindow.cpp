@@ -6,6 +6,7 @@
 #include "SlateEditor.h"
 #include "PactEditor.h"
 #include "FollowerEditor.h"
+#include "GameImages.h"
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
@@ -388,6 +389,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     try {
         data_ = GameData::load(QDir::toNativeSeparators(dataDir_).toStdString());
         setSkillIconDir(QDir(dataDir_).filePath("icons"));
+        loadGameImages(dataDir_);
         const QDir json(QDir(dataDir_).filePath("json"));
         craftData_.legendaries = readJsonFile(json.filePath("legendaries.json"));
         craftData_.gearTypes = readJsonFile(json.filePath("gear_types.json"));
