@@ -11,8 +11,18 @@ Running it
    choose "More info" -> "Run anyway".
 3. It opens the example build (data\builds\youga_ultimate_one.json). Use New / Open / Save in the
    toolbar for your own builds. Save them anywhere; they are plain JSON files.
-   Two more Youga builds, checked against dummy runs, are in datauilds (youga_myth_test.json,
+   Two more Youga builds, checked against dummy runs, are in data\builds (youga_myth_test.json,
    youga_lewis_test.json).
+
+New in alpha.5 - please try these and tell me what feels off
+-------------------------------------------------------------
+- Upgrades tab (left, next to DPS): press Calculate. It lists the DPS change from common stat lines
+  and what each part of your build is worth (the DPS without it).
+- DPS tooltips: hover an item in Gear, a talent in Talents, a support in a Skills dropdown or a slate.
+- Slates: "Best spot" moves the selected slate to where it gives the most DPS.
+- Share codes: "Copy code" in the toolbar copies the build as text; "Import code..." opens one.
+- Support dropdowns no longer list supports that cannot support the skill.
+- An item can be worn in one slot only; items with the same name are told apart.
 
 Layout
 ------
@@ -45,6 +55,6 @@ Known gaps
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.4"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.5"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).
