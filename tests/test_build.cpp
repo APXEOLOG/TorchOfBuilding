@@ -1488,9 +1488,106 @@ TEST_CASE("Blessings: additional stacks, max stack sharing, sources that need th
     const SkillDpsResult allCrit = skillWith("Test Bolt", {"+100000 Spell Critical Strike Rating"});
     REQUIRE(allCrit.critChance == Approx(1.0));
     CHECK(skillWith("Test Bolt", {nonCrit, "+100000 Spell Critical Strike Rating"}).hitDps == Approx(allCrit.hitDps));
-    // Unable to gain Agility Blessing: no stacks even with a source.
+    // Unable to gain Agility Blessing: no stacks even with a source. (Consumption below.)
     const char* agilityOnHit = "+100% chance to gain 1 stack of Agility Blessing on hit";
     CHECK(skillWith("Test Bolt", {agilityOnHit, "Unable to gain Agility Blessing"}).hitDps == Approx(plain));
+}
+
+TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banquet, Prophecy of Punishment, trigger") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* focusOnHit = "+100% chance to gain 1 stack of Focus Blessing on hit";
+    const double focus = skillWith("Test Bolt", {focusOnHit}).hitDps;   // x1.2
+    // God's Boon every 15 s (Focus refills at once): its 10 s buffs up 2/3 of the time. "+11% per consumed stack, up
+    // to 5" counts the 4 consumed stacks (ASSUMED reading).
+    const char* boon = "God's Boon: Consumes all Focus Blessings to grant self God's Boon. Cooldown: 15 s";
+    const char* perStack = "+11% additional damage for each stack of Focus Blessing that God's Boon consumes. Lasts for 10 s. "
+                           "Stacks up to 5 time(s)";
+    const char* atMax = "+52% additional damage if God's Boon consumes max stacks of Focus Blessing. Lasts for 10 s";
+    CHECK(skillWith("Test Bolt", {focusOnHit, boon, perStack}).hitDps < focus * (1.0 + 0.44 * 2.0 / 3.0) + 1e-6 * focus);
+    CHECK(skillWith("Test Bolt", {focusOnHit, boon, atMax}).hitDps / skillWith("Test Bolt", {focusOnHit, boon}).hitDps ==
+          Approx(1.0 + 0.52 * 2.0 / 3.0));
+    // +50% additional Cooldown Recovery Speed: every 10 s, always up.
+    CHECK(skillWith("Test Bolt", {focusOnHit, boon, atMax, "+50% additional Cooldown Recovery Speed for God's Boon"}).hitDps /
+              skillWith("Test Bolt", {focusOnHit, boon, "+50% additional Cooldown Recovery Speed for God's Boon"}).hitDps ==
+          Approx(1.52));
+
+    // Divine Realm: "+6% additional damage for every stack of Blessing", all types together, up to 8 stacks.
+    const char* realm = "Click the Trait Skill to use Divine Realm on the closest enemy for 8 s. Cooldown: 8 s";
+    const char* perBlessing = "+6% additional damage for every stack of Blessing when the Divine Realm is active. Stacks up to 8 time(s)";
+    const char* divine = "Gain a Divine Blessing every 2s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing";
+    CHECK(skillWith("Test Bolt", {perBlessing, focusOnHit}).hitDps == Approx(focus));   // no Realm
+    CHECK(skillWith("Test Bolt", {realm, perBlessing, focusOnHit}).hitDps == Approx(focus * 1.24));
+    // Outside, Tenacity becomes Agility (Agility's max stays 4); inside, Agility's source still counts for Tenacity.
+    const char* toAgility = "Converts all Tenacity Blessing to Agility Blessing when outside the Divine Realm";
+    const SkillDpsResult outside = skillWith("Test Bolt", {realm, divine, toAgility});
+    const SkillDpsResult insideRun = [&] {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {realm, divine, toAgility}}});
+        build["config"]["flags"] = nlohmann::json::array({"inside divine realm"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    }();
+    CHECK(outside.hitDps == Approx(insideRun.hitDps));   // Agility at max either way (it has its own source)
+    const char* inRealm = "When in the Divine Realm, +45% additional damage to enemies in the Divine Realm";
+    CHECK(skillWith("Test Bolt", {realm, inRealm}).hitDps == Approx(plain));   // outside by default
+
+    // Desecration: +15% additional Erosion Damage taken per stack, at its max; Blasphemer turns +2 max Focus into +2
+    // Desecration (3 -> 5).
+    const char* desecrate = "Click the Trait Skill to inflict Desecration on the enemy with the highest rarity within 15m. "
+                            "Cooldown: 5s. Inflicts one-third of the max stacks each time (rounded up)";
+    const char* erosion = "Converts 100% of Cold Damage to Erosion Damage";
+    const double eroded = skillWith("Test Bolt", {erosion}).hitDps;
+    CHECK(skillWith("Test Bolt", {erosion, desecrate}).hitDps == Approx(eroded * std::pow(1.15, 3)));
+    CHECK(skillWith("Test Bolt", {erosion, desecrate, "+2 to Max Focus Blessing Stacks",
+                                  "Converts the effects of affixes that increase Max Blessings Stacks into effects that reduce Max "
+                                  "Blessings Stacks and increase Max Desecration Stacks. Increases Max Desecration Stacks by up "
+                                  "to 4 for each type of Blessings"}).hitDps == Approx(eroded * std::pow(1.15, 5)));
+
+    // Prophecy of Punishment: Lucky and +5% Max Damage per Agility stack when Agility equals Focus.
+    const char* prophecy = "Deals Lucky Damage and +5% additional Max Damage per stack of Agility Blessing when the number of "
+                           "Agility Blessing stacks equals the number of Focus Blessing stacks";
+    const char* agilityOnHit = "+100% chance to gain 1 stack of Agility Blessing on hit";
+    CHECK(skillWith("Test Bolt", {prophecy, focusOnHit, agilityOnHit}).hitDps >
+          skillWith("Test Bolt", {focusOnHit, agilityOnHit}).hitDps);
+    CHECK(skillWith("Test Bolt", {prophecy, focusOnHit}).hitDps == Approx(focus));   // 4 Focus, 0 Agility
+
+    // Immolating World: cast once every 0.5 s at 20 max Blessing stacks (12 base + 8).
+    const char* trigger = "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval "
+                          "is affected by Cast Speed";
+    CHECK(skillWith("Test Bolt", {trigger}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
+    CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks"}).castsPerSecond == Approx(2.0));
+}
+
+TEST_CASE("Blessing consumption against generation (owner): spent per cast, taken every period") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* hammer = "If the summoner has Tenacity Blessing stacks when casting this skill, consumes 1 stack of Tenacity "
+                         "Blessing to make this cast deal +30% additional damage";
+    // Gained on every hit, more than one a cast: every cast gets the bonus.
+    CHECK(skillWith("Test Bolt", {hammer, "+100% chance to gain 1 stack of Tenacity Blessing on hit"}).hitDps == Approx(plain * 1.3));
+    // No source: nothing to spend.
+    CHECK(skillWith("Test Bolt", {hammer}).hitDps == Approx(plain));
+    // Permanent stacks are never consumed, so they cannot pay for it (ASSUMED).
+    CHECK(skillWith("Test Bolt", {hammer, "Own 2 additional stacks of Tenacity Blessing"}).hitDps == Approx(plain));
+    // One stack every 10 s: that share of the casts gets it.
+    const char* slow = "Gains a stack of Tenacity Blessing per 10 s while standing still";
+    const SkillDpsResult slowRun = skillWith("Test Bolt", {hammer, slow});
+    REQUIRE(slowRun.castsPerSecond > 0.1);
+    CHECK(slowRun.hitDps == Approx(plain * (1.0 + 0.3 * 0.1 / slowRun.castsPerSecond)));
+
+    // Waiting Attack: one Agility stack every 4 s, all taken every 8 s: 2 stacks (+10%) and 1 held on average.
+    const char* waiting = "Consumes all Agility Blessing every 8s. For each stack consumed, +5% additional damage in the next 8s";
+    const char* every4 = "Gains a stack of Agility Blessing per 4 s while standing still";
+    CHECK(skillWith("Test Bolt", {every4, waiting}).hitDps ==
+          Approx(skillWith("Test Bolt", {every4, "+10% additional damage"}, {{"agility blessing", 1.0}}).hitDps));
+    // Gained on every hit: the max (4) is taken each time (+20%); refilling takes 4 / hits per second, so the
+    // stacks held average 4 x (1 - refill / 16).
+    const char* onHit = "+100% chance to gain 1 stack of Agility Blessing on hit";
+    const SkillDpsResult held = skillWith("Test Bolt", {onHit});
+    const double refill = 4.0 / (held.castsPerSecond * held.hitsPerCast);
+    REQUIRE(refill < 8.0);
+    CHECK(skillWith("Test Bolt", {onHit, waiting}).hitDps ==
+          Approx(skillWith("Test Bolt", {onHit, "+20% additional damage"}, {{"agility blessing", 4.0 * (1.0 - refill / 16.0)}}).hitDps));
 }
 
 TEST_CASE("Damage cap: 15T a second, only with Config \"damage cap\"") {

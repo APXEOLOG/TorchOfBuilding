@@ -1,6 +1,8 @@
 #include "tob/ModParser.h"
 
+#include <algorithm>
 #include <cctype>
+#include <format>
 #include <functional>
 #include <mutex>
 #include <regex>
@@ -283,6 +285,15 @@ const std::vector<std::regex>& inertPatterns() {
            // A Blessing with a dummy source already sits at max; enemies' Blessings and Block do nothing for damage.
            R"([+-]?\d+% chance to get the max stacks of (focus|agility|tenacity) blessing when|)"
            R"(for every [\d.]+ ?m of movement, gives nearby enemies|block lucky when|)"
+           // Thea: the trait skills' clicks and automatic use (modelled from the effect lines), Skill Area, defence,
+           // kills, and one-off or Life-loss effects a dummy never has (ASSUMED: the dummy's Life does not drop).
+           R"(click the trait skill to cast god's boon|automatically try to use god's boon|)"
+           R"([+-]?[\d.]+% skill area for each stack of focus blessing consumed by god's boon|)"
+           R"([+-]?[\d.]+% additional divine realm skill area|[+-]?[\d.]+% additional damage taken for every stack of any blessing|)"
+           R"(when defeating an enemy outside the divine realm|when there are no enemies in the divine realm|)"
+           R"(desecration only affects elites|up to \d+ elites within|when inflicting desecration on an elite for the first time|)"
+           R"(inflicts desecration on yourself|desecration gains an additional base effect: .* for every [\d.]+% of life the target loses|)"
+           R"(replaces the main skill with lv\. \d+ true flame immolation|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
            // does nothing for damage (owner, 2026-10-25).
            R"(activates resonance when you use the supported skill|)"
@@ -818,6 +829,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kSpacePercent = re(R"((\d) %)");
     s = std::regex_replace(s, kSpacePercent, "$1%");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
+    static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
+    if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
     s = std::regex_replace(s, kDivinity, "");
     s = std::regex_replace(s, kPlusSpace, "+$1");
     s = std::regex_replace(s, kInterval, "");
@@ -945,6 +958,21 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     return trim(s);
 }
 
+// A Blessing source flag that also carries its rate: the flag's value is the chance per trigger (0-1], its group
+// "<trigger>|<interval s>|<stacks per gain>", trigger "hit", "crit", "noncrit", "cast" or "every <s>". An empty group
+// is a source of unknown rate, counted as fast enough for any consumption (ASSUMED). The interval is filled in by
+// parseUncached from the line's "Interval: X s".
+Mod blessingSource(const std::string& stat, const std::string& trigger = {}, double chance = 1.0, double stacks = 1.0) {
+    Mod mod = make(stat, ModType::Flag, std::clamp(chance, 1e-9, 1.0));
+    if (!trigger.empty()) mod.group = trigger + "|0|" + std::format("{:g}", stacks);
+    return mod;
+}
+
+std::string capitalised(std::string s) {
+    s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+    return s;
+}
+
 // Whole lines matched before the condition and per clauses are taken off, which would split them.
 const std::vector<Rule>& wholeLineRules() {
     static const std::vector<Rule> kRules = [] {
@@ -992,7 +1020,7 @@ const std::vector<Rule>& wholeLineRules() {
         // Blessing sources (owner: max stacks whenever the build can gain them on the dummy). Triggers a dummy test
         // has (hitting, dealing damage, casting, crits, standing still, full Life, intervals) make a source; ones it
         // never has (defeats, taking damage or hits, blocking, moving, Regain) are recognised with no effect.
-        r.push_back(Rule{re(R"(^(?:[+-]?[\d.]+% chance to )?gains? (?:a |\d+ )?(?:stacks? (?:of )?)?(focus|agility|tenacity) blessing,? (.+)$)"),
+        r.push_back(Rule{re(R"(^(?:\+?([\d.]+)% chance to )?gains? (a |\d+ )?(?:stacks? (?:of )?)?(focus|agility|tenacity) blessing,? (.+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                              static const std::regex kOnDummy = re(
                                  R"(^(when hitting an enemy|upon inflicting damage|upon dealing damage|on hit|on critical strike|)"
@@ -1010,15 +1038,26 @@ const std::vector<Rule>& wholeLineRules() {
                                  {re(R"(^when reaping$)"), "Reaping"},
                                  {re(R"(^when consuming spell burst$)"), "SpellBurst"},
                              };
-                             std::string name = m[1].str();
-                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-                             const std::string trigger = m[2].str();
+                             static const std::regex kHit = re(R"(^(when hitting an enemy|upon inflicting damage.*|upon dealing damage|on hit)$)");
+                             static const std::regex kCast = re(R"(^when casting (an? (?:\w+ )?skill|this skill)$)");
+                             static const std::regex kEvery = re(R"(^per ([\d.]+) ?s while standing still$)");
+                             const double chance = m[1].matched ? std::stod(m[1].str()) / 100.0 : 1.0;
+                             const double stacks = m[2].matched && m[2].str() != "a " ? std::stod(m[2].str()) : 1.0;
+                             const std::string name = capitalised(m[3].str());
+                             const std::string trigger = m[4].str();
+                             std::smatch tm;
+                             std::string rate;
+                             if (std::regex_match(trigger, kHit)) rate = "hit";
+                             else if (trigger == "on critical strike") rate = "crit";
+                             else if (std::regex_match(trigger, kCast)) rate = "cast";
+                             else if (std::regex_match(trigger, tm, kEvery)) rate = "every " + tm[1].str();
+                             else if (trigger == "per second when at full life") rate = "every 1";
                              for (const auto& [pattern, need] : kNeeds)
                                  if (std::regex_match(trigger, pattern)) {
-                                     out.push_back(make(name + "BlessingSource" + need, ModType::Flag, 1.0));
+                                     out.push_back(blessingSource(name + "BlessingSource" + need, rate, chance, stacks));
                                      return true;
                                  }
-                             if (std::regex_match(trigger, kOnDummy)) out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
+                             if (std::regex_match(trigger, kOnDummy)) out.push_back(blessingSource(name + "BlessingSource", rate, chance, stacks));
                              else if (std::regex_match(trigger, kOffDummy))
                                  out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
                              else {
@@ -1035,33 +1074,34 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
                              return true;
                          }});
-        r.push_back(Rule{re(R"(^[+-]?[\d.]+% chance for critical strikes to grant \d+ stacks? of (focus|agility|tenacity) blessing$)"),
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance for critical strikes to grant (\d+) stacks? of (focus|agility|tenacity) blessing$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             std::string name = m[1].str();
-                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-                             out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
+                             out.push_back(blessingSource(capitalised(m[3].str()) + "BlessingSource", "crit",
+                                                          std::stod(m[1].str()) / 100.0, std::stod(m[2].str())));
                              return true;
                          }});
         // "Gains 1 stack of random Blessing upon dealing damage", "Gains 3 stack(s) of a random Blessing when consuming
         // Spell Burst": every type at max (owner: given time each type fills up; the Config lowers them).
-        r.push_back(Rule{re(R"(^gains? (?:a |\d+ )?stacks? of (?:a )?random blessing (upon dealing damage|when consuming spell burst)$)"),
+        r.push_back(Rule{re(R"(^gains? (a |\d+ )?stacks? of (?:a )?random blessing (upon dealing damage|when consuming spell burst)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             const std::string need = m[1].str() == "upon dealing damage" ? "" : "SpellBurst";
+                             const bool onDamage = m[2].str() == "upon dealing damage";
+                             const double stacks = m[1].matched && m[1].str() != "a " ? std::stod(m[1].str()) : 1.0;
+                             // Each type gets a third of the gains.
                              for (const char* t : {"Focus", "Agility", "Tenacity"})
-                                 out.push_back(make(std::string(t) + "BlessingSource" + need, ModType::Flag, 1.0));
+                                 out.push_back(onDamage ? blessingSource(std::string(t) + "BlessingSource", "hit", 1.0, stacks / 3.0)
+                                                        : blessingSource(std::string(t) + "BlessingSourceSpellBurst"));
                              return true;
                          }});
         // Grace Boots: "+20% chance for Non-Critical Strikes to grant 1 stack of Focus Blessing", "+30% for Non-Critical
         // Strikes to grant 1 stack of any Blessing": a source unless every hit crits (owner).
-        r.push_back(Rule{re(R"(^[+-]?[\d.]+%(?: chance)? for non-critical strikes to grant \d+ stacks? of (focus|agility|tenacity|any) blessing$)"),
+        r.push_back(Rule{re(R"(^\+?([\d.]+)%(?: chance)? for non-critical strikes to grant (\d+) stacks? of (focus|agility|tenacity|any) blessing$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              std::vector<std::string> types = {"Focus", "Agility", "Tenacity"};
-                             if (m[1].str() != "any") {
-                                 std::string name = m[1].str();
-                                 name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-                                 types = {name};
-                             }
-                             for (const std::string& t : types) out.push_back(make(t + "BlessingSourceNonCrit", ModType::Flag, 1.0));
+                             double stacks = std::stod(m[2].str());
+                             if (m[3].str() != "any") types = {capitalised(m[3].str())};
+                             else stacks /= 3.0;   // any Blessing: a third of the gains each
+                             for (const std::string& t : types)
+                                 out.push_back(blessingSource(t + "BlessingSourceNonCrit", "noncrit", std::stod(m[1].str()) / 100.0, stacks));
                              return true;
                          }});
         // Cover the Sun: "When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing": needs a curse.
@@ -1086,6 +1126,198 @@ const std::vector<Rule>& wholeLineRules() {
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("Hasten", ModType::Flag, 1.0);
                              mod.conditions.push_back({canonicalFlag(m[1].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Thunderclap: "If you have Agility Blessing stacks when casting the Main Skill, consumes 1 stack(s) of Agility
+        // Blessing to make that cast deal +35% additional Lightning Damage"; Burst Hammer: "If the summoner has Tenacity
+        // Blessing stacks when casting this skill, consumes 1 stack of Tenacity Blessing to make this cast deal +30%
+        // additional damage". Group "<Type>|<stacks per cast>"; SkillDps works out how many casts get it.
+        r.push_back(Rule{re(R"(^if (?:you have|the summoner has) (focus|agility|tenacity) blessing stacks when casting (?:the main skill|this skill), )"
+                            R"(consumes (\d+) stacks? of (?:focus|agility|tenacity) blessing to make (?:that|this) cast deal )" +
+                            std::string(kNum) + R"(% additional (?:(physical|fire|cold|lightning|erosion) )?damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BlessingCastBonus", ModType::Base, std::stod(m[3].str()));
+                             mod.group = capitalised(m[1].str()) + "|" + m[2].str();
+                             if (m[4].matched) mod.damageTypes = damageTypeMaskFromString(m[4].str()).value_or(0);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Waiting Attack: "Consumes all Agility Blessing every 8s. For each stack consumed, +5% additional damage in the
+        // next 8s". Group "<Type>|<period s>".
+        r.push_back(Rule{re(R"(^consumes all (focus|agility|tenacity) blessing every ([\d.]+) ?s\. for each stack consumed, )" +
+                            std::string(kNum) + R"(% additional damage in the next [\d.]+ ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BlessingPeriodicConsume", ModType::Base, std::stod(m[3].str()));
+                             mod.group = capitalised(m[1].str()) + "|" + m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Thea (Oracle) and Blessing-linked gear. Stats read in SkillDps (Blessings block, Divine Realm, Desecration).
+        // "Gain a Divine Blessing every 2s in the following order: Focus - Agility - Tenacity": each type every 6 s.
+        r.push_back(Rule{re(R"(^gain a divine blessing every ([\d.]+) ?s in the following order: .*$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string every = std::format("every {:g}", 3.0 * std::stod(m[1].str()));
+                             for (const char* t : {"Focus", "Agility", "Tenacity"})
+                                 out.push_back(blessingSource(std::string(t) + "BlessingSource", every));
+                             return true;
+                         }});
+        // Prophecy of Punishment: "Deals Lucky Damage and +5% additional Max Damage per stack of Agility Blessing when
+        // the number of Agility Blessing stacks equals the number of Focus Blessing stacks".
+        r.push_back(Rule{re(std::string(R"(^deals lucky damage and )") + kNum +
+                            R"(% additional max damage per stack of agility blessing when the number of agility blessing )"
+                            R"(stacks equals the number of focus blessing stacks$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod lucky = make("LuckyDamage", ModType::Flag, 1.0);
+                             Mod max = make("MaxDamage", ModType::Additional, std::stod(m[1].str()));
+                             max.per = PerStat{"agility blessing", 1.0, std::nullopt, false, std::nullopt};
+                             for (Mod* mod : {&lucky, &max}) mod->conditions.push_back({"agility equals focus blessing"});
+                             out.push_back(std::move(lucky));
+                             out.push_back(std::move(max));
+                             return true;
+                         }});
+        // End Night Banquet: "Loses 2 stack(s) of Agility Blessing and gains Banquet when Agility Blessing reaches max
+        // stacks" (reworded in preprocessing to "... while agility blessing is at max").
+        r.push_back(Rule{re(R"(^loses (\d+) stacks? of agility blessing and gains banquet while agility blessing is at max$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BanquetLoss", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // God's Boon (Wisdom of The Gods): "God's Boon: Consumes all Focus Blessings to grant self God's Boon. Cooldown:
+        // 15 s". The value is the cooldown.
+        r.push_back(Rule{re(R"(^god's boon: consumes all focus blessings to grant self god's boon\. cooldown: ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("GodsBoon", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // God's Boon's buffs, group "<stat>|<max or stack>|<seconds>|<stack cap>".
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% additional damage if god's boon consumes max stacks of focus blessing\. lasts for ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("GodsBoonBuff", ModType::Base, std::stod(m[1].str()));
+                             mod.group = "Damage|max|" + m[2].str() + "|0";
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% (additional damage|double damage chance) for each stack of focus blessing that god's boon )"
+                            R"(consumes\. lasts for \+?([\d.]+) ?s\. stacks up to (\d+) times?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("GodsBoonBuff", ModType::Base, std::stod(m[1].str()));
+                             mod.group = std::string(m[2].str() == "additional damage" ? "Damage" : "DoubleDamageChance") +
+                                         "|stack|" + m[3].str() + "|" + m[4].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^buffs gained from god's boon can stack (\d+) additional times?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("GodsBoonExtraStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional cooldown recovery speed for god's boon$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("GodsBoonRecovery", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Divine Realm: cast on the closest enemy for 8 s with an 8 s cooldown, or prepared every few seconds: up on the
+        // dummy. Whether the player stands in it is the Config's "inside divine realm" (owner: builds do either).
+        r.push_back(Rule{re(R"(^click the trait skill to use divine realm on the closest enemy for [\d.]+ ?s\. cooldown: [\d.]+ ?s$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("DivineRealm", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^every [\d.]+ ?s, prepares divine realm\. prioritizes triggering divine realm on the (?:nearest|farthest) enemy$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("DivineRealm", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // "+6% additional damage for every stack of Blessing when the Divine Realm is active. Stacks up to 8 time(s)":
+        // all three types together (owner).
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% additional damage for every stack of blessing when the divine realm is active\. stacks up to (\d+) times?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"total blessing", 1.0, std::stod(m[1].str()) * std::stod(m[2].str()), false, std::nullopt};
+                             mod.conditions.push_back({"divine realm active"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^converts all (tenacity|agility) blessing to (?:agility|tenacity) blessing when (outside|within) the divine realm$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[2].str() == "outside" ? "DivineRealmConvertOutside" : "DivineRealmConvertInside",
+                                                ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^the increase/decrease of max (?:tenacity|agility) blessing stacks is also applied to (?:agility|tenacity) )"
+                            R"(blessing when you're (outside of|within) the divine realm\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[1].str() == "within" ? "DivineRealmMaxShareInside" : "DivineRealmMaxShareOutside",
+                                                ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // "1.7% additional damage for every stack of any Blessing owned when outside the Divine Realm, up to an additional
+        // +34%", and the same for Attack and Cast Speed.
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% additional (damage|attack and cast speed) for every stack of any blessing owned when outside the )"
+                            R"(divine realm, up to an additional \+?([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::vector<std::string> stats =
+                                 m[2].str() == "damage" ? std::vector<std::string>{"Damage"} : std::vector<std::string>{"AttackSpeed", "CastSpeed"};
+                             for (const std::string& stat : stats) {
+                                 Mod mod = make(stat, ModType::Additional, std::stod(m[1].str()));
+                                 mod.per = PerStat{"total blessing", 1.0, std::stod(m[3].str()), false, std::nullopt};
+                                 mod.conditions.push_back({"outside divine realm"});
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string(R"(^(when in the divine realm, )?)") + kNum + R"(% additional damage to enemies in the divine realm$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             mod.conditions.push_back({m[1].matched ? "inside divine realm" : "divine realm active"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% attack and cast speed when outside the divine realm while the divine realm is active$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                                 Mod mod = make(stat, ModType::Increased, std::stod(m[1].str()));
+                                 mod.conditions.push_back({"outside divine realm"});
+                                 mod.conditions.push_back({"divine realm active"});
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        // Desecration (Blasphemer): inflicted every 5 s, each time a third of the max, refreshing the duration, so it
+        // builds to the max (owner).
+        r.push_back(Rule{re(R"(^click the trait skill to inflict desecration on the enemy with the highest rarity within [\d.]+ ?m\. )"
+                            R"(cooldown: [\d.]+ ?s\. inflicts one-third of the max stacks each time \(rounded up\)$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("InflictDesecration", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^converts the effects of affixes that increase max blessings stacks into effects that reduce max )"
+                            R"(blessings stacks and increase max desecration stacks\. increases max desecration stacks by up to (\d+) )"
+                            R"(for each type of blessings$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BlessingToDesecration", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^if the max blessings stacks are further increased when the max stacks of all blessings are 0, converts )"
+                            R"(the effects of their affixes into effects that increase max desecration stacks\. desecration stacks up )"
+                            R"(to (\d+) times$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ExtremeDesecration", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Immolating World: "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The
+        // interval is affected by Cast Speed": the main skill's casts come from this trigger alone (owner). Group: the
+        // max stacks needed, the three types together.
+        r.push_back(Rule{re(R"(^triggers a main skill once every ([\d.]+) ?s while having at least (\d+) max blessing stacks?\. )"
+                            R"(the interval is affected by cast speed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BlessingTrigger", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -1261,7 +1493,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         std::smatch wm;
         if (!std::regex_match(s, wm, rule.pattern)) continue;
         if (!rule.build(wm, result.mods, result.error)) return result;
-        for (Mod& mod : result.mods) mod.source = source;
+        for (Mod& mod : result.mods) {
+            mod.source = source;
+            // A Blessing source's rate: "<trigger>|0|<stacks>" -> "<trigger>|<interval>|<stacks>".
+            if (const auto bar = mod.group.find("|0|"); result.interval > 0 && mod.stat.find("BlessingSource") != std::string::npos &&
+                                                        bar != std::string::npos)
+                mod.group.replace(bar, 3, std::format("|{:g}|", result.interval));
+        }
         // "..., the supported skill deals ..." in the middle of the line.
         if (s.find("the supported skill") != std::string::npos) result.supportScoped = true;
         result.ok = true;

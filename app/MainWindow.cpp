@@ -132,7 +132,9 @@ nlohmann::json readJsonFile(const QString& path) {
 // Situational state the engine works out itself; showing it as a toggle would only confuse.
 const std::set<std::string> kDerivedFlags = {
     "frostbitten", "frozen", "focus blessing active", "tenacity blessing active", "night feather", "fervor", "blur", "spell aggression",
-    "affected by ailments", "cast by spell burst",
+    "affected by ailments", "cast by spell burst", "agility blessing active", "focus blessing at max",
+    "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
+    "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
@@ -1296,6 +1298,9 @@ void MainWindow::rebuildConfigPanel() {
         if (m.per) varNames.insert(m.per->var);
     }
     for (const auto& part : base.main.attackComponents) flagNames.insert("exclude " + part.name);
+    // Thea's Divine Realm: whether the player stands in it (owner: builds do either).
+    for (const Mod& m : base.mods.mods())
+        if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
     flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
     flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
 

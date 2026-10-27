@@ -774,6 +774,75 @@ TEST_CASE("Blessing sources: dummy-test triggers count, others are recognised wi
           "TenacityBlessingSourceSpellBurst");
 }
 
+TEST_CASE("Blessing sources carry their rate; consuming lines") {
+    // Chance per trigger as the flag's value; trigger, interval and stacks per gain in the group.
+    const ParseResult crit = parseModLine("+80% chance to gain 1 stack of Agility Blessing on Critical Strike. Interval: 0.1 s.");
+    REQUIRE(crit.ok);
+    CHECK(crit.mods.at(0).value == Approx(0.8));
+    CHECK(crit.mods[0].group == "crit|0.1|1");
+    CHECK(parseModLine("Gains a stack of Tenacity Blessing per 2 s while standing still").mods.at(0).group == "every 2|0|1");
+    CHECK(parseModLine("Gains 1 stack of random Blessing upon dealing damage. Interval: 1 s").mods.at(0).group == "hit|1|0.333333");
+    CHECK(parseModLine("+20% chance for Non-Critical Strikes to grant 1 stack of Focus Blessing").mods.at(0).group == "noncrit|0|1");
+    // A source of unknown rate has no group.
+    CHECK(parseModLine("Gains 1 stack(s) of Focus Blessing when Reaping").mods.at(0).group.empty());
+
+    const ParseResult thunderclap = parseModLine("[Thunderclap] If you have Agility Blessing stacks when casting the Main Skill, "
+                                                 "consumes 1 stack(s) of Agility Blessing to make that cast deal +35% additional "
+                                                 "Lightning Damage");
+    REQUIRE(thunderclap.ok);
+    CHECK(thunderclap.mods.at(0).stat == "BlessingCastBonus");
+    CHECK(thunderclap.mods[0].value == 35.0);
+    CHECK(thunderclap.mods[0].group == "Agility|1");
+    CHECK(thunderclap.mods[0].damageTypes == bit(DamageType::Lightning));
+    CHECK(parseModLine("If the summoner has Tenacity Blessing stacks when casting this skill, consumes 1 stack of Tenacity "
+                       "Blessing to make this cast deal +30% additional damage").mods.at(0).group == "Tenacity|1");
+    const ParseResult waiting = parseModLine("Consumes all Agility Blessing every 8s. For each stack consumed, +5% additional "
+                                             "damage in the next 8s");
+    REQUIRE(waiting.ok);
+    CHECK(waiting.mods.at(0).stat == "BlessingPeriodicConsume");
+    CHECK(waiting.mods[0].group == "Agility|8");
+}
+
+TEST_CASE("Thea's trait lines and Blessing gear lines parse") {
+    const char* lines[] = {
+        "Click the Trait Skill to cast God's Boon",
+        "God's Boon: Consumes all Focus Blessings to grant self God's Boon. Cooldown: 15 s",
+        "+52% additional damage if God's Boon consumes max stacks of Focus Blessing. Lasts for 10 s",
+        "Automatically try to use God's Boon when Focus Blessing is at max stacks",
+        "+10% Skill Area for each stack of Focus Blessing consumed by God's Boon. Lasts for +10 s. Stacks up to 5 time(s)",
+        "6.5% additional damage for each stack of Focus Blessing that God's Boon consumes. Lasts for 10 s. Stacks up to 5 time(s)",
+        "+8% Double Damage Chance for each stack of Focus Blessing that God's Boon consumes. Lasts for 10 s. Stacks up to 8 time(s)",
+        "Buffs gained from God's Boon can stack 1 additional time",
+        "-25% additional Cooldown Recovery Speed for God's Boon",
+        "Click the Trait Skill to use Divine Realm on the closest enemy for 8 s. Cooldown: 8 s",
+        "3.8% additional damage for every stack of Blessing when the Divine Realm is active. Stacks up to 8 time(s)",
+        "Converts all Tenacity Blessing to Agility Blessing when outside the Divine Realm",
+        "The increase/decrease of max Agility Blessing stacks is also applied to Tenacity Blessing when you're within the Divine Realm.",
+        "Every 0.4 s, Prepares Divine Realm. Prioritizes triggering Divine Realm on the nearest enemy",
+        "0.75% additional Attack and Cast Speed for every stack of any Blessing owned when outside the Divine Realm, up to an additional +15%",
+        "-1.8% additional damage taken for every stack of any blessing owned while within area of Divine Realm, up to -38%",
+        "When in the Divine Realm, +45% additional damage to enemies in the Divine Realm",
+        "+65% Attack and Cast Speed when outside the Divine Realm while the Divine Realm is active",
+        "+25% additional damage to enemies in the Divine Realm",
+        "Click the Trait Skill to inflict Desecration on the enemy with the highest rarity within 15m. Cooldown: 5s. Inflicts "
+        "one-third of the max stacks each time (rounded up)",
+        "If the Max Blessings Stacks are further increased when the max stacks of all Blessings are 0, converts the effects of their "
+        "affixes into effects that increase Max Desecration Stacks. Desecration stacks up to 25 times",
+        "Desecration only affects Elites",
+        "Loses 2 stack(s) of Agility Blessing and gains Banquet when Agility Blessing reaches max stacks",
+        "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
+        "Replaces the Main Skill with Lv. 23 True Flame Immolation",
+    };
+    for (const char* line : lines) {
+        INFO(line);
+        CHECK(parseModLine(line).ok);
+    }
+    CHECK(parseModLine("Loses 2 stack(s) of Agility Blessing and gains Banquet when Agility Blessing reaches max stacks").mods.at(0).stat ==
+          "BanquetLoss");
+    CHECK(parseModLine("+8% Double Damage Chance for each stack of Focus Blessing that God's Boon consumes. Lasts for 10 s. "
+                       "Stacks up to 8 time(s)").mods.at(0).group == "DoubleDamageChance|stack|10|8");
+}
+
 TEST_CASE("Blessing stacks, max stack sharing and stack conditions") {
     const ParseResult own = parseModLine("Own 2 additional stacks of Tenacity Blessing");
     REQUIRE(own.ok);
