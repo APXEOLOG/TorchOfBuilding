@@ -209,6 +209,10 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         // Counted as an ailment on the target only when the main skill deals Lightning Damage.
         {"inflicts numbed when dealing hit lightning damage", "InflictNumbedOnLightningHit"},
         {"inflicts numbed when this skill deals hit lightning damage", "InflictNumbedOnLightningHit"},
+        {"inflicts numbed when the supported skill deals hit lightning damage", "InflictNumbedOnLightningHit"},
+        // Chaotic Ending: Numbs while the main skill can crit with Lightning Damage (owner).
+        {"critical strikes are guaranteed to inflict numbed.", "InflictNumbedOnCrit"},
+        {"critical strikes are guaranteed to inflict numbed", "InflictNumbedOnCrit"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
         {"gains 1 stack of focus blessing when tangle casts a skill", "FocusBlessingSourceTangle"},
@@ -820,6 +824,17 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // A follower skill's debuff on what it hits ("Enemies take +12% additional Spell Damage when this skill hits").
     static const std::regex kWhenHits = re(R"( when this skill hits$)");
     s = std::regex_replace(s, kWhenHits, "");
+    // A buff for a few seconds after a Critical Strike: "+30% additional Numbed Effect on Critical Strike with
+    // Lightning Damage for 2 s", "(The supported skill) gains a buff on Critical Strike: +66% Numbed Effect for 2 s".
+    {
+        static const std::regex kOnCrit = re(R"(^(.+) on critical strike(?: with [a-z]+ damage)? for ([\d.]+) ?s$)");
+        static const std::regex kBuffOnCrit = re(R"(^gains a buff on critical strike: (.+) for ([\d.]+) ?s$)");
+        std::smatch cm;
+        if (std::regex_match(s, cm, kBuffOnCrit) || std::regex_match(s, cm, kOnCrit)) {
+            result.critBuffSeconds = std::stod(cm[2].str());
+            s = cm[1].str();
+        }
+    }
 
     // An Empower Skill's buff on the caster (Aim's Euphoria). The loader applies it for the skill's uptime, so
     // "while this skill lasts" adds nothing; a part "not affected by the effects of Empower Skills" is never scaled.
@@ -860,6 +875,49 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     std::smatch m;
     if (std::regex_match(s, m, kDealtBy)) s = m[1].str() + m[3].str() + " " + m[2].str() + "damage";
     return trim(s);
+}
+
+// Whole lines matched before the condition and per clauses are taken off, which would split them.
+const std::vector<Rule>& wholeLineRules() {
+    static const std::vector<Rule> kRules = [] {
+        std::vector<Rule> r;
+        // Electric Punishment: "+16% additional damage to Numbed enemies. For every stack of Numbed the enemy has,
+        // +1% additional damage". One line, so both parts add into one multiplier (owner).
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage to numbed enemies\. for every stack of numbed )"
+                            R"(the enemy has, (?:the supported skill deals )?)" + kNum + "% additional damage$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod flat = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             Mod perStack = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             perStack.per = PerStat{"numbed stacks", 1.0, std::nullopt, false, std::nullopt};
+                             for (Mod* mod : {&flat, &perStack}) {
+                                 mod->group = "damage to numbed enemies";
+                                 mod->conditions.push_back({"numbed"});
+                             }
+                             out.push_back(std::move(flat));
+                             out.push_back(std::move(perStack));
+                             return true;
+                         }});
+        // "Inflicts 2 additional stack(s) of Numbed": faster to max stacks, where the dummy is assumed to sit already
+        // (owner), so no DPS effect unless the Config sets fewer "numbed stacks".
+        r.push_back(Rule{re(std::string("^inflicts ") + kNum + R"( additional stacks? of numbed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("NumbedExtraStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Thunder Manipulator: "+45% additional Max Lightning Damage to an enemy when they have at least 10 stack(s)
+        // of Numbed".
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional max lightning damage to an enemy when they have )"
+                            R"(at least (\d+) stacks? of numbed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MaxDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.damageTypes = bit(DamageType::Lightning);
+                             mod.conditions.push_back({"", false, "numbed stacks", std::stod(m[2].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        return r;
+    }();
+    return kRules;
 }
 
 bool tryFixed(const std::string& s, ParseResult& result, const std::string& source) {
@@ -920,6 +978,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         return result;
     }
     if (tryFixed(s, result, source)) return result;
+    for (const Rule& rule : wholeLineRules()) {
+        std::smatch wm;
+        if (!std::regex_match(s, wm, rule.pattern)) continue;
+        if (!rule.build(wm, result.mods, result.error)) return result;
+        for (Mod& mod : result.mods) mod.source = source;
+        result.ok = true;
+        return result;
+    }
 
     std::vector<Condition> conditions;
     std::smatch m;
@@ -1227,6 +1293,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             mod.per->limit = limit;
         }
         mod.source = source;
+        mod.critBuffSeconds = result.critBuffSeconds;
         if (!effectStat.empty()) {
             mod.effectStat = effectStat;
             mod.conditions.push_back({effectFlag});

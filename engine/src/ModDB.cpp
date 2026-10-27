@@ -81,6 +81,12 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         v *= perSteps(mod, ctx);
         if (mod.per->limit) v = mod.value >= 0 ? std::min(v, *mod.per->limit) : std::max(v, -*mod.per->limit);
     }
+    if (mod.critBuffSeconds > 0.0 && ctx.config) {
+        // Up while a crit landed within the buff's duration: 1 - (1 - crit chance)^(hits in that time). The engine
+        // fills both vars from a first pass; without them the buff counts as always up.
+        const auto chance = ctx.config->var("crit chance"), hits = ctx.config->var("hits per second");
+        if (chance && hits) v *= 1.0 - std::pow(1.0 - std::clamp(*chance, 0.0, 1.0), *hits * mod.critBuffSeconds);
+    }
     return v * effectScale(mod, ctx);
 }
 

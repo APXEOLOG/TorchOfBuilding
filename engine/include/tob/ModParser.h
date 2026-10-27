@@ -21,6 +21,7 @@ struct ParseResult {
     // loader in place of the skill's usual one (AuraEffect for a passive skill).
     std::string effectStat;
     bool fixedEffect = false;   // "This effect is not affected by the effects of Empower Skills": never scaled
+    double critBuffSeconds = 0.0;   // "... on Critical Strike ... for 2 s": see Mod::critBuffSeconds
     std::string error;          // why parsing failed, for the UI and coverage report
 };
 

@@ -1250,3 +1250,38 @@ TEST_CASE("Numbed: 10 stacks of +5% additional Lightning Damage taken, scaled by
     cold["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {numb}}});
     CHECK(calculateMainSkillDps(loadBuild(attackData(), cold)).hitDps == Approx(bolt));
 }
+
+TEST_CASE("Numbed: Electric Punishment, at-least-N-stacks lines, crit Numb and buffs on Critical Strike") {
+    auto spark = [](std::initializer_list<const char*> lines, double stacks = -1.0) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (stacks >= 0.0) build["config"]["vars"] = {{"numbed stacks", stacks}};
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const char* punish = "+16% additional damage to Numbed enemies. For every stack of Numbed the enemy has, +1% additional damage";
+    const double numbed = spark({numb}).hitDps;
+    // One line, one multiplier (owner): 1 + 16% + 10 x 1%.
+    CHECK(spark({numb, punish}).hitDps == Approx(numbed * 1.26));
+    CHECK(spark({punish}).hitDps == Approx(spark({}).hitDps));   // not Numbed: nothing
+
+    // Test Spark rolls 0-300; +50% additional Max Damage only at 10 stacks.
+    const char* manip = "+50% additional Max Lightning Damage to an enemy when they have at least 10 stack(s) of Numbed";
+    CHECK(spark({numb, manip}).averageHit == Approx(spark({numb}).averageHit * 225.0 / 150.0));
+    CHECK(spark({numb, manip}, 9.0).averageHit == Approx(spark({numb}, 9.0).averageHit));
+
+    // Chaotic Ending: crits Numb while the skill can crit (spells have base crit).
+    CHECK(spark({"Critical Strikes are guaranteed to inflict Numbed."}).hitDps == Approx(numbed));
+
+    // A buff on Critical Strike for 2 s is up while a crit lands within 2 s: 1 - (1 - c)^(hits/s x 2) (owner).
+    const SkillDpsResult buffed = spark({numb, "+50% additional Numbed Effect on Critical Strike with Lightning Damage for 2 s"});
+    const double c = buffed.critChance, hits = buffed.castsPerSecond * buffed.hitsPerCast;
+    const double up = 1.0 - std::pow(1.0 - c, hits * 2.0);
+    REQUIRE(up > 0.0);
+    REQUIRE(up < 1.0);
+    CHECK(buffed.hitDps == Approx(numbed / 1.5 * (1.0 + 0.5 * (1.0 + 0.5 * up))));
+}

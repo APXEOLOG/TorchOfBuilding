@@ -55,7 +55,8 @@ bool isModelledStat(std::string_view stat) {
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
-        "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase",
+        "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
+        "NumbedExtraStacks",
     };
     return kUsed.contains(stat);
 }
@@ -66,7 +67,9 @@ double skillLevelDamageMultiplier(int level) {
     return std::pow(constants::kLevelDamageTo30, to30) * std::pow(constants::kLevelDamageAbove30, above30);
 }
 
-SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+namespace {
+
+SkillDpsResult calculateOnce(const BuildState& build) {
     using namespace constants;
     SkillDpsResult r;
     const MainSkill& s = build.main;
@@ -303,7 +306,9 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
 
     std::set<std::string> ailments(build.externalAilments.begin(), build.externalAilments.end());
     // Numbed (tlidb) comes from Lightning hits: only when the main skill's damage is Lightning.
-    if (flagSet("InflictNumbedOnLightningHit")) {
+    // Chaotic Ending's crits Numb too, while the skill can crit (crit chance from the first pass, owner).
+    if (flagSet("InflictNumbedOnLightningHit") ||
+        (flagSet("InflictNumbedOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
         bool lightning = s.damageType == DamageType::Lightning;
         for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
         if (lightning) ailments.insert("Numbed");
@@ -325,6 +330,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         if (lightningOnly) m.damageTypes = bit(DamageType::Lightning);
         db.add(m);
         cfg.vars["numbed stacks"] = stacks;
+        cfg.flags["numbed"] = true;
     }
     if (cfg.flag("frostbitten")) ailments.insert("Frostbite");
     if (cfg.flag("frozen")) ailments.insert("Freeze");
@@ -1116,6 +1122,32 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     r.breakdown.add("DPS", std::format("DPS {:.4g}", r.dps));
     fillSheet();
     return r;
+}
+
+} // namespace
+
+SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    SkillDpsResult r = calculateOnce(build);
+    // Buffs gained on Critical Strike, and Numbing on crit, need the skill's crit chance and hit rate. Neither
+    // depends on them, so a first pass finds both and a second uses them.
+    std::set<double> critBuffs;
+    bool numbOnCrit = false;
+    for (const Mod& m : build.mods.mods()) {
+        if (m.critBuffSeconds > 0.0) critBuffs.insert(m.critBuffSeconds);
+        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit";
+    }
+    if (critBuffs.empty() && !numbOnCrit) return r;
+    BuildState again = build;
+    const double hits = r.castsPerSecond * r.hitsPerCast;
+    again.config.vars["crit chance"] = r.critChance;
+    again.config.vars["hits per second"] = hits;
+    SkillDpsResult second = calculateOnce(again);
+    for (double secs : critBuffs)
+        second.breakdown.add("Buffs", std::format("On Critical Strike for {:g} s: a crit lands within it {:.0f}% of the time "
+                                                  "({:.1f}% crit, {:.2f} hits/s)", secs,
+                                                  (1.0 - std::pow(1.0 - r.critChance, hits * secs)) * 100.0,
+                                                  r.critChance * 100.0, hits));
+    return second;
 }
 
 } // namespace tob

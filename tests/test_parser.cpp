@@ -653,3 +653,18 @@ TEST_CASE("Numbed Effect, Conductive and Assassin's Dirge") {
     CHECK(dirge.mods.at(0).value == Approx(8));
     CHECK(dirge.mods.at(0).group == "all");
 }
+
+TEST_CASE("Electric Punishment's two parts share one multiplier; buffs on Critical Strike keep their duration") {
+    ParseResult r = parseModLine("The supported skill deals +16% additional damage to Numbed enemies. For every stack of Numbed "
+                                 "the enemy has, the supported skill deals +1% additional damage");
+    REQUIRE(r.ok);
+    REQUIRE(r.mods.size() == 2);
+    CHECK(r.mods[0].group == r.mods[1].group);
+    CHECK(r.mods[1].per->var == "numbed stacks");
+    ParseResult buff = parseModLine("The supported skill gains a buff on Critical Strike: +66% Numbed Effect for 2 s");
+    REQUIRE(buff.ok);
+    CHECK(buff.mods.at(0).stat == "NumbedEffect");
+    CHECK(buff.mods.at(0).critBuffSeconds == Approx(2));
+    CHECK(parseModLine("Inflicts Numbed when the supported skill deals Hit Lightning Damage").ok);
+    CHECK(parseModLine("Inflicts 2 additional stack(s) of Numbed").mods.at(0).stat == "NumbedExtraStacks");
+}
