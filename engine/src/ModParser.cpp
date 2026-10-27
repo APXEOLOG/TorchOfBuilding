@@ -134,6 +134,8 @@ struct StatWords {
 
 constexpr StatWords kPercentStats[] = {
     {"projectile speed", "ProjectileSpeed", ModType::Increased},
+    // The player's Movement Speed (tlidb: 6.5 m/s base): how far "moved recently" reaches.
+    {"movement speed", "MovementSpeed", ModType::Increased},
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
     {"duration", "SkillEffectDuration", ModType::Increased},
     {"cooldown recovery speed", "CooldownRecoverySpeed", ModType::Increased},
@@ -180,6 +182,7 @@ constexpr StatWords kPercentStats[] = {
 
 // "+X% additional <words>": each its own multiplier on the stat.
 constexpr StatWords kAdditionalStats[] = {
+    {"movement speed", "MovementSpeed", ModType::Additional},
     {"intelligence", "Intelligence", ModType::Additional},
     {"strength", "Strength", ModType::Additional},
     {"dexterity", "Dexterity", ModType::Additional},

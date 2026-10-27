@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "MovementSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -410,10 +410,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
 
     // Distance moved recently (owner: the last 4 s), for "for every N m moved recently" lines: with Config "moved
-    // recently", 4 s at the base 6.5 m/s (tlidb). ASSUMED: Movement Speed bonuses are left out (they are not read
-    // yet). Config var "metres moved recently" overrides it.
-    if (!cfg.var("metres moved recently"))
-        cfg.vars["metres moved recently"] = cfg.flag("moved recently") ? kRecentlySeconds * kBaseMovementSpeed : 0.0;
+    // recently", 4 s of moving at the character's Movement Speed, base 6.5 m/s x (1 + bonuses) x each additional
+    // bonus (tlidb). ASSUMED: the player moved the whole 4 s. Config var "metres moved recently" overrides it.
+    if (!cfg.var("metres moved recently") && cfg.flag("moved recently")) {
+        const EvalContext character{0, 0, &cfg, "", &resolver};
+        const double speed = kBaseMovementSpeed * (1.0 + db.sum(ModType::Increased, {"MovementSpeed"}, character) / 100.0) *
+                             db.more({"MovementSpeed"}, character);
+        cfg.vars["metres moved recently"] = kRecentlySeconds * std::max(0.0, speed);
+        r.breakdown.add("Speed", std::format("Moved recently: {:.1f} m/s for {:g} s, {:.0f} m", speed, kRecentlySeconds,
+                                             cfg.vars["metres moved recently"]));
+    }
 
     // Blur (tlidb manual): gaining it gives 100 Blur Rating, which drops 10 a second, and Blur ends at 0. Gaining Blur
     // again while it is active does nothing; only Valerie's Night Stroll's "Refreshes Blur upon gaining Blur" sets it
@@ -1147,11 +1153,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // chance of one more; the count does not grow between uses. The k-th extra attack deals
         // (1 + increment)^k as its own multiplier, where additional increment multiplies the increment, and
         // gets +20% increased attack speed (flat, not growing per strike). Moving interrupts it; the dummy is
-        // fought standing still. The increment does not apply to ailments (owner's best guess, untested).
+        // fought standing still: with Config "standing still while attacking" off there is no Multistrike (owner, engine
+        // rule). The increment does not apply to ailments (owner's best guess, untested).
         // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
         const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) | bit(SkillTag::Sentry);
-        const double msChance = (s.tags & noMultistrike) ? 0.0 : std::max(0.0, base("MultistrikeChance") / 100.0);
+        const double msChance = (s.tags & noMultistrike) || !cfg.flag("standing still while attacking")
+                                    ? 0.0
+                                    : std::max(0.0, base("MultistrikeChance") / 100.0);
         const double increment = base("MultistrikeIncrement") / 100.0 * db.more({"MultistrikeIncrement"}, ctx);
         const double msFull = std::floor(msChance);
         const double msExtraChance = msChance - msFull;

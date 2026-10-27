@@ -928,6 +928,8 @@ TEST_CASE("Movement lines read the Config's standing still / moved recently swit
     REQUIRE(agility.ok);
     CHECK(agility.mods.at(0).stat == "AgilityBlessingSource");
     CHECK(agility.mods[0].conditions.at(0).flag == "moved recently");
+    CHECK(parseModLine("+30% Movement Speed").mods.at(0).stat == "MovementSpeed");
+    CHECK(parseModLine("+20% additional Movement Speed").mods.at(0).type == ModType::Additional);
     const ParseResult blur = parseModLine("100% chance to gain Blur per 5 m you move");
     REQUIRE(blur.ok);
     CHECK(blur.mods.at(0).stat == "BlurSource");

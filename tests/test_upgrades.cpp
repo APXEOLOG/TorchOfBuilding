@@ -23,7 +23,7 @@ nlohmann::json myth() {
 } // namespace
 
 TEST_CASE("Stat weights: an additional damage line is its own multiplier") {
-    const auto weights = statWeights(gameData(), myth(), {"+5% additional damage", "+10% Movement Speed"});
+    const auto weights = statWeights(gameData(), myth(), {"+5% additional damage", "+10% Max Life"});
     REQUIRE(weights.size() == 2);
     CHECK(weights[0].line == "+5% additional damage");
     CHECK(weights[0].used);

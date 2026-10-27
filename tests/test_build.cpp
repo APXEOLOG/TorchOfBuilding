@@ -728,6 +728,16 @@ TEST_CASE("Multistrike: extra attacks with compounding increment and faster foll
     const SkillDpsResult one = withLines({"+100% Multistrike Chance for this skill"});
     CHECK(one.multistrikeAttacks == Approx(2.0));
     CHECK(one.hitDps == Approx(plain.hitDps * 2.0 / (1.0 + 1.0 / 1.2)));
+    // Moving interrupts Multistrike: none with Config "standing still while attacking" off (owner).
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                                  {"lines", {"+100% Multistrike Chance for this skill"}}});
+        build["config"]["flags_off"] = nlohmann::json::array({"standing still while attacking"});
+        const SkillDpsResult moving = calculateMainSkillDps(loadBuild(attackData(), build));
+        CHECK(moving.multistrikeAttacks == 1.0);
+        CHECK(moving.hitDps == Approx(plain.hitDps));
+    }
 
     // 150% with 10% increment: attacks deal 1, 1.1 and (half the time) 1.1^2.
     const double time = 1.0 + 1.5 / 1.2;
@@ -899,6 +909,10 @@ TEST_CASE("Movement: Config standing still while attacking / moved recently (own
     CHECK(run({recent}, {}, {}).hitDps == Approx(plain * 1.3));
     CHECK(run({recent}, {}, {"moved recently"}).hitDps == Approx(plain));
     CHECK(skillWith("Test Bolt", {recent}, {{"metres moved recently", 100}}).hitDps == Approx(plain * 1.4));
+    // Movement Speed lengthens it: 6.5 m/s x 2 (+100%) x 1.5 (+50% additional) x 4 s = 78 m, 7 steps of 10 m.
+    const char* perTen = "+10% additional damage for every 10 m moved recently";
+    CHECK(run({perTen}, {}, {}).hitDps == Approx(plain * 1.2));
+    CHECK(run({perTen, "+100% Movement Speed", "+50% additional Movement Speed"}, {}, {}).hitDps == Approx(plain * 1.7));
     // A Blessing gained by moving is at max while the player moved recently.
     const char* agility = "+100% chance to gain 1 stack of Agility Blessing per 2 m you move";
     CHECK(run({agility}, {}, {}).hitDps > plain);
