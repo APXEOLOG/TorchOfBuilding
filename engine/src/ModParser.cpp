@@ -213,6 +213,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         // Chaotic Ending: Numbs while the main skill can crit with Lightning Damage (owner).
         {"critical strikes are guaranteed to inflict numbed.", "InflictNumbedOnCrit"},
         {"critical strikes are guaranteed to inflict numbed", "InflictNumbedOnCrit"},
+        // Elemental Fusion ("The supported skill cannot inflict ..."): other sources still apply them (owner).
+        {"cannot inflict ignite, frostbite or numbed", "CannotInflictElementalAilments"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
         {"gains 1 stack of focus blessing when tangle casts a skill", "FocusBlessingSourceTangle"},

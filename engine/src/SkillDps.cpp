@@ -56,7 +56,7 @@ bool isModelledStat(std::string_view stat) {
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
-        "NumbedExtraStacks",
+        "NumbedExtraStacks", "CannotInflictElementalAilments",
     };
     return kUsed.contains(stat);
 }
@@ -258,8 +258,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(m);
     }
 
+    // Elemental Fusion (owner): the main skill cannot inflict Ignite, Frostbite (so no Freeze) or Numbed. The same
+    // ailments from other sources still count: the follower's, or set in the Config.
+    const bool noElementalAilments = flagSet("CannotInflictElementalAilments");
+    if (noElementalAilments)
+        r.breakdown.add("Ailments", "The main skill cannot inflict Ignite, Frostbite or Numbed; only other sources apply them");
+
     // Frostbite: the max rating is applied at once (confirmed); Frozen at 100 or more.
-    if (flagSet("InflictFrostbite")) {
+    if (flagSet("InflictFrostbite") && !noElementalAilments) {
         r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
@@ -307,8 +313,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     std::set<std::string> ailments(build.externalAilments.begin(), build.externalAilments.end());
     // Numbed (tlidb) comes from Lightning hits: only when the main skill's damage is Lightning.
     // Chaotic Ending's crits Numb too, while the skill can crit (crit chance from the first pass, owner).
-    if (flagSet("InflictNumbedOnLightningHit") ||
-        (flagSet("InflictNumbedOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
+    if (!noElementalAilments && (flagSet("InflictNumbedOnLightningHit") ||
+                                 (flagSet("InflictNumbedOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0))) {
         bool lightning = s.damageType == DamageType::Lightning;
         for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
         if (lightning) ailments.insert("Numbed");
@@ -412,6 +418,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0);
 
         for (const AilmentDef& a : kAilments) {
+            if (noElementalAilments && std::string_view(a.name) == "ignite") continue;
             const double baseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 +
                                    flatAddedAvg * (groupSum("AilmentFromFlatMin", a.name) +
                                                    groupSum("AilmentFromFlatMax", a.name)) / 200.0;   // average of the A%-B% range (confirmed)

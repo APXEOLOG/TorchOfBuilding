@@ -1285,3 +1285,32 @@ TEST_CASE("Numbed: Electric Punishment, at-least-N-stacks lines, crit Numb and b
     REQUIRE(up < 1.0);
     CHECK(buffed.hitDps == Approx(numbed / 1.5 * (1.0 + 0.5 * (1.0 + 0.5 * up))));
 }
+
+TEST_CASE("Elemental Fusion stops the main skill's Ignite, Frostbite and Numbed, not other sources'") {
+    const char* fusion = "Cannot inflict Ignite, Frostbite or Numbed";
+    auto run = [](const char* skill, std::vector<const char*> lines, std::vector<const char*> followerAilments = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!followerAilments.empty()) build["follower"] = {{"name", "Test Follower"}, {"ailments", followerAilments}};
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const double spark = run("Test Spark", {}).hitDps;
+    CHECK(run("Test Spark", {numb}).hitDps == Approx(spark * 1.5));
+    CHECK(run("Test Spark", {numb, fusion}).hitDps == Approx(spark));
+    // Owner: the follower still Numbs the target.
+    CHECK(run("Test Spark", {numb, fusion}, {"Numbed"}).hitDps == Approx(spark * 1.5));
+
+    const double bolt = run("Test Bolt", {}).hitDps;
+    CHECK(run("Test Bolt", {"Inflicts Frostbite when dealing Hit Cold Damage"}).hitDps > bolt);
+    CHECK(run("Test Bolt", {"Inflicts Frostbite when dealing Hit Cold Damage", fusion}).hitDps == Approx(bolt));
+
+    CHECK(ailmentDps(run("Test Strike", {"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"}), "ignite") > 0.0);
+    CHECK(ailmentDps(run("Test Strike", {"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance", fusion}), "ignite") == 0.0);
+    // Wilt is not elemental.
+    CHECK(ailmentDps(run("Test Strike", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", fusion}), "wilt") > 0.0);
+}

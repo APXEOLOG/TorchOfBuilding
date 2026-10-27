@@ -668,3 +668,10 @@ TEST_CASE("Electric Punishment's two parts share one multiplier; buffs on Critic
     CHECK(parseModLine("Inflicts Numbed when the supported skill deals Hit Lightning Damage").ok);
     CHECK(parseModLine("Inflicts 2 additional stack(s) of Numbed").mods.at(0).stat == "NumbedExtraStacks");
 }
+
+TEST_CASE("Elemental Fusion's line is a flag for the supported skill") {
+    ParseResult r = parseModLine("The supported skill cannot inflict Ignite, Frostbite or Numbed");
+    REQUIRE(r.ok);
+    CHECK(r.supportScoped);
+    CHECK(r.mods.at(0).stat == "CannotInflictElementalAilments");
+}
