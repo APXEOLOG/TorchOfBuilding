@@ -134,7 +134,7 @@ struct StatWords {
 
 constexpr StatWords kPercentStats[] = {
     {"projectile speed", "ProjectileSpeed", ModType::Increased},
-    // The player's Movement Speed (tlidb: 6.5 m/s base): how far "moved recently" reaches.
+    // The player's Movement Speed (tlidb: 6.5 m/s base). Parsed for lines that read it; nothing does yet.
     {"movement speed", "MovementSpeed", ModType::Increased},
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
     {"duration", "SkillEffectDuration", ModType::Increased},
@@ -1508,6 +1508,14 @@ bool tryFixed(const std::string& s, ParseResult& result, const std::string& sour
 std::string canonicalVar(std::string v) {
     v = trim(normalizeText(v));
     if (v.size() > 6 && v.compare(v.size() - 6, 6, " owned") == 0) v.resize(v.size() - 6);
+    // Enemies around or affected right now ("for each enemy affected", "for each enemy within 8 m", "for every enemy in
+    // Proximity"): an Elite counts as 5 (owner), set in SkillDps. Defeats, enemies with an ailment and the like are not
+    // this count.
+    static const std::regex kEnemyCount = re(
+        R"(^enem(?:y|ies) (?:affected(?: by (?:warcry|this skill|the skill))?|the skill affects|affected by this skill|)"
+        R"(within [\d.]+ ?m(?: nearby)?|in the area of effect|hit(?: with this skill| by .+)?|in the holy domain|)"
+        R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
+    if (std::regex_match(v, kEnemyCount)) return "enemy count";
     if (contains(v, "highest blessing")) return "highest blessing";
     if (contains(v, "focus blessing")) return "focus blessing";
     if (contains(v, "agility blessing")) return "agility blessing";
@@ -1843,7 +1851,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         p.var = canonicalVar(m[3].str());
         p.limit = limit;
         p.multiplies = result.multiplies;
-        if (p.var == "metres moved recently") p.maxSteps = maxStacks;   // a distance, capped at the stacks
+        if (p.var == "metres moved recently") {   // fully on when moved recently: needs its cap
+            if (!maxStacks && !limit) {
+                result.error = "distance moved recently with no stack cap";
+                return result;
+            }
+            p.maxSteps = maxStacks;
+        }
         per = p;
         s = m[1].str();
     } else if (maxStacks) {

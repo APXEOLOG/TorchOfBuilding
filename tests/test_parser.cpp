@@ -924,6 +924,7 @@ TEST_CASE("Movement lines read the Config's standing still / moved recently swit
     CHECK(recent.mods[0].per->var == "metres moved recently");
     CHECK(recent.mods[0].per->per == 8.0);
     CHECK(recent.mods[0].per->maxSteps == 4.0);
+    CHECK_FALSE(parseModLine("+10% additional damage for every 10 m moved recently").ok);   // no cap to sit at
     const ParseResult agility = parseModLine("50% chance to gain Agility Blessing per 6 m you move");
     REQUIRE(agility.ok);
     CHECK(agility.mods.at(0).stat == "AgilityBlessingSource");
@@ -934,6 +935,15 @@ TEST_CASE("Movement lines read the Config's standing still / moved recently swit
     REQUIRE(blur.ok);
     CHECK(blur.mods.at(0).stat == "BlurSource");
     CHECK(blur.mods[0].conditions.at(0).flag == "moved recently");
+}
+
+TEST_CASE("Enemy-count wordings share one value") {
+    for (const char* v : {"enemy affected", "enemy within 8 m", "enemy in Proximity", "enemy in the area of effect",
+                          "enemy inside Realm of Mercury", "enemy hit by the Projectiles fired by this skill"}) {
+        INFO(v);
+        CHECK(canonicalVar(v) == "enemy count");
+    }
+    CHECK(canonicalVar("enemy defeated recently") != "enemy count");
 }
 
 TEST_CASE("Ice Cage reads with its cooldown line joined on") {

@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "MovementSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -91,6 +91,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const MainSkill& s = build.main;
     ModDB db = build.mods;          // copy: the engine's built-in buffs and debuffs are added below
     Config cfg = build.config;
+
+    // Enemy counts ("for each enemy affected / within 8 m / in Proximity"): the dummy alone, an Elite counting as 5
+    // (owner), or 1 with Config "not fighting an elite". ASSUMED: the dummy is in range of every such area. Config var
+    // "enemy count" overrides it.
+    if (!cfg.var("enemy count")) cfg.vars["enemy count"] = cfg.flag("not fighting an elite") ? 1.0 : kEliteEnemyCount;
 
     VarResolver resolver;
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {
@@ -409,17 +414,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.vars["fervor rating"] = 0.0;
     }
 
-    // Distance moved recently (owner: the last 4 s), for "for every N m moved recently" lines: with Config "moved
-    // recently", 4 s of moving at the character's Movement Speed, base 6.5 m/s x (1 + bonuses) x each additional
-    // bonus (tlidb). ASSUMED: the player moved the whole 4 s. Config var "metres moved recently" overrides it.
-    if (!cfg.var("metres moved recently") && cfg.flag("moved recently")) {
-        const EvalContext character{0, 0, &cfg, "", &resolver};
-        const double speed = kBaseMovementSpeed * (1.0 + db.sum(ModType::Increased, {"MovementSpeed"}, character) / 100.0) *
-                             db.more({"MovementSpeed"}, character);
-        cfg.vars["metres moved recently"] = kRecentlySeconds * std::max(0.0, speed);
-        r.breakdown.add("Speed", std::format("Moved recently: {:.1f} m/s for {:g} s, {:.0f} m", speed, kRecentlySeconds,
-                                             cfg.vars["metres moved recently"]));
-    }
+    // "For every N m moved recently" lines (owner): with Config "moved recently" they are fully on, at their stack cap,
+    // whatever the distance (a Mobility Skill covers it in a moment). Config var "metres moved recently" sets a distance.
+    if (!cfg.var("metres moved recently"))
+        cfg.vars["metres moved recently"] = cfg.flag("moved recently") ? std::numeric_limits<double>::max() / 4.0 : 0.0;
 
     // Blur (tlidb manual): gaining it gives 100 Blur Rating, which drops 10 a second, and Blur ends at 0. Gaining Blur
     // again while it is active does nothing; only Valerie's Night Stroll's "Refreshes Blur upon gaining Blur" sets it

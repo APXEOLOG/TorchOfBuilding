@@ -904,19 +904,30 @@ TEST_CASE("Movement: Config standing still while attacking / moved recently (own
     CHECK(run({moving}, {}, {}).hitDps == Approx(plain));
     CHECK(run({still}, {}, {"standing still while attacking"}).hitDps == Approx(plain));
     CHECK(run({moving}, {}, {"standing still while attacking"}).hitDps == Approx(plain * 1.5));
-    // Moved recently is on when the build reads it: 4 s at 6.5 m/s = 26 m, 3 steps of 8 m (cap 4).
+    // Moved recently is on when the build reads it, and its lines are fully on (owner): the cap of 4 stacks.
     const char* recent = "+10% additional damage for every 8 m of movement made recently. Stacks up to 4 times.";
-    CHECK(run({recent}, {}, {}).hitDps == Approx(plain * 1.3));
+    CHECK(run({recent}, {}, {}).hitDps == Approx(plain * 1.4));
     CHECK(run({recent}, {}, {"moved recently"}).hitDps == Approx(plain));
-    CHECK(skillWith("Test Bolt", {recent}, {{"metres moved recently", 100}}).hitDps == Approx(plain * 1.4));
-    // Movement Speed lengthens it: 6.5 m/s x 2 (+100%) x 1.5 (+50% additional) x 4 s = 78 m, 7 steps of 10 m.
-    const char* perTen = "+10% additional damage for every 10 m moved recently";
-    CHECK(run({perTen}, {}, {}).hitDps == Approx(plain * 1.2));
-    CHECK(run({perTen, "+100% Movement Speed", "+50% additional Movement Speed"}, {}, {}).hitDps == Approx(plain * 1.7));
+    CHECK(skillWith("Test Bolt", {recent}, {{"metres moved recently", 16}}).hitDps == Approx(plain * 1.2));   // set: 2 steps
+    // Movement Speed does not change it.
+    CHECK(run({recent, "+100% Movement Speed"}, {}, {}).hitDps == Approx(plain * 1.4));
     // A Blessing gained by moving is at max while the player moved recently.
     const char* agility = "+100% chance to gain 1 stack of Agility Blessing per 2 m you move";
     CHECK(run({agility}, {}, {}).hitDps > plain);
     CHECK(run({agility}, {}, {"moved recently"}).hitDps == Approx(plain));
+}
+
+TEST_CASE("Enemy counts: the Elite dummy counts as 5 enemies (owner)") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* perEnemy = "+6% additional damage per enemy affected, stacking up to 8 times";
+    CHECK(skillWith("Test Bolt", {perEnemy}).hitDps == Approx(plain * 1.30));   // 5 of the 8 stacks
+    CHECK(skillWith("Test Bolt", {perEnemy}, {{"enemy count", 1}}).hitDps == Approx(plain * 1.06));
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {perEnemy}}});
+    build["config"]["flags"] = nlohmann::json::array({"not fighting an elite"});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * 1.06));
 }
 
 TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Effect") {
