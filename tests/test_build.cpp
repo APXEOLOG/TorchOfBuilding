@@ -418,6 +418,17 @@ GameData attackData() {
                                          {"stats", nlohmann::json::object()},
                                          {"levels", card({"Inexhaustible Barrage:", "Deals 100% Weapon Attack Damage.",
                                                           "Projectile Quantity of this skill +5", "Channels up to 5 stacks."})}};
+    // Projectile counts (owner, 2026-10-27).
+    auto shot = [&](const char* name, std::vector<std::string> text) {
+        d.skills[name] = {{"name", name}, {"tags", {"Attack", "Projectile", "Horizontal", "Physical"}},
+                          {"stats", nlohmann::json::object()}, {"levels", card(text)}};
+    };
+    shot("Test Arrow", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state."});
+    shot("Test Volley", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state.",
+                         "This skill's Shotgun Effect falloff coefficient is 70%"});
+    shot("Test Spikes", {"Deals 100% Weapon Attack Damage.", "Fires 2 Projectiles in its base state",
+                         "This skill's Projectile Quantity is not affected by bonuses",
+                         "The Shotgun Effect falloff coefficient of this skill is 50%"});
     // Channelled spells with their own hit rates or at-max parts (owner, 2026-10-27).
     auto spellCard = [&](const char* name, std::vector<std::string> tags, std::vector<std::string> text) {
         d.skills[name] = {{"name", name}, {"tags", tags}, {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}},
@@ -779,6 +790,34 @@ TEST_CASE("A skill's own damage over time: constant, scaled like a hit but no Hi
     // The card's "Cooldown: 5s." under the reap line limits it to 0.2 reaps/s.
     const SkillDpsResult slow = run("Test Slow Wither Beam", {});
     CHECK(slow.reapingDps == Approx(slow.dps / 1.1 * 0.5 * 0.2));
+}
+
+TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with a Shotgun Effect") {
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines,
+                  const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Without a Shotgun Effect only one of the 3 projectiles hits the dummy.
+    const double arrow = run("Test Arrow", {}).hitDps;
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity"}).hitDps == Approx(arrow));
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity"}).projectiles == 1.0);
+    // With one (70% falloff) all 3 hit, later ones at 30%; Config caps how many land.
+    CHECK(run("Test Volley", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.6));
+    CHECK(run("Test Volley", {"+2 Projectile Quantity"}, {{"projectiles hitting the dummy", 2}}).hitDps == Approx(arrow * 1.3));
+    // A support can grant the Shotgun Effect.
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect. The Shotgun Effect falloff "
+                                                      "coefficient is 70%, but it has a shorter range"}).hitDps ==
+          Approx(arrow * 1.6));
+    // A fixed count from the card ignores Projectile Quantity: 2 projectiles, the second at 50%.
+    CHECK(run("Test Spikes", {}).hitDps == Approx(arrow * 1.5));
+    CHECK(run("Test Spikes", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.5));
 }
 
 TEST_CASE("Released channels and Demolisher Charge") {

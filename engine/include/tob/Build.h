@@ -60,6 +60,13 @@ struct MainSkill {
     // damageType). One instance, refreshed while the skill keeps it up (SkillDps).
     double dotPerSecond = 0.0;
 
+    // Projectiles (owner, 2026-10-27): base count from the card ("fires 2 Projectiles in its base state"), +1 per +1
+    // Projectile Quantity unless the card says the skill's projectiles ignore it (or the skill counts its own: see
+    // SkillDps). shotgunFalloffPct > 0 or hasShotgun: later projectiles also hit the same target.
+    double baseProjectiles = 1.0;
+    bool projectileQuantityApplies = false;
+    bool hasShotgun = false;
+
     // Homing Frost Bolt style multi-projectile casts (0 = not used).
     double extraProjectilePer = 0.0;    // +1 projectile per this much Projectile Quantity
     int extraProjectileCap = 0;

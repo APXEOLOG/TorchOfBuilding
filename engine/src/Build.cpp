@@ -344,8 +344,25 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.extraProjectilePer = std::stod(m[1].str());
         s.extraProjectileCap = std::stoi(m[2].str());
     }
-    static const std::regex kFalloff(R"(shotgun effect falloff coefficient is (\d+(?:\.\d+)?)%)");
-    if (std::regex_search(text, m, kFalloff)) s.shotgunFalloffPct = std::stod(m[1].str());
+    static const std::regex kFalloff(
+        R"((?:shotgun effect falloff coefficient|shotgun effect falloff coefficient of this skill) is (\d+(?:\.\d+)?)%)");
+    if (std::regex_search(text, m, kFalloff)) {
+        s.shotgunFalloffPct = std::stod(m[1].str());
+        s.hasShotgun = true;
+    }
+    // Projectile count (owner): the card's base, +1 per +1 Projectile Quantity unless the card rules it out. Skills that
+    // count their own projectiles are left alone: Homing Frost Bolt (bolts per 2 Quantity), Ring of Blades (blades
+    // per round), Icebound Beam (Icy Blades at max), Inexhaustible Barrage (per wave), Forking Thunder and Moon's
+    // Dawn (forks).
+    static const std::regex kBaseProjectiles(R"(fires (\d+) projectile(?:s|\(s\))? (?:in its base state|in a row))");
+    if (std::regex_search(text, m, kBaseProjectiles)) s.baseProjectiles = std::stod(m[1].str());
+    static const std::regex kNoQuantity(
+        R"(not affected by projectile quantity bonuses|projectile quantity is not affected by bonuses|)"
+        R"(projectile quantity of this skill is not affected|projectile quantity does not increase)");
+    static const std::set<std::string> kOwnCount = {"Ring of Blades", "Icebound Beam", "Inexhaustible Barrage",
+                                                    "Forking Thunder", "Moon's Dawn"};
+    s.projectileQuantityApplies = (s.tags & bit(SkillTag::Projectile)) && !std::regex_search(text, kNoQuantity) &&
+                                  !kOwnCount.contains(s.name);
     static const std::regex kCondense(R"(base condensation time: (\d+(?:\.\d+)?)s)");
     if (std::regex_search(text, m, kCondense)) s.condensationTime = std::stod(m[1].str());
     static const std::regex kEfficiency(R"(cast speed affects .*?condensation time at (\d+(?:\.\d+)?)% efficiency)");

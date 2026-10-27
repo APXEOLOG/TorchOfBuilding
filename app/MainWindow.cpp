@@ -147,6 +147,7 @@ const std::set<std::string> kDerivedVars = {
 const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
     "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
+    "projectiles hitting the dummy", "ring of blades hits per blade",
 };
 
 QDoubleSpinBox* autoSpin(double value) {

@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -695,10 +695,25 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                              m.value, maxStacks));
     }
 
-    double projectiles = 1.0;
+    // Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
+    // out; Homing Frost Bolt adds a bolt per 2 Quantity (its card). Of those, the dummy takes them all only with a
+    // Shotgun Effect (the card's falloff, or a support's), later ones at (100 - falloff)% (confirmed); otherwise one.
+    // Config var "projectiles hitting the dummy" caps it (spread, angles).
+    double fired = s.baseProjectiles;
     if (s.extraProjectilePer > 0)
-        projectiles += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
+        fired += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
+    else if (s.projectileQuantityApplies)
+        fired += std::max(0.0, std::floor(base("ProjectileQuantity")));
+    const double supportFalloff = base("ShotgunFalloff");
+    const bool shotgun = s.hasShotgun || supportFalloff > 0.0;
+    const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.shotgunFalloffPct;
+    double projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
+    if (const auto cap = cfg.var("projectiles hitting the dummy")) projectiles = std::clamp(*cap, 1.0, projectiles);
     r.projectiles = projectiles;
+    if (fired > 1.0)
+        r.breakdown.add("Speed", std::format("{:g} projectiles fired, {:g} hit the dummy{}", fired, projectiles,
+                                             shotgun ? std::format(" (Shotgun Effect, later ones at {:g}%)", 100.0 - falloffPct)
+                                                     : " (no Shotgun Effect)"));
     r.doubleDamageChance = std::min(1.0, base("DoubleDamageChance") / 100.0);
 
     // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
@@ -708,10 +723,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (s.condensationTime > 0 && !cfg.var("unfired bolts")) {
         const double condense = s.condensationTime / (1.0 + s.condensationCastSpeedEfficiency * castInc / 100.0);
         const double castsCondensing = std::floor(r.castsPerSecond * condense) + 1.0;
-        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, projectiles * castsCondensing);
+        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * castsCondensing);
     }
     r.unfiredBolts = cfg.var("unfired bolts").value_or(0.0);
-    r.hitsPerCast = 1.0 + (projectiles - 1.0) * (1.0 - s.shotgunFalloffPct / 100.0);
+    r.hitsPerCast = 1.0 + (projectiles - 1.0) * (1.0 - falloffPct / 100.0);
 
     // --- Ailments: damage over time from Ignite, Wilt and Trauma ------------------------------------
     // tlidb: base damage comes from "Adds X - Y Base <Ailment> Damage" and from a share of the added

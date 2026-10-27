@@ -1288,6 +1288,13 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("GodsBoonExtraStacks", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // "The supported skill has Shotgun Effect. The Shotgun Effect falloff coefficient is 70%, but it has a shorter
+        // range": its projectiles all hit the same target, later ones at (100 - 70)%.
+        r.push_back(Rule{re(R"(^(?:the supported skill )?has shotgun effect\. the shotgun effect falloff coefficient is ([\d.]+)%(?:, but it has a shorter range)?\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Demolisher (tlidb manual): the skill gains a charge once every N s while it has none, sooner with Restoration
         // Speed; casting with a charge consumes it ("when consuming Demolisher Charge" bonuses).
         r.push_back(Rule{re(R"(^(?:the|this) skill gains (?:1 )?demolisher charge (?:once )?every ([\d.]+) ?s\.?$)"),
