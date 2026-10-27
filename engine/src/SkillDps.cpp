@@ -1233,7 +1233,30 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
 } // namespace
 
+namespace {
+
+// The game caps damage at 3T per 6 frames, 15T a second (owner). Off by default, so builds past it still compare;
+// Config "damage cap" applies it to the average. ASSUMED: bursts filling one 0.2 s window past 3T are not modelled.
+SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
+    r.uncappedDps = r.dps;
+    if (cfg.flag("damage cap") && r.dps > constants::kDamageCapPerSecond) {
+        r.dps = constants::kDamageCapPerSecond;
+        r.breakdown.add("DPS", std::format("damage cap: {:.4g} DPS lowered to {:.4g} (3T per 6 frames)", r.uncappedDps, r.dps));
+    }
+    return r;
+}
+
+SkillDpsResult calculateUncapped(const BuildState& build);
+
+} // namespace
+
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    return withDamageCap(calculateUncapped(build), build.config);
+}
+
+namespace {
+
+SkillDpsResult calculateUncapped(const BuildState& build) {
     SkillDpsResult r = calculateOnce(build);
     // Buffs gained on Critical Strike, and Numbing on crit, need the skill's crit chance and hit rate. Neither
     // depends on them, so a first pass finds both and a second uses them.
@@ -1256,5 +1279,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                                                   r.critChance * 100.0, hits));
     return second;
 }
+
+} // namespace
 
 } // namespace tob

@@ -1296,6 +1296,7 @@ void MainWindow::rebuildConfigPanel() {
         if (m.per) varNames.insert(m.per->var);
     }
     for (const auto& part : base.main.attackComponents) flagNames.insert("exclude " + part.name);
+    flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
 
     for (const std::string& name : flagNames) {
         if (kDerivedFlags.contains(name)) continue;
@@ -1365,6 +1366,7 @@ void MainWindow::recalculate() {
         out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
                "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
     };
+    if (r.uncappedDps > r.dps) row("Uncapped DPS (damage cap is on)", shortNumber(r.uncappedDps));
     row("Hit DPS", shortNumber(r.hitDps));
     for (const AilmentDps& a : r.ailments)
         row(QString::fromStdString(a.name) + " DPS", shortNumber(a.dps) + QString(" (%1 stacks)").arg(a.stacks, 0, 'f', 2));

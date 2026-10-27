@@ -28,6 +28,7 @@ inline constexpr double kMarkDamageTaken = 30.0;       // Spectral Slash's Mark:
 inline constexpr int kUnfiredBoltHoldCap = 10;
 inline constexpr double kRippleInterval = 0.03;   // Spell Ripple's "Interval: 0.03s": one timer for all Pulses (owner)
 inline constexpr double kMaxActionsPerSecond = 30.0;   // the game's attack and cast speed cap (owner)
+inline constexpr double kDamageCapPerSecond = 15e12;   // 3T per 6 frames at 30 frames/s (owner); Config "damage cap"
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
 } // namespace constants
@@ -74,6 +75,7 @@ struct SkillDpsResult {
     double rippleDps = 0.0;     // Spell Ripple's Pulses: a share of the hits' final damage
     double deteriorationDps = 0.0;
     double dps = 0.0;
+    double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)
     double averageHit = 0.0;        // one projectile, after every factor
     double castsPerSecond = 0.0;
     double hitsPerCast = 0.0;       // after shotgun falloff

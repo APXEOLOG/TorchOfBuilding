@@ -1440,6 +1440,23 @@ TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer,
           Approx(plain * 1.2));
 }
 
+TEST_CASE("Damage cap: 15T a second, only with Config \"damage cap\"") {
+    // 3T per 6 frames at 30 frames a second (owner). Off by default: DPS shows uncapped.
+    BuildState b = loadBuild(gameData(), youga3());
+    b.config.flags["damage cap"] = true;
+    const SkillDpsResult small = calculateMainSkillDps(b);
+    CHECK(small.dps == Approx(small.uncappedDps));   // under the cap: unchanged
+    for (Mod m : parseModLine("+1000% additional damage").mods) b.mods.add(m);
+    b.config.flags["damage cap"] = false;
+    const SkillDpsResult off = calculateMainSkillDps(b);
+    REQUIRE(off.dps > constants::kDamageCapPerSecond);
+    CHECK(off.uncappedDps == off.dps);
+    b.config.flags["damage cap"] = true;
+    const SkillDpsResult on = calculateMainSkillDps(b);
+    CHECK(on.dps == Approx(constants::kDamageCapPerSecond));
+    CHECK(on.uncappedDps > on.dps);
+}
+
 TEST_CASE("Attack and cast speed stop at 30 per second") {
     CHECK(skillWith("Test Bolt", {"+4000% Cast Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
     CHECK(skillWith("Test Strike", {"+4000% Attack Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
