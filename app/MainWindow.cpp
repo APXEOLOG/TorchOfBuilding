@@ -1029,10 +1029,32 @@ void MainWindow::importFromGame(GamePart part) {
     committed_ = build_;   // what the tabs wrote after loading is part of the import's undo step
     updateHistoryActions();
     setDirty(true);
-    QString message = "Imported " + done.join(", ") + ".";
-    if (!reminders.isEmpty()) message += "\n\n" + reminders.join("\n");
-    if (!notes.isEmpty()) message += "\n\nCheck these:\n• " + notes.join("\n• ");
-    QMessageBox::information(this, title, message);
+    // Testers missed the checks in a plain message: with anything to check the dialog is a warning, the checks come
+    // first in bold red, and they stay on the tab in a banner until dismissed.
+    QStringList checks = reminders;
+    for (const QString& n : notes) checks << n;
+    if (checks.isEmpty()) {
+        QMessageBox::information(this, title, "Imported " + done.join(", ") + ".");
+    } else {
+        QString list;
+        for (const QString& c : checks) list += "<li>" + c.toHtmlEscaped() + "</li>";
+        QMessageBox box(QMessageBox::Warning, title, QString(), QMessageBox::Ok, this);
+        box.setTextFormat(Qt::RichText);
+        box.setText(QString("<p style='color:#e05555; font-size:large'><b>Check the import before trusting the DPS (%1 "
+                            "item%2):</b></p><ul style='color:#e05555'><b>%3</b></ul><p>Imported %4.</p>"
+                            "<p>These stay on the tab in red until you dismiss them.</p>")
+                        .arg(checks.size())
+                        .arg(checks.size() == 1 ? "" : "s")
+                        .arg(list, done.join(", ").toHtmlEscaped()));
+        box.button(QMessageBox::Ok)->setText("I'll check them");
+        box.exec();
+    }
+    if (QLabel* banner = importBanners_[part]) {
+        QString list;
+        for (const QString& c : checks) list += "<li>" + c.toHtmlEscaped() + "</li>";
+        banner->setText("<b>Check the import:</b><ul style='margin:0'>" + list + "</ul>");
+        banner->parentWidget()->setVisible(!checks.isEmpty());
+    }
 }
 
 // An editor with an "Import from game" row above it.
@@ -1049,6 +1071,25 @@ QWidget* MainWindow::withImport(QWidget* editor, GamePart part, const QString& w
     row->addWidget(button);
     row->addStretch(1);
     layout->addLayout(row);
+    // The last import's checks, until dismissed.
+    auto* banner = new QFrame;
+    banner->setStyleSheet("QFrame { background: #5a1e1e; border: 2px solid #e05555; border-radius: 4px; } "
+                          "QLabel { color: #ffd6d6; border: none; background: transparent; }");
+    auto* bannerRow = new QHBoxLayout(banner);
+    bannerRow->setContentsMargins(8, 6, 8, 6);
+    auto* text = new QLabel;
+    text->setWordWrap(true);
+    text->setTextFormat(Qt::RichText);
+    bannerRow->addWidget(text, 1);
+    auto* dismiss = new QPushButton("Dismiss");
+    connect(dismiss, &QPushButton::clicked, banner, &QWidget::hide);
+    bannerRow->addWidget(dismiss, 0, Qt::AlignTop);
+    banner->hide();
+    importBanners_[part] = text;
+    auto* bannerHolder = new QHBoxLayout;
+    bannerHolder->setContentsMargins(6, 6, 6, 0);
+    bannerHolder->addWidget(banner);
+    layout->addLayout(bannerHolder);
     layout->addWidget(editor, 1);
     return page;
 }
@@ -1097,6 +1138,10 @@ bool MainWindow::saveBuildAs() {
 
 void MainWindow::setBuild(nlohmann::json build, bool keepHistory) {
     if (keepHistory) commitEdit();   // an edit still waiting for the pause is its own step
+    // A new or opened build: the last import's checks no longer apply.
+    if (!keepHistory)
+        for (auto& [part, banner] : importBanners_)
+            if (banner) banner->parentWidget()->hide();
     const nlohmann::json before = committed_;
     applyBuild(std::move(build));
     if (keepHistory) {

@@ -56,6 +56,8 @@ private:
     // A text file shipped next to the exe (PATCH_NOTES.txt, README.txt), shown read-only.
     void showTextFile(const QString& file, const QString& title);
     QWidget* withImport(QWidget* editor, GamePart part, const QString& what);
+    // The checks an import asks for stay on its tab, in a red banner, until dismissed (testers missed the dialog).
+    std::map<GamePart, QLabel*> importBanners_;
     bool saveBuild();
     bool saveBuildAs();
     bool confirmDiscard();
