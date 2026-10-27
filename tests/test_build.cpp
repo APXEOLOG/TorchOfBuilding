@@ -1457,6 +1457,34 @@ TEST_CASE("Damage cap: 15T a second, only with Config \"damage cap\"") {
     CHECK(on.uncappedDps > on.dps);
 }
 
+TEST_CASE("Damage cap per window: 3T in every 6 frames") {
+    // Test Bolt casts 2 times a second, one hit each: 2 of every 5 windows hold one cast. With every hit (crit or not)
+    // past 3T, each of those windows keeps 3T, so 6T a second, though the average is far over 15T.
+    const nlohmann::json on = {{"damage cap", true}, {"damage cap per window", true}};
+    auto capped = [&](std::initializer_list<const char*> lines, const nlohmann::json& flags) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        BuildState b = loadBuild(attackData(), build);
+        for (const auto& [k, v] : flags.items()) b.config.flags[k] = v.get<bool>();
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult big = capped({"+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage"}, on);
+    REQUIRE(big.uncappedDps / big.castsPerSecond > 10 * constants::kDamageCapPerWindow);
+    CHECK(big.dps == Approx(big.castsPerSecond * constants::kDamageCapPerWindow).epsilon(0.01));
+    CHECK(big.cappedWindows == Approx(big.castsPerSecond / 5.0).epsilon(0.01));
+    // The flat cap alone keeps 15T.
+    CHECK(capped({"+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage"}, {{"damage cap", true}}).dps ==
+          Approx(constants::kDamageCapPerSecond));
+    // Far under the cap nothing changes.
+    const SkillDpsResult small = capped({}, on);
+    CHECK(small.dps == Approx(small.uncappedDps));
+    CHECK(small.cappedWindows == 0.0);
+}
+
 TEST_CASE("Attack and cast speed stop at 30 per second") {
     CHECK(skillWith("Test Bolt", {"+4000% Cast Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
     CHECK(skillWith("Test Strike", {"+4000% Attack Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));

@@ -4,7 +4,9 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <random>
 #include <set>
+#include <vector>
 
 namespace tob {
 
@@ -374,6 +376,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     double projectiles = 1.0;
     if (s.extraProjectilePer > 0)
         projectiles += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
+    r.projectiles = projectiles;
+    r.doubleDamageChance = std::min(1.0, base("DoubleDamageChance") / 100.0);
 
     // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
     // docs/mechanics/homing_frost_bolt.md). ASSUMED (owner, 2026-10-27, to test further): a dummy test with 2
@@ -863,6 +867,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
                     if (&w == &weapons.front()) r.critChance = chance;
                     r.critMultiplier = critMultiplier;
+                    r.critHitRatio = critMultiplier * onCrit;
                 }
                 st.damage += hit / static_cast<double>(weapons.size());
                 st.erosion += erosion / static_cast<double>(weapons.size());
@@ -1144,6 +1149,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (flagSet("LuckyCrit")) r.critChance = 1.0 - (1.0 - r.critChance) * (1.0 - r.critChance);
     r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
     const double onCrit = db.more({"CritHitDamage"}, ctx);
+    r.critHitRatio = r.critMultiplier * onCrit;
     factor(std::format("Crit ({:.1f}% chance, x{:.2f}, x{:.2f} on crit)", r.critChance * 100.0, r.critMultiplier, onCrit),
            (1.0 - r.critChance) + r.critChance * r.critMultiplier * onCrit);
     factor("Double Damage", 1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
@@ -1196,6 +1202,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
     r.dps = r.averageHit * r.hitsPerCast * castDamage * r.tangles;
     r.hitDps = r.dps;
+    r.actionsPerSecond = castsLanding;
     addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, castsLanding * projectiles * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
@@ -1235,11 +1242,62 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
 namespace {
 
-// The game caps damage at 3T per 6 frames, 15T a second (owner). Off by default, so builds past it still compare;
-// Config "damage cap" applies it to the average. ASSUMED: bursts filling one 0.2 s window past 3T are not modelled.
+// Average DPS left after capping every 6-frame window at 3T, from 10 minutes of fighting frame by frame.
+// ASSUMED (to test, see docs/mechanics/needs-dummy-testing.md):
+// - Casts or attacks land evenly spaced; a Spell Burst's casts are spread like the others.
+// - Each one's hits (projectiles x Tangle copies) land in the same frame, or spread evenly over Config
+//   "cast spread frames" frames; Spell Ripple's Pulses ride on the hits that spawn them.
+// - Every hit rolls crit and Double Damage on its own. Ailments and other damage over time are spread evenly.
+// A fixed random seed keeps the result the same on every run.
+double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappedShare) {
+    using namespace constants;
+    constexpr int seconds = 600;
+    constexpr int frames = seconds * kFramesPerSecond;
+    const double rate = r.actionsPerSecond > 0.0 ? r.actionsPerSecond : r.castsPerSecond;
+    const int hits = std::max(1, static_cast<int>(std::lround(r.projectiles * r.tangles)));
+    const int spread = std::max(1, static_cast<int>(std::lround(cfg.var("cast spread frames").value_or(1.0))));
+    const double c = std::clamp(r.critChance, 0.0, 1.0), d = std::clamp(r.doubleDamageChance, 0.0, 1.0);
+    const double perAction = rate > 0.0 ? (r.hitDps + r.rippleDps) / rate : 0.0;
+    const double unit = perAction / hits / (((1.0 - c) + c * r.critHitRatio) * (1.0 + d));   // a non-crit single hit
+
+    std::vector<double> frame(frames, 0.0);
+    std::mt19937_64 rng(20261027);
+    auto rolls = [&rng](double p) { return p >= 1.0 || (p > 0.0 && static_cast<double>(rng() >> 11) * 0x1.0p-53 < p); };
+    for (long i = 0; rate > 0.0 && unit > 0.0; ++i) {
+        const int first = static_cast<int>((static_cast<double>(i) + 0.5) / rate * kFramesPerSecond);
+        if (first >= frames) break;
+        for (int j = 0; j < hits; ++j) {
+            double v = unit;
+            if (rolls(c)) v *= r.critHitRatio;
+            if (rolls(d)) v *= 2.0;
+            if (const int f = first + j * spread / hits; f < frames) frame[f] += v;
+        }
+    }
+    const double smooth = std::max(0.0, r.dps - r.hitDps - r.rippleDps) * kDamageCapFrames / kFramesPerSecond;
+    // The share kept scales the exact average, so the random rolls add no noise when nothing is capped.
+    double kept = 0.0, total = 0.0;
+    int over = 0;
+    for (int w = 0; w + kDamageCapFrames <= frames; w += kDamageCapFrames) {
+        double sum = smooth;
+        for (int f = w; f < w + kDamageCapFrames; ++f) sum += frame[f];
+        over += sum > kDamageCapPerWindow ? 1 : 0;
+        kept += std::min(sum, kDamageCapPerWindow);
+        total += sum;
+    }
+    cappedShare = static_cast<double>(over) / (frames / kDamageCapFrames);
+    return total > 0.0 ? r.dps * kept / total : r.dps;
+}
+
+// The game caps damage at 3T per player in every 6 frames, 15T a second (owner). Off by default, so builds past it
+// still compare. Config "damage cap" applies it to the average; with "damage cap per window" as well, window by window.
 SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
     r.uncappedDps = r.dps;
-    if (cfg.flag("damage cap") && r.dps > constants::kDamageCapPerSecond) {
+    if (!cfg.flag("damage cap")) return r;
+    if (cfg.flag("damage cap per window")) {
+        r.dps = std::min(r.dps, windowCappedDps(r, cfg, r.cappedWindows));
+        r.breakdown.add("DPS", std::format("damage cap per 0.2 s window: {:.0f}% of windows over 3T, {:.4g} DPS lowered to {:.4g}",
+                                           r.cappedWindows * 100.0, r.uncappedDps, r.dps));
+    } else if (r.dps > constants::kDamageCapPerSecond) {
         r.dps = constants::kDamageCapPerSecond;
         r.breakdown.add("DPS", std::format("damage cap: {:.4g} DPS lowered to {:.4g} (3T per 6 frames)", r.uncappedDps, r.dps));
     }

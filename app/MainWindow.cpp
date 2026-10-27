@@ -142,7 +142,7 @@ const std::set<std::string> kDerivedVars = {
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
-    "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks",
+    "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
 };
 
 QDoubleSpinBox* autoSpin(double value) {
@@ -1297,6 +1297,7 @@ void MainWindow::rebuildConfigPanel() {
     }
     for (const auto& part : base.main.attackComponents) flagNames.insert("exclude " + part.name);
     flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
+    flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
 
     for (const std::string& name : flagNames) {
         if (kDerivedFlags.contains(name)) continue;
@@ -1366,7 +1367,10 @@ void MainWindow::recalculate() {
         out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
                "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
     };
-    if (r.uncappedDps > r.dps) row("Uncapped DPS (damage cap is on)", shortNumber(r.uncappedDps));
+    if (r.uncappedDps > r.dps)
+        row("Uncapped DPS (damage cap is on)", shortNumber(r.uncappedDps) +
+                                                   (r.cappedWindows > 0 ? QString(", %1% of windows capped").arg(r.cappedWindows * 100.0, 0, 'f', 0)
+                                                                        : QString()));
     row("Hit DPS", shortNumber(r.hitDps));
     for (const AilmentDps& a : r.ailments)
         row(QString::fromStdString(a.name) + " DPS", shortNumber(a.dps) + QString(" (%1 stacks)").arg(a.stacks, 0, 'f', 2));

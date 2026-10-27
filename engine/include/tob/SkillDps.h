@@ -28,7 +28,11 @@ inline constexpr double kMarkDamageTaken = 30.0;       // Spectral Slash's Mark:
 inline constexpr int kUnfiredBoltHoldCap = 10;
 inline constexpr double kRippleInterval = 0.03;   // Spell Ripple's "Interval: 0.03s": one timer for all Pulses (owner)
 inline constexpr double kMaxActionsPerSecond = 30.0;   // the game's attack and cast speed cap (owner)
-inline constexpr double kDamageCapPerSecond = 15e12;   // 3T per 6 frames at 30 frames/s (owner); Config "damage cap"
+// The game's damage cap (owner): 3T per player in every 6 frames, at 30 frames a second, so 15T a second.
+inline constexpr int kFramesPerSecond = 30;
+inline constexpr int kDamageCapFrames = 6;
+inline constexpr double kDamageCapPerWindow = 3e12;
+inline constexpr double kDamageCapPerSecond = kDamageCapPerWindow * kFramesPerSecond / kDamageCapFrames;
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
 } // namespace constants
@@ -80,8 +84,13 @@ struct SkillDpsResult {
     double castsPerSecond = 0.0;
     double hitsPerCast = 0.0;       // after shotgun falloff
     double tangles = 1.0;
+    double projectiles = 1.0;       // whole projectiles per cast or attack
+    double actionsPerSecond = 0.0;  // casts or attacks landing a second, Spell Burst casts included (0: castsPerSecond)
     double critChance = 0.0;
     double critMultiplier = 1.0;
+    double critHitRatio = 1.0;      // a crit hit over a non-crit one (crit multiplier x "on crit" multipliers)
+    double doubleDamageChance = 0.0;
+    double cappedWindows = 0.0;     // share of 0.2 s windows over the damage cap (Config "damage cap per window")
     double unfiredBolts = 0.0;
     double multistrikeAttacks = 1.0;     // expected attacks per Multistrike chain (1 = no Multistrike)
     double spellBurstsPerSecond = 0.0;   // activations; each casts the spell Max Spell Burst times
