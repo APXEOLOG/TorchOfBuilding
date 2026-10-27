@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -726,7 +726,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * castsCondensing);
     }
     r.unfiredBolts = cfg.var("unfired bolts").value_or(0.0);
-    r.hitsPerCast = 1.0 + (projectiles - 1.0) * (1.0 - falloffPct / 100.0);
+    // Later hits' coefficient: (100 - falloff)%, times "base damage coefficient for subsequent effects of Shotgun
+    // Effect" bonuses (owner's reading: multiplicative).
+    const double laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);
+    r.hitsPerCast = 1.0 + (projectiles - 1.0) * laterHit;
 
     // --- Ailments: damage over time from Ignite, Wilt and Trauma ------------------------------------
     // tlidb: base damage comes from "Adds X - Y Base <Ailment> Damage" and from a share of the added
@@ -786,7 +789,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         for (Mod& d : debuffs) db.add(std::move(d));
     }
 
-    auto addAilments = [&](double hitsPerSecond, double flatAddedAvg) {
+    // shotgunShare: the average damage of a landing hit after the Shotgun falloff (in-game tooltip: it applies to ailment
+    // damage too). Only Wilt's independent stacks keep each hit's own value; Ignite and Trauma keep their strongest
+    // instance, the first full-damage one (owner).
+    auto addAilments = [&](double hitsPerSecond, double flatAddedAvg, double shotgunShare = 1.0) {
         // Affliction: +1% additional damage over time taken per point, max 100, scaled by Affliction Effect.
         double affliction = 0.0;
         if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
@@ -839,7 +845,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double inc = db.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
             const double more = db.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
             double v = baseAvg * stacks * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
-                       afflictionFactor;
+                       afflictionFactor * (std::string_view(a.name) == "wilt" ? shotgunShare : 1.0);
             if (a.type != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
             r.ailments.push_back({a.name, v, stacks, baseAvg});
@@ -1400,7 +1406,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Every hit of every stage rolls for ailments.
             const double hitsPerSecond = chainTime > 0 ? chainHits / chainTime : 0.0;
             addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0, hitsPerSecond * projectiles * r.tangles);
-            addAilments(hitsPerSecond * projectiles * r.tangles, flat);
+            addAilments(hitsPerSecond * projectiles * r.tangles, flat, r.hitsPerCast / projectiles);
             r.breakdown.add("DPS", std::format("combo of {} casts, {:.2f} attacks/s, {:.2f} hits/s, total {:.4g}",
                                                len, r.castsPerSecond, hitsPerSecond, r.dps));
             return r;
@@ -1498,7 +1504,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                          r.castsPerSecond * projectiles * r.tangles);
 
         // Every included part's hit rolls for ailments (a Slash-Strike form only when it is cast).
-        addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits, flat);
+        addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits, flat, r.hitsPerCast / projectiles);
 
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
         fillSheet();
@@ -1644,7 +1650,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // (Fire Explosion, Icy Blade) once per trip. Icebound Beam's projectiles are its Icy Blades, not its beam.
     double firstHits = r.hitsPerCast;   // hits of the first part per landing cast
     double extraDamage = 0.0;           // other parts, in first-part hits per second
-    double extraHits = 0.0;             // their hits per second, for ailments
+    double extraHits = 0.0;             // their hits per second
+    double extraAilmentHits = 0.0;      // the same weighted by the Shotgun falloff, for ailments
     if (channelled && (s.tags & bit(SkillTag::Spell))) {
         const double stacks = cfg.var("channeled stacks").value_or(maxChannel);
         double rate = -1.0;
@@ -1671,7 +1678,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Icebound Beam: 1 Icy Blade plus Projectile Quantity ("+1" on the card); blades after the first hit the
             // same target at the card's shotgun falloff.
             const double blades = projectileParts ? 1.0 + std::max(0.0, base("ProjectileQuantity")) : 1.0;
-            const double bladeHits = 1.0 + (blades - 1.0) * (1.0 - s.shotgunFalloffPct / 100.0);
+            const double bladeHits = 1.0 + (blades - 1.0) * laterHit;
             const double addedMin = db.sum(ModType::Base, {"AddedDamageMin"}, hitCtx) * s.addedDamageEffectiveness;
             const double addedMax = db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness;
             for (std::size_t i = 1; i < s.spellParts.size(); ++i) {
@@ -1680,6 +1687,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 const double hits = projectileParts ? bladeHits : 1.0;
                 extraDamage += trips * ratio * hits;
                 extraHits += trips * blades;
+                extraAilmentHits += trips * hits;
                 r.breakdown.add("Channelling", std::format("{}: {:.3f} per s at max, {:.3g}x the {} hit, {:.2f} hits each",
                                                            p.name, trips, ratio, s.spellParts[0].name, hits));
             }
@@ -1719,7 +1727,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         allTypes.damageTypes = kAllDamageTypesMask;
         const double flat =
             (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
-        addAilments(landingHits * r.tangles, flat);
+        addAilments(landingHits * r.tangles, flat, landingHits > 0.0 ? (castsLanding * firstHits + extraAilmentHits) / landingHits : 1.0);
     }
 
     for (const DpsFactor& f : r.factors) r.breakdown.add("Hit", std::format("{}: x{:.3f}", f.name, f.value));

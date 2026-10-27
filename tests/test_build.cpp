@@ -815,6 +815,21 @@ TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with 
     CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect. The Shotgun Effect falloff "
                                                       "coefficient is 70%, but it has a shorter range"}).hitDps ==
           Approx(arrow * 1.6));
+    // The falloff applies to ailment damage too (in-game tooltip), which matters for Wilt's independent stacks: three
+    // projectiles apply three stacks, worth 1.6 / 3 each. Ignite keeps its strongest, full-damage instance (owner).
+    const char* wilt[] = {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"};
+    CHECK(ailmentDps(run("Test Volley", {wilt[0], wilt[1], "+2 Projectile Quantity"}), "wilt") ==
+          Approx(ailmentDps(run("Test Volley", {wilt[0], wilt[1]}), "wilt") * 1.6));
+    const char* ignite[] = {"Adds 10 - 30 Base Ignite Damage", "+100% Ignite chance"};
+    CHECK(ailmentDps(run("Test Volley", {ignite[0], ignite[1], "+2 Projectile Quantity"}), "ignite") ==
+          Approx(ailmentDps(run("Test Volley", {ignite[0], ignite[1]}), "ignite")));
+    // A support without a number: later hits at 36% (in-game tooltip); "-20% base damage coefficient for subsequent
+    // effects" multiplies it (owner's reading): 36% x 0.8.
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect"}).hitDps ==
+          Approx(arrow * (1.0 + 2.0 * 0.36)));
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect",
+                             "-20% base damage coefficient for subsequent effects of Shotgun Effect for the supported skill"})
+              .hitDps == Approx(arrow * (1.0 + 2.0 * 0.288)));
     // A fixed count from the card ignores Projectile Quantity: 2 projectiles, the second at 50%.
     CHECK(run("Test Spikes", {}).hitDps == Approx(arrow * 1.5));
     CHECK(run("Test Spikes", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.5));

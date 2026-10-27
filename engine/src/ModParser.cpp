@@ -14,6 +14,9 @@ namespace tob {
 
 namespace {
 
+// In-game Shotgun Effect tooltip: "Most skills' subsequent on hit damage is 36%", unless the skill states its own.
+constexpr double kDefaultShotgunFalloff = 64.0;
+
 // The Config switch for fights that are not against an Elite. The calculator assumes the dummy, an Elite, so lines
 // "against Elites" or "when an Elite is nearby" count unless it is set (owner).
 const std::string kNotElite = "not fighting an elite";
@@ -1290,6 +1293,20 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         // "The supported skill has Shotgun Effect. The Shotgun Effect falloff coefficient is 70%, but it has a shorter
         // range": its projectiles all hit the same target, later ones at (100 - 70)%.
+        // "-20% base damage coefficient for subsequent effects (Projectiles) of Shotgun Effect for the supported skill":
+        // multiplies the later hits' coefficient (owner's reading, 2026-10-27: 36% x 0.8 = 28.8%).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% base damage coefficient for subsequent (?:effects|projectiles) of shotgun effect(?: for the supported skill)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShotgunSubsequent", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Without a number (Sparkle: Magnetic Field), most skills' later hits deal 36% (in-game Shotgun Effect tooltip):
+        // a 64% falloff.
+        r.push_back(Rule{re(R"(^(?:the supported skill )?has shotgun effect\.?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShotgunFalloff", ModType::Base, kDefaultShotgunFalloff));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^(?:the supported skill )?has shotgun effect\. the shotgun effect falloff coefficient is ([\d.]+)%(?:, but it has a shorter range)?\.?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
