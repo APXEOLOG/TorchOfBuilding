@@ -58,6 +58,9 @@ bool isModelledStat(std::string_view stat) {
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
         "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion",
+        "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase",
+        // Blessings gained only in ways a dummy test never triggers: no stacks unless set in the Config.
+        "FocusBlessingSourceOffDummy", "AgilityBlessingSourceOffDummy", "TenacityBlessingSourceOffDummy",
     };
     return kUsed.contains(stat);
 }
@@ -192,7 +195,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.per = perVar("agility blessing");
         db.add(m);
     }
-    if (!cfg.var("tenacity blessing")) cfg.vars["tenacity blessing"] = 0.0;
+    // Tenacity Blessing (tlidb): an additional 4% damage reduction per stack, 4 stacks at base; at max when the build
+    // gains it on the dummy, the Config can set fewer (owner). Sacrifice changes the base effect to additional damage
+    // per stack, adding into one multiplier like Focus Blessing.
+    const double maxTenacity = kBaseMaxBlessings + base("MaxTenacityBlessing");
+    const double tenacity = std::min(
+        maxTenacity, cfg.var("tenacity blessing").value_or(flagSet("TenacityBlessingSource") ? maxTenacity : 0.0));
+    cfg.vars["tenacity blessing"] = tenacity;
+    if (tenacity > 0) {
+        cfg.flags["tenacity blessing active"] = true;
+        if (const Mod* sacrifice = db.findOverride("TenacityBase", ctx)) {
+            Mod m = builtin("Damage", ModType::Additional, sacrifice->value, "Tenacity Blessing (Sacrifice)");
+            m.per = perVar("tenacity blessing");
+            db.add(m);
+        }
+    }
 
     // Fervor (owner, confirmed): +2% Critical Strike Rating per point of Fervor Rating, max 100 and no decay
     // by default, so a dummy sits at max. Fervor Effect scales this and every "Fervor gains an additional
@@ -724,6 +741,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken"}, typed);
         if (flagSet("InflictFrostbite"))
             bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
+        if (tenacity > 0) {
+            SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(maxTenacity, 0));
+            row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
+            sources(row, ModType::Base, {"MaxTenacityBlessing"}, ctx, false);
+        }
         if (focus > 0) {
             SheetStat& row = add(engineOnly, "Max Focus Blessing", num(maxFocus, 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});

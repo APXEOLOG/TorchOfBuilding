@@ -311,7 +311,7 @@ TEST_CASE("Fervor, Blessing, Blur, Intimidated, Lucky and gained-damage wordings
 
     ParseResult divine = parseModLine(
         "Gain a Divine Blessing every 2s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing");
-    REQUIRE(divine.mods.size() == 2);
+    REQUIRE(divine.mods.size() == 3);   // Focus, Agility and Tenacity
     CHECK(divine.mods[1].stat == "AgilityBlessingSource");
     CHECK(parseModLine("+2% additional damage for the supported skill for each stack of Agility Blessing").mods.at(0).per->var ==
           "agility blessing");
@@ -734,4 +734,15 @@ TEST_CASE("Damage against Elites counts unless 'not fighting an elite' is set") 
     REQUIRE(nearby.ok);
     CHECK(nearby.mods.at(0).conditions.at(0).flag == "not fighting an elite");
     CHECK(nearby.mods.at(0).conditions.at(0).negate);
+}
+
+TEST_CASE("Blessing sources: dummy-test triggers count, others are recognised without effect") {
+    CHECK(parseModLine("This unit and allies gain 3 stack(s) of Tenacity Blessing when casting this skill").mods.at(0).stat ==
+          "TenacityBlessingSource");
+    CHECK(parseModLine("Gains a stack of Tenacity Blessing per 1 s while standing still").mods.at(0).stat == "TenacityBlessingSource");
+    CHECK(parseModLine("+20% chance to gain 1 stack of Agility Blessing on defeat").mods.at(0).stat == "AgilityBlessingSourceOffDummy");
+    CHECK(parseModLine("30% chance to gain Agility Blessing per 2 m you move").mods.at(0).stat == "AgilityBlessingSourceOffDummy");
+    CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s").mods.size() == 3);
+    CHECK(parseModLine("Gain a Divine Blessing every 3s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing")
+              .mods.size() == 3);
 }

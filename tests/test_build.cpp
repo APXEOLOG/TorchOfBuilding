@@ -1400,3 +1400,24 @@ TEST_CASE("Additional Affliction effect, Paralysis for Attacks only, and damage 
     };
     CHECK(rot(true) == Approx(rot(false) * 1.2));
 }
+
+TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer, up to the max; Sacrifice") {
+    const char* sacrifice = "[Sacrifice] Changes the base effect of Tenacity Blessing to: +8% additional damage";
+    const char* onHit = "+50% chance to gain 1 stack(s) of Tenacity Blessing when hitting an enemy";
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    // No way to gain it: no stacks, so Sacrifice does nothing.
+    CHECK(skillWith("Test Bolt", {sacrifice}).hitDps == Approx(plain));
+    // Gained on hit: 4 stacks x 8%, one multiplier; +2 max stacks -> 6.
+    CHECK(skillWith("Test Bolt", {sacrifice, onHit}).hitDps == Approx(plain * 1.32));
+    CHECK(skillWith("Test Bolt", {sacrifice, onHit, "+2 to Max Tenacity Blessing Stacks"}).hitDps == Approx(plain * 1.48));
+    // The Config sets fewer, and never more than the max.
+    CHECK(skillWith("Test Bolt", {sacrifice, onHit}, {{"tenacity blessing", 1.0}}).hitDps == Approx(plain * 1.08));
+    CHECK(skillWith("Test Bolt", {sacrifice, onHit}, {{"tenacity blessing", 9.0}}).hitDps == Approx(plain * 1.32));
+    // Gained only on defeat: a dummy never dies, so no stacks unless the Config sets them.
+    const char* onDefeat = "+5% chance to gain 1 stack of Tenacity Blessing on defeat";
+    CHECK(skillWith("Test Bolt", {sacrifice, onDefeat}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {sacrifice, onDefeat}, {{"tenacity blessing", 2.0}}).hitDps == Approx(plain * 1.16));
+    // Focus Blessing the same way: gained upon inflicting damage, +5% per stack at 4 stacks.
+    CHECK(skillWith("Test Bolt", {"Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s"}).hitDps ==
+          Approx(plain * 1.2));
+}

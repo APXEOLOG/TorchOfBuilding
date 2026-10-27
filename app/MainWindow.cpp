@@ -131,7 +131,7 @@ nlohmann::json readJsonFile(const QString& path) {
 
 // Situational state the engine works out itself; showing it as a toggle would only confuse.
 const std::set<std::string> kDerivedFlags = {
-    "frostbitten", "frozen", "focus blessing active", "night feather", "fervor", "blur", "spell aggression",
+    "frostbitten", "frozen", "focus blessing active", "tenacity blessing active", "night feather", "fervor", "blur", "spell aggression",
     "affected by ailments", "cast by spell burst",
 };
 const std::set<std::string> kDerivedVars = {

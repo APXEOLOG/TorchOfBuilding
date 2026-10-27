@@ -951,6 +951,67 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // "Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn" (also every N s while
+        // standing still).
+        r.push_back(Rule{re(R"(^gains? (?:a |\d+ )?stacks? of tenacity blessing ?, agility blessing ?, and focus blessing )"
+                            R"((?:in turn|every [\d.]+ ?s while standing still)$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             for (const char* f : {"TenacityBlessingSource", "AgilityBlessingSource", "FocusBlessingSource"})
+                                 out.push_back(make(f, ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Blessing sources (owner: max stacks whenever the build can gain them on the dummy). Triggers a dummy test
+        // has (hitting, dealing damage, casting, crits, standing still, full Life, intervals) make a source; ones it
+        // never has (defeats, taking damage or hits, blocking, moving, Regain) are recognised with no effect.
+        r.push_back(Rule{re(R"(^(?:[+-]?[\d.]+% chance to )?gains? (?:a |\d+ )?stacks? of (focus|agility|tenacity) blessing,? (.+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             static const std::regex kOnDummy = re(
+                                 R"(^(when hitting an enemy|upon inflicting damage|when casting an? (?:\w+ )?skill|)"
+                                 R"(when casting this skill|per [\d.]+ ?s while standing still|per second when at full life)$)");
+                             static const std::regex kOffDummy = re(
+                                 R"(^(on defeat|on taking damage|when taking (?:\w+ )?damage|when blocking|when regaining|)"
+                                 R"(if you have blocked recently|after taking a hit.*)$)");
+                             std::string name = m[1].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             const std::string trigger = m[2].str();
+                             if (std::regex_match(trigger, kOnDummy)) out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
+                             else if (std::regex_match(trigger, kOffDummy))
+                                 out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
+                             else {
+                                 err = "blessing gained '" + trigger + "': not known whether a dummy test triggers it";
+                                 return false;
+                             }
+                             return true;
+                         }});
+        // An ally's skill: "This unit and allies gain 3 stack(s) of Tenacity Blessing when casting this skill".
+        r.push_back(Rule{re(R"(^this unit and allies gain \d+ stacks? of (focus|agility|tenacity) blessing when casting this skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[1].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^[+-]?[\d.]+% chance for critical strikes to grant \d+ stacks? of (focus|agility|tenacity) blessing$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[1].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // "+30% chance to gain Agility Blessing per 2 m you move": the dummy test stands still.
+        r.push_back(Rule{re(R"(^[+-]?[\d.]+% chance to gain (focus|agility|tenacity) blessing per [\d.]+ ?m you move$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[1].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Sacrifice (core talent): "Changes the base effect of Tenacity Blessing to: +8% additional damage" per stack.
+        r.push_back(Rule{re(std::string(R"(^changes the base effect of tenacity blessing to: )") + kNum + R"(% additional damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TenacityBase", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Burning Shot's explosion (tlidb): "This skill causes an explosion upon hitting an Ignited enemy, dealing True
         // Damage equal to 100% of the Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's
         // Cooldown for the same enemy: 5s". Value = % of Ignite DPS, group = cooldown (s).
@@ -1059,6 +1120,7 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "cursed") || contains(f, "curse")) return "cursed";
     if (contains(f, "affected by ailment")) return "affected by ailments";
     if (contains(f, "focus blessing")) return "focus blessing active";
+    if (contains(f, "tenacity blessing")) return "tenacity blessing active";
     if (contains(f, "fervor")) return "fervor";
     if (f == "blur" || f == "blur is active" || f == "having blur") return "blur";
     if (contains(f, "spell aggression")) return "spell aggression";
@@ -1147,7 +1209,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kDivineBlessing = re(R"(^gain a divine blessing every [\d.]+ ?s in the following order: .*$)");
     for (auto [pattern, flags] : {std::pair{&kFervorGain, std::vector<std::string>{"FervorSource"}},
                                   std::pair{&kIntimidateNear, std::vector<std::string>{"InflictIntimidated"}},
-                                  std::pair{&kDivineBlessing, std::vector<std::string>{"FocusBlessingSource", "AgilityBlessingSource"}}}) {
+                                  std::pair{&kDivineBlessing, std::vector<std::string>{"FocusBlessingSource", "AgilityBlessingSource", "TenacityBlessingSource"}}}) {
         if (!std::regex_match(s, *pattern)) continue;
         for (const std::string& f : flags) {
             Mod mod = make(f, ModType::Flag, 1.0);
