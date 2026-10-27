@@ -339,6 +339,12 @@ const std::vector<std::regex>& inertPatterns() {
         // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
         // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
         re(R"(projectile max deviation angle|feline figure area)"),
+        // Movement while channelling; each channel round still counts as using the skill (owner).
+        re(R"(movement is not restricted when the skill is being channeled|forced to move forward when channeling|)"
+           R"(pass through enemies while channeling|^you can pass through enemies$|allows movement while channeling|)"
+           R"(this effect lasts up to [\d.]+ ?s longer when channeling stops|)"
+           // Whirlwind's Steep Strike at max channeled stacks: the engine's Slash-Strike rule.
+           R"(^at max channeled stacks, there's a chance to deal damage to enemies in a large area\. the chance is equal to the skill's steep strike chance\.?$)"),
         // Burning Heart's description; its "Debuff:" line is the effect.
         re(R"(^covers targets within a [\d.]+ ?m radius with flames and debuffs enemies within the area\.?$)"),
         // Physique only changes the character model's size (owner, 2026-10-27).
@@ -894,6 +900,15 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (strip(s, " for this skill")) result.selfScoped = true;
     if (strip(s, " inflicted by this skill")) result.selfScoped = true;
     if (strip(s, " to this skill")) result.selfScoped = true;   // "Adds 1 - 1 Base Wilt Damage to this skill"
+    // Howling Gale's card: "This skill 21.5 % additional damage for every ..." has no sign and a spaced %.
+    {
+        static const std::regex kBare = re(R"(^this skill ([\d.]+) ?% )");
+        std::smatch sm;
+        if (std::regex_search(s, sm, kBare)) {
+            s = "+" + sm[1].str() + "% " + sm.suffix().str();
+            result.selfScoped = true;
+        }
+    }
 
     // Phrases that are always true while hitting the target and add nothing to the condition.
     stripPrefix(s, "upon inflicting damage, ");
@@ -1273,6 +1288,38 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("GodsBoonExtraStacks", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Slash-Strike (tlidb manual): a cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance. "This skill
+        // +20% Steep Strike chance." on the card, "+12% Steep Strike chance." from talents and supports.
+        r.push_back(Rule{re(R"(^(?:this skill )?([+-]?[\d.]+)% steep strike chance\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SteepStrikeChance", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Thunder Slash gets its Steep Strikes from Multistrikes instead.
+        r.push_back(Rule{re(R"(^this skill cannot obtain steep strike attempts with steep strike chance\.?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("NoSteepStrikeChance", ModType::Base, 1.0));
+                             return true;
+                         }});
+        // Channelling (tlidb manual, owner): a card's "Max channeled stacks: 5" / "Channels up to 5 stacks" is the skill's
+        // base; "+2 Max Channeled Stacks (for the supported skill)" and "+2 to the Min Channeled Stacks" add to it.
+        r.push_back(Rule{re(R"(^(?:max channeled stacks: ?|channels up to )(\d+)(?: stacks)?\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BaseMaxChanneledStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?\d+) (?:to (?:the )?)?(max|min|minimum) channeled stacks$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[2].str() == "max" ? "MaxChanneledStacks" : "MinChanneledStacks", ModType::Base,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(max|min|minimum) channeled stacks \+?(\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[1].str() == "max" ? "MaxChanneledStacks" : "MinChanneledStacks", ModType::Base,
+                                                std::stod(m[2].str())));
+                             return true;
+                         }});
         // Melting Flames' Burning Heart: "Debuff: +26% additional Fire Damage taken by the enemy for 3s." with its
         // "Cooldown: 5 s." joined on. Up duration (x Skill Effect Duration) / cooldown of the time (owner).
         r.push_back(Rule{re(R"(^debuff: \+?([\d.]+)% additional (fire|cold|lightning|erosion|physical) damage taken by the enemy )"
@@ -1567,6 +1614,14 @@ std::string canonicalVar(std::string v) {
         R"(within [\d.]+ ?m(?: nearby)?|in the area of effect|hit(?: with this skill| by .+)?|in the holy domain|)"
         R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
     if (std::regex_match(v, kEnemyCount)) return "enemy count";
+    // Channelling: "for every +1 additional Max Channeled Stack(s)", "for every channeled stack", "for every 1 s spent
+    // channeling".
+    if (contains(v, "additional max channeled stack")) return "additional max channeled stacks";
+    // "for every 1 excess stack of Min Channeled Stacks", "at least 3 excess stack(s) of Min Channeled Stacks".
+    if (contains(v, "excess stack") && contains(v, "min channeled stack")) return "excess min channeled stacks";
+    if (v == "channeled stack" || v == "channeled stacks" || contains(v, "channeled stack of the supported skill"))
+        return "channeled stacks";
+    if (contains(v, "spent channeling")) return "seconds channeling";
     if (contains(v, "highest blessing")) return "highest blessing";
     if (contains(v, "focus blessing")) return "focus blessing";
     if (contains(v, "agility blessing")) return "agility blessing";
@@ -1789,8 +1844,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     }
 
     // "Stacks up to N times": the value counts once per stack.
-    static const std::regex kStacks = re(R"(^(.*?)(?:,|\.)? (?:stacking|stacks) up to (\d+) times?$)");
+    static const std::regex kStacks = re(R"(^(.*?)(?:(?:,|\.)? (?:stacking|stacks)|,) up to (\d+) times?$)");
     if (!maxStacks && std::regex_match(s, m, kStacks)) {
+        // A leading count with only ", up to N time(s)" (Scorching Beam: Shockwave's explosions recently, which come
+        // with cast speed, owner): the cap must not stand in for the count (docs/mechanics/later.md).
+        static const std::regex kStackWord = re(R"((stacking|stacks) up to)");
+        if (m[1].str().starts_with("for every ") && !std::regex_search(s, kStackWord)) {
+            result.error = "leading count capped by \"up to N times\", not modelled";
+            return result;
+        }
         maxStacks = std::stod(m[2].str());
         s = trim(m[1].str());
     }
@@ -1812,7 +1874,8 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     // Trailing conditions, repeatedly ("... against Frozen enemies for ..." etc.).
     // "when having at least 3 ...", "when you have at least 8 stack(s) of Agility Blessing".
-    static const std::regex kAtLeast = re(R"(^(.*) when (?:having|you have) at least (\d+) (?:stacks? of )?(.+)$)");
+    static const std::regex kAtLeast =
+        re(R"(^(.*) when (?:having|you have|there are) at least (\d+) (?:stacks? of )?(.+)$)");
     static const std::regex kOrMore = re(R"(^(.*) when affected by (\d+) or more (.+)$)");
     static const std::regex kWhenHaving = re(R"(^(.*) when (?:having|you have) (.+)$)");
     static const std::regex kWhile = re(R"(^(.*) while (not )?(.+)$)");

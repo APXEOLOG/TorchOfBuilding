@@ -16,7 +16,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(SkillTag::Count)
     "Physical", "Fire", "Cold", "Lightning", "Erosion",
     "Strength", "Dexterity", "Intelligence",
     "Curse", "Aura", "Empower", "Support", "Combo", "Beam",
-    "Focus", "Barrage", "Elixir", "Chain", "Parabolic", "Vertical", "Terra", "Restoration",
+    "Focus", "Barrage", "Elixir", "Chain", "Parabolic", "Vertical", "Terra", "Restoration", "Slash-Strike",
     "Tangle", "ClockworkCore", "Active", "Minion", "Main",
 };
 

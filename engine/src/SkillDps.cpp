@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "SteepStrikeChance", "NoSteepStrikeChance", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -420,6 +420,31 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // whatever the distance (a Mobility Skill covers it in a moment). Config var "metres moved recently" sets a distance.
     if (!cfg.var("metres moved recently"))
         cfg.vars["metres moved recently"] = cfg.flag("moved recently") ? std::numeric_limits<double>::max() / 4.0 : 0.0;
+
+    // Channelling (tlidb manual, owner): channelled without a break on the dummy; one cast (at the skill's cast or attack
+    // speed) is one round, +1 stack. Skills that keep their stacks sit at max. Skills that spend them at max (Beams, and
+    // Whirlwind: owner) start again from the first round's 1 + Min stacks, so they hold (first + max) / 2 on average and reach max once
+    // every max - Min rounds. Config var "channeled stacks" sets the current stacks.
+    const bool channelled = s.tags & bit(SkillTag::Channeled);
+    const double maxChannel = channelled ? base("BaseMaxChanneledStacks") + base("MaxChanneledStacks") : 0.0;
+    // Min is capped at Max - 1; the rest is excess (owner: +5 Min with Max 5 is 1 excess), read by "excess stack" lines.
+    const double rawMinChannel = channelled ? std::max(0.0, base("MinChanneledStacks")) : 0.0;
+    const double minChannel = std::min(rawMinChannel, std::max(0.0, maxChannel - 1.0));
+    cfg.vars["excess min channeled stacks"] = rawMinChannel - minChannel;
+    const bool spendsChannel = channelled && ((s.tags & bit(SkillTag::Beam)) || s.name == "Whirlwind");
+    const double channelRounds = std::max(1.0, maxChannel - minChannel);   // rounds per cycle, when spent at max
+    cfg.vars["additional max channeled stacks"] = channelled ? base("MaxChanneledStacks") : 0.0;
+    cfg.vars["seconds channeling"] = channelled ? std::numeric_limits<double>::max() / 4.0 : 0.0;
+    if (!cfg.var("channeled stacks")) {
+        const double first = std::min(maxChannel, 1.0 + minChannel);
+        cfg.vars["channeled stacks"] = spendsChannel ? (first + maxChannel) / 2.0 : maxChannel;
+    }
+    if (channelled)
+        r.breakdown.add("Channelling", std::format("Max {:g}, Min {:g} channeled stacks; {}, {:.2f} on average", maxChannel,
+                                                   minChannel,
+                                                   spendsChannel ? std::format("spent at max every {:g} rounds", channelRounds)
+                                                                 : std::string("held at max"),
+                                                   *cfg.var("channeled stacks")));
 
     // Blur (tlidb manual): gaining it gives 100 Blur Rating, which drops 10 a second, and Blur ends at 0. Gaining Blur
     // again while it is active does nothing; only Valerie's Night Stroll's "Refreshes Blur upon gaining Blur" sets it
@@ -817,8 +842,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             else if (trigger == "affliction") triggerRate = affliction >= 100.0 ? std::numeric_limits<double>::infinity() : 0.0;
             // Beam reaps happen once per channel cycle: at max channeled stacks the stacks reset (confirmed), so
             // the rate is how fast cast speed rebuilds them, capped by any stated cooldown (owner: Wilting Beam).
-            // Channelling is not modelled yet, so the rate comes from config and defaults to none.
-            else if (trigger == "channel") triggerRate = cfg.var("beam reaps per second").value_or(0.0);
+            // Once per cycle of max - Min rounds at cast speed; Config var "beam reaps per second" overrides it.
+            else if (trigger == "channel")
+                triggerRate = cfg.var("beam reaps per second")
+                                  .value_or(spendsChannel ? r.castsPerSecond / channelRounds : 0.0);
             // A source without a stated recovery time reaps every time it triggers (owner).
             const double cooldownRate = rec.empty() ? std::numeric_limits<double>::infinity()
                                                     : recoveryScale / std::stod(rec);
@@ -1320,16 +1347,37 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // part hits the main target depends on the situation, so each can be excluded from the total.
         std::vector<MainSkill::AttackComponent> parts = s.attackComponents;
         if (parts.empty()) parts.push_back({"hit", 100.0});
+        // Slash-Strike (tlidb manual): each cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance (Icy
+        // Blade's Explosion is part of the Steep Strike). Whirlwind (owner) sweeps every round, and the round at max,
+        // where it spends its stacks, also has the chance of a Steep Strike.
+        const bool slashStrike = s.tags & bit(SkillTag::SlashStrike);
+        const double steepChance =
+            base("NoSteepStrikeChance") > 0 ? 0.0 : std::clamp(base("SteepStrikeChance") / 100.0, 0.0, 1.0);
+        const double steepShare = spendsChannel ? steepChance / channelRounds : steepChance;
+        const double sweepShare = spendsChannel ? 1.0 : 1.0 - steepChance;
+        if (slashStrike)
+            r.breakdown.add("DPS", std::format("Slash-Strike: {:.0f}% Steep Strike chance, {:.3g} Steep Strikes per cast",
+                                               steepChance * 100.0, steepShare));
+        auto partShare = [&](const std::string& name) {
+            if (!slashStrike) return 1.0;
+            if (name == "sweep slash") return sweepShare;
+            if (name == "steep strike" || name == "explosion") return steepShare;
+            return 1.0;
+        };
         double includedPct = 0.0;
+        double includedHits = 0.0;
         for (const auto& part : parts) {
             const bool included = !cfg.flag("exclude " + part.name);
-            const double dps = dpsAt100 * part.weaponDamagePct / 100.0;
+            const double share = partShare(part.name);
+            const double dps = dpsAt100 * part.weaponDamagePct / 100.0 * share;
             r.components.push_back({part.name, dps, included});
-            r.breakdown.add("DPS", std::format("{}: {:.0f}% weapon damage, {:.4g} DPS{}", part.name, part.weaponDamagePct,
-                                               dps, included ? "" : " (excluded)"));
+            r.breakdown.add("DPS", std::format("{}: {:.0f}% weapon damage{}, {:.4g} DPS{}", part.name, part.weaponDamagePct,
+                                               share < 1.0 ? std::format(" x{:.3g}", share) : "", dps,
+                                               included ? "" : " (excluded)"));
             if (included) {
                 r.dps += dps;
-                includedPct += part.weaponDamagePct;
+                includedPct += part.weaponDamagePct * share;
+                includedHits += share;
             }
         }
         r.averageHit = plain.damage * includedPct / 100.0;
@@ -1337,10 +1385,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0,
                          r.castsPerSecond * projectiles * r.tangles);
 
-        // Every included part's hit rolls for ailments.
-        int includedParts = 0;
-        for (const ComponentDps& c : r.components) includedParts += c.included ? 1 : 0;
-        addAilments(r.castsPerSecond * projectiles * r.tangles * includedParts, flat);
+        // Every included part's hit rolls for ailments (a Slash-Strike form only when it is cast).
+        addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits, flat);
 
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
         fillSheet();

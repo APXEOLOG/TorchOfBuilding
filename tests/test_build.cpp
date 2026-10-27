@@ -374,6 +374,31 @@ GameData attackData() {
                               {"stats", {{"Cast Speed", "1"}}}, {"levels", ranged}};
     d.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Cold"}},
                              {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}}, {"levels", spell}};
+    // Channelled skills: one keeps its stacks, a Beam spends them at max.
+    nlohmann::json channel = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        channel.push_back({{"level", i}, {"text", {"Deals 100-100 Spell Cold Damage", "Channels up to 5 stacks.",
+                                                   "+10% additional damage per channeled stack"}}});
+    d.skills["Test Channel"] = {{"name", "Test Channel"}, {"tags", {"Spell", "Cold", "Channeled"}},
+                                {"stats", {{"Cast Speed", "2"}}}, {"levels", channel}};
+    d.skills["Test Beam"] = {{"name", "Test Beam"}, {"tags", {"Spell", "Cold", "Channeled", "Beam"}},
+                             {"stats", {{"Cast Speed", "2"}}}, {"levels", channel}};
+    // Slash-Strike (tlidb manual): Sweep Slash, or Steep Strike at the Steep Strike chance.
+    nlohmann::json slash = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        slash.push_back({{"level", i}, {"text", {"Sweep Slash:", "Deals 100% Weapon Attack Damage.", "Steep Strike:",
+                                                 "Deals 300% Weapon Attack Damage.", "This skill +20% Steep Strike chance."}}});
+    d.skills["Test Slash"] = {{"name", "Test Slash"}, {"tags", {"Attack", "Melee", "Area", "Physical", "Slash-Strike"}},
+                              {"stats", nlohmann::json::object()}, {"levels", slash}};
+    // Whirlwind (owner): sweeps every round; at max it spends its stacks with the Steep Strike chance.
+    nlohmann::json whirl = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        whirl.push_back({{"level", i}, {"text", {"Sweep Slash:", "Deals 100% Weapon Attack Damage.", "Steep Strike:",
+                                                 "Deals 400% Weapon Attack Damage.", "This skill +20% Steep Strike chance.",
+                                                 "Max channeled stacks: 5", "+10% additional damage per channeled stack"}}});
+    d.skills["Whirlwind"] = {{"name", "Whirlwind"},
+                             {"tags", {"Attack", "Melee", "Area", "Channeled", "Physical", "Slash-Strike"}},
+                             {"stats", nlohmann::json::object()}, {"levels", whirl}};
     nlohmann::json combo = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
         combo.push_back({{"level", i},
@@ -591,6 +616,89 @@ TEST_CASE("Reaping deals seconds of final DoT, limited by each source's cooldown
 
     // No DoT, nothing to reap.
     CHECK(withLines({"Reaps 0.2 s of Damage Over Time when the skill hits"}).reapingDps == 0.0);
+}
+
+TEST_CASE("Channelling: held stacks at max, Beams spend them and start again from 1 + Min") {
+    auto channel = [](const std::string& skill, std::initializer_list<const char*> lines,
+                      const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    auto bolt = [&](std::initializer_list<const char*> lines) { return channel("Test Bolt", lines); };
+    const double base = bolt({}).hitDps;
+
+    // Kept stacks sit at max (5): +50%.
+    CHECK(channel("Test Channel", {}).hitDps == Approx(base * 1.5));
+    // +2 Max: 7 stacks, and the per-additional-max line counts the 2.
+    CHECK(channel("Test Channel", {"+2 Max Channeled Stacks"}).hitDps == Approx(base * 1.7));
+    CHECK(channel("Test Channel", {"+2 Max Channeled Stacks",
+                                   "+10% additional damage for every +1 additional Max Channeled Stack(s)"}).hitDps ==
+          Approx(base * 1.7 * 1.2));
+    // Min does nothing for kept stacks.
+    CHECK(channel("Test Channel", {"+2 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.5));
+    // Config sets the current stacks.
+    CHECK(channel("Test Channel", {}, {{"channeled stacks", 2}}).hitDps == Approx(base * 1.2));
+    // Time spent channelling is unlimited on the dummy.
+    CHECK(channel("Test Channel", {"+9% additional damage for every 1 s spent channeling, up to 3 time(s)"}).hitDps ==
+          Approx(base * 1.5 * 1.27));
+
+    // A Beam rises from 1 to 5 and spends them: 3 on average. +2 Min: rounds start at 3, so 4 on average.
+    CHECK(channel("Test Beam", {}).hitDps == Approx(base * 1.3));
+    CHECK(channel("Test Beam", {"+2 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.4));
+    // Min caps at Max - 1 and the rest is excess (owner): +5 Min with Max 5 is 1 excess, and a Beam is at max every round.
+    const char* perExcess = "+26% additional Channeled Skill Damage for every 1 excess stack of Min Channeled Stacks";
+    const char* atLeast2 = "+50% additional Channeled Skill Damage when there are at least 2 excess stack(s) of Min Channeled Stacks";
+    CHECK(channel("Test Channel", {"+5 to the Min Channeled Stacks", perExcess, atLeast2}).hitDps ==
+          Approx(base * 1.5 * 1.26));
+    CHECK(channel("Test Channel", {"+6 to the Min Channeled Stacks", perExcess, atLeast2}).hitDps ==
+          Approx(base * 1.5 * 1.52 * 1.5));
+    CHECK(channel("Test Channel", {"+4 to the Min Channeled Stacks", perExcess}).hitDps == Approx(base * 1.5));
+    CHECK(channel("Test Beam", {"+5 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.5));
+    // Min caps at Max - 1: +4 Min already starts a Beam at max, so it is at max (and spends) every round.
+    CHECK(channel("Test Beam", {"+4 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.5));
+
+    // Whirlwind spends its stacks too, though it is not a Beam (owner): every round sweeps (100%), and the round at
+    // max (one in 5) also has the 20% chance of a 400% Steep Strike; its stacks average 3 (+30%).
+    const double strike = channel("Test Strike", {}).hitDps;   // 200% weapon damage, same attack speed
+    CHECK(channel("Whirlwind", {}).hitDps == Approx(strike / 2.0 * (1.0 + 0.04 * 4.0) * 1.3));
+    CHECK(channel("Whirlwind", {"+4 to the Min Channeled Stacks"}).hitDps ==
+          Approx(strike / 2.0 * (1.0 + 0.2 * 4.0) * 1.5));
+
+    // Beam reaps once per trip to max: 2 rounds/s over 5 rounds, or 3 rounds with +2 Min.
+    const double wilt = 20 * 3 * 0.7;
+    const char* reap = "Reaps enemies within the Beam Area, dealing 0.5s of Damage Over Time.";
+    CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap}).reapingDps ==
+          Approx(0.5 * wilt * 1.3 * 0.4));
+    CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap,
+                                "+2 to the Min Channeled Stacks"}).reapingDps == Approx(0.5 * wilt * 1.4 * 2.0 / 3.0));
+    CHECK(channel("Test Channel", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap}).reapingDps == 0.0);
+    // +4 Min: at max every round, so a reap every cast.
+    CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap,
+                                "+4 to the Min Channeled Stacks"}).reapingDps == Approx(0.5 * wilt * 1.5 * 2.0));
+}
+
+TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance") {
+    auto slash = [](const std::string& skill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double per100 = slash("Test Strike", {}).hitDps / 2.0;   // Test Strike deals 200%
+    // 20% from the card: 0.8 x 100% + 0.2 x 300%.
+    CHECK(slash("Test Slash", {}).hitDps == Approx(per100 * 1.4));
+    CHECK(slash("Test Slash", {"+30% Steep Strike chance."}).hitDps == Approx(per100 * 2.0));
+    // The chance stops at 100%.
+    CHECK(slash("Test Slash", {"+150% Steep Strike chance"}).hitDps == Approx(per100 * 3.0));
 }
 
 TEST_CASE("Deterioration: 60% of erosion hit damage per stack, only Deterioration mods scale it") {
