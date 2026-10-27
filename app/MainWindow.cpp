@@ -142,7 +142,7 @@ const std::set<std::string> kDerivedVars = {
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
-    "fervor rating", "blur rating", "beam reaps per second", "character level",
+    "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks",
 };
 
 QDoubleSpinBox* autoSpin(double value) {

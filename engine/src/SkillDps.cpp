@@ -53,6 +53,9 @@ bool isModelledStat(std::string_view stat) {
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
+        // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
+        "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
+        "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase",
     };
     return kUsed.contains(stat);
 }
@@ -87,7 +90,8 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     auto base = [&](std::string_view stat) { return db.sum(ModType::Base, {stat}, ctx); };
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
     auto attribute = [&](std::string_view stat) {
-        return db.sum(ModType::Base, {stat}, ctx) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0);
+        return db.sum(ModType::Base, {stat}, ctx) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0) *
+               db.more({stat}, ctx);
     };
 
     // Average of one damage roll. "additional Min/Max Damage" scale that end of the range; Lucky damage
@@ -304,6 +308,24 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
         if (lightning) ailments.insert("Numbed");
     }
+    // Numbed (tlidb): up to 10 stacks of 2 s, each +5% additional Lightning Damage taken, all adding into one
+    // multiplier. The dummy sits at 10 unless the Config sets "numbed stacks" (owner). Conductive and Assassin's
+    // Dirge change the per-stack value; Numbed Effect scales it (owner).
+    if (ailments.contains("Numbed")) {
+        const double stacks = std::clamp(cfg.var("numbed stacks").value_or(10.0), 0.0, 10.0);
+        double perStack = 5.0;
+        bool lightningOnly = true;
+        if (const Mod* o = db.findOverride("NumbedBase", ctx)) {
+            perStack = o->value;
+            lightningOnly = o->group == "lightning";
+        }
+        const double effect =
+            (1.0 + db.sum(ModType::Increased, {"NumbedEffect"}, ctx) / 100.0) * db.more({"NumbedEffect"}, ctx);
+        Mod m = builtin("DamageTaken", ModType::Additional, perStack * effect * stacks, "Numbed");
+        if (lightningOnly) m.damageTypes = bit(DamageType::Lightning);
+        db.add(m);
+        cfg.vars["numbed stacks"] = stacks;
+    }
     if (cfg.flag("frostbitten")) ailments.insert("Frostbite");
     if (cfg.flag("frozen")) ailments.insert("Freeze");
     cfg.vars["ailment types"] = static_cast<double>(ailments.size());
@@ -376,7 +398,6 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
         const double afflictionFactor =
             1.0 + affliction / 100.0 * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0);
-        const double durationInc = 1.0 + db.sum(ModType::Increased, {"AilmentDuration"}, ctx) / 100.0;
         // Skill level and main stats scale ailment damage like hits (confirmed). The flat-damage share
         // is not scaled by added damage effectiveness (owner's best guess, untested).
         double mainStat = 0.0;
@@ -391,6 +412,8 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             const double chance = std::clamp(groupSum("AilmentChance", a.name) / 100.0, 0.0, 1.0);
             if (baseAvg <= 0.0 || chance <= 0.0) continue;
 
+            // Ailment Duration, plus that ailment's own ("+50% Ignite Duration", owner).
+            const double durationInc = 1.0 + (groupSum("AilmentDuration", "") + groupSum("AilmentDuration", a.name)) / 100.0;
             const double applied = hitsPerSecond * chance * a.duration * durationInc;
             double stacks = a.independentStacks ? std::min(a.maxStacks, applied) : std::min(1.0, applied);
             // Independent stacks (Wilt) build up linearly until steady: one duration, or sooner at the cap.

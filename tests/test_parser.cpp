@@ -609,3 +609,47 @@ TEST_CASE("Holding a weapon type and 'when ... is active' are conditions") {
         CHECK(r.mods[0].conditions.at(0).flag == flag);
     }
 }
+
+TEST_CASE("Durations and areas of always-up effects are recorded stats; curses on you are inert") {
+    for (const char* line : {"+150% Curse Duration", "+45% Tangle Duration", "+50% Numbed Duration",
+                             "+100% Aura Area", "-30% Holy Domain radius", "+12% Warcry Cooldown Recovery Speed",
+                             "+20% Mark effect"}) {
+        ParseResult r = parseModLine(line);
+        INFO(line);
+        REQUIRE(r.ok);
+        REQUIRE(r.mods.size() == 1);
+        CHECK(r.mods[0].type == ModType::Increased);
+    }
+    ParseResult fervor = parseModLine("+70% additional Fervor Duration");
+    REQUIRE(fervor.ok);
+    CHECK(fervor.mods[0].stat == "FervorDuration");
+    CHECK(fervor.mods[0].type == ModType::Additional);
+
+    ParseResult cursed = parseModLine("-95% Curse effect against you");
+    CHECK(cursed.ok);
+    CHECK(cursed.inert);
+}
+
+TEST_CASE("One ailment's duration is Ailment Duration grouped by that ailment") {
+    ParseResult r = parseModLine("+50% Ignite Duration");
+    REQUIRE(r.ok);
+    CHECK(r.mods[0].stat == "AilmentDuration");
+    CHECK(r.mods[0].group == "ignite");
+    ParseResult intel = parseModLine("-50% additional Intelligence");
+    REQUIRE(intel.ok);
+    CHECK(intel.mods[0].stat == "Intelligence");
+    CHECK(intel.mods[0].type == ModType::Additional);
+}
+
+TEST_CASE("Numbed Effect, Conductive and Assassin's Dirge") {
+    CHECK(parseModLine("+20% Numbed Effect").mods.at(0).stat == "NumbedEffect");
+    CHECK(parseModLine("+68% additional Numbed Effect").mods.at(0).type == ModType::Additional);
+    ParseResult conductive = parseModLine("Changes the base effect of Numbed to: +11% additional Lightning Damage taken");
+    REQUIRE(conductive.ok);
+    CHECK(conductive.mods.at(0).stat == "NumbedBase");
+    CHECK(conductive.mods.at(0).group == "lightning");
+    ParseResult dirge = parseModLine("Assassin's Dirge");
+    REQUIRE(dirge.ok);
+    CHECK(dirge.mods.at(0).value == Approx(8));
+    CHECK(dirge.mods.at(0).group == "all");
+}

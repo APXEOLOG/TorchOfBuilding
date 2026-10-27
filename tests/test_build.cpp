@@ -516,6 +516,12 @@ TEST_CASE("Wilt stacks are limited by hit rate and scale with damage over time")
     SkillDpsResult more = withLines({"Adds 10 - 30 Base Wilt Damage", "+150% Wilt chance", "+50% Damage Over Time"});
     CHECK(ailmentDps(more, "wilt") == Approx(20 * 2.7 * 0.7 * 1.5));
     CHECK(more.hitDps == Approx(r.hitDps));
+
+    // Wilt Duration adds to Ailment Duration for Wilt only (owner): +50% + 50% doubles the stacks.
+    CHECK(ailmentDps(withLines({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", "+50% Wilt Duration",
+                                "+50% Ailment Duration"}), "wilt") == Approx(20 * 5.4 * 0.7));
+    CHECK(ailmentDps(withLines({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", "+100% Ignite Duration"}),
+                     "wilt") == Approx(20 * 2.7 * 0.7));
 }
 
 TEST_CASE("Ignite keeps one refreshed stack; Affliction sits at max and scales with its effect") {
@@ -654,6 +660,11 @@ TEST_CASE("Spell damage mods do not apply to ailments from spells") {
     SkillDpsResult scaled = spellBuild({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", "+100 Intelligence",
                                         "+5 Main Skill Level"});
     CHECK(ailmentDps(scaled, "wilt") == Approx(20 * 3 * 0.7 * 1.5 * std::pow(1.1, 5)));
+
+    // "-50% additional Intelligence" (Fool's Crown) multiplies the attribute total: 100 -> 50.
+    SkillDpsResult halved = spellBuild({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", "+100 Intelligence",
+                                        "-50% additional Intelligence"});
+    CHECK(ailmentDps(halved, "wilt") == Approx(20 * 3 * 0.7 * 1.25));
 }
 
 TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max Spell Burst times") {
@@ -1209,4 +1220,33 @@ TEST_CASE("A target at exactly 100 Frostbite Rating is Frozen") {
     const SkillDpsResult at100Plain = skillWith("Test Bolt", {frostbite, "+90 to Max Frostbite Rating"});
     CHECK(at100.frostbiteRating == 100);
     CHECK(at100.hitDps == Approx(at100Plain.hitDps * 1.5));
+}
+
+TEST_CASE("Numbed: 10 stacks of +5% additional Lightning Damage taken, scaled by Numbed Effect") {
+    auto spark = [](std::initializer_list<const char*> lines, double stacks = -1.0) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (stacks >= 0.0) build["config"]["vars"] = {{"numbed stacks", stacks}};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const double plain = spark({});
+    CHECK(spark({numb}) == Approx(plain * 1.5));                                      // tlidb: 10 x 5%, one multiplier
+    CHECK(spark({numb}, 4.0) == Approx(plain * 1.2));                                 // Config "numbed stacks"
+    CHECK(spark({numb, "+20% Numbed Effect", "+50% additional Numbed Effect"}) ==
+          Approx(plain * (1.0 + 0.5 * 1.2 * 1.5)));                                   // owner: scales the per-stack value
+    CHECK(spark({numb, "[Conductive] Changes the base effect of Numbed to: +11% additional Lightning Damage taken"}) ==
+          Approx(plain * 2.1));
+    CHECK(spark({numb, "Assassin's Dirge"}) == Approx(plain * 1.8));
+    // A Cold skill never Numbs.
+    nlohmann::json cold = attackBuild(false, false);
+    cold["skills"]["main"] = "Test Bolt";
+    cold["skills"]["active"][0]["name"] = "Test Bolt";
+    const double bolt = calculateMainSkillDps(loadBuild(attackData(), cold)).hitDps;
+    cold["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {numb}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), cold)).hitDps == Approx(bolt));
 }

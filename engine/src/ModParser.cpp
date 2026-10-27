@@ -156,6 +156,28 @@ constexpr StatWords kPercentStats[] = {
     {"dexterity", "Dexterity", ModType::Increased},
     // Multiplies the Combo Finisher only, a bucket of its own; sources add (owner).
     {"combo finisher amplification", "ComboFinisherAmplification", ModType::Base},
+    // Durations and areas of effects counted as always up: no DPS effect on their own (owner), but kept as stats so
+    // a line that turns them into damage can read them.
+    {"curse duration", "CurseDuration", ModType::Increased},
+    {"fervor duration", "FervorDuration", ModType::Increased},
+    {"numbed duration", "NumbedDuration", ModType::Increased},
+    {"tangle duration", "TangleDuration", ModType::Increased},
+    {"aura area", "AuraArea", ModType::Increased},
+    {"holy domain radius", "HolyDomainRadius", ModType::Increased},
+    {"warcry cooldown recovery speed", "WarcryCooldownRecoverySpeed", ModType::Increased},
+    // Scales plain Mark, not Spectral Slash's (owner); Enhanced Mark untested. Plain Mark is not modelled yet.
+    {"mark effect", "MarkEffect", ModType::Increased},
+    // Scales Numbed's per-stack value (owner).
+    {"numbed effect", "NumbedEffect", ModType::Increased},
+};
+
+// "+X% additional <words>": each its own multiplier on the stat.
+constexpr StatWords kAdditionalStats[] = {
+    {"intelligence", "Intelligence", ModType::Additional},
+    {"strength", "Strength", ModType::Additional},
+    {"dexterity", "Dexterity", ModType::Additional},
+    {"fervor duration", "FervorDuration", ModType::Additional},
+    {"numbed effect", "NumbedEffect", ModType::Additional},
 };
 
 constexpr StatWords kFlatStats[] = {
@@ -272,8 +294,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(cannot block)\b)"),
         // Damage reflected onto attackers, and defence against enemy crits.
         re(R"(^[+-]?\d+(?:\.\d+)? (?:[a-z]+ )?damage reflection$|critical strike damage mitigation$)"),
-        // The damage enemies deal to you ("-15% additional damage dealt by Blinded enemies"), and gear binding.
-        re(R"(^[+-]?\d+(?:\.\d+)?% (?:additional )?damage dealt by (?:[a-z]+ )?enemies$|^does not render this gear bound)"),
+        // The damage enemies deal to you ("-15% additional damage dealt by Blinded enemies"), curses on you, and gear
+        // binding.
+        re(R"(^[+-]?\d+(?:\.\d+)?% (?:additional )?damage dealt by (?:[a-z]+ )?enemies$|^does not render this gear bound|)"
+           R"(^[+-]?\d+(?:\.\d+)?% curse effect against you$)"),
         // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
         re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate )?)"
            R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by ultimate)?\.?$)"),
@@ -540,6 +564,15 @@ const std::vector<Rule>& rules() {
                                  return true;
                              }});
         }
+        for (const StatWords& w : kAdditionalStats) {
+            std::string stat = w.stat;
+            ModType type = w.type;
+            r.push_back(Rule{re(std::string("^") + kNum + "% additional " + w.words + "$"),
+                             [stat, type](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                                 out.push_back(make(stat, type, std::stod(m[1].str())));
+                                 return true;
+                             }});
+        }
         for (const StatWords& w : kFlatStats) {
             std::string stat = w.stat;
             ModType type = w.type;
@@ -593,6 +626,24 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(std::string("^") + kNum + "% chance to ignite targets$"), chance("ignite")});
         r.push_back(Rule{re(std::string("^") + kNum + "% chance to inflict damaging ailments$"), chance("all")});
         r.push_back(qualifiedRule("ailment duration", "AilmentDuration", ModType::Increased));
+        // Conductive (Assassin core talent) and Assassin's Dirge: a new per-stack value for Numbed, Lightning Damage
+        // taken or all damage taken (group).
+        r.push_back(Rule{re(std::string(R"(^changes the base effect of numbed to: )") + kNum +
+                            R"(% additional (lightning )?damage taken$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("NumbedBase", ModType::Override, std::stod(m[1].str()));
+                             mod.group = m[2].matched ? "lightning" : "all";
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "+50% Ignite Duration": Ailment Duration for that ailment only (owner).
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% (ignite|wilt|trauma) duration$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AilmentDuration", ModType::Increased, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(std::string("^") + kNum + R"( affliction (?:inflicted )?per second$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("AfflictionPerSecond", ModType::Base, std::stod(m[1].str())));
@@ -789,6 +840,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kFocusOverTime = re(
         R"(^gains 1 stack of focus blessing every [\d.]+ ?s\. loses focus blessing instead if you have not dealt any critical strikes recently$)");
     if (std::regex_match(s, kFocusOverTime)) s = "gains focus blessing over time";
+    // Pantheon's Elegy's Assassin's Dirge (tlidb Numbed page).
+    if (s == "assassin's dirge") s = "changes the base effect of numbed to: +8% additional damage taken";
     // "+10% additional Spell Damage at Max Focus Blessings": with a source, the engine keeps Focus Blessing at max.
     static const std::regex kAtMaxFocus = re(R"(^(.*) at max focus blessings?$)");
     s = std::regex_replace(s, kAtMaxFocus, "$1 while focus blessing is active");
