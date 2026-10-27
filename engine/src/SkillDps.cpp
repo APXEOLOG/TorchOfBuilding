@@ -293,6 +293,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         return seconds * (1.0 + db.sum(ModType::Increased, {"SkillEffectDuration"}, character) / 100.0) *
                db.more({"SkillEffectDuration"}, character);
     };
+    cfg.vars["skill effect duration scale"] = characterDuration(1.0);   // timed Pactspirit effects (ModDB)
     const double characterRecovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character) / 100.0) *
                                      db.more({"CooldownRecoverySpeed"}, character);
     auto blessingStacks = [&](const std::string& t, double max, bool canGain, const std::string& alsoFrom = {}) {

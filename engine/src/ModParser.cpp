@@ -339,6 +339,8 @@ const std::vector<std::regex>& inertPatterns() {
         // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
         // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
         re(R"(projectile max deviation angle|feline figure area)"),
+        // Burning Heart's description; its "Debuff:" line is the effect.
+        re(R"(^covers targets within a [\d.]+ ?m radius with flames and debuffs enemies within the area\.?$)"),
         // Physique only changes the character model's size (owner, 2026-10-27).
         re(R"(^[+-]?[\d.]+% physique\b|^enlarges physique\b)"),
         // Damage reflected onto attackers, and defence against enemy crits.
@@ -1269,6 +1271,34 @@ const std::vector<Rule>& wholeLineRules() {
         r.push_back(Rule{re(R"(^buffs gained from god's boon can stack (\d+) additional times?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("GodsBoonExtraStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Melting Flames' Burning Heart: "Debuff: +26% additional Fire Damage taken by the enemy for 3s." with its
+        // "Cooldown: 5 s." joined on. Up duration (x Skill Effect Duration) / cooldown of the time (owner).
+        r.push_back(Rule{re(R"(^debuff: \+?([\d.]+)% additional (fire|cold|lightning|erosion|physical) damage taken by the enemy )"
+                            R"(for ([\d.]+) ?s\. cooldown: ?([\d.]+) ?s\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str() + " ", mod, err)) return false;
+                             mod.timedSeconds = std::stod(m[3].str());
+                             mod.timedCooldown = std::stod(m[4].str());
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Bitter Thunder's Excruciating Thunder: "Bestows the surging power of lightning to the pact holder, granting +14%
+        // additional Lightning Damage and +15% additional Max Damage for 5s." with "Cooldown: 10s." joined on.
+        r.push_back(Rule{re(R"(^bestows the surging power of lightning to the pact holder, granting \+?([\d.]+)% additional )"
+                            R"(lightning damage and \+?([\d.]+)% additional max damage for ([\d.]+) ?s\. cooldown: ?([\d.]+) ?s\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod lightning = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers("lightning ", lightning, err)) return false;
+                             Mod max = make("MaxDamage", ModType::Additional, std::stod(m[2].str()));
+                             for (Mod* mod : {&lightning, &max}) {
+                                 mod->timedSeconds = std::stod(m[3].str());
+                                 mod->timedCooldown = std::stod(m[4].str());
+                             }
+                             out.push_back(std::move(lightning));
+                             out.push_back(std::move(max));
                              return true;
                          }});
         // Ice Puppet's Ice Cage: "Focus energy to create an ice prison Near yourself and the Pact Holder, which debuffs

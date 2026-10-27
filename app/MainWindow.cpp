@@ -139,7 +139,8 @@ const std::set<std::string> kDerivedFlags = {
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
-    "cooldown recovery speed", "skill effect duration", "sealed mana compensation",
+    "cooldown recovery speed", "skill effect duration", "sealed mana compensation", "skill effect duration scale",
+    "knockback distance",
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
 };
 // Values the engine reads that no modifier line names.

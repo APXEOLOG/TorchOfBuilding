@@ -88,6 +88,10 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         const auto chance = ctx.config->var("crit chance"), hits = ctx.config->var("hits per second");
         if (chance && hits) v *= 1.0 - std::pow(1.0 - std::clamp(*chance, 0.0, 1.0), *hits * mod.critBuffSeconds);
     }
+    if (mod.timedCooldown > 0.0) {
+        const double scale = ctx.config ? ctx.config->var("skill effect duration scale").value_or(1.0) : 1.0;
+        v *= std::min(1.0, mod.timedSeconds * scale / mod.timedCooldown);
+    }
     if (mod.castBuffSeconds > 0.0 && ctx.config) {
         // A buff gained when casting, for N s: up min(1, casts per second x N), from the first pass (always up before).
         if (const auto casts = ctx.config->var("casts per second")) v *= std::min(1.0, *casts * mod.castBuffSeconds);

@@ -961,6 +961,39 @@ TEST_CASE("Swift Claw sits at max stacks with Numbed; Endless Frenzy reads Knock
     CHECK(skillWith("Test Bolt", {frenzy, "+250% Knockback distance"}).hitDps == Approx(plain * 1.6));
 }
 
+TEST_CASE("Burning Heart and Excruciating Thunder: duration x Skill Effect Duration over a fixed cooldown (owner)") {
+    auto run = [&](std::vector<std::string> pact, std::vector<std::string> gear = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", gear}});
+        build["pactspirits"] = nlohmann::json::array({{{"name", "Melting Flames"}, {"lines", pact}}});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Test Bolt is Cold: converted to Fire it takes Burning Heart's debuff, 3 s of every 5 s.
+    const char* toFire = "Converts 100% of Cold Damage to Fire Damage";
+    const std::vector<std::string> heart = {"Covers targets within a 5m radius with flames and debuffs enemies within the area.",
+                                            "Debuff: + 26% additional Fire Damage taken by the enemy for 3s.", "Cooldown: 5 s."};
+    const double fire = run({}, {toFire}).hitDps;
+    CHECK(run(heart, {toFire}).hitDps == Approx(fire * (1.0 + 0.26 * 3.0 / 5.0)));
+    // Skill Effect Duration lengthens it (+50%: 4.5 s of 5 s); Cooldown Recovery Speed does not shorten the cooldown.
+    CHECK(run(heart, {toFire, "+50% Skill Effect Duration"}).hitDps / run({}, {toFire, "+50% Skill Effect Duration"}).hitDps ==
+          Approx(1.0 + 0.26 * 4.5 / 5.0));
+    CHECK(run(heart, {toFire, "+100% Cooldown Recovery Speed"}).hitDps /
+              run({}, {toFire, "+100% Cooldown Recovery Speed"}).hitDps ==
+          Approx(1.0 + 0.26 * 3.0 / 5.0));
+    CHECK(run(heart).hitDps == Approx(run({}).hitDps));   // Cold damage: no Fire debuff
+    // Excruciating Thunder: a Lightning damage buff, 5 s of every 10 s.
+    const char* toLightning = "Converts 100% of Cold Damage to Lightning Damage";
+    const std::vector<std::string> thunder = {
+        "Bestows the surging power of lightning to the pact holder, granting + 14% additional Lightning Damage and + 15% "
+        "additional Max Damage for 5s.",
+        "Cooldown: 10s."};
+    const SkillDpsResult buffed = run(thunder, {toLightning});
+    CHECK(buffed.hitDps > run({}, {toLightning}).hitDps);
+    CHECK(run(thunder, {toLightning, "+100% Skill Effect Duration"}).hitDps > buffed.hitDps);   // 10 s of 10 s
+}
+
 TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Effect") {
     const double plain = skillWith("Test Bolt", {}).hitDps;
     CHECK(skillWith("Test Bolt", {"Enemies within 12m are Intimidated"}).hitDps == Approx(plain * 1.12));

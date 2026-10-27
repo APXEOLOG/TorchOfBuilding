@@ -74,6 +74,10 @@ struct Mod {
     double critBuffSeconds = 0.0;
     // A buff gained when casting the skill for this many seconds: up min(1, casts per second x seconds) of the time.
     double castBuffSeconds = 0.0;
+    // A Pactspirit effect up for timedSeconds (x the character's Skill Effect Duration) out of a fixed timedCooldown
+    // (Cooldown Recovery Speed does not shorten it): Burning Heart, Excruciating Thunder (owner).
+    double timedSeconds = 0.0;
+    double timedCooldown = 0.0;
 
     std::string source;                 // human readable origin, e.g. "Talent: Elimination"
 };
