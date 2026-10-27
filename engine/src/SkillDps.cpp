@@ -55,6 +55,9 @@ bool isModelledStat(std::string_view stat) {
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
+        // Defences (Defence.cpp), read by "for every 100 Max Mana" style lines.
+        "MaxLife", "MaxMana", "MaxEnergyShield", "GearEnergyShield", "LifeToEnergyShield", "SealsLife",
+        "SealedManaToEnergyShield", "SealedLifeToEnergyShield", "FixedSupportManaMultiplier",
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
@@ -121,6 +124,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // (owner), or 1 with Config "not fighting an elite". ASSUMED: the dummy is in range of every such area. Config var
     // "enemy count" overrides it.
     if (!cfg.var("enemy count")) cfg.vars["enemy count"] = cfg.flag("not fighting an elite") ? 1.0 : kEliteEnemyCount;
+
+    // Max Life, Max Mana and Max Energy Shield for "for every 100 Max Mana" style lines; Config can override them.
+    r.defences = calculateDefences(build);
+    for (const auto& [var, value] : {std::pair{"max life", r.defences.maxLife}, {"max mana", r.defences.maxMana},
+                                     {"max energy shield", r.defences.maxEnergyShield}})
+        if (!cfg.var(var)) cfg.vars[var] = value;
 
     VarResolver resolver;
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {

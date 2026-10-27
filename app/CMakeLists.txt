@@ -43,6 +43,8 @@ qt_add_executable(TorchOfBuilding
     UpgradesPage.cpp
     ShareCode.h
     ShareCode.cpp
+    DefenceGlance.h
+    DefenceGlance.cpp
 )
 target_link_libraries(TorchOfBuilding PRIVATE tob_engine Qt6::Widgets)
 if(WIN32)

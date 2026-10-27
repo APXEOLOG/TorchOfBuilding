@@ -28,7 +28,7 @@ TEST_CASE("Stat weights: an additional damage line is its own multiplier") {
     CHECK(weights[0].line == "+5% additional damage");
     CHECK(weights[0].used);
     CHECK(weights[0].gain == Approx(0.05).epsilon(1e-6));
-    CHECK_FALSE(weights[1].used);   // no DPS effect
+    CHECK(weights[1].used);   // Max Life is modelled (Defence.cpp), but this build has no line scaling with it
     CHECK(weights[1].gain == Approx(0.0).margin(1e-12));
 }
 

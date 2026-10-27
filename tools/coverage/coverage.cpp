@@ -124,6 +124,11 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     std::cout << "Main skill DPS: " << r.dps << " (hits " << r.hitDps << ", casts/s " << r.castsPerSecond << ", hits/cast "
               << r.hitsPerCast << ", Tangles " << r.tangles << ", crit " << r.critChance << " x" << r.critMultiplier
               << ", reaping " << r.reapingDps << ", deterioration " << r.deteriorationDps << ")\n";
+    const tob::Defences& d = r.defences;
+    std::cout << "Defences: Life " << d.maxLife << " (sealed " << d.sealedLifePercent << "%), Mana " << d.maxMana
+              << " (sealed " << d.sealedManaPercent << "%), Energy Shield " << d.maxEnergyShield << "\n";
+    for (const tob::Defences::Seal& seal : d.seals)
+        std::cout << "  seal " << seal.skill << ": " << seal.percent << "% of " << (seal.life ? "Life" : "Mana") << "\n";
     for (const tob::AilmentDps& a : r.ailments) std::cout << "  ailment " << a.name << ": " << a.dps << "\n";
     for (const tob::DpsFactor& f : r.factors) std::cout << "  factor " << f.name << ": " << f.value << "\n";
     for (const auto& [section, lines] : r.breakdown.sections)

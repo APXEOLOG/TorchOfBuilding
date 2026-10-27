@@ -17,6 +17,7 @@ class GearEditor;
 class HeroEditor;
 class TalentEditor;
 class UpgradesPage;
+class DefenceGlance;
 class SlateEditor;
 class PactEditor;
 class FollowerEditor;
@@ -120,6 +121,7 @@ private:
     QDoubleSpinBox* armorPhys_;
     QDoubleSpinBox* armorNonPhys_;
     QTextBrowser* output_;
+    DefenceGlance* defences_ = nullptr;
     QTreeWidget* sheet_;    // character sheet: totals by group, each expanding to its sources
     QTreeWidget* calcs_;    // the calculation breakdown, one collapsible section per part
     QTableWidget* lines_;

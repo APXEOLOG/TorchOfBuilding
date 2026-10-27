@@ -106,6 +106,18 @@ struct BuildState {
         double cooldown;    // seconds, after Cooldown Recovery Speed
     };
     std::vector<BuffUptime> buffUptimes;
+    // Defences (Defence.cpp). Character level: the Config tab's, else the build's (Talents tab, game-log import),
+    // else 100.
+    int characterLevel = 100;
+    // Passive skills that seal Mana: the card's "Sealed Mana" % and each support's "Mana Cost Multiplier" (owner: they
+    // multiply the seal; Off The Beaten Track fixes each at 95%).
+    struct SealedSkill {
+        std::string name;
+        TagMask tags = 0;
+        double sealedPct = 0.0;
+        std::vector<double> supportMultipliers;   // 1.1 for "110.0%"
+    };
+    std::vector<SealedSkill> sealedSkills;
     double enemyResistance = 30.0;
     double enemyArmorPhysical = 50.0;
     double enemyArmorNonPhysical = 30.0;

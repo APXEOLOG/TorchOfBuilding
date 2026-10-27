@@ -448,6 +448,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // chests and two-handed weapons, rolled by Gear Empowerment), plus "Max Energy" mods added at the end.
     // The level is the Config tab's, else the build's own (the Talents tab and the game-log import set that one).
     double energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
+    b.characterLevel = static_cast<int>(b.config.var("character level").value_or(build.value("character_level", 100.0)));
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         energy += item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");
@@ -461,7 +462,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 lines.push_back(l);
         }
         if (isWeaponSlot(slot)) loadWeaponItem(b, lines, slot, source);
-        else addLines(b, lines, source);
+        else {
+            addLines(b, lines, source);
+            // "+120 gear Energy Shield" lines are local (owner): the item's Energy Shield is their sum x (1 + its own
+            // "+X% gear Energy Shield"), added to Max Energy Shield like a flat line.
+            double flat = 0.0, pct = 0.0;
+            for (const auto& l : lines)
+                for (const Mod& m : parseModLine(l.get<std::string>(), source).mods)
+                    if (m.stat == "GearEnergyShield" && m.conditions.empty())
+                        (m.type == ModType::Base ? flat : pct) += m.value;
+            if (flat > 0.0) {
+                Mod es{};
+                es.stat = "MaxEnergyShield";
+                es.type = ModType::Base;
+                es.value = flat * (1.0 + pct / 100.0);
+                es.source = source;
+                b.mods.add(es);
+            }
+        }
         for (const auto& core : arr(item, "blend_core")) {
             if (const nlohmann::json* c = data.coreTalent(core.get<std::string>())) addLines(b, (*c)["mods"], source);
             else b.lines.push_back({source, core.get<std::string>(), false, false, "unknown core talent"});
@@ -612,12 +630,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                  {.scope = b.main.name, .effectStat = "SelvesEffect", .effectScope = "Selves of All Realms"});
     }
 
+    // "110.0%" -> 1.1, "50%" -> 50.
+    auto percentStat = [](const nlohmann::json* card, const char* key, double fallback) {
+        if (!card || !card->contains("stats") || !(*card)["stats"].contains(key)) return fallback;
+        try { return std::stod((*card)["stats"][key].get<std::string>()); } catch (...) { return fallback; }
+    };
     for (const auto& p : skills.value("passive", nlohmann::json::array())) {
         if (!p.is_object() || p.value("name", "").empty()) continue;   // empty skill slot
         if (!p.value("enabled", true)) continue;
         const std::string name = p.value("name", "");
         const nlohmann::json* card = data.skill(name);
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
+        if (const double sealed = percentStat(card, "Sealed Mana", 0.0); sealed > 0.0) {
+            std::vector<double> multipliers;
+            for (const auto& sup : p.value("supports", nlohmann::json::array()))
+                if (sup.is_object() && !sup.value("name", "").empty())
+                    multipliers.push_back(percentStat(data.skill(sup.value("name", "")), "Mana Cost Multiplier", 100.0) / 100.0);
+            b.sealedSkills.push_back({card ? card->value("name", name) : name, tags, sealed, multipliers});
+        }
         loadAura(b, data, name, skillLevel(b, tags, p.value("level", kBaseSkillLevel)), "Aura: " + name);
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }

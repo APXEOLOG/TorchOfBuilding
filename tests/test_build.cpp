@@ -2195,3 +2195,119 @@ TEST_CASE("Spell Ripple: a hit's Tangle copies roll once between them (owner's d
     CHECK(two.rippleDps / two.hitDps == Approx(2.0 * four.rippleDps / four.hitDps));
 }
 
+
+TEST_CASE("Defences: Max Life, Max Mana and Max Energy Shield from level, flat, increased and additional lines") {
+    auto run = [](std::initializer_list<const char*> lines, double level = 0.0) {
+        nlohmann::json build = attackBuild(false, false);
+        if (level > 0.0) build["config"]["vars"]["character level"] = level;
+        nlohmann::json chest = {{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) chest["lines"].push_back(l);
+        build["items"].push_back(chest);
+        return calculateDefences(loadBuild(attackData(), build));
+    };
+    // tlidb: 50 Life and 40 Mana, +13 and +5 for every level gained; level 100 by default.
+    const Defences base = run({});
+    CHECK(base.maxLife == Approx(50 + 13 * 99));
+    CHECK(base.maxMana == Approx(40 + 5 * 99));
+    CHECK(base.maxEnergyShield == 0.0);
+    CHECK(run({}, 1).maxLife == Approx(50));
+    // (base + flat) x (1 + increased) x additional.
+    CHECK(run({"+100 Max Life", "+20% Max Life", "+10% additional Max Life"}).maxLife ==
+          Approx((1337 + 100) * 1.2 * 1.1));
+    CHECK(run({"+65 Max Mana", "+50% Max Mana"}).maxMana == Approx(600 * 1.5));
+    CHECK(run({"+4% Max Life, Max Mana, and Max Energy Shield"}).maxMana == Approx(535 * 1.04));
+    // Gear Energy Shield is local to its item; Max Energy Shield lines scale the total.
+    CHECK(run({"+331 gear Energy Shield", "+59% gear Energy Shield"}).maxEnergyShield == Approx(331 * 1.59));
+    CHECK(run({"+331 gear Energy Shield", "+59% gear Energy Shield", "+100 Max Energy Shield",
+               "+10% Max Energy Shield"}).maxEnergyShield == Approx((331 * 1.59 + 100) * 1.1));
+    // "Adds X% of Max Life to Energy Shield" uses the final Max Life.
+    CHECK(run({"+20% Max Life", "Adds 10% of Max Life to Energy Shield"}).maxEnergyShield == Approx(1337 * 1.2 * 0.1));
+}
+
+TEST_CASE("Sealed Mana: card % x supports' Mana Cost Multipliers / Sealed Mana Compensation") {
+    GameData data = attackData();
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    data.skills["Test Ward"] = {{"name", "Test Ward"}, {"tags", {"Spell", "Aura", "Persistent"}},
+                                {"stats", {{"Sealed Mana", "50%"}}}, {"levels", table({})}};
+    data.skills["Test Costly"] = {{"name", "Test Costly"}, {"tags", {"Support"}},
+                                  {"stats", {{"Mana Cost Multiplier", "110.0%"}}},
+                                  {"levels", table({"-20% Sealed Mana Compensation for the supported skill"})}};
+    data.skills["Test Lifeward"] = {{"name", "Test Lifeward"}, {"tags", {"Support"}},
+                                    {"stats", {{"Mana Cost Multiplier", "100.0%"}}},
+                                    {"levels", table({"Replaces Sealed Mana of the supported skill with Sealed Life"})}};
+    auto run = [&](nlohmann::json passives, std::initializer_list<const char*> lines = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = passives;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateDefences(loadBuild(data, build));
+    };
+    const nlohmann::json bare = {{{"name", "Test Ward"}}};
+    CHECK(run(bare).sealedManaPercent == Approx(50));
+    CHECK(run(bare).sealedMana == Approx(535 * 0.5));
+    CHECK(run(bare).unsealedMana == Approx(535 * 0.5));
+    // The global compensation divides every seal.
+    CHECK(run(bare, {"+25% Sealed Mana Compensation"}).sealedManaPercent == Approx(50 / 1.25));
+    // A support's multiplier raises the seal; its own compensation line applies to that skill only.
+    const nlohmann::json costly = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}}}}};
+    CHECK(run(costly).sealedManaPercent == Approx(50 * 1.1 / 0.8));
+    CHECK(run(costly, {"+25% Sealed Mana Compensation"}).sealedManaPercent == Approx(50 * 1.1 / 1.05));
+    // Two seals add up, to at most 100%.
+    nlohmann::json two = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}}}}, {{"name", "Test Ward"}}};
+    CHECK(run(two).sealedManaPercent == Approx(100));
+    // More than the game allows. Both are "Test Ward", so the support's own -20% reaches the second one too.
+    CHECK(run(two).manaSealNeeded == Approx(50 * 1.1 / 0.8 + 50 / 0.8));
+    CHECK(run(two).seals.size() == 2);
+    // Sealed Life instead of Mana.
+    const Defences life = run({{{"name", "Test Ward"}, {"supports", {{{"name", "Test Lifeward"}}}}}});
+    CHECK(life.sealedManaPercent == 0.0);
+    CHECK(life.sealedLifePercent == Approx(50));
+    CHECK(life.sealedLife == Approx(1337 * 0.5));
+    REQUIRE(life.seals.size() == 1);
+    CHECK(life.seals[0].life);
+}
+
+TEST_CASE("Lines scaling with Max Mana read the calculated value") {
+    const double base = withLines({}).hitDps;
+    // 535 Max Mana at level 100: +5% additional damage.
+    CHECK(withLines({"+1% additional damage for every 100 Max Mana"}).hitDps == Approx(base * 1.05));
+    CHECK(withLines({"For every 100 Max Mana, +1% additional damage"}).hitDps == Approx(base * 1.05));
+}
+
+TEST_CASE("Off The Beaten Track fixes each support's Mana Multiplier; Ward adds Sealed Mana and Life as Energy Shield") {
+    GameData data = attackData();
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    data.skills["Test Ward"] = {{"name", "Test Ward"}, {"tags", {"Spell", "Aura", "Persistent"}},
+                                {"stats", {{"Sealed Mana", "50%"}}}, {"levels", table({})}};
+    data.skills["Test Costly"] = {{"name", "Test Costly"}, {"tags", {"Support"}},
+                                  {"stats", {{"Mana Cost Multiplier", "110.0%"}}}, {"levels", table({})}};
+    data.skills["Test Lifeward"] = {{"name", "Test Lifeward"}, {"tags", {"Support"}},
+                                    {"stats", {{"Mana Cost Multiplier", "100.0%"}}},
+                                    {"levels", table({"Replaces Sealed Mana of the supported skill with Sealed Life"})}};
+    auto run = [&](nlohmann::json passives, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = passives;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateDefences(loadBuild(data, build));
+    };
+    const nlohmann::json two = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}, {{"name", "Test Costly"}}}}}};
+    CHECK(run(two, {}).sealedManaPercent == Approx(50 * 1.1 * 1.1));
+    CHECK(run(two, {"Support Skill's Mana Multiplier is fixed at 95%."}).sealedManaPercent == Approx(50 * 0.95 * 0.95));
+    // Ward: shares of the sealed amounts.
+    CHECK(run({{{"name", "Test Ward"}}}, {"Adds 13% of Sealed Mana as Energy Shield"}).maxEnergyShield ==
+          Approx(535 * 0.5 * 0.13));
+    CHECK(run({{{"name", "Test Ward"}, {"supports", {{{"name", "Test Lifeward"}}}}}},
+              {"Adds 13% of Sealed Mana as Energy Shield", "Adds 13% of Sealed Life as Energy Shield"})
+              .maxEnergyShield == Approx(1337 * 0.5 * 0.13));
+}

@@ -145,6 +145,12 @@ constexpr StatWords kPercentStats[] = {
     {"duration", "SkillEffectDuration", ModType::Increased},
     {"cooldown recovery speed", "CooldownRecoverySpeed", ModType::Increased},
     {"sealed mana compensation", "SealedManaCompensation", ModType::Increased},
+    // Defences (tlidb Life, Mana, Shield; owner 2026-10-27), worked out by Defence.cpp. "gear Energy Shield" is local
+    // to the item it is on.
+    {"max life", "MaxLife", ModType::Increased},
+    {"max mana", "MaxMana", ModType::Increased},
+    {"max energy shield", "MaxEnergyShield", ModType::Increased},
+    {"gear energy shield", "GearEnergyShield", ModType::Increased},
     {"aura effect", "AuraEffect", ModType::Increased},
     {"curse effect", "CurseEffect", ModType::Increased},
     {"frostbite effect", "FrostbiteEffect", ModType::Increased},
@@ -194,6 +200,10 @@ constexpr StatWords kAdditionalStats[] = {
     {"dexterity", "Dexterity", ModType::Additional},
     {"fervor duration", "FervorDuration", ModType::Additional},
     {"numbed effect", "NumbedEffect", ModType::Additional},
+    {"max life", "MaxLife", ModType::Additional},
+    {"max mana", "MaxMana", ModType::Additional},
+    {"max energy shield", "MaxEnergyShield", ModType::Additional},
+    {"sealed mana compensation", "SealedManaCompensation", ModType::Additional},
     {"affliction effect", "AfflictionEffect", ModType::Additional},
 };
 
@@ -210,6 +220,10 @@ constexpr StatWords kFlatStats[] = {
     {"combo points gained from combo starters", "ComboPointsPerStarter", ModType::Base},
     {"combo finisher charge", "ComboFinisherCharges", ModType::Base},
     {"max energy", "MaxEnergy", ModType::Base},
+    {"max life", "MaxLife", ModType::Base},
+    {"max mana", "MaxMana", ModType::Base},
+    {"max energy shield", "MaxEnergyShield", ModType::Base},
+    {"gear energy shield", "GearEnergyShield", ModType::Base},
     // A skill's charges (Mass Effect: "+1 Max Charges for the supported skill"), counted by "for every +1 Charge".
     {"max charges", "MaxCharges", ModType::Base},
 };
@@ -660,6 +674,45 @@ const std::vector<Rule>& rules() {
                                  return true;
                              }});
         }
+
+        // --- Defences ------------------------------------------------------------------------------
+        // "+5% Max Life and Max Energy Shield", "+3% Max Life, Max Mana, and Max Energy Shield".
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% max life,? (?:max mana,? )?and max energy shield$|^)" + kNum +
+                            R"(% max life, max mana,? and max energy shield$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const double v = std::stod(m[1].matched ? m[1].str() : m[2].str());
+                             const bool mana = m[0].str().find("max mana") != std::string::npos;
+                             out.push_back(make("MaxLife", ModType::Increased, v));
+                             if (mana) out.push_back(make("MaxMana", ModType::Increased, v));
+                             out.push_back(make("MaxEnergyShield", ModType::Increased, v));
+                             return true;
+                         }});
+        // "Adds 20% of Max Life to Energy Shield": a share of the final Max Life added to Max Energy Shield.
+        r.push_back(Rule{re(std::string("^adds ") + kNum + "% of max life to energy shield$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("LifeToEnergyShield", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Ward: "Adds 13% of Sealed Mana as Energy Shield", "... of Sealed Life ...".
+        r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% of sealed (mana|life) as energy shield$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[2].str() == "mana" ? "SealedManaToEnergyShield" : "SealedLifeToEnergyShield",
+                                                ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Off The Beaten Track: "Support Skill's Mana Multiplier is fixed at 95%." Each support's Mana Cost
+        // Multiplier is 95% instead of its card's (owner).
+        r.push_back(Rule{re(std::string("^support skill's mana multiplier is fixed at ") + kNum + R"(%\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FixedSupportManaMultiplier", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "Replaces Sealed Mana of the supported skill with Sealed Life": that skill seals Life instead (tlidb Seal).
+        r.push_back(Rule{re(R"(^replaces sealed mana(?: of the supported skill)? with sealed life$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SealsLife", ModType::Base, 1.0));
+                             return true;
+                         }});
 
         // --- Ailments and damage over time --------------------------------------------------------
         // "Adds 10 - 20 Base Wilt Damage": the ailment's own base damage (group = ailment).
@@ -1662,6 +1715,9 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "additional max channeled stack")) return "additional max channeled stacks";
     // "for every 1 excess stack of Min Channeled Stacks", "at least 3 excess stack(s) of Min Channeled Stacks".
     if (contains(v, "excess stack") && contains(v, "min channeled stack")) return "excess min channeled stacks";
+    // Defences worked out by Defence.cpp: "for every 100 Max Mana", "for every 1000 Max Mana you have".
+    for (const char* stat : {"max life", "max mana", "max energy shield"})
+        if (v == stat || v == std::string(stat) + " you have") return stat;
     // Scorching Beam: Shockwave: "for every explosion generated by the supported skill recently".
     if (contains(v, "explosion generated by the supported skill recently")) return "explosions recently";
     if (v == "channeled stack" || v == "channeled stacks" || contains(v, "channeled stack of the supported skill"))
@@ -1914,12 +1970,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         limit = std::stod(m[2].str());
         s = m[1].str();
     }
-    // A leading Block Chance, Knockback distance or Shockwave explosion count scaling clause (Crosser, Endless Frenzy): "For every +3% Attack or Spell Block Chance, +2% additional
+    // A leading Block Chance, Knockback distance, Max Life/Mana/Energy Shield or Shockwave explosion count scaling clause (Crosser, Endless Frenzy): "For every +3% Attack or Spell Block Chance, +2% additional
     // damage" reads as "+2% additional damage for every +3% Attack or Spell Block Chance". Only values the engine
     // computes: other leading "for every" clauses stay unsupported until their value is modelled.
     static const std::regex kLeadingPer =
         re(R"(^for every (\+?[\d.]+% (?:(?:attack or spell |attack |spell )block chance|knockback distance)|)"
-           R"(explosion generated by the supported skill recently), ([+-]?\d.*)$)");
+           R"(explosion generated by the supported skill recently|[\d.]+ max (?:life|mana|energy shield)(?: you have)?), ([+-]?\d.*)$)");
     if (std::regex_match(s, m, kLeadingPer)) s = m[2].str() + " for every " + m[1].str();
 
     // Trailing conditions, repeatedly ("... against Frozen enemies for ..." etc.).

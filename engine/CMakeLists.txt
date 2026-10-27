@@ -13,6 +13,7 @@ add_library(tob_engine STATIC
     src/Build.cpp
     src/Talents.cpp
     src/SkillDps.cpp
+    src/Defence.cpp
     src/Upgrades.cpp
 )
 

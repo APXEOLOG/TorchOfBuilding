@@ -2,6 +2,7 @@
 
 #include "tob/Build.h"
 #include "tob/Calc.h"
+#include "tob/Defence.h"
 
 #include <string>
 #include <vector>
@@ -113,6 +114,7 @@ struct SkillDpsResult {
     bool blurRefreshed = false;   // Valerie's refresh: lost and gained each cycle, never gone
     std::vector<DpsFactor> factors; // every multiplier on the hit, for breakdowns and tests
     Breakdown breakdown;
+    Defences defences;   // Max Life, Mana, Energy Shield and seals (not shown in the app yet)
 };
 
 // Hit DPS of the build's main skill against the configured enemy.

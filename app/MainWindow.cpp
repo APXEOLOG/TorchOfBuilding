@@ -11,6 +11,7 @@
 #include "SkillBoard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
+#include "DefenceGlance.h"
 #include "GameLog.h"
 
 #include "tob/ModParser.h"
@@ -729,7 +730,25 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     sheet_ = makeSheetTree();
     calcs_ = makeSheetTree();
     auto* resultTabs = new QTabWidget;
-    resultTabs->addTab(output_, "DPS");
+    // Main: DPS and Defences at a glance.
+    auto* mainPage = new QWidget;
+    auto* mainLayout = new QVBoxLayout(mainPage);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    auto heading = [mainLayout](const QString& text) {
+        auto* label = new QLabel(text);
+        QFont f = label->font();
+        f.setBold(true);
+        f.setPointSizeF(f.pointSizeF() * 1.15);
+        label->setFont(f);
+        label->setContentsMargins(6, 6, 6, 0);
+        mainLayout->addWidget(label);
+    };
+    heading("DPS");
+    mainLayout->addWidget(output_, 1);
+    heading("Defences");
+    defences_ = new DefenceGlance;
+    mainLayout->addWidget(defences_);
+    resultTabs->addTab(mainPage, "Main");
     resultTabs->addTab(withSearch(sheet_, "Search stats and sources (e.g. Spell Damage, Helmet)"), "Sheet");
     resultTabs->addTab(withSearch(calcs_, "Search the calculation"), "Calcs");
     resultTabs->addTab(linesPage, "Modifier lines");
@@ -1387,6 +1406,7 @@ void MainWindow::recalculate() {
     }
     if (state_.main.name.empty()) {
         output_->setHtml("<h2>No main skill</h2><p>Pick a main skill on the <i>Skills</i> tab.</p>");
+        defences_->setDefences(calculateDefences(state_));
         sheet_->clear();
         calcs_->clear();
         linesStale_ = true;
@@ -1466,6 +1486,7 @@ void MainWindow::recalculate() {
     out += QString("<p style='color:%1'>Stats and their sources are on the <i>Sheet</i> tab; the full calculation is on "
                    "<i>Calcs</i>.</p>").arg(muted);
     output_->setHtml(out);
+    defences_->setDefences(r.defences);
 
     // Sheet: group > stat > source kind > source. Calcs: section > line. Rows the user opened stay open.
     std::vector<TreeNode> calcSections;

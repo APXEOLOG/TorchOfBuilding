@@ -33,7 +33,7 @@ int main(int argc, char* argv[]) {
     if (const QString dir = qEnvironmentVariable("TOB_SHOT"); !dir.isEmpty()) {
         QTimer::singleShot(1500, &w, [&w, dir] {
             for (QTabWidget* tabs : w.findChildren<QTabWidget*>()) {
-                if (tabs->count() == 0 || tabs->tabText(0) != "DPS") continue;
+                if (tabs->count() == 0 || tabs->tabText(0) != "Main") continue;
                 for (int i = 0; i < tabs->count(); ++i) {
                     tabs->setCurrentIndex(i);
                     if (auto* tree = tabs->currentWidget()->findChild<QTreeWidget*>(); tree && tabs->tabText(i) == "Sheet")
