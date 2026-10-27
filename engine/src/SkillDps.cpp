@@ -63,6 +63,13 @@ bool isModelledStat(std::string_view stat) {
         "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase",
         // Blessings gained only in ways a dummy test never triggers: no stacks unless set in the Config.
         "FocusBlessingSourceOffDummy", "AgilityBlessingSourceOffDummy", "TenacityBlessingSourceOffDummy",
+        "AgilityBlessingSourceSpellBurst", "TenacityBlessingSourceSpellBurst", "FocusBlessingSourceFrostbite",
+        "AgilityBlessingSourceFrostbite", "TenacityBlessingSourceFrostbite", "FocusBlessingSourceReaping",
+        "AgilityBlessingSourceReaping", "TenacityBlessingSourceReaping", "FocusBlessingSourceCurse",
+        "AgilityBlessingSourceCurse", "TenacityBlessingSourceCurse", "FocusBlessingSourceNonCrit",
+        "AgilityBlessingSourceNonCrit", "TenacityBlessingSourceNonCrit", "AdditionalFocusBlessing",
+        "AdditionalAgilityBlessing", "AdditionalTenacityBlessing", "TenacityMaxBonusToFocus", "BiggestMaxBonusToFocus",
+        "CannotGainAgilityBlessing",
     };
     return kUsed.contains(stat);
 }
@@ -165,28 +172,56 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.tangles = s.clockworkCore ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
     if (s.clockworkCore) cfg.vars["activated tangles"] = r.tangles;
 
-    // Focus Blessing: +5% additional damage per stack (confirmed); assumed at max when it is generated.
-    const double maxFocus = kBaseMaxBlessings + base("MaxFocusBlessing");
-    // Gained "when Tangle casts a skill" needs Tangles (Clockwork Core); "when consuming Spell Burst" needs it.
-    const bool focusSource = flagSet("FocusBlessingSource") || (flagSet("FocusBlessingSourceTangle") && s.clockworkCore) ||
-                             (flagSet("FocusBlessingSourceSpellBurst") && base("MaxSpellBurst") > 0);
-    double focus = cfg.var("focus blessing").value_or(focusSource ? maxFocus : 0.0);
-    focus = std::min(focus, maxFocus);
-    cfg.vars["focus blessing"] = focus;
+    // Blessings (tlidb manual): base max 4 stacks, 10 s, every stack refreshed on gaining one. With a source the dummy
+    // triggers, the regular stacks sit at max (owner); the Config ("<type> blessing") sets fewer. "Additional" stacks
+    // (Arminius Guillotine) are owned on top: they never count towards the max and are never consumed.
+    // Owner (confirmed): "Own 1 additional stack" is a permanent stack, owned with no source, and raises the max by 1:
+    // with a source 4 + 1, of which only the 4 regular ones can be consumed. So the total counts per stack and for
+    // "at least N" conditions, and "at max" means the regular stacks are full.
+    // Per stack: Focus +5% additional damage; Agility +4% Attack and Cast Speed and +2% additional damage; Tenacity
+    // 4% less damage taken (defensive; Sacrifice changes it to additional damage per stack).
+    const bool hasReaping = std::ranges::any_of(db.mods(), [&](const Mod& m) { return m.stat == "ReapSource" && db.applies(m, ctx); });
+    // A Non-Critical Strike source works unless every hit crits (owner); crit chance comes from the first pass.
+    const bool nonCrits = cfg.var("crit chance").value_or(0.0) < 1.0;
+    auto blessingSource = [&](const std::string& t) {
+        return flagSet(t + "BlessingSource") || (flagSet(t + "BlessingSourceSpellBurst") && base("MaxSpellBurst") > 0) ||
+               (flagSet(t + "BlessingSourceFrostbite") && flagSet("InflictFrostbite")) ||
+               (flagSet(t + "BlessingSourceReaping") && hasReaping) || (flagSet(t + "BlessingSourceCurse") && cfg.flag("cursed")) ||
+               (flagSet(t + "BlessingSourceNonCrit") && nonCrits) ||
+               // Gained "when Tangle casts a skill" needs Tangles (Clockwork Core).
+               (t == "Focus" && flagSet("FocusBlessingSourceTangle") && s.clockworkCore);
+    };
+    const double agilityBonus = base("MaxAgilityBlessing"), tenacityBonus = base("MaxTenacityBlessing");
+    double focusBonus = base("MaxFocusBlessing");
+    if (flagSet("TenacityMaxBonusToFocus")) focusBonus += tenacityBonus;
+    if (flagSet("BiggestMaxBonusToFocus")) focusBonus += std::max(agilityBonus, tenacityBonus);
+    const double maxFocus = kBaseMaxBlessings + focusBonus;
+    const double maxAgility = kBaseMaxBlessings + agilityBonus;
+    const double maxTenacity = kBaseMaxBlessings + tenacityBonus;
+    auto blessingStacks = [&](const std::string& t, double max, bool canGain) {
+        std::string var = t;
+        var[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(var[0])));
+        var += " blessing";
+        const double regular = std::min(max, cfg.var(var).value_or(canGain && blessingSource(t) ? max : 0.0));
+        const double total = regular + base("Additional" + t + "Blessing");
+        cfg.vars[var] = total;
+        if (total > 0) cfg.flags[var + " active"] = true;
+        if (max > 0 && regular >= max) cfg.flags[var + " at max"] = true;
+        return total;
+    };
+    const double focus = blessingStacks("Focus", maxFocus, true);
+    const double agility = blessingStacks("Agility", maxAgility, !flagSet("CannotGainAgilityBlessing"));
+    const double tenacity = blessingStacks("Tenacity", maxTenacity, true);
+    cfg.vars["highest blessing"] = std::max({focus, agility, tenacity});
+    // Providential Grace compares max stacks with max stacks (owner).
+    if (maxFocus >= std::max(maxAgility, maxTenacity)) cfg.flags["focus blessing max highest"] = true;
+    if (maxAgility >= std::max(maxFocus, maxTenacity)) cfg.flags["agility blessing max highest"] = true;
+    if (maxTenacity >= std::max(maxFocus, maxAgility)) cfg.flags["tenacity blessing max highest"] = true;
     if (focus > 0) {
-        cfg.flags["focus blessing active"] = true;
         Mod m = builtin("Damage", ModType::Additional, 5.0, "Focus Blessing");
         m.per = perVar("focus blessing");
         db.add(m);
     }
-
-    // Agility Blessing (tlidb, confirmed): per stack +4% increased attack and cast speed and +2% additional
-    // damage; 4 stacks at base; assumed at max when the build generates it. Tenacity Blessing is defensive,
-    // but its stack count is set for lines that check it.
-    const double maxAgility = kBaseMaxBlessings + base("MaxAgilityBlessing");
-    const double agility =
-        std::min(maxAgility, cfg.var("agility blessing").value_or(flagSet("AgilityBlessingSource") ? maxAgility : 0.0));
-    cfg.vars["agility blessing"] = agility;
     if (agility > 0) {
         for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
             Mod m = builtin(stat, ModType::Increased, 4.0, "Agility Blessing");
@@ -197,15 +232,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.per = perVar("agility blessing");
         db.add(m);
     }
-    // Tenacity Blessing (tlidb): an additional 4% damage reduction per stack, 4 stacks at base; at max when the build
-    // gains it on the dummy, the Config can set fewer (owner). Sacrifice changes the base effect to additional damage
-    // per stack, adding into one multiplier like Focus Blessing.
-    const double maxTenacity = kBaseMaxBlessings + base("MaxTenacityBlessing");
-    const double tenacity = std::min(
-        maxTenacity, cfg.var("tenacity blessing").value_or(flagSet("TenacityBlessingSource") ? maxTenacity : 0.0));
-    cfg.vars["tenacity blessing"] = tenacity;
     if (tenacity > 0) {
-        cfg.flags["tenacity blessing active"] = true;
         if (const Mod* sacrifice = db.findOverride("TenacityBase", ctx)) {
             Mod m = builtin("Damage", ModType::Additional, sacrifice->value, "Tenacity Blessing (Sacrifice)");
             m.per = perVar("tenacity blessing");
@@ -754,19 +781,24 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (flagSet("InflictFrostbite"))
             bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
         if (tenacity > 0) {
-            SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(maxTenacity, 0));
+            SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(maxTenacity + base("AdditionalTenacityBlessing"), 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
-            sources(row, ModType::Base, {"MaxTenacityBlessing"}, ctx, false);
+            sources(row, ModType::Base, {"MaxTenacityBlessing", "AdditionalTenacityBlessing"}, ctx, false);
         }
         if (focus > 0) {
-            SheetStat& row = add(engineOnly, "Max Focus Blessing", num(maxFocus, 0));
+            SheetStat& row = add(engineOnly, "Max Focus Blessing", num(maxFocus + base("AdditionalFocusBlessing"), 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
-            sources(row, ModType::Base, {"MaxFocusBlessing"}, ctx, false);
+            sources(row, ModType::Base, {"MaxFocusBlessing", "AdditionalFocusBlessing"}, ctx, false);
+            if (flagSet("TenacityMaxBonusToFocus") && tenacityBonus != 0)
+                row.sources.push_back({"Tenacity Blessing's max stack bonuses", num(tenacityBonus, 0)});
+            if (flagSet("BiggestMaxBonusToFocus") && std::max(agilityBonus, tenacityBonus) != 0)
+                row.sources.push_back({"The bigger of Agility's and Tenacity's max stack bonuses",
+                                       num(std::max(agilityBonus, tenacityBonus), 0)});
         }
         if (agility > 0) {
-            SheetStat& row = add(engineOnly, "Max Agility Blessing", num(maxAgility, 0));
+            SheetStat& row = add(engineOnly, "Max Agility Blessing", num(maxAgility + base("AdditionalAgilityBlessing"), 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
-            sources(row, ModType::Base, {"MaxAgilityBlessing"}, ctx, false);
+            sources(row, ModType::Base, {"MaxAgilityBlessing", "AdditionalAgilityBlessing"}, ctx, false);
         }
         if (spell) {
             SheetStat& row = add(engineOnly, "Max Spell Burst", "");
@@ -1326,7 +1358,7 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
     bool numbOnCrit = false;
     for (const Mod& m : build.mods.mods()) {
         if (m.critBuffSeconds > 0.0) critBuffs.insert(m.critBuffSeconds);
-        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit";
+        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat.ends_with("BlessingSourceNonCrit");
     }
     if (critBuffs.empty() && !numbOnCrit) return r;
     BuildState again = build;

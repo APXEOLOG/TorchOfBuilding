@@ -1441,6 +1441,58 @@ TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer,
           Approx(plain * 1.2));
 }
 
+TEST_CASE("Blessings: additional stacks, max stack sharing, sources that need the build, stack conditions") {
+    const char* sacrifice = "[Sacrifice] Changes the base effect of Tenacity Blessing to: +8% additional damage";
+    const char* onHit = "+50% chance to gain 1 stack(s) of Tenacity Blessing when hitting an enemy";
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    // Additional stacks are permanent and raise the max (owner): with a source 4 + 2, without one just the 2.
+    CHECK(skillWith("Test Bolt", {sacrifice, onHit, "Own 2 additional stacks of Tenacity Blessing"}).hitDps == Approx(plain * 1.48));
+    CHECK(skillWith("Test Bolt", {sacrifice, "Own 2 additional stacks of Tenacity Blessing"}).hitDps == Approx(plain * 1.16));
+    // The sheet's max counts them: 4 + 1 + 2.
+    bool maxRow = false;
+    for (const SheetStat& st : skillWith("Test Bolt", {onHit, "+1 to Max Tenacity Blessing Stacks",
+                                                       "Own 2 additional stacks of Tenacity Blessing"}).sheet)
+        if (st.name == "Max Tenacity Blessing") maxRow = st.value == "7";
+    CHECK(maxRow);
+    // "At max" means the regular stacks are full; "at least N" counts the additional ones (owner).
+    const char* atMax = "+10% additional damage when at max Tenacity Blessing";
+    CHECK(skillWith("Test Bolt", {onHit, atMax}).hitDps == Approx(plain * 1.1));
+    CHECK(skillWith("Test Bolt", {onHit, atMax}, {{"tenacity blessing", 3.0}}).hitDps == Approx(plain));
+    const char* atLeast6 = "When Tenacity Blessing is at least at 6 stack(s), +10% additional damage";
+    CHECK(skillWith("Test Bolt", {onHit, atLeast6}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {onHit, atLeast6, "Own 2 additional stacks of Tenacity Blessing"}).hitDps == Approx(plain * 1.1));
+    // Will: any Blessing at 6 stacks.
+    const char* will = "+10% additional damage when any Blessing is at least at 6 stack(s)";
+    CHECK(skillWith("Test Bolt", {onHit, will}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {onHit, will, "+2 to Max Tenacity Blessing Stacks"}).hitDps == Approx(plain * 1.1));
+
+    // Focus takes Tenacity's max stack bonuses (Immolating World), or the bigger of Agility's and Tenacity's
+    // (Predicted Justice): 4 + 2 stacks of +5%.
+    const char* focusOnHit = "+100% chance to gain 1 stack of Focus Blessing on hit";
+    CHECK(skillWith("Test Bolt", {focusOnHit, "+2 to Max Tenacity Blessing Stacks",
+                                  "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing"}).hitDps ==
+          Approx(plain * 1.3));
+    CHECK(skillWith("Test Bolt", {focusOnHit, "+1 to Max Tenacity Blessing Stacks", "+2 to Max Agility Blessing Stacks",
+                                  "The biggest max stack bonus of Agility Blessing or Tenacity Blessing is also applied to the "
+                                  "max stack bonus of Focus Blessing"}).hitDps == Approx(plain * 1.3));
+    // Providential Grace: max stacks against max stacks (owner).
+    const char* grace = "+10% additional damage if the max stacks of Focus Blessing is not lower than the stacks of other Blessings";
+    CHECK(skillWith("Test Bolt", {grace}).hitDps == Approx(plain * 1.1));
+    CHECK(skillWith("Test Bolt", {grace, "+1 to Max Agility Blessing Stacks"}).hitDps == Approx(plain));
+
+    // Sources that need something else: a curse to cast, a Frostbite to damage, a non-crit hit.
+    const char* onCurse = "When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing";
+    CHECK(skillWith("Test Bolt", {sacrifice, onCurse}).hitDps == Approx(plain));
+    const char* nonCrit = "+20% chance for Non-Critical Strikes to grant 1 stack of Focus Blessing";
+    CHECK(skillWith("Test Bolt", {nonCrit}).hitDps == Approx(plain * 1.2));   // 5% crit: plenty of non-crits
+    const SkillDpsResult allCrit = skillWith("Test Bolt", {"+100000 Spell Critical Strike Rating"});
+    REQUIRE(allCrit.critChance == Approx(1.0));
+    CHECK(skillWith("Test Bolt", {nonCrit, "+100000 Spell Critical Strike Rating"}).hitDps == Approx(allCrit.hitDps));
+    // Unable to gain Agility Blessing: no stacks even with a source.
+    const char* agilityOnHit = "+100% chance to gain 1 stack of Agility Blessing on hit";
+    CHECK(skillWith("Test Bolt", {agilityOnHit, "Unable to gain Agility Blessing"}).hitDps == Approx(plain));
+}
+
 TEST_CASE("Damage cap: 15T a second, only with Config \"damage cap\"") {
     // 3T per 6 frames at 30 frames a second (owner). Off by default: DPS shows uncapped.
     BuildState b = loadBuild(gameData(), youga3());

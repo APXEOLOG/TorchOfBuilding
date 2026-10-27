@@ -548,7 +548,7 @@ TEST_CASE("Lewis's Youga lines: Double Damage, Focus Blessing over time, elite c
     CHECK(heart.mods.at(0).stat == "FocusBlessingSource");
     ParseResult atMax = parseModLine("+10% additional Spell Damage at Max Focus Blessings");
     REQUIRE(atMax.ok);
-    CHECK(atMax.mods.at(0).conditions.at(0).flag == "focus blessing active");
+    CHECK(atMax.mods.at(0).conditions.at(0).flag == "focus blessing at max");
     ParseResult elite = parseModLine("+6% additional Cast Speed per second when an Elite is Nearby, up to +18%");
     REQUIRE(elite.ok);
     CHECK(elite.mods.at(0).stat == "CastSpeed");
@@ -745,6 +745,61 @@ TEST_CASE("Blessing sources: dummy-test triggers count, others are recognised wi
     CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s").mods.size() == 3);
     CHECK(parseModLine("Gain a Divine Blessing every 3s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing")
               .mods.size() == 3);
+    // More sources: on hit and on Critical Strike count; Mobility Skills, Blocking, Barrier and taking hits do not.
+    CHECK(parseModLine("+100% chance to gain 1 stack of Focus Blessing on hit").mods.at(0).stat == "FocusBlessingSource");
+    CHECK(parseModLine("100% chance to gain Agility Blessing on Critical Strike").mods.at(0).stat == "AgilityBlessingSource");
+    CHECK(parseModLine("+80% chance to gain 1 stack of Agility Blessing on Critical Strike. Interval: 0.1 s.").mods.at(0).stat ==
+          "AgilityBlessingSource");
+    CHECK(parseModLine("Gains a stack Agility Blessing when using Mobility Skills").mods.at(0).stat == "AgilityBlessingSourceOffDummy");
+    CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently").mods.at(0).stat ==
+          "TenacityBlessingSourceOffDummy");
+    CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing every 1 s when having Barrier").mods.at(0).stat ==
+          "TenacityBlessingSourceOffDummy");
+    CHECK(parseModLine("After taking a hit, gains 1 stack of Tenacity Blessing every 0.25 s for 2 s").mods.at(0).stat ==
+          "TenacityBlessingSourceOffDummy");
+    // Sources that need something else in the build.
+    CHECK(parseModLine("+100% chance to gain a stack of Focus Blessing upon inflicting damage to a Frostbitten enemy. Interval: 0.1s")
+              .mods.at(0).stat == "FocusBlessingSourceFrostbite");
+    CHECK(parseModLine("Gains 1 stack(s) of Focus Blessing when Reaping").mods.at(0).stat == "FocusBlessingSourceReaping");
+    CHECK(parseModLine("When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing").mods.at(0).stat ==
+          "TenacityBlessingSourceCurse");
+    CHECK(parseModLine("+20% chance for Non-Critical Strikes to grant 1 stack of Focus Blessing").mods.at(0).stat ==
+          "FocusBlessingSourceNonCrit");
+    CHECK(parseModLine("+30% for Non-Critical Strikes to grant 1 stack of any Blessing").mods.size() == 3);
+    // A random Blessing: every type (owner).
+    const ParseResult random = parseModLine("Gains 1 stack of random Blessing upon dealing damage. Interval: 1 s");
+    REQUIRE(random.mods.size() == 3);
+    CHECK(random.mods[1].stat == "AgilityBlessingSource");
+    CHECK(parseModLine("Gains 3 stack(s) of a random Blessing when consuming Spell Burst").mods.at(2).stat ==
+          "TenacityBlessingSourceSpellBurst");
+}
+
+TEST_CASE("Blessing stacks, max stack sharing and stack conditions") {
+    const ParseResult own = parseModLine("Own 2 additional stacks of Tenacity Blessing");
+    REQUIRE(own.ok);
+    CHECK(own.mods.at(0).stat == "AdditionalTenacityBlessing");
+    CHECK(own.mods[0].value == 2.0);
+    CHECK(parseModLine("Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing").mods.at(0).stat ==
+          "TenacityMaxBonusToFocus");
+    CHECK(parseModLine("The biggest max stack bonus of Agility Blessing or Tenacity Blessing is also applied to the max stack "
+                       "bonus of Focus Blessing").mods.at(0).stat == "BiggestMaxBonusToFocus");
+    CHECK(parseModLine("Unable to gain Agility Blessing").mods.at(0).stat == "CannotGainAgilityBlessing");
+    auto flagOf = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        return r.mods.at(0).conditions.at(0).flag;
+    };
+    CHECK(flagOf("+250 Fire Spell Critical Strike Rating when at max Tenacity Blessing") == "tenacity blessing at max");
+    CHECK(flagOf("+240 Attack and Spell Critical Strike Rating when Agility Blessing reaches max stacks") == "agility blessing at max");
+    CHECK(flagOf("Has Hasten when reaching Max Agility Blessing stacks") == "agility blessing at max");
+    CHECK(flagOf("When having Agility Blessing, has Hasten") == "agility blessing active");
+    CHECK(flagOf("+3% Attack Speed and Cast Speed when having Agility Blessing") == "agility blessing active");
+    CHECK(flagOf("+13% additional damage if the max stacks of Focus Blessing is not lower than the stacks of other Blessings") ==
+          "focus blessing max highest");
+    const ParseResult will = parseModLine("+28% chance to deal Double Damage when any Blessing is at least at 6 stack(s)");
+    REQUIRE(will.ok);
+    CHECK(will.mods.at(0).conditions.at(0).var == "highest blessing");
+    CHECK(will.mods[0].conditions[0].atLeast == 6.0);
 }
 
 TEST_CASE("Spell Ripple's core talent line") {

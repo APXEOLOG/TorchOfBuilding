@@ -224,6 +224,12 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"cannot inflict ignite, frostbite or numbed", "CannotInflictElementalAilments"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
+        // Immolating World: the max stack bonuses (not the base 4) of Tenacity also raise Focus.
+        {"bonuses to max stacks of tenacity blessing also apply to focus blessing", "TenacityMaxBonusToFocus"},
+        // Predicted Justice: Focus gets the bigger of Agility's and Tenacity's max stack bonuses as well.
+        {"the biggest max stack bonus of agility blessing or tenacity blessing is also applied to the max stack bonus of focus blessing",
+         "BiggestMaxBonusToFocus"},
+        {"unable to gain agility blessing", "CannotGainAgilityBlessing"},
         {"gains 1 stack of focus blessing when tangle casts a skill", "FocusBlessingSourceTangle"},
         {"gains 1 stack of focus blessing when consuming spell burst", "FocusBlessingSourceSpellBurst"},
         // Heart of Magic, rewritten in preprocessing: stacks build while you keep landing Critical Strikes.
@@ -273,7 +279,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(defeating enemies can increase|)"
            // Spirit Magus summons: the minion's own skills and survival; its buff to the player is Origin.
            R"(summons \d+ |(base|empower|enhanced) skill: |ultimate: |)"
-           R"(when using a mobility skill, you can use \d+ stack of agility blessing to reset|)"
+           R"(when using a mobility skill, you can use \d+ stacks? of agility blessing to reset|)"
+           // A Blessing with a dummy source already sits at max; enemies' Blessings and Block do nothing for damage.
+           R"([+-]?\d+% chance to get the max stacks of (focus|agility|tenacity) blessing when|)"
+           R"(for every [\d.]+ ?m of movement, gives nearby enemies|block lucky when|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
            // does nothing for damage (owner, 2026-10-25).
            R"(activates resonance when you use the supported skill|)"
@@ -477,10 +486,10 @@ const std::vector<Rule>& rules() {
         // in game; if one appears it falls through as unsupported so it gets looked at.
         r.push_back(qualifiedRule("critical strike damage", "CritDamage", ModType::Base));
 
-        // "+3% Attack and Cast Speed" raises both.
+        // "+3% Attack and Cast Speed" (also "Attack Speed and Cast Speed") raises both.
         for (ModType t : {ModType::Additional, ModType::Increased}) {
             r.push_back(Rule{re(std::string("^") + kNum + (t == ModType::Additional ? "% additional " : "% ") +
-                                "attack and cast speed$"),
+                                "attack (?:speed )?and cast speed$"),
                              [t](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                                  out.push_back(make("AttackSpeed", t, std::stod(m[1].str())));
                                  out.push_back(make("CastSpeed", t, std::stod(m[1].str())));
@@ -896,9 +905,29 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (std::regex_match(s, kFocusOverTime)) s = "gains focus blessing over time";
     // Pantheon's Elegy's Assassin's Dirge (tlidb Numbed page).
     if (s == "assassin's dirge") s = "changes the base effect of numbed to: +8% additional damage taken";
-    // "+10% additional Spell Damage at Max Focus Blessings": with a source, the engine keeps Focus Blessing at max.
-    static const std::regex kAtMaxFocus = re(R"(^(.*) at max focus blessings?$)");
-    s = std::regex_replace(s, kAtMaxFocus, "$1 while focus blessing is active");
+    // Blessing conditions, reworded into the "while"/"when having at least" forms the condition parser reads.
+    // "+10% additional Spell Damage at Max Focus Blessings", "... when at max Tenacity Blessing", "... when Agility
+    // Blessing reaches max stacks", "Has Hasten when reaching Max Agility Blessing stacks": the regular stacks are at
+    // their max (canonicalFlag "<type> blessing at max").
+    static const std::regex kAtMaxBlessing = re(
+        R"(^(.*?),? (?:when )?(?:at max|when reaching max) (focus|agility|tenacity) blessings?(?: stacks)?$)");
+    s = std::regex_replace(s, kAtMaxBlessing, "$1 while $2 blessing is at max");
+    static const std::regex kReachesMax = re(R"(^(.*?),? when (focus|agility|tenacity) blessing reaches max stacks$)");
+    s = std::regex_replace(s, kReachesMax, "$1 while $2 blessing is at max");
+    // "When Tenacity Blessing is at least at 5 stack(s), +300 Attack Critical Strike Rating and ...".
+    static const std::regex kLeadingAtLeast = re(R"(^when (focus|agility|tenacity) blessing is at least at (\d+) stacks?, (.+)$)");
+    s = std::regex_replace(s, kLeadingAtLeast, "$3 when having at least $2 stacks of $1 blessing");
+    // Will: "... when any Blessing is at least at 6 stack(s)": the type with the most stacks (canonicalVar).
+    static const std::regex kAnyAtLeast = re(R"(^(.*) when any blessing is at least at (\d+) stacks?$)");
+    s = std::regex_replace(s, kAnyAtLeast, "$1 when having at least $2 stacks of highest blessing");
+    // "When having Agility Blessing, has Hasten".
+    static const std::regex kLeadingHaving = re(R"(^when having (focus|agility|tenacity) blessing, (.+)$)");
+    s = std::regex_replace(s, kLeadingHaving, "$2 while $1 blessing is active");
+    // Providential Grace: "... if the max stacks of Focus Blessing is not lower than the stacks of other Blessings",
+    // max stacks against max stacks (owner).
+    static const std::regex kMaxNotLower = re(
+        R"(^(.*) if the max stacks of (focus|agility|tenacity) blessing is not lower than the stacks of other blessings$)");
+    s = std::regex_replace(s, kMaxNotLower, "$1 while $2 blessing max stacks are the highest");
     // Starcatcher: "+6% additional Cast Speed per second when an Elite is Nearby, up to +18%". It reaches the cap
     // within seconds of an Elite (the dummy counts as one, owner), so the cap applies while one is nearby.
     static const std::regex kPerSecondNearElite =
@@ -963,17 +992,32 @@ const std::vector<Rule>& wholeLineRules() {
         // Blessing sources (owner: max stacks whenever the build can gain them on the dummy). Triggers a dummy test
         // has (hitting, dealing damage, casting, crits, standing still, full Life, intervals) make a source; ones it
         // never has (defeats, taking damage or hits, blocking, moving, Regain) are recognised with no effect.
-        r.push_back(Rule{re(R"(^(?:[+-]?[\d.]+% chance to )?gains? (?:a |\d+ )?stacks? of (focus|agility|tenacity) blessing,? (.+)$)"),
+        r.push_back(Rule{re(R"(^(?:[+-]?[\d.]+% chance to )?gains? (?:a |\d+ )?(?:stacks? (?:of )?)?(focus|agility|tenacity) blessing,? (.+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                              static const std::regex kOnDummy = re(
-                                 R"(^(when hitting an enemy|upon inflicting damage|when casting an? (?:\w+ )?skill|)"
+                                 R"(^(when hitting an enemy|upon inflicting damage|upon dealing damage|on hit|on critical strike|)"
+                                 R"(when casting an? (?:\w+ )?skill|)"
                                  R"(when casting this skill|per [\d.]+ ?s while standing still|per second when at full life)$)");
                              static const std::regex kOffDummy = re(
                                  R"(^(on defeat|on taking damage|when taking (?:\w+ )?damage|when blocking|when regaining|)"
-                                 R"(if you have blocked recently|after taking a hit.*)$)");
+                                 R"(if you have blocked recently|after taking a hit.*|when using mobility skills?|)"
+                                 R"(every [\d.]+ ?s if you have blocked recently|per [\d.]+ ?m you move|)"
+                                 // ASSUMED: a dummy test has no Barrier unless a skill grants one; the Config can set stacks.
+                                 R"(every [\d.]+ ?s when having barrier)$)");
+                             // Sources that need something else in the build; SkillDps checks it.
+                             static const std::vector<std::pair<std::regex, const char*>> kNeeds = {
+                                 {re(R"(^upon inflicting damage to a frostbitten enemy$)"), "Frostbite"},
+                                 {re(R"(^when reaping$)"), "Reaping"},
+                                 {re(R"(^when consuming spell burst$)"), "SpellBurst"},
+                             };
                              std::string name = m[1].str();
                              name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
                              const std::string trigger = m[2].str();
+                             for (const auto& [pattern, need] : kNeeds)
+                                 if (std::regex_match(trigger, pattern)) {
+                                     out.push_back(make(name + "BlessingSource" + need, ModType::Flag, 1.0));
+                                     return true;
+                                 }
                              if (std::regex_match(trigger, kOnDummy)) out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
                              else if (std::regex_match(trigger, kOffDummy))
                                  out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
@@ -996,6 +1040,62 @@ const std::vector<Rule>& wholeLineRules() {
                              std::string name = m[1].str();
                              name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
                              out.push_back(make(name + "BlessingSource", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // "Gains 1 stack of random Blessing upon dealing damage", "Gains 3 stack(s) of a random Blessing when consuming
+        // Spell Burst": every type at max (owner: given time each type fills up; the Config lowers them).
+        r.push_back(Rule{re(R"(^gains? (?:a |\d+ )?stacks? of (?:a )?random blessing (upon dealing damage|when consuming spell burst)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string need = m[1].str() == "upon dealing damage" ? "" : "SpellBurst";
+                             for (const char* t : {"Focus", "Agility", "Tenacity"})
+                                 out.push_back(make(std::string(t) + "BlessingSource" + need, ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Grace Boots: "+20% chance for Non-Critical Strikes to grant 1 stack of Focus Blessing", "+30% for Non-Critical
+        // Strikes to grant 1 stack of any Blessing": a source unless every hit crits (owner).
+        r.push_back(Rule{re(R"(^[+-]?[\d.]+%(?: chance)? for non-critical strikes to grant \d+ stacks? of (focus|agility|tenacity|any) blessing$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::vector<std::string> types = {"Focus", "Agility", "Tenacity"};
+                             if (m[1].str() != "any") {
+                                 std::string name = m[1].str();
+                                 name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                                 types = {name};
+                             }
+                             for (const std::string& t : types) out.push_back(make(t + "BlessingSourceNonCrit", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Cover the Sun: "When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing": needs a curse.
+        r.push_back(Rule{re(R"(^when casting a curse, simultaneously apply \d+ stacks? of (focus|agility|tenacity) blessing$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[1].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             out.push_back(make(name + "BlessingSourceCurse", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Heart of Rock: "After taking a hit, gains 1 stack of Tenacity Blessing every 0.25 s for 2 s": no hits on a dummy.
+        r.push_back(Rule{re(R"(^after taking a hit, gains? \d+ stacks? of (focus|agility|tenacity) blessing every [\d.]+ ?s for [\d.]+ ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[1].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // "Has Hasten when reaching Max Agility Blessing stacks", "When having Agility Blessing, has Hasten" (reworded
+        // in preprocessing): "has hasten" is a whole-line flag, so its condition is taken here.
+        r.push_back(Rule{re(R"(^has hasten while (.+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Hasten", ModType::Flag, 1.0);
+                             mod.conditions.push_back({canonicalFlag(m[1].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // tlidb: "Additional <type> Blessing stacks will not count towards maximum <type> Blessing stacks" and are never
+        // consumed. "Own 2 additional stacks of Tenacity Blessing".
+        r.push_back(Rule{re(R"(^own (\d+) additional stacks? of (focus|agility|tenacity) blessing$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[2].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             out.push_back(make("Additional" + name + "Blessing", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
         // "+30% chance to gain Agility Blessing per 2 m you move": the dummy test stands still.
@@ -1106,6 +1206,7 @@ bool tryFixed(const std::string& s, ParseResult& result, const std::string& sour
 std::string canonicalVar(std::string v) {
     v = trim(normalizeText(v));
     if (v.size() > 6 && v.compare(v.size() - 6, 6, " owned") == 0) v.resize(v.size() - 6);
+    if (contains(v, "highest blessing")) return "highest blessing";
     if (contains(v, "focus blessing")) return "focus blessing";
     if (contains(v, "agility blessing")) return "agility blessing";
     if (contains(v, "tenacity blessing")) return "tenacity blessing";
@@ -1129,8 +1230,12 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "frozen")) return "frozen";
     if (contains(f, "cursed") || contains(f, "curse")) return "cursed";
     if (contains(f, "affected by ailment")) return "affected by ailments";
-    if (contains(f, "focus blessing")) return "focus blessing active";
-    if (contains(f, "tenacity blessing")) return "tenacity blessing active";
+    for (const char* type : {"focus", "agility", "tenacity"}) {
+        if (!contains(f, std::string(type) + " blessing")) continue;
+        if (contains(f, "the highest")) return std::string(type) + " blessing max highest";
+        if (contains(f, "at max")) return std::string(type) + " blessing at max";
+        return std::string(type) + " blessing active";
+    }
     if (contains(f, "fervor")) return "fervor";
     if (f == "blur" || f == "blur is active" || f == "having blur") return "blur";
     if (contains(f, "spell aggression")) return "spell aggression";
