@@ -1440,6 +1440,12 @@ TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer,
           Approx(plain * 1.2));
 }
 
+TEST_CASE("Attack and cast speed stop at 30 per second") {
+    CHECK(skillWith("Test Bolt", {"+4000% Cast Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
+    CHECK(skillWith("Test Strike", {"+4000% Attack Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
+    CHECK(skillWith("Test Bolt", {}).castsPerSecond < constants::kMaxActionsPerSecond);
+}
+
 TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most one per 0.03 s") {
     const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
                          "150% of Hit Damage. Interval: 0.03s";
@@ -1449,20 +1455,22 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(r.dps == Approx(r.hitDps * 1.75));
     CHECK(r.hitDps == Approx(skillWith("Test Bolt", {}).hitDps));   // nothing else changes
     // Only your own casts' hits roll, not Tangle copies' (players measured +20-28% on Youga, 4 Tangles: +18.75%).
-    const SkillDpsResult youga = calculateMainSkillDps([] {
+    auto youga = [&](std::initializer_list<const char*> lines) {
         BuildState b = loadBuild(gameData(), youga3());
-        for (Mod m : parseModLine("[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True "
-                                  "Damage equal to 150% of Hit Damage. Interval: 0.03s").mods)
-            b.mods.add(m);
-        return b;
-    }());
-    CHECK(youga.tangles == 4);
-    CHECK(youga.rippleDps == Approx(0.75 / 4 * youga.hitDps));
-    // Fast enough to pass the 0.03 s timer: at most 33.3 Pulses/s.
-    const SkillDpsResult fast = skillWith("Test Bolt", {ripple, "+4000% Cast Speed"});
-    const double hits = fast.castsPerSecond;
+        for (const char* l : lines)
+            for (Mod m : parseModLine(l).mods) b.mods.add(m);
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult y = youga({ripple});
+    CHECK(y.tangles == 4);
+    CHECK(y.rippleDps == Approx(0.75 / 4 * y.hitDps));
+    // Fast enough to pass the 0.03 s timer: at most 33.3 Pulses/s. Casts stop at 30/s, so it takes several bolts:
+    // 30 casts x 3 bolts = 90 hits/s, 45 rolls, 33.3 Pulses.
+    const SkillDpsResult fast = youga({ripple, "+4000% Cast Speed"});
+    REQUIRE(fast.castsPerSecond == Approx(constants::kMaxActionsPerSecond));
+    const double hits = fast.castsPerSecond * 3.0, allHits = hits * fast.tangles;
     REQUIRE(hits * 0.5 > 1.0 / 0.03);
-    CHECK(fast.rippleDps == Approx((1.0 / 0.03) * 1.5 * fast.hitDps / hits));
+    CHECK(fast.rippleDps == Approx((1.0 / 0.03) * 1.5 * fast.hitDps / allHits));
     // Attacks do not spawn Pulses.
     CHECK(skillWith("Test Strike", {ripple}).rippleDps == 0.0);
 }

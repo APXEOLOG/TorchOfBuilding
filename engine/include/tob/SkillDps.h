@@ -27,6 +27,7 @@ inline constexpr double kDualWieldAttackSpeed = 10.0;   // additional
 inline constexpr double kMarkDamageTaken = 30.0;       // Spectral Slash's Mark: additional damage taken from the skill
 inline constexpr int kUnfiredBoltHoldCap = 10;
 inline constexpr double kRippleInterval = 0.03;   // Spell Ripple's "Interval: 0.03s": one timer for all Pulses (owner)
+inline constexpr double kMaxActionsPerSecond = 30.0;   // the game's attack and cast speed cap (owner)
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
 } // namespace constants

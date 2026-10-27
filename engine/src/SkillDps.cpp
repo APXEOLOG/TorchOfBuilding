@@ -369,7 +369,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // --- Speed and projectiles ---------------------------------------------------------------------
     const double castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
     const double castMore = db.more({"CastSpeed", "Speed"}, ctx);
-    r.castsPerSecond = s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore;
+    r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore);
 
     double projectiles = 1.0;
     if (s.extraProjectilePer > 0)
@@ -858,7 +858,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 hit *= hitScale;
                 erosion *= hitScale;
 
-                const double aps = weaponSpeed * (1.0 + st.speedInc / 100.0) * speedMore;
+                const double aps = std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + st.speedInc / 100.0) * speedMore);
                 if (log) {
                     r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
                     if (&w == &weapons.front()) r.critChance = chance;
