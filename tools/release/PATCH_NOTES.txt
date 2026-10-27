@@ -1,6 +1,53 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.8
+-------------
+Main tab (new)
+- The DPS tab is now "Main": DPS on top, Defences below. Life (with Energy Shield) and Mana are drawn
+  like the in-game orbs and animate like them. Energy Shield turns Life gold, and Sealed Mana or
+  Sealed Life greys the orb from the top.
+- Max Life and Max Mana come from character level and your lines; Max Energy Shield from each item's
+  own Energy Shield and your lines. Lines like "for every 100 Max Mana" now use these values.
+- Each enabled aura seals its card's % x its supports' Mana Cost Multipliers / Sealed Mana
+  Compensation. Restrain, Seal Conversion (Sealed Life), Off The Beaten Track (every support at 95%)
+  and Ward (Sealed Mana/Life as Energy Shield) count. A red note warns when the enabled auras would
+  need more than all your Mana or Life.
+
+Channelled skills (new)
+- Channelled stacks with Min and Max channeled stacks. Min stacks above Max - 1 are excess.
+- Beams and Whirlwind spend their stacks at max and start again; Inexhaustible Barrage, Savage
+  Charge and Charged Pummel channel to max, then release. Demolisher Charge is counted.
+- Thundercloud hits once a second per stack (up to 9), Ring of Blades about once a second per
+  blade, Howling Gale at 1.5 x your cast speed bonuses (checked against dummy videos).
+- Slash-Strike skills: each cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance.
+  Whirlwind sweeps every round, with the chance of an added Steep Strike at max stacks.
+- Skills that deal damage over time (Wilting Beam and others) count it, scaled by spell, damage
+  over time and general damage bonuses, but not by hit-only or ailment-only ones.
+
+Projectiles and Shotgun Effect
+- +1 projectile per +1 Projectile Quantity, unless the skill card says otherwise.
+- Only skills with a Shotgun Effect hit the dummy with every projectile; others hit with one.
+  Config "projectiles hitting the dummy" lowers it.
+- Shotgun Effect: later projectiles deal 36% by default. The falloff also applies to Wilt.
+
+More mechanics
+- The dummy counts as an Elite: Elite lines count, and "for each enemy" lines see 5 enemies (Config
+  "not fighting an elite" turns this off).
+- Damage cap: Config "damage cap" holds DPS to 15T a second. Attack and cast speed stop at 30 a
+  second.
+- Blessings: generation against consumption, more sources, Thea's God's Boon, Divine Realm,
+  Desecration, Tenacity Blessing and Sacrifice.
+- Spell Ripple, Burning Shot's explosion, Ignite limits, Elemental Fusion, Numbed, Blur Rating
+  over time, Ice Puppet's Ice Cage, Block chance, Movement Speed, Focused Fervor, Swift Claw,
+  Knockback distance, Burning Heart and Excruciating Thunder.
+
+Editing
+- Undo / Redo, and Recent builds in the toolbar.
+- Search on the Sheet, Calcs and Modifier lines tabs.
+- Autosave: if the app closes unexpectedly, your unsaved build is offered back the next time.
+- Imports that need checking show a warning and a red banner on their tab.
+
 0.1.0-alpha.7
 -------------
 Help menu (new)

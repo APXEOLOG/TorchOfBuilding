@@ -14,20 +14,23 @@ Running it
    Two more Youga builds, checked against dummy runs, are in data\builds (youga_myth_test.json,
    youga_lewis_test.json).
 
-New in alpha.7 - please try these and tell me what feels off
+New in alpha.8 - please try these and tell me what feels off
 -------------------------------------------------------------
-- Import from game: set "Game folder..." in the toolbar once, log in to your character in game,
-  then press "Import from game" on the Hero, Talents, Slates, Pactspirits, Skills or Gear tab.
-  Each import lists what to double-check (the game's log leaves some things out).
-- Hero Memory fixed affixes go up to T0, as in game.
-- Activation Mediums take a tier per line; Canvas Supports have tiers.
-- Sheet and Calcs tabs next to DPS, laid out like the in-game character sheet.
+- The DPS tab is now "Main": DPS on top, and your Life, Energy Shield and Mana below, drawn like
+  the in-game orbs, with Sealed Mana and Sealed Life from your auras. Check the numbers against
+  your character in game.
+- Channelled skills (Beams, Thundercloud, Ring of Blades, Howling Gale, Whirlwind, Inexhaustible
+  Barrage, Savage Charge, Charged Pummel) and Slash-Strike skills are calculated.
+- Projectile Quantity and the Shotgun Effect: only skills with a Shotgun Effect hit the dummy with
+  every projectile.
+- Undo / Redo, Recent builds, search on Sheet, Calcs and Modifier lines, and autosave: if the app
+  closes unexpectedly, your unsaved build is offered back the next time.
 Full list, including earlier alphas: PATCH_NOTES.txt next to this file, or Help -> Patch notes in
 the app (they also open by themselves the first time a new version starts).
 
 Layout
 ------
-Left: DPS, the Sheet and Calcs tabs, and "Modifier lines" (every line and whether the calculator uses it).
+Left: Main (DPS and defences), the Sheet and Calcs tabs, and "Modifier lines" (every line and whether the calculator uses it).
 Right: the editors.
   Hero         hero, trait tree, trait picks, the three Hero Memories and Memory Revival
   Talents      four talent pages, core talents, Ethereal Prism and Inverse Image
@@ -48,14 +51,15 @@ What works
 
 Known gaps
 ----------
-- Channelled skills, Sentries, Spirit Magi's own damage (their Origin buff on you is counted), Terra
-  and defence are not calculated yet.
+- Sentries, Spirit Magi's own damage (their Origin buff on you is counted) and Terra are not
+  calculated yet. Defences are Life, Energy Shield, Mana and seals only (no Armor, Evasion or
+  resistances yet).
 - Lines the calculator does not understand are listed under "Modifier lines" -> "Unsupported";
   they are left out of DPS, not guessed.
 
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.7"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.8"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).
