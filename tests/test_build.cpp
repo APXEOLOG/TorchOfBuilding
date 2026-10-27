@@ -1448,6 +1448,16 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(r.rippleDps == Approx(0.75 * r.hitDps));
     CHECK(r.dps == Approx(r.hitDps * 1.75));
     CHECK(r.hitDps == Approx(skillWith("Test Bolt", {}).hitDps));   // nothing else changes
+    // Only your own casts' hits roll, not Tangle copies' (players measured +20-28% on Youga, 4 Tangles: +18.75%).
+    const SkillDpsResult youga = calculateMainSkillDps([] {
+        BuildState b = loadBuild(gameData(), youga3());
+        for (Mod m : parseModLine("[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True "
+                                  "Damage equal to 150% of Hit Damage. Interval: 0.03s").mods)
+            b.mods.add(m);
+        return b;
+    }());
+    CHECK(youga.tangles == 4);
+    CHECK(youga.rippleDps == Approx(0.75 / 4 * youga.hitDps));
     // Fast enough to pass the 0.03 s timer: at most 33.3 Pulses/s.
     const SkillDpsResult fast = skillWith("Test Bolt", {ripple, "+4000% Cast Speed"});
     const double hits = fast.castsPerSecond;

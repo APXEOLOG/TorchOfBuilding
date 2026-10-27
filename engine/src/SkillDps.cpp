@@ -1199,16 +1199,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, castsLanding * projectiles * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
-    // ASSUMED (to test): every bolt hit, from your casts and every Tangle copy, rolls the chance.
+    // ASSUMED: only the hits of the casts you make roll the chance, not Tangle copies'. Player tests on Youga read
+    // +20-28% from Ripple; counting Tangle hits would give +75% on a 4-Tangle build, your own casts +18.75%.
     if ((s.tags & bit(SkillTag::Spell)) && base("RippleChance") > 0.0) {
-        const double hits = castsLanding * projectiles * r.tangles;
-        const double pulses = std::min(hits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
-        const double v = hits > 0.0 ? pulses * base("RipplePercent") / 100.0 * r.hitDps / hits : 0.0;
+        const double allHits = castsLanding * projectiles * r.tangles;
+        const double ownHits = castsLanding * projectiles;
+        const double pulses = std::min(ownHits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
+        const double perHit = allHits > 0.0 ? r.hitDps / allHits : 0.0;
+        const double v = pulses * base("RipplePercent") / 100.0 * perHit;
         r.rippleDps = v;
         r.dps += v;
-        r.breakdown.add("Spell Ripple", std::format("{:.1f} hits/s, {:.1f} Pulses/s (at most {:.1f}), {:.0f}% of a {:.4g} hit "
-                                                    "-> {:.4g} DPS", hits, pulses, 1.0 / kRippleInterval,
-                                                    base("RipplePercent"), hits > 0.0 ? r.hitDps / hits : 0.0, v));
+        r.breakdown.add("Spell Ripple", std::format("{:.1f} hits/s of your own casts, {:.1f} Pulses/s (at most {:.1f}), {:.0f}% "
+                                                    "of a {:.4g} hit -> {:.4g} DPS", ownHits, pulses, 1.0 / kRippleInterval,
+                                                    base("RipplePercent"), perHit, v));
     }
     {
         // Spells: added flat damage is the flat added damage only (tlidb). Every projectile hit rolls.
