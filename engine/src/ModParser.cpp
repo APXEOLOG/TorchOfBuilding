@@ -1012,6 +1012,16 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("TenacityBase", ModType::Override, std::stod(m[1].str())));
                              return true;
                          }});
+        // Spell Ripple (prism core talent): "Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True
+        // Damage equal to 150% of Hit Damage. Interval: 0.03s" (the interval is cut off in preprocessing; the engine uses
+        // the card's 0.03 s).
+        r.push_back(Rule{re(std::string("^main spell skills on hit have an? ") + kNum +
+                            "% chance to spawn a pulse, dealing true damage equal to " + kNum + R"(% of hit damage\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("RippleChance", ModType::Base, std::stod(m[1].str())));
+                             out.push_back(make("RipplePercent", ModType::Base, std::stod(m[2].str())));
+                             return true;
+                         }});
         // Burning Shot's explosion (tlidb): "This skill causes an explosion upon hitting an Ignited enemy, dealing True
         // Damage equal to 100% of the Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's
         // Cooldown for the same enemy: 5s". Value = % of Ignite DPS, group = cooldown (s).

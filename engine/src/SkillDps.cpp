@@ -57,7 +57,7 @@ bool isModelledStat(std::string_view stat) {
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
-        "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion",
+        "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion", "RippleChance", "RipplePercent",
         "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase",
         // Blessings gained only in ways a dummy test never triggers: no stacks unless set in the Config.
         "FocusBlessingSourceOffDummy", "AgilityBlessingSourceOffDummy", "TenacityBlessingSourceOffDummy",
@@ -1197,6 +1197,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.dps = r.averageHit * r.hitsPerCast * castDamage * r.tangles;
     r.hitDps = r.dps;
     addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, castsLanding * projectiles * r.tangles);
+    // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
+    // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
+    // ASSUMED (to test): every bolt hit, from your casts and every Tangle copy, rolls the chance.
+    if ((s.tags & bit(SkillTag::Spell)) && base("RippleChance") > 0.0) {
+        const double hits = castsLanding * projectiles * r.tangles;
+        const double pulses = std::min(hits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
+        const double v = hits > 0.0 ? pulses * base("RipplePercent") / 100.0 * r.hitDps / hits : 0.0;
+        r.rippleDps = v;
+        r.dps += v;
+        r.breakdown.add("Spell Ripple", std::format("{:.1f} hits/s, {:.1f} Pulses/s (at most {:.1f}), {:.0f}% of a {:.4g} hit "
+                                                    "-> {:.4g} DPS", hits, pulses, 1.0 / kRippleInterval,
+                                                    base("RipplePercent"), hits > 0.0 ? r.hitDps / hits : 0.0, v));
+    }
     {
         // Spells: added flat damage is the flat added damage only (tlidb). Every projectile hit rolls.
         EvalContext allTypes = ctx;

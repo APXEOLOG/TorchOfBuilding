@@ -746,3 +746,12 @@ TEST_CASE("Blessing sources: dummy-test triggers count, others are recognised wi
     CHECK(parseModLine("Gain a Divine Blessing every 3s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing")
               .mods.size() == 3);
 }
+
+TEST_CASE("Spell Ripple's core talent line") {
+    ParseResult r = parseModLine("[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage "
+                                 "equal to 150% of Hit Damage. Interval: 0.03s");
+    REQUIRE(r.ok);
+    REQUIRE(r.mods.size() == 2);
+    CHECK(r.mods[0].stat == "RippleChance");
+    CHECK(r.mods[1].value == Approx(150));
+}

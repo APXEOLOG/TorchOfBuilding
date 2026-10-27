@@ -26,6 +26,7 @@ inline constexpr double kDualWieldAttackBlock = 30.0;
 inline constexpr double kDualWieldAttackSpeed = 10.0;   // additional
 inline constexpr double kMarkDamageTaken = 30.0;       // Spectral Slash's Mark: additional damage taken from the skill
 inline constexpr int kUnfiredBoltHoldCap = 10;
+inline constexpr double kRippleInterval = 0.03;   // Spell Ripple's "Interval: 0.03s": one timer for all Pulses (owner)
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
 } // namespace constants
@@ -69,6 +70,7 @@ struct SkillDpsResult {
     double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + explosionDps + deteriorationDps
     double reapingDps = 0.0;
     double explosionDps = 0.0;  // Burning Shot's explosion: a share of the Ignite DPS, once per cooldown
+    double rippleDps = 0.0;     // Spell Ripple's Pulses: a share of the hits' final damage
     double deteriorationDps = 0.0;
     double dps = 0.0;
     double averageHit = 0.0;        // one projectile, after every factor

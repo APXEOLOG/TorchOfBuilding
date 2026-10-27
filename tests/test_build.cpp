@@ -1439,3 +1439,20 @@ TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer,
     CHECK(skillWith("Test Bolt", {"Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s"}).hitDps ==
           Approx(plain * 1.2));
 }
+
+TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most one per 0.03 s") {
+    const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
+                         "150% of Hit Damage. Interval: 0.03s";
+    // Test Bolt: 2 casts/s, one bolt: 1 Pulse/s of 1.5 hits, so +75% of the hit DPS.
+    const SkillDpsResult r = skillWith("Test Bolt", {ripple});
+    CHECK(r.rippleDps == Approx(0.75 * r.hitDps));
+    CHECK(r.dps == Approx(r.hitDps * 1.75));
+    CHECK(r.hitDps == Approx(skillWith("Test Bolt", {}).hitDps));   // nothing else changes
+    // Fast enough to pass the 0.03 s timer: at most 33.3 Pulses/s.
+    const SkillDpsResult fast = skillWith("Test Bolt", {ripple, "+4000% Cast Speed"});
+    const double hits = fast.castsPerSecond;
+    REQUIRE(hits * 0.5 > 1.0 / 0.03);
+    CHECK(fast.rippleDps == Approx((1.0 / 0.03) * 1.5 * fast.hitDps / hits));
+    // Attacks do not spawn Pulses.
+    CHECK(skillWith("Test Strike", {ripple}).rippleDps == 0.0);
+}
