@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <map>
 
 using namespace tob;
 using Catch::Approx;
@@ -269,6 +270,23 @@ TEST_CASE("Character sheet totals match the DPS calculation and list their sourc
     for (const DpsFactor& f : r.factors)
         if (f.name == "Additional damage") CHECK(additional == Approx(f.value).epsilon(0.001));
     CHECK_FALSE(row("Intelligence").sources.empty());
+    // Sources in a special bucket name it and add up before multiplying, as the calculation does (the Sheet's
+    // per-kind subtotals rely on it: two wands' Tangle Damage Enhancement is x1.94, not x1.5 x 1.44).
+    double product = 1.0;
+    std::map<std::string, double> buckets;
+    bool tangle = false;
+    for (const SheetSource& src : row("Additional Damage Bonus").sources) {
+        const auto open = src.value.rfind(" (");
+        if (open != std::string::npos) {
+            buckets[src.value.substr(open)] += std::stod(src.value);
+            tangle = tangle || src.value.ends_with("(tangle damage enhancement)");
+        } else {
+            product *= 1.0 + std::stod(src.value) / 100.0;
+        }
+    }
+    for (const auto& [name, bucketSum] : buckets) product *= 1.0 + bucketSum / 100.0;
+    CHECK(tangle);
+    CHECK(product == Approx(1.0 + std::stod(row("Additional Damage Bonus").value) / 100.0).epsilon(0.001));
     // A Fire bonus does nothing for a Cold skill, so it is not listed.
     for (const SheetStat& s : r.sheet) CHECK(s.name != "Fire Damage Bonus");
 }

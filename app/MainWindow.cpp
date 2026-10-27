@@ -412,7 +412,8 @@ QWidget* withSearch(QTreeWidget* tree, const QString& hint) {
 }
 
 // A stat's sources nested by kind: "Talents: Goddess_of_Knowledge" goes under a "Talents" row, with that kind's total
-// (a sum, or a product for additional bonuses). Sources without a kind ("Base") stay directly under the stat.
+// (a sum, or a product for additional bonuses, where sources naming the same bucket, "+50% additional (tangle damage
+// enhancement)", add up first). Sources without a kind ("Base") stay directly under the stat.
 std::vector<TreeNode> nestSources(const std::vector<tob::SheetSource>& sources) {
     std::vector<TreeNode> out;
     std::map<QString, std::size_t> kinds;
@@ -434,10 +435,15 @@ std::vector<TreeNode> nestSources(const std::vector<tob::SheetSource>& sources) 
         const bool additional = kind.kids.front().value.contains("additional");
         const bool percent = kind.kids.front().value.contains('%');
         double total = additional ? 1.0 : 0.0;
+        std::map<QString, double> buckets;
+        static const QRegularExpression kBucket(R"(\(([^)]+)\)$)");
         for (const TreeNode& k : kind.kids) {
             const double v = QStringView(k.value).left(k.value.indexOf(QRegularExpression("[^-+0-9.e]"))).toDouble();
-            total = additional ? total * (1.0 + v / 100.0) : total + v;
+            if (!additional) total += v;
+            else if (const QRegularExpressionMatch b = kBucket.match(k.value); b.hasMatch()) buckets[b.captured(1)] += v;
+            else total *= 1.0 + v / 100.0;
         }
+        for (const auto& [name, sum] : buckets) total *= 1.0 + sum / 100.0;
         kind.value = additional ? QString("x%1").arg(total, 0, 'f', 3)
                                 : QString("%1%2%3").arg(total >= 0 ? "+" : "").arg(total, 0, 'g', 4).arg(percent ? "%" : "");
     }

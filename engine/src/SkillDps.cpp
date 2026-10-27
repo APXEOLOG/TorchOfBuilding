@@ -630,6 +630,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 std::string v = type == ModType::Increased ? std::format("{:+.4g}%", x.value)
                                 : type == ModType::Base     ? (percent ? std::format("{:+.4g}%", x.value) : std::format("{:+.4g}", x.value))
                                                             : std::format("{:+.4g}% additional", x.value);
+                // Sources that add up before multiplying (a special bucket like Tangle Damage Enhancement, or one line's
+                // parts) name their bucket, so a subtotal adds them instead of multiplying (ModDB::more).
+                if ((type == ModType::Additional || type == ModType::Bucket) && !x.mod->group.empty() &&
+                    !(x.mod->per && x.mod->per->multiplies))
+                    v += " (" + x.mod->group + ")";
                 row.sources.push_back({x.mod->source, std::move(v)});
             }
             return total;

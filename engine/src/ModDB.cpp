@@ -156,7 +156,12 @@ std::vector<ModDB::Contribution> ModDB::contributions(ModType type, std::initial
                                                       const EvalContext& ctx) const {
     std::vector<Contribution> out;
     for (const Mod& m : mods_) {
-        if (m.type == type && statMatches(m, stats) && applies(m, ctx)) out.push_back({&m, effectiveValue(m, ctx)});
+        if (m.type != type || !statMatches(m, stats) || !applies(m, ctx)) continue;
+        // "(multiplies)" compounds per step (as in more()): list its compounded total, not value x steps.
+        if (m.type == ModType::Additional && m.per && m.per->multiplies)
+            out.push_back({&m, (std::pow(1.0 + m.value * effectScale(m, ctx) / 100.0, perSteps(m, ctx)) - 1.0) * 100.0});
+        else
+            out.push_back({&m, effectiveValue(m, ctx)});
     }
     return out;
 }
