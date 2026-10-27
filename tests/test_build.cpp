@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -1518,4 +1519,30 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(fast.rippleDps == Approx((1.0 / 0.03) * 1.5 * fast.hitDps / allHits));
     // Attacks do not spawn Pulses.
     CHECK(skillWith("Test Strike", {ripple}).rippleDps == 0.0);
+}
+
+TEST_CASE("Spell Ripple: only your own casts roll, not Tangle copies (owner's dummy test)") {
+    // Owner's Youga on the dummy (2026-10-27), Ripple's share after correcting for the prism swapped in: +22.4% at 4
+    // Tangles (Malign Embrace on), +40.8% at 2 (off). Own casts only gives 75% / Tangles: +18.75% and +37.5%; Tangle
+    // copies rolling would give +35% to +75%. Here only Malign Embrace's "+2 Max Tangle Quantity" is taken away.
+    const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
+                         "150% of Hit Damage. Interval: 0.03s";
+    auto youga = [&](bool malignTangles) {
+        nlohmann::json build = youga3();
+        if (!malignTangles)
+            for (auto& item : build["items"]) {
+                auto& lines = item["lines"];
+                lines.erase(std::remove(lines.begin(), lines.end(), "+2 Max Tangle Quantity"), lines.end());
+            }
+        BuildState b = loadBuild(gameData(), build);
+        for (Mod m : parseModLine(ripple).mods) b.mods.add(m);
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult four = youga(true), two = youga(false);
+    REQUIRE(four.tangles == 4);
+    REQUIRE(two.tangles == 2);
+    CHECK(four.rippleDps == Approx(0.75 / 4 * four.hitDps));
+    CHECK(two.rippleDps == Approx(0.75 / 2 * two.hitDps));
+    // Halving the Tangles doubles Ripple's share (the owner measured x1.8).
+    CHECK(two.rippleDps / two.hitDps == Approx(2.0 * four.rippleDps / four.hitDps));
 }

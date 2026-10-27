@@ -1206,8 +1206,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, castsLanding * projectiles * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
-    // ASSUMED: only the hits of the casts you make roll the chance, not Tangle copies'. Player tests on Youga read
-    // +20-28% from Ripple; counting Tangle hits would give +75% on a 4-Tangle build, your own casts +18.75%.
+    // Only the hits of the casts you make roll the chance, not Tangle copies' (owner's dummy test, 2026-10-27: Ripple
+    // gave +22% at 4 Tangles and +41% at 2; own casts only predicts 75% / Tangles = +19% and +38%, Tangle copies
+    // rolling +35-75%). Details in docs/mechanics/ripple-test-2026-10-27.md.
     if ((s.tags & bit(SkillTag::Spell)) && base("RippleChance") > 0.0) {
         const double allHits = castsLanding * projectiles * r.tangles;
         const double ownHits = castsLanding * projectiles;
