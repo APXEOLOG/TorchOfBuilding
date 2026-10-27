@@ -277,6 +277,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // additional time"); ASSUMED (owner: the cap counts consumed stacks, not repeated uses).
     // End Night Banquet: losing N Agility stacks at max gives Banquet (+30% Armor Penetration, 2 s, tlidb) each time the
     // N stacks come back; Agility is held at max - N/2 on average (owner).
+    // Their cooldowns and durations scale with the character's own Cooldown Recovery Speed and Skill Effect Duration
+    // (owner), not with lines for the main skill only. Intervals ("every N s", "Interval: N s") never scale with Cooldown
+    // Recovery Speed, and some cooldowns don't either (owner: Ice Puppet's Ice Cage); add those case by case.
+    const EvalContext character{0, 0, &cfg, "", &resolver};
+    auto characterDuration = [&](double seconds) {
+        return seconds * (1.0 + db.sum(ModType::Increased, {"SkillEffectDuration"}, character) / 100.0) *
+               db.more({"SkillEffectDuration"}, character);
+    };
+    const double characterRecovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character) / 100.0) *
+                                     db.more({"CooldownRecoverySpeed"}, character);
     auto blessingStacks = [&](const std::string& t, double max, bool canGain, const std::string& alsoFrom = {}) {
         std::string var = t;
         var[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(var[0])));
@@ -316,7 +326,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                  "{:.2f} held on average", t, period, taken, rate, regular));
         }
         if (t == "Focus" && base("GodsBoon") > 0.0 && regular > 0.0) {
-            const double cooldown = base("GodsBoon") / std::max(0.01, db.more({"GodsBoonRecovery"}, ctx));
+            const double cooldown = base("GodsBoon") / std::max(0.01, db.more({"GodsBoonRecovery"}, ctx) * characterRecovery);
             const double refill = regular / rate;   // 0 when the rate is unbounded
             const double period = std::max(cooldown, refill);
             const double consumed = regular;
@@ -328,18 +338,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     if (b == std::string::npos) b = m.group.size();
                     f.push_back(m.group.substr(a, b - a));
                 }
-                const double uptime = std::min(1.0, std::stod(f[2]) / period);
+                const double uptime = std::min(1.0, characterDuration(std::stod(f[2])) / period);
                 const double stacks = f[1] == "max" ? 1.0 : std::min(consumed, std::stod(f[3]) + base("GodsBoonExtraStacks"));
                 db.add(builtin(f[0], f[0] == "Damage" ? ModType::Additional : ModType::Base, m.value * stacks * uptime, m.source));
             }
             if (!configured) regular *= 1.0 - refill / (2.0 * period);
             r.breakdown.add("Buffs", std::format("God's Boon: every {:.2f} s (cooldown {:.2f} s, Focus refills in {:.2f} s), "
                                                  "{:g} stacks consumed, buffs up {:.0f}% of the time", period, cooldown, refill,
-                                                 consumed, std::min(1.0, 10.0 / period) * 100.0));
+                                                 consumed, std::min(1.0, characterDuration(10.0) / period) * 100.0));
         }
         if (t == "Agility" && base("BanquetLoss") > 0.0 && regular >= max && max > 0.0) {
             const double lost = std::min(max, base("BanquetLoss"));
-            const double uptime = std::min(1.0, 2.0 * rate / lost);   // one Banquet each time the lost stacks return
+            const double uptime = std::min(1.0, characterDuration(2.0) * rate / lost);   // one Banquet each time the lost stacks return
             db.add(builtin("ArmorPenetration", ModType::Base, 30.0 * uptime, "Banquet"));
             if (!configured) regular = max - lost / 2.0;
             r.breakdown.add("Buffs", std::format("Banquet: {:g} Agility stacks lost at max, back at {:.2f}/s, up {:.0f}% of the time",
@@ -543,12 +553,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore);
     // Immolating World: the main skill cast once per interval, the interval shortened by Cast Speed, while the three
     // max Blessing stacks (permanent ones included) add up to the threshold. Only the trigger counts (owner).
+    // Additional (more) Cast Speed does not shorten the interval, only plain Cast Speed (owner).
     for (const Mod& m : db.mods()) {
         if (m.stat != "BlessingTrigger" || m.value <= 0.0 || !db.applies(m, ctx)) continue;
         const double maxStacks = maxFocus + maxAgility + maxTenacity + base("AdditionalFocusBlessing") +
                                  base("AdditionalAgilityBlessing") + base("AdditionalTenacityBlessing");
         if (maxStacks < std::stod(m.group)) continue;
-        r.castsPerSecond = std::min(kMaxActionsPerSecond, (1.0 + castInc / 100.0) * castMore / m.value);
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, (1.0 + castInc / 100.0) / m.value);
         r.breakdown.add("Speed", std::format("Triggered once every {:g} s at {:g} max Blessing stacks, shortened by Cast Speed",
                                              m.value, maxStacks));
     }

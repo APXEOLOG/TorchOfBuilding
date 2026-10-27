@@ -1510,6 +1510,14 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
     CHECK(skillWith("Test Bolt", {focusOnHit, boon, atMax, "+50% additional Cooldown Recovery Speed for God's Boon"}).hitDps /
               skillWith("Test Bolt", {focusOnHit, boon, "+50% additional Cooldown Recovery Speed for God's Boon"}).hitDps ==
           Approx(1.52));
+    // The character's own Cooldown Recovery Speed shortens the cooldown, and Skill Effect Duration lengthens the
+    // buffs (owner): +50% of either keeps the buff up all the time.
+    CHECK(skillWith("Test Bolt", {focusOnHit, boon, atMax, "+50% Cooldown Recovery Speed"}).hitDps /
+              skillWith("Test Bolt", {focusOnHit, boon, "+50% Cooldown Recovery Speed"}).hitDps ==
+          Approx(1.52));
+    CHECK(skillWith("Test Bolt", {focusOnHit, boon, atMax, "+50% Skill Effect Duration"}).hitDps /
+              skillWith("Test Bolt", {focusOnHit, boon, "+50% Skill Effect Duration"}).hitDps ==
+          Approx(1.52));
 
     // Divine Realm: "+6% additional damage for every stack of Blessing", all types together, up to 8 stacks.
     const char* realm = "Click the Trait Skill to use Divine Realm on the closest enemy for 8 s. Cooldown: 8 s";
@@ -1557,6 +1565,13 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
                           "is affected by Cast Speed";
     CHECK(skillWith("Test Bolt", {trigger}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks"}).castsPerSecond == Approx(2.0));
+    // Cast Speed shortens the interval; additional Cast Speed does not (owner).
+    CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+50% Cast Speed"}).castsPerSecond ==
+          Approx(3.0));
+    CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+50% additional Cast Speed"}).castsPerSecond ==
+          Approx(2.0));
+    CHECK(skillWith("Test Bolt", {"+50% additional Cast Speed"}).castsPerSecond ==
+          Approx(skillWith("Test Bolt", {}).castsPerSecond * 1.5));
 }
 
 TEST_CASE("Blessing consumption against generation (owner): spent per cast, taken every period") {
