@@ -396,6 +396,45 @@ GameData attackData() {
         whirl.push_back({{"level", i}, {"text", {"Sweep Slash:", "Deals 100% Weapon Attack Damage.", "Steep Strike:",
                                                  "Deals 400% Weapon Attack Damage.", "This skill +20% Steep Strike chance.",
                                                  "Max channeled stacks: 5", "+10% additional damage per channeled stack"}}});
+    // Released channels (owner): rounds, then a release; Demolisher Charge every 3 s.
+    auto card = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    d.skills["Savage Charge"] = {{"name", "Savage Charge"}, {"tags", {"Attack", "Melee", "Physical", "Demolisher", "Channeled"}},
+                                 {"stats", nlohmann::json::object()},
+                                 {"levels", card({"Charge:", "Deals 100% Weapon Attack Damage.", "Savage Strike:",
+                                                  "Deals 600% Weapon Attack Damage.",
+                                                  "When consuming Demolisher Charge, this skill deals +90% additional Hit Damage.",
+                                                  "The skill gains Demolisher Charge once every 3s.", "Max channeled stacks: 5."})}};
+    d.skills["Charged Pummel"] = {{"name", "Charged Pummel"}, {"tags", {"Attack", "Melee", "Physical", "Demolisher", "Channeled"}},
+                                  {"stats", nlohmann::json::object()},
+                                  {"levels", card({"Pummel:", "Deals 400% Weapon Attack Damage.",
+                                                   "When consuming Demolisher Charge, 70% additional Hit Damage for the Pummel per channeled stacks.",
+                                                   "Electric Field:", "Deals 30% Weapon Attack Damage.",
+                                                   "The skill gains Demolisher Charge once every 3s.", "Max channeled stacks: 5"})}};
+    d.skills["Inexhaustible Barrage"] = {{"name", "Inexhaustible Barrage"}, {"tags", {"Attack", "Projectile", "Physical", "Channeled", "Barrage"}},
+                                         {"stats", nlohmann::json::object()},
+                                         {"levels", card({"Inexhaustible Barrage:", "Deals 100% Weapon Attack Damage.",
+                                                          "Projectile Quantity of this skill +5", "Channels up to 5 stacks."})}};
+    // Channelled spells with their own hit rates or at-max parts (owner, 2026-10-27).
+    auto spellCard = [&](const char* name, std::vector<std::string> tags, std::vector<std::string> text) {
+        d.skills[name] = {{"name", name}, {"tags", tags}, {"stats", {{"Cast Speed", "2"}}}, {"levels", card(text)}};
+    };
+    spellCard("Thundercloud", {"Spell", "Lightning", "Channeled"}, {"Thundercloud:", "Deals 100-100 Spell Lightning Damage.",
+                                                                    "Channels up to 5 stacks."});
+    spellCard("Ring of Blades", {"Spell", "Cold", "Channeled", "Projectile"},
+              {"Ring of Blades:", "Deals 100-100 Spell Cold Damage", "Max channeled stacks: 5"});
+    spellCard("Howling Gale", {"Spell", "Cold", "Channeled"},
+              {"Howling Gale:", "Deals 100-100 Spell Cold Damage.", "Max Channeled Stacks: 5"});
+    spellCard("Scorching Beam", {"Spell", "Fire", "Channeled", "Beam"},
+              {"Fire Beam:", "Deals 100-100 Spell Fire Damage.", "Fire Explosion:", "Deals 300-300 Spell Fire Damage.",
+               "Channels up to 5 stacks."});
+    spellCard("Icebound Beam", {"Spell", "Cold", "Channeled", "Projectile", "Beam"},
+              {"Cold Beam:", "Deals 100-100 Spell Cold Damage.", "Icy Blade:", "Deals 300-300 Spell Cold Damage.",
+               "Projectile Quantity of this skill +1", "Channels up to 5 stacks.",
+               "The skill's Shotgun Effect falloff coefficient is 65%."});
     d.skills["Whirlwind"] = {{"name", "Whirlwind"},
                              {"tags", {"Attack", "Melee", "Area", "Channeled", "Physical", "Slash-Strike"}},
                              {"stats", nlohmann::json::object()}, {"levels", whirl}};
@@ -651,6 +690,19 @@ TEST_CASE("Channelling: held stacks at max, Beams spend them and start again fro
     // A Beam rises from 1 to 5 and spends them: 3 on average. +2 Min: rounds start at 3, so 4 on average.
     CHECK(channel("Test Beam", {}).hitDps == Approx(base * 1.3));
     CHECK(channel("Test Beam", {"+2 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.4));
+    // Spells hitting at their own rate (2 casts/s here; base is one 100-damage hit per cast).
+    const double perHit = base / 2.0;
+    CHECK(channel("Thundercloud", {}).hitDps == Approx(perHit * 5.0));                              // 1 hit/s per stack
+    CHECK(channel("Thundercloud", {"+6 Max Channeled Stacks"}).hitDps == Approx(perHit * 9.0));     // max at 9
+    CHECK(channel("Ring of Blades", {}).hitDps == Approx(perHit * 5.0));                            // 5 blades, 1 hit/s each
+    CHECK(channel("Ring of Blades", {}, {{"ring of blades hits per blade", 2.0}}).hitDps == Approx(perHit * 10.0));
+    CHECK(channel("Howling Gale", {}).hitDps == Approx(perHit * 1.5));
+    CHECK(channel("Howling Gale", {"+100% Cast Speed"}).hitDps == Approx(perHit * 3.0));
+    // Beams: the beam every round, the at-max part once per 5 rounds; Icebound's Icy Blades are 2 projectiles, the
+    // second at 35%.
+    CHECK(channel("Scorching Beam", {}).hitDps == Approx(perHit * (2.0 + 2.0 / 5.0 * 3.0)));
+    CHECK(channel("Icebound Beam", {}).hitDps == Approx(perHit * (2.0 + 2.0 / 5.0 * 3.0 * 1.35)));
+
     // Min caps at Max - 1 and the rest is excess (owner): +5 Min with Max 5 is 1 excess, and a Beam is at max every round.
     const char* perExcess = "+26% additional Channeled Skill Damage for every 1 excess stack of Min Channeled Stacks";
     const char* atLeast2 = "+50% additional Channeled Skill Damage when there are at least 2 excess stack(s) of Min Channeled Stacks";
@@ -681,6 +733,41 @@ TEST_CASE("Channelling: held stacks at max, Beams spend them and start again fro
     // +4 Min: at max every round, so a reap every cast.
     CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap,
                                 "+4 to the Min Channeled Stacks"}).reapingDps == Approx(0.5 * wilt * 1.5 * 2.0));
+}
+
+TEST_CASE("Released channels and Demolisher Charge") {
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double per100 = run("Test Strike", {}).hitDps / 2.0;   // 1.8 attacks/s, Test Strike deals 200%
+    // A cycle is 5 rounds + the release: 6 attacks, 3.33 s at 1.8/s. A charge restores in 3 s, counted only while the
+    // skill has none: consumed at a channel's start every cycle.
+    // Savage Charge: 5 Charges (100%) and a Savage Strike (600%, x1.9 with the charge) per 6 attacks.
+    CHECK(run("Savage Charge", {}).hitDps == Approx(per100 * (5.0 * 1.0 + 6.0 * 1.9) / 6.0));
+    // +100% Restoration Speed: still one charge per cycle.
+    CHECK(run("Savage Charge", {"+100% Demolisher Charge Restoration Speed"}).hitDps ==
+          Approx(per100 * (5.0 + 6.0 * 1.9) / 6.0));
+    // +100% Attack Speed: cycles of 1.67 s; a charge used at a start is back by the release but kept for the next
+    // start (owner), so every other cycle.
+    const SkillDpsResult fast = run("Savage Charge", {"+100% Attack Speed"});
+    CHECK(fast.hitDps == Approx(per100 * 2.0 * (5.0 + 6.0 * 1.45) / 6.0));
+    // Charged Pummel: nothing while channelling; the Pummel (400%) gets +70% per stack (x4.5 at 5) with a charge, and
+    // the charge brings an Electric Field: 30% every 0.3 s for 2 s + 0.2 s per stack = 10 ticks.
+    CHECK(run("Charged Pummel", {}).hitDps == Approx(per100 * (4.0 * 4.5 + 0.3 * 10.0) / 6.0));
+    // Inexhaustible Barrage: 1 + 5 waves of 1 + 5 projectiles (100%) on release.
+    CHECK(run("Inexhaustible Barrage", {}).hitDps == Approx(per100 * 36.0 / 6.0));
+    CHECK(run("Inexhaustible Barrage", {"+1 to the Min Channeled Stacks"}).hitDps == Approx(per100 * 36.0 / 5.0));
+    // Other Demolisher skills consume a charge on a cast when they have one: casts 0.556 s apart and a 4 s restore
+    // put a charge on every 8th cast.
+    CHECK(run("Test Strike", {"This skill gains Demolisher Charge once every 4s.",
+                              "+100% additional Hit Damage when the skill consumes Demolisher Charge"}).hitDps ==
+          Approx(per100 * 2.0 * (1.0 + 1.0 / 8.0)));
 }
 
 TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance") {
@@ -2007,3 +2094,4 @@ TEST_CASE("Spell Ripple: a hit's Tangle copies roll once between them (owner's d
     // Halving the Tangles doubles Ripple's share (the owner measured x1.8).
     CHECK(two.rippleDps / two.hitDps == Approx(2.0 * four.rippleDps / four.hitDps));
 }
+

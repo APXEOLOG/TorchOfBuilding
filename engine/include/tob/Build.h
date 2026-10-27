@@ -48,6 +48,15 @@ struct MainSkill {
     };
     std::vector<AttackComponent> attackComponents;
 
+    // Spells: every labelled "Deals X-Y ... Damage" part ("Fire Beam:", "Fire Explosion:"), lowercase names. The first
+    // is baseMin/baseMax; channelled skills give the others their own rate (SkillDps).
+    struct SpellPart {
+        std::string name;
+        double min = 0.0;
+        double max = 0.0;
+    };
+    std::vector<SpellPart> spellParts;
+
     // Homing Frost Bolt style multi-projectile casts (0 = not used).
     double extraProjectilePer = 0.0;    // +1 projectile per this much Projectile Quantity
     int extraProjectileCap = 0;

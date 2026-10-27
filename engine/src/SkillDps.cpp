@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "SteepStrikeChance", "NoSteepStrikeChance", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -84,6 +84,31 @@ double skillLevelDamageMultiplier(int level) {
 }
 
 namespace {
+
+// Demolisher Charge (tlidb manual, owner 2026-10-27): a charge restores in `restore` seconds, counted only while the
+// skill has none. Each cycle (a cast, or a channel and its release) can consume one at its start; a release-checked
+// channel that found none at its start checks again when released. Share of cycles that consume a charge.
+double demolisherShare(double restore, double cycle, bool checkAtRelease) {
+    if (restore <= 0.0) return 1.0;
+    if (cycle <= 0.0) return 0.0;
+    // Counted after a warm-up, so the charge the fight starts with does not count.
+    constexpr int kWarmup = 1000, kCycles = 12000;
+    double readyAt = 0.0;
+    int used = 0;
+    for (int k = 0; k < kWarmup + kCycles; ++k) {
+        const double start = k * cycle;
+        bool consumed = false;
+        if (start >= readyAt - 1e-9) {
+            readyAt = start + restore;
+            consumed = true;
+        } else if (checkAtRelease && start + cycle >= readyAt - 1e-9) {
+            readyAt = start + cycle + restore;
+            consumed = true;
+        }
+        if (consumed && k >= kWarmup) ++used;
+    }
+    return static_cast<double>(used) / kCycles;
+}
 
 SkillDpsResult calculateOnce(const BuildState& build) {
     using namespace constants;
@@ -426,7 +451,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Whirlwind: owner) start again from the first round's 1 + Min stacks, so they hold (first + max) / 2 on average and reach max once
     // every max - Min rounds. Config var "channeled stacks" sets the current stacks.
     const bool channelled = s.tags & bit(SkillTag::Channeled);
-    const double maxChannel = channelled ? base("BaseMaxChanneledStacks") + base("MaxChanneledStacks") : 0.0;
+    // Path of Flames' card has no "Channels up to" line; its base is 5 (owner), taken for any such card.
+    const double baseMaxChannel = base("BaseMaxChanneledStacks") > 0.0 ? base("BaseMaxChanneledStacks") : 5.0;
+    const double maxChannel = channelled ? baseMaxChannel + base("MaxChanneledStacks") : 0.0;
     // Min is capped at Max - 1; the rest is excess (owner: +5 Min with Max 5 is 1 excess), read by "excess stack" lines.
     const double rawMinChannel = channelled ? std::max(0.0, base("MinChanneledStacks")) : 0.0;
     const double minChannel = std::min(rawMinChannel, std::max(0.0, maxChannel - 1.0));
@@ -651,6 +678,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
     const double castMore = db.more({"CastSpeed", "Speed"}, ctx);
     r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore);
+    // Scorching Beam's Fire Explosion comes once per trip to max (owner): "for every explosion ... recently" counts
+    // those of the last 4 s.
+    if (spendsChannel && s.spellParts.size() >= 2 && !cfg.var("explosions recently"))
+        cfg.vars["explosions recently"] = kRecentlySeconds * r.castsPerSecond / channelRounds;
     // Immolating World: the main skill cast once per interval, the interval shortened by Cast Speed, while the three
     // max Blessing stacks (permanent ones included) add up to the threshold. Only the trigger counts (owner).
     // Additional (more) Cast Speed does not shorten the interval, only plain Cast Speed (owner).
@@ -1358,12 +1389,57 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (slashStrike)
             r.breakdown.add("DPS", std::format("Slash-Strike: {:.0f}% Steep Strike chance, {:.3g} Steep Strikes per cast",
                                                steepChance * 100.0, steepShare));
+        // Channelled attacks released at max (owner): Inexhaustible Barrage, Savage Charge and Charged Pummel channel
+        // their rounds, release, and start again. ASSUMED: the release takes one attack, so a cycle is (max - Min)
+        // rounds + 1. Savage Charge's Charge hits every round and its Savage Strike on release; Barrage drops 1 wave
+        // plus one per stack on release, each wave 1 projectile plus Projectile Quantity (ASSUMED all hit the dummy);
+        // Charged Pummel deals nothing while channelling, its Pummel on release.
+        static const std::set<std::string> kReleased = {"Inexhaustible Barrage", "Savage Charge", "Charged Pummel"};
+        const bool released = channelled && kReleased.contains(s.name);
+        const double cycleAttacks = released ? channelRounds + 1.0 : 1.0;
+        const double releaseStacks = cfg.var("channeled stacks").value_or(maxChannel);
+        // Demolisher Charge: consumed at the start of a cast or channel when there is one; a channel that started
+        // without one consumes it on release if it has come back by then (owner). "When consuming Demolisher Charge"
+        // bonuses apply to the share of casts (or releases) that consume one.
+        double demoShare = 0.0, demoScale = 1.0;
+        if (const double interval = base("DemolisherInterval"); interval > 0.0 && attacksPerSecond > 0.0) {
+            const double restore = interval / ((1.0 + db.sum(ModType::Increased, {"DemolisherRestorationSpeed"}, ctx) / 100.0) *
+                                               db.more({"DemolisherRestorationSpeed"}, ctx));
+            demoShare = demolisherShare(restore, cycleAttacks / attacksPerSecond, released);
+            Config demoCfg = cfg;
+            demoCfg.flags["consuming demolisher charge"] = true;
+            EvalContext demoCtx = ctx;
+            demoCtx.config = &demoCfg;
+            demoScale = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, demoCtx) / 100.0) /
+                        (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, ctx) / 100.0) *
+                        db.more({"Damage", "HitDamage"}, demoCtx) / db.more({"Damage", "HitDamage"}, ctx);
+            r.breakdown.add("DPS", std::format("Demolisher Charge every {:.2f} s: consumed by {:.0f}% of {}, hits x{:.3f} then",
+                                               restore, demoShare * 100.0, released ? "releases" : "casts", demoScale));
+        }
+        const double charged = 1.0 - demoShare + demoShare * demoScale;   // a consuming hit's average factor
         auto partShare = [&](const std::string& name) {
-            if (!slashStrike) return 1.0;
-            if (name == "sweep slash") return sweepShare;
-            if (name == "steep strike" || name == "explosion") return steepShare;
-            return 1.0;
+            if (released) {
+                if (name == "charge") return channelRounds / cycleAttacks;
+                if (name == "savage strike") return charged / cycleAttacks;
+                if (name == "inexhaustible barrage")
+                    return (1.0 + releaseStacks) * (1.0 + std::max(0.0, base("ProjectileQuantity"))) / cycleAttacks;
+                if (name == "pummel")
+                    return (1.0 - demoShare + demoShare * demoScale *
+                                                  (1.0 + base("PummelDemolisherDamage") / 100.0 * releaseStacks)) /
+                           cycleAttacks;
+                // The Electric Field only comes with a charge (owner): one tick every 0.3 s for 2 s + 0.2 s per stack.
+                if (name == "electric field")
+                    return demoShare * (kElectricFieldSeconds + kElectricFieldPerStack * releaseStacks) /
+                           kElectricFieldTick / cycleAttacks;
+                return 1.0 / cycleAttacks;
+            }
+            if (!slashStrike) return charged;
+            if (name == "sweep slash") return sweepShare * charged;
+            if (name == "steep strike" || name == "explosion") return steepShare * charged;
+            return charged;
         };
+        if (released)
+            r.breakdown.add("Channelling", std::format("released every {:g} attacks at {:g} stacks", cycleAttacks, releaseStacks));
         double includedPct = 0.0;
         double includedHits = 0.0;
         for (const auto& part : parts) {
@@ -1372,7 +1448,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double dps = dpsAt100 * part.weaponDamagePct / 100.0 * share;
             r.components.push_back({part.name, dps, included});
             r.breakdown.add("DPS", std::format("{}: {:.0f}% weapon damage{}, {:.4g} DPS{}", part.name, part.weaponDamagePct,
-                                               share < 1.0 ? std::format(" x{:.3g}", share) : "", dps,
+                                               share != 1.0 ? std::format(" x{:.3g}", share) : "", dps,
                                                included ? "" : " (excluded)"));
             if (included) {
                 r.dps += dps;
@@ -1520,10 +1596,67 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                    burstScale));
     }
 
-    r.dps = r.averageHit * r.hitsPerCast * castDamage * r.tangles;
+    // --- Channelled spells (owner, 2026-10-27) ----------------------------------------------------------
+    // Rounds come at cast speed and still count as casts; some skills hit at their own rate instead:
+    // - Thundercloud: one cloud; 5 hits/s at 5 stacks (owner's dummy test); ASSUMED one hit per second per stack,
+    //   up to its "max at 9 channeled stacks", whatever the cast speed.
+    // - Ring of Blades: one blade per round, up to 5; each blade passed the dummy about once a second (owner's dummy
+    //   test). Skill Area widens the orbit and likely changes this (owner), so Config var "ring of blades hits per
+    //   blade" overrides it, at most once per 0.25 s.
+    // - Howling Gale: one Gale while channelling, Base Attack Frequency 1.5 scaled by Cast Speed bonuses (card).
+    // Beams spend their stacks at max: the first part (Fire Beam, Cold Beam) hits every round and an at-max part
+    // (Fire Explosion, Icy Blade) once per trip. Icebound Beam's projectiles are its Icy Blades, not its beam.
+    double firstHits = r.hitsPerCast;   // hits of the first part per landing cast
+    double extraDamage = 0.0;           // other parts, in first-part hits per second
+    double extraHits = 0.0;             // their hits per second, for ailments
+    if (channelled && (s.tags & bit(SkillTag::Spell))) {
+        const double stacks = cfg.var("channeled stacks").value_or(maxChannel);
+        double rate = -1.0;
+        if (s.name == "Thundercloud") {
+            rate = std::min(stacks, kThundercloudMaxFrequencyStacks);
+            r.breakdown.add("Channelling", std::format("Thundercloud: {:.2f} hits/s at {:.2f} stacks (ASSUMED 1 per stack, "
+                                                       "max at 9)", rate, stacks));
+        } else if (s.name == "Ring of Blades") {
+            const double blades = std::min(stacks, kRingOfBladesMaxBlades);
+            const double perBlade = std::clamp(cfg.var("ring of blades hits per blade").value_or(1.0), 0.0, 4.0);
+            rate = blades * perBlade;
+            r.breakdown.add("Channelling", std::format("Ring of Blades: {:.2f} blades x {:.2f} hits/s", blades, perBlade));
+        } else if (s.name == "Howling Gale") {
+            rate = kHowlingGaleFrequency * (s.baseCastSpeed > 0.0 ? r.castsPerSecond / s.baseCastSpeed : 1.0);
+            r.breakdown.add("Channelling", std::format("Howling Gale: {:.2f} attacks/s (1.5 x Cast Speed bonuses)", rate));
+        }
+        if (rate >= 0.0) {
+            castsLanding = castDamage = rate;
+            firstHits = 1.0;
+        }
+        if (spendsChannel && s.spellParts.size() >= 2) {
+            const bool projectileParts = s.tags & bit(SkillTag::Projectile);
+            const double trips = castsLanding / channelRounds;
+            // Icebound Beam: 1 Icy Blade plus Projectile Quantity ("+1" on the card); blades after the first hit the
+            // same target at the card's shotgun falloff.
+            const double blades = projectileParts ? 1.0 + std::max(0.0, base("ProjectileQuantity")) : 1.0;
+            const double bladeHits = 1.0 + (blades - 1.0) * (1.0 - s.shotgunFalloffPct / 100.0);
+            const double addedMin = db.sum(ModType::Base, {"AddedDamageMin"}, hitCtx) * s.addedDamageEffectiveness;
+            const double addedMax = db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness;
+            for (std::size_t i = 1; i < s.spellParts.size(); ++i) {
+                const auto& p = s.spellParts[i];
+                const double ratio = baseAvg > 0.0 ? rollAverage(p.min + addedMin, p.max + addedMax, hitCtx) / baseAvg : 0.0;
+                const double hits = projectileParts ? bladeHits : 1.0;
+                extraDamage += trips * ratio * hits;
+                extraHits += trips * blades;
+                r.breakdown.add("Channelling", std::format("{}: {:.3f} per s at max, {:.3g}x the {} hit, {:.2f} hits each",
+                                                           p.name, trips, ratio, s.spellParts[0].name, hits));
+            }
+            if (projectileParts) firstHits = 1.0;
+        }
+    }
+
+    r.dps = r.averageHit * (firstHits * castDamage + extraDamage) * r.tangles;
     r.hitDps = r.dps;
     r.actionsPerSecond = castsLanding;
-    addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, castsLanding * projectiles * r.tangles);
+    // Hits landing per second, each rolling for ailments.
+    const double landingHits = castsLanding * (firstHits < r.hitsPerCast ? 1.0 : projectiles) + extraHits;
+    addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, landingHits * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
     // In a Tangle build every spell is cast by the Tangles; their copies of a hit roll the chance once between them,
@@ -1532,8 +1665,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // the interval blocks further rolls in that window (UNVERIFIED). A cast's separate bolts still roll each. Details
     // in docs/mechanics/ripple-test-2026-10-27.md.
     if ((s.tags & bit(SkillTag::Spell)) && base("RippleChance") > 0.0) {
-        const double allHits = castsLanding * projectiles * r.tangles;
-        const double castHits = castsLanding * projectiles;   // each rolls once for all its Tangle copies
+        const double allHits = landingHits * r.tangles;
+        const double castHits = landingHits;   // each rolls once for all its Tangle copies
         const double pulses = std::min(castHits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
         const double perHit = allHits > 0.0 ? r.hitDps / allHits : 0.0;
         const double v = pulses * base("RipplePercent") / 100.0 * perHit;
@@ -1550,7 +1683,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         allTypes.damageTypes = kAllDamageTypesMask;
         const double flat =
             (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
-        addAilments(castsLanding * projectiles * r.tangles, flat);
+        addAilments(landingHits * r.tangles, flat);
     }
 
     for (const DpsFactor& f : r.factors) r.breakdown.add("Hit", std::format("{}: x{:.3f}", f.name, f.value));

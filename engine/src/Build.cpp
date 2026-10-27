@@ -284,6 +284,16 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     for (const auto& l : levelText(card, row)) text += normalizeText(l.get<std::string>()) + "\n";
     std::smatch m;
     static const std::regex kDeals(R"(deals (\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) (?:spell |attack |hit )?(\w+) damage)");
+    {
+        std::string part;
+        for (const auto& l : levelText(card, row)) {
+            const std::string line = normalizeText(l.get<std::string>());
+            std::smatch pm;
+            if (!line.empty() && line.back() == ':') part = line.substr(0, line.size() - 1);
+            else if (std::regex_search(line, pm, kDeals))
+                s.spellParts.push_back({part.empty() ? "hit" : part, std::stod(pm[1].str()), std::stod(pm[2].str())});
+        }
+    }
     if (std::regex_search(text, m, kDeals)) {
         s.baseMin = std::stod(m[1].str());
         s.baseMax = std::stod(m[2].str());

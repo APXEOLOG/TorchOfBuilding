@@ -132,7 +132,7 @@ nlohmann::json readJsonFile(const QString& path) {
 // Situational state the engine works out itself; showing it as a toggle would only confuse.
 const std::set<std::string> kDerivedFlags = {
     "frostbitten", "frozen", "focus blessing active", "tenacity blessing active", "night feather", "fervor", "blur", "spell aggression",
-    "affected by ailments", "cast by spell burst", "agility blessing active", "focus blessing at max",
+    "affected by ailments", "cast by spell burst", "consuming demolisher charge", "agility blessing active", "focus blessing at max",
     "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
     "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
     "moving while attacking",
@@ -140,7 +140,7 @@ const std::set<std::string> kDerivedFlags = {
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
     "cooldown recovery speed", "skill effect duration", "sealed mana compensation", "skill effect duration scale",
-    "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks",
+    "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks", "explosions recently",
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
 };
 // Values the engine reads that no modifier line names.

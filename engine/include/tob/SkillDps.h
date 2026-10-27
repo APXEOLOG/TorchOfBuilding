@@ -22,6 +22,13 @@ inline constexpr double kFrostSealInterval = 3.0;
 inline constexpr double kBaseMaxBlessings = 4.0;
 inline constexpr double kBaseMovementSpeed = 6.5;   // metres a second (tlidb Movement Speed manual)
 inline constexpr double kRecentlySeconds = 4.0;     // "recently" = the last 4 s (owner)
+// Channelled skills' own rates (cards, owner's dummy tests 2026-10-27; see SkillDps.cpp).
+inline constexpr double kThundercloudMaxFrequencyStacks = 9.0;   // "Attack Frequency reaches max at 9 channeled stacks"
+inline constexpr double kRingOfBladesMaxBlades = 5.0;            // "up to 5 Projectile(s)"
+inline constexpr double kHowlingGaleFrequency = 1.5;             // "Base Attack Frequency: 1.5"
+inline constexpr double kElectricFieldSeconds = 2.0;    // Charged Pummel: "The Electric Field lasts 2s."
+inline constexpr double kElectricFieldPerStack = 0.2;   // "Each channeled stack grants +0.2s Electric Field Duration."
+inline constexpr double kElectricFieldTick = 0.3;       // "The Electric Field deals damage once every 0.3s"
 inline constexpr double kEliteEnemyCount = 5.0;     // an Elite counts as 5 enemies for enemy counts (owner)
 inline constexpr double kMaxBlurRating = 100.0;       // gaining Blur gives 100 Rating, the max (tlidb Blur manual)
 inline constexpr double kBlurDecayPerSecond = 10.0;   // Rating lost per second; Blur ends at 0 (tlidb Blur manual)
