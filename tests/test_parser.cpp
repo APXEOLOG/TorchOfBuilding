@@ -686,3 +686,19 @@ TEST_CASE("Ailment limits and additional stacks") {
     REQUIRE(extra.ok);
     CHECK(extra.mods.at(0).stat == "AilmentExtraStacks");
 }
+
+TEST_CASE("Additional Ignite's per-stack line counts Ignite stacks, capped, for the supported skill") {
+    ParseResult r = parseModLine("For each stack of Ignite an enemy has, the supported skill deals +9% additional Ignite Damage "
+                                 "to the enemy, up to +27% .");
+    REQUIRE(r.ok);
+    CHECK(r.supportScoped);
+    CHECK(r.mods.at(0).stat == "IgniteDamage");
+    CHECK(r.mods.at(0).per->var == "ignite stacks");
+    CHECK(*r.mods.at(0).per->limit == Approx(27));
+    ParseResult extra = parseModLine("The supported skill inflicts 1 additional stack(s) of Ignite");
+    REQUIRE(extra.ok);
+    CHECK(extra.supportScoped);
+    ParseResult beam = parseModLine("For each stack of Ignite additionally inflicted, +21% additional Ignite Damage for the supported skill");
+    REQUIRE(beam.ok);
+    CHECK(beam.mods.at(0).per->var == "additional ignite stacks");
+}

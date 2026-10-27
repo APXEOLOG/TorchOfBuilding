@@ -916,6 +916,35 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(perStack));
                              return true;
                          }});
+        // Additional Ignite: "For each stack of Ignite an enemy has, the supported skill deals +9% additional Ignite
+        // Damage to the enemy, up to +27%"; the engine sets "<ailment> stacks" from the stacks it works out.
+        r.push_back(Rule{re(std::string(R"(^for each stack of (ignite|wilt|trauma) an enemy has, (?:the supported skill deals )?)") +
+                            kNum + R"(% additional (ignite|wilt|trauma) damage to the enemy, up to \+?(\d+(?:\.\d+)?)% ?\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (m[1].str() != m[3].str()) {
+                                 err = "counts one ailment's stacks for another's damage";
+                                 return false;
+                             }
+                             Mod mod = make(std::string(m[3].str() == "ignite" ? "IgniteDamage" : m[3].str() == "wilt" ? "WiltDamage" : "TraumaDamage"),
+                                            ModType::Additional, std::stod(m[2].str()));
+                             mod.per = PerStat{m[1].str() + " stacks", 1.0, std::stod(m[4].str()), false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Scorching Beam: Disintegrate: "For each stack of Ignite additionally inflicted, +21% additional Ignite Damage".
+        r.push_back(Rule{re(std::string(R"(^for each stack of (ignite|wilt|trauma) additionally inflicted, )") + kNum +
+                            R"(% additional (ignite|wilt|trauma) damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (m[1].str() != m[3].str()) {
+                                 err = "counts one ailment's stacks for another's damage";
+                                 return false;
+                             }
+                             Mod mod = make(std::string(m[3].str() == "ignite" ? "IgniteDamage" : m[3].str() == "wilt" ? "WiltDamage" : "TraumaDamage"),
+                                            ModType::Additional, std::stod(m[2].str()));
+                             mod.per = PerStat{"additional " + m[1].str() + " stacks", 1.0, std::nullopt, false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // "Inflicts 2 additional stack(s) of Numbed": faster to max stacks, where the dummy is assumed to sit already
         // (owner), so no DPS effect unless the Config sets fewer "numbed stacks".
         r.push_back(Rule{re(std::string("^inflicts ") + kNum + R"( additional stacks? of numbed$)"),
@@ -1002,6 +1031,8 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         if (!std::regex_match(s, wm, rule.pattern)) continue;
         if (!rule.build(wm, result.mods, result.error)) return result;
         for (Mod& mod : result.mods) mod.source = source;
+        // "..., the supported skill deals ..." in the middle of the line.
+        if (s.find("the supported skill") != std::string::npos) result.supportScoped = true;
         result.ok = true;
         return result;
     }

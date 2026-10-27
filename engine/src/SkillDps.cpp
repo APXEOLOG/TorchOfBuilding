@@ -435,6 +435,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Independent stacks build up linearly until steady: one duration, or sooner at the cap.
             if (maxStacks > 1.0 && applied > 0.0)
                 stacks *= rampAverage(a.duration * durationInc * std::min(1.0, maxStacks / applied));
+            // For "for each stack of Ignite an enemy has" and "for each stack of Ignite additionally inflicted".
+            cfg.vars[std::string(a.name) + " stacks"] = stacks;
+            cfg.vars["additional " + std::string(a.name) + " stacks"] = perApplication - 1.0;
 
             EvalContext dotCtx = ctx;
             dotCtx.damageTypes = bit(a.type);

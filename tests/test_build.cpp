@@ -1335,3 +1335,15 @@ TEST_CASE("Ignite limit and additional Ignite stacks let Ignite hold several ind
     CHECK(withFollower(false) == Approx(70));
     CHECK(withFollower(true) == Approx(140));
 }
+
+TEST_CASE("Additional Ignite Damage per stack of Ignite on the enemy, and per stack additionally inflicted") {
+    const char* base[] = {"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"};
+    const char* perStack = "For each stack of Ignite an enemy has, +9% additional Ignite Damage to the enemy, up to +27%";
+    CHECK(ailmentDps(withLines({base[0], base[1], perStack}), "ignite") == Approx(70 * 1.09));               // 1 stack
+    CHECK(ailmentDps(withLines({base[0], base[1], "+1 Ignite limit", perStack}), "ignite") == Approx(140 * 1.18));
+    // 3.6 stacks on average count as 3 whole stacks, which already reach the +27% cap.
+    CHECK(ailmentDps(withLines({base[0], base[1], "+5 Ignite limit", perStack}), "ignite") == Approx(252 * 1.27));
+    CHECK(ailmentDps(withLines({base[0], base[1], "+5 Ignite limit", "Inflicts 1 additional stack(s) of Ignite",
+                                "For each stack of Ignite additionally inflicted, +21% additional Ignite Damage"}),
+                     "ignite") == Approx(420 * 1.21));
+}
