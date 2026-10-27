@@ -1500,7 +1500,7 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(r.rippleDps == Approx(0.75 * r.hitDps));
     CHECK(r.dps == Approx(r.hitDps * 1.75));
     CHECK(r.hitDps == Approx(skillWith("Test Bolt", {}).hitDps));   // nothing else changes
-    // Only your own casts' hits roll, not Tangle copies' (players measured +20-28% on Youga, 4 Tangles: +18.75%).
+    // A cast's Tangle copies of a hit roll once between them (players measured +20-28% on Youga, 4 Tangles: +18.75%).
     auto youga = [&](std::initializer_list<const char*> lines) {
         BuildState b = loadBuild(gameData(), youga3());
         for (const char* l : lines)
@@ -1521,10 +1521,10 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(skillWith("Test Strike", {ripple}).rippleDps == 0.0);
 }
 
-TEST_CASE("Spell Ripple: only your own casts roll, not Tangle copies (owner's dummy test)") {
+TEST_CASE("Spell Ripple: a hit's Tangle copies roll once between them (owner's dummy test)") {
     // Owner's Youga on the dummy (2026-10-27), Ripple's share after correcting for the prism swapped in: +22.4% at 4
-    // Tangles (Malign Embrace on), +40.8% at 2 (off). Own casts only gives 75% / Tangles: +18.75% and +37.5%; Tangle
-    // copies rolling would give +35% to +75%. Here only Malign Embrace's "+2 Max Tangle Quantity" is taken away.
+    // Tangles (Malign Embrace on), +40.8% at 2 (off). Every spell is cast by the Tangles; one roll per hit of a cast,
+    // shared by its copies, gives 75% / Tangles: +18.75% and +37.5%; every copy rolling would give +35% to +75%. Here only Malign Embrace's "+2 Max Tangle Quantity" is taken away.
     const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
                          "150% of Hit Damage. Interval: 0.03s";
     auto youga = [&](bool malignTangles) {

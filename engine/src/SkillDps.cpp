@@ -1206,19 +1206,22 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, castsLanding * projectiles * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
-    // Only the hits of the casts you make roll the chance, not Tangle copies' (owner's dummy test, 2026-10-27: Ripple
-    // gave +22% at 4 Tangles and +41% at 2; own casts only predicts 75% / Tangles = +19% and +38%, Tangle copies
-    // rolling +35-75%). Details in docs/mechanics/ripple-test-2026-10-27.md.
+    // In a Tangle build every spell is cast by the Tangles; their copies of a hit roll the chance once between them,
+    // not once each (owner's dummy test, 2026-10-27: Ripple gave +22% at 4 Tangles and +41% at 2; one roll per hit of
+    // a cast predicts 75% / Tangles = +19% and +38%, every copy rolling +35-75%). Likely the copies land together and
+    // the interval blocks further rolls in that window (UNVERIFIED). A cast's separate bolts still roll each. Details
+    // in docs/mechanics/ripple-test-2026-10-27.md.
     if ((s.tags & bit(SkillTag::Spell)) && base("RippleChance") > 0.0) {
         const double allHits = castsLanding * projectiles * r.tangles;
-        const double ownHits = castsLanding * projectiles;
-        const double pulses = std::min(ownHits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
+        const double castHits = castsLanding * projectiles;   // each rolls once for all its Tangle copies
+        const double pulses = std::min(castHits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
         const double perHit = allHits > 0.0 ? r.hitDps / allHits : 0.0;
         const double v = pulses * base("RipplePercent") / 100.0 * perHit;
         r.rippleDps = v;
         r.dps += v;
-        r.breakdown.add("Spell Ripple", std::format("{:.1f} hits/s of your own casts, {:.1f} Pulses/s (at most {:.1f}), {:.0f}% "
-                                                    "of a {:.4g} hit -> {:.4g} DPS", ownHits, pulses, 1.0 / kRippleInterval,
+        r.breakdown.add("Spell Ripple", std::format("{:.1f} rolls/s (one per hit of a cast, its Tangle copies together), "
+                                                    "{:.1f} Pulses/s (at most {:.1f}), {:.0f}% of a {:.4g} hit -> {:.4g} DPS",
+                                                    castHits, pulses, 1.0 / kRippleInterval,
                                                     base("RipplePercent"), perHit, v));
     }
     {
