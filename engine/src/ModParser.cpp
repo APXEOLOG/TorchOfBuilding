@@ -178,6 +178,7 @@ constexpr StatWords kAdditionalStats[] = {
     {"dexterity", "Dexterity", ModType::Additional},
     {"fervor duration", "FervorDuration", ModType::Additional},
     {"numbed effect", "NumbedEffect", ModType::Additional},
+    {"affliction effect", "AfflictionEffect", ModType::Additional},
 };
 
 constexpr StatWords kFlatStats[] = {
@@ -548,6 +549,14 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(std::string("^there is a ") + kNum + "% chance to paralyze it$"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("InflictParalysis", ModType::Flag, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // God of Might: Judgment: "+100% chance for Attacks to inflict Paralysis on hit".
+        r.push_back(Rule{re(std::string("^") + kNum + "% chance for (attacks|spells) to inflict paralysis on hit$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("InflictParalysis", ModType::Flag, std::stod(m[1].str()));
+                             mod.requiredTags = bit(m[2].str() == "attacks" ? SkillTag::Attack : SkillTag::Spell);
+                             out.push_back(std::move(mod));
                              return true;
                          }});
         // The same chance on a legendary: "5% chance to inflict Paralysis on hit".
@@ -1233,6 +1242,9 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kWhenActive = re(R"(^(.*) when (.+ is active)$)");
     static const std::regex kAgainstAffected = re(R"(^(.*) against enemies affected by (.+)$)");
     static const std::regex kAgainst = re(R"(^(.*) (?:against|to) (\w+) (?:enemies|targets?)$)");
+    // "+20% additional Erosion Area Damage against Elites": the dummy is an Elite (owner), the same Config switch as
+    // "when an Elite is nearby".
+    static const std::regex kAgainstElites = re(R"(^(.*) against elites?$)");
     static const std::regex kIfCursed = re(R"(^(.*) if affected by curses.*$)");
     static const std::regex kIfYouHave = re(R"(^(.*) if you have (.+)$)");
     static const std::regex kComboConsumed =
@@ -1278,6 +1290,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kAgainstAffected)) {
             conditions.push_back({canonicalFlag("affected by " + m[2].str())});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kAgainstElites)) {
+            conditions.push_back({"an elite is nearby"});
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kAgainst) && !m[1].str().ends_with(" chance")) {  // not "chance to Ignite targets"

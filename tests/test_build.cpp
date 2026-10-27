@@ -1377,3 +1377,26 @@ TEST_CASE("Burning Shot's explosion: a share of the Ignite DPS once per cooldown
     CHECK(ailmentDps(withLines({ignite[0], ignite[1], "+5 Ignite limit", "+15% additional Ignite Duration"}), "ignite") ==
           Approx(252 * 1.15));
 }
+
+TEST_CASE("Additional Affliction effect, Paralysis for Attacks only, and damage against Elites") {
+    // +50% and +30% additional: Affliction 100 x 1.5 x 1.3.
+    SkillDpsResult a = withLines({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance", "+30 Affliction inflicted per second",
+                                  "+50% Affliction Effect", "+30% additional Affliction effect"});
+    CHECK(ailmentDps(a, "ignite") == Approx(70 * (1 + 1.5 * 1.3)));
+
+    const char* attacksParalyze = "+100% chance for Attacks to inflict Paralysis on hit";
+    CHECK(skillWith("Test Strike", {attacksParalyze}).hitDps == Approx(skillWith("Test Strike", {}).hitDps * 1.15));
+    CHECK(skillWith("Test Bolt", {attacksParalyze}).hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
+
+    // "against Elites" needs the Config switch "an elite is nearby" (the dummy is an Elite).
+    auto rot = [](bool elite) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Rot";
+        build["skills"]["active"][0]["name"] = "Test Rot";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"+20% additional Erosion Damage against Elites"}}});
+        if (elite) build["config"]["flags"] = {"an elite is nearby"};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(rot(true) == Approx(rot(false) * 1.2));
+}

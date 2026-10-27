@@ -434,7 +434,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0)
             affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
         const double afflictionFactor =
-            1.0 + affliction / 100.0 * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0);
+            1.0 + affliction / 100.0 * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
+                      db.more({"AfflictionEffect"}, ctx);
         // Skill level and main stats scale ailment damage like hits (confirmed). The flat-damage share
         // is not scaled by added damage effectiveness (owner's best guess, untested).
         double mainStat = 0.0;

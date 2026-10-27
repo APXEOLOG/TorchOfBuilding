@@ -720,3 +720,12 @@ TEST_CASE("Burning Shot's explosion lines; radius and spread are inert on one ta
     CHECK(ignition.supportScoped);
     CHECK(parseModLine("+15% additional Ignite Duration for the supported skill").mods.at(0).type == ModType::Additional);
 }
+
+TEST_CASE("Damage against Elites uses the 'an elite is nearby' switch") {
+    ParseResult r = parseModLine("+20% additional Erosion Area Damage against Elites");
+    REQUIRE(r.ok);
+    CHECK(r.mods.at(0).requiredTags == bit(SkillTag::Area));
+    CHECK(r.mods.at(0).damageTypes == bit(DamageType::Erosion));
+    REQUIRE(r.mods.at(0).conditions.size() == 1);
+    CHECK(r.mods.at(0).conditions[0].flag == "an elite is nearby");
+}
