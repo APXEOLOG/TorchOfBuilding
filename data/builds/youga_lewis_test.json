@@ -10,8 +10,7 @@
    "selves of all realms active",
    "dual wielding",
    "used mobility skill recently",
-   "sealed mana and life",
-   "an elite is nearby"
+   "sealed mana and life"
   ],
   "vars": {
    "auras": 3

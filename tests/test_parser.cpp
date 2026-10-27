@@ -553,7 +553,7 @@ TEST_CASE("Lewis's Youga lines: Double Damage, Focus Blessing over time, elite c
     REQUIRE(elite.ok);
     CHECK(elite.mods.at(0).stat == "CastSpeed");
     CHECK(elite.mods[0].value == 18.0);
-    CHECK(elite.mods[0].conditions.at(0).flag == "an elite is nearby");
+    CHECK(elite.mods[0].conditions.at(0).flag == "not fighting an elite");   // true on the dummy unless set
     CHECK(parseModLine("Triggers the supported skill upon reaching the max Multistrike Count. Interval: 0.1s").inert);
     CHECK(parseModLine("+30% Empower Skill Effect for Harmonious Field").inert);
 }
@@ -721,11 +721,17 @@ TEST_CASE("Burning Shot's explosion lines; radius and spread are inert on one ta
     CHECK(parseModLine("+15% additional Ignite Duration for the supported skill").mods.at(0).type == ModType::Additional);
 }
 
-TEST_CASE("Damage against Elites uses the 'an elite is nearby' switch") {
+TEST_CASE("Damage against Elites counts unless 'not fighting an elite' is set") {
     ParseResult r = parseModLine("+20% additional Erosion Area Damage against Elites");
     REQUIRE(r.ok);
     CHECK(r.mods.at(0).requiredTags == bit(SkillTag::Area));
     CHECK(r.mods.at(0).damageTypes == bit(DamageType::Erosion));
     REQUIRE(r.mods.at(0).conditions.size() == 1);
-    CHECK(r.mods.at(0).conditions[0].flag == "an elite is nearby");
+    CHECK(r.mods.at(0).conditions[0].flag == "not fighting an elite");
+    CHECK(r.mods.at(0).conditions[0].negate);
+    // "when an Elite is Nearby" (Starcatcher) the same way.
+    ParseResult nearby = parseModLine("+6% additional Cast Speed per second when an Elite is Nearby, up to +18%");
+    REQUIRE(nearby.ok);
+    CHECK(nearby.mods.at(0).conditions.at(0).flag == "not fighting an elite");
+    CHECK(nearby.mods.at(0).conditions.at(0).negate);
 }

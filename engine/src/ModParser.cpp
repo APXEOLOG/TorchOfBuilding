@@ -11,6 +11,10 @@ namespace tob {
 
 namespace {
 
+// The Config switch for fights that are not against an Elite. The calculator assumes the dummy, an Elite, so lines
+// "against Elites" or "when an Elite is nearby" count unless it is set (owner).
+const std::string kNotElite = "not fighting an elite";
+
 constexpr const char* kNum = R"(([+-]?\d+(?:\.\d+)?))";
 constexpr const char* kQual = R"(((?:[a-z]+ )*))";   // zero or more qualifier words, each followed by a space
 
@@ -1062,6 +1066,8 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "sealed mana") && contains(f, "life")) return "sealed mana and life";
     if (contains(f, "selves of all realms")) return "selves of all realms active";
     if (contains(f, "blocked recently")) return "blocked recently";
+    if (contains(f, "no elite") || contains(f, "non-elite")) return kNotElite;
+    if (contains(f, "elite")) return "an elite is nearby";
     return f;
 }
 
@@ -1242,8 +1248,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kWhenActive = re(R"(^(.*) when (.+ is active)$)");
     static const std::regex kAgainstAffected = re(R"(^(.*) against enemies affected by (.+)$)");
     static const std::regex kAgainst = re(R"(^(.*) (?:against|to) (\w+) (?:enemies|targets?)$)");
-    // "+20% additional Erosion Area Damage against Elites": the dummy is an Elite (owner), the same Config switch as
-    // "when an Elite is nearby".
+    // "+20% additional Erosion Area Damage against Elites": the dummy is an Elite (owner); see kNotElite.
     static const std::regex kAgainstElites = re(R"(^(.*) against elites?$)");
     static const std::regex kIfCursed = re(R"(^(.*) if affected by curses.*$)");
     static const std::regex kIfYouHave = re(R"(^(.*) if you have (.+)$)");
@@ -1293,7 +1298,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kAgainstElites)) {
-            conditions.push_back({"an elite is nearby"});
+            conditions.push_back({kNotElite, true});
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kAgainst) && !m[1].str().ends_with(" chance")) {  // not "chance to Ignite targets"
@@ -1387,6 +1392,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     for (Mod& mod : all) {
         mod.conditions.insert(mod.conditions.end(), conditions.begin(), conditions.end());
+        // An Elite nearby or targeted is always true on the dummy (owner): such lines count unless the Config says
+        // the fight is not against an Elite.
+        for (Condition& c : mod.conditions)
+            if (c.flag == "an elite is nearby" && !c.negate) {
+                c.flag = kNotElite;
+                c.negate = true;
+            }
         mod.anyTags |= anyTags;
         if (per) {
             if (mod.per) {

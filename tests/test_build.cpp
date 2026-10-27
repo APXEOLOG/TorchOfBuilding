@@ -1388,14 +1388,14 @@ TEST_CASE("Additional Affliction effect, Paralysis for Attacks only, and damage 
     CHECK(skillWith("Test Strike", {attacksParalyze}).hitDps == Approx(skillWith("Test Strike", {}).hitDps * 1.15));
     CHECK(skillWith("Test Bolt", {attacksParalyze}).hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
 
-    // "against Elites" needs the Config switch "an elite is nearby" (the dummy is an Elite).
+    // "against Elites" always counts on the dummy, an Elite (owner); "not fighting an elite" turns it off.
     auto rot = [](bool elite) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = "Test Rot";
         build["skills"]["active"][0]["name"] = "Test Rot";
         build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
                                   {"lines", {"+20% additional Erosion Damage against Elites"}}});
-        if (elite) build["config"]["flags"] = {"an elite is nearby"};
+        if (!elite) build["config"]["flags"] = {"not fighting an elite"};
         return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
     };
     CHECK(rot(true) == Approx(rot(false) * 1.2));
