@@ -56,7 +56,7 @@ bool isModelledStat(std::string_view stat) {
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
-        "NumbedExtraStacks", "CannotInflictElementalAilments",
+        "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
     };
     return kUsed.contains(stat);
 }
@@ -372,18 +372,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // deal Double Damage; resistance applies, armor does not; damage-taken debuffs of the matching
     // type apply; chance above 100% does nothing; Ignite/Trauma refresh a single stack (by default)
     // while Wilt stacks independently up to 30, limited by hit rate; Affliction sits at max.
+    // "+1 Ignite limit" lets Ignite hold more stacks, and "Inflicts 2 additional stack(s) of Ignite" applies more at
+    // once (owner); with a limit above 1 the stacks run independently, like Wilt's.
     struct AilmentDef {
         const char* name;
         const char* damageStat;
         DamageType type;
         double duration;
         double maxStacks;
-        bool independentStacks;
     };
     static constexpr AilmentDef kAilments[] = {
-        {"ignite", "IgniteDamage", DamageType::Fire, 4.0, 1.0, false},
-        {"wilt", "WiltDamage", DamageType::Erosion, 1.5, 30.0, true},
-        {"trauma", "TraumaDamage", DamageType::Physical, 4.0, 1.0, false},
+        {"ignite", "IgniteDamage", DamageType::Fire, 4.0, 1.0},
+        {"wilt", "WiltDamage", DamageType::Erosion, 1.5, 30.0},
+        {"trauma", "TraumaDamage", DamageType::Physical, 4.0, 1.0},
     };
     auto groupSum = [&](std::string_view stat, const std::string& group) {
         double total = 0.0;
@@ -427,11 +428,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
             // Ailment Duration, plus that ailment's own ("+50% Ignite Duration", owner).
             const double durationInc = 1.0 + (groupSum("AilmentDuration", "") + groupSum("AilmentDuration", a.name)) / 100.0;
-            const double applied = hitsPerSecond * chance * a.duration * durationInc;
-            double stacks = a.independentStacks ? std::min(a.maxStacks, applied) : std::min(1.0, applied);
-            // Independent stacks (Wilt) build up linearly until steady: one duration, or sooner at the cap.
-            if (a.independentStacks && applied > 0.0)
-                stacks *= rampAverage(a.duration * durationInc * std::min(1.0, a.maxStacks / applied));
+            const double maxStacks = a.maxStacks + groupSum("AilmentLimit", a.name);
+            const double perApplication = 1.0 + groupSum("AilmentExtraStacks", a.name);
+            const double applied = hitsPerSecond * chance * perApplication * a.duration * durationInc;
+            double stacks = std::min(maxStacks, applied);
+            // Independent stacks build up linearly until steady: one duration, or sooner at the cap.
+            if (maxStacks > 1.0 && applied > 0.0)
+                stacks *= rampAverage(a.duration * durationInc * std::min(1.0, maxStacks / applied));
 
             EvalContext dotCtx = ctx;
             dotCtx.damageTypes = bit(a.type);

@@ -675,3 +675,14 @@ TEST_CASE("Elemental Fusion's line is a flag for the supported skill") {
     CHECK(r.supportScoped);
     CHECK(r.mods.at(0).stat == "CannotInflictElementalAilments");
 }
+
+TEST_CASE("Ailment limits and additional stacks") {
+    ParseResult limit = parseModLine("+1 Ignite limit for Numbed enemies");
+    REQUIRE(limit.ok);
+    CHECK(limit.mods.at(0).stat == "AilmentLimit");
+    CHECK(limit.mods.at(0).group == "ignite");
+    CHECK(parseModLine("+2 TraumaLimit").mods.at(0).group == "trauma");
+    ParseResult extra = parseModLine("Inflicts 2 additional stack(s) of Ignite");
+    REQUIRE(extra.ok);
+    CHECK(extra.mods.at(0).stat == "AilmentExtraStacks");
+}

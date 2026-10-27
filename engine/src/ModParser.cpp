@@ -642,6 +642,23 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // "+1 Ignite limit" (also "for Numbed enemies", "+2 TraumaLimit") and "Inflicts 2 additional stack(s) of
+        // Ignite": more stacks of that ailment (owner).
+        r.push_back(Rule{re(std::string("^") + kNum + R"( (ignite|wilt|trauma) ?limit( for numbed enemies)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AilmentLimit", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             if (m[3].matched) mod.conditions.push_back({"numbed"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^inflicts ") + kNum + R"( additional stacks? of (ignite|wilt|trauma)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AilmentExtraStacks", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // "+50% Ignite Duration": Ailment Duration for that ailment only (owner).
         r.push_back(Rule{re(std::string("^") + kNum + R"(% (ignite|wilt|trauma) duration$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {

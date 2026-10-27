@@ -1314,3 +1314,24 @@ TEST_CASE("Elemental Fusion stops the main skill's Ignite, Frostbite and Numbed,
     // Wilt is not elemental.
     CHECK(ailmentDps(run("Test Strike", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", fusion}), "wilt") > 0.0);
 }
+
+TEST_CASE("Ignite limit and additional Ignite stacks let Ignite hold several independent stacks") {
+    // Test Strike: 1.8 hits/s x 50% x 4 s = 3.6 Ignites applied per duration; 100 fire per stack x 0.7 resistance.
+    const char* base[] = {"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"};
+    CHECK(ailmentDps(withLines({base[0], base[1]}), "ignite") == Approx(70));                       // 1 stack by default
+    CHECK(ailmentDps(withLines({base[0], base[1], "+1 Ignite limit"}), "ignite") == Approx(140));   // 2 stacks
+    CHECK(ailmentDps(withLines({base[0], base[1], "+5 Ignite limit"}), "ignite") == Approx(252));   // hit rate: 3.6
+    CHECK(ailmentDps(withLines({base[0], base[1], "+5 Ignite limit", "Inflicts 1 additional stack(s) of Ignite"}),
+                     "ignite") == Approx(420));                                                    // 7.2, capped at 6
+
+    // "+1 Ignite limit for Numbed enemies": only while the target is Numbed (here by the follower).
+    auto withFollower = [&](bool numbed) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                                  {"lines", {base[0], base[1], "+1 Ignite limit for Numbed enemies"}}});
+        if (numbed) build["follower"] = {{"name", "Test Follower"}, {"ailments", {"Numbed"}}};
+        return ailmentDps(calculateMainSkillDps(loadBuild(attackData(), build)), "ignite");
+    };
+    CHECK(withFollower(false) == Approx(70));
+    CHECK(withFollower(true) == Approx(140));
+}
