@@ -420,7 +420,8 @@ GameData attackData() {
                                                           "Projectile Quantity of this skill +5", "Channels up to 5 stacks."})}};
     // Channelled spells with their own hit rates or at-max parts (owner, 2026-10-27).
     auto spellCard = [&](const char* name, std::vector<std::string> tags, std::vector<std::string> text) {
-        d.skills[name] = {{"name", name}, {"tags", tags}, {"stats", {{"Cast Speed", "2"}}}, {"levels", card(text)}};
+        d.skills[name] = {{"name", name}, {"tags", tags}, {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}},
+                          {"levels", card(text)}};
     };
     spellCard("Thundercloud", {"Spell", "Lightning", "Channeled"}, {"Thundercloud:", "Deals 100-100 Spell Lightning Damage.",
                                                                     "Channels up to 5 stacks."});
@@ -435,6 +436,16 @@ GameData attackData() {
               {"Cold Beam:", "Deals 100-100 Spell Cold Damage.", "Icy Blade:", "Deals 300-300 Spell Cold Damage.",
                "Projectile Quantity of this skill +1", "Channels up to 5 stacks.",
                "The skill's Shotgun Effect falloff coefficient is 65%."});
+    // Damage over time skills (owner, 2026-10-27): one refreshed instance, constant on the dummy.
+    spellCard("Test Drain", {"Spell", "Erosion", "Channeled", "Persistent"},
+              {"Link:", "Deals 100 Persistent Erosion Damage every second", "Channels up to 5 stacks."});
+    spellCard("Test Wither Beam", {"Spell", "Erosion", "Channeled", "Persistent", "Beam"},
+              {"Test Wither Beam:", "Deals 100 Spell Erosion Damage every second", "Lasts for 2s", "Reaping:",
+               "Reaps enemies within the Beam Area, dealing 0.5s of Damage Over Time.", "Channels up to 5 stacks."});
+    spellCard("Test Slow Wither Beam", {"Spell", "Erosion", "Channeled", "Persistent", "Beam"},
+              {"Test Slow Wither Beam:", "Deals 100 Spell Erosion Damage every second", "Reaping:",
+               "Reaps enemies within the Beam Area, dealing 0.5s of Damage Over Time.", "Cooldown: 5s.",
+               "Channels up to 5 stacks."});
     d.skills["Whirlwind"] = {{"name", "Whirlwind"},
                              {"tags", {"Attack", "Melee", "Area", "Channeled", "Physical", "Slash-Strike"}},
                              {"stats", nlohmann::json::object()}, {"levels", whirl}};
@@ -694,6 +705,7 @@ TEST_CASE("Channelling: held stacks at max, Beams spend them and start again fro
     const double perHit = base / 2.0;
     CHECK(channel("Thundercloud", {}).hitDps == Approx(perHit * 5.0));                              // 1 hit/s per stack
     CHECK(channel("Thundercloud", {"+6 Max Channeled Stacks"}).hitDps == Approx(perHit * 9.0));     // max at 9
+    CHECK(channel("Thundercloud", {"+100% Cast Speed"}).hitDps == Approx(perHit * 5.0));            // not cast speed
     CHECK(channel("Ring of Blades", {}).hitDps == Approx(perHit * 5.0));                            // 5 blades, 1 hit/s each
     CHECK(channel("Ring of Blades", {}, {{"ring of blades hits per blade", 2.0}}).hitDps == Approx(perHit * 10.0));
     CHECK(channel("Howling Gale", {}).hitDps == Approx(perHit * 1.5));
@@ -733,6 +745,40 @@ TEST_CASE("Channelling: held stacks at max, Beams spend them and start again fro
     // +4 Min: at max every round, so a reap every cast.
     CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap,
                                 "+4 to the Min Channeled Stacks"}).reapingDps == Approx(0.5 * wilt * 1.5 * 2.0));
+}
+
+TEST_CASE("A skill's own damage over time: constant, scaled like a hit but no Hit-only or Ailment-only bonuses") {
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run("Test Drain", {});
+    REQUIRE(plain.dps > 0.0);
+    CHECK(plain.hitDps == 0.0);
+    // No crit: Critical Strike Rating changes nothing.
+    CHECK(run("Test Drain", {"+1000 Critical Strike Rating"}).dps == Approx(plain.dps));
+    // Spell, type, generic and Damage Over Time bonuses apply.
+    CHECK(run("Test Drain", {"+50% Spell Damage"}).dps == Approx(plain.dps * 1.5));
+    CHECK(run("Test Drain", {"+50% Erosion Damage"}).dps == Approx(plain.dps * 1.5));
+    CHECK(run("Test Drain", {"+50% additional Damage Over Time"}).dps == Approx(plain.dps * 1.5));
+    CHECK(run("Test Drain", {"+50% additional damage"}).dps == Approx(plain.dps * 1.5));
+    // Hit-only and Ailment-only ones do not.
+    CHECK(run("Test Drain", {"+50% additional Hit Damage"}).dps == Approx(plain.dps));
+    CHECK(run("Test Drain", {"+50% Ailment Damage"}).dps == Approx(plain.dps));
+    // Main stats scale it like a hit.
+    CHECK(run("Test Drain", {"+100 Intelligence"}).dps > plain.dps);
+    // Wilting-Beam style: the beam's damage over time is constant and reaped once per trip to max (2 rounds/s over
+    // 5 rounds), 0.5 s of it each time.
+    const SkillDpsResult beam = run("Test Wither Beam", {});
+    CHECK(beam.reapingDps == Approx(beam.dps / 1.2 * 0.5 * 0.4));
+    // The card's "Cooldown: 5s." under the reap line limits it to 0.2 reaps/s.
+    const SkillDpsResult slow = run("Test Slow Wither Beam", {});
+    CHECK(slow.reapingDps == Approx(slow.dps / 1.1 * 0.5 * 0.2));
 }
 
 TEST_CASE("Released channels and Demolisher Charge") {

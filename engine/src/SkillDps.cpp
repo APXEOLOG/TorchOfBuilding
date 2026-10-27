@@ -834,6 +834,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.dps += v;
         }
 
+        // --- The skill's own damage over time ---------------------------------------------------------
+        // "Deals 981 Spell Erosion Damage every second" (owner, 2026-10-27): one instance, refreshed while the skill
+        // keeps it up, so constant on the dummy (Wilting Beam, Path of Flames, Mind Control's one link). Scaled like a
+        // hit by skill level, main stats and generic, type, Spell and tag bonuses, plus Damage Over Time ones; not by
+        // Hit-only or Ailment-only ones. No crit, Double Damage or armor (tlidb); Affliction and resistance apply.
+        if (s.dotPerSecond > 0.0) {
+            EvalContext dotCtx = ctx;
+            dotCtx.damageTypes = bit(s.damageType);
+            const double inc = db.sum(ModType::Increased, {"Damage", "DotDamage"}, dotCtx);
+            const double more = db.more({"Damage", "DotDamage"}, dotCtx);
+            double v = s.dotPerSecond * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
+                       afflictionFactor;
+            if (s.damageType != DamageType::Physical)
+                v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
+            r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
+            r.breakdown.add("Damage over time", std::format("{}: {:.4g}/s, +{:.0f}% inc, x{:.3f} additional, affliction "
+                                                            "x{:.2f} -> {:.4g} DPS",
+                                                            s.name, s.dotPerSecond, inc, more, afflictionFactor, v));
+            r.dps += v;
+        }
+
         // --- Burning Shot's explosion ----------------------------------------------------------------
         if (explosion && hitsPerSecond > 0.0) {
             double igniteDps = 0.0;
@@ -1598,8 +1619,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
     // --- Channelled spells (owner, 2026-10-27) ----------------------------------------------------------
     // Rounds come at cast speed and still count as casts; some skills hit at their own rate instead:
-    // - Thundercloud: one cloud; 5 hits/s at 5 stacks (owner's dummy test); ASSUMED one hit per second per stack,
-    //   up to its "max at 9 channeled stacks", whatever the cast speed.
+    // - Thundercloud: one cloud, one hit per second per stack, at most 9 (owner; dummy tests: 5 hits/s at 5 stacks, 8 at
+    //   8, still 8 at 4.67 casts/s instead of 3: cast speed does not change it).
     // - Ring of Blades: one blade per round, up to 5; each blade passed the dummy about once a second (owner's dummy
     //   test). Skill Area widens the orbit and likely changes this (owner), so Config var "ring of blades hits per
     //   blade" overrides it, at most once per 0.25 s.
@@ -1614,7 +1635,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double rate = -1.0;
         if (s.name == "Thundercloud") {
             rate = std::min(stacks, kThundercloudMaxFrequencyStacks);
-            r.breakdown.add("Channelling", std::format("Thundercloud: {:.2f} hits/s at {:.2f} stacks (ASSUMED 1 per stack, "
+            r.breakdown.add("Channelling", std::format("Thundercloud: {:.2f} hits/s at {:.2f} stacks (1 per stack, "
                                                        "max at 9)", rate, stacks));
         } else if (s.name == "Ring of Blades") {
             const double blades = std::min(stacks, kRingOfBladesMaxBlades);

@@ -294,6 +294,16 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
                 s.spellParts.push_back({part.empty() ? "hit" : part, std::stod(pm[1].str()), std::stod(pm[2].str())});
         }
     }
+    // Damage over time skills: "Deals 932 Persistent Fire Damage every second", "Deals 981 Spell Erosion Damage every
+    // second", "... every second for 2s".
+    static const std::regex kDot(R"(deals (\d+(?:\.\d+)?) (?:persistent |spell |attack )*(\w+) damage every second)");
+    if (std::regex_search(text, m, kDot)) {
+        s.dotPerSecond = std::stod(m[1].str());
+        if (auto mask = damageTypeMaskFromString(m[2].str())) {
+            for (DamageType t : kAllDamageTypeList)
+                if (*mask == bit(t)) s.damageType = t;
+        }
+    }
     if (std::regex_search(text, m, kDeals)) {
         s.baseMin = std::stod(m[1].str());
         s.baseMax = std::stod(m[2].str());
@@ -534,11 +544,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (!card) continue;
         const std::string source = "Skill: " + name;
         if (name == b.main.name) {
-            // "Gains a buff when casting this skill:" heads the next line (the buff): read them as one.
+            // "Gains a buff when casting this skill:" heads the next line (the buff): read them as one. Wilting Beam's
+            // "Cooldown: 1.25s." belongs to its "Reaps ..." line above it.
+            static const std::regex kCardCooldown(R"(^\s*cooldown: ?[\d.]+ ?s\.?\s*$)", std::regex::icase);
             nlohmann::json text = nlohmann::json::array();
             for (const auto& l : levelText(*card, level)) {
                 const std::string line = l.get<std::string>();
-                if (!text.empty() && normalizeText(text.back().get<std::string>()) == "gains a buff when casting this skill:")
+                if (!text.empty() && (normalizeText(text.back().get<std::string>()) == "gains a buff when casting this skill:" ||
+                                      (std::regex_match(line, kCardCooldown) &&
+                                       normalizeText(text.back().get<std::string>()).starts_with("reaps "))))
                     text.back() = text.back().get<std::string>() + " " + line;
                 else text.push_back(line);
             }

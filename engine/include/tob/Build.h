@@ -56,6 +56,9 @@ struct MainSkill {
         double max = 0.0;
     };
     std::vector<SpellPart> spellParts;
+    // The skill's own damage over time: "Deals 981 Spell Erosion Damage every second" (level-20 card value, of
+    // damageType). One instance, refreshed while the skill keeps it up (SkillDps).
+    double dotPerSecond = 0.0;
 
     // Homing Frost Bolt style multi-projectile casts (0 = not used).
     double extraProjectilePer = 0.0;    // +1 projectile per this much Projectile Quantity

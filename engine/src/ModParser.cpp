@@ -1755,13 +1755,16 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         R"(^reaps (\d+(?:\.\d+)?) ?s of (?:all )?damage over time (when (?:the|this) skill hits|when dealing damage over time|)"
         R"(from nearby enemies within \d+ ?m that have full affliction)(?:\.? the effect has an? (\d+(?:\.\d+)?) ?s )"
         R"(recovery time against the same target)?(?:\..*)?$)");
-    static const std::regex kReapBeam = re(R"(^reaps enemies within the \w+ area, dealing (\d+(?:\.\d+)?) ?s of damage over time$)");
+    // Beams: "Reaps enemies within the Beam Area, dealing 0.5s of Damage Over Time." and the card's "Cooldown: 1.25s"
+    // joined on (Wilting Beam): the cooldown is the reap's recovery time.
+    static const std::regex kReapBeam = re(R"(^reaps enemies within the \w+ area, dealing (\d+(?:\.\d+)?) ?s of damage over time)"
+                                           R"((?:\.? cooldown: ?(\d+(?:\.\d+)?) ?s)?$)");
     if (std::regex_match(s, m, kReap) || std::regex_match(s, m, kReapBeam)) {
-        const bool beam = m.size() == 2;
+        const bool beam = m.size() == 3;
         std::string trigger = beam ? "channel" : (m[2].str().find("hits") != std::string::npos ? "hit"
                                               : m[2].str().find("affliction") != std::string::npos ? "affliction" : "dot");
         Mod mod = make("ReapSource", ModType::Base, std::stod(m[1].str()));
-        mod.group = trigger + "|" + (!beam && m[3].matched ? m[3].str() : "");
+        mod.group = trigger + "|" + (beam ? (m[2].matched ? m[2].str() : "") : m[3].matched ? m[3].str() : "");
         mod.source = source;
         result.mods.push_back(std::move(mod));
         result.ok = true;
