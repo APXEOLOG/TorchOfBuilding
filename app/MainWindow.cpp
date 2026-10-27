@@ -1387,6 +1387,10 @@ void MainWindow::recalculate() {
     row("Casts / attacks per second", QString::number(r.castsPerSecond, 'f', 3));
     row("Hits per cast", QString::number(r.hitsPerCast, 'f', 2));
     if (r.tangles > 1) row("Tangles", QString::number(r.tangles, 'f', 0));
+    if (r.blurRating > 0)
+        row("Average Blur Rating", QString::number(r.blurRating, 'f', 1) +
+                                       QString(r.blurRefreshed ? " (refreshed every %1 s)" : " (Blur ends every %1 s)")
+                                           .arg(r.blurCycle, 0, 'g', 3));
     row("Crit chance", QString::number(r.critChance * 100.0, 'f', 2) + " %");
     row("Crit multiplier", QString::number(r.critMultiplier * 100.0, 'f', 1) + " %");
     if (r.spellBurstsPerSecond > 0)

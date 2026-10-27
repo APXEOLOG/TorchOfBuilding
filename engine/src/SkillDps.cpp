@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -70,7 +70,7 @@ bool isModelledStat(std::string_view stat) {
         "AgilityBlessingSourceNonCrit", "TenacityBlessingSourceNonCrit", "AdditionalFocusBlessing",
         "AdditionalAgilityBlessing", "AdditionalTenacityBlessing", "TenacityMaxBonusToFocus", "BiggestMaxBonusToFocus",
         "CannotGainAgilityBlessing", "BlessingCastBonus", "BlessingPeriodicConsume", "BanquetLoss", "GodsBoon", "GodsBoonBuff",
-        "GodsBoonExtraStacks", "GodsBoonRecovery", "DivineRealm", "DivineRealmConvertOutside", "DivineRealmConvertInside",
+        "GodsBoonExtraStacks", "GodsBoonRecovery", "IceCage", "DivineRealm", "DivineRealmConvertOutside", "DivineRealmConvertInside",
         "DivineRealmMaxShareOutside", "DivineRealmMaxShareInside", "InflictDesecration", "BlessingToDesecration",
         "ExtremeDesecration", "BlessingTrigger",
     };
@@ -407,14 +407,51 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.vars["fervor rating"] = 0.0;
     }
 
-    // Blur: its rating is a config value (owner) because it decays and refills in play; it defaults to the
-    // max of 100 when the build gains Blur. Blur's own effect is defensive; Blur Effect scales "Blur gains an
-    // additional effect" lines only (confirmed).
+    // Blur (tlidb manual): gaining it gives 100 Blur Rating, which drops 10 a second, and Blur ends at 0. Gaining Blur
+    // again while it is active does nothing; only Valerie's Night Stroll's "Refreshes Blur upon gaining Blur" sets it
+    // back to 100 (owner). The rating counts at its time average:
+    // - a source that keeps firing (Damage Over Time, Shadow hits, "Has Blur"): Blur runs 100 -> 0 over 10 s and is
+    //   gained again at once, 50 on average, ending every 10 s;
+    // - with Valerie's refresh as well: back to 100 every refresh interval, so 100 - 10 x interval / 2. A refresh counts
+    //   as losing and gaining Blur (owner), so "after Blur ends" lines trigger on every refresh;
+    // - "Gains Blur for N s after losing Blur" alone: a 10 + N s cycle, 500 / (10 + N) on average.
+    // ASSUMED: those sources fire at least once per refresh interval on the dummy, and lines "while Blur is active"
+    // count fully even with a gap of N s per cycle. Config var "blur rating" overrides the average. Blur's own effect
+    // is defensive; Blur Effect scales "Blur gains an additional effect" lines only (confirmed).
     {
-        const double rating =
-            std::clamp(cfg.var("blur rating").value_or(flagSet("BlurSource") ? 100.0 : 0.0), 0.0, 100.0);
+        const bool source = flagSet("BlurSource");
+        double regainAfter = std::numeric_limits<double>::infinity();
+        for (const Mod& m : db.mods())
+            if (m.stat == "BlurRegainAfterLoss" && db.applies(m, ctx)) regainAfter = std::min(regainAfter, m.value);
+        double refresh = std::numeric_limits<double>::infinity();
+        for (const Mod& m : db.mods())
+            if (m.stat == "BlurRefreshInterval" && db.applies(m, ctx)) refresh = std::min(refresh, m.value);
+        const double lasts = kMaxBlurRating / kBlurDecayPerSecond;
+        double average = 0.0, cycle = 0.0;   // cycle: seconds between Blur ending (or being refreshed)
+        bool refreshed = false;
+        if (source && std::isfinite(refresh)) {
+            refreshed = true;
+            cycle = std::min(refresh, lasts);
+            average = kMaxBlurRating - kBlurDecayPerSecond * cycle / 2.0;
+        } else if (source || std::isfinite(regainAfter)) {
+            cycle = lasts + (source ? 0.0 : regainAfter);
+            average = kMaxBlurRating / 2.0 * lasts / cycle;
+        }
+        const double rating = std::clamp(cfg.var("blur rating").value_or(average), 0.0, kMaxBlurRating);
         cfg.vars["blur rating"] = rating;
         cfg.flags["blur"] = rating > 0;
+        r.blurRating = rating;
+        r.blurCycle = rating > 0 ? cycle : 0.0;
+        r.blurRefreshed = rating > 0 && refreshed;
+        // "+25% additional damage for 3 s after Blur ends": up its duration out of every cycle.
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "BlurEndDamage" || !db.applies(m, ctx)) continue;
+            const double uptime = cycle > 0.0 ? std::min(1.0, std::stod(m.group) / cycle) : 0.0;
+            db.add(builtin("Damage", ModType::Additional, m.value * uptime, m.source));
+        }
+        if (rating > 0)
+            r.breakdown.add("Buffs", std::format("Blur: {:.0f} Rating on average, {} every {:g} s", rating,
+                                                 refreshed ? "refreshed (lost and gained)" : "ends", cycle));
     }
 
     // Night Feather Entanglement (Witch of the Night): one stack per active Tangle, max 2.
@@ -468,6 +505,30 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
+    }
+    // Ice Puppet's Ice Cage (owner): the prison lasts 6 s and its 10 s cooldown is fixed (Cooldown Recovery Speed does
+    // not shorten it); the debuff's 6 s is lengthened by the character's Skill Effect Duration. The prisons on the
+    // player and the Pactspirit add 2 stacks a second to a Frostbitten target, and each new stack refreshes them all,
+    // so they sit at the max while the prison is up and for the debuff's duration after: always up on the dummy when
+    // that covers the cooldown. ASSUMED: the prison lasts as long as the card's base debuff, and the first second's
+    // ramp is left out.
+    if (cfg.flag("frostbitten")) {
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "IceCage" || !db.applies(m, ctx)) continue;
+            const double stacks = std::stod(m.group.substr(0, m.group.find('|')));
+            const std::string rest = m.group.substr(m.group.find('|') + 1);
+            const double prison = std::stod(rest.substr(0, rest.find('|')));
+            const double cooldown = std::stod(rest.substr(rest.find('|') + 1));
+            const double debuff = characterDuration(prison);
+            const double uptime = cooldown > 0.0 ? std::min(1.0, (prison + debuff) / cooldown) : 1.0;
+            Mod taken = builtin("DamageTaken", ModType::Additional, m.value * stacks * uptime, m.source);
+            taken.damageTypes = bit(DamageType::Cold);
+            db.add(taken);
+            r.breakdown.add("Enemy damage taken",
+                            std::format("Ice Cage: {:g} stacks of +{:g}% additional Cold Damage taken for {:.1f} s after the "
+                                        "prison, every {:g} s, up {:.0f}% of the time",
+                                        stacks, m.value, debuff, cooldown, uptime * 100.0));
+        }
     }
     // Enemy debuffs.
     if (flagSet("InflictFrail")) {

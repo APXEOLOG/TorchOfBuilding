@@ -833,7 +833,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
     s = std::regex_replace(s, kDivinity, "");
     s = std::regex_replace(s, kPlusSpace, "+$1");
-    s = std::regex_replace(s, kInterval, "");
+    // Valerie's refresh keeps its interval (its value) and, Corroded, the Blur Effect after it.
+    if (!s.starts_with("refreshes blur upon gaining blur")) s = std::regex_replace(s, kInterval, "");
     strip(s, "(s)");
     // Multi-word names that act as a single qualifier.
     for (std::size_t pos; (pos = s.find("clockwork core")) != std::string::npos;) s.replace(pos, 14, "clockworkcore");
@@ -1212,6 +1213,40 @@ const std::vector<Rule>& wholeLineRules() {
         r.push_back(Rule{re(R"(^buffs gained from god's boon can stack (\d+) additional times?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("GodsBoonExtraStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Ice Puppet's Ice Cage: "Focus energy to create an ice prison Near yourself and the Pact Holder, which debuffs
+        // Frostbitten enemies inside every second and makes them take +10% additional Cold Damage, up to 4 stacks, for
+        // 6s." with its "Cooldown: 10s" line joined on. Value = % per stack, group = "<stacks>|<duration>|<cooldown>".
+        r.push_back(Rule{re(R"(^focus energy to create an ice prison near yourself and the pact holder, which debuffs )"
+                            R"(frostbitten enemies inside every second and makes them take \+?([\d.]+)% additional cold )"
+                            R"(damage, up to (\d+) stacks, for ([\d.]+) ?s\. cooldown: ?([\d.]+) ?s\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("IceCage", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str() + "|" + m[3].str() + "|" + m[4].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Blur (owner): Valerie's Night Stroll's refresh is the only way a new Blur gain resets the Rating. The Corroded
+        // line adds Blur Effect. Value = interval (s).
+        r.push_back(Rule{re(R"(^refreshes blur upon gaining blur[.,] interval: ?([\d.]+) ?s(?:\. ([+-]?[\d.]+)% blur effect)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BlurRefreshInterval", ModType::Base, std::stod(m[1].str())));
+                             if (m[2].matched) out.push_back(make("BlurEffect", ModType::Increased, std::stod(m[2].str())));
+                             return true;
+                         }});
+        // "Gains Blur for 1 s after losing Blur": Blur comes back that many seconds after it ends. Value = seconds.
+        r.push_back(Rule{re(R"(^gains blur for ([\d.]+) ?s after losing blur$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BlurRegainAfterLoss", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "+25% additional damage for 3 s after Blur ends". Value = %, group = duration (s).
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage for ([\d.]+) ?s after blur ends$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BlurEndDamage", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
                              return true;
                          }});
         r.push_back(Rule{re(std::string("^") + kNum + R"(% additional cooldown recovery speed for god's boon$)"),

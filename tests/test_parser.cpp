@@ -843,6 +843,33 @@ TEST_CASE("Thea's trait lines and Blessing gear lines parse") {
                        "Stacks up to 8 time(s)").mods.at(0).group == "DoubleDamageChance|stack|10|8");
 }
 
+TEST_CASE("Valerie's Night Stroll's Blur lines parse") {
+    const ParseResult refresh = parseModLine("Refreshes Blur upon gaining Blur. Interval: 1s");
+    REQUIRE(refresh.ok);
+    CHECK(refresh.mods.at(0).stat == "BlurRefreshInterval");
+    CHECK(refresh.mods[0].value == 1.0);
+    const ParseResult corroded = parseModLine("Refreshes Blur upon gaining Blur, Interval: 1s. +45% Blur Effect");
+    REQUIRE(corroded.ok);
+    REQUIRE(corroded.mods.size() == 2);
+    CHECK(corroded.mods[1].stat == "BlurEffect");
+    CHECK(corroded.mods[1].value == 45.0);
+    const ParseResult after = parseModLine("+25% additional damage for 3 s after Blur ends");
+    REQUIRE(after.ok);
+    CHECK(after.mods.at(0).stat == "BlurEndDamage");
+    CHECK(after.mods[0].group == "3");
+    CHECK(parseModLine("Gains Blur for 1 s after losing Blur").mods.at(0).stat == "BlurRegainAfterLoss");
+}
+
+TEST_CASE("Ice Cage reads with its cooldown line joined on") {
+    const ParseResult cage = parseModLine("Focus energy to create an ice prison Near yourself and the Pact Holder, which debuffs "
+                                          "Frostbitten enemies inside every second and makes them take +13% additional Cold "
+                                          "Damage, up to 4 stacks, for 6s. Cooldown: 10s");
+    REQUIRE(cage.ok);
+    CHECK(cage.mods.at(0).stat == "IceCage");
+    CHECK(cage.mods[0].value == 13.0);
+    CHECK(cage.mods[0].group == "4|6|10");
+}
+
 TEST_CASE("Blessing stacks, max stack sharing and stack conditions") {
     const ParseResult own = parseModLine("Own 2 additional stacks of Tenacity Blessing");
     REQUIRE(own.ok);

@@ -464,7 +464,18 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             else b.lines.push_back({source, core.get<std::string>(), false, false, "unknown core talent"});
         }
     }
-    for (const auto& p : arr(build, "pactspirits")) addLines(b, arr(p, "lines"), "Pactspirit: " + p.value("name", ""));
+    // A Pactspirit's "Cooldown: 10s" line belongs to the effect line above it (Ice Cage, Burning Heart): read as one.
+    static const std::regex kCooldownLine(R"(^\s*cooldown: ?[\d.]+ ?s\.?\s*$)", std::regex::icase);
+    for (const auto& p : arr(build, "pactspirits")) {
+        nlohmann::json lines = nlohmann::json::array();
+        for (const auto& l : arr(p, "lines")) {
+            const std::string line = l.get<std::string>();
+            if (std::regex_match(line, kCooldownLine) && !lines.empty())
+                lines.back() = lines.back().get<std::string>() + " " + line;
+            else lines.push_back(line);
+        }
+        addLines(b, lines, "Pactspirit: " + p.value("name", ""));
+    }
     for (const auto& mem : arr(build, "hero_memories"))
         addLines(b, arr(mem, "lines"), "Hero Memory: " + mem.value("name", ""));
 

@@ -20,6 +20,8 @@ inline constexpr double kFrozenAt = 100.0;   // Frozen at a Frostbite Rating of 
 inline constexpr double kFrostSealDuration = 1.0;
 inline constexpr double kFrostSealInterval = 3.0;
 inline constexpr double kBaseMaxBlessings = 4.0;
+inline constexpr double kMaxBlurRating = 100.0;       // gaining Blur gives 100 Rating, the max (tlidb Blur manual)
+inline constexpr double kBlurDecayPerSecond = 10.0;   // Rating lost per second; Blur ends at 0 (tlidb Blur manual)
 inline constexpr double kBaseMaxTangles = 2.0;
 inline constexpr double kMaxTangleCap = 4.0;
 inline constexpr double kDualWieldAttackBlock = 30.0;
@@ -96,6 +98,9 @@ struct SkillDpsResult {
     double spellBurstsPerSecond = 0.0;   // activations; each casts the spell Max Spell Burst times
     double spellBurstCasts = 0.0;        // casts per activation
     double frostbiteRating = 0.0;
+    double blurRating = 0.0;   // time-average Blur Rating (or the Config value)
+    double blurCycle = 0.0;    // seconds between Blur ending or being refreshed (0 = no Blur)
+    bool blurRefreshed = false;   // Valerie's refresh: lost and gained each cycle, never gone
     std::vector<DpsFactor> factors; // every multiplier on the hit, for breakdowns and tests
     Breakdown breakdown;
 };

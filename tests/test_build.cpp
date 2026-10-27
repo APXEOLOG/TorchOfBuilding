@@ -825,12 +825,39 @@ TEST_CASE("Blur rating comes from config; Blur Effect scales only Blur's added e
     const double plain = skillWith("Test Bolt", {}).hitDps;
     const char* added = "Blur gains an additional effect: +1% additional damage for each Blur Rating";
     CHECK(skillWith("Test Bolt", {added}).hitDps == Approx(plain));                     // no Blur
-    CHECK(skillWith("Test Bolt", {"Has Blur", added}).hitDps == Approx(plain * 2.0));   // 100 rating by default
+    CHECK(skillWith("Test Bolt", {"Has Blur", added}).hitDps == Approx(plain * 1.5));   // 50 Rating on average
     CHECK(skillWith("Test Bolt", {"Has Blur", added, "+50% Blur Effect"}, {{"blur rating", 60}}).hitDps ==
           Approx(plain * 1.9));
     // A line that only checks Blur is not scaled.
     CHECK(skillWith("Test Bolt", {"Has Blur", "+50% Blur Effect", "+20% additional damage while Blur is active"}).hitDps ==
           Approx(plain * 1.2));
+}
+
+TEST_CASE("Blur Rating over time: 100 on gain, -10 a second, only Valerie's refresh resets it (tlidb, owner)") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* added = "Blur gains an additional effect: +1% additional damage for each Blur Rating";
+    const char* source = "Gains Blur when the supported skill deals Damage Over Time";
+    const char* refresh = "Refreshes Blur upon gaining Blur. Interval: 1s";
+    const char* afterEnds = "+25% additional damage for 3 s after Blur ends";
+    // A source alone: 100 -> 0 over 10 s, gained again at once: 50 on average, ends every 10 s.
+    CHECK(skillWith("Test Bolt", {source, added}).hitDps == Approx(plain * 1.5));
+    CHECK(skillWith("Test Bolt", {source}).blurRating == Approx(50.0));
+    CHECK(skillWith("Test Bolt", {source}).blurCycle == Approx(10.0));
+    CHECK(skillWith("Test Bolt", {source, refresh}).blurRating == Approx(95.0));
+    CHECK(skillWith("Test Bolt", {source, refresh}).blurCycle == Approx(1.0));
+    CHECK(skillWith("Test Bolt", {source, refresh}).blurRefreshed);
+    CHECK(skillWith("Test Bolt", {source, afterEnds}).hitDps == Approx(plain * (1.0 + 0.25 * 3.0 / 10.0)));
+    // Valerie's refresh every 1 s: 100 -> 90, 95 on average. Each refresh counts as losing and gaining Blur (owner),
+    // so "+25% for 3 s after Blur ends" is always up.
+    CHECK(skillWith("Test Bolt", {source, refresh, added}).hitDps == Approx(plain * 1.95));
+    CHECK(skillWith("Test Bolt", {source, refresh, afterEnds}).hitDps == Approx(plain * 1.25));
+    // The refresh does nothing without a Blur source.
+    CHECK(skillWith("Test Bolt", {refresh, added}).hitDps == Approx(plain));
+    // "Gains Blur for 1 s after losing Blur" alone: an 11 s cycle, 500 / 11 = 45.5 on average ("for each Blur Rating"
+    // counts whole points: 45).
+    CHECK(skillWith("Test Bolt", {"Gains Blur for 1 s after losing Blur", added}).hitDps == Approx(plain * 1.45));
+    // Config still sets the Rating.
+    CHECK(skillWith("Test Bolt", {source, added}, {{"blur rating", 80}}).hitDps == Approx(plain * 1.8));
 }
 
 TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Effect") {
@@ -1572,6 +1599,34 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
           Approx(2.0));
     CHECK(skillWith("Test Bolt", {"+50% additional Cast Speed"}).castsPerSecond ==
           Approx(skillWith("Test Bolt", {}).castsPerSecond * 1.5));
+}
+
+TEST_CASE("Ice Puppet's Ice Cage: 4 stacks on a Frostbitten target, up all the time on the dummy (owner)") {
+    const char* cage = "Focus energy to create an ice prison Near yourself and the Pact Holder, which debuffs Frostbitten enemies "
+                       "inside every second and makes them take +10% additional Cold Damage, up to 4 stacks, for 6s.";
+    auto run = [&](std::vector<std::string> pactLines, bool frostbitten, std::vector<std::string> gear = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", gear}});
+        build["pactspirits"] = nlohmann::json::array({{{"name", "Ice Puppet"}, {"lines", pactLines}}});
+        if (frostbitten) build["config"]["flags"] = nlohmann::json::array({"frostbitten"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double chilled = run({}, true).hitDps;
+    // The prison's 6 s and the debuff's 6 s after it cover the fixed 10 s cooldown: +40% additional Cold Damage taken.
+    const SkillDpsResult caged = run({cage, "Cooldown: 10s"}, true);
+    CHECK(caged.hitDps == Approx(chilled * 1.4));
+    CHECK(run({cage, "Cooldown: 10s"}, false).hitDps == Approx(run({}, false).hitDps));   // needs Frostbite
+    // A longer cooldown (made-up 20 s) shows the uptime; Cooldown Recovery Speed does not shorten it, Skill Effect
+    // Duration lengthens the debuff.
+    CHECK(run({cage, "Cooldown: 20s"}, true).hitDps == Approx(chilled * (1.0 + 0.4 * 12.0 / 20.0)));
+    CHECK(run({cage, "Cooldown: 20s"}, true, {"+100% Cooldown Recovery Speed"}).hitDps /
+              run({}, true, {"+100% Cooldown Recovery Speed"}).hitDps ==
+          Approx(1.0 + 0.4 * 12.0 / 20.0));
+    CHECK(run({cage, "Cooldown: 20s"}, true, {"+50% Skill Effect Duration"}).hitDps /
+              run({}, true, {"+50% Skill Effect Duration"}).hitDps ==
+          Approx(1.0 + 0.4 * 15.0 / 20.0));
 }
 
 TEST_CASE("Blessing consumption against generation (owner): spent per cast, taken every period") {
