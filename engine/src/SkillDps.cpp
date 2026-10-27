@@ -375,11 +375,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (s.extraProjectilePer > 0)
         projectiles += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
 
-    // Unfired bolts: casts still condensing when a bolt launches (see docs/mechanics/homing_frost_bolt.md).
+    // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
+    // docs/mechanics/homing_frost_bolt.md). ASSUMED (owner, 2026-10-27, to test further): a dummy test with 2
+    // projectiles met Frost Barb's "at least 6 unfired Frost Bolts" (2T without Frost Barb, 2.8T with T1, 3.2T with
+    // T0), which counting later casts only (4 bolts) does not.
     if (s.condensationTime > 0 && !cfg.var("unfired bolts")) {
         const double condense = s.condensationTime / (1.0 + s.condensationCastSpeedEfficiency * castInc / 100.0);
-        const double laterCasts = std::floor(r.castsPerSecond * condense);
-        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, projectiles * laterCasts);
+        const double castsCondensing = std::floor(r.castsPerSecond * condense) + 1.0;
+        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, projectiles * castsCondensing);
     }
     r.unfiredBolts = cfg.var("unfired bolts").value_or(0.0);
     r.hitsPerCast = 1.0 + (projectiles - 1.0) * (1.0 - s.shotgunFalloffPct / 100.0);

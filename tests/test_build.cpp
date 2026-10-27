@@ -210,7 +210,7 @@ TEST_CASE("Youga build reproduces the verified hand calculation") {
 
     CHECK(b.main.level == 36);
     CHECK(r.castsPerSecond == Approx(5.515).epsilon(0.005));
-    CHECK(r.unfiredBolts == 6);
+    CHECK(r.unfiredBolts == 9);   // 3 bolts x (2 later casts + its own), owner 2026-10-27; the +24% cap is at 6
     CHECK(r.hitsPerCast == Approx(1.8));
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 115);
