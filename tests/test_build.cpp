@@ -860,6 +860,51 @@ TEST_CASE("Blur Rating over time: 100 on gain, -10 a second, only Valerie's refr
     CHECK(skillWith("Test Bolt", {source, added}, {{"blur rating", 80}}).hitDps == Approx(plain * 1.8));
 }
 
+TEST_CASE("Block Chance feeds damage lines; the dummy never blocks (owner)") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    // Crosser: +2% additional damage per +3% Attack or Spell Block Chance (summed), up to +90%.
+    const char* crosser = "For every +3% Attack or Spell Block Chance, +2% additional damage, up to +90%";
+    CHECK(skillWith("Test Bolt", {crosser, "+30% Attack Block Chance", "+30% Spell Block Chance"}).hitDps ==
+          Approx(plain * 1.4));
+    CHECK(skillWith("Test Bolt", {crosser, "+300% Attack and Spell Block Chance"}).hitDps == Approx(plain * 1.9));
+    // Silent Sentry Shield-style threshold: more than 60%, not 60% itself.
+    const char* above = "+100% additional damage when Spell Block Chance is greater than 60%";
+    CHECK(skillWith("Test Bolt", {above, "+60% Spell Block Chance"}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {above, "+61% Spell Block Chance"}).hitDps == Approx(plain * 2.0));
+    // Block triggers never fire.
+    CHECK(skillWith("Test Bolt", {"When Blocking in the Holy Domain, +20% additional damage for 10s, up to +80%",
+                                  "+80% Spell Block Chance"}).hitDps == Approx(plain));
+}
+
+TEST_CASE("Movement: Config standing still while attacking / moved recently (owner)") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    auto run = [&](std::vector<std::string> lines, std::vector<std::string> on, std::vector<std::string> off) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", lines}});
+        build["config"]["flags"] = on;
+        build["config"]["flags_off"] = off;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Standing still while attacking is on by default; "when moving" lines count only with it off.
+    const char* still = "+50% additional damage while standing still";
+    const char* moving = "+50% additional damage when moving";
+    CHECK(run({still}, {}, {}).hitDps == Approx(plain * 1.5));
+    CHECK(run({moving}, {}, {}).hitDps == Approx(plain));
+    CHECK(run({still}, {}, {"standing still while attacking"}).hitDps == Approx(plain));
+    CHECK(run({moving}, {}, {"standing still while attacking"}).hitDps == Approx(plain * 1.5));
+    // Moved recently is on when the build reads it: 4 s at 6.5 m/s = 26 m, 3 steps of 8 m (cap 4).
+    const char* recent = "+10% additional damage for every 8 m of movement made recently. Stacks up to 4 times.";
+    CHECK(run({recent}, {}, {}).hitDps == Approx(plain * 1.3));
+    CHECK(run({recent}, {}, {"moved recently"}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {recent}, {{"metres moved recently", 100}}).hitDps == Approx(plain * 1.4));
+    // A Blessing gained by moving is at max while the player moved recently.
+    const char* agility = "+100% chance to gain 1 stack of Agility Blessing per 2 m you move";
+    CHECK(run({agility}, {}, {}).hitDps > plain);
+    CHECK(run({agility}, {}, {"moved recently"}).hitDps == Approx(plain));
+}
+
 TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Effect") {
     const double plain = skillWith("Test Bolt", {}).hitDps;
     CHECK(skillWith("Test Bolt", {"Enemies within 12m are Intimidated"}).hitDps == Approx(plain * 1.12));

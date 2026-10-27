@@ -36,6 +36,8 @@ struct PerStat {
     bool multiplies = false;    // compound per step (Additional mods only)
     // "Stacks up to N times": when the variable is not set, the config may assume full stacks.
     std::optional<double> maxStacks;
+    // "For every 8 m moved recently ... Stacks up to 4 times": the steps stop at 4.
+    std::optional<double> maxSteps;
 };
 
 // A mod only applies while its conditions hold. Either a named flag (set or, when negated, not

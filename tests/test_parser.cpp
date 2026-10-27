@@ -741,7 +741,8 @@ TEST_CASE("Blessing sources: dummy-test triggers count, others are recognised wi
           "TenacityBlessingSource");
     CHECK(parseModLine("Gains a stack of Tenacity Blessing per 1 s while standing still").mods.at(0).stat == "TenacityBlessingSource");
     CHECK(parseModLine("+20% chance to gain 1 stack of Agility Blessing on defeat").mods.at(0).stat == "AgilityBlessingSourceOffDummy");
-    CHECK(parseModLine("30% chance to gain Agility Blessing per 2 m you move").mods.at(0).stat == "AgilityBlessingSourceOffDummy");
+    // Moving counts while the Config says the player moved recently (owner, 2026-10-27).
+    CHECK(parseModLine("30% chance to gain Agility Blessing per 2 m you move").mods.at(0).stat == "AgilityBlessingSource");
     CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s").mods.size() == 3);
     CHECK(parseModLine("Gain a Divine Blessing every 3s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing")
               .mods.size() == 3);
@@ -858,6 +859,79 @@ TEST_CASE("Valerie's Night Stroll's Blur lines parse") {
     CHECK(after.mods.at(0).stat == "BlurEndDamage");
     CHECK(after.mods[0].group == "3");
     CHECK(parseModLine("Gains Blur for 1 s after losing Blur").mods.at(0).stat == "BlurRegainAfterLoss");
+}
+
+TEST_CASE("Block: chance lines parse, block triggers are inert (the dummy never attacks)") {
+    const ParseResult dual = parseModLine("+18% Attack and Spell Block while Dual Wielding");
+    REQUIRE(dual.ok);
+    REQUIRE(dual.mods.size() == 2);
+    CHECK(dual.mods[0].stat == "AttackBlock");
+    CHECK(dual.mods[1].stat == "SpellBlock");
+    CHECK(dual.mods[0].conditions.at(0).flag == "dual wielding");
+    const ParseResult crosser = parseModLine("For every +3% Attack or Spell Block Chance, +2% additional damage, up to +90%");
+    REQUIRE(crosser.ok);
+    REQUIRE(crosser.mods.at(0).per);
+    CHECK(crosser.mods[0].per->var == "attack or spell block chance");
+    CHECK(crosser.mods[0].per->per == 3.0);
+    CHECK(crosser.mods[0].per->limit == 90.0);
+    const ParseResult sentry = parseModLine("+120% Attack Damage when Attack Block Chance is greater than 60%");
+    REQUIRE(sentry.ok);
+    CHECK(sentry.mods.at(0).conditions.at(0).var == "attack block chance");
+    CHECK(sentry.mods[0].conditions[0].atLeast > 60.0);
+    const ParseResult ronin = parseModLine("While Dual Wielding, -10% additional Attack Speed, -30% Attack Block Chance, and +55% "
+                                           "additional Melee Damage");
+    REQUIRE(ronin.ok);
+    REQUIRE(ronin.mods.size() == 3);
+    CHECK(ronin.mods[1].stat == "AttackBlock");
+    CHECK(ronin.mods[1].value == -30.0);
+    for (const Mod& mod : ronin.mods) CHECK(mod.conditions.at(0).flag == "dual wielding");
+    for (const char* line : {"Counterattack triggered on Block", "Paralyze enemies Nearby when Blocking",
+                             "You take 500 Secondary Physical Damage when Blocking",
+                             "When Blocking in the Holy Domain, +20% additional damage for 10s, up to +80%"}) {
+        INFO(line);
+        const ParseResult r = parseModLine(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}
+
+TEST_CASE("Physique is cosmetic and Fortitude defensive; a line's other parts still count") {
+    for (const char* line : {"Enlarges Physique by 20%", "+10% Physique while the skill lasts",
+                             "Gains a stack of Fortitude when using a Melee Skill", "+2 Max Fortitude Stacks"}) {
+        INFO(line);
+        const ParseResult r = parseModLine(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+    // The Physique part is passed over, the damage part is kept.
+    const ParseResult mixed = parseModLine("-5% Physique and +8% additional damage");
+    REQUIRE(mixed.ok);
+    CHECK_FALSE(mixed.inert);
+    REQUIRE(mixed.mods.size() == 1);
+    CHECK(mixed.mods[0].stat == "Damage");
+    CHECK(mixed.mods[0].value == 8.0);
+}
+
+TEST_CASE("Movement lines read the Config's standing still / moved recently switches") {
+    CHECK(parseModLine("+20% Sentry Damage when moving").mods.at(0).conditions.at(0).flag == "moving while attacking");
+    CHECK(parseModLine("+27% additional damage after moving for more than 2 s").mods.at(0).conditions.at(0).flag ==
+          "moving while attacking");
+    CHECK(parseModLine("+30% Attack Speed while standing still").mods.at(0).conditions.at(0).flag ==
+          "standing still while attacking");
+    const ParseResult recent = parseModLine("+3% additional damage for every 8 m of movement made recently. Stacks up to 4 times.");
+    REQUIRE(recent.ok);
+    REQUIRE(recent.mods.at(0).per);
+    CHECK(recent.mods[0].per->var == "metres moved recently");
+    CHECK(recent.mods[0].per->per == 8.0);
+    CHECK(recent.mods[0].per->maxSteps == 4.0);
+    const ParseResult agility = parseModLine("50% chance to gain Agility Blessing per 6 m you move");
+    REQUIRE(agility.ok);
+    CHECK(agility.mods.at(0).stat == "AgilityBlessingSource");
+    CHECK(agility.mods[0].conditions.at(0).flag == "moved recently");
+    const ParseResult blur = parseModLine("100% chance to gain Blur per 5 m you move");
+    REQUIRE(blur.ok);
+    CHECK(blur.mods.at(0).stat == "BlurSource");
+    CHECK(blur.mods[0].conditions.at(0).flag == "moved recently");
 }
 
 TEST_CASE("Ice Cage reads with its cooldown line joined on") {

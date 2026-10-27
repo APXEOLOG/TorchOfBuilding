@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <format>
 #include <functional>
 #include <mutex>
@@ -324,7 +325,13 @@ const std::vector<std::regex>& inertPatterns() {
         re(R"(^(?!.*(?:damage|inflict))(?!enemies ).*\b(injury buffer|regain interval|deflection|evade|fortify|knocks? back|knocking back|)"
            R"(taunts?|defensive skill level|restoration skills?|restoration effect|restoration duration|stealth|)"
            R"(bond gaining speed|can obtain bond|projectile size|projectile range|projectile flight duration|)"
-           R"(cannot block)\b)"),
+           // Fortitude is defensive (owner, 2026-10-27; modelled with defence later).
+           R"(cannot block|fortitude)\b)"),
+        // Blocking: the dummy never attacks, so nothing triggered by a block happens (owner, 2026-10-27). Lines that
+        // read Block Chance are modelled.
+        re(R"(\b(when blocking|on block|triggered on block)\b)"),
+        // Physique only changes the character model's size (owner, 2026-10-27).
+        re(R"(^[+-]?[\d.]+% physique\b|^enlarges physique\b)"),
         // Damage reflected onto attackers, and defence against enemy crits.
         re(R"(^[+-]?\d+(?:\.\d+)? (?:[a-z]+ )?damage reflection$|critical strike damage mitigation$)"),
         // The damage enemies deal to you ("-15% additional damage dealt by Blinded enemies"), curses on you, and gear
@@ -512,7 +519,7 @@ const std::vector<Rule>& rules() {
         r.push_back(qualifiedRule("cast speed", "CastSpeed", ModType::Additional));
         r.push_back(qualifiedRule("cast speed", "CastSpeed", ModType::Increased));
 
-        r.push_back(Rule{re(std::string("^") + kNum + "% attack and spell block chance$"),
+        r.push_back(Rule{re(std::string("^") + kNum + "% attack and spell block(?: chance)?$"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("AttackBlock", ModType::Base, std::stod(m[1].str())));
                              out.push_back(make("SpellBlock", ModType::Base, std::stod(m[1].str())));
@@ -1010,12 +1017,24 @@ const std::vector<Rule>& wholeLineRules() {
                              return true;
                          }});
         // "Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn" (also every N s while
-        // standing still).
+        // standing still, then only while the Config says so).
         r.push_back(Rule{re(R"(^gains? (?:a |\d+ )?stacks? of tenacity blessing ?, agility blessing ?, and focus blessing )"
-                            R"((?:in turn|every [\d.]+ ?s while standing still)$)"),
+                            R"((in turn|every [\d.]+ ?s while standing still)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (const char* f : {"TenacityBlessingSource", "AgilityBlessingSource", "FocusBlessingSource"}) {
+                                 Mod mod = make(f, ModType::Flag, 1.0);
+                                 if (m[1].str() != "in turn") mod.conditions.push_back({"standing still while attacking"});
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        // Blur from moving: "100% chance to gain Blur per 5 m you move", a source while the Config says the player moved
+        // recently (owner).
+        r.push_back(Rule{re(R"(^\+?[\d.]+% chance to gain blur per [\d.]+ ?m you move$)"),
                          [](const std::smatch&, std::vector<Mod>& out, std::string&) {
-                             for (const char* f : {"TenacityBlessingSource", "AgilityBlessingSource", "FocusBlessingSource"})
-                                 out.push_back(make(f, ModType::Flag, 1.0));
+                             Mod mod = make("BlurSource", ModType::Flag, 1.0);
+                             mod.conditions.push_back({"moved recently"});
+                             out.push_back(std::move(mod));
                              return true;
                          }});
         // Blessing sources (owner: max stacks whenever the build can gain them on the dummy). Triggers a dummy test
@@ -1030,7 +1049,7 @@ const std::vector<Rule>& wholeLineRules() {
                              static const std::regex kOffDummy = re(
                                  R"(^(on defeat|on taking damage|when taking (?:\w+ )?damage|when blocking|when regaining|)"
                                  R"(if you have blocked recently|after taking a hit.*|when using mobility skills?|)"
-                                 R"(every [\d.]+ ?s if you have blocked recently|per [\d.]+ ?m you move|)"
+                                 R"(every [\d.]+ ?s if you have blocked recently|)"
                                  // ASSUMED: a dummy test has no Barrier unless a skill grants one; the Config can set stacks.
                                  R"(every [\d.]+ ?s when having barrier)$)");
                              // Sources that need something else in the build; SkillDps checks it.
@@ -1058,7 +1077,20 @@ const std::vector<Rule>& wholeLineRules() {
                                      out.push_back(blessingSource(name + "BlessingSource" + need, rate, chance, stacks));
                                      return true;
                                  }
-                             if (std::regex_match(trigger, kOnDummy)) out.push_back(blessingSource(name + "BlessingSource", rate, chance, stacks));
+                             // Moving (owner): a source while the Config says the player moved recently, at an
+                             // unknown rate. Standing still: only while the Config says so.
+                             static const std::regex kPerMetre = re(R"(^per [\d.]+ ?m you move$)");
+                             if (std::regex_match(trigger, kPerMetre)) {
+                                 Mod mod = blessingSource(name + "BlessingSource", {}, chance, stacks);
+                                 mod.conditions.push_back({"moved recently"});
+                                 out.push_back(std::move(mod));
+                                 return true;
+                             }
+                             if (std::regex_match(trigger, kOnDummy)) {
+                                 Mod mod = blessingSource(name + "BlessingSource", rate, chance, stacks);
+                                 if (contains(trigger, "standing still")) mod.conditions.push_back({"standing still while attacking"});
+                                 out.push_back(std::move(mod));
+                             }
                              else if (std::regex_match(trigger, kOffDummy))
                                  out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
                              else {
@@ -1479,6 +1511,9 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "tenacity blessing")) return "tenacity blessing";
     if (contains(v, "fervor rating")) return "fervor rating";
     if (contains(v, "blur rating")) return "blur rating";
+    // "for every 5 m moved recently", "for every 8 m of movement made recently".
+    static const std::regex kMovedRecently = re(R"(^m (?:moved|of movement(?: made)?) recently$)");
+    if (std::regex_match(v, kMovedRecently)) return "metres moved recently";
     if (contains(v, "elemental ailment") && contains(v, "type")) return "elemental ailment types";
     if (contains(v, "ailment") && contains(v, "type")) return "ailment types";
     if (contains(v, "unfired frost bolt")) return "unfired bolts";
@@ -1510,6 +1545,10 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "sealed mana") && contains(f, "life")) return "sealed mana and life";
     if (contains(f, "selves of all realms")) return "selves of all realms active";
     if (contains(f, "blocked recently")) return "blocked recently";
+    // Movement (owner, 2026-10-27): two Config switches, "standing still while attacking" and "moved recently".
+    if (contains(f, "standing still")) return "standing still while attacking";
+    if (contains(f, "moved recently") || contains(f, "moving recently")) return "moved recently";
+    if (f == "moving" || f == "you are moving" || f.starts_with("moving for more than")) return "moving while attacking";
     if (contains(f, "no elite") || contains(f, "non-elite")) return kNotElite;
     if (contains(f, "elite")) return "an elite is nearby";
     return f;
@@ -1685,6 +1724,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         limit = std::stod(m[2].str());
         s = m[1].str();
     }
+    // A leading Block Chance scaling clause (Crosser): "For every +3% Attack or Spell Block Chance, +2% additional
+    // damage" reads as "+2% additional damage for every +3% Attack or Spell Block Chance". Only values the engine
+    // computes: other leading "for every" clauses stay unsupported until their value is modelled.
+    static const std::regex kLeadingPer =
+        re(R"(^for every (\+?[\d.]+% (?:attack or spell |attack |spell )block chance), ([+-]?\d.*)$)");
+    if (std::regex_match(s, m, kLeadingPer)) s = m[2].str() + " for every " + m[1].str();
 
     // Trailing conditions, repeatedly ("... against Frozen enemies for ..." etc.).
     // "when having at least 3 ...", "when you have at least 8 stack(s) of Agility Blessing".
@@ -1713,9 +1758,22 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         R"((?: during the next \d+ spell burst activated after casting the supported skill)?$)");
     // "+45% additional damage for 5 s after using Mobility Skills": a config switch, like Periodic Burst's buff.
     static const std::regex kAfterUsing = re(R"(^(.*) for [\d.]+ ?s after using (?:an? )?(\w+) skills?$)");
+    // "+(110–150)% Attack Damage when Attack Block Chance is greater than 60%": a threshold on a computed value.
+    static const std::regex kGreaterThan = re(R"(^(.*) when (.+) is greater than \+?(\d+(?:\.\d+)?)%?$)");
+    // "+20% Sentry Damage when moving", "+27% additional damage ... after moving for more than 2 s".
+    static const std::regex kMoving = re(R"(^(.*) (?:when moving|after moving for more than [\d.]+ ?s)$)");
     for (bool changed = true; changed;) {
         changed = false;
-        if (std::regex_match(s, m, kAfterUsing)) {
+        if (std::regex_match(s, m, kMoving)) {
+            conditions.push_back({"moving while attacking"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kGreaterThan)) {
+            const double above = std::stod(m[3].str());
+            conditions.push_back({{}, false, canonicalVar(m[2].str()), std::nextafter(above, above + 1.0)});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kAfterUsing)) {
             conditions.push_back({"used " + m[2].str() + " skill recently"});
             s = std::string(m[1].str());
             changed = true;
@@ -1782,6 +1840,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         p.var = canonicalVar(m[3].str());
         p.limit = limit;
         p.multiplies = result.multiplies;
+        if (p.var == "metres moved recently") p.maxSteps = maxStacks;   // a distance, capped at the stacks
         per = p;
         s = m[1].str();
     } else if (maxStacks) {
@@ -1806,8 +1865,22 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     } else {
         cores = {s};
     }
+    // Lists: "-10% additional Attack Speed, -30% Attack Block Chance, and +55% additional Melee Damage".
+    static const std::regex kListItem = re(R"(^([+-]?\d.+?),(?: and)? ([+-]\d.*)$)");
+    for (std::size_t i = 0; i < cores.size(); ++i) {
+        std::string c = cores[i];
+        while (!c.empty() && c.back() == ',') c.pop_back();
+        cores[i] = trim(c);
+        if (std::regex_match(cores[i], m, kListItem)) {
+            const std::string rest = trim(m[2].str());
+            cores[i] = trim(m[1].str());
+            cores.insert(cores.begin() + static_cast<std::ptrdiff_t>(i) + 1, rest);
+            --i;   // the first part may hold another item
+        }
+    }
 
     std::vector<Mod> all;
+    std::size_t inertCores = 0;
     for (const std::string& core : cores) {
         bool matched = false;
         std::string firstError;
@@ -1828,16 +1901,23 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         // ("+2 Penetration(s)" is a projectile passing through enemies, not this.)
         const bool penetration = contains(core, "penetrat") && contains(core, "resistance") && !contains(core, "minion");
         if (!matched) {
-            for (const std::regex& inert : inertPatterns()) {
-                if (!penetration && std::regex_search(core, inert)) {
-                    result.ok = true;
-                    result.inert = true;
-                    return result;
-                }
+            // A part with no DPS effect is passed over; the line's other parts still count ("-5% Physique and +8%
+            // additional damage").
+            const bool inert = !penetration && std::ranges::any_of(inertPatterns(), [&](const std::regex& r) {
+                                   return std::regex_search(core, r);
+                               });
+            if (inert) {
+                ++inertCores;
+                continue;
             }
             result.error = firstError.empty() ? "no matching pattern for '" + core + "'" : firstError;
             return result;
         }
+    }
+    if (inertCores == cores.size()) {
+        result.ok = true;
+        result.inert = true;
+        return result;
     }
 
     for (Mod& mod : all) {

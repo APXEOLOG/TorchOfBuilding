@@ -20,6 +20,8 @@ inline constexpr double kFrozenAt = 100.0;   // Frozen at a Frostbite Rating of 
 inline constexpr double kFrostSealDuration = 1.0;
 inline constexpr double kFrostSealInterval = 3.0;
 inline constexpr double kBaseMaxBlessings = 4.0;
+inline constexpr double kBaseMovementSpeed = 6.5;   // metres a second (tlidb Movement Speed manual)
+inline constexpr double kRecentlySeconds = 4.0;     // "recently" = the last 4 s (owner)
 inline constexpr double kMaxBlurRating = 100.0;       // gaining Blur gives 100 Rating, the max (tlidb Blur manual)
 inline constexpr double kBlurDecayPerSecond = 10.0;   // Rating lost per second; Blur ends at 0 (tlidb Blur manual)
 inline constexpr double kBaseMaxTangles = 2.0;

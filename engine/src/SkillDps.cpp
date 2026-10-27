@@ -98,6 +98,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
         if (name == "attack or spell block chance") return db.sum(ModType::Base, {"AttackBlock", "SpellBlock"}, ctx);
+        if (name == "attack block chance") return db.sum(ModType::Base, {"AttackBlock"}, ctx);
+        if (name == "spell block chance") return db.sum(ModType::Base, {"SpellBlock"}, ctx);
         if (name == "cooldown recovery speed") return db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
         if (name == "skill effect duration") return db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx);
         if (name == "sealed mana compensation") return db.sum(ModType::Increased, {"SealedManaCompensation"}, ctx);
@@ -406,6 +408,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     } else {
         cfg.vars["fervor rating"] = 0.0;
     }
+
+    // Distance moved recently (owner: the last 4 s), for "for every N m moved recently" lines: with Config "moved
+    // recently", 4 s at the base 6.5 m/s (tlidb). ASSUMED: Movement Speed bonuses are left out (they are not read
+    // yet). Config var "metres moved recently" overrides it.
+    if (!cfg.var("metres moved recently"))
+        cfg.vars["metres moved recently"] = cfg.flag("moved recently") ? kRecentlySeconds * kBaseMovementSpeed : 0.0;
 
     // Blur (tlidb manual): gaining it gives 100 Blur Rating, which drops 10 a second, and Blur ends at 0. Gaining Blur
     // again while it is active does nothing; only Valerie's Night Stroll's "Refreshes Blur upon gaining Blur" sets it

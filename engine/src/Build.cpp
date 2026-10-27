@@ -597,7 +597,16 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
 
     // Flags the user switched off, applied last so they also override flags set while loading (e.g. "cursed").
+    // Movement (owner, 2026-10-27): "standing still while attacking" is on by default; "moved recently" is on when the
+    // build has lines that read it (players with on-move effects move). The Config turns either off.
+    b.config.flags.try_emplace("standing still while attacking", true);
+    const bool readsMoving = std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
+        return (m.per && m.per->var == "metres moved recently") ||
+               std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; });
+    });
+    if (readsMoving) b.config.flags.try_emplace("moved recently", true);
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
+    b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");
 
     // Energy unlocks support slots (owner's screenshot: 185 spent of 188). Each slot costs its column's Energy.
     // Slots fill in order with no gaps (owner), so a skill pays for every slot up to its last one with a support.
