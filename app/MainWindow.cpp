@@ -1363,6 +1363,7 @@ void MainWindow::recalculate() {
     for (const AilmentDps& a : r.ailments)
         row(QString::fromStdString(a.name) + " DPS", shortNumber(a.dps) + QString(" (%1 stacks)").arg(a.stacks, 0, 'f', 2));
     if (r.reapingDps > 0) row("Reaping DPS", shortNumber(r.reapingDps));
+    if (r.explosionDps > 0) row("Explosion DPS", shortNumber(r.explosionDps));
     if (r.deteriorationDps > 0) row("Deterioration DPS", shortNumber(r.deteriorationDps));
     row("Average hit", shortNumber(r.averageHit));
     row("Casts / attacks per second", QString::number(r.castsPerSecond, 'f', 3));

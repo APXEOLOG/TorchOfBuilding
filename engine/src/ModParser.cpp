@@ -213,6 +213,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         // Chaotic Ending: Numbs while the main skill can crit with Lightning Damage (owner).
         {"critical strikes are guaranteed to inflict numbed.", "InflictNumbedOnCrit"},
         {"critical strikes are guaranteed to inflict numbed", "InflictNumbedOnCrit"},
+        // Burning Shot: Through Fire.
+        {"no longer causes explosions on hit", "NoExplosion"},
         // Elemental Fusion ("The supported skill cannot inflict ..."): other sources still apply them (owner).
         {"cannot inflict ignite, frostbite or numbed", "CannotInflictElementalAilments"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
@@ -307,6 +309,9 @@ const std::vector<std::regex>& inertPatterns() {
         // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
         re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate )?)"
            R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by ultimate)?\.?$)"),
+        // Burning Shot's explosion radius and Ignition's spread: other targets only, the dummy is one.
+        re(R"(^when a projectile hits, [+-]?[\d.]+% base radius for the explosion|)"
+           R"(^when the supported skill's projectiles cause an explosion, spreads \d+ stack of ignite)"),
         // Component labels on skill cards ("Icy Lances:", "Artificial Moon:"); the loader reads them.
         re(R"(^[a-z' -]+:$)"),
     };
@@ -659,11 +664,13 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
-        // "+50% Ignite Duration": Ailment Duration for that ailment only (owner).
-        r.push_back(Rule{re(std::string("^") + kNum + R"(% (ignite|wilt|trauma) duration$)"),
+        // "+50% Ignite Duration": Ailment Duration for that ailment only (owner); "+15% additional Ignite Duration"
+        // (Burning Shot: Combustion) is its own multiplier.
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% (additional )?(ignite|wilt|trauma) duration$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             Mod mod = make("AilmentDuration", ModType::Increased, std::stod(m[1].str()));
-                             mod.group = m[2].str();
+                             Mod mod = make("AilmentDuration", m[2].matched ? ModType::Additional : ModType::Increased,
+                                            std::stod(m[1].str()));
+                             mod.group = m[3].str();
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -928,6 +935,38 @@ const std::vector<Rule>& wholeLineRules() {
                              Mod mod = make(std::string(m[3].str() == "ignite" ? "IgniteDamage" : m[3].str() == "wilt" ? "WiltDamage" : "TraumaDamage"),
                                             ModType::Additional, std::stod(m[2].str()));
                              mod.per = PerStat{m[1].str() + " stacks", 1.0, std::stod(m[4].str()), false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Burning Shot's explosion (tlidb): "This skill causes an explosion upon hitting an Ignited enemy, dealing True
+        // Damage equal to 100% of the Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's
+        // Cooldown for the same enemy: 5s". Value = % of Ignite DPS, group = cooldown (s).
+        r.push_back(Rule{re(R"(^this skill causes an explosion upon hitting an ignited enemy, dealing true damage equal to )"
+                            R"((\d+(?:\.\d+)?)% of the ignite dps taken by the enemy to enemies within an? [\d.]+ ?m radius\.? )"
+                            R"(this effect's cooldown for the same enemy: ([\d.]+) ?s\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("IgniteExplosion", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Burning Shot: Fiery Blast: "When a Projectile of the supported skill hits, +20% additional damage for the
+        // explosion for every stack of Ignite the enemy has" (one line: the stacks add into one multiplier).
+        r.push_back(Rule{re(std::string(R"(^when a projectile hits, )") + kNum +
+                            R"(% additional damage for the explosion for every stack of ignite the enemy has$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ExplosionDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"ignite stacks", 1.0, std::nullopt, false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Burning Shot: Ignition: "When the supported skill's explosions deal damage, +34% additional Ignite Damage
+        // taken by enemies for 4 s". group = duration (s).
+        r.push_back(Rule{re(std::string(R"(^when the supported skill's explosions deal damage, )") + kNum +
+                            R"(% additional ignite damage taken by enemies for ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ExplosionIgniteDamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.group = m[2].str();
                              out.push_back(std::move(mod));
                              return true;
                          }});

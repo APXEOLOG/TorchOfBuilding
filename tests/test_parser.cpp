@@ -702,3 +702,21 @@ TEST_CASE("Additional Ignite's per-stack line counts Ignite stacks, capped, for 
     REQUIRE(beam.ok);
     CHECK(beam.mods.at(0).per->var == "additional ignite stacks");
 }
+
+TEST_CASE("Burning Shot's explosion lines; radius and spread are inert on one target") {
+    ParseResult card = parseModLine("This skill causes an explosion upon hitting an Ignited enemy, dealing True Damage equal to 100% "
+                                    "of the Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's Cooldown "
+                                    "for the same enemy: 5s");
+    REQUIRE(card.ok);
+    CHECK(card.mods.at(0).stat == "IgniteExplosion");
+    CHECK(card.mods.at(0).group == "5");
+    CHECK(parseModLine("When a Projectile of the supported skill hits, +10% base radius for the explosion for every stack of "
+                       "Ignite the enemy has").inert);
+    CHECK(parseModLine("When the supported skill's Projectiles cause an explosion, spreads 1 stack of Ignite inflicted by the "
+                       "Projectiles this time to nearby targets").inert);
+    ParseResult ignition = parseModLine("When the supported skill's explosions deal damage, +34% additional Ignite Damage taken by "
+                                        "enemies for 4 s");
+    REQUIRE(ignition.ok);
+    CHECK(ignition.supportScoped);
+    CHECK(parseModLine("+15% additional Ignite Duration for the supported skill").mods.at(0).type == ModType::Additional);
+}

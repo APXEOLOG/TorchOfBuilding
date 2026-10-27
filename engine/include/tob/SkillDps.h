@@ -66,8 +66,9 @@ struct SkillDpsResult {
     std::vector<ComponentDps> components;
     std::vector<SheetStat> sheet;   // character-sheet totals for the main skill, in display order
     std::vector<AilmentDps> ailments;
-    double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + deteriorationDps
+    double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + explosionDps + deteriorationDps
     double reapingDps = 0.0;
+    double explosionDps = 0.0;  // Burning Shot's explosion: a share of the Ignite DPS, once per cooldown
     double deteriorationDps = 0.0;
     double dps = 0.0;
     double averageHit = 0.0;        // one projectile, after every factor

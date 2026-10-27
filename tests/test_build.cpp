@@ -1347,3 +1347,33 @@ TEST_CASE("Additional Ignite Damage per stack of Ignite on the enemy, and per st
                                 "For each stack of Ignite additionally inflicted, +21% additional Ignite Damage"}),
                      "ignite") == Approx(420 * 1.21));
 }
+
+TEST_CASE("Burning Shot's explosion: a share of the Ignite DPS once per cooldown, Fiery Blast and Ignition") {
+    const char* ignite[] = {"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"};
+    const char* explode = "This skill causes an explosion upon hitting an Ignited enemy, dealing True Damage equal to 100% of the "
+                          "Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's Cooldown for the same enemy: 5s";
+    const char* fiery = "When a Projectile of the supported skill hits, +20% additional damage for the explosion for every stack "
+                        "of Ignite the enemy has";
+    const char* ignition = "When the supported skill's explosions deal damage, +34% additional Ignite Damage taken by enemies for 4 s";
+
+    // Test Strike: Ignite 70 DPS (1 stack); 1.8 hits/s, so one explosion every 5 s: 70 x 1 x 0.2.
+    SkillDpsResult r = withLines({ignite[0], ignite[1], explode});
+    CHECK(r.explosionDps == Approx(14));
+    CHECK(r.dps == Approx(r.hitDps + 70 + 14));
+    CHECK(withLines({explode}).explosionDps == 0.0);   // no Ignite, nothing to explode
+    CHECK(withLines({ignite[0], ignite[1], explode, "The supported skill no longer causes explosions on hit"}).explosionDps == 0.0);
+
+    // Fiery Blast: +20% per Ignite stack, one multiplier; 2 stacks with +1 Ignite limit.
+    CHECK(withLines({ignite[0], ignite[1], explode, fiery}).explosionDps == Approx(14 * 1.2));
+    CHECK(withLines({ignite[0], ignite[1], explode, fiery, "+1 Ignite limit"}).explosionDps == Approx(140 * 1.4 * 0.2));
+
+    // Ignition: +34% for 4 s after each explosion every 5 s: up 80%, so x1.272 on Ignite (and on the explosion).
+    SkillDpsResult ign = withLines({ignite[0], ignite[1], explode, ignition});
+    CHECK(ailmentDps(ign, "ignite") == Approx(70 * 1.272));
+    CHECK(ign.explosionDps == Approx(14 * 1.272));
+    CHECK(ailmentDps(withLines({ignite[0], ignite[1], ignition}), "ignite") == Approx(70));   // no explosion, no debuff
+
+    // Combustion: "+15% additional Ignite Duration" multiplies Ignite's duration (3.6 -> 4.14 applied; still 1 stack).
+    CHECK(ailmentDps(withLines({ignite[0], ignite[1], "+5 Ignite limit", "+15% additional Ignite Duration"}), "ignite") ==
+          Approx(252 * 1.15));
+}

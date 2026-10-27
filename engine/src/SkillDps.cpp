@@ -57,6 +57,7 @@ bool isModelledStat(std::string_view stat) {
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
+        "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion",
     };
     return kUsed.contains(stat);
 }
@@ -401,6 +402,29 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         return fight >= rampTime ? 1.0 - rampTime / (2.0 * fight) : fight / (2.0 * rampTime);
     };
 
+    // Burning Shot's explosion (tlidb): on hitting an Ignited enemy, True Damage equal to a share of the Ignite DPS
+    // on it, once per cooldown per enemy. ASSUMED (needs a dummy test): nothing scales it but the explosion's own
+    // "additional damage for the explosion" lines, like Reaping, and Cooldown Recovery Speed does not shorten it.
+    auto findExplosion = [&]() -> std::optional<Mod> {
+        if (flagSet("NoExplosion")) return std::nullopt;
+        for (const Mod& m : db.mods())
+            if (m.stat == "IgniteExplosion" && db.applies(m, ctx)) return m;
+        return std::nullopt;
+    };
+    const std::optional<Mod> explosion = findExplosion();
+    // Burning Shot: Ignition's debuff after each explosion: up for its duration out of every cooldown.
+    if (explosion) {
+        const double cooldown = std::stod(explosion->group);
+        std::vector<Mod> debuffs;
+        for (const Mod& m : db.mods())
+            if (m.stat == "ExplosionIgniteDamageTaken" && db.applies(m, ctx)) {
+                const double uptime = cooldown > 0.0 ? std::min(1.0, std::stod(m.group) / cooldown) : 1.0;
+                debuffs.push_back(builtin("IgniteDamage", ModType::Additional, db.effectiveValue(m, ctx) * uptime,
+                                          std::format("{} (up {:.0f}%)", m.source, uptime * 100.0)));
+            }
+        for (Mod& d : debuffs) db.add(std::move(d));
+    }
+
     auto addAilments = [&](double hitsPerSecond, double flatAddedAvg) {
         // Affliction: +1% additional damage over time taken per point, max 100, scaled by Affliction Effect.
         double affliction = 0.0;
@@ -426,8 +450,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double chance = std::clamp(groupSum("AilmentChance", a.name) / 100.0, 0.0, 1.0);
             if (baseAvg <= 0.0 || chance <= 0.0) continue;
 
-            // Ailment Duration, plus that ailment's own ("+50% Ignite Duration", owner).
-            const double durationInc = 1.0 + (groupSum("AilmentDuration", "") + groupSum("AilmentDuration", a.name)) / 100.0;
+            // Ailment Duration, plus that ailment's own ("+50% Ignite Duration", owner); additional ones multiply.
+            double durationInc = 1.0, durationMore = 1.0;
+            for (const Mod& m : db.mods()) {
+                if (m.stat != "AilmentDuration" || (!m.group.empty() && m.group != a.name) || !db.applies(m, ctx)) continue;
+                if (m.type == ModType::Additional) durationMore *= 1.0 + db.effectiveValue(m, ctx) / 100.0;
+                else durationInc += db.effectiveValue(m, ctx) / 100.0;
+            }
+            durationInc *= durationMore;
             const double maxStacks = a.maxStacks + groupSum("AilmentLimit", a.name);
             const double perApplication = 1.0 + groupSum("AilmentExtraStacks", a.name);
             const double applied = hitsPerSecond * chance * perApplication * a.duration * durationInc;
@@ -455,6 +485,23 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                     "affliction x{:.2f} -> {:.4g} DPS",
                                                     a.name, baseAvg, stacks, inc, more, afflictionFactor, v));
             r.dps += v;
+        }
+
+        // --- Burning Shot's explosion ----------------------------------------------------------------
+        if (explosion && hitsPerSecond > 0.0) {
+            double igniteDps = 0.0;
+            for (const AilmentDps& a : r.ailments)
+                if (a.name == "ignite") igniteDps = a.dps;
+            const double cooldown = std::stod(explosion->group);
+            const double rate = cooldown > 0.0 ? std::min(hitsPerSecond, 1.0 / cooldown) : hitsPerSecond;
+            const double more = db.more({"ExplosionDamage"}, ctx);
+            const double v = explosion->value / 100.0 * igniteDps * more * rate;
+            if (v > 0.0) {
+                r.explosionDps += v;
+                r.dps += v;
+                r.breakdown.add("Explosion", std::format("{:.0f}% of {:.4g} Ignite DPS, x{:.3f} additional, {:.3f} explosions/s "
+                                                         "-> {:.4g} DPS", explosion->value, igniteDps, more, rate, v));
+            }
         }
 
         // --- Reaping: True Damage equal to N seconds of the DoT currently on the target -------------
