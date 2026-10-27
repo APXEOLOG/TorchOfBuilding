@@ -22,6 +22,7 @@ struct ParseResult {
     std::string effectStat;
     bool fixedEffect = false;   // "This effect is not affected by the effects of Empower Skills": never scaled
     double critBuffSeconds = 0.0;   // "... on Critical Strike ... for 2 s": see Mod::critBuffSeconds
+    double castBuffSeconds = 0.0;   // "Gains a buff when casting this skill: ... for 4 s": see Mod::castBuffSeconds
     double interval = 0.0;          // "Interval: 0.1 s" (cut from the text; Blessing sources keep it for their rate)
     std::string error;          // why parsing failed, for the UI and coverage report
 };

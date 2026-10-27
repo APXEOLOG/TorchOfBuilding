@@ -524,7 +524,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (!card) continue;
         const std::string source = "Skill: " + name;
         if (name == b.main.name) {
-            addLines(b, levelText(*card, level), source, {.scope = name});
+            // "Gains a buff when casting this skill:" heads the next line (the buff): read them as one.
+            nlohmann::json text = nlohmann::json::array();
+            for (const auto& l : levelText(*card, level)) {
+                const std::string line = l.get<std::string>();
+                if (!text.empty() && normalizeText(text.back().get<std::string>()) == "gains a buff when casting this skill:")
+                    text.back() = text.back().get<std::string>() + " " + line;
+                else text.push_back(line);
+            }
+            addLines(b, text, source, {.scope = name});
         } else if (tags & bit(SkillTag::Curse)) {
             // Curses: their enemy debuff scales with Curse Effect.
             addLines(b, levelText(*card, level), source,

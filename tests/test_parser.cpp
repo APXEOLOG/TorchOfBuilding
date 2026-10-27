@@ -946,6 +946,33 @@ TEST_CASE("Enemy-count wordings share one value") {
     CHECK(canonicalVar("enemy defeated recently") != "enemy count");
 }
 
+TEST_CASE("Buffs gained when casting, Fervor Effect sentences, Tide switch") {
+    const ParseResult impale = parseModLine("Gains a buff when casting this skill: +60% Skill Area and +40% additional Area Damage for 4 s");
+    REQUIRE(impale.ok);
+    REQUIRE_FALSE(impale.mods.empty());
+    for (const Mod& m : impale.mods) CHECK(m.castBuffSeconds == 4.0);
+    const ParseResult lucky = parseModLine("Gains a buff when casting this skill: Lucky Damage and +60% additional Max Damage for 4 s");
+    REQUIRE(lucky.ok);
+    REQUIRE(lucky.mods.size() == 2);
+    CHECK(lucky.mods[0].stat == "LuckyDamage");
+    const ParseResult dealt = parseModLine("Gains a buff when casting this skill: +50% additional damage dealt. Lasts 5 s");
+    REQUIRE(dealt.ok);
+    CHECK(dealt.mods.at(0).stat == "Damage");
+    CHECK(dealt.mods[0].castBuffSeconds == 5.0);
+    const ParseResult fervor = parseModLine("While having Fervor, +20% Knockback Chance and +9% additional damage on Critical Strike "
+                                            "for the supported skill. This effect is affected by Fervor Effect");
+    REQUIRE(fervor.ok);
+    REQUIRE(fervor.mods.size() == 1);
+    CHECK(fervor.mods[0].stat == "CritHitDamage");
+    CHECK(fervor.mods[0].effectStat == "FervorEffect");
+    CHECK(fervor.mods[0].conditions.at(0).flag == "fervor");
+    const ParseResult tide = parseModLine("+10% Skill Area and +15% Skill Effect Duration when on the Tide");
+    REQUIRE(tide.ok);
+    REQUIRE(tide.mods.size() == 1);
+    CHECK(tide.mods[0].stat == "SkillEffectDuration");
+    CHECK(tide.mods[0].conditions.at(0).flag == "on the tide");
+}
+
 TEST_CASE("Ice Cage reads with its cooldown line joined on") {
     const ParseResult cage = parseModLine("Focus energy to create an ice prison Near yourself and the Pact Holder, which debuffs "
                                           "Frostbitten enemies inside every second and makes them take +13% additional Cold "

@@ -50,7 +50,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -102,6 +102,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (auto plus = name.find(" + "); plus != std::string::npos)
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
+        if (name == "knockback distance") return db.sum(ModType::Increased, {"KnockbackDistance"}, ctx);
         if (name == "attack or spell block chance") return db.sum(ModType::Base, {"AttackBlock", "SpellBlock"}, ctx);
         if (name == "attack block chance") return db.sum(ModType::Base, {"AttackBlock"}, ctx);
         if (name == "spell block chance") return db.sum(ModType::Base, {"SpellBlock"}, ctx);
@@ -1598,6 +1599,7 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
     bool numbOnCrit = false;
     for (const Mod& m : build.mods.mods()) {
         if (m.critBuffSeconds > 0.0) critBuffs.insert(m.critBuffSeconds);
+        numbOnCrit = numbOnCrit || m.castBuffSeconds > 0.0;   // a buff gained when casting needs casts per second
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
         numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||

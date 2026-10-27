@@ -930,6 +930,37 @@ TEST_CASE("Enemy counts: the Elite dummy counts as 5 enemies (owner)") {
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * 1.06));
 }
 
+TEST_CASE("A buff gained when casting is up casts per second x its duration of the time") {
+    const SkillDpsResult plain = skillWith("Test Bolt", {});
+    const double up = std::min(1.0, plain.castsPerSecond * 0.25);
+    CHECK(skillWith("Test Bolt", {"Gains a buff when casting this skill: +40% additional damage for 0.25 s"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 0.4 * up)));
+    CHECK(skillWith("Test Bolt", {"Gains a buff when casting this skill: +40% additional damage for 4 s"}).hitDps ==
+          Approx(plain.hitDps * 1.4));
+}
+
+TEST_CASE("Swift Claw sits at max stacks with Numbed; Endless Frenzy reads Knockback distance (owner)") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* claw = "For every 4 stack(s) of Numbed inflicted on the enemy, +2% Movement Speed, +3% additional damage, and "
+                       "+7% Feline Figure Area. Stacks up to 10 time(s). Lasts for 10 s";
+    auto withFlags = [&](std::vector<std::string> lines, std::vector<std::string> flags) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", lines}});
+        build["config"]["flags"] = flags;
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(withFlags({claw}, {}) == Approx(plain));   // no Numbed
+    CHECK(withFlags({claw}, {"numbed"}) / withFlags({}, {"numbed"}) == Approx(1.3));
+    // +0.6% additional damage per +1% Knockback distance, up to 100 steps.
+    const char* frenzy = "For every +1% Knockback distance, 0.6% additional damage and -0.1 Projectile Max Deviation Angle. "
+                         "Stacks up to 100 time(s)";
+    CHECK(skillWith("Test Bolt", {frenzy}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {frenzy, "+50% Knockback distance"}).hitDps == Approx(plain * 1.3));
+    CHECK(skillWith("Test Bolt", {frenzy, "+250% Knockback distance"}).hitDps == Approx(plain * 1.6));
+}
+
 TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Effect") {
     const double plain = skillWith("Test Bolt", {}).hitDps;
     CHECK(skillWith("Test Bolt", {"Enemies within 12m are Intimidated"}).hitDps == Approx(plain * 1.12));

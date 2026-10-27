@@ -136,6 +136,8 @@ constexpr StatWords kPercentStats[] = {
     {"projectile speed", "ProjectileSpeed", ModType::Increased},
     // The player's Movement Speed (tlidb: 6.5 m/s base). Parsed for lines that read it; nothing does yet.
     {"movement speed", "MovementSpeed", ModType::Increased},
+    // Read by lines like Endless Frenzy's "for every +1% Knockback distance".
+    {"knockback distance", "KnockbackDistance", ModType::Increased},
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
     {"duration", "SkillEffectDuration", ModType::Increased},
     {"cooldown recovery speed", "CooldownRecoverySpeed", ModType::Increased},
@@ -183,6 +185,7 @@ constexpr StatWords kPercentStats[] = {
 // "+X% additional <words>": each its own multiplier on the stat.
 constexpr StatWords kAdditionalStats[] = {
     {"movement speed", "MovementSpeed", ModType::Additional},
+    {"knockback distance", "KnockbackDistance", ModType::Additional},
     {"intelligence", "Intelligence", ModType::Additional},
     {"strength", "Strength", ModType::Additional},
     {"dexterity", "Dexterity", ModType::Additional},
@@ -333,6 +336,9 @@ const std::vector<std::regex>& inertPatterns() {
         // Blocking: the dummy never attacks, so nothing triggered by a block happens (owner, 2026-10-27). Lines that
         // read Block Chance are modelled.
         re(R"(\b(when blocking|on block|triggered on block)\b)"),
+        // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
+        // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
+        re(R"(projectile max deviation angle|feline figure area)"),
         // Physique only changes the character model's size (owner, 2026-10-27).
         re(R"(^[+-]?[\d.]+% physique\b|^enlarges physique\b)"),
         // Damage reflected onto attackers, and defence against enemy crits.
@@ -375,6 +381,13 @@ const std::vector<Rule>& rules() {
                              Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
                              if (!applyQualifiers(m[2].str(), mod, err)) return false;
                              out.push_back(std::move(mod));
+                             return true;
+                         }});
+
+        // "+50% additional damage dealt": the same as additional damage.
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage dealt$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("Damage", ModType::Additional, std::stod(m[1].str())));
                              return true;
                          }});
 
@@ -904,6 +917,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         std::smatch cm;
         if (std::regex_match(s, cm, kBuffOnCrit) || std::regex_match(s, cm, kOnCrit)) {
             result.critBuffSeconds = std::stod(cm[2].str());
+            s = cm[1].str();
+        }
+        // A skill card's buff: "Gains a buff when casting this skill: +60% Skill Area and +40% additional Area Damage
+        // for 4 s" (the loader joins the card's label line to the next).
+        static const std::regex kBuffOnCast =
+            re(R"(^gains a buff when casting this skill: (.+?)(?: for ([\d.]+) ?s|\.? lasts (?:for )?([\d.]+) ?s)$)");
+        if (std::regex_match(s, cm, kBuffOnCast)) {
+            result.castBuffSeconds = std::stod(cm[cm[2].matched ? 2 : 3].str());
             s = cm[1].str();
         }
     }
@@ -1668,6 +1689,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         s = m[2].str();
         result.playerBuff = true;
     }
+    // "While having Fervor, ... for the supported skill. This effect is affected by Fervor Effect" (Focused Fervor).
+    static const std::regex kAffectedByEffect = re(R"(^(.+)\. this effect is affected by (fervor|blur) effect$)");
+    if (std::regex_match(s, m, kAffectedByEffect)) {
+        effectStat = m[2].str() == "fervor" ? "FervorEffect" : "BlurEffect";
+        s = m[1].str();
+    }
 
     // Multistrike. Matched before the condition and per clauses, which would misread "for every attack
     // made during Multistrike" and "when performing Multistrikes". Attack speed during Multistrike does not
@@ -1719,10 +1746,21 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         return result;
     }
 
-    // "Stacks up to N times": the value counts once per stack.
+    // Swift Claw: "For every 4 stack(s) of Numbed inflicted on the enemy, +2% Movement Speed, +3% additional damage, and
+    // +7% Feline Figure Area. Stacks up to 10 time(s). Lasts for 10 s". Each proc refreshes the duration, so with
+    // Numbed inflicted it sits at max stacks (owner).
     std::optional<double> maxStacks;
+    static const std::regex kPerNumbedInflicted = re(
+        R"(^for every \d+ stacks? of numbed inflicted on the enemy, (.+?)\. stacks up to (\d+) times?(?:\. lasts for [\d.]+ ?s)?$)");
+    if (std::regex_match(s, m, kPerNumbedInflicted)) {
+        conditions.push_back({"numbed"});
+        maxStacks = std::stod(m[2].str());
+        s = m[1].str();
+    }
+
+    // "Stacks up to N times": the value counts once per stack.
     static const std::regex kStacks = re(R"(^(.*?)(?:,|\.)? (?:stacking|stacks) up to (\d+) times?$)");
-    if (std::regex_match(s, m, kStacks)) {
+    if (!maxStacks && std::regex_match(s, m, kStacks)) {
         maxStacks = std::stod(m[2].str());
         s = trim(m[1].str());
     }
@@ -1735,11 +1773,11 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         limit = std::stod(m[2].str());
         s = m[1].str();
     }
-    // A leading Block Chance scaling clause (Crosser): "For every +3% Attack or Spell Block Chance, +2% additional
+    // A leading Block Chance or Knockback distance scaling clause (Crosser, Endless Frenzy): "For every +3% Attack or Spell Block Chance, +2% additional
     // damage" reads as "+2% additional damage for every +3% Attack or Spell Block Chance". Only values the engine
     // computes: other leading "for every" clauses stay unsupported until their value is modelled.
     static const std::regex kLeadingPer =
-        re(R"(^for every (\+?[\d.]+% (?:attack or spell |attack |spell )block chance), ([+-]?\d.*)$)");
+        re(R"(^for every (\+?[\d.]+% (?:(?:attack or spell |attack |spell )block chance|knockback distance)), ([+-]?\d.*)$)");
     if (std::regex_match(s, m, kLeadingPer)) s = m[2].str() + " for every " + m[1].str();
 
     // Trailing conditions, repeatedly ("... against Frozen enemies for ..." etc.).
@@ -1773,9 +1811,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kGreaterThan = re(R"(^(.*) when (.+) is greater than \+?(\d+(?:\.\d+)?)%?$)");
     // "+20% Sentry Damage when moving", "+27% additional damage ... after moving for more than 2 s".
     static const std::regex kMoving = re(R"(^(.*) (?:when moving|after moving for more than [\d.]+ ?s)$)");
+    // "+15% Skill Effect Duration when on the Tide": a Config switch ("on the tide").
+    static const std::regex kWhenOnThe = re(R"(^(.*) when on the (\w+)$)");
     for (bool changed = true; changed;) {
         changed = false;
-        if (std::regex_match(s, m, kMoving)) {
+        if (std::regex_match(s, m, kWhenOnThe)) {
+            conditions.push_back({"on the " + m[2].str()});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kMoving)) {
             conditions.push_back({"moving while attacking"});
             s = m[1].str();
             changed = true;
@@ -1851,13 +1895,11 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         p.var = canonicalVar(m[3].str());
         p.limit = limit;
         p.multiplies = result.multiplies;
-        if (p.var == "metres moved recently") {   // fully on when moved recently: needs its cap
-            if (!maxStacks && !limit) {
-                result.error = "distance moved recently with no stack cap";
-                return result;
-            }
-            p.maxSteps = maxStacks;
+        if (p.var == "metres moved recently" && !maxStacks && !limit) {   // fully on when moved recently: needs a cap
+            result.error = "distance moved recently with no stack cap";
+            return result;
         }
+        p.maxSteps = maxStacks;   // "Stacks up to N times" stops the steps at N
         per = p;
         s = m[1].str();
     } else if (maxStacks) {
@@ -1901,6 +1943,11 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     for (const std::string& core : cores) {
         bool matched = false;
         std::string firstError;
+        // A flag phrase as one part of a line ("Lucky Damage and +60% additional Max Damage").
+        if (const auto flag = flagLines().find(core); flag != flagLines().end()) {
+            all.push_back(make(flag->second, ModType::Flag, 1.0));
+            continue;
+        }
         for (const Rule& rule : rules()) {
             if (!std::regex_match(core, m, rule.pattern)) continue;
             std::vector<Mod> mods;
@@ -1958,6 +2005,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         }
         mod.source = source;
         mod.critBuffSeconds = result.critBuffSeconds;
+        mod.castBuffSeconds = result.castBuffSeconds;
         if (!effectStat.empty()) {
             mod.effectStat = effectStat;
             mod.conditions.push_back({effectFlag});
