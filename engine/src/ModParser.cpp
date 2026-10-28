@@ -3443,11 +3443,19 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
     static std::mutex mutex;
     static std::unordered_map<std::string, ParseResult> cache;
     ParseResult result;
+    const std::string key(line);
+    bool cached = false;
     {
         std::lock_guard lock(mutex);
-        auto it = cache.find(std::string(line));
-        if (it == cache.end()) it = cache.emplace(std::string(line), parseUncached(line, {})).first;
-        result = it->second;
+        if (const auto it = cache.find(key); it != cache.end()) {
+            result = it->second;
+            cached = true;
+        }
+    }
+    if (!cached) {   // parsed outside the lock, so threads ranking builds do not wait on each other's lines
+        result = parseUncached(line, {});
+        std::lock_guard lock(mutex);
+        cache.emplace(key, result);
     }
     for (Mod& mod : result.mods) mod.source = source;
     return result;

@@ -501,6 +501,20 @@ int main(int argc, char* argv[]) {
             slot2->view()->window()->grab().save(shot);
             slot2->hidePopup();
         }
+        // Dev: TOB_RANK_BUILD=<build.json> times the ranking of each support slot of that build's first skill.
+        if (const char* path = env("TOB_RANK_BUILD")) {
+            nlohmann::json timed = readJson(path);
+            SkillsEditor timedTab(game.skills, game.traits);
+            timedTab.setModuleAffixes(game.moduleAffixes);
+            timedTab.setDpsFunction([&](const nlohmann::json& b) { return tob::buildDps(game, b); });
+            timedTab.setBuild(&timed);
+            for (int k = 0; k < 5; ++k) {
+                QElapsedTimer t;
+                t.start();
+                const QComboBox* c = timedTab.rankSupportsForTest(k);
+                std::printf("    %s slot %d: %d options in %lld ms\n", path, k + 1, c->count(), static_cast<long long>(t.elapsed()));
+            }
+        }
         const qint64 again = [&] { QElapsedTimer t; t.start(); rankTab.rankSupportsForTest(rankedSlot); return t.elapsed(); }();
         check(again < 200, "opening it again on the same build reuses the ranking");
         // A support whose build cannot be worked out (the DPS function throws on a worker) goes last, unlabelled.
