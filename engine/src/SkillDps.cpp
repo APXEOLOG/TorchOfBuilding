@@ -31,6 +31,7 @@ PerStat perVar(std::string var, bool multiplies = false) {
 } // namespace
 
 bool isModelledStat(std::string_view stat) {
+    if (stat.starts_with("SealedManaCompensationFor:")) return true;   // Defence.cpp, per named skill
     static const std::set<std::string, std::less<>> kUsed = {
         "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CastSpeed", "Speed",
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
@@ -39,7 +40,7 @@ bool isModelledStat(std::string_view stat) {
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
-        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "Conspire", "JoinedForces", "AttackSpeed",
+        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
         "WeaponBaseMin", "WeaponBaseMax", "WeaponAddedMin", "WeaponAddedMax", "WeaponDamage", "WeaponAttackSpeed",
         "WeaponCritRating",
@@ -57,7 +58,11 @@ bool isModelledStat(std::string_view stat) {
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
         // Defences (Defence.cpp), read by "for every 100 Max Mana" style lines.
         "MaxLife", "MaxMana", "MaxEnergyShield", "GearEnergyShield", "LifeToEnergyShield", "SealsLife",
-        "SealedManaToEnergyShield", "SealedLifeToEnergyShield", "FixedSupportManaMultiplier",
+        "SealedManaToEnergyShield", "SealedLifeToEnergyShield", "FixedSupportManaMultiplier", "Armor", "Evasion",
+        "ArmorNonPhysicalRate", "FireResistance", "ColdResistance", "LightningResistance", "ErosionResistance",
+        "MaxFireResistance", "MaxColdResistance", "MaxLightningResistance", "MaxErosionResistance", "BlockRatio",
+        "MaxBlockRatio", "IncomingDamage", "IncomingHitDamage", "IncomingDotDamage", "ManaBeforeLife", "TakenConversion",
+        "EnergyShieldBypass", "CritDamageMitigation", "AvoidDamage", "NoSpellEvasionPenalty", "SpellEvasion",
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
@@ -1238,6 +1243,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 double chance = std::clamp((w.critRating + base("CritRating")) * critInc * critMore * constants::kCritChancePerRating,
                                            0.0, constants::kMaxCritChance);
                 if (flagSet("LuckyCrit")) chance = 1.0 - (1.0 - chance) * (1.0 - chance);
+                if (flagSet("GuaranteedCrit")) chance = 1.0;
                 const double hitScale = common * ((1.0 - chance) + chance * critMultiplier * onCrit);
                 hit *= hitScale;
                 erosion *= hitScale;
@@ -1413,11 +1419,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.averageHit = chainAttacks > 0 ? chainDamage / chainAttacks / (r.hitsPerCast * r.tangles) : 0.0;
             r.hitDps = r.dps;
             // Every hit of every stage rolls for ailments.
-            const double hitsPerSecond = chainTime > 0 ? chainHits / chainTime : 0.0;
-            addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0, hitsPerSecond * projectiles * r.tangles);
-            addAilments(hitsPerSecond * projectiles * r.tangles, flat, r.hitsPerCast / projectiles);
+            const double chainHitsPerSecond = chainTime > 0 ? chainHits / chainTime : 0.0;
+            addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0, chainHitsPerSecond * projectiles * r.tangles);
+            addAilments(chainHitsPerSecond * projectiles * r.tangles, flat, r.hitsPerCast / projectiles);
             r.breakdown.add("DPS", std::format("combo of {} casts, {:.2f} attacks/s, {:.2f} hits/s, total {:.4g}",
-                                               len, r.castsPerSecond, hitsPerSecond, r.dps));
+                                               len, r.castsPerSecond, chainHitsPerSecond, r.dps));
             return r;
         }
 
@@ -1594,6 +1600,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.critChance = std::clamp(critRating * constants::kCritChancePerRating, 0.0, constants::kMaxCritChance);
     // Lucky (tlidb): the check is rolled twice and the better result is kept.
     if (flagSet("LuckyCrit")) r.critChance = 1.0 - (1.0 - r.critChance) * (1.0 - r.critChance);
+    if (flagSet("GuaranteedCrit")) r.critChance = 1.0;   // "This skill is guaranteed to land Critical Strikes"
     r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
     const double onCrit = db.more({"CritHitDamage"}, ctx);
     r.critHitRatio = r.critMultiplier * onCrit;

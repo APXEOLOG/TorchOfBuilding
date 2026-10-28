@@ -7,6 +7,7 @@
 #include <functional>
 #include <mutex>
 #include <regex>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 
@@ -151,6 +152,8 @@ constexpr StatWords kPercentStats[] = {
     {"max mana", "MaxMana", ModType::Increased},
     {"max energy shield", "MaxEnergyShield", ModType::Increased},
     {"gear energy shield", "GearEnergyShield", ModType::Increased},
+    {"armor", "Armor", ModType::Increased},
+    {"evasion", "Evasion", ModType::Increased},
     {"aura effect", "AuraEffect", ModType::Increased},
     {"curse effect", "CurseEffect", ModType::Increased},
     {"frostbite effect", "FrostbiteEffect", ModType::Increased},
@@ -203,6 +206,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"max life", "MaxLife", ModType::Additional},
     {"max mana", "MaxMana", ModType::Additional},
     {"max energy shield", "MaxEnergyShield", ModType::Additional},
+    {"armor", "Armor", ModType::Additional},
+    {"evasion", "Evasion", ModType::Additional},
     {"sealed mana compensation", "SealedManaCompensation", ModType::Additional},
     {"affliction effect", "AfflictionEffect", ModType::Additional},
 };
@@ -224,6 +229,11 @@ constexpr StatWords kFlatStats[] = {
     {"max mana", "MaxMana", ModType::Base},
     {"max energy shield", "MaxEnergyShield", ModType::Base},
     {"gear energy shield", "GearEnergyShield", ModType::Base},
+    // tlidb Armor and Evade. Gear Armor and gear Evasion have no local % lines, so they add like flat lines.
+    {"armor", "Armor", ModType::Base},
+    {"gear armor", "Armor", ModType::Base},
+    {"evasion", "Evasion", ModType::Base},
+    {"gear evasion", "Evasion", ModType::Base},
     // A skill's charges (Mass Effect: "+1 Max Charges for the supported skill"), counted by "for every +1 Charge".
     {"max charges", "MaxCharges", ModType::Base},
 };
@@ -267,6 +277,7 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"gains 1 stack of focus blessing every 1 s when night feather entanglement reaches max stacks",
          "FocusBlessingSource"},
         {"lucky critical strike", "LuckyCrit"},
+        {"this skill is guaranteed to land critical strikes", "GuaranteedCrit"},
         // Off-hand does not attack; its damage is added to the main-hand weapon's base damage.
         {"conspire", "Conspire"},
         // Same, with 60% of the off-hand's damage.
@@ -446,26 +457,36 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
 
-        // "Adds 10 - 20 Fire Damage to Attacks"; "... to the gear" is local to the weapon it is on.
+        // "Adds 10 - 20 Fire Damage to Attacks"; "... to the gear" is local to the weapon it is on. Several types
+        // ("Adds 5 - 10 Cold, Fire, Lightning, and Physical Damage to Spells") add the range of each.
         r.push_back(Rule{re(std::string("^adds ") + kNum + " ?- ?" + kNum +
-                            R"( (?:additional )?([a-z]+) damage(?: to (attacks and spells|attacks|spells|the gear))?$)"),
+                            R"( (?:additional )?([a-z]+(?:(?:,| and|, and) [a-z]+)*) damage(?: to (attacks and spells|attacks|spells|the gear))?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
-                             auto mask = damageTypeMaskFromString(m[3].str());
-                             if (!mask) {
-                                 err = "unknown damage type '" + m[3].str() + "'";
-                                 return false;
+                             std::vector<DamageTypeMask> masks;
+                             static const std::regex kWord(R"([a-z]+)");
+                             const std::string types = m[3].str();
+                             for (auto it = std::sregex_iterator(types.begin(), types.end(), kWord); it != std::sregex_iterator(); ++it) {
+                                 if (it->str() == "and") continue;
+                                 auto mask = damageTypeMaskFromString(it->str());
+                                 if (!mask) {
+                                     err = "unknown damage type '" + it->str() + "'";
+                                     return false;
+                                 }
+                                 masks.push_back(*mask);
                              }
                              const std::string target = m[4].matched ? m[4].str() : "";
                              TagMask tags = 0;
                              if (target == "attacks") tags = bit(SkillTag::Attack);
                              if (target == "spells") tags = bit(SkillTag::Spell);
                              const bool local = target == "the gear";
-                             Mod lo = make(local ? "WeaponAddedMin" : "AddedDamageMin", ModType::Base, std::stod(m[1].str()));
-                             Mod hi = make(local ? "WeaponAddedMax" : "AddedDamageMax", ModType::Base, std::stod(m[2].str()));
-                             lo.damageTypes = hi.damageTypes = *mask;
-                             lo.requiredTags = hi.requiredTags = tags;
-                             out.push_back(std::move(lo));
-                             out.push_back(std::move(hi));
+                             for (DamageTypeMask mask : masks) {
+                                 Mod lo = make(local ? "WeaponAddedMin" : "AddedDamageMin", ModType::Base, std::stod(m[1].str()));
+                                 Mod hi = make(local ? "WeaponAddedMax" : "AddedDamageMax", ModType::Base, std::stod(m[2].str()));
+                                 lo.damageTypes = hi.damageTypes = mask;
+                                 lo.requiredTags = hi.requiredTags = tags;
+                                 out.push_back(std::move(lo));
+                                 out.push_back(std::move(hi));
+                             }
                              return true;
                          }});
 
@@ -687,6 +708,162 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("MaxEnergyShield", ModType::Increased, v));
                              return true;
                          }});
+        // "+2% Max Life and Max Mana".
+        r.push_back(Rule{re(std::string("^") + kNum + "% max life and max mana$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MaxLife", ModType::Increased, std::stod(m[1].str())));
+                             out.push_back(make("MaxMana", ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "+120 Max Life and Max Energy Shield", "+80 Armor and Evasion".
+        r.push_back(Rule{re(std::string("^") + kNum + " (max life and max energy shield|armor and evasion)$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const bool life = m[2].str().starts_with("max life");
+                             out.push_back(make(life ? "MaxLife" : "Armor", ModType::Base, std::stod(m[1].str())));
+                             out.push_back(make(life ? "MaxEnergyShield" : "Evasion", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Resistances (tlidb Resistance): "+12% Fire Resistance", "+8% Elemental and Erosion Resistance", "+5% Fire and
+        // Cold Resistance", "+3% Max Elemental Resistance". Elemental is Fire, Cold and Lightning.
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% (max )?((?:fire|cold|lightning|erosion|elemental)(?:(?:,| and|, and) (?:fire|cold|lightning|erosion|elemental))*) resistances?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const double v = std::stod(m[1].str());
+                             const std::string prefix = m[2].matched ? "Max" : "";
+                             const std::string named = m[3].str();
+                             std::set<std::string> kinds;
+                             for (const char* k : {"fire", "cold", "lightning", "erosion"})
+                                 if (named.find(k) != std::string::npos) kinds.insert(k);
+                             if (named.find("elemental") != std::string::npos) kinds.insert({"fire", "cold", "lightning"});
+                             for (const std::string& k : kinds) {
+                                 std::string stat = k;
+                                 stat[0] = static_cast<char>(std::toupper(stat[0]));
+                                 out.push_back(make(prefix + stat + "Resistance", ModType::Base, v));
+                             }
+                             return true;
+                         }});
+        // "+8% Sealed Mana Compensation for Aura Skills" (a tag) and "+20% Sealed Mana Compensation for Steadfast" (one
+        // skill by name; an aura's name also covers its Precise version, owner). A named skill's stat carries the name, as
+        // the parser does not know card names; Defence.cpp looks it up per sealing skill. Spirit Magus skills have no
+        // card tag, so that form stays unsupported.
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% (additional )?sealed mana compensation for (?!the supported skill$)(.+?)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             const ModType type = m[2].matched ? ModType::Additional : ModType::Increased;
+                             const std::string target = m[3].str();
+                             Mod mod = make("SealedManaCompensation", type, std::stod(m[1].str()));
+                             if (target.ends_with(" skills")) {
+                                 const auto tag = skillTagFromString(target.substr(0, target.size() - 7));
+                                 if (!tag) {
+                                     err = "'" + target + "' are not a card tag";
+                                     return false;
+                                 }
+                                 mod.requiredTags = bit(*tag);
+                             } else {
+                                 mod.stat = "SealedManaCompensationFor:" + target;
+                             }
+                             out.push_back(mod);
+                             return true;
+                         }});
+        // Damage you take (Defence.cpp's EHP; no DPS effect). Enemies' "damage taken" lines name the enemy ("Cursed
+        // enemies ...", "... taken by Cursed enemies"), so a bare line is the player's own. "+X% additional ... taken"
+        // multiplies (tlidb Damage Mitigation); a plain "+X% ... damage taken" adds with the others like it.
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% (additional )?(?:(fire|cold|lightning|erosion|physical|elemental) )?(hit )?damage taken$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make(m[4].matched ? "IncomingHitDamage" : "IncomingDamage",
+                                            m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             if (m[3].matched) {
+                                 const auto mask = damageTypeMaskFromString(m[3].str());
+                                 if (!mask) {
+                                     err = "unknown damage type '" + m[3].str() + "'";
+                                     return false;
+                                 }
+                                 mod.damageTypes = *mask;
+                             }
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% (additional )?damage over time taken$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("IncomingDotDamage", m[2].matched ? ModType::Additional : ModType::Increased,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "20% of damage is taken from Mana before Life" (tlidb Mana: Prioritized Reduction of Mana).
+        r.push_back(Rule{re(std::string("^") + kNum + "% of damage is taken from mana before life$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ManaBeforeLife", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "Converts 30% of Physical Damage taken to Fire Damage", "... of Cold and Lightning Damage taken to Fire
+        // Damage", "... of Physical Damage and Elemental Damage taken to Erosion Damage", "... to random Elemental
+        // Damage". group = "<from>><to>", one mod per type converted from.
+        r.push_back(Rule{re(std::string("^converts ") + kNum +
+                            R"(% of ((?:physical|fire|cold|lightning|erosion|elemental)(?: damage)?(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion|elemental)(?: damage)?)*) damage taken to (physical|fire|cold|lightning|erosion|random elemental) damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             static const std::regex kType(R"(physical|fire|cold|lightning|erosion|elemental)");
+                             const std::string from = m[2].str();
+                             for (auto it = std::sregex_iterator(from.begin(), from.end(), kType); it != std::sregex_iterator(); ++it) {
+                                 const std::string f = it->str();
+                                 for (const char* one : {"fire", "cold", "lightning"}) {
+                                     if (f != "elemental" && f != one) continue;
+                                     Mod mod = make("TakenConversion", ModType::Base, std::stod(m[1].str()));
+                                     mod.group = std::string(one) + ">" + m[3].str();
+                                     out.push_back(std::move(mod));
+                                 }
+                                 if (f == "physical" || f == "erosion") {
+                                     Mod mod = make("TakenConversion", ModType::Base, std::stod(m[1].str()));
+                                     mod.group = f + ">" + m[3].str();
+                                     out.push_back(std::move(mod));
+                                 }
+                             }
+                             return true;
+                         }});
+        // "+3% chance to avoid damage" (tlidb Chance to Avoid Damage: hits only, at most 60%).
+        r.push_back(Rule{re(std::string("^") + kNum + "% chance to avoid damage$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AvoidDamage", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Spells meet 60% of your Evasion (owner); "Spell Damage will not additionally reduce Evasion by default"
+        // removes that, and "+20% additional Evasion on Spell Damage" raises the Evasion spells meet.
+        r.push_back(Rule{re(R"(^spell damage will not additionally reduce evasion by default\.?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("NoSpellEvasionPenalty", ModType::Base, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + "% additional evasion on spell damage$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SpellEvasion", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "Half of the damage taken bypasses Energy Shield".
+        r.push_back(Rule{re(R"(^half of the damage taken bypasses energy shield$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("EnergyShieldBypass", ModType::Base, 50.0));
+                             return true;
+                         }});
+        // "+12% Critical Strike Damage Mitigation": less of the extra damage of Critical Strikes you take. Parsed for
+        // the EHP; not used until an enemy crit chance is chosen.
+        r.push_back(Rule{re(std::string("^") + kNum + "% critical strike damage mitigation$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CritDamageMitigation", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Block (tlidb Block): "+4% Block Ratio" adds to the 30% ratio; "... Block Ratio Upper Limit" to its 60% cap.
+        r.push_back(Rule{re(std::string("^") + kNum + "% block ratio( upper limit)?$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[2].matched ? "MaxBlockRatio" : "BlockRatio", ModType::Base,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "+15% Armor Effective Rate for Non-Physical Damage": added to the 60% of Armor's reduction that applies to
+        // non-Physical Damage.
+        r.push_back(Rule{re(std::string("^") + kNum + "% armor effective rate (?:for|against) non-physical damage$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ArmorNonPhysicalRate", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // "Adds 20% of Max Life to Energy Shield": a share of the final Max Life added to Max Energy Shield.
         r.push_back(Rule{re(std::string("^adds ") + kNum + "% of max life to energy shield$"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -839,13 +1016,18 @@ const std::vector<Rule>& rules() {
             r.push_back(qualifiedRule("trauma damage", "TraumaDamage", t));
         }
 
-        // Extra damage of another type: "Adds 30% of Physical Damage as Fire Damage". group = "<from>><to>".
+        // Extra damage of another type: "Adds 30% of Physical Damage as Fire Damage". group = "<from>><to>". Several
+        // types ("... as Fire, Cold, and Lightning Damage") each gain the %.
         r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% of (physical|fire|cold|lightning|erosion) damage (?:as|to) )"
-                                                          R"((physical|fire|cold|lightning|erosion) damage$)"),
+                                                          R"(((?:physical|fire|cold|lightning|erosion)(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion))*) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             Mod mod = make("GainAs", ModType::Base, std::stod(m[1].str()));
-                             mod.group = m[2].str() + ">" + m[3].str();
-                             out.push_back(std::move(mod));
+                             static const std::regex kType(R"(physical|fire|cold|lightning|erosion)");
+                             const std::string to = m[3].str();
+                             for (auto it = std::sregex_iterator(to.begin(), to.end(), kType); it != std::sregex_iterator(); ++it) {
+                                 Mod mod = make("GainAs", ModType::Base, std::stod(m[1].str()));
+                                 mod.group = m[2].str() + ">" + it->str();
+                                 out.push_back(std::move(mod));
+                             }
                              return true;
                          }});
         // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".
@@ -2178,10 +2360,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         // nothing matched is reported, not passed over (minions' own penetration stays inert).
         // ("+2 Penetration(s)" is a projectile passing through enemies, not this.)
         const bool penetration = contains(core, "penetrat") && contains(core, "resistance") && !contains(core, "minion");
+        // Sealed Mana Compensation changes seals (Defence.cpp): a form nothing matched is reported, not passed over.
+        const bool compensation = contains(core, "sealed mana compensation");
         if (!matched) {
             // A part with no DPS effect is passed over; the line's other parts still count ("-5% Physique and +8%
             // additional damage").
-            const bool inert = !penetration && std::ranges::any_of(inertPatterns(), [&](const std::regex& r) {
+            const bool inert = !penetration && !compensation && std::ranges::any_of(inertPatterns(), [&](const std::regex& r) {
                                    return std::regex_search(core, r);
                                });
             if (inert) {

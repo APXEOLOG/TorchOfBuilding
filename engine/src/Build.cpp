@@ -640,7 +640,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (!p.value("enabled", true)) continue;
         const std::string name = p.value("name", "");
         const nlohmann::json* card = data.skill(name);
-        TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
+        TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active) | bit(SkillTag::Passive);
         if (const double sealed = percentStat(card, "Sealed Mana", 0.0); sealed > 0.0) {
             std::vector<double> multipliers;
             for (const auto& sup : p.value("supports", nlohmann::json::array()))

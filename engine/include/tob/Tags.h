@@ -55,6 +55,7 @@ enum class SkillTag : std::uint8_t {
     Active,         // any non-support skill ("+X Active Skill Level")
     Minion,         // minion-only mods; player skills never have it, so those mods stay inert
     Main,           // the build's main skill ("+4 Main Skill Level")
+    Passive,        // a passive skill slot's skill ("+2 Passive Skill Level")
     Count
 };
 

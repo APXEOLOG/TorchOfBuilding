@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <fstream>
 #include <map>
 
@@ -2310,4 +2311,175 @@ TEST_CASE("Off The Beaten Track fixes each support's Mana Multiplier; Ward adds 
     CHECK(run({{{"name", "Test Ward"}, {"supports", {{{"name", "Test Lifeward"}}}}}},
               {"Adds 13% of Sealed Mana as Energy Shield", "Adds 13% of Sealed Life as Energy Shield"})
               .maxEnergyShield == Approx(1337 * 0.5 * 0.13));
+}
+
+TEST_CASE("Defences: Armor, Evasion, resistances and Block by the tlidb manual's rules") {
+    auto run = [](std::initializer_list<const char*> lines, nlohmann::json vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        nlohmann::json chest = {{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) chest["lines"].push_back(l);
+        build["items"].push_back(chest);
+        return calculateDefences(loadBuild(attackData(), build));
+    };
+    // Armor: gear and flat lines, scaled; reduction against a level 90 enemy, 60% of it against non-Physical.
+    const Defences armor = run({"+1000 Gear Armor", "+500 Armor", "+20% Armor", "+10% additional Armor"});
+    CHECK(armor.armor == Approx(1500 * 1.2 * 1.1));
+    const double reduction = 1980.0 / (0.9 * 1980.0 + 3000 + 300 * 90);
+    CHECK(armor.armorReduction == Approx(reduction));
+    CHECK(armor.armorReductionNonPhysical == Approx(reduction * 0.6));
+    CHECK(run({"+1000 Armor", "+15% Armor Effective Rate for Non-Physical Damage"}).armorReductionNonPhysical ==
+          Approx(1000.0 / (900 + 3000 + 27000) * 0.75));
+    CHECK(run({"+1000 Armor"}, {{"enemy level", 50}}).armorReduction == Approx(1000.0 / (900 + 3000 + 15000)));
+    CHECK(run({"+10000000 Armor"}).armorReduction == Approx(0.8));   // capped
+    // Evasion: 2 per level gained; evade chance against 680 Accuracy, at most 75%.
+    const Defences evasion = run({"+1000 gear Evasion", "+50% Evasion"});
+    CHECK(evasion.evasion == Approx((2 * 99 + 1000) * 1.5));
+    CHECK(evasion.evadeChance ==
+          Approx(1.0 - 680 * 1.15 / (680 + 0.5 * std::pow((2 * 99 + 1000) * 1.5, 0.75))));
+    CHECK(run({"+100000000 Evasion"}).evadeChance == Approx(0.75));
+    CHECK(run({}).evadeChance == 0.0);   // too little Evasion evades nothing
+    // Resistances: Elemental counts for all three; the effective one stops at the max (60% + lines, at most 90%).
+    const Defences res = run({"+40% Elemental Resistance", "+30% Fire and Cold Resistance", "+20% Elemental and Erosion Resistance",
+                              "+5% Max Fire Resistance", "+40% Max Cold Resistance"});
+    CHECK(res.fire.total == Approx(90));
+    CHECK(res.fire.max == Approx(65));
+    CHECK(res.fire.effective == Approx(65));
+    CHECK(res.cold.max == Approx(90));
+    CHECK(res.cold.effective == Approx(90));
+    CHECK(res.lightning.effective == Approx(60));
+    CHECK(res.erosion.effective == Approx(20));
+    CHECK(run({"-30% Erosion Resistance"}).erosion.effective == Approx(-30));
+    // Block: chances up to 100%; the ratio from 30%, up to 60% (+ upper limit lines), never above 80%.
+    const Defences block = run({"+30% Attack Block Chance", "+80% Spell Block Chance", "+30% Spell Block Chance", "+20% Block Ratio"});
+    CHECK(block.attackBlock == Approx(30));
+    CHECK(block.spellBlock == Approx(100));
+    CHECK(block.blockRatio == Approx(50));
+    CHECK(run({"+50% Block Ratio"}).blockRatio == Approx(60));
+    CHECK(run({"+50% Block Ratio", "+50% Block Ratio Upper Limit"}).blockRatio == Approx(80));
+    // Combined lines.
+    CHECK(run({"+80 Armor and Evasion"}).armor == Approx(80));
+    CHECK(run({"+100 Max Life and Max Energy Shield"}).maxEnergyShield == Approx(100));
+    CHECK(run({"+10% Max Life and Max Mana"}).maxMana == Approx(535 * 1.1));
+}
+
+TEST_CASE("Sealed Mana Compensation for a named skill or a tag reaches only that skill's seal") {
+    GameData data = attackData();
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    data.skills["Steadfast"] = {{"name", "Steadfast"}, {"tags", {"Aura", "Area"}},
+                                {"stats", {{"Sealed Mana", "50%"}}}, {"levels", table({})}};
+    data.skills["Precise: Steadfast"] = {{"name", "Precise: Steadfast"}, {"tags", {"Aura", "Area"}},
+                                         {"stats", {{"Sealed Mana", "50%"}}}, {"levels", table({})}};
+    data.skills["Test Focus"] = {{"name", "Test Focus"}, {"tags", {"Focus", "Persistent"}},
+                                 {"stats", {{"Sealed Mana", "20%"}}}, {"levels", table({})}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = {{{"name", "Steadfast"}}, {{"name", "Test Focus"}}, {{"name", "Precise: Steadfast"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateDefences(loadBuild(data, build));
+    };
+    auto seal = [](const Defences& d, const std::string& skill) {
+        for (const Defences::Seal& s : d.seals)
+            if (s.skill == skill) return s.percent;
+        return -1.0;
+    };
+    const Defences named = run({"+25% Sealed Mana Compensation for Steadfast"});
+    CHECK(seal(named, "Steadfast") == Approx(50 / 1.25));
+    CHECK(seal(named, "Test Focus") == Approx(20));
+    CHECK(seal(named, "Precise: Steadfast") == Approx(50 / 1.25));   // an aura's lines cover its Precise version
+    const Defences tagged = run({"+25% Sealed Mana Compensation for Focus Skills", "+25% Sealed Mana Compensation for Aura Skills"});
+    CHECK(seal(tagged, "Steadfast") == Approx(50 / 1.25));
+    CHECK(seal(tagged, "Test Focus") == Approx(20 / 1.25));
+}
+
+TEST_CASE("Guaranteed Critical Strikes and Passive Skill Level") {
+    CHECK(withLines({"This skill is guaranteed to land Critical Strikes"}).critChance == Approx(1.0));
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                std::format("+{}% additional damage", i)}}});
+    data.skills["Test Wrath"] = {{"name", "Test Wrath"}, {"tags", {"Aura", "Area"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", rows}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = {{{"name", "Test Wrath"}, {"level", 20}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build)).hitDps;
+    };
+    // The aura's level 22 line replaces its level 20 one.
+    CHECK(run({"+2 Passive Skill Level"}) / run({}) == Approx(1.22 / 1.20));
+}
+
+TEST_CASE("Armor against non-Physical Damage: the 80% cap comes after the 60% share (owner)") {
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"},
+                              {"lines", {"+10000000 Armor", "+80% Armor Effective Rate for Non-Physical Damage"}}});
+    const Defences d = calculateDefences(loadBuild(attackData(), build));
+    CHECK(d.armorReduction == Approx(0.8));
+    CHECK(d.armorReductionNonPhysical == Approx(0.8));   // 1.11 x 140% before the cap
+    nlohmann::json plain = attackBuild(false, false);
+    plain["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", {"+10000000 Armor"}}});
+    // The share of an uncapped reduction: about 1 / 0.9 x 60%.
+    CHECK(calculateDefences(loadBuild(attackData(), plain)).armorReductionNonPhysical == Approx(0.6 / 0.9).epsilon(0.01));
+}
+
+TEST_CASE("EHP: the pool, hit damage taken by type, avoidance, and damage over time") {
+    auto run = [](std::initializer_list<const char*> lines, nlohmann::json flags = nlohmann::json::array()) {
+        nlohmann::json build = attackBuild(false, false);
+        if (!flags.empty()) build["config"]["flags"] = flags;
+        nlohmann::json chest = {{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) chest["lines"].push_back(l);
+        build["items"].push_back(chest);
+        return calculateDefences(loadBuild(attackData(), build));
+    };
+    // Pool: Life + Energy Shield; Mana taken first stretches it until Mana runs out.
+    CHECK(run({"+663 Max Energy Shield"}).ehpPool == Approx(1337 + 663));
+    CHECK(run({"20% of damage is taken from Mana before Life"}).ehpPool == Approx(1337 / 0.8));   // Mana lasts (334 of 535)
+    CHECK(run({"60% of damage is taken from Mana before Life"}).ehpPool == Approx(1337 + 535));   // Mana runs out first
+    // Half bypassing Energy Shield: Life goes at half the rate while Energy Shield lasts.
+    CHECK(run({"+1000 Max Energy Shield", "Half of the damage taken bypasses Energy Shield"}).ehpPool == Approx(1337 + 1000));
+    CHECK(run({"+5000 Max Energy Shield", "Half of the damage taken bypasses Energy Shield"}).ehpPool == Approx(1337 * 2));
+
+    // Hits: Armor for Physical, Armor's non-Physical share and resistance for the rest, damage-taken lines on top.
+    const Defences d = run({"+3000 Armor", "+40% Fire Resistance", "-20% additional Physical Damage taken", "+10% damage taken"});
+    const double armor = 3000.0 / (0.9 * 3000 + 3000 + 27000);
+    CHECK(d.physicalEhp.taken == Approx((1 - armor) * 0.8 * 1.1));
+    CHECK(d.fireEhp.taken == Approx((1 - armor * 0.6) * 0.6 * 1.1));
+    CHECK(d.fireEhp.maxHit == Approx(1337 / d.fireEhp.taken));
+    CHECK(d.erosionEhp.taken == Approx((1 - armor * 0.6) * 1.1));
+    // Damage over time: no Armor.
+    CHECK(d.fireEhp.dotEhp == Approx(1337 / (0.6 * 1.1)));
+    CHECK(d.physicalEhp.dotEhp == Approx(1337 / (0.8 * 1.1)));
+    // Taken conversion: converted Physical meets Fire Resistance; "random Elemental" is a third each.
+    const Defences conv = run({"+75% Fire Resistance", "Converts 40% of Physical Damage taken to Fire Damage"});
+    CHECK(conv.physicalEhp.taken == Approx(0.6 + 0.4 * 0.4));   // fire resistance stops at 60%
+    const Defences random = run({"+60% Cold Resistance", "Converts 30% of Physical Damage taken to random Elemental Damage"});
+    CHECK(random.physicalEhp.taken == Approx(0.7 + 0.1 + 0.1 * 0.4 + 0.1));
+    // Taken conversion applies to every form of damage (tlidb Damage Type Conversion).
+    CHECK(random.physicalEhp.dotEhp == Approx(1337 / (0.7 + 0.1 + 0.04 + 0.1)));
+    // Avoidance: evade, Chance to Avoid Damage and Block; spells meet 60% of Evasion (owner).
+    const Defences avoid = run({"+30000 Evasion", "+40% Attack Block Chance", "+20% Spell Block Chance",
+                                "+10% chance to avoid damage"});
+    auto evade = [](double e) { return 1.0 - 680 * 1.15 / (680 + 0.5 * std::pow(e, 0.75)); };
+    CHECK(avoid.evadeChance == Approx(evade(30000 + 198)));
+    CHECK(avoid.spellEvadeChance == Approx(evade((30000 + 198) * 0.6)));
+    CHECK(avoid.coldEhp.attackEhp == Approx(avoid.coldEhp.maxHit / ((1 - avoid.evadeChance) * 0.9 * (1 - 0.4 * 0.3))));
+    CHECK(avoid.coldEhp.spellEhp == Approx(avoid.coldEhp.maxHit / ((1 - avoid.spellEvadeChance) * 0.9 * (1 - 0.2 * 0.3))));
+    CHECK(run({"+30000 Evasion", "Spell Damage will not additionally reduce Evasion by default"}).spellEvadeChance ==
+          Approx(evade(30000 + 198)));
+    CHECK(run({"+30000 Evasion", "+50% additional Evasion on Spell Damage"}).spellEvadeChance ==
+          Approx(evade((30000 + 198) * 0.6 * 1.5)));
+    CHECK(run({"+80% chance to avoid damage"}).avoidChance == Approx(0.6));   // capped
+    // Lines that read your defences see them.
+    CHECK(run({"+60000 Armor", "-35% additional Damage Over Time taken when having at least 50000 Armor"}).erosionEhp.dotEhp ==
+          Approx(1337 / 0.65));
 }

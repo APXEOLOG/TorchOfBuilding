@@ -577,7 +577,7 @@ TEST_CASE("Defence and utility lines have no DPS effect, unless they mention dam
                              "Reverse Knocks Back enemies every 0.3s", "+3 Max Restoration Skill Charges",
                              "Restoration Skills: +20% Restoration Effect", "+10% Bond gaining speed",
                              "+10% Projectile Size", "+20% Projectile Range", "Cannot block Attacks",
-                             "+120 Fire Damage Reflection", "+20% Critical Strike Damage Mitigation",
+                             "+120 Fire Damage Reflection",
                              "+4% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
                              "+3% additional Spirit Magus Skill Damage", "+1 Spirit Magus Skill Level"}) {
         INFO(line);
@@ -592,6 +592,8 @@ TEST_CASE("Defence and utility lines have no DPS effect, unless they mention dam
         INFO(line);
         CHECK_FALSE(parseModLine(line).inert);
     }
+    // Defences the EHP reads (no DPS effect either).
+    CHECK(parseModLine("+20% Critical Strike Damage Mitigation").mods.at(0).stat == "CritDamageMitigation");
     // Origin of Spirit Magus is the buff on you, still parsed.
     CHECK_FALSE(parseModLine("+52% Origin of Spirit Magus effect for the supported skill").inert);
 }
@@ -1065,4 +1067,59 @@ TEST_CASE("Channelled stack lines") {
         INFO(inert);
         CHECK(parseModLine(inert).inert);
     }
+}
+
+TEST_CASE("Several damage types: added damage and gained-as damage give each type the value") {
+    ParseResult added = parseModLine("Adds 5 - 10 Cold, Fire, Lightning, and Physical Damage to Spells");
+    REQUIRE(added.ok);
+    REQUIRE(added.mods.size() == 8);
+    DamageTypeMask types = 0;
+    for (const Mod& m : added.mods) {
+        CHECK(m.requiredTags == bit(SkillTag::Spell));
+        CHECK(m.value == Approx(m.stat == "AddedDamageMin" ? 5 : 10));
+        types |= m.damageTypes;
+    }
+    CHECK(types == (kElementalMask | bit(DamageType::Physical)));
+    CHECK(parseModLine("Adds 5 - 10 Cold and Fire Damage to Spells").mods.size() == 4);
+
+    ParseResult gained = parseModLine("Adds 10% of Physical Damage as Fire, Cold, and Lightning Damage");
+    REQUIRE(gained.ok);
+    REQUIRE(gained.mods.size() == 3);
+    CHECK(gained.mods[0].group == "physical>fire");
+    CHECK(gained.mods[2].group == "physical>lightning");
+    CHECK(gained.mods[1].value == Approx(10));
+}
+
+TEST_CASE("Defence lines: resistances, Max Resistance, Block Ratio, Armor's non-Physical rate") {
+    ParseResult r = parseModLine("+8% Elemental and Erosion Resistance");
+    REQUIRE(r.ok);
+    CHECK(r.mods.size() == 4);
+    ParseResult max = parseModLine("+3% Max Cold Resistance");
+    REQUIRE(max.ok);
+    CHECK(max.mods[0].stat == "MaxColdResistance");
+    CHECK(parseModLine("+5% Block Ratio Upper Limit").mods[0].stat == "MaxBlockRatio");
+    CHECK(parseModLine("+12% Armor Effective Rate against non-Physical Damage").mods[0].stat == "ArmorNonPhysicalRate");
+    // Minions' lines are still not the player's.
+    CHECK(parseModLine("+26% Minion Max Life").inert);
+}
+
+TEST_CASE("Sealed Mana Compensation for a skill, a tag, or the supported skill") {
+    ParseResult named = parseModLine("+20% Sealed Mana Compensation for Steadfast");
+    REQUIRE(named.ok);
+    CHECK(named.mods[0].stat == "SealedManaCompensationFor:steadfast");
+    ParseResult tagged = parseModLine("+8% Sealed Mana Compensation for Aura Skills");
+    REQUIRE(tagged.ok);
+    CHECK(tagged.mods[0].requiredTags == bit(SkillTag::Aura));
+    // No card tag for Spirit Magus skills: reported, not guessed.
+    CHECK_FALSE(parseModLine("+8% Sealed Mana Compensation for Spirit Magus Skills").ok);
+}
+
+TEST_CASE("Passive Skill Level and guaranteed Critical Strikes") {
+    ParseResult level = parseModLine("+2 Passive Skill Level");
+    REQUIRE(level.ok);
+    CHECK(level.mods[0].stat == "SkillLevel");
+    CHECK(level.mods[0].requiredTags == bit(SkillTag::Passive));
+    ParseResult crit = parseModLine("This skill is guaranteed to land Critical Strikes");
+    REQUIRE(crit.ok);
+    CHECK(crit.mods[0].stat == "GuaranteedCrit");
 }

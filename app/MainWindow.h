@@ -122,6 +122,7 @@ private:
     QDoubleSpinBox* armorNonPhys_;
     QTextBrowser* output_;
     DefenceGlance* defences_ = nullptr;
+    QTextBrowser* defenceStats_ = nullptr;   // Armor, Evasion, resistances and Block under the orbs
     QTreeWidget* sheet_;    // character sheet: totals by group, each expanding to its sources
     QTreeWidget* calcs_;    // the calculation breakdown, one collapsible section per part
     QTableWidget* lines_;

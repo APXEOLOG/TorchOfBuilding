@@ -43,6 +43,7 @@
 #include <QDateTime>
 #include <QStandardPaths>
 #include <QLabel>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPalette>
 #include <QPlainTextEdit>
@@ -746,8 +747,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     heading("DPS");
     mainLayout->addWidget(output_, 1);
     heading("Defences");
+    // The lower half: the Life and Mana orbs, and the other defences under them.
+    auto* defencePage = new QWidget;
+    auto* defenceLayout = new QVBoxLayout(defencePage);
+    defenceLayout->setContentsMargins(0, 0, 0, 0);
+    defenceLayout->setSpacing(0);
     defences_ = new DefenceGlance;
-    mainLayout->addWidget(defences_);
+    defenceLayout->addWidget(defences_);
+    defenceStats_ = new QTextBrowser;
+    defenceStats_->setFrameShape(QFrame::NoFrame);
+    defenceLayout->addWidget(defenceStats_, 1);
+    mainLayout->addWidget(defencePage, 1);
     resultTabs->addTab(mainPage, "Main");
     resultTabs->addTab(withSearch(sheet_, "Search stats and sources (e.g. Spell Damage, Helmet)"), "Sheet");
     resultTabs->addTab(withSearch(calcs_, "Search the calculation"), "Calcs");
@@ -1407,6 +1417,7 @@ void MainWindow::recalculate() {
     if (state_.main.name.empty()) {
         output_->setHtml("<h2>No main skill</h2><p>Pick a main skill on the <i>Skills</i> tab.</p>");
         defences_->setDefences(calculateDefences(state_));
+        defenceStats_->clear();
         sheet_->clear();
         calcs_->clear();
         linesStale_ = true;
@@ -1487,6 +1498,51 @@ void MainWindow::recalculate() {
                    "<i>Calcs</i>.</p>").arg(muted);
     output_->setHtml(out);
     defences_->setDefences(r.defences);
+
+    // Defences under the orbs, in the same rows.
+    const Defences& d = r.defences;
+    QString def = "<table width='100%' cellspacing='3' cellpadding='6'>";
+    auto defRow = [&def, &card](const QString& name, const QString& value) {
+        def += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
+               "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
+    };
+    auto pct = [](double v, int digits = 1) { return QString::number(v, 'f', digits) + " %"; };
+    defRow("Armor", QString("%1 <span style='color:%2'>(%3 Physical, %4 other)</span>")
+                        .arg(QString::number(std::llround(d.armor)), muted, pct(d.armorReduction * 100.0),
+                             pct(d.armorReductionNonPhysical * 100.0)));
+    defRow("Evasion", QString("%1 <span style='color:%2'>(%3 attacks, %4 spells)</span>")
+                          .arg(QString::number(std::llround(d.evasion)), muted, pct(d.evadeChance * 100.0),
+                               pct(d.spellEvadeChance * 100.0)));
+    if (d.avoidChance > 0) defRow("Chance to avoid damage", pct(d.avoidChance * 100.0, 0));
+    // Resistances as in game: what applies, then the max; red when the lines fall short of the max.
+    auto resistance = [&](const QString& name, const Defences::Resistance& res) {
+        QString shown = pct(res.effective, 0);
+        if (res.effective < res.max) shown = "<span style='color:#e05555'>" + shown + "</span>";
+        defRow(name + " Resistance", QString("%1 <span style='color:%2'>/ %3 max</span>").arg(shown, muted, pct(res.max, 0)));
+    };
+    resistance("Fire", d.fire);
+    resistance("Cold", d.cold);
+    resistance("Lightning", d.lightning);
+    resistance("Erosion", d.erosion);
+    defRow("Block chance", QString("%1 Attack, %2 Spell").arg(pct(d.attackBlock, 0), pct(d.spellBlock, 0)));
+    defRow("Block ratio", pct(d.blockRatio, 0));
+    def += "</table>";
+    // Effective HP by incoming damage type (Defence.h): the biggest hit survived, the average over many attack or
+    // spell hits, and damage over time.
+    const QLocale numbers(QLocale::English);
+    auto whole = [&numbers](double v) { return std::isfinite(v) ? numbers.toString(std::llround(v)) : QString("-"); };
+    def += QString("<p style='color:%1; margin:6px 3px 0 3px'>Effective HP: pool %2 (unsealed Life, Energy Shield and "
+                   "Mana taken first)</p>").arg(muted, whole(d.ehpPool));
+    def += "<table width='100%' cellspacing='3' cellpadding='5'><tr style='color:" + muted +
+           "'><td></td><td align='right'>Max hit</td><td align='right'>Attacks</td><td align='right'>Spells</td>"
+           "<td align='right'>DoT</td></tr>";
+    for (const auto& [name, e] : {std::pair{"Physical", d.physicalEhp}, {"Fire", d.fireEhp}, {"Cold", d.coldEhp},
+                                  {"Lightning", d.lightningEhp}, {"Erosion", d.erosionEhp}})
+        def += "<tr bgcolor='" + card + "'><td>" + QString(name) + "</td><td align='right'><b>" + whole(e.maxHit) +
+               "</b></td><td align='right'>" + whole(e.attackEhp) + "</td><td align='right'>" + whole(e.spellEhp) +
+               "</td><td align='right'>" + whole(e.dotEhp) + "</td></tr>";
+    def += "</table>";
+    defenceStats_->setHtml(def);
 
     // Sheet: group > stat > source kind > source. Calcs: section > line. Rows the user opened stay open.
     std::vector<TreeNode> calcSections;

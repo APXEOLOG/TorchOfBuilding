@@ -1,6 +1,11 @@
 #include "tob/Defence.h"
 
 #include <algorithm>
+#include <array>
+#include <limits>
+#include <cctype>
+#include <cmath>
+#include <string>
 
 namespace tob {
 
@@ -9,6 +14,15 @@ namespace {
 // tlidb: players have 50 Max Life and 40 Max Mana, +13 and +5 for every level gained.
 constexpr double kBaseLife = 50.0, kLifePerLevel = 13.0;
 constexpr double kBaseMana = 40.0, kManaPerLevel = 5.0;
+constexpr double kEvasionPerLevel = 2.0;
+// tlidb Armor, Evade, Resistance and Block.
+constexpr double kArmorCap = 0.8, kArmorNonPhysicalRate = 60.0, kArmorLevelCap = 90.0;
+constexpr double kEvadeCap = 0.75;
+constexpr double kSpellEvasionShare = 0.6;   // owner: spells reduce your Evasion by 40% by default
+constexpr double kAvoidCap = 0.6;            // tlidb Chance to Avoid Damage
+constexpr double kBaseMaxResistance = 60.0, kMaxResistanceCap = 90.0;
+constexpr double kBaseBlockRatio = 30.0, kBaseMaxBlockRatio = 60.0, kBlockRatioCap = 80.0, kBlockChanceCap = 100.0;
+constexpr double kDefaultEnemyLevel = 90.0, kDefaultEnemyAccuracy = 680.0;   // the accuracy is ASSUMED
 
 double scaled(const ModDB& db, const char* stat, double base, const EvalContext& ctx) {
     return (base + db.sum(ModType::Base, {stat}, ctx)) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0) *
@@ -32,9 +46,15 @@ Defences calculateDefences(const BuildState& build) {
         const EvalContext skillCtx{s.tags, 0, &build.config, s.name, nullptr};
         double multiplier = 1.0;
         for (double m : s.supportMultipliers) multiplier *= fixedMultiplier > 0.0 ? fixedMultiplier / 100.0 : m;
+        // Lines naming the skill ("for Steadfast") carry its lower-cased name in the stat. An item naming an aura works
+        // for its Precise version too (owner), so "Precise: Steadfast" also reads the "steadfast" lines.
+        std::string lower = s.name;
+        std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower.starts_with("precise: ")) lower.erase(0, 9);
+        const std::string named = "SealedManaCompensationFor:" + lower;
         const double compensation =
-            (1.0 + db.sum(ModType::Increased, {"SealedManaCompensation"}, skillCtx) / 100.0) *
-            db.more({"SealedManaCompensation"}, skillCtx);
+            (1.0 + db.sum(ModType::Increased, {"SealedManaCompensation", named}, skillCtx) / 100.0) *
+            db.more({"SealedManaCompensation", named}, skillCtx);
         const double percent = compensation > 0.0 ? s.sealedPct * multiplier / compensation : 0.0;
         const bool life = db.sum(ModType::Base, {"SealsLife"}, skillCtx) > 0.0;
         d.seals.push_back({s.name, percent, life});
@@ -55,6 +75,125 @@ Defences calculateDefences(const BuildState& build) {
                         d.maxLife * db.sum(ModType::Base, {"LifeToEnergyShield"}, ctx) / 100.0 +
                         d.sealedMana * db.sum(ModType::Base, {"SealedManaToEnergyShield"}, ctx) / 100.0 +
                         d.sealedLife * db.sum(ModType::Base, {"SealedLifeToEnergyShield"}, ctx) / 100.0;
+
+    // Armor and Evasion against the attacker in Config.
+    const double enemyLevel = build.config.var("enemy level").value_or(kDefaultEnemyLevel);
+    const double accuracy = build.config.var("enemy accuracy").value_or(kDefaultEnemyAccuracy);
+    d.armor = std::max(0.0, scaled(db, "Armor", 0.0, ctx));
+    // The 80% cap comes after the non-Physical share (owner): high enough Armor reaches it against both.
+    const double armorShare = d.armor / (0.9 * d.armor + 3000.0 + 300.0 * std::min(enemyLevel, kArmorLevelCap));
+    d.armorReduction = std::min(kArmorCap, armorShare);
+    d.armorReductionNonPhysical = std::min(
+        kArmorCap, armorShare * (kArmorNonPhysicalRate + db.sum(ModType::Base, {"ArmorNonPhysicalRate"}, ctx)) / 100.0);
+    d.evasion = std::max(0.0, scaled(db, "Evasion", kEvasionPerLevel * levels, ctx));
+    auto evade = [&](double evasion) {
+        return accuracy > 0.0
+                   ? std::clamp(1.0 - accuracy * 1.15 / (accuracy + 0.5 * std::pow(evasion, 0.75)), 0.0, kEvadeCap)
+                   : 0.0;
+    };
+    d.evadeChance = evade(d.evasion);
+    const bool noSpellPenalty = db.sum(ModType::Base, {"NoSpellEvasionPenalty"}, ctx) > 0.0;
+    d.spellEvadeChance = evade(d.evasion * (noSpellPenalty ? 1.0 : kSpellEvasionShare) * db.more({"SpellEvasion"}, ctx));
+    d.avoidChance = std::clamp(db.sum(ModType::Base, {"AvoidDamage"}, ctx) / 100.0, 0.0, kAvoidCap);
+
+    auto resistance = [&](const char* kind) {
+        Defences::Resistance r;
+        r.total = db.sum(ModType::Base, {std::string(kind) + "Resistance"}, ctx);
+        r.max = std::min(kMaxResistanceCap, kBaseMaxResistance + db.sum(ModType::Base, {"Max" + std::string(kind) + "Resistance"}, ctx));
+        r.effective = std::min(r.total, r.max);
+        return r;
+    };
+    d.fire = resistance("Fire");
+    d.cold = resistance("Cold");
+    d.lightning = resistance("Lightning");
+    d.erosion = resistance("Erosion");
+
+    d.attackBlock = std::clamp(db.sum(ModType::Base, {"AttackBlock"}, ctx), 0.0, kBlockChanceCap);
+    d.spellBlock = std::clamp(db.sum(ModType::Base, {"SpellBlock"}, ctx), 0.0, kBlockChanceCap);
+    const double maxRatio = std::min(kBlockRatioCap, kBaseMaxBlockRatio + db.sum(ModType::Base, {"MaxBlockRatio"}, ctx));
+    d.blockRatio = std::clamp(kBaseBlockRatio + db.sum(ModType::Base, {"BlockRatio"}, ctx), 0.0, maxRatio);
+
+    // EHP. Lines that read the character's defences ("when having at least 50000 Armor") see the values above.
+    Config cfg = build.config;
+    for (const auto& [var, value] : {std::pair{"armor", d.armor}, {"evasion", d.evasion}, {"max life", d.maxLife},
+                                     {"max mana", d.maxMana}, {"max energy shield", d.maxEnergyShield}})
+        if (!cfg.var(var)) cfg.vars[var] = value;
+    const EvalContext ectx{0, 0, &cfg, "", nullptr};
+
+    const double life = std::max(0.0, d.unsealedLife), shield = std::max(0.0, d.maxEnergyShield);
+    const double bypass = std::clamp(db.sum(ModType::Base, {"EnergyShieldBypass"}, ectx) / 100.0, 0.0, 1.0);
+    const double beforeMana = bypass > 0.0 ? std::min(life / bypass, life + shield) : life + shield;
+    const double manaFirst = std::clamp(db.sum(ModType::Base, {"ManaBeforeLife"}, ectx) / 100.0, 0.0, 1.0);
+    const double mana = std::max(0.0, d.unsealedMana);
+    d.ehpPool = manaFirst >= 1.0 ? beforeMana + mana
+                                 : std::min(beforeMana / (1.0 - manaFirst), beforeMana + mana);
+
+    enum Type { Physical, Fire, Cold, Lightning, Erosion, kTypes };
+    static constexpr const char* kNames[kTypes] = {"physical", "fire", "cold", "lightning", "erosion"};
+    static constexpr DamageType kDamage[kTypes] = {DamageType::Physical, DamageType::Fire, DamageType::Cold,
+                                                   DamageType::Lightning, DamageType::Erosion};
+    const double resistances[kTypes] = {0.0, d.fire.effective, d.cold.effective, d.lightning.effective, d.erosion.effective};
+
+    // Damage taken per 1 damage of type u, after mitigation: hits meet Armor, damage over time does not.
+    auto mitigated = [&](int u, bool hit) {
+        EvalContext tctx = ectx;
+        tctx.damageTypes = bit(kDamage[u]);
+        const double armor = !hit ? 0.0 : u == Physical ? d.armorReduction : d.armorReductionNonPhysical;
+        const char* specific = hit ? "IncomingHitDamage" : "IncomingDotDamage";
+        const double plain = 1.0 + db.sum(ModType::Increased, {"IncomingDamage", specific}, tctx) / 100.0;
+        return (1.0 - armor) * (1.0 - resistances[u] / 100.0) * std::max(0.0, plain) *
+               db.more({"IncomingDamage", specific}, tctx);
+    };
+    // Where 1 damage of type t goes: "Converts X% of Physical Damage taken to Fire Damage". Over 100% in total is
+    // scaled down to 100%.
+    auto shares = [&](int t) {
+        std::array<double, kTypes> to{};
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "TakenConversion" || !db.applies(m, ectx)) continue;
+            const auto arrow = m.group.find('>');
+            if (arrow == std::string::npos || m.group.substr(0, arrow) != kNames[t]) continue;
+            const std::string target = m.group.substr(arrow + 1);
+            const double v = db.effectiveValue(m, ectx) / 100.0;
+            if (target == "random elemental")
+                for (int u : {Fire, Cold, Lightning}) to[u] += v / 3.0;
+            else
+                for (int u = 0; u < kTypes; ++u)
+                    if (target == kNames[u]) to[u] += v;
+        }
+        double moved = 0.0;
+        for (double v : to) moved += v;
+        if (moved > 1.0)
+            for (double& v : to) v /= moved;
+        to[t] += std::max(0.0, 1.0 - moved);
+        return to;
+    };
+    auto taken = [&](int t, bool hit, bool convert) {
+        if (!convert) return mitigated(t, hit);
+        const auto to = shares(t);
+        double sum = 0.0;
+        for (int u = 0; u < kTypes; ++u)
+            if (to[u] > 0.0) sum += to[u] * mitigated(u, hit);
+        return sum;
+    };
+    const double attackAvoid =
+        (1.0 - d.evadeChance) * (1.0 - d.avoidChance) * (1.0 - d.attackBlock / 100.0 * d.blockRatio / 100.0);
+    const double spellAvoid =
+        (1.0 - d.spellEvadeChance) * (1.0 - d.avoidChance) * (1.0 - d.spellBlock / 100.0 * d.blockRatio / 100.0);
+    auto ehp = [&](int t) {
+        Defences::TypeEhp e;
+        e.taken = taken(t, true, true);
+        e.maxHit = e.taken > 0.0 ? d.ehpPool / e.taken : std::numeric_limits<double>::infinity();
+        e.attackEhp = attackAvoid > 0.0 ? e.maxHit / attackAvoid : std::numeric_limits<double>::infinity();
+        e.spellEhp = spellAvoid > 0.0 ? e.maxHit / spellAvoid : std::numeric_limits<double>::infinity();
+        const double dot = taken(t, false, true);
+        e.dotEhp = dot > 0.0 ? d.ehpPool / dot : std::numeric_limits<double>::infinity();
+        return e;
+    };
+    d.physicalEhp = ehp(Physical);
+    d.fireEhp = ehp(Fire);
+    d.coldEhp = ehp(Cold);
+    d.lightningEhp = ehp(Lightning);
+    d.erosionEhp = ehp(Erosion);
     return d;
 }
 

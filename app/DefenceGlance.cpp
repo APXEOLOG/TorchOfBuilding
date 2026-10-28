@@ -14,7 +14,7 @@
 namespace {
 
 constexpr int kHexHeight = 140;   // at most; smaller when the pane is narrow
-constexpr int kTop = 6;
+constexpr int kTop = 2;
 constexpr int kTextGap = 8;      // hexagon to its text
 constexpr int kMidGap = 24;      // Life column to Mana column
 constexpr double kTextScale = 1.25;

@@ -127,6 +127,16 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     const tob::Defences& d = r.defences;
     std::cout << "Defences: Life " << d.maxLife << " (sealed " << d.sealedLifePercent << "%), Mana " << d.maxMana
               << " (sealed " << d.sealedManaPercent << "%), Energy Shield " << d.maxEnergyShield << "\n";
+    std::cout << "  Armor " << d.armor << " (" << d.armorReduction * 100 << "% physical, " << d.armorReductionNonPhysical * 100
+              << "% other), Evasion " << d.evasion << " (" << d.evadeChance * 100 << "% evade), resistances fire "
+              << d.fire.effective << "/" << d.fire.max << " cold " << d.cold.effective << "/" << d.cold.max << " lightning "
+              << d.lightning.effective << "/" << d.lightning.max << " erosion " << d.erosion.effective << "/" << d.erosion.max
+              << ", block " << d.attackBlock << "% attack " << d.spellBlock << "% spell at " << d.blockRatio << "%\n";
+    std::cout << "  EHP pool " << d.ehpPool << "\n";
+    for (const auto& [name, e] : {std::pair{"physical", d.physicalEhp}, {"fire", d.fireEhp}, {"cold", d.coldEhp},
+                                  {"lightning", d.lightningEhp}, {"erosion", d.erosionEhp}})
+        std::cout << "  " << name << ": taken x" << e.taken << ", max hit " << e.maxHit << ", attack EHP " << e.attackEhp
+                  << ", spell EHP " << e.spellEhp << ", DoT EHP " << e.dotEhp << "\n";
     for (const tob::Defences::Seal& seal : d.seals)
         std::cout << "  seal " << seal.skill << ": " << seal.percent << "% of " << (seal.life ? "Life" : "Mana") << "\n";
     for (const tob::AilmentDps& a : r.ailments) std::cout << "  ailment " << a.name << ": " << a.dps << "\n";
@@ -167,7 +177,22 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     return 0;
 }
 
+// --parse <lines.txt>: one line of text per row -> "status <tab> stats <tab> line" (status ok, inert or fail).
+int parseLines(const std::string& path) {
+    std::ifstream in(path);
+    std::string text;
+    while (std::getline(in, text)) {
+        if (text.empty()) continue;
+        const ParseResult r = parseModLine(resolveRanges(text));
+        std::string stats;
+        for (const Mod& m : r.mods) stats += (stats.empty() ? "" : ",") + m.stat;
+        std::cout << (!r.ok ? "fail" : r.inert ? "inert" : "ok") << "\t" << (r.ok ? stats : r.error) << "\t" << text << "\n";
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--parse") return parseLines(argv[2]);
     if (argc == 4 && std::string(argv[2]) == "--build") return reportBuild(argv[1], argv[3]);
     if (argc == 6 && std::string(argv[2]) == "--build" && std::string(argv[4]) == "--stat")
         return reportBuild(argv[1], argv[3], argv[5]);
