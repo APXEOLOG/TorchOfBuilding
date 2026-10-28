@@ -2286,6 +2286,20 @@ int main(int argc, char* argv[]) {
                       banishment[0].value("effect", "") == "Tangle" && banishment[0]["cell"] == nlohmann::json::array({3, 5}) &&
                       banishment[0].value("rotation", -1) == 0,
                   "a game-log Banishment slate (BaseId 394006) reads its effect from InfluenceId 12009 and turns with its anchor");
+            // The owner's Residence of Stars (2026-10-28): unique 1011, shape 2101, anchor at column 4, row 4.
+            const std::string residenceLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+ShapeId [2101]\n"
+                "|   | |    +UniqueItmId [1011]\n"
+                "|   | |    +InfluenceId [8001]\n"
+                "|   | +Index [44]\n";
+            std::vector<std::string> residenceNotes;
+            const nlohmann::json residence =
+                gamelog::importSlates(residenceLog, boards, nlohmann::json::object(), data.slates, nlohmann::json::array(), residenceNotes);
+            check(residence.size() == 1 && residence[0].value("slate", "") == "Residence of Stars" &&
+                      residence[0].value("side", "") == "Residence" &&
+                      covers(residence[0]) == Cells{{2, 1}, {2, 2}, {3, 2}, {4, 2}, {1, 3}, {2, 3}, {3, 3}, {3, 4}},
+                  "a game-log Residence of Stars covers the owner's test board cells");
         }
         {
             // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).

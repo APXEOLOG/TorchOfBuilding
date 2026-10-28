@@ -1391,6 +1391,7 @@ const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
         {202, {{0, 0}, {0, -1}}},                     // Fallen Starlight
         {203, {{0, 0}, {1, 0}, {0, -1}}},             // A Corner of Divinity (unique 1005)
         {208, {{0, -3}, {0, -2}, {0, -1}, {0, 0}, {0, 1}, {0, 2}}},   // Space Rift (unique 1009), a whole column
+        {210, {{-1, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {0, 1}}},   // Residence of Stars (unique 1011)
         {209, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
     };
     return k;
@@ -1519,7 +1520,7 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
         // Unique 1005 is A Corner of Divinity (owner, 2026-10-28).
         std::string type = unique == 1010 ? "Pedigree of Gods" : unique == 1003 ? "Fallen Starlight" : unique == 1005 ? "A Corner of Divinity"
                          : unique == 1001 ? "Sparks of Moth Fire" : unique == 1012 ? "When Sparks Set the Prairie Ablaze"
-                         : unique == 1009 ? "Space Rift" : "";
+                         : unique == 1009 ? "Space Rift" : unique == 1011 ? "Residence of Stars" : "";
         const std::vector<std::string> candidates = !type.empty() ? std::vector<std::string>{type == "Sparks of Moth Fire" ||
                                                                        type == "When Sparks Set the Prairie Ablaze" ? "1x1" : type}
                                                                   : std::vector<std::string>{"L", "T", "Box", "S"};
@@ -1559,6 +1560,9 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
             if (type == "Sparks of Moth Fire" && logged.empty())
                 notes.push_back("Sparks of Moth Fire: its side (InfluenceId " + std::to_string(influence) + ") is not known yet; " +
                                 (old ? "kept the build's" : "up for now") + ", check it");
+        } else if (type == "Residence of Stars") {
+            // Residence of Stars (unique 1011, the owner's test board, 2026-10-28) copies every touching slate.
+            slate.update({{"name", type}, {"kind", "sparks"}, {"slate", type}, {"side", "Residence"}});
         } else if (type == "Space Rift") {
             // Space Rift (unique 1009) copies from the slate on one side: InfluenceId 7001 is left (owner's test board,
             // 2026-10-28) and 7002 right (ASSUMED: tlidb's Space Rift page lists left then right, and Sparks of Moth
