@@ -1378,7 +1378,8 @@ std::string joined(const nlohmann::json& mods) {
 }
 
 // The game's shapes as cells round the anchor, before turning, by ShapeId / 10: the last digit is not the shape (the
-// owner's slate 260205 reshaped from S 1012 to T 1062, 2026-10-28). From the owner's boards and the alpha tester's.
+// owner's slate 260205 reshaped from S 1012 to T 1062, 2026-10-28), except for Residence of Stars, whose 2100 and 2101
+// are mirror images (keyed by the whole id). From the owner's boards and the alpha tester's.
 const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
     static const std::map<long long, std::vector<std::pair<int, int>>> k = {
         {101, {{0, 0}, {-1, 0}, {-1, -1}, {0, 1}}},   // an S (god slate)
@@ -1391,7 +1392,8 @@ const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
         {202, {{0, 0}, {0, -1}}},                     // Fallen Starlight
         {203, {{0, 0}, {1, 0}, {0, -1}}},             // A Corner of Divinity (unique 1005)
         {208, {{0, -3}, {0, -2}, {0, -1}, {0, 0}, {0, 1}, {0, 2}}},   // Space Rift (unique 1009), a whole column
-        {210, {{-1, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {0, 1}}},   // Residence of Stars (unique 1011)
+        {2100, {{1, -2}, {1, -1}, {0, -1}, {-1, -1}, {2, 0}, {1, 0}, {0, 0}, {0, 1}}},    // Residence of Stars (unique 1011)
+        {2101, {{-1, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {0, 1}}},  // its mirror image
         {209, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
     };
     return k;
@@ -1502,13 +1504,14 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
             out.push_back(slate);
             continue;
         }
-        if (!gameShapes().contains(shapeId / 10)) {
+        const long long shapeKey = gameShapes().contains(shapeId) ? shapeId : shapeId / 10;
+        if (!gameShapes().contains(shapeKey)) {
             notes.push_back(where + ": shape " + std::to_string(shapeId) + " is not known yet; add it by hand");
             continue;
         }
         // The cells it covers, and the Slates tab's shape, turn and flip covering the same.
         std::set<std::pair<int, int>> cells;
-        for (auto [x, y] : gameShapes().at(shapeId / 10)) {
+        for (auto [x, y] : gameShapes().at(shapeKey)) {
             for (int r = 0; r < dir % 4; ++r) std::tie(x, y) = std::pair{-y, x};
             cells.insert({col + x, row + y});
         }

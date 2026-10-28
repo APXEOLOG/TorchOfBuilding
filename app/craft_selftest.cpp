@@ -2300,6 +2300,13 @@ int main(int argc, char* argv[]) {
                       residence[0].value("side", "") == "Residence" &&
                       covers(residence[0]) == Cells{{2, 1}, {2, 2}, {3, 2}, {4, 2}, {1, 3}, {2, 3}, {3, 3}, {3, 4}},
                   "a game-log Residence of Stars covers the owner's test board cells");
+            // The owner's other Residence of Stars: shape 2100, the mirror image, anchor at column 3, row 4.
+            std::vector<std::string> mirroredNotes;
+            const nlohmann::json mirrored = gamelog::importSlates(
+                "+bag+1+PageId [-4]\n|   | +Item+ShapeId [2100]\n|   | |    +UniqueItmId [1011]\n|   | +Index [34]\n", boards,
+                nlohmann::json::object(), data.slates, nlohmann::json::array(), mirroredNotes);
+            check(mirrored.size() == 1 && covers(mirrored[0]) == Cells{{3, 1}, {1, 2}, {2, 2}, {3, 2}, {2, 3}, {3, 3}, {4, 3}, {2, 4}},
+                  "a game-log Residence of Stars with shape 2100 is the mirror image");
         }
         {
             // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).
