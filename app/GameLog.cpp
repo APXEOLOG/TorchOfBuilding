@@ -1368,6 +1368,17 @@ nlohmann::json importPacts(const std::string& text, const nlohmann::json& itemId
     static const nlohmann::json kNone = nlohmann::json::object();
     const nlohmann::json& fateTexts = itemIds.contains("fates") ? itemIds["fates"] : kNone;
     const nlohmann::json& names = servants.is_object() ? servants : kNone;
+    // Levels: "ServantInfos" lists the account's Pactspirits with their star level; the level is the star level + 1
+    // (owner, 2026-10-28: Elixir Fairies star 5 is level 6). Every dump counts, a later one first; the list is cut at
+    // 30 entries like the others.
+    std::map<std::string, int> stars;
+    std::vector<const Node*> infos;
+    for (const Node& d : dumps) findAll(d, "ServantInfos", infos);
+    for (const Node* info : infos)
+        if (const Node* list = info->get("servantData"))
+            for (const Node& e : list->kids)
+                if (!e.val("servantId").empty() && !e.val("starLevel").empty())
+                    stars[e.val("servantId")] = static_cast<int>(toId(e.val("starLevel")));
     std::map<long long, std::size_t> areaSlot;   // area -> 0-2
     if (const Node* list = page->get("ContractDatas"))
         for (const Node& c : list->kids) {
@@ -1381,6 +1392,7 @@ nlohmann::json importPacts(const std::string& text, const nlohmann::json& itemId
             }
             out[static_cast<std::size_t>(area - 1)] = {{"name", names[key]}, {"fates", nlohmann::json::object()},
                                                          {"listed", nlohmann::json::array()}};
+            if (stars.contains(key)) out[static_cast<std::size_t>(area - 1)]["level"] = std::clamp(stars[key] + 1, 1, 6);
             areaSlot[area] = static_cast<std::size_t>(area - 1);
         }
     const Node* points = page->get("pointDatas");
@@ -1487,7 +1499,9 @@ std::vector<std::string> applyPacts(nlohmann::json& build, const nlohmann::json&
         for (const auto& b : before)
             if (b.value("kind", "") == "pact" && b.value("name", "") == pacts[i].value("name", "")) old = b;
         const bool same = !old.empty();
-        nlohmann::json entry = {{"name", pacts[i]["name"]}, {"kind", "pact"}, {"level", same ? old.value("level", 6) : 6},
+        const bool levelRead = pacts[i].contains("level");
+        nlohmann::json entry = {{"name", pacts[i]["name"]}, {"kind", "pact"},
+                                {"level", levelRead ? pacts[i]["level"].get<int>() : same ? old.value("level", 6) : 6},
                                 {"fates", nlohmann::json::object()}};
         if (pacts[i].contains("undetermined")) {
             // From the log; a slot it did not list keeps the build's when the build has the same Undetermined Fate.
@@ -1510,7 +1524,8 @@ std::vector<std::string> applyPacts(nlohmann::json& build, const nlohmann::json&
             for (const auto& [index, fate] : oldFates.items())
                 if (!listed.contains(toId(index))) entry["fates"][index] = fate;
         for (const auto& [index, fate] : pacts[i]["fates"].items()) entry["fates"][index] = fate;
-        if (!same) notes.push_back(pacts[i].value("name", "") + ": set its level (the log does not give it; 6 for now)");
+        if (!same && !levelRead)
+            notes.push_back(pacts[i].value("name", "") + ": set its level (the log's Pactspirit list was cut before it; 6 for now)");
         list[i] = entry;
     }
     // A place the log did not fill takes the build's next Pactspirit the log did not name, so none appears twice.

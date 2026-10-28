@@ -2328,7 +2328,9 @@ int main(int argc, char* argv[]) {
                 "|               +ContractDatas+1+servantId [2330]\n"
                 "|               |             | +areaId [1]\n"
                 "|               |             +2+servantId [5330]\n"
-                "|               |             | +areaId [3]\n";
+                "|               |             | +areaId [3]\n"
+                "+ServantInfos+servantData+1+starLevel [3]\n"
+                "|            |           | +servantId [2330]\n";
             std::vector<std::string> destinyNotes;
             const nlohmann::json destinyPacts =
                 gamelog::importPacts(destinyLog, data.itemIds, data.fates, readJson(json / "pactspirit_ids_owner.json")["servants"], destinyNotes);
@@ -2351,6 +2353,8 @@ int main(int argc, char* argv[]) {
                       keeperSlots[0].value("name", "") == "Micro Fate: Seal Compensation" && keeperSlots[0]["values"] == nlohmann::json::array({2.0}) &&
                       keeperSlots[1]["values"] == nlohmann::json::array({3.0}) && keeperSlots[2] == keptSlot && destinyNotes.empty(),
                   "a Destiny slot the log did not list keeps the build's Fate");
+            check(dream.value("level", 0) == 4 && keeper.value("level", 0) == 6,
+                  "a Pactspirit's level is its star level + 1 from the log's Pactspirit list; one the list leaves out keeps the build's");
         }
         {
             // Slates (owner's board, 2026-10-26): Index = 10 * (column + 1) + (row + 1) of the anchor, Direction quarter
