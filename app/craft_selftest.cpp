@@ -1966,6 +1966,22 @@ int main(int argc, char* argv[]) {
             check(page.is_object() && page["core"].is_array() && page["core"].size() == 1 &&
                       page["core"][0] == "Unmatched Valor" && page.contains("prism"),
                   "a game-log prism replacing the core talent leaves the page's core a list of that one talent");
+            // The owner's Bing (2026-10-28): a tree without links writes only the picked ids; Creative Genius's level 45
+            // holds two node groups, Inspiration Overflow (82001x) first and Super Sonic Protocol (82004x) second.
+            const std::string bingLog =
+                "+heroCharacterv3OverView+skillOverView\n"
+                "|                       +heroPurchaseId [4002]\n"
+                "|                       +pointOverView+heroCharacterPointDefaultActive [true]\n"
+                "|                       |             +activeId+1 [820041]\n"
+                "|                       |             |        +2 [820011]\n"
+                "+playerData+HeroPurchaseId [4002]\n"
+                "|          +Level [98]\n"
+                "|          +HeroId [810]\n";
+            const auto bing = gamelog::importCharacter(bingLog, skillJson, boards, readJson(json / "hero_traits.json"), nlohmann::json::object());
+            check(bing.traits.is_object() && bing.traits.value("tree", "") == "Creative_Genius" &&
+                      bing.traits["picks"] == nlohmann::json::array({"Inspiration Overflow", "", ""}) &&
+                      bing.traits["picks_b"] == nlohmann::json::array({"Super Sonic Protocol", "", ""}),
+                  "game-log trait picks without a tree (Bing's activeId) land in their level groups");
         }
         // Two sheets: the imported hero's (8003), then another character's (18001) after a switch.
         const std::string sheetLog =

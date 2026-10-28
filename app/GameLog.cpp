@@ -10,6 +10,8 @@
 #include "tob/Build.h"
 
 #include <algorithm>
+#include <limits>
+#include <tuple>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -985,7 +987,60 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
                                   "import, or set them in the Talents tab");
     }
 
-    if (const Node* active = findLast(dumps, "treeActivatedNodes")) {
+    // The game writes picked traits two ways: a linked tree's "treeActivatedNodes" (each pick with its Hero Memory
+    // slot), or another tree's "pointOverView" "activeId" (the picked ids only; the owner's Bing, 2026-10-28). The
+    // later one is the character's.
+    std::size_t treeAt = 0, idsAt = 0;
+    const Node* active = nullptr;
+    const Node* activeIds = nullptr;
+    for (std::size_t d = 0; d < dumps.size(); ++d) {
+        std::vector<const Node*> found;
+        findAll(dumps[d], "treeActivatedNodes", found);
+        if (!found.empty()) std::tie(treeAt, active) = std::pair{d, found.back()};
+        found.clear();
+        findAll(dumps[d], "pointOverView", found);
+        for (const Node* f : found)
+            if (const Node* ids = f->get("activeId")) std::tie(idsAt, activeIds) = std::pair{d, ids};
+    }
+    if (activeIds && (!active || idsAt > treeAt)) {
+        const nlohmann::json* tree = nullptr;
+        std::vector<const nlohmann::json*> picked;
+        for (const Node& a : activeIds->kids)
+            for (const auto& t : heroTraits)
+                for (const auto& n : t["nodes"])
+                    if (n.value("id", 0LL) == toId(a.value)) {
+                        tree = &t;
+                        picked.push_back(&n);
+                    }
+        if (tree) {
+            // Each pick goes to its level group (45, 60, 75). A level holding two node groups (ids sharing id / 10;
+            // Creative Genius) takes one of each: the lower group is the first pick, as the Hero tab lists them.
+            std::vector<long long> levels;
+            for (const auto& n : (*tree)["nodes"])
+                if (n.value("required_level", 0LL) > 1) levels.push_back(n.value("required_level", 0LL));
+            std::sort(levels.begin(), levels.end());
+            levels.erase(std::unique(levels.begin(), levels.end()), levels.end());
+            nlohmann::json picks = nlohmann::json::array({"", "", ""}), second = picks;
+            for (const nlohmann::json* n : picked) {
+                const long long level = n->value("required_level", 0LL);
+                const auto at = std::find(levels.begin(), levels.end(), level);
+                if (at == levels.end()) continue;   // the base trait
+                const auto i = static_cast<std::size_t>(at - levels.begin());
+                if (i >= 3) {
+                    out.heroNotes.push_back("trait " + n->value("name", "") + ": past the third level group, left out");
+                    continue;
+                }
+                long long lowest = std::numeric_limits<long long>::max();
+                for (const auto& m : (*tree)["nodes"])
+                    if (m.value("required_level", 0LL) == level) lowest = std::min(lowest, m.value("id", 0LL) / 10);
+                (n->value("id", 0LL) / 10 == lowest ? picks : second)[i] = n->value("name", "");
+            }
+            out.hero = tree->value("hero", "");
+            out.traits = {{"tree", tree->value("slug", "")}, {"picks", picks}, {"picks_b", second}};
+        } else if (!activeIds->kids.empty()) {
+            out.heroNotes.push_back("hero traits: unknown trait ids, left out");
+        }
+    } else if (active) {
         const nlohmann::json* tree = nullptr;
         std::map<long long, const nlohmann::json*> nodeById;
         for (const Node& a : active->kids) {
