@@ -1996,6 +1996,15 @@ int main(int argc, char* argv[]) {
                       inversePage["inverse"] == nlohmann::json({{"slot", {5, 0}}, {"micro", -100.0}, {"medium", -100.0}, {"legendary", 50.0}}) &&
                       inversePage["nodes"] == nlohmann::json::array({nlohmann::json::array({0, 0, 2}), nlohmann::json::array({0, 4, 1})}),
                   "a game-log Inverse Image reads its slot and tempered effects, and its reflected talents stay on their cells");
+            // Cut after 30 talents (the owner's Elementalist page): the reflected cell at column 1, row 4, where the board
+            // has no node, is named for checking.
+            std::string cutLog = inverseLog;
+            cutLog.replace(cutLog.find("+playerData"), 0, "|           |    | |          +31+...\n");
+            const auto cutChar = gamelog::importCharacter(cutLog, skillJson, boards, readJson(json / "hero_traits.json"),
+                                                          readJson(json / "item_ids.json"), data.prisms);
+            check(std::any_of(cutChar.talentNotes.begin(), cutChar.talentNotes.end(),
+                              [](const std::string& n) { return n.find("column 1, row 4 (reflected)") != std::string::npos; }),
+                  "a cut-off page with an Inverse Image names the reflected cells the log left out");
             // The owner's Steel Vanguard prism (2026-10-28): Towering Presence, a 3x4 area, +6% Aura Effect for Legendary
             // Medium talents, and the Towering Presence mutation, whose id text has "Weapon 's".
             const std::string mutatedLog =

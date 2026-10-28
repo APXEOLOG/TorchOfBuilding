@@ -1049,10 +1049,8 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
             addNotes(all.talentNotes);
             if (all.level > 0) done << QString("level %1").arg(all.level);
             if (all.talents.is_array()) done << QString("%1 talent pages").arg(all.talents.size());
-            // Standing reminder (owner): the log cuts each page's talent list at 30.
-            if (all.talents.is_array() && !all.talents.empty())
-                reminders << "Check all talent pages again: the game's log leaves some talents out, so the import may have "
-                             "made minor errors.";
+            // The log lists only a page's first 30 talents; the talent notes name a cut page's doubtful cells, and only
+            // when points are missing (owner, 2026-10-28, replacing the standing reminder).
         } else {
             only.hero = all.hero;
             only.traits = all.traits;

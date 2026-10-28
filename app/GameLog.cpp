@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <cctype>
 #include <cmath>
@@ -576,13 +577,25 @@ nlohmann::json prismOf(const Node& prismInfo, const nlohmann::json& prisms, cons
     return prism;
 }
 
-// `hidden` gets, for a page the log cut off, a note per left-off talent the board's rules allow points in; it is empty
+// `hidden` gets, for a page the log cut off, each left-off talent's cell the board's rules allow points in; it is empty
 // when the page was written in full.
 nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::size_t page, const nlohmann::json& prisms,
                           const nlohmann::json& ids, std::vector<std::string>& notes, std::vector<std::string>& hidden,
                           bool& cut) {
     const std::string name = board.value("name", "");
     nlohmann::json nodes = nlohmann::json::array();
+    // An Inverse Image sits in the prism's place; its fixed affixes are the reflected Micro (1224626031), Medium
+    // (1224626041) and Legendary Medium (1224626021) talent effects (the owner's Inverse Image, 2026-10-28: the hover
+    // lists them in that order, and tlidb names the first two).
+    const Node* inverseItem = nullptr;
+    std::optional<std::pair<long long, long long>> inverseSlot;
+    if (const Node* prism = info.get("prismInfo"); prism && prism->get("item"))
+        for (const Affix& a : affixes(*prism->get("item"), "FixedBaseAffix"))
+            if (a.id == 1224626021 || a.id == 1224626031 || a.id == 1224626041) {
+                inverseItem = prism->get("item");
+                const long long at = toId(prism->val("geniusId"));
+                inverseSlot = std::pair{at / 10000 % 100 - 1, at / 100 % 100 - 1};
+            }
     if (const Node* list = info.get("geniusList")) {
         std::set<std::pair<long long, long long>> listed;
         for (const Node& g : list->kids) {
@@ -630,9 +643,26 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
                 for (const auto& link : board.value("links", nlohmann::json::array()))
                     if (link["to"][0] == col && link["to"][1] == row && !full(link["from"][0], link["from"][1])) possible = false;
                 if (possible)
-                    hidden.push_back(name + ": the game's log leaves out the talent at column " + std::to_string(col + 1) + ", row " +
-                                     std::to_string(row + 1) + "; add its points by hand if it has any");
+                    hidden.push_back("column " + std::to_string(col + 1) + ", row " + std::to_string(row + 1));
             }
+            // An Inverse Image's reflected talents can sit where the board has no node, and the log lists them among
+            // the page's talents (the owner's Elementalist page, 2026-10-28, lost column 1, row 4 that way). Each
+            // reflected cell left off whose source has a talent is named, with the column requirement of the column it
+            // is shown in (3 points a column).
+            if (inverseSlot)
+                for (long long c = inverseSlot->first - 1; c <= inverseSlot->first + 1; ++c)
+                    for (long long r = inverseSlot->second - 1; r <= inverseSlot->second + 1; ++r) {
+                        const long long tc = 6 - c, tr = 4 - r;
+                        if (c < 0 || c > 6 || r < 0 || r > 4 || (tc == c && tr == r) || listed.contains({tc, tr})) continue;
+                        const bool source = std::any_of(board["nodes"].begin(), board["nodes"].end(), [&](const nlohmann::json& n) {
+                            return n.value("col", -1LL) == c && n.value("row", -1LL) == r;
+                        });
+                        long long left = 0;
+                        for (const auto& [cell, pts] : pointsAt)
+                            if (cell.first < tc) left += pts;
+                        if (source && left >= 3 * tc)
+                            hidden.push_back("column " + std::to_string(tc + 1) + ", row " + std::to_string(tr + 1) + " (reflected)");
+                    }
         }
     }
     // Core talents: the id's last four digits are the tier (by required points, from 1) and the option in it.
@@ -660,16 +690,9 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
                           {"nodes", nodes}};
     // The prism's place is a talent id (y and x, from 1). A replacement core talent is the page's only core option
     // (as installing it in the Talents tab does).
-    // An Inverse Image sits in the same place; its fixed affixes are the reflected Micro (1224626031), Medium
-    // (1224626041) and Legendary Medium (1224626021) talent effects (the owner's Inverse Image, 2026-10-28: the hover
-    // lists them in that order, and tlidb names the first two).
-    const Node* inverseItem = nullptr;
-    if (const Node* prism = info.get("prismInfo"); prism && prism->get("item"))
-        for (const Affix& a : affixes(*prism->get("item"), "FixedBaseAffix"))
-            if (a.id == 1224626021 || a.id == 1224626031 || a.id == 1224626041) inverseItem = prism->get("item");
+    // An Inverse Image (found above) sits in the same place.
     if (inverseItem) {
-        const long long at = toId(info.get("prismInfo")->val("geniusId"));
-        nlohmann::json inverse = {{"slot", {at / 10000 % 100 - 1, at / 100 % 100 - 1}}};
+        nlohmann::json inverse = {{"slot", {inverseSlot->first, inverseSlot->second}}};
         for (const Affix& a : affixes(*inverseItem, "FixedBaseAffix")) {
             const char* key = a.id == 1224626021 ? "legendary" : a.id == 1224626031 ? "micro" : a.id == 1224626041 ? "medium" : nullptr;
             if (key && !a.values.empty()) inverse[key] = a.values[0];
@@ -969,7 +992,7 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
             if (ordered.size() == pages.size()) pages = ordered;
         }
         out.talents = nlohmann::json::array();
-        std::vector<std::string> hidden, cutPages;
+        std::vector<std::pair<std::string, std::vector<std::string>>> cutPages;   // a cut page's name and its doubtful cells
         for (const Node* p : pages) {
             const long long career = toId(p->val("geniusCareerId"));
             const nlohmann::json* board = boardOf(boards, career);
@@ -978,25 +1001,28 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
                 continue;
             }
             bool cut = false;
+            std::vector<std::string> hidden;
             out.talents.push_back(talentPage(*p, *board, out.talents.size(), prisms, itemIds, out.talentNotes, hidden, cut));
-            if (cut) cutPages.push_back(board->value("name", ""));
+            if (cut && !hidden.empty()) cutPages.push_back({board->value("name", ""), hidden});
         }
-        // The log never gives a page's total, but the level gives the character's points: when the pages show them
-        // all, nothing was cut off; otherwise the rest are unspent or on the cut-off pages (named when one).
+        // The log never gives a page's total, but the level gives the character's points. A warning only when some
+        // points are not in the log and a cut-off page has talents the board's rules let hold them (owner, 2026-10-28):
+        // otherwise those points are unspent.
         long long shown = 0;
         for (const auto& page : out.talents)
             for (const auto& n : page["nodes"]) shown += n[2].get<long long>();
         const long long missing = out.level > 0 ? TalentEditor::availablePoints(out.level) - shown : -1;
-        if (!cutPages.empty() && missing != 0) {
-            std::string pagesText;
-            for (std::size_t i = 0; i < cutPages.size(); ++i)
-                pagesText += (i == 0 ? "" : i + 1 == cutPages.size() ? " or " : ", ") + cutPages[i];
-            if (missing > 0)
-                out.talentNotes.push_back(std::to_string(missing) + " of the level's " + std::to_string(shown + missing) +
-                                    " talent points are not in the log: unspent, or on " + pagesText +
-                                    " (the game writes only 30 talents a page)");
-            out.talentNotes.insert(out.talentNotes.end(), hidden.begin(), hidden.end());
-        }
+        if (missing > 0)
+            for (const auto& [page, cells] : cutPages) {
+                std::string where;
+                for (std::size_t i = 0; i < cells.size(); ++i)
+                    where += (i == 0 ? "" : i + 1 == cells.size() ? " or " : ", ") + cells[i];
+                const bool one = missing == 1;
+                out.talentNotes.push_back(page + ": the game's log lists only a page's first 30 talents, and " + std::to_string(missing) +
+                                          (one ? " point isn't in it; it" : " points aren't in it; they") + " may be on " +
+                                          (cells.size() == 1 ? "the talent at " : "the talents at ") + where + ". Check " +
+                                          (cells.size() == 1 ? "it" : "them") + " in the Talents tab");
+            }
     } else if (out.level > 0) {
         // The game does not write the pages at every login (the owner's log of 2026-10-28 had two logins without them),
         // and for some characters it cuts the whole section at every login ("+geniusInfos+...", the owner's second
