@@ -33,7 +33,7 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
         m.value *= o.multiplier;
         // Enemy debuffs from a skill or support affect every hit, not only that skill. Enhanced Mark (Target
         // Projection on a Spirit Magus) is a debuff on the target, so the main skill's hits take it too.
-        const bool enemyDebuff = m.stat == "DamageTaken" || m.stat == "InflictEnhancedMark";
+        const bool enemyDebuff = m.stat == "DamageTaken" || m.stat == "HitDamageTaken" || m.stat == "InflictEnhancedMark";
         if (!o.scope.empty() && !enemyDebuff && !pr.playerBuff) m.skillScope = o.scope;
         if (pr.fixedEffect) {
             m.effectStat.clear();
@@ -660,6 +660,21 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         break;
     }
     b.main.name = skills.value("main", "");
+    // Gear-triggered curses ("Triggers Lv. 20 Timid Curse upon dealing damage to enemies"): the curse at that level
+    // (ASSUMED: Skill Level mods do not raise it), scaled by Curse Effect; other triggered skills are not modelled yet.
+    std::vector<std::pair<std::string, int>> triggered;
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "TriggeredSkill") triggered.emplace_back(m.group, static_cast<int>(m.value));
+    for (const auto& [skill, level] : triggered) {
+        const nlohmann::json* card = data.skill(skill);
+        const std::string name = card ? card->value("name", skill) : skill;
+        if (!card || !(cardTags(*card) & bit(SkillTag::Curse))) {
+            b.lines.push_back({"Triggered: " + name, "Triggers " + name, false, false, "a triggered skill other than a curse is not modelled yet"});
+            continue;
+        }
+        addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
+        b.config.flags["cursed"] = true;
+    }
     struct EmpowerBuff {
         std::string name;
         TagMask tags;
@@ -719,6 +734,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             addLines(b, levelText(*card, level), source,
                      {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
             b.config.flags["cursed"] = true;
+            b.installedCurses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {
             // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the
             // next label are a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once
@@ -759,6 +775,96 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (!card || !card->contains("stats") || !(*card)["stats"].contains(key)) return fallback;
         try { return std::stod((*card)["stats"][key].get<std::string>()); } catch (...) { return fallback; }
     };
+    // Elixir skills (Sage, owner 2026-10-28): the Elixir Effect's lines and, for the Basic Scent Bottle's skill, its
+    // Ingredients (kept in the build: the game log does not record them), read at the trait levels the build has.
+    {
+        const nlohmann::json traits = build.value("traits", nlohmann::json::object());
+        const nlohmann::json* tree = data.traitTree(traits.value("tree", ""));
+        auto ingredientText = [&](const std::string& ingredient) -> std::string {
+            if (!tree) return {};
+            for (const auto& node : (*tree)["nodes"]) {
+                int level = 0;
+                for (const auto& want : traits.value("nodes", nlohmann::json::array()))
+                    if (want.value("name", "") == node.value("name", "")) level = want.value("level", 1);
+                if (level == 0) continue;
+                for (const auto& lv : node["levels"])
+                    if (lv.value("level", 0) == level)
+                        for (const auto& ing : lv.value("ingredients", nlohmann::json::array()))
+                            if (looseKey(ing.value("name", "")) == looseKey(ingredient)) return ing.value("text", "");
+            }
+            return {};
+        };
+        int bottleSlot = 0;
+        for (const Mod& m : b.mods.mods())
+            if (m.stat == "ScentBottleSlot") bottleSlot = static_cast<int>(m.value);
+        static const std::regex kLasts(R"(^lasts(?: for)? \+?(\d+(?:\.\d+)?) ?s$)");
+        static const std::regex kSpore(
+            R"(^\+?(\d+(?:\.\d+)?)% additional damage taken by enemies within [\d.]+ ?m when casting this skill\. stacks up to (\d+) times?\. lasts for (\d+(?:\.\d+)?) ?s$)");
+        static const std::regex kHusk(R"(^this skill gains (\d+(?:\.\d+)?) charging progress on critical strike\. interval: (\d+(?:\.\d+)?) ?s.*$)");
+        const auto& active = skills.value("active", nlohmann::json::array());
+        for (std::size_t i = 0; i < active.size(); ++i) {
+            const auto& entry = active[i];
+            if (!entry.is_object()) continue;
+            const std::string name = entry.value("name", "");
+            const nlohmann::json* card = data.skill(name);
+            if (!card || !(cardTags(*card) & bit(SkillTag::Elixir))) continue;
+            BuildState::ElixirSkill e;
+            e.name = name;
+            e.tags = cardTags(*card);
+            e.scentBottle = bottleSlot == static_cast<int>(i) + 1;
+            if (const auto stats = card->value("stats", nlohmann::json::object()); stats.contains("Cooldown")) {
+                static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
+                const std::string cd = stats["Cooldown"].get<std::string>();
+                if (std::smatch cm; std::regex_search(cd, cm, kNumber)) e.cooldown = std::stod(cm[1].str());
+            }
+            const std::string source = "Elixir: " + name;
+            auto addEffect = [&](const std::string& line) {
+                ParseResult pr = parseModLine(line, source);
+                b.lines.push_back({source, line, pr.ok, pr.inert, pr.error});
+                if (pr.ok) e.effects.insert(e.effects.end(), pr.mods.begin(), pr.mods.end());
+            };
+            bool inEffect = false;
+            for (const auto& l : levelText(*card, entry.value("level", kBaseSkillLevel))) {
+                const std::string line = normalizeText(l.get<std::string>());
+                std::smatch m;
+                if (line == "casts this skill and gains an elixir effect:") inEffect = true;
+                else if (std::regex_match(line, m, kLasts)) {
+                    e.duration = std::stod(m[1].str());
+                    inEffect = false;
+                } else if (inEffect) addEffect(l.get<std::string>());
+            }
+            if (e.scentBottle)
+                for (const auto& ing : entry.value("ingredients", nlohmann::json::array())) {
+                    const std::string ingName = ing.is_string() ? ing.get<std::string>() : std::string();
+                    if (ingName.empty()) continue;   // an empty Ingredient slot
+                    std::string text = ingredientText(ingName);
+                    if (text.empty()) {
+                        b.lines.push_back({source, "Ingredient: " + ingName, false, false, "not an Ingredient of the build's traits"});
+                        continue;
+                    }
+                    static const std::string kBase = "this skill gains an additional base effect: ";
+                    std::string norm = normalizeText(text);
+                    const std::string rest = norm.starts_with(kBase) ? norm.substr(kBase.size()) : std::string();
+                    std::smatch m;
+                    if (std::regex_match(norm, m, kHusk)) {
+                        e.huskProgress = std::stod(m[1].str());
+                        e.huskInterval = std::stod(m[2].str());
+                        b.lines.push_back({source + " (" + ingName + ")", text, true, false, ""});
+                    } else if (!rest.empty() && std::regex_match(rest, m, kSpore)) {
+                        e.sporeValue = std::stod(m[1].str());
+                        e.sporeStacks = std::stod(m[2].str());
+                        e.sporeDuration = std::stod(m[3].str());
+                        b.lines.push_back({source + " (" + ingName + ")", text, true, false, ""});
+                    } else if (norm.starts_with(kBase) && norm.find("not affected by the effects of elixir skills") == std::string::npos) {
+                        // Any other base effect is part of the Elixir Effect.
+                        addEffect(text.substr(text.find(':') + 2));
+                    } else {
+                        b.lines.push_back({source + " (" + ingName + ")", text, false, false, "this Ingredient is not modelled yet"});
+                    }
+                }
+            b.elixirs.push_back(std::move(e));
+        }
+    }
     for (const auto& p : skills.value("passive", nlohmann::json::array())) {
         if (!p.is_object() || p.value("name", "").empty()) continue;   // empty skill slot
         if (!p.value("enabled", true)) continue;

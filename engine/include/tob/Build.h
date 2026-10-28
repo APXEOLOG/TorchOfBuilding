@@ -135,6 +135,20 @@ struct BuildState {
         double castSpeed = 1.0;   // the card's Cast Speed (spells)
     };
     std::optional<MobilitySkill> mobility;
+    // Elixir skills (Sage): each is cast whenever a charge is ready and its Elixir Effect is up for its duration; the
+    // calculation turns charges, duration and Elixir Skill Effect into the share of time each effect is up.
+    struct ElixirSkill {
+        std::string name;
+        TagMask tags = 0;
+        bool scentBottle = false;          // the Basic Scent Bottle's skill (Ingredients, Pungent Stimulant Salt)
+        double duration = 3.0;             // "Lasts for 3s", before Skill Effect Duration
+        double cooldown = 0.0;
+        std::vector<Mod> effects;          // the Elixir Effect's lines and Ingredients' base effects, at full value
+        double huskProgress = 0.0, huskInterval = 0.0;                 // Husk: progress per Critical Strike
+        double sporeValue = 0.0, sporeStacks = 0.0, sporeDuration = 0.0;   // Scattered Spore
+    };
+    std::vector<ElixirSkill> elixirs;
+    std::vector<std::string> installedCurses;   // Curse skills in the Active Skill slots (Pungent Stimulant Salt)
     std::vector<std::string> externalAilments;
     // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
     struct BuffUptime {

@@ -324,6 +324,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frail when dealing spell damage", "InflictFrail"},
         {"gains spell aggression when casting a spell skill", "GainSpellAggression"},
         {"has hasten", "Hasten"},
+        // Ishtar's Chant of Conquest (follower): Spell Aggression for you too.
+        {"the follower and allies have spell aggression", "GainSpellAggression"},
         {"gains 1 stack of night feather entanglement for every 1 active tangle", "NightFeatherSource"},
         {"gains 1 stack of focus blessing every 1 s when night feather entanglement reaches max stacks",
          "FocusBlessingSource"},
@@ -424,7 +426,12 @@ const std::vector<std::regex>& inertPatterns() {
         // Rotted Taboo's self damage.
         re(R"(^(off-hand weapons do not participate in attacks(?: while dual wielding)?|enemies [+-]?[\d.]+% injury buffer|)"
            R"(\+ ?\d+ command per second|gains additional fervor rating equal to .*|)"
-           R"([+-]?[\d.]+% chance to avoid ?elemental ailments(?: for every .*)?|takes \d+ true damage when casting a skill.*)$)"),
+           R"([+-]?[\d.]+% chance to avoid ?elemental ailments(?: for every .*)?|takes \d+ true damage when casting a skill.*|)"
+           // Perpetual Motion's trigger (the medium casts the skill), the player's chance to be Ignited (the dummy never
+           // hits), Blind's duration, and Warlord's Ignite chance against enemies not yet Ignited (ASSUMED: the dummy is
+           // Ignited after the first hit, when the build ignites at all).
+           R"(always attempts to trigger the supported skill.*|[+-]?[\d.]+% chance to be ignited when you are hit .*|)"
+           R"([+-]?[\d.]+% blinding duration.*|[+-]?[\d.]+% ignite chance against enemies that haven't been ignited)$)"),
         // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
         // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
         re(R"(projectile max deviation angle|feline figure area)"),
@@ -1539,6 +1546,13 @@ const std::vector<Rule>& rules() {
         r.push_back(qualifiedRule("max damage", "MaxDamage", ModType::Additional));
         r.push_back(qualifiedRule("min damage", "MinDamage", ModType::Additional));
 
+        // "1.5% Elixir Skill Effect for every Elixir Skill cast recently" (the whole-line Elixir rules miss the "for every").
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ElixirEffect", m[2].matched ? ModType::Additional : ModType::Increased,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
         // An Empower support's "+20% effect for the supported skill ...": the supported skill's Empower Effect.
         r.push_back(qualifiedRule("effect", "EmpowerEffect", ModType::Increased));
 
@@ -1616,6 +1630,7 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     stripPrefix(s, "upon inflicting damage, ");
     stripPrefix(s, "upon dealing damage, ");
     strip(s, " for you and your minions");
+    strip(s, " and minion damage");   // "+8% additional damage and Minion Damage while ...": the player's part
     strip(s, " for you and followers");
     strip(s, " when hitting an enemy with elemental damage");
     strip(s, " every time you hit an enemy with elemental damage recently");
@@ -1700,6 +1715,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // ASSUMED (not confirmed): a "at max channeled stacks" bonus counts in full for Channeled skills.
     static const std::regex kMaxChanneled = re(R"(^at max channeled stacks, (.+) for [\d.]+ ?s$)");
     s = std::regex_replace(s, kMaxChanneled, "$1");
+    // Domain Expansion: "... when there are at least 5 enemies within 10 m": the dummy, an Elite, counts as 5 (owner).
+    static const std::regex kAtLeastEnemies = re(R"(^(.+) when there are at least [1-5] enemies within [\d.]+ ?m$)");
+    s = std::regex_replace(s, kAtLeastEnemies, "$1");
 
     // "+19% additional Elemental Damage dealt by Spell Skills" -> "+19% additional spell elemental damage";
     // "+62% additional Ailment Damage dealt by Projectiles" -> "+62% additional projectile ailment damage".
@@ -1772,6 +1790,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Curses: "+39% additional Fire Damage taken by Cursed enemies" (Scorch, Timid, Electrocute, Vulnerability,
         // Entangled Pain) is Biting Cold's "Cursed enemies +39% additional Cold Damage taken".
         {re(R"(^([+-]?[\d.]+% additional (?:[a-z]+ )*?damage (?:over time )?taken) by cursed enemies\.?$)"), "cursed enemies $1"},
+        // Fire Explosion: "+25 Affliction Per Second if the supported skill has dealt damage recently": always, on the dummy.
+        {re(R"(^(.+) if the supported skill has dealt damage recently$)"), "$1"},
+        // Warlord: "+8 Affliction inflicted per second by Minions". ASSUMED: a minion's Affliction counts on the enemy.
+        {re(R"(^([+-]?[\d.]+ affliction inflicted per second) by minions$)"), "$1"},
         // Long Shot: "When there are no enemies nearby, Fervor's effect on the supported skill additionally +60% (does
         // not apply to the basic effects of Fervor)".
         {re(R"(^when there are no enemies nearby, fervor's effect on the supported skill additionally \+?([\d.]+)%.*$)"),
@@ -2449,6 +2471,138 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("AfflictionInitial", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Cataclysm: "When the supported skill deals Damage Over Time, it inflicts 8 Affliction on the enemy. Effect
+        // Cooldown: 1 s" (8 per cooldown, as Affliction per second) and "Affliction grants an additional 45.5% effect to the
+        // supported skill" (additional Affliction Effect).
+        r.push_back(Rule{re(R"(^when the supported skill deals damage over time, it inflicts (\d+(?:\.\d+)?) affliction on the enemy\. effect cooldown: ?([\d.]+) ?s\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AfflictionPerSecond", ModType::Base, std::stod(m[1].str()) / std::stod(m[2].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^affliction grants an additional (\d+(?:\.\d+)?)% effect(?: to the supported skill)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AfflictionEffect", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Depicted Ward Ring: "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s". The loader
+        // loads a triggered curse like a slotted one (group = the skill), always up on a dummy taking damage.
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? upon dealing damage to enemies(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Weakness Infiltration: "+30% Infiltration Effect taken by enemies for 4 s when the supported skill deals damage":
+        // every Infiltration's effect, always up on the dummy.
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% infiltration effect taken by enemies for [\d.]+ ?s when the supported skill deals damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (const char* stat : {"FireInfiltrationEffect", "ColdInfiltrationEffect", "LightningInfiltrationEffect"})
+                                 out.push_back(make(stat, ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Grudge: "When the supported skill deals damage to a Cursed target, there is a +50% chance to Paralyze it".
+        r.push_back(Rule{re(std::string(R"(^when the supported skill deals damage to a cursed target, there is an? )") + kNum +
+                            R"(% chance to paralyze it$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("InflictParalysis", ModType::Flag, std::stod(m[1].str()));
+                             mod.conditions.push_back({"cursed"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Ishtar's Arcane Circle (follower): "Grants 1 stack of Mystic Spread to allies when casting this skill. ...".
+        // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)"; the engine counts the
+        // stacks held (Config "mystic spread stacks").
+        r.push_back(Rule{re(R"(^grants 1 stack of mystic spread to allies when casting this skill(?:\..*)?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MysticSpread", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Pedigree of Gods (slate): "Gains Blur per 5 stacks of Wilt inflicted": a Blur source once that many Wilt stacks
+        // land recently.
+        r.push_back(Rule{re(R"(^gains blur per (\d+) stacks? of wilt inflicted$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BlurSource", ModType::Flag, 1.0);
+                             mod.conditions.push_back({"", false, "wilt stacks recently", std::stod(m[1].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Elixir Skill Effect (Sage, owner 2026-10-28: it scales everything an Elixir gives). group: "bottle" for the Scent
+        // Bottles' Elixirs only (Artificial Moon), "max|N" while affected by no more than N Elixirs (Tailored Remedy),
+        // "after|N|T" for T s after every N Elixir casts (Scent of Ambition).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ElixirEffect", m[2].matched ? ModType::Additional : ModType::Increased,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect for the elixir skills from any scent bottle$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ElixirEffect", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             mod.group = "bottle";
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional elixir skill effect while affected by no more than (\d+) elixir skills?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ElixirEffect", ModType::Additional, std::stod(m[1].str()));
+                             mod.group = "max|" + m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional elixir skill effect after casting elixir skills? (\d+) times?(?:\(s\))?\.? lasts for ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ElixirEffect", ModType::Additional, std::stod(m[1].str()));
+                             mod.group = "after|" + m[2].str() + "|" + m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect duration$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ElixirDuration", m[2].matched ? ModType::Additional : ModType::Increased,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "Elixir Skills gain 4 Charging Progress every second" (15 make a charge).
+        r.push_back(Rule{re(R"(^elixir skills gain ([\d.]+) charging progress every second$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Everlasting Nectar: "140% of the bonus applied to Max Life or Max Mana is also applied to Elixir Skill Effect,
+        // up to +50%". group = the cap.
+        r.push_back(Rule{re(R"(^([\d.]+)% of the bonus applied to max life or max mana is also applied to elixir skill effect, up to \+?([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ElixirEffectFromLife", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Licorice Note: "Obtain a Basic Scent Bottle, ... The second Active Skill slot is treated as the Basic Scent
+        // Bottle"; its Ingredients are kept with that skill in the build.
+        r.push_back(Rule{re(R"(^obtain a basic scent bottle,.* the (second|third) active skill slot is treated as the basic scent bottle$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ScentBottleSlot", ModType::Base, m[1].str() == "second" ? 2.0 : 3.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^elixir skills from (?:basic|any) scent bottle can be equipped with \d+ (?:additional )?ingredients?.*$)"),
+                         [](const std::smatch&, std::vector<Mod>&, std::string&) { return true; }});
+        // Pungent Stimulant Salt: "Every 6 s, randomly prepares an installed Empower or Curse Skill while an Elixir Skill
+        // of the Basic Scent Bottle is active" and "260% of the Skill Effect Bonus applied to Elixir Skills of the Basic
+        // Scent Bottle is also applied to its prepared Curse Skills, up to +70%" (group = "curse|70").
+        r.push_back(Rule{re(R"(^every ([\d.]+) ?s, randomly prepares an installed empower or curse skill while an elixir skill of the basic scent bottle is active$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("PreparesSkill", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([\d.]+)% of the skill effect bonus applied to elixir skills of the basic scent bottle is also applied to its prepared (empower|curse) skills, up to \+?([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("PreparedEffectShare", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str() + "|" + m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Cohesion: "+40% additional Critical Strike Rating for the next Main Skill used every 1 s". One use per interval
         // gets it (owner, 2026-10-28); the engine blends a boosted and a plain pass by that share of uses. group = the
         // interval in seconds.
@@ -2468,7 +2622,6 @@ const std::vector<Rule>& wholeLineRules() {
                            R"(if sentry skill is not used in the last|sentries' cast frequency$)",
                            "Sentry skills are not modelled yet"},
                  std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
-                 std::pair{R"(elixir skill effect while affected by no more than)", "Elixir skills are not modelled yet"},
                  std::pair{R"(ill omen cumulative efficiency$)", "Ill Omen is not modelled yet"},
                  // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
                  std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
@@ -2589,6 +2742,8 @@ std::string canonicalVar(std::string v) {
         R"(within [\d.]+ ?m(?: nearby)?|in the area of effect|hit(?: with this skill| by .+)?|in the holy domain|)"
         R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
     if (v == "nearby" || v == "enemies nearby" || v == "enemy nearby") return "enemies nearby";
+    // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
+    if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
     if (v == "in proximity" || v == "enemies in proximity" || v == "enemy in proximity") return "enemies in proximity";
     if (std::regex_match(v, kEnemyCount)) return "enemy count";
     // Channelling: "for every +1 additional Max Channeled Stack(s)", "for every channeled stack", "for every 1 s spent
@@ -2645,6 +2800,7 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "night feather")) return "night feather";
     if (contains(f, "sealed mana") && contains(f, "life")) return "sealed mana and life";
     if (contains(f, "selves of all realms")) return "selves of all realms active";
+    if (contains(f, "elixir skill") && contains(f, "active")) return "elixir skill active";
     if (contains(f, "blocked recently")) return "blocked recently";
     // "after using a Mobility Skill", "if you have used a Mobility Skill recently": one Config switch (owner); an
     // Attack Mobility Skill is set from it when the equipped Mobility Skill is an Attack.

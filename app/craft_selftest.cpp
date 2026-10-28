@@ -575,6 +575,32 @@ int main(int argc, char* argv[]) {
         check(card && card->contains("granted_by") && card->value("id", 0) == 7352,
               "True Flame Immolation is in the skill data (game id 7352), marked as granted by an item");
     }
+    // The Basic Scent Bottle's Ingredients (Sage): two from Licorice Note and one from Pungent Stimulant Salt, set in
+    // the Skills tab on the second active slot's Elixir; the engine reads their effects at the trait levels.
+    {
+        nlohmann::json sage = {{"traits", {{"tree", "Licorice_Note"},
+                                           {"nodes", {{{"name", "Licorice Note"}, {"level", 1}},
+                                                      {{"name", "Pungent Stimulant Salt"}, {"level", 3}}}}}},
+                               {"skills", {{"main", "Homing Frost Bolt"},
+                                           {"active", {{{"name", "Homing Frost Bolt"}}, {{"name", "Scorpion Stinger Distillate"}}}}}}};
+        SkillsEditor sageTab(game.skills, game.traits);
+        sageTab.setBuild(&sage);
+        auto* box = sageTab.findChild<QGroupBox*>("ingredients");
+        const auto picks = box ? box->findChildren<QComboBox*>() : QList<QComboBox*>();
+        check(box && !box->isHidden() && picks.size() == 3 && picks[0]->findText("Scattered Spore") > 0 &&
+                  picks[2]->findText("Husk") > 0 && picks[2]->findText("Scattered Spore") < 0,
+              "the Scent Bottle shows two Licorice Note Ingredient slots and one Pungent Stimulant Salt slot");
+        if (picks.size() == 3) {
+            picks[0]->setCurrentIndex(picks[0]->findText("Scattered Spore"));
+            picks[2]->setCurrentIndex(picks[2]->findText("Husk"));
+        }
+        const nlohmann::json ingredients = sage["skills"]["active"][1].value("ingredients", nlohmann::json::array());
+        check(ingredients == nlohmann::json::array({"Scattered Spore", "", "Husk"}), "picked Ingredients are saved on the Elixir");
+        const tob::BuildState state = tob::loadBuild(game, sage);
+        check(state.elixirs.size() == 1 && state.elixirs[0].scentBottle && state.elixirs[0].sporeValue == 5.0 &&
+                  state.elixirs[0].huskProgress == 5.0,
+              "the engine reads Scattered Spore (+5%) and Husk (5 progress) at the trait levels");
+    }
 
     // Skills move into the game's slots without changing DPS; canvas supports go to their slots.
     SkillsEditor::normalize(build, game.skills);

@@ -10539,7 +10539,39 @@
        "Obtain a Basic Scent Bottle, which can be used to concoct Elixir Skills. The second Active Skill slot is treated as the Basic Scent Bottle",
        "Elixir Skills from Basic Scent Bottle can be equipped with 2 Ingredients to gain their corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Damage Ingredient",
+        "name": "Razor Leaf",
+        "text": "This skill gains an additional base effect: +8% additional damage when you or your Minions land a Critical Strike"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Twinspine Flower",
+        "text": "This skill gains an additional base effect: When Reaping, +10% chance to Reap 2 times"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Scattered Spore",
+        "text": "This skill gains an additional base effect: +5% additional damage taken by enemies within 15m when casting this skill. Stacks up to 2 times. Lasts for 8s"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Resilient Moss",
+        "text": "This skill gains an additional base effect: -6% additional damage taken when any Minion exists (up to -60% additional damage)"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Spectral Stamen",
+        "text": "This skill gains an additional base effect: 6% of damage is taken from Mana before life"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Prismatic Vine",
+        "text": "This skill gains an additional base effect: Converts 6% of Physical Damage taken to random Elemental Damage"
+       }
+      ]
      },
      {
       "level": 2,
@@ -10548,7 +10580,39 @@
        "Obtain a Basic Scent Bottle, which can be used to concoct Elixir Skills. The second Active Skill slot is treated as the Basic Scent Bottle",
        "Elixir Skills from Basic Scent Bottle can be equipped with 2 Ingredients to gain their corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Damage Ingredient",
+        "name": "Razor Leaf",
+        "text": "This skill gains an additional base effect: +9% additional damage when you or your Minions land a Critical Strike"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Twinspine Flower",
+        "text": "This skill gains an additional base effect: When Reaping, +11% chance to Reap 2 times"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Scattered Spore",
+        "text": "This skill gains an additional base effect: +6% additional damage taken by enemies within 15m when casting this skill. Stacks up to 2 times. Lasts for 8s"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Resilient Moss",
+        "text": "This skill gains an additional base effect: -7% additional damage taken when any Minion exists (up to -60% additional damage)"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Spectral Stamen",
+        "text": "This skill gains an additional base effect: 7% of damage is taken from Mana before life"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Prismatic Vine",
+        "text": "This skill gains an additional base effect: Converts 7% of Physical Damage taken to random Elemental Damage"
+       }
+      ]
      },
      {
       "level": 3,
@@ -10557,7 +10621,39 @@
        "Obtain a Basic Scent Bottle, which can be used to concoct Elixir Skills. The second Active Skill slot is treated as the Basic Scent Bottle",
        "Elixir Skills from Basic Scent Bottle can be equipped with 2 Ingredients to gain their corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Damage Ingredient",
+        "name": "Razor Leaf",
+        "text": "This skill gains an additional base effect: +10% additional damage when you or your Minions land a Critical Strike"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Twinspine Flower",
+        "text": "This skill gains an additional base effect: When Reaping, +12% chance to Reap 2 times"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Scattered Spore",
+        "text": "This skill gains an additional base effect: +7% additional damage taken by enemies within 15m when casting this skill. Stacks up to 2 times. Lasts for 8s"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Resilient Moss",
+        "text": "This skill gains an additional base effect: -8% additional damage taken when any Minion exists (up to -60% additional damage)"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Spectral Stamen",
+        "text": "This skill gains an additional base effect: 8% of damage is taken from Mana before life"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Prismatic Vine",
+        "text": "This skill gains an additional base effect: Converts 8% of Physical Damage taken to random Elemental Damage"
+       }
+      ]
      },
      {
       "level": 4,
@@ -10566,7 +10662,39 @@
        "Obtain a Basic Scent Bottle, which can be used to concoct Elixir Skills. The second Active Skill slot is treated as the Basic Scent Bottle",
        "Elixir Skills from Basic Scent Bottle can be equipped with 2 Ingredients to gain their corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Damage Ingredient",
+        "name": "Razor Leaf",
+        "text": "This skill gains an additional base effect: +11% additional damage when you or your Minions land a Critical Strike"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Twinspine Flower",
+        "text": "This skill gains an additional base effect: When Reaping, +13% chance to Reap 2 times"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Scattered Spore",
+        "text": "This skill gains an additional base effect: +8% additional damage taken by enemies within 15m when casting this skill. Stacks up to 2 times. Lasts for 8s"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Resilient Moss",
+        "text": "This skill gains an additional base effect: -9% additional damage taken when any Minion exists (up to -60% additional damage)"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Spectral Stamen",
+        "text": "This skill gains an additional base effect: 9% of damage is taken from Mana before life"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Prismatic Vine",
+        "text": "This skill gains an additional base effect: Converts 9% of Physical Damage taken to random Elemental Damage"
+       }
+      ]
      },
      {
       "level": 5,
@@ -10577,7 +10705,39 @@
        "Artificial Moon:",
        "+12% additional Elixir Skill Effect for the Elixir Skills from any Scent Bottle"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Damage Ingredient",
+        "name": "Razor Leaf",
+        "text": "This skill gains an additional base effect: +12% additional damage when you or your Minions land a Critical Strike"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Twinspine Flower",
+        "text": "This skill gains an additional base effect: When Reaping, +14% chance to Reap 2 times"
+       },
+       {
+        "kind": "Damage Ingredient",
+        "name": "Scattered Spore",
+        "text": "This skill gains an additional base effect: +9% additional damage taken by enemies within 15m when casting this skill. Stacks up to 2 times. Lasts for 8s"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Resilient Moss",
+        "text": "This skill gains an additional base effect: -10% additional damage taken when any Minion exists (up to -60% additional damage)"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Spectral Stamen",
+        "text": "This skill gains an additional base effect: 10% of damage is taken from Mana before life"
+       },
+       {
+        "kind": "Defense Ingredient",
+        "name": "Prismatic Vine",
+        "text": "This skill gains an additional base effect: Converts 10% of Physical Damage taken to random Elemental Damage"
+       }
+      ]
      }
     ]
    },
@@ -10594,7 +10754,24 @@
        "200% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Empower Skills, up to +40%",
        "200% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Curse Skills, up to +30%"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Functional Ingredient",
+        "name": "Husk",
+        "text": "This skill gains 3 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Sword Lily Leaf",
+        "text": "When Reaping, this skill gains 3 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Tumbleweed Seed",
+        "text": "For every 6 m moved, this skill gains 2 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 2,
@@ -10604,7 +10781,24 @@
        "230% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Empower Skills, up to +70%",
        "230% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Curse Skills, up to +50%"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Functional Ingredient",
+        "name": "Husk",
+        "text": "This skill gains 4 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Sword Lily Leaf",
+        "text": "When Reaping, this skill gains 4 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Tumbleweed Seed",
+        "text": "For every 6 m moved, this skill gains 3 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 3,
@@ -10614,7 +10808,24 @@
        "260% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Empower Skills, up to +100%",
        "260% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Curse Skills, up to +70%"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Functional Ingredient",
+        "name": "Husk",
+        "text": "This skill gains 5 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Sword Lily Leaf",
+        "text": "When Reaping, this skill gains 5 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Tumbleweed Seed",
+        "text": "For every 6 m moved, this skill gains 4 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 4,
@@ -10624,7 +10835,24 @@
        "290% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Empower Skills, up to +130%",
        "290% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Curse Skills, up to +90%"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Functional Ingredient",
+        "name": "Husk",
+        "text": "This skill gains 5 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Sword Lily Leaf",
+        "text": "When Reaping, this skill gains 5 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Tumbleweed Seed",
+        "text": "For every 6 m moved, this skill gains 4 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 5,
@@ -10634,7 +10862,24 @@
        "320% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Empower Skills, up to +160%",
        "320% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to its prepared Curse Skills, up to +110%"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Functional Ingredient",
+        "name": "Husk",
+        "text": "This skill gains 6 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Sword Lily Leaf",
+        "text": "When Reaping, this skill gains 6 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Functional Ingredient",
+        "name": "Tumbleweed Seed",
+        "text": "For every 6 m moved, this skill gains 5 Charging Progress. Interval: 0.5 s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      }
     ]
    },
@@ -10790,7 +11035,24 @@
        "Obtain a Special Scent Bottle, which can be used to concoct Elixir Skills. The third Active Skill slot is treated as the Special Scent Bottle",
        "Elixir Skills from Special Scent Bottle can be equipped with 1 Ingredient to gain its corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Special Ingredient",
+        "name": "Pixie Tear",
+        "text": "This skill gains an additional base effect: 80% of excess Life restoration is also applied to Energy Shield restoration, but is unable to Charge or Regain Energy Shield. For every 400 Max Energy Shield, +1% additional damage for you and your Minions, up to +40% (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Thunder Dragon Scale",
+        "text": "This skill gains an additional base effect: When defeated by your or your Minions' Attacks or Spells, enemies have a 30% chance to explode, dealing True Damage equal to 250% of their Max Life to enemies within a 6 m radius (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Gargoyle Horn",
+        "text": "This skill gains an additional base effect: Additionally increases Block Chance by 70% , but you take True Damage equal to 6% of the mitigated damage every second after each successful block. Lasts for 4s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 2,
@@ -10798,7 +11060,24 @@
        "Obtain a Special Scent Bottle, which can be used to concoct Elixir Skills. The third Active Skill slot is treated as the Special Scent Bottle",
        "Elixir Skills from Special Scent Bottle can be equipped with 1 Ingredient to gain its corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Special Ingredient",
+        "name": "Pixie Tear",
+        "text": "This skill gains an additional base effect: 90% of excess Life restoration is also applied to Energy Shield restoration, but is unable to Charge or Regain Energy Shield. For every 400 Max Energy Shield, 1.2% additional damage for you and your Minions, up to +48% (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Thunder Dragon Scale",
+        "text": "This skill gains an additional base effect: When defeated by your or your Minions' Attacks or Spells, enemies have a 30% chance to explode, dealing True Damage equal to 6 of their Max Life to enemies within a 250% m radius. + 5% additional damage for you and your Minions (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Gargoyle Horn",
+        "text": "This skill gains an additional base effect: Additionally increases Block Chance by 90% , but you take True Damage equal to 4.5% of the mitigated damage every second after each successful block. Lasts for 4s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 3,
@@ -10806,7 +11085,24 @@
        "Obtain a Special Scent Bottle, which can be used to concoct Elixir Skills. The third Active Skill slot is treated as the Special Scent Bottle",
        "Elixir Skills from Special Scent Bottle can be equipped with 1 Ingredient to gain its corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Special Ingredient",
+        "name": "Pixie Tear",
+        "text": "This skill gains an additional base effect: 100% of excess Life restoration is also applied to Energy Shield restoration, but is unable to Charge or Regain Energy Shield. For every 400 Max Energy Shield, 1.4% additional damage for you and your Minions, up to +56% (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Thunder Dragon Scale",
+        "text": "This skill gains an additional base effect: When defeated by your or your Minions' Attacks or Spells, enemies have a 30% chance to explode, dealing True Damage equal to 6 of their Max Life to enemies within a 250% m radius. + 10% additional damage for you and your Minions (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Gargoyle Horn",
+        "text": "This skill gains an additional base effect: Additionally increases Block Chance by 110% , but you take True Damage equal to 3% of the mitigated damage every second after each successful block. Lasts for 4s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 4,
@@ -10814,7 +11110,24 @@
        "Obtain a Special Scent Bottle, which can be used to concoct Elixir Skills. The third Active Skill slot is treated as the Special Scent Bottle",
        "Elixir Skills from Special Scent Bottle can be equipped with 1 Ingredient to gain its corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Special Ingredient",
+        "name": "Pixie Tear",
+        "text": "This skill gains an additional base effect: 110% of excess Life restoration is also applied to Energy Shield restoration, but is unable to Charge or Regain Energy Shield. For every 400 Max Energy Shield, 1.6% additional damage for you and your Minions, up to +62% (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Thunder Dragon Scale",
+        "text": "This skill gains an additional base effect: When defeated by your or your Minions' Attacks or Spells, enemies have a 30% chance to explode, dealing True Damage equal to 6 of their Max Life to enemies within a 250% m radius. + 15% additional damage for you and your Minions (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Gargoyle Horn",
+        "text": "This skill gains an additional base effect: Additionally increases Block Chance by 130% , but you take True Damage equal to 1.5% of the mitigated damage every second after each successful block. Lasts for 4s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      },
      {
       "level": 5,
@@ -10822,7 +11135,24 @@
        "Obtain a Special Scent Bottle, which can be used to concoct Elixir Skills. The third Active Skill slot is treated as the Special Scent Bottle",
        "Elixir Skills from Special Scent Bottle can be equipped with 1 Ingredient to gain its corresponding additional Base Effects"
       ],
-      "server_affix": []
+      "server_affix": [],
+      "ingredients": [
+       {
+        "kind": "Special Ingredient",
+        "name": "Pixie Tear",
+        "text": "This skill gains an additional base effect: 120% of excess Life restoration is also applied to Energy Shield restoration, but is unable to Charge or Regain Energy Shield. For every 400 Max Energy Shield, 1.8% additional damage for you and your Minions, up to +70% (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Thunder Dragon Scale",
+        "text": "This skill gains an additional base effect: When defeated by your or your Minions' Attacks or Spells, enemies have a 30% chance to explode, dealing True Damage equal to 6 of their Max Life to enemies within a 250% m radius. + 20% additional damage for you and your Minions (not affected by the effects of Elixir Skills)"
+       },
+       {
+        "kind": "Special Ingredient",
+        "name": "Gargoyle Horn",
+        "text": "This skill gains an additional base effect: Additionally increases Block Chance by 150% , but you take True Damage equal to 0% of the mitigated damage every second after each successful block. Lasts for 4s (not affected by the effects of Elixir Skills)"
+       }
+      ]
      }
     ]
    }

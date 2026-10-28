@@ -92,6 +92,7 @@ private:
     void storeCanvasLines(nlohmann::json& sup);
     void showMedium();
     void mediumEdited();
+    void showIngredients();
 
     bool traitLocked(int supportSlot) const;
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
@@ -132,6 +133,10 @@ private:
     QComboBox* canvasTier_;
     QLabel* canvasTierLabel_;
     RollEditor* canvasRoll_;
+    QGroupBox* ingredientBox_;
+    QFormLayout* ingredientForm_;
+    std::vector<QComboBox*> ingredientBoxes_;
+    std::string ingredientLayout_;   // the Ingredient slots shown, rebuilt only when they change
     bool updating_ = false;
 };
 

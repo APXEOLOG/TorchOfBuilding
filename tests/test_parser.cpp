@@ -158,7 +158,7 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     REQUIRE(level.ok);
     CHECK(level.mods[0].stat == "SkillLevel");
     CHECK(level.mods[0].requiredTags == bit(SkillTag::Focus));
-    CHECK(parseModLine("+8% Elixir Skill Effect").mods.at(0).requiredTags == bit(SkillTag::Elixir));
+    CHECK(parseModLine("+8% Elixir Skill Effect").mods.at(0).stat == "ElixirEffect");
     CHECK(parseModLine("+1% additional Terra Skill Damage").mods.at(0).requiredTags == bit(SkillTag::Terra));
     // A Defensive skill's level stays a line with no DPS effect.
     CHECK(parseModLine("+15 Defensive Skill Level").inert);

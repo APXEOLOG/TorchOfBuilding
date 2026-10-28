@@ -1345,6 +1345,14 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
             }
         for (const auto& a : skills["active"])
             if (a.is_object() && a.value("name", "") == old.value("main", "")) skills["main"] = old["main"];
+        // The log does not record a Scent Bottle's Ingredients: keep the ones set for the same skill in the same slot.
+        const nlohmann::json oldActive = old.value("active", nlohmann::json::array());
+        for (std::size_t i = 0; i < skills["active"].size() && i < oldActive.size(); ++i) {
+            nlohmann::json& a = skills["active"][i];
+            if (a.is_object() && oldActive[i].is_object() && oldActive[i].contains("ingredients") &&
+                a.value("name", "") == oldActive[i].value("name", ""))
+                a["ingredients"] = oldActive[i]["ingredients"];
+        }
         build["skills"] = skills;
     }
     if (c.talents.is_array() && !c.talents.empty()) build["talents"] = c.talents;

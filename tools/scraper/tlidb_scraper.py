@@ -234,11 +234,22 @@ def parse_hero_trait(slug: str, html: str) -> dict:
         req = re.search(r"Require lv\s*(\d+)", body.get_text(" ", strip=True))
         levels = []
         for tier in body.select("[data-tier-content]"):
-            levels.append({
+            level = {
                 "level": int(tier["data-tier-content"]),
                 "affix": [ln for el in tier.select('[data-src="affix"]') for ln in text_lines(el)],
                 "server_affix": [ln for el in tier.select('[data-src="server_affix"]') for ln in text_lines(el)],
-            })
+            }
+            # Sage's Scent Bottle Ingredients ("Damage Ingredient" > "Scattered Spore: ..."), one list per kind.
+            ingredients = []
+            for kind in tier.select("div.herbList > ul > li"):
+                label = kind.find(string=True, recursive=False)
+                for item in kind.select("ul > li"):
+                    name, _, text = item.get_text("", strip=False).strip().partition(":")
+                    ingredients.append({"kind": (label or "").strip(), "name": name.strip(),
+                                        "text": " ".join(text.split())})
+            if ingredients:
+                level["ingredients"] = ingredients
+            levels.append(level)
         nodes.append({
             "id": int(name_el["data-id"]),
             "name": name_el.get_text(strip=True),

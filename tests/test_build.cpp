@@ -427,6 +427,34 @@ GameData attackData() {
                                "For every 1% Cooldown Recovery Speed, grants Focus Blessing and Tenacity Blessing with 2.5% "
                                "Max Stacks after this skill is cast",
                                "Converts 100% of this skill's Cold Damage to Fire Damage"}}}}}};
+    nlohmann::json timid = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i) timid.push_back({{"level", i}, {"text", {"+39% additional Hit Damage taken by Cursed enemies"}}});
+    d.skills["Timid"] = {{"name", "Timid"}, {"tags", {"Spell", "Curse"}}, {"stats", nlohmann::json::object()}, {"levels", timid}};
+    // An Elixir skill and a Sage-like trait tree: a Basic Scent Bottle in the second slot and two Ingredients.
+    nlohmann::json elixir = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        elixir.push_back({{"level", i},
+                          {"text", {"Casts this skill and gains an Elixir Effect:", "+10% additional damage", "Lasts for 3s",
+                                    "Defeating enemies can increase the Charging Progress of this skill. At 15 Charging "
+                                    "Progress, gains 1 Charge."}}});
+    d.skills["Test Elixir"] = {{"name", "Test Elixir"}, {"tags", {"Persistent", "Elixir"}},
+                               {"stats", {{"Cooldown", "0.5 s"}}}, {"levels", elixir}};
+    d.traits.push_back(
+        {{"slug", "Test_Sage"},
+         {"nodes",
+          {{{"name", "Test Note"},
+            {"levels",
+             {{{"level", 1},
+               {"affix", {"Obtain a Basic Scent Bottle, which can be used to concoct Elixir Skills. The second Active Skill "
+                          "slot is treated as the Basic Scent Bottle"}},
+               {"server_affix", nlohmann::json::array()},
+               {"ingredients",
+                {{{"kind", "Damage Ingredient"}, {"name", "Scattered Spore"},
+                  {"text", "This skill gains an additional base effect: +5% additional damage taken by enemies within 15m "
+                           "when casting this skill. Stacks up to 2 times. Lasts for 8s"}},
+                 {{"kind", "Functional Ingredient"}, {"name", "Husk"},
+                  {"text", "This skill gains 5 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the "
+                           "effects of Elixir Skills)"}}}}}}}}}}});
     d.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Cold"}},
                              {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}}, {"levels", spell}};
     // Terra skills: a ground one (Frost Terra) and an eruption one (Fallen Star).
@@ -1857,10 +1885,9 @@ TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and line
         CHECK(r.ok);
         CHECK(r.inert);
     }
-    // Sentry, Warcry, Elixir and Ill Omen are not modelled: they fail with a reason.
+    // Sentry, Warcry and Ill Omen are not modelled: they fail with a reason.
     for (const char* line : {"[Sentry] Max Sentry Quantity +1", "+100% additional Cast Speed for Sentry Skills",
                              "[Formless] Doubles Max Warcry Skill Effects", "+30% Ill Omen Cumulative Efficiency",
-                             "+60% additional Elixir Skill Effect while affected by no more than 2 Elixir Skills",
                              }) {
         const ParseResult r = parseModLine(line, "test");
         CHECK_FALSE(r.ok);
@@ -1953,6 +1980,50 @@ TEST_CASE("Magmaskull: Affliction's extra Hit Fire Damage taken, scaled by Affli
     CHECK(skillWith("Test Bolt", {fire, skull}).hitDps == Approx(skillWith("Test Bolt", {fire}).hitDps));
     CHECK(skillWith("Test Bolt", {afflict, skull}).hitDps == Approx(skillWith("Test Bolt", {afflict}).hitDps));
     CHECK(parseModLine("Changes the initially inflicted Affliction to 100", "test").mods.at(0).stat == "AfflictionInitial");
+}
+
+TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage build's other lines") {
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    // Depicted Ward Ring: the curse is on the dummy, scaled by Curse Effect.
+    const char* timid = "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s";
+    CHECK(skillWith("Test Bolt", {timid}).hitDps == Approx(bolt * 1.39));
+    CHECK(skillWith("Test Bolt", {timid, "+100% Curse Effect"}).hitDps == Approx(bolt * 1.78));
+    // Grudge: Paralysis only on a Cursed target.
+    const char* grudge = "When the supported skill deals damage to a Cursed target, there is a +40% chance to Paralyze it";
+    CHECK(skillWith("Test Bolt", {grudge}).hitDps == Approx(bolt));
+    CHECK(skillWith("Test Bolt", {timid, grudge}).hitDps == Approx(bolt * 1.39 * 1.15));
+    // Mystic Spread: +14% additional Spell Damage per stack, 8 / 6 stacks by default (ASSUMED), the Config sets them.
+    const char* mystic = "Grants 1 stack of Mystic Spread to allies when casting this skill. There is a 50% chance for allies "
+                         "within this skill's area to gain 1 additional stack of Mystic Spread for each stack of Spell Burst "
+                         "this unit consume";
+    CHECK(skillWith("Test Bolt", {mystic}).hitDps == Approx(bolt * (1.0 + 0.14 * 8.0 / 6.0)));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"mystic spread stacks", 4.0}}).hitDps == Approx(bolt * 1.56));
+    CHECK(skillWith("Test Strike", {mystic}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+    // The follower's Spell Aggression reaches you.
+    CHECK(parseModLine("The Follower and allies have Spell Aggression", "test").mods.at(0).stat == "GainSpellAggression");
+    auto stats = [](const char* line) {
+        std::string out;
+        for (const Mod& m : parseModLine(line, "test").mods) out += m.stat + " ";
+        return out;
+    };
+    CHECK(stats("+30% Infiltration Effect taken by enemies for 4 s when the supported skill deals damage") ==
+          "FireInfiltrationEffect ColdInfiltrationEffect LightningInfiltrationEffect ");
+    CHECK(stats("+25 Affliction Per Second if the supported skill has dealt damage recently") == "AfflictionPerSecond ");
+    CHECK(stats("+8 Affliction inflicted per second by Minions") == "AfflictionPerSecond ");
+    CHECK(stats("When the supported skill deals Damage Over Time, it inflicts 8 Affliction on the enemy. Effect Cooldown: 1 s") ==
+          "AfflictionPerSecond ");
+    CHECK(stats("Affliction grants an additional 45.5% effect to the supported skill") == "AfflictionEffect ");
+    CHECK(stats("+4% additional Ailment Damage dealt by Area Skills when there are at least 5 enemies within 10 m") ==
+          "AilmentDamage ");
+    CHECK(stats("Gains Blur per 5 stacks of Wilt inflicted") == "BlurSource ");
+    for (const char* line : {"Always attempts to trigger the supported skill. Interval: 0.2s",
+                             "+10% chance to be Ignited when you are hit by a Cursed enemy",
+                             "41.75% Blinding Duration caused by the supported skill",
+                             "+40% Ignite Chance against enemies that haven't been Ignited"}) {
+        const ParseResult r = parseModLine(line, "test");
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
 }
 
 TEST_CASE("Unlucky damage, Fire Infiltration, Cannot inflict, and conditions on ailments, weapons and triggers") {
@@ -3241,4 +3312,64 @@ TEST_CASE("Passive skills: Passive Skill Level reaches them, Active Skill Level 
     const Defences d = calculateDefences(build({"+25% Sealed Mana Compensation for Spirit Magus Skills"}));
     for (const Defences::Seal& s : d.seals)
         if (s.skill == "Summon Test Magus") CHECK(s.percent == Approx(20 / 1.25));
+}
+
+namespace {
+
+// Test Bolt with Test Elixir in the second slot (the Scent Bottle with the Test_Sage trait) and Timid in the third.
+SkillDpsResult elixirWith(std::initializer_list<const char*> lines, const nlohmann::json& ingredients, bool sage = true,
+                          bool curse = false) {
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Elixir"}, {"ingredients", ingredients}}};
+    if (curse) build["skills"]["active"].push_back({{"name", "Timid"}});
+    if (sage) build["traits"] = {{"tree", "Test_Sage"}, {"nodes", {{{"name", "Test Note"}, {"level", 1}}}}};
+    nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+    for (const char* l : lines) ring["lines"].push_back(l);
+    build["items"].push_back(ring);
+    return calculateMainSkillDps(loadBuild(attackData(), build));
+}
+
+} // namespace
+
+TEST_CASE("Elixir skills: charges, uptime, Elixir Skill Effect, Ingredients and Pungent Stimulant Salt (owner)") {
+    const nlohmann::json none = nlohmann::json::array();
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    // No Charging Progress: never cast.
+    CHECK(elixirWith({}, none).hitDps == Approx(bolt));
+    // 3 progress a second: a charge every 5 s, the 3 s effect up 60% of the time.
+    const char* progress = "Elixir Skills gain 3 Charging Progress every second";
+    CHECK(elixirWith({progress}, none).hitDps == Approx(bolt * (1.0 + 0.10 * 0.6)));
+    // Elixir Skill Effect scales the effect; Duration lengthens it (a recast refreshes it, so up 100%).
+    CHECK(elixirWith({progress, "+100% Elixir Skill Effect"}, none).hitDps == Approx(bolt * (1.0 + 0.20 * 0.6)));
+    CHECK(elixirWith({progress, "+100% Elixir Skill Effect Duration"}, none).hitDps == Approx(bolt * 1.10));
+    CHECK(elixirWith({progress, "+60% additional Elixir Skill Effect while affected by no more than 1 Elixir Skills"}, none)
+              .hitDps == Approx(bolt * (1.0 + 0.16 * 0.6)));
+    // The cooldown caps the casts: 30 progress a second would be 2 casts, 0.5 s cooldown allows 2.
+    CHECK(elixirWith({"Elixir Skills gain 60 Charging Progress every second"}, none).hitDps == Approx(bolt * 1.10));
+    // Scattered Spore: 0.2 casts a second, each stack lasts 8 s: 1.6 of 2 stacks of +5% additional damage taken.
+    CHECK(elixirWith({progress}, {"Scattered Spore"}).hitDps == Approx(bolt * 1.06 * 1.08));
+    // Ingredients only on the Basic Scent Bottle's skill.
+    CHECK(elixirWith({progress}, {"Scattered Spore"}, false).hitDps == Approx(bolt * 1.06));
+    // Husk: 5 progress per Critical Strike, at most one per 0.5 s.
+    const SkillDpsResult husk = elixirWith({progress}, {"Husk"});
+    const double crits = husk.castsPerSecond * husk.hitsPerCast * husk.critChance;
+    REQUIRE(crits > 0.0);
+    CHECK(husk.hitDps == Approx(bolt * (1.0 + 0.10 * std::min(1.0, (3.0 + 5.0 * std::min(2.0, crits)) / 15.0 * 3.0))));
+    // Pungent Stimulant Salt: 260% of the Scent Bottle's Elixir Skill Effect bonus (+20% here) as Curse Effect, up to +70%.
+    const char* prepares = "Every 6 s, randomly prepares an installed Empower or Curse Skill while an Elixir Skill of the Basic "
+                           "Scent Bottle is active";
+    const char* share = "260% of the Skill Effect Bonus applied to Elixir Skills of the Basic Scent Bottle is also applied to "
+                        "its prepared Curse Skills, up to +70%";
+    const double cursed = elixirWith({progress, "+100% Elixir Skill Effect Duration"}, none, true, true).hitDps;
+    CHECK(cursed == Approx(bolt * 1.10 * 1.39));
+    CHECK(elixirWith({progress, "+100% Elixir Skill Effect Duration", "+20% Elixir Skill Effect", prepares, share}, none, true,
+                     true).hitDps == Approx(bolt * 1.12 * (1.0 + 0.39 * 1.52)));
+    // "While an Elixir Skill is active" and "for every Elixir Skill cast recently" (0.2 casts a second: 0.8 recently).
+    CHECK(parseModLine("+8% additional damage and Minion Damage while an Elixir Skill is active", "test").mods.at(0).stat ==
+          "Damage");
+    CHECK(elixirWith({progress, "+8% additional damage while an Elixir Skill is active"}, none).hitDps ==
+          Approx(bolt * 1.06 * 1.08));
+    CHECK(parseModLine("1.5% Elixir Skill Effect for every Elixir Skill cast recently. Stacks up to 12 time(s)", "test")
+              .mods.at(0).stat == "ElixirEffect");
 }
