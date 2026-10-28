@@ -375,6 +375,26 @@ GameData attackData() {
                               {"stats", {{"Cast Speed", "1"}}}, {"levels", ranged}};
     d.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Cold"}},
                              {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}}, {"levels", spell}};
+    // Terra skills: a ground one (Frost Terra) and an eruption one (Fallen Star).
+    nlohmann::json ground = nlohmann::json::array(), star = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i) {
+        ground.push_back({{"level", i},
+                          {"text", {"Test Terra:", "Test Terra lasts for 6s", "Deals 100 Persistent Cold damage every second for 2s.",
+                                    "+26% additional damage for the skill for every Terra Charge consumed",
+                                    "The maximum stacks of Terra Charge are 1", "Gain 1 stack of Terra Charge per 0.5s",
+                                    "This skill's max base Terra quantity is 1."}}});
+        star.push_back({{"level", i},
+                        {"text", {"Comet:", "Deals 100-100 Spell Physical Damage",
+                                  "+26% additional damage for the skill for every Terra Charge consumed",
+                                  "Rains down a wave of Comets every 0.8s. This interval is affected by Cast Speed",
+                                  "Each wave rains down 3 Comet(s)", "This skill's Shotgun Effect falloff coefficient is 70%",
+                                  "The maximum stacks of Terra Charge are 1", "Gain 1 stack of Terra Charge per 0.5s",
+                                  "This skill's max base Terra quantity is 1."}}});
+    }
+    d.skills["Test Terra"] = {{"name", "Test Terra"}, {"tags", {"Spell", "Cold", "Area", "Persistent", "Terra"}},
+                              {"stats", nlohmann::json::object()}, {"levels", ground}};
+    d.skills["Test Star"] = {{"name", "Test Star"}, {"tags", {"Spell", "Physical", "Area", "Persistent", "Terra"}},
+                             {"stats", nlohmann::json::object()}, {"levels", star}};
     // Channelled skills: one keeps its stacks, a Beam spends them at max.
     nlohmann::json channel = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
@@ -1115,6 +1135,37 @@ SkillDpsResult skillWith(const std::string& skill, std::initializer_list<const c
 }
 
 } // namespace
+
+TEST_CASE("Terra: a cast consumes the charges restored during one Terra, +26% each, added together") {
+    // tlidb manual + owner: charges add up, the bonus lasts the whole Terra, a recast replaces the Terra.
+    const SkillDpsResult plain = skillWith("Test Terra", {});
+    REQUIRE(plain.dps > 0.0);
+    const double perCharge = plain.dps / 1.26;   // 1 charge by default; 3 charges add up to +78%
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +2"}).dps == Approx(perCharge * 1.78));
+    // 21 max, but a 6 s Terra restores only 12 at 0.5 s each.
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20"}).dps == Approx(perCharge * (1 + 0.26 * 12)));
+    // Faster restoring: 0.25 s, 24 restored, capped at 21. Longer Terra: 9 s, 18 restored.
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20", "+100% Terra Charge Recovery Speed"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 21)));
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20", "+50% Terra Skill Duration"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 18)));
+    // Kingly Armor sets the speed instead: 50% of default is a 1 s restore, 6 per Terra.
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20", "+100% Terra Charge Recovery Speed",
+                                   "Terra Charge's Restoration Speed is set to 50% of the default value"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 6)));
+    // The Config sets the count.
+    CHECK(skillWith("Test Terra", {}, {{"terra charges consumed", 0}}).dps == Approx(perCharge));
+}
+
+TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {
+    const SkillDpsResult star = skillWith("Test Star", {});
+    CHECK(star.castsPerSecond == Approx(1 / 0.8));
+    CHECK(star.hitsPerCast == Approx(1 + 2 * 0.3));   // 3 Comets, the later two at 30% (Shotgun Effect)
+    CHECK(skillWith("Test Star", {"+25% Cast Speed"}).castsPerSecond == Approx(1.25 / 0.8));
+    CHECK(skillWith("Test Star", {"+25% additional Cast Speed"}).castsPerSecond == Approx(1 / 0.8));
+    // Fewer Comets landing on the dummy (they fall anywhere in the Terra).
+    CHECK(skillWith("Test Star", {}, {{"projectiles hitting the dummy", 2}}).hitsPerCast == Approx(1.3));
+}
 
 TEST_CASE("Fervor: +2% crit rating per point at 100; Fervor Effect scales its base effects only") {
     // Spells start at 500 crit rating (5%).

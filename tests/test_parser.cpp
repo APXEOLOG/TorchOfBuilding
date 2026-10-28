@@ -182,6 +182,28 @@ TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy d
 
     CHECK(parseModLine("-15% additional damage dealt by Blinded enemies").inert);
     CHECK(parseModLine("+20% additional damage dealt by Nearby enemies").inert);
+    // Terra: the three wordings of the charge bonus read the same variable; card facts are inert (Build.cpp reads them).
+    for (const char* line : {"+26% additional damage for the skill for every Terra Charge consumed",
+                             "For each Terra Charge consumed when this skill is cast, that cast deals 26% additional damage",
+                             "For every stack of Terra Charge consumed, this skill +26% additional damage dealt to enemies on the Terra"}) {
+        const ParseResult terra = parseModLine(line);
+        REQUIRE(terra.ok);
+        CHECK(terra.mods.at(0).stat == "Damage");
+        CHECK(terra.mods[0].type == ModType::Additional);
+        REQUIRE(terra.mods[0].per);
+        CHECK(terra.mods[0].per->var == "terra charges consumed");
+    }
+    for (const char* line : {"Frost Terra lasts for 6s", "Thornfield lasts 6s", "The maximum stacks of Terra Charge are 1",
+                             "Gain 1 stack of Terra Charge per 0.5s", "This skill's max base Terra quantity is 1.",
+                             "Each wave rains down 3 Comet(s)",
+                             "Rains down a wave of Comets every 0.8s. This interval is affected by Cast Speed",
+                             "Deals 484 Persistent Cold damage every second for 2s."})
+        CHECK(parseModLine(line).inert);
+    CHECK(parseModLine("Max Terra Charge Stacks +2").mods.at(0).stat == "TerraChargeMax");
+    CHECK(parseModLine("+1 Max Terra Charge stacks for the supported skill").mods.at(0).value == 1.0);
+    CHECK(parseModLine("+33% Terra Charge Recovery Speed").mods.at(0).stat == "TerraChargeSpeed");
+    CHECK(parseModLine("Terra Charge's Restoration Speed is set to 300% of the default value").mods.at(0).type == ModType::Override);
+    CHECK(parseModLine("+30% Terra Skill Duration").mods.at(0).stat == "SkillEffectDuration");
     // Main-hand / off-hand lines carry that hand's condition.
     for (const char* line : {"+25% additional damage for Main-Hand Weapons", "+25% Main-Hand Weapon Attack Speed",
                              "Adds 92 - 122 Physical Damage to the Main-Hand Weapon",

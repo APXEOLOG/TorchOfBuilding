@@ -299,7 +299,7 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     }
     // Damage over time skills: "Deals 932 Persistent Fire Damage every second", "Deals 981 Spell Erosion Damage every
     // second", "... every second for 2s".
-    static const std::regex kDot(R"(deals (\d+(?:\.\d+)?) (?:persistent |spell |attack )*(\w+) damage every second)");
+    static const std::regex kDot(R"(deals (\d+(?:\.\d+)?) (?:persistent |spell |attack )*(\w+) damage (?:every|per) second)");
     if (std::regex_search(text, m, kDot)) {
         s.dotPerSecond = std::stod(m[1].str());
         if (auto mask = damageTypeMaskFromString(m[2].str())) {
@@ -347,6 +347,27 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.extraProjectilePer = std::stod(m[1].str());
         s.extraProjectileCap = std::stoi(m[2].str());
     }
+    // Terra (tlidb manual, owner 2026-10-28): "Frost Terra lasts for 6s", "The maximum stacks of Terra Charge are 1",
+    // "Gain 1 stack of Terra Charge per 0.5s"; eruptions "Rains down a wave of Comets every 0.8s. This interval is
+    // affected by Cast Speed" with "Each wave rains down 3 Comet(s)". Haunting Abomination's interval also takes
+    // additional Cast Speed ("Bonuses and additional bonuses for Cast Speed are also applied to the Interval").
+    static const std::regex kTerraLasts(R"((?:^|\n)(?:[\w ]*? )?(?:terra|thornfield) lasts (?:for )?(\d+(?:\.\d+)?) ?s)");
+    static const std::regex kTerraMax(R"(the maximum stacks? of terra charge (?:are|is) (\d+))");
+    static const std::regex kTerraRestore(R"(gain 1 stack of terra charge (?:per|every) (\d+(?:\.\d+)?) ?s)");
+    static const std::regex kEruption(
+        R"((?:rains down a wave of \w+ every|erupts every|currents generation interval:) (\d+(?:\.\d+)?) ?s\.? (?:this interval is affected by cast speed|\(affected by cast speed\)))");
+    static const std::regex kEruptionMore(
+        R"(every (\d+(?:\.\d+)?) ?s\. bonuses and additional bonuses for cast speed are also applied to the interval)");
+    static const std::regex kEruptionHits(R"(each (?:wave rains down|eruption fires) (\d+) \w+)");
+    if (std::regex_search(text, m, kTerraLasts)) s.terraDuration = std::stod(m[1].str());
+    if (std::regex_search(text, m, kTerraMax)) s.terraChargeMax = std::stod(m[1].str());
+    if (std::regex_search(text, m, kTerraRestore)) s.terraChargeRestore = std::stod(m[1].str());
+    if (std::regex_search(text, m, kEruption)) s.eruptionInterval = std::stod(m[1].str());
+    if (std::regex_search(text, m, kEruptionMore)) {
+        s.eruptionInterval = std::stod(m[1].str());
+        s.eruptionMoreCastSpeed = true;
+    }
+    if (std::regex_search(text, m, kEruptionHits)) s.eruptionHits = std::stod(m[1].str());
     static const std::regex kFalloff(
         R"((?:shotgun effect falloff coefficient|shotgun effect falloff coefficient of this skill) is (\d+(?:\.\d+)?)%)");
     if (std::regex_search(text, m, kFalloff)) {

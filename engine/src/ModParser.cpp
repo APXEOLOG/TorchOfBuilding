@@ -371,6 +371,15 @@ const std::vector<std::regex>& inertPatterns() {
         // "In general, the Projectiles shot by this skill cannot hit the same enemy": no Shotgun Effect by default, which is
         // the engine's default; a Hero Trait or support that grants Shotgun Effect still lifts it (owner).
         re(R"(^(?:in general, )?(?:the )?projectiles (?:shot|fired) by this skill cannot hit the same enemy\.?$)"),
+        // Terra card facts Build.cpp reads (duration, charges, eruptions); one Terra at a time, a recast replaces it
+        // (owner). Its damage over time lasts 2 s after leaving the Terra; the dummy never leaves (owner).
+        re(R"(^(?:[\w ]*? )?(?:terra|thornfield) lasts (?:for )?[\d.]+ ?s\.?$|^the maximum stacks? of terra charge (?:are|is) \d+\.?$|)"
+           R"(^gain 1 stack of terra charge|^this skill's max base terra quantity is \d+\.?$|)"
+           R"(^terra charge cannot be consumed until the terra charge of this skill is full$|)"
+           R"(^damage over time statuses inflicted by the skill can't be spread \(excludes ailments\)$|)"
+           R"(^(?:rains down a wave of comets|erupts) every [\d.]+ ?s\. this interval is affected by cast speed$|)"
+           R"(^each (?:wave rains down|eruption fires) \d+ \w+$|^currents generation(?: interval: [\d.]+ ?s \(affected by cast speed\))?$|)"
+           R"(^deals [\d.]+ persistent \w+ damage (?:every|per) second for [\d.]+ ?s\.?(?: this damage changes randomly between 50% and 150%\.)?$)"),
         // Movement while channelling; each channel round still counts as using the skill (owner).
         re(R"(movement is not restricted when the skill is being channeled|forced to move forward when channeling|)"
            R"(pass through enemies while channeling|^you can pass through enemies$|allows movement while channeling|)"
@@ -1029,6 +1038,25 @@ const std::vector<Rule>& rules() {
         // "+19% additional Duration for the supported skill".
         r.push_back(qualifiedRule("cooldown recovery speed", "CooldownRecoverySpeed", ModType::Additional));
         r.push_back(qualifiedRule("(?:skill effect )?duration", "SkillEffectDuration", ModType::Additional));
+        r.push_back(qualifiedRule("skill duration", "SkillEffectDuration", ModType::Increased));   // "+30% Terra Skill Duration"
+        // Terra Charge (tlidb manual): "Max Terra Charge Stacks +1", "+1 Max Terra Charge stacks for the supported skill";
+        // "+33% Terra Charge Recovery Speed" (restore time = base / (1 + non-additional bonuses)); Kingly Armor's
+        // "Terra Charge's Restoration Speed is set to 300% of the default value".
+        r.push_back(Rule{re(R"(^max terra charge stacks \+?(\d+)$|^\+?(\d+) (?:to )?max terra charge stacks$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraChargeMax", ModType::Base, std::stod(m[1].matched ? m[1].str() : m[2].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% terra charge (?:recovery|restoration) speed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraChargeSpeed", ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^terra charge's restoration speed is set to (\d+(?:\.\d+)?)% of the default value$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraChargeSpeed", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
 
         // Reaping scales only through its duration (seconds reaped) and recovery speed (confirmed).
         for (ModType t : {ModType::Additional, ModType::Increased}) {
@@ -1270,6 +1298,18 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kDealtBy = re(R"(^(.*?% (?:additional )?)(.*?)damage dealt by (\w+?)s?(?: skills)?$)");
     std::smatch m;
     if (std::regex_match(s, m, kDealtBy)) s = m[1].str() + m[3].str() + " " + m[2].str() + "damage";
+    // Terra Charge bonus (owner: the per-charge bonuses add up, and last the whole Terra): "+26% additional damage for
+    // the skill for every Terra Charge consumed", Frost Terra's "For each Terra Charge consumed when this skill is cast,
+    // that cast deals 26% additional damage", Corrosive Shot's "... this skill +26% additional damage dealt to enemies
+    // on the Terra" (the dummy stands on it) -> "+26% additional damage for every terra charge consumed".
+    static const std::regex kTerraBonus = re(
+        R"(^(?:([+-]?[\d.]+% additional damage) for the skill for every terra charge consumed|)"
+        R"(for each terra charge consumed when this skill is cast, that cast deals ([+-]?[\d.]+)% additional damage|)"
+        R"(for every stack of terra charge consumed, this skill ([+-]?[\d.]+)% additional damage dealt to enemies on the terra)$)");
+    if (std::regex_match(s, m, kTerraBonus)) {
+        const std::string pct = m[1].matched ? m[1].str() : (m[2].matched ? m[2].str() : m[3].str()) + "% additional damage";
+        s = pct + " for every terra charge consumed";
+    }
     return trim(s);
 }
 
@@ -1948,6 +1988,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
     if (contains(v, "aura")) return "auras";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
+    if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
     if (contains(v, "remaining energy")) return "remaining energy";
     // Mass Effect: "for every +1 Charge" counts the skill's +Max Charges bonuses (its own, talents), not its base
     // charge (owner, 2026-10-25).

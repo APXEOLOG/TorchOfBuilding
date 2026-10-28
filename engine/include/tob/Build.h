@@ -73,6 +73,17 @@ struct MainSkill {
     double shotgunFalloffPct = 0.0;     // later projectiles hitting the same target deal (100 - this)%
     double condensationTime = 0.0;      // seconds; > 0 enables the unfired-bolt model
     double condensationCastSpeedEfficiency = 0.0;
+
+    // Terra skills (tlidb Terra manual, owner 2026-10-28). Card facts: the Terra's duration, the base max Terra Charge
+    // stacks and the seconds to restore one. Eruption skills (Fallen Star, Tidewell, Haunting Abomination, Storm Field)
+    // hit every eruptionInterval s, shortened by Cast Speed (and additional Cast Speed when eruptionMoreCastSpeed),
+    // eruptionHits at a time (0 = the skill's projectile count).
+    double terraDuration = 0.0;
+    double terraChargeMax = 0.0;
+    double terraChargeRestore = 0.0;
+    double eruptionInterval = 0.0;
+    double eruptionHits = 0.0;
+    bool eruptionMoreCastSpeed = false;
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:

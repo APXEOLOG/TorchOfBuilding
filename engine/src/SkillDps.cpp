@@ -51,7 +51,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -715,12 +715,46 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                              m.value, maxStacks));
     }
 
+    // Terra (tlidb manual, owner 2026-10-28). One Terra at a time; a recast replaces it, so the player recasts as each
+    // Terra ends and it is always up. A cast consumes all Terra Charge stacks; each adds the card's bonus ("+26% additional
+    // damage for every Terra Charge consumed", the bonuses adding up) for that Terra's whole duration. Stacks restored
+    // during one Terra: a restore takes base / (1 + Terra Charge Recovery Speed bonuses) (Kingly Armor sets the speed
+    // instead). ASSUMED: the player recasts when the Terra ends, not when charges are full; skills with no stated
+    // duration (eruption skills) are recast at full charges. Config "terra charges consumed" sets the count.
+    if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) {
+        const double maxCharges = s.terraChargeMax + base("TerraChargeMax");
+        double speed = 1.0 + db.sum(ModType::Increased, {"TerraChargeSpeed"}, ctx) / 100.0;
+        if (const Mod* set = db.findOverride("TerraChargeSpeed", ctx)) speed = db.effectiveValue(*set, ctx) / 100.0;
+        const double restore = speed > 0.0 ? s.terraChargeRestore / speed : 0.0;
+        const double duration = s.terraDuration * (1.0 + db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
+                                db.more({"SkillEffectDuration"}, ctx);
+        double consumed = maxCharges;
+        if (duration > 0.0 && restore > 0.0) consumed = std::min(maxCharges, std::floor(duration / restore));
+        if (!cfg.var("terra charges consumed")) cfg.vars["terra charges consumed"] = consumed;
+        r.breakdown.add("Terra", std::format("{:g} max Terra Charge, one restored every {:.3g} s{}: {:g} consumed per cast",
+                                             maxCharges, restore,
+                                             duration > 0.0 ? std::format(", Terra lasts {:.3g} s", duration) : std::string(),
+                                             cfg.var("terra charges consumed").value_or(0.0)));
+    }
+    // Eruptions: the Terra hits every interval, shortened by Cast Speed (plain only, like Immolating World, unless the
+    // card says additional Cast Speed applies too); the recasts themselves deal no hit (the Terra does the damage).
+    if (s.eruptionInterval > 0.0) {
+        const double speedFactor = (1.0 + castInc / 100.0) * (s.eruptionMoreCastSpeed ? castMore : 1.0);
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, speedFactor / s.eruptionInterval);
+        r.breakdown.add("Speed", std::format("Erupts every {:g} s, shortened by Cast Speed: {:.3g} per second",
+                                             s.eruptionInterval, r.castsPerSecond));
+    }
+
     // Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
     // out; Homing Frost Bolt adds a bolt per 2 Quantity (its card). Of those, the dummy takes them all only with a
     // Shotgun Effect (the card's falloff, or a support's), later ones at (100 - falloff)% (confirmed); otherwise one.
     // Config var "projectiles hitting the dummy" caps it (spread, angles).
     double fired = s.baseProjectiles;
-    if (s.extraProjectilePer > 0)
+    // Eruption skills: the hits of one eruption ("Each wave rains down 3 Comet(s)"). Fallen Star's Comets fall anywhere in
+    // the Terra, so 1-3 land on the dummy (owner's clip); Config "projectiles hitting the dummy" lowers it.
+    if (s.eruptionHits > 0.0)
+        fired = s.eruptionHits;
+    else if (s.extraProjectilePer > 0)
         fired += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
     else if (s.projectileQuantityApplies)
         fired += std::max(0.0, std::floor(base("ProjectileQuantity")));
