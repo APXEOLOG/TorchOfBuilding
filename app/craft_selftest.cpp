@@ -2249,6 +2249,43 @@ int main(int argc, char* argv[]) {
             check(rift.size() == 1 && rift[0].value("slate", "") == "Space Rift" && rift[0].value("side", "") == "RiftLeft" &&
                       covers(rift[0]) == Cells{{3, 0}, {3, 1}, {3, 2}, {3, 3}, {3, 4}, {3, 5}},
                   "game-log Space Rift fills its column and copies from the left (7001); a legacy slate is left out");
+            // The owner's Contamination (2026-10-28): BaseId 394005, InfluenceId 11001, Source at column 4, row 4, and
+            // Brands that are talent-board ids.
+            const std::string contaminationLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+talentSlotList+1+talentId [42050200]\n"
+                "|   | |    |              +2+talentId [40030400]\n"
+                "|   | |    |              +3+talentId [43040500]\n"
+                "|   | |    +BaseTalentList+1 [90000205]\n"
+                "|   | |    +InfluenceId [11001]\n"
+                "|   | |    +BaseId [394005]\n"
+                "|   | +Index [44]\n";
+            std::vector<std::string> contaminationNotes;
+            const nlohmann::json contamination =
+                gamelog::importSlates(contaminationLog, boards, readJson(json / "item_ids.json"), data.slates, nlohmann::json::array(),
+                                      contaminationNotes);
+            check(contamination.size() == 1 && contamination[0].value("divinity", "") == "Contamination" &&
+                      contamination[0]["cell"] == nlohmann::json::array({3, 3}) &&
+                      contamination[0]["fixed"] == nlohmann::json::array({"Immune to both Blinding and Weaken"}) &&
+                      contamination[0]["branded"].size() == 3 &&
+                      contamination[0]["branded"][0].get<std::string>().find("Strength") != std::string::npos,
+                  "a game-log Contamination slate (BaseId 394005) keeps its Source cell and its talent-board Brands");
+            // The owner's Banishment (2026-10-28): BaseId 394006, InfluenceId 12009, Source at column 4, row 6.
+            const std::string banishmentLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+talentSlotList+1+talentId [43040500]\n"
+                "|   | |    +BaseTalentList+1 [90000063]\n"
+                "|   | |    +InfluenceId [12009]\n"
+                "|   | |    +BaseId [394006]\n"
+                "|   | +Index [46]\n";
+            std::vector<std::string> banishmentNotes;
+            const nlohmann::json banishment =
+                gamelog::importSlates(banishmentLog, boards, readJson(json / "item_ids.json"), data.slates, nlohmann::json::array(),
+                                      banishmentNotes);
+            check(banishment.size() == 1 && banishment[0].value("divinity", "") == "Banishment" &&
+                      banishment[0].value("effect", "") == "Tangle" && banishment[0]["cell"] == nlohmann::json::array({3, 5}) &&
+                      banishment[0].value("rotation", -1) == 0,
+                  "a game-log Banishment slate (BaseId 394006) reads its effect from InfluenceId 12009 and turns with its anchor");
         }
         {
             // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).

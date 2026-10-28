@@ -1536,6 +1536,9 @@ void SlateEditor::showNetherKing(const nlohmann::json& s) {
             node.remove(" Nether King Talent Node");
             box->addItem(QString("%1: %2").arg(node, qs(text).replace(" | ", "  |  ")), qs(text));
         }
+        // A lower-rarity slate's Brands are talent-board talents, outside the Nether King pool (owner, 2026-10-28).
+        if (!current.empty() && box->findData(qs(current)) < 0)
+            box->addItem(QString("Talent: %1").arg(qs(current).replace(" | ", "  |  ")), qs(current));
         box->setCurrentIndex(std::max(0, box->findData(qs(current))));
     };
     const auto fixed = s.value("fixed", nlohmann::json::array());

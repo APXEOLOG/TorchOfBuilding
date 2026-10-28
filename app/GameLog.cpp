@@ -1453,30 +1453,42 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
         const std::string where = "slate at column " + std::to_string(col + 1) + ", row " + std::to_string(row + 1);
 
         nlohmann::json slate;
-        if (toId(item.val("BaseId")) == 394004) {
+        if (const long long nkBase = toId(item.val("BaseId")); nkBase >= 394004 && nkBase <= 394006) {
             // Nether King's Divinity (owner: the three skulls are one slate): its fixed talent and Brands are talent ids
-            // on tlidb's Nether King's Divinity page (item_ids.json "slate_talents"); the Source is the anchor cell.
-            // Its Divinity is the one its talents name ("When Judgment is active, ..."), else Judgment (ASSUMED).
+            // on tlidb's Nether King's Divinity page (item_ids.json "slate_talents"), or a talent board's (the owner's
+            // Contamination, 2026-10-28; lower rarities roll talent-board talents, rarer ones Nether King talents,
+            // owner); the Source is the anchor cell. Its Divinity is its BaseId: 394004 Judgment, 394005
+            // Contamination, 394006 Banishment (the owner's slates). A Banishment's InfluenceId 12000 + n is its
+            // effect, n in tlidb's page order (the owner's 12009 is Tangle, confirmed 2026-10-28).
             static const nlohmann::json kNoTalents = nlohmann::json::object();
             const nlohmann::json& nkTexts = itemIds.contains("slate_talents") ? itemIds["slate_talents"] : kNoTalents;
             nlohmann::json fixed = nlohmann::json::array(), brands = nlohmann::json::array();
-            std::string divinity;
+            std::string divinity = nkBase == 394005 ? "Contamination" : nkBase == 394006 ? "Banishment" : "Judgment";
+            static const char* kBanishment[] = {"Demolisher", "Steep Strike", "Shadow Strike", "Spell Burst", "Ill Omen",
+                                                "Quagmire", "Projection", "Provision", "Tangle", "Indomitable"};
+            const long long effect = toId(item.val("InfluenceId")) - 12000;
             for (auto [ids, into] : {std::pair{&talents, &fixed}, std::pair{&branded, &brands}})
                 for (long long id : *ids) {
-                    const std::string t = idText(nkTexts, id);
+                    std::string t = idText(nkTexts, id);
+                    const nlohmann::json* b = nullptr;
+                    if (const nlohmann::json* n = t.empty() ? talentNode(boards, id, &b) : nullptr)
+                        t = slateText(b->value("name", ""), joined((*n)["mods"]));
                     if (t.empty()) {
                         notes.push_back("Nether King's Divinity: talent " + std::to_string(id) + " is not in item_ids.json; set it by hand");
                         into->push_back("");
                         continue;
                     }
                     into->push_back(t);
-                    for (const char* d : {"Judgment", "Contamination", "Banishment"})
-                        if (divinity.empty() && t.find(std::string("When ") + d + " is active") != std::string::npos) divinity = d;
                 }
-            if (divinity.empty()) divinity = "Judgment";
             slate = {{"name", "Nether King's Divinity"}, {"kind", "netherking"}, {"slate", "Nether King's Divinity"},
                      {"shape", "Nether King"}, {"divinity", divinity}, {"cell", {col, row}}, {"rotation", 0},
                      {"fixed", fixed}, {"branded", brands}};
+            if (divinity == "Banishment") {
+                if (effect >= 1 && effect <= static_cast<long long>(std::size(kBanishment)))
+                    slate["effect"] = kBanishment[effect - 1];
+                else
+                    notes.push_back("Nether King's Divinity: Banishment effect " + item.val("InfluenceId") + " is not known; set it by hand");
+            }
             // Judgment and Banishment turn with the anchor cell their Source is on (quarter turns about the board
             // centre), as the Slates tab places them.
             const std::pair<int, int> anchor = divinity == "Banishment" ? std::pair{3, 5} : std::pair{1, 4};
