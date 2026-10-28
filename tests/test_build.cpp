@@ -418,6 +418,15 @@ GameData attackData() {
     for (int i = 1; i <= 20; ++i) ranged.push_back({{"level", i}, {"text", {"Deals 0-300 Spell Lightning Damage"}}});
     d.skills["Test Spark"] = {{"name", "Test Spark"}, {"tags", {"Spell", "Lightning"}},
                               {"stats", {{"Cast Speed", "1"}}}, {"levels", ranged}};
+    // True Flame Immolation (in-game tooltip, owner): no level table below 20.
+    d.skills["True Flame Immolation"] = {
+        {"name", "True Flame Immolation"}, {"tags", {"Spell", "Cold"}}, {"stats", nlohmann::json::object()},
+        {"granted_by", "Immolating World"},
+        {"levels", {{{"level", 20},
+                     {"text", {"Deals 233-233 Spell Cold Damage for each stack of Focus Blessing or Tenacity Blessing consumed",
+                               "For every 1% Cooldown Recovery Speed, grants Focus Blessing and Tenacity Blessing with 2.5% "
+                               "Max Stacks after this skill is cast",
+                               "Converts 100% of this skill's Cold Damage to Fire Damage"}}}}}};
     d.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Cold"}},
                              {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}}, {"levels", spell}};
     // Terra skills: a ground one (Frost Terra) and an eruption one (Fallen Star).
@@ -1886,6 +1895,64 @@ TEST_CASE("Cohesion boosts one use per second; Caged Fury follows its Config swi
     const SkillDpsResult still = fury(false), moving = fury(true);
     CHECK(still.hitDps / still.castsPerSecond == Approx(moving.hitDps / moving.castsPerSecond * 1.35));
     CHECK(moving.castsPerSecond == Approx(still.castsPerSecond * 1.15));
+}
+
+TEST_CASE("Immolating World: True Flame Immolation replaces the main skill, 233 per Blessing stack consumed") {
+    // Owner, 2026-10-28: 233 per Focus or Tenacity stack consumed at level 20; each cast refills 2.5% of their max per
+    // 1% Cooldown Recovery Speed, so 40% refills them fully and 20% half; only triggered.
+    const char* replaces = "Replaces the Main Skill with Lv. 20 True Flame Immolation";
+    const char* trigger = "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The "
+                          "interval is affected by Cast Speed";
+    // 10 max stacks of each Blessing: 30 for the trigger, 20 Focus and Tenacity to consume.
+    auto run = [&](const char* recovery) {
+        return skillWith("Test Bolt", {replaces, trigger, "+6 to Max Tenacity Blessing Stacks", "+6 to Max Focus Blessing Stacks",
+                                       "+6 to Max Agility Blessing Stacks", recovery});
+    };
+    const SkillDpsResult full = run("+40% Cooldown Recovery Speed"), half = run("+20% Cooldown Recovery Speed");
+    REQUIRE(full.hitDps > 0.0);
+    CHECK(full.castsPerSecond == Approx(2.0));   // 30 max stacks: once every 0.5 s
+    CHECK(full.hitDps == Approx(half.hitDps * 2.0));   // 20 stacks consumed against 10
+    // Its Cold damage is all converted to Fire.
+    bool converted = false;
+    for (const auto& f : full.factors) converted = converted || f.name.find("Conversion") != std::string::npos;
+    CHECK(converted);
+}
+
+TEST_CASE("Curses worded \"... taken by Cursed enemies\" and gear that supports the main skill") {
+    // Scorch, Timid, Electrocute, Vulnerability: the same as Biting Cold's "Cursed enemies +39% ... taken".
+    for (const char* line : {"+39% additional Fire Damage taken by Cursed enemies", "+39% additional Hit Damage taken by Cursed enemies",
+                             "+39% additional Physical Damage taken by Cursed enemies"}) {
+        const ParseResult r = parseModLine(line, "test");
+        REQUIRE(r.ok);
+        CHECK_FALSE(r.inert);
+        CHECK(r.mods.at(0).stat.ends_with("DamageTaken"));
+    }
+    const ParseResult dot = parseModLine("+39% additional Damage Over Time taken by Cursed enemies", "test");
+    CHECK_FALSE(dot.ok);
+    // "Hit" damage taken counts for hits only.
+    CHECK(parseModLine("+39% additional Hit Damage taken by Cursed enemies", "test").mods.at(0).stat == "HitDamageTaken");
+    const ParseResult sup = parseModLine("Main Skill is supported by Lv. 39 Cataclysm", "test");
+    REQUIRE(sup.ok);
+    CHECK(sup.mods.at(0).stat == "SupportMainSkill");
+    CHECK(sup.mods.at(0).value == 39);
+    CHECK(sup.mods.at(0).group == "cataclysm");
+}
+
+TEST_CASE("Magmaskull: Affliction's extra Hit Fire Damage taken, scaled by Affliction Effect up to +160%") {
+    // Owner, 2026-10-28: a flat +29% while the enemy has Affliction, scaled by Affliction Effect, capped at +160%.
+    const char* fire = "Converts 100% of Cold Damage to Fire Damage";
+    const char* afflict = "+30 Affliction inflicted per second";
+    const char* skull = "Affliction gains an additional effect: + 29% additional Hit Fire Damage taken, up to +160%";
+    const double plain = skillWith("Test Bolt", {fire, afflict}).hitDps;
+    CHECK(skillWith("Test Bolt", {fire, afflict, skull}).hitDps == Approx(plain * 1.29));
+    CHECK(skillWith("Test Bolt", {fire, afflict, skull, "+100% Affliction Effect"}).hitDps ==
+          Approx(skillWith("Test Bolt", {fire, afflict, "+100% Affliction Effect"}).hitDps * 1.58));
+    CHECK(skillWith("Test Bolt", {fire, afflict, skull, "+900% Affliction Effect"}).hitDps ==
+          Approx(skillWith("Test Bolt", {fire, afflict, "+900% Affliction Effect"}).hitDps * 2.6));
+    // No Affliction on the enemy, no bonus; a Cold hit is not Fire.
+    CHECK(skillWith("Test Bolt", {fire, skull}).hitDps == Approx(skillWith("Test Bolt", {fire}).hitDps));
+    CHECK(skillWith("Test Bolt", {afflict, skull}).hitDps == Approx(skillWith("Test Bolt", {afflict}).hitDps));
+    CHECK(parseModLine("Changes the initially inflicted Affliction to 100", "test").mods.at(0).stat == "AfflictionInitial");
 }
 
 TEST_CASE("Unlucky damage, Fire Infiltration, Cannot inflict, and conditions on ailments, weapons and triggers") {

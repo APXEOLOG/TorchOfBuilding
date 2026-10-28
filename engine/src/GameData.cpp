@@ -32,6 +32,11 @@ GameData GameData::load(const std::string& dataDir) {
     const std::string dir = dataDir + "/json/";
     d.boards = readJson(dir + "talent_boards.json", true);
     d.skills = readJson(dir + "skills.json", true);
+    // Hand-kept cards for skills tlidb has no card for (True Flame Immolation); scraped cards win.
+    const nlohmann::json owner = readJson(dir + "skills_owner.json", false);
+    if (owner.is_object() && d.skills.is_object())
+        for (const auto& [name, card] : owner.items())
+            if (!name.starts_with("_") && !d.skills.contains(name)) d.skills[name] = card;
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
     d.keystones = readJson(dir + "keystones.json", false);

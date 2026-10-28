@@ -846,7 +846,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     editTabs->addTab(withBanner(gearEditor_, GamePart::Gear), "Gear");
     editTabs->addTab(configScroll, "Config");
     connect(skillsEditor_, &SkillsEditor::changed, this, [this] { buildEdited(true); });
-    connect(gearEditor_, &GearEditor::changed, this, [this] { buildEdited(true); });
+    // An item that replaces the main skill (Immolating World) changes slot 1.
+    connect(gearEditor_, &GearEditor::changed, this, [this] {
+        if (SkillsEditor::applyGrantedMain(build_, data_.skills)) skillsEditor_->setBuild(&build_);
+        buildEdited(true);
+    });
     connect(talentEditor_, &TalentEditor::changed, this, [this] { buildEdited(true); });
     connect(slateEditor_, &SlateEditor::changed, this, [this] { buildEdited(true); });
     connect(pactEditor_, &PactEditor::changed, this, [this] { buildEdited(true); });
@@ -1359,6 +1363,8 @@ void MainWindow::applyBuild(nlohmann::json build) {
     if (followerEditor_) followerEditor_->setBuild(&build_);
     if (skillsEditor_) skillsEditor_->setBuild(&build_);
     if (gearEditor_) gearEditor_->setBuild(&build_);
+    // The Gear tab mirrors the worn items to "items" on loading; an item that replaces the main skill then fills slot 1.
+    if (skillsEditor_ && SkillsEditor::applyGrantedMain(build_, data_.skills)) skillsEditor_->setBuild(&build_);
     if (upgrades_) upgrades_->setBuild(&build_);
     updating_ = wasUpdating;
     recalculate();

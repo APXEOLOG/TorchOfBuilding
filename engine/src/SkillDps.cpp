@@ -55,7 +55,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
-        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "CastSpeedToBurstCharge", "MaxDamage", "MinDamage", "GainAs",
+        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "CastSpeedToBurstCharge", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
@@ -452,6 +452,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double agility = blessingStacks("Agility", maxAgility, !flagSet("CannotGainAgilityBlessing") && !agilityToTenacity,
                                           tenacityToAgility ? "Tenacity" : "");
     const double tenacity = blessingStacks("Tenacity", maxTenacity, !tenacityToAgility, agilityToTenacity ? "Agility" : "");
+    // True Flame Immolation (owner, 2026-10-28): each cast consumes the regular Focus and Tenacity stacks (permanent
+    // "additional" ones are never consumed) and then grants 2.5% of their max per 1% Cooldown Recovery Speed, so the
+    // next cast consumes that refill, up to the max (40% or more refills them). ASSUMED: other Blessing sources do not
+    // top them up between casts, and the Blessing buffs count at the stacks held between casts.
+    double blessingsConsumed = 0.0;
+    if (s.damagePerBlessingConsumed) {
+        const double recovery = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character);
+        const double refill =
+            s.blessingRefillPerRecovery > 0.0 ? std::clamp(s.blessingRefillPerRecovery * recovery / 100.0, 0.0, 1.0) : 1.0;
+        const double regularFocus = std::max(0.0, focus - base("AdditionalFocusBlessing"));
+        const double regularTenacity = std::max(0.0, tenacity - base("AdditionalTenacityBlessing"));
+        blessingsConsumed = std::min(regularFocus, refill * maxFocus) + std::min(regularTenacity, refill * maxTenacity);
+        r.breakdown.add("Hit", std::format("{} Focus and Tenacity Blessing stacks consumed per cast ({:.0f}% of max refilled by "
+                                           "{:g}% Cooldown Recovery Speed)", blessingsConsumed, refill * 100.0, recovery));
+    }
     cfg.vars["highest blessing"] = std::max({focus, agility, tenacity});
     cfg.vars["total blessing"] = focus + agility + tenacity;
     // Prophecy of Punishment: the two counts are equal.
@@ -1085,6 +1100,25 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         for (Mod& d : debuffs) db.add(std::move(d));
     }
 
+    // Magmaskull (owner, 2026-10-28): "Affliction gains an additional effect: +29% additional Hit Fire Damage taken, up
+    // to +160%": a flat debuff while the enemy has Affliction, scaled by Affliction Effect, capped at +160%.
+    if (base("AfflictionPerSecond") > 0 || cfg.var("affliction").value_or(0.0) > 0.0) {
+        const double effect = (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
+                              db.more({"AfflictionEffect"}, ctx);
+        std::vector<Mod> extra;
+        for (const Mod& m : db.mods()) {
+            EvalContext own = ctx;   // its damage type is checked where the debuff applies, not here
+            if (m.damageTypes) own.damageTypes = m.damageTypes;
+            if (m.stat == "AfflictionExtraTaken" && db.applies(m, own)) {
+                Mod taken = builtin(m.group.starts_with("hit") ? "HitDamageTaken" : "DamageTaken", ModType::Additional,
+                                    std::min(std::stod(m.group.substr(m.group.find('|') + 1)), m.value * effect), m.source);
+                taken.damageTypes = m.damageTypes;
+                extra.push_back(taken);
+            }
+        }
+        for (Mod& m : extra) db.add(std::move(m));
+    }
+
     // shotgunShare: the average damage of a landing hit after the Shotgun falloff (in-game tooltip: it applies to ailment
     // damage too). Only Wilt's independent stacks keep each hit's own value; Ignite and Trauma keep their strongest
     // instance, the first full-damage one (owner).
@@ -1094,7 +1128,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
             affliction = std::clamp(cfg.var("affliction").value_or(100.0), 0.0, 100.0);
         // Over a timed fight Affliction builds from 0 at its per-second rate, unless a value is set.
-        if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0)
+        // "Changes the initially inflicted Affliction to 100" (Magmaskull) starts it there.
+        if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0 && base("AfflictionInitial") < affliction)
             affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
         const double afflictionFactor =
             1.0 + affliction / 100.0 * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
@@ -1436,7 +1471,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
         // Used by the engine, not on the in-game sheet.
         const std::string engineOnly = "Not on the in-game sheet";
-        additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken"}, typed);
+        additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken", "HitDamageTaken"}, typed);
         if (flagSet("InflictFrostbite"))
             bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
         if (tenacity > 0) {
@@ -1571,7 +1606,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     finalCtx.damageTypes = bit(p.type);
                     historyCtx.damageTypes = p.history;
                     double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
-                               db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken"}, finalCtx);
+                               db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken", "HitDamageTaken"}, finalCtx);
                     if (cfg.flag("frostbitten") && p.type == DamageType::Cold)
                         v *= 1.0 + r.frostbiteRating / 100.0 *
                                        (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, finalCtx) / 100.0);
@@ -1937,7 +1972,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Flat added damage scales with the skill's added damage effectiveness (confirmed).
     const double addedMin = db.sum(ModType::Base, {"AddedDamageMin"}, hitCtx) * s.addedDamageEffectiveness;
     const double addedMax = db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness;
-    double baseAvg = rollAverage(s.baseMin + addedMin, s.baseMax + addedMax, hitCtx);
+    // True Flame Immolation: its base damage per stack consumed. ASSUMED: flat added damage counts once per hit.
+    const double perHitBase = s.damagePerBlessingConsumed ? blessingsConsumed : 1.0;
+    double baseAvg = rollAverage(s.baseMin * perHitBase + addedMin, s.baseMax * perHitBase + addedMax, hitCtx);
     for (const MainSkill::ExtraHit& e : s.extraHits) {
         if (e.minTargets > 0.0 && cfg.var("currents targets").value_or(0.0) < e.minTargets) continue;
         baseAvg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, hitCtx);
@@ -1950,14 +1987,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, hitCtx);
     factor(std::format("Increased damage (+{:.1f}%)", inc), 1.0 + inc / 100.0);
     factor("Additional damage", db.more({"Damage", "HitDamage"}, hitCtx));
-    factor("Enemy damage taken", db.more({"DamageTaken"}, hitCtx));
+    factor("Enemy damage taken", db.more({"DamageTaken", "HitDamageTaken"}, hitCtx));
     // Every source behind those three, to compare with the character sheet (which leaves out conditional ones).
     for (const auto& [type, section] : {std::pair{ModType::Increased, "Increased damage"},
                                         std::pair{ModType::Additional, "Additional damage"},
                                         std::pair{ModType::Bucket, "Additional damage"}})
         for (const auto& c : db.contributions(type, {"Damage", "HitDamage"}, hitCtx))
             r.breakdown.add(section, std::format("{:+.4g}% {}", c.value, c.mod->source));
-    for (const auto& c : db.contributions(ModType::Additional, {"DamageTaken"}, hitCtx))
+    for (const auto& c : db.contributions(ModType::Additional, {"DamageTaken", "HitDamageTaken"}, hitCtx))
         r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {}", c.value, c.mod->source));
 
     if (cfg.flag("frostbitten") && s.damageType == DamageType::Cold) {
@@ -1982,7 +2019,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             hc.damageTypes = history;
             // Damage mods of every type the portion has been; mitigation of its final type.
             double v = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
-                       db.more({"Damage", "HitDamage"}, hc) * db.more({"DamageTaken"}, fc);
+                       db.more({"Damage", "HitDamage"}, hc) * db.more({"DamageTaken", "HitDamageTaken"}, fc);
             if (cfg.flag("frostbitten") && t == DamageType::Cold)
                 v *= 1.0 + r.frostbiteRating / 100.0 * (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, fc) / 100.0);
             if (t != DamageType::Physical)

@@ -1,0 +1,26 @@
+{
+  "_comment": "Hand-kept skill cards (not scraped): skills tlidb has no card for. Merged into skills.json's cards on load. True Flame Immolation: the in-game tooltip (owner, 2026-10-28); tlidb's page has the same text but no id or level table. The game id is from the owner's log. It exists only at level 20 and above, and above 20 it scales like other skills (owner). Only Immolating World grants it (granted_by), so the skill pickers leave it out.",
+  "True Flame Immolation": {
+    "name": "True Flame Immolation",
+    "slug": "True_Flame_Immolation",
+    "id": 7352,
+    "category": "active",
+    "granted_by": "Immolating World",
+    "tags": ["Spell", "Cold"],
+    "stats": {},
+    "description": [
+      ["Consumes all Focus Blessing and Tenacity Blessing stacks and deals Spell Cold Damage",
+       "Deals 233 - 233 Damage and +5% Skill Area for each stack of Focus Blessing or Tenacity Blessing consumed",
+       "For every 1% Cooldown Recovery Speed, grants Focus Blessing and Tenacity Blessing with 2.5% Max Stacks after this skill is cast",
+       "Converts 100% of this skill's Cold Damage to Fire Damage",
+       "This skill cannot be supported by Activation Medium Skills"]
+    ],
+    "levels": [
+      {"level": 20, "text": [
+        "Deals 233-233 Spell Cold Damage for each stack of Focus Blessing or Tenacity Blessing consumed",
+        "For every 1% Cooldown Recovery Speed, grants Focus Blessing and Tenacity Blessing with 2.5% Max Stacks after this skill is cast",
+        "Converts 100% of this skill's Cold Damage to Fire Damage"
+      ]}
+    ]
+  }
+}

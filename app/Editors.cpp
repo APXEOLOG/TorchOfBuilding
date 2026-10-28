@@ -28,6 +28,7 @@
 #include <QHelpEvent>
 #include <QToolTip>
 #include <QSet>
+#include <regex>
 
 #include <cmath>
 
@@ -214,6 +215,50 @@ void SkillsEditor::normalize(nlohmann::json& build, const nlohmann::json& skillD
     while (passive.size() < kPassiveSlots) passive.push_back(nullptr);
     for (auto& s : active) placeSupports(s);
     for (auto& s : passive) placeSupports(s);
+    applyGrantedMain(build, skillData);
+}
+
+bool SkillsEditor::applyGrantedMain(nlohmann::json& build, const nlohmann::json& skillData) {
+    static const std::regex kReplaces(R"(^\s*replaces the main skill with lv\. (\d+) (.+?)\.?\s*$)", std::regex::icase);
+    std::string skill, item;
+    int level = 0;
+    for (const auto& it : build.value("items", nlohmann::json::array()))
+        for (const auto& l : it.value("lines", nlohmann::json::array())) {
+            std::smatch m;
+            const std::string line = l.is_string() ? l.get<std::string>() : "";
+            if (!skill.empty() || !std::regex_match(line, m, kReplaces)) continue;
+            if (const auto* card = cardFor(skillData, m[2].str())) {
+                skill = card->value("name", m[2].str());
+                level = std::stoi(m[1].str());
+                item = it.value("name", "");
+            }
+        }
+    nlohmann::json& skills = build["skills"];
+    if (!skills.is_object()) skills = nlohmann::json::object();
+    nlohmann::json& active = arrayAt(skills, "active");
+    while (active.size() < kActiveSlots) active.push_back(nullptr);
+    nlohmann::json& first = active[0];
+    const bool granted = first.is_object() && first.contains("granted_by");
+    if (skill.empty()) {
+        if (!granted) return false;
+        first.erase("granted_by");
+        first.erase("level");
+        first["name"] = "";
+        skills["main"] = "";
+        return true;
+    }
+    if (granted && first.value("name", "") == skill && first.value("level", 0) == level &&
+        first.value("granted_by", "") == item && skills.value("main", "") == skill)
+        return false;
+    if (!first.is_object()) {
+        first = {{"supports", nlohmann::json::array()}};
+        for (int i = 0; i < kSupportSlots; ++i) first["supports"].push_back(nullptr);
+    }
+    first["name"] = skill;
+    first["level"] = level;
+    first["granted_by"] = item;
+    skills["main"] = skill;
+    return true;
 }
 
 bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::json& skillData,
@@ -319,6 +364,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         const QString name = qs(it->value("name", it.key()));
         // Tartarus and Origin Tartarus skills belong to followers (the Tartarus mechanic), not heroes (owner).
         if (name.startsWith("Tartarus:") || name.startsWith("Origin Tartarus:")) continue;
+        // A skill only an item grants (True Flame Immolation from Immolating World) is never picked (owner).
+        if (it->contains("granted_by")) continue;
         const auto tags = it->value("tags", nlohmann::json::array());
         const bool support = std::find(tags.begin(), tags.end(), "Support") != tags.end();
         // Active and passive slots each list their own kind (tlidb's index pages, scraper "skilltypes").
@@ -589,6 +636,8 @@ bool SkillsEditor::moveSkill(const std::string& kind, int from, int to) {
     nlohmann::json& list = arrayAt(skills, kind.c_str());
     while (static_cast<int>(list.size()) < slotCount) list.push_back(nullptr);
     if (!list[from].is_object()) return false;
+    if (kind == "active" && (list[from].contains("granted_by") || (list[to].is_object() && list[to].contains("granted_by"))))
+        return false;   // an item's skill stays in slot 1
     std::swap(list[from], list[to]);
     if (kind == "active") {
         // Supports a hero trait placed belong to the main skill: a skill leaving slot 1 leaves them behind, and
@@ -682,9 +731,24 @@ void SkillsEditor::refresh() {
         nlohmann::json& active = arrayAt(skills, "active");
         for (int i = 0; i < kActiveSlots; ++i) {
             const bool filled = i < static_cast<int>(active.size()) && active[i].is_object();
-            activeSlots_[i]->setCurrentText(filled ? qs(active[i].value("name", "")) : "(empty)");
-            activeSlots_[i]->setCurrentIndex(std::max(0, activeSlots_[i]->findText(activeSlots_[i]->currentText())));
+            // A skill an item grants is shown in its slot, locked: only taking the item off removes it.
+            const bool granted = filled && active[i].contains("granted_by");
+            const QString shown = filled ? qs(active[i].value("name", "")) : "(empty)";
+            QComboBox* combo = activeSlots_[i];
+            for (int k = combo->count() - 1; k > 0; --k)
+                if (!activeNames_.contains(combo->itemText(k)) && combo->itemText(k) != shown) combo->removeItem(k);
+            if (granted && combo->findText(shown) < 0) combo->addItem(shown);
+            combo->setCurrentIndex(std::max(0, combo->findText(shown)));
+            combo->setEnabled(!granted);
+            combo->setToolTip(granted ? QString("Granted by %1: it replaces the main skill.")
+                                            .arg(qs(active[i].value("granted_by", "")))
+                                      : QString());
+            activeLevel_[i]->setMaximum(granted ? std::max(kMaxGemLevel, active[i].value("level", kMaxGemLevel)) : kMaxGemLevel);
             showLevel(activeLevel_[i], filled ? &active[i] : nullptr, true);
+            if (granted) {   // the item's level, as it is
+                activeLevel_[i]->setValue(active[i].value("level", kMaxGemLevel));
+                activeLevel_[i]->setEnabled(false);
+            }
             const nlohmann::json* card = filled ? cardFor(skillData_, active[i].value("name", "")) : nullptr;
             activeHex_[i]->setSkill(filled ? qs(active[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
         }

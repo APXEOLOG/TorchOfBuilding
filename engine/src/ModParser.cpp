@@ -74,6 +74,7 @@ bool applyQualifiers(const std::string& words, Mod& mod, std::string& error) {
 
         if (w == "hit") {
             if (mod.stat == "Damage") mod.stat = "HitDamage";
+            if (mod.stat == "DamageTaken") mod.stat = "HitDamageTaken";   // hits only, not damage over time
             continue;
         }
         if (w == "skill" || w == "skills" || w == "all" || w == "and" || w == "the") continue;
@@ -379,7 +380,8 @@ const std::vector<std::regex>& inertPatterns() {
            R"(when defeating an enemy outside the divine realm|when there are no enemies in the divine realm|)"
            R"(desecration only affects elites|up to \d+ elites within|when inflicting desecration on an elite for the first time|)"
            R"(inflicts desecration on yourself|desecration gains an additional base effect: .* for every [\d.]+% of life the target loses|)"
-           R"(replaces the main skill with lv\. \d+ true flame immolation|)"
+           // True Flame Immolation's refill, read from its card by the loader.
+           R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
            // does nothing for damage (owner, 2026-10-25).
            R"(activates resonance when you use the supported skill|)"
@@ -1495,7 +1497,7 @@ const std::vector<Rule>& rules() {
         // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".
         // A skill's or support's own line is limited to that skill by where it is loaded. group = "<from>><to>".
         // (" of the supported skill" is stripped earlier, which leaves "converts 100%'s physical damage ...".)
-        r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:the (?:supported )?skill's )?))"
+        r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:(?:the (?:supported )?skill|this skill)'s )?))"
                                                           R"((physical|fire|cold|lightning|erosion) damage to )"
                                                           R"((physical|fire|cold|lightning|erosion) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -1767,6 +1769,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Enemies near you: "+20% additional damage taken by Nearby enemies", "+15% additional Attack Damage dealt to
         // Nearby enemies".
         {re(R"(^([+-]?[\d.]+)% additional damage taken by nearby enemies$)"), "nearby enemies suffer $1% additional damage"},
+        // Curses: "+39% additional Fire Damage taken by Cursed enemies" (Scorch, Timid, Electrocute, Vulnerability,
+        // Entangled Pain) is Biting Cold's "Cursed enemies +39% additional Cold Damage taken".
+        {re(R"(^([+-]?[\d.]+% additional (?:[a-z]+ )*?damage (?:over time )?taken) by cursed enemies\.?$)"), "cursed enemies $1"},
         // Long Shot: "When there are no enemies nearby, Fervor's effect on the supported skill additionally +60% (does
         // not apply to the basic effects of Fervor)".
         {re(R"(^when there are no enemies nearby, fervor's effect on the supported skill additionally \+?([\d.]+)%.*$)"),
@@ -2407,6 +2412,43 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("VeryLuckyDamage", ModType::Flag, 1.0));
                              return true;
                          }});
+        // Immolating World: "Replaces the Main Skill with Lv. 23 True Flame Immolation". The loader puts that skill, at
+        // that level, in the main skill's slot (group = the skill's name).
+        r.push_back(Rule{re(R"(^replaces the main skill with lv\. (\d+) (.+?)\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ReplaceMainSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "Main Skill is supported by Lv. 39 Cataclysm" (gear): the loader adds that support to the main skill.
+        r.push_back(Rule{re(R"(^(?:the )?main skill is supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SupportMainSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Magmaskull (owner, 2026-10-28): "Affliction gains an additional effect: +29% additional Hit Fire Damage taken, up
+        // to +160%": scaled by Affliction Effect up to the cap. group = "hit|<cap>" or "|<cap>".
+        r.push_back(Rule{re(std::string(R"(^affliction gains an additional effect: ?\+? ?([\d.]+)% additional )") + kQual +
+                            R"(damage taken, up to \+?([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             const bool hit = mod.stat == "HitDamageTaken";
+                             mod.stat = "AfflictionExtraTaken";
+                             mod.type = ModType::Base;
+                             mod.group = std::string(hit ? "hit" : "") + "|" + m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "Changes the initially inflicted Affliction to 100" (Magmaskull).
+        r.push_back(Rule{re(R"(^changes the initially inflicted affliction to (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AfflictionInitial", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Cohesion: "+40% additional Critical Strike Rating for the next Main Skill used every 1 s". One use per interval
         // gets it (owner, 2026-10-28); the engine blends a boosted and a plain pass by that share of uses. group = the
         // interval in seconds.
@@ -2428,6 +2470,9 @@ const std::vector<Rule>& wholeLineRules() {
                  std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
                  std::pair{R"(elixir skill effect while affected by no more than)", "Elixir skills are not modelled yet"},
                  std::pair{R"(ill omen cumulative efficiency$)", "Ill Omen is not modelled yet"},
+                 // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
+                 std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
+                           "enemy Damage Over Time taken is not modelled yet"},
              }) {
             const std::string why = reason;
             r.push_back(Rule{re(std::string("^(?=.*(?:") + pattern + ")).*$"),

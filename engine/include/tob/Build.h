@@ -97,6 +97,10 @@ struct MainSkill {
     };
     std::vector<ExtraHit> extraHits;
     bool dotRandomRoll = false;         // Voltaic Ripple: the DoT rolls 50%-150% each time
+    // True Flame Immolation: the hit's damage is per Focus and Tenacity Blessing stack consumed; after each cast it
+    // grants this share of their max stacks for every 1% Cooldown Recovery Speed.
+    bool damagePerBlessingConsumed = false;
+    double blessingRefillPerRecovery = 0.0;
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:

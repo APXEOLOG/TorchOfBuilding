@@ -406,6 +406,24 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.baseMax = std::stod(m[3].str());
     }
     if (text.find("this damage changes randomly between 50% and 150%") != std::string::npos) s.dotRandomRoll = true;
+    // True Flame Immolation (in-game tooltip, owner 2026-10-28): 233 per Focus or Tenacity Blessing stack consumed, and
+    // "For every 1% Cooldown Recovery Speed, grants Focus Blessing and Tenacity Blessing with 2.5% Max Stacks after this
+    // skill is cast", which makes the skill a source of both.
+    if (text.find("for each stack of focus blessing or tenacity blessing consumed") != std::string::npos)
+        s.damagePerBlessingConsumed = true;
+    static const std::regex kRefill(
+        R"(for every (\d+(?:\.\d+)?)% cooldown recovery speed, grants focus blessing and tenacity blessing with (\d+(?:\.\d+)?)% max stacks)");
+    if (std::regex_search(text, m, kRefill)) {
+        s.blessingRefillPerRecovery = std::stod(m[2].str()) / std::stod(m[1].str());
+        for (const char* stat : {"FocusBlessingSource", "TenacityBlessingSource"}) {
+            Mod source;
+            source.stat = stat;
+            source.type = ModType::Flag;
+            source.value = 1.0;
+            source.source = "Skill: " + s.name;
+            b.mods.add(source);
+        }
+    }
     static const std::regex kFalloff(
         R"((?:shotgun effect falloff coefficient|shotgun effect falloff coefficient of this skill) is (\d+(?:\.\d+)?)%)");
     if (std::regex_search(text, m, kFalloff)) {
@@ -435,7 +453,11 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill) {
     for (const auto& sup : supports) {
         if (!sup.is_object() || sup.value("name", "").empty()) continue;   // empty support slot
-        const int supportLevel = skillLevel(b, bit(SkillTag::Support), sup.value("level", kBaseSkillLevel));
+        // Gear's "Main Skill is supported by Lv. 39 Cataclysm" gives that level as it is (ASSUMED: Support Skill Level
+        // mods do not raise it).
+        const int supportLevel = sup.value("fixed_level", false)
+                                     ? sup.value("level", kBaseSkillLevel)
+                                     : skillLevel(b, bit(SkillTag::Support), sup.value("level", kBaseSkillLevel));
         const std::string name = sup.value("name", "");
         const std::string source = "Support: " + name + " (" + skill + ")";
         // Activation Media cast the skill for the player, except Still Attack and Motionless, which attack while the
@@ -618,7 +640,25 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     addLines(b, arr(build, "extra_lines"), "Extra modifiers");
 
     // Skills last: their levels depend on every "+X Skill Level" mod loaded above.
-    const auto& skills = build.value("skills", nlohmann::json::object());
+    nlohmann::json skills = build.value("skills", nlohmann::json::object());
+    // Immolating World: "Replaces the Main Skill with Lv. 23 True Flame Immolation". That skill takes the main skill's
+    // slot (slot 1 when there is none) at that level, keeping the slot's supports; level mods add to it as usual.
+    for (const Mod& m : b.mods.mods()) {
+        if (m.stat != "ReplaceMainSkill") continue;
+        const nlohmann::json* card = data.skill(m.group);
+        if (!card || !skills.contains("active") || !skills["active"].is_array() || skills["active"].empty()) break;
+        auto& active = skills["active"];
+        std::size_t slot = 0;
+        for (std::size_t i = 0; i < active.size(); ++i)
+            if (active[i].is_object() && !skills.value("main", "").empty() && active[i].value("name", "") == skills.value("main", ""))
+                slot = i;
+        if (!active[slot].is_object()) active[slot] = {{"supports", nlohmann::json::array()}};
+        const std::string name = card->value("name", m.group);
+        active[slot]["name"] = name;
+        active[slot]["level"] = static_cast<int>(m.value);
+        skills["main"] = name;
+        break;
+    }
     b.main.name = skills.value("main", "");
     struct EmpowerBuff {
         std::string name;
@@ -648,7 +688,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             b.main.level = level;
             if (card) loadMainSkillCard(b, *card);
         }
-        loadSupports(b, data, s.value("supports", nlohmann::json::array()), name);
+        nlohmann::json supports = s.value("supports", nlohmann::json::array());
+        // Gear: "Main Skill is supported by Lv. 39 Cataclysm" adds that support to the main skill.
+        if (name == b.main.name)
+            for (const Mod& m : b.mods.mods())
+                if (m.stat == "SupportMainSkill")
+                    if (const nlohmann::json* sup = data.skill(m.group))
+                        supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)},
+                                            {"fixed_level", true}});
+        loadSupports(b, data, supports, name);
 
         if (!card) continue;
         const std::string source = "Skill: " + name;

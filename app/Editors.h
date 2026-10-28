@@ -47,6 +47,9 @@ public:
     // by Clockwork Core, replacing the support skill in the second support skill slot". Returns true if
     // the build changed.
     static bool applyTraitSupports(nlohmann::json& build, const nlohmann::json& skillData, const nlohmann::json& traitData);
+    // A worn item's "Replaces the Main Skill with Lv. N <skill>" (Immolating World) puts that skill in slot 1 at that
+    // level, keeping the slot's supports, and takes it out again when the item comes off. True when the build changed.
+    static bool applyGrantedMain(nlohmann::json& build, const nlohmann::json& skillData);
     // Moves a build's skills and supports into the slots (used on load; keeps every entry).
     static void normalize(nlohmann::json& build, const nlohmann::json& skillData);
     // Energy from the last calculation (character level + gear), for the board's count and locked slots.

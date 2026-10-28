@@ -553,6 +553,29 @@ int main(int argc, char* argv[]) {
         check(!drag.moveSkill("passive", 0, 0), "dropping a skill on its own slot does nothing");
     }
 
+    // Immolating World puts True Flame Immolation in slot 1 (owner, 2026-10-28), keeping the slot's supports, and only
+    // the item does: no picker lists it.
+    {
+        nlohmann::json granted = {
+            {"skills", {{"main", "Homing Frost Bolt"},
+                        {"active", {{{"name", "Homing Frost Bolt"}, {"supports", {{{"name", "Overload"}}}}}}}}},
+            {"items", {{{"slot", "Amulet"}, {"name", "Immolating World"},
+                        {"lines", {"Replaces the Main Skill with Lv. 23 True Flame Immolation"}}}}}};
+        SkillsEditor::normalize(granted, game.skills);
+        const auto& first = granted["skills"]["active"][0];
+        check(first.value("name", "") == "True Flame Immolation" && first.value("level", 0) == 23 &&
+                  first.value("granted_by", "") == "Immolating World" && granted["skills"]["main"] == "True Flame Immolation" &&
+                  first["supports"][0].value("name", "") == "Overload",
+              "an item that replaces the main skill puts its skill in slot 1, with the slot's supports");
+        granted["items"] = nlohmann::json::array();
+        check(SkillsEditor::applyGrantedMain(granted, game.skills) &&
+                  granted["skills"]["active"][0].value("name", "x").empty() && granted["skills"]["main"] == "",
+              "taking the item off empties slot 1");
+        const auto* card = game.skills.contains("True Flame Immolation") ? &game.skills["True Flame Immolation"] : nullptr;
+        check(card && card->contains("granted_by") && card->value("id", 0) == 7352,
+              "True Flame Immolation is in the skill data (game id 7352), marked as granted by an item");
+    }
+
     // Skills move into the game's slots without changing DPS; canvas supports go to their slots.
     SkillsEditor::normalize(build, game.skills);
     const nlohmann::json mainSupports = build["skills"]["active"][0]["supports"];
