@@ -2452,9 +2452,17 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             BuildState trial = build;
             std::vector<std::string> kept, dropped;
             for (std::size_t i = 0; i < n; ++i) (mask & (1u << i) ? kept : dropped).push_back(build.curses[i]);
+            // An overwritten curse takes its own lines and its supports' with it (Deepened Curse: "if affected by
+            // curses inflicted by the supported skill").
+            auto droppedHere = [&](const Mod& m) {
+                if (m.effectStat == "CurseEffect" && std::ranges::find(dropped, m.effectScope) != dropped.end()) return true;
+                return m.source.starts_with("Support: ") && std::ranges::any_of(dropped, [&](const std::string& c) {
+                           return m.source.ends_with(" (" + c + ")");
+                       });
+            };
             ModDB mods;
             for (const Mod& m : build.mods.mods())
-                if (m.effectStat != "CurseEffect" || std::ranges::find(dropped, m.effectScope) == dropped.end()) mods.add(m);
+                if (!droppedHere(m)) mods.add(m);
             trial.mods = std::move(mods);
             trial.curses = kept;
             std::erase_if(trial.installedCurses, [&](const std::string& c) { return std::ranges::find(dropped, c) != dropped.end(); });

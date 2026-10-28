@@ -3430,6 +3430,16 @@ TEST_CASE("Curse limit: one Curse on an enemy, plus additional Curses; the best 
     CHECK(run({timid}) == Approx(bolt * 1.39));
     // A second Curse slot keeps both.
     CHECK(run({timid, "You can cast 1 additional Curses"}) == Approx(bolt * 1.39 * 1.20));
+    // An overwritten curse's supports go with it: Deepened Curse counts only "if affected by curses inflicted by the
+    // supported skill".
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    const nlohmann::json deepened = {
+        {"name", "Deepened Curse"}, {"stars", 1},
+        {"lines", {"Enemies take +5% additional damage if affected by curses inflicted by the supported skill for at least 2 s"}}};
+    build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Hex"}, {"supports", nlohmann::json::array({deepened})}}};
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {timid}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(bolt * 1.39));
 }
 
 TEST_CASE("Ishtar Chant of Conquest: Spell Aggression effect and Lightning Beam's Spell Damage taken") {
