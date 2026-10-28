@@ -667,6 +667,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 if (std::regex_match(line, kGains)) inBuff = true;
                 else if (std::regex_match(line, kLabel)) inBuff = false;
                 else if (inBuff) buff.lines.push_back(line);
+                // Fixate: "Casts the skill and Marks enemies within 10m" (a Mark source, owner: always up).
+                else if (normalizeText(line).starts_with("casts the skill and marks enemies")) addLine(b, line, "Skill: " + name);
             }
             static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
             const std::string cd = card->value("stats", nlohmann::json::object()).value("Cooldown", "");

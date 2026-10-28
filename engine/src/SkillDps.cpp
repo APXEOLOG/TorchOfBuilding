@@ -51,7 +51,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -661,6 +661,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.flags["marked"] = true;
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Enhanced Mark");
         m.requiredTags = bit(SkillTag::Projectile);
+        db.add(m);
+    }
+    // Mark (owner, 2026-10-28): "-20% Evasion and +10% additional Critical Strike Damage taken", scaled by Mark Effect,
+    // always up with a source (a chance on hit or on Critical Strike, Fixate, Stalker); on-crit sources need the skill
+    // to crit (crit chance from the first pass). With Enhanced Mark in the build it does nothing (owner).
+    else if (flagSet("InflictMark") ||
+             (flagSet("InflictMarkOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
+        cfg.flags["marked"] = true;
+        Mod m = builtin("CritHitDamage", ModType::Additional, kMarkCritDamageTaken, "Mark");
+        m.effectStat = "MarkEffect";
         db.add(m);
     }
 
@@ -1469,10 +1479,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     break;
                 }
             if (markedFrom < n) {
-                Mod m = builtin("DamageTaken", ModType::Additional, kMarkDamageTaken, "Mark");
-                m.conditions.push_back({"marked"});
+                Mod m = builtin("DamageTaken", ModType::Additional, kMarkDamageTaken, "Spectral Slash's Mark");
+                m.conditions.push_back({"spectral slash mark"});
                 db.add(m);
             }
+            const bool markedAnyway = cfg.flag("marked");   // plain or Enhanced Mark from another source
 
             std::vector<double> damage(n), time(n), hits(n), extra(n);
             for (std::size_t i = 0; i < n; ++i) {
@@ -1481,7 +1492,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 const std::string stageFlag = starter ? "combo starter" : "combo finisher";
                 cfg.flags[stageFlag] = true;
                 cfg.flags[st.name] = true;
-                cfg.flags["marked"] = i >= markedFrom;
+                cfg.flags["spectral slash mark"] = i >= markedFrom;
+                cfg.flags["marked"] = markedAnyway || i >= markedFrom;
                 const Strike one = strike(false);
                 hits[i] = st.hits;
                 double perHit = st.hits;
@@ -1503,7 +1515,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 extra[i] = extraTime(one.speedInc);
                 cfg.flags.erase(stageFlag);
                 cfg.flags.erase(st.name);
-                cfg.flags.erase("marked");
+                cfg.flags.erase("spectral slash mark");
+                cfg.flags["marked"] = markedAnyway;
                 r.breakdown.add("Combo", std::format("{}: {:.0f}% x {:.4g} hit(s){} = {:.4g} per attack, {:.3f} s",
                                                      st.name, st.weaponDamagePct, hits[i],
                                                      starter ? "" : std::format(", {:.0f} points consumed", points),

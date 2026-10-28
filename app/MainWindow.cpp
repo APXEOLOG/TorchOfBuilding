@@ -137,7 +137,7 @@ const std::set<std::string> kDerivedFlags = {
     "affected by ailments", "cast by spell burst", "consuming demolisher charge", "agility blessing active", "focus blessing at max",
     "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
     "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
-    "moving while attacking", "main hand", "off hand", "crimson tide",
+    "moving while attacking", "main hand", "off hand", "crimson tide", "marked", "spectral slash mark",
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",

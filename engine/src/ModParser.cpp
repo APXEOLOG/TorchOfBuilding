@@ -188,7 +188,7 @@ constexpr StatWords kPercentStats[] = {
     {"aura area", "AuraArea", ModType::Increased},
     {"holy domain radius", "HolyDomainRadius", ModType::Increased},
     {"warcry cooldown recovery speed", "WarcryCooldownRecoverySpeed", ModType::Increased},
-    // Scales plain Mark, not Spectral Slash's (owner); Enhanced Mark untested. Plain Mark is not modelled yet.
+    // Scales plain Mark, not Spectral Slash's (owner); Enhanced Mark untested.
     {"mark effect", "MarkEffect", ModType::Increased},
     // Scales Numbed's per-stack value (owner).
     {"numbed effect", "NumbedEffect", ModType::Increased},
@@ -1130,6 +1130,43 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Mark (owner, 2026-10-28): "-20% Evasion and +10% additional Critical Strike Damage taken", always up with a
+        // source; on-crit sources need the skill to crit. Kismet: Fisherman's Elite is the dummy unless the Config says
+        // it is not an Elite. Wind Stalker marks while Stalker is active (Config "stalker active").
+        r.push_back(Rule{re(R"(^\+?[\d.]+% chance to mark (?:the enemy|the target|enemies) on (hit|critical strike)$|)"
+                            R"(^this skill inflicts mark on (critical strike)$|^casts the skill and marks (enemies) within [\d.]+ ?m$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const bool crit = m[1].str() == "critical strike" || m[2].matched;
+                             out.push_back(make(crit ? "InflictMarkOnCrit" : "InflictMark", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% mark effect when an elite is in proximity$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MarkEffect", ModType::Increased, std::stod(m[1].str()));
+                             mod.conditions.push_back({"not fighting an elite", true});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^stalker marks enemies with ([\d.]+)% mark effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mark = make("InflictMark", ModType::Flag, 1.0);
+                             mark.conditions.push_back({"stalker active"});
+                             Mod effect = make("MarkEffect", ModType::Increased, std::stod(m[1].str()));
+                             effect.conditions.push_back({"stalker active"});
+                             out.push_back(std::move(mark));
+                             out.push_back(std::move(effect));
+                             return true;
+                         }});
+        // Heartpiercer: per use of the skill in the last 4 s, up to 8.
+        r.push_back(Rule{re(R"(^supported skill use mark effect ([\d.]+)% at most (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MarkEffect", ModType::Increased, std::stod(m[1].str()));
+                             // Full stacks unless the Config sets the count (a skill in use is cast 8 times in 4 s).
+                             mod.per = PerStat{"uses of the main skill recently", 1.0, std::nullopt, false,
+                                               std::stod(m[2].str()), std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Storm Field (owner): "+3% additional Hit Damage" per Currents target, you counted; Config "currents targets"
         // (default 2: the dummy and you). Tidewell: per Slow stack on the enemy, 5 at most (owner: the dummy sits at 5).
         r.push_back(Rule{re(R"(^currents target hit damage boost ([\d.]+)% at most (\d+) targets$)"),
@@ -1414,6 +1451,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "currents target hit damage boost $1% at most $2 targets"},
         {re(R"(^this skill deals \+?([\d.]+)% additional hit damage to an enemy for every stack of slow that enemy has$)"),
          "slow stack hit damage boost $1%"},
+        {re(R"(^while stalker is active, marks all enemies within \+?[\d.]+ ?m\. \+?([\d.]+)% mark effect$)"),
+         "stalker marks enemies with $1% mark effect"},
+        {re(R"(^for every time you used the supported skill recently, \+?([\d.]+)% mark effect, stacking up to (\d+) times?$)"),
+         "supported skill use mark effect $1% at most $2"},
     };
     for (const auto& [from, to] : kWhole)
         if (std::regex_match(s, from)) {

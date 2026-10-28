@@ -1276,6 +1276,40 @@ TEST_CASE("Flame Jet's Fire Bombs, Storm Field's Currents targets, Nether Grasp,
     CHECK(skillWith("Test Star", {"-50% Barrage Wave Interval"}).castsPerSecond == Approx(2.5));
 }
 
+TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Effect, always up with a source") {
+    // Owner, 2026-10-28. Test Bolt crits 5% of the time for x1.5: 0.95 + 0.05 x 1.5 = 1.025 without Mark.
+    const double plain = skillWith("Test Bolt", {}).hitDps / 1.025;
+    const double marked = plain * (0.95 + 0.05 * 1.5 * 1.1);
+    CHECK(skillWith("Test Bolt", {"+18% chance to Mark the target on hit"}).hitDps == Approx(marked));
+    CHECK(skillWith("Test Bolt", {"+25% chance to Mark the enemy on Critical Strike"}).hitDps == Approx(marked));
+    // Mark Effect scales it: +100% -> +20%.
+    CHECK(skillWith("Test Bolt", {"+18% chance to Mark the target on hit", "+100% Mark effect"}).hitDps ==
+          Approx(plain * (0.95 + 0.05 * 1.5 * 1.2)));
+    // Lines reading Mark switch on with it.
+    CHECK(skillWith("Test Bolt", {"+20% additional damage against Marked enemies"}).hitDps == Approx(plain * 1.025));
+    CHECK(skillWith("Test Bolt", {"+18% chance to Mark the target on hit", "+20% additional damage against Marked enemies"})
+              .hitDps == Approx(marked * 1.2));
+    // Enhanced Mark replaces it: no crit bonus (and Test Bolt is no Projectile, so no Enhanced Mark bonus either).
+    CHECK(skillWith("Test Bolt", {"+18% chance to Mark the target on hit", "Inflicts Enhanced Mark when the supported skill hits"})
+              .hitDps == Approx(plain * 1.025));
+    // Kismet: Fisherman: the dummy is the Elite in proximity unless the Config says otherwise.
+    const char* fisherman = "+100% Mark Effect when an Elite is in proximity";
+    CHECK(skillWith("Test Bolt", {"+18% chance to Mark the target on hit", fisherman}).hitDps ==
+          Approx(plain * (0.95 + 0.05 * 1.5 * 1.2)));
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+18% chance to Mark the target on hit", fisherman}}});
+    build["config"]["flags"] = {"not fighting an elite"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(marked));
+    // Wind Stalker marks only while Stalker is active (Config).
+    const char* stalker = "While Stalker is active, marks all enemies within +8 m. +30% Mark Effect";
+    CHECK(skillWith("Test Bolt", {stalker}).hitDps == Approx(plain * 1.025));
+    build["items"].back()["lines"] = {stalker};
+    build["config"]["flags"] = {"stalker active"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * (0.95 + 0.05 * 1.5 * 1.13)));
+}
+
 TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {
     const SkillDpsResult star = skillWith("Test Star", {});
     CHECK(star.castsPerSecond == Approx(1 / 0.8));
