@@ -14,17 +14,15 @@ Running it
    Two more Youga builds, checked against dummy runs, are in data\builds (youga_myth_test.json,
    youga_lewis_test.json).
 
-New in alpha.8 - please try these and tell me what feels off
+New in alpha.9 - please try these and tell me what feels off
 -------------------------------------------------------------
-- The DPS tab is now "Main": DPS on top, and your Life, Energy Shield and Mana below, drawn like
-  the in-game orbs, with Sealed Mana and Sealed Life from your auras. Check the numbers against
-  your character in game.
-- Channelled skills (Beams, Thundercloud, Ring of Blades, Howling Gale, Whirlwind, Inexhaustible
-  Barrage, Savage Charge, Charged Pummel) and Slash-Strike skills are calculated.
-- Projectile Quantity and the Shotgun Effect: only skills with a Shotgun Effect hit the dummy with
-  every projectile.
-- Undo / Redo, Recent builds, search on Sheet, Calcs and Modifier lines, and autosave: if the app
-  closes unexpectedly, your unsaved build is offered back the next time.
+- Defences on the Main tab: Armor, Evasion, resistances, Block and Effective HP per damage type.
+  Check them against your character sheet in game.
+- Terra skills, including Selena's Dance of the Deep traits. Terra builds especially: compare the
+  DPS with a dummy run.
+- Dual wielding: main-hand and off-hand lines on their own hand; Mark and Mark Effect.
+- "Import from game..." under Import / Share: tick what to import, or everything, in one go.
+- The toolbar is grouped into File, Import / Share, View and Help drop-downs.
 Full list, including earlier alphas: PATCH_NOTES.txt next to this file, or Help -> Patch notes in
 the app (they also open by themselves the first time a new version starts).
 
@@ -51,15 +49,14 @@ What works
 
 Known gaps
 ----------
-- Sentries, Spirit Magi's own damage (their Origin buff on you is counted) and Terra are not
-  calculated yet. Defences are Life, Energy Shield, Mana and seals only (no Armor, Evasion or
-  resistances yet).
+- Sentries and Spirit Magi's own damage (their Origin buff on you is counted) are not calculated
+  yet. Shadows (Shadow Swamp) and Fallen Star's per-wave Barrage bonus are not either.
 - Lines the calculator does not understand are listed under "Modifier lines" -> "Unsupported";
   they are left out of DPS, not guessed.
 
 Reporting problems
 ------------------
 Please send:
-- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.8"),
+- a screenshot (the window title shows the version, e.g. "0.1.0-alpha.9"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).

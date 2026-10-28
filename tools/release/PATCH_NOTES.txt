@@ -1,6 +1,55 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.9
+-------------
+Defences
+- Armor, Evasion, resistances and Block on the Main tab, by the game's rules: Armor against a level 90
+  enemy (80% cap), evade chance against 680 Accuracy, Max Resistance up to 90%, Chance to Avoid Damage,
+  Block Ratio.
+- Effective HP by hit type (physical, fire, cold, lightning, erosion; attacks, spells and damage over
+  time): unsealed Life and Energy Shield, Mana taken first, Energy Shield bypass and damage taken
+  conversion.
+- About 1,600 lines that did nothing before now count for defences.
+
+Terra skills (new)
+- Terra Charges: a cast uses them all, each adding the skill's bonus (+26%) for that Terra. Max stacks,
+  Terra Charge Recovery Speed and Terra Skill Duration change how many are restored before a recast.
+- Fallen Star, Tidewell, Haunting Abomination and Storm Field hit every eruption, faster with Cast
+  Speed (Barrage Wave Interval for Fallen Star). Fallen Star's 3 Comets: Config "projectiles hitting
+  the dummy" if fewer land.
+- Flame Jet: each eruption also fires 2 Fire Bombs at the dummy. Storm Field: Config "currents targets"
+  (the dummy and you by default; minions add more), with the Thunderstrike at 3 or more. Tidewell: 5
+  Slow stacks. Nether Grasp: its hit every 0.5 s. Voltaic Ripple: Lucky Damage counts.
+- Selena (Dance of the Deep): Artificial Moon's 32% per charge, Activation Medium: Terra (recasts at
+  full charges, +30% damage, its seal on Mana or Life), Crimson Tide, Ominous, Layered Hem, The Cycle I
+  Resist's reaps (Config "terra recast interval"), Crimson Shades, and Config "eternal sleep".
+
+Dual wielding
+- Main-hand and off-hand lines count only on that hand's swings. Main-hand added damage (Death's Touch)
+  and attack speed join the main-hand weapon, as the character sheet shows. Off-hand base damage
+  multiplies that weapon.
+
+Mark (new)
+- Mark gives +10% additional Critical Strike Damage taken, scaled by Mark Effect, whenever the build
+  has a Mark source (chance on hit or on Critical Strike, Fixate, Wind Stalker with Config "stalker
+  active"). Enhanced Mark replaces it. Lines against Marked enemies count with it.
+
+More mechanics
+- Auras are Passive skills: Passive Skill Level reaches them, Active Skill Level does not.
+- Unlucky Critical Strike, "+X% damage dealt", "Inflicts 1 stack of Wilt", and Sealed Mana Compensation
+  for Spirit Magus skills.
+
+Import and toolbar
+- "Import from game..." (under Import / Share) opens one window: tick the parts to import (Hero,
+  Talents, Slates, Pactspirits, Skills, Gear; one or all) and press Import. Each ticked part replaces
+  only its tab's part of the build, and the whole import is one Undo step. The game folder is set in
+  the same window, and the ticks are remembered. Anything to check is listed in red and stays on its
+  tab in a red banner until dismissed. The tabs no longer have their own Import buttons.
+- A tidier toolbar: File (New, Open, Recent, Save, Save as, Reload), Save, Undo, Redo, Import / Share
+  (Import from game, Import share code, Copy share code), View (Dark mode) and Help. The shortcuts
+  (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y) work as before.
+
 0.1.0-alpha.8
 -------------
 Main tab (new)
@@ -44,9 +93,6 @@ More mechanics
 
 Editing
 - Undo / Redo, and Recent builds in the toolbar.
-- A tidier toolbar: File (New, Open, Recent, Save, Save as, Reload), Save, Undo and Redo, then
-  Import / Share (Import from game, Import share code, Copy share code), View (Dark mode) and Help.
-  The shortcuts (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y) work as before.
 - Search on the Sheet, Calcs and Modifier lines tabs.
 - Autosave: if the app closes unexpectedly, your unsaved build is offered back the next time.
 - Imports that need checking show a warning and a red banner on their tab.
@@ -63,13 +109,9 @@ Fixes
   items have no Energy set yet (Gear tab). It does not change their DPS.
 
 Import from game (new)
-- Read your character straight from the game's log: "Import from game..." under Import / Share.
-  Tick the parts to import (Hero, Talents, Slates, Pactspirits, Skills, Gear; one or all) and press
-  Import: each ticked part replaces only that tab's part of the build, and the whole import is one Undo
-  step. Set the game's folder once with "Game folder..." in the same window (the Torchlight Infinite
-  install folder, or its Saved\Logs folder). The ticks are remembered.
-- Anything to check after an import is listed in red, and stays on its tab in a red banner until you
-  dismiss it.
+- Read your character straight from the game's log, one tab at a time. Set the game's folder once with
+  "Game folder..." in the toolbar (the Torchlight Infinite install folder, or its Saved\Logs folder).
+  Then each tab has an "Import from game" button that replaces only that tab's part of the build.
 - Log in to your character first: the game writes your character to its log at login, and rewrites
   the log every time it starts.
 - What each tab imports:
