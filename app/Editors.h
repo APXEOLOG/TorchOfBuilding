@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+
 #include "CraftDialog.h"
 
 #include <QStringList>
@@ -73,6 +75,10 @@ public:
         selSupport_ = slot;
         showSupportDetails();
     }
+    QComboBox* rankSupportsForTest(int slot) {
+        rankSupports(slot);
+        return supportSlots_[slot];
+    }
 
 signals:
     void changed();
@@ -96,6 +102,7 @@ private:
     void mediumEdited();
     void showIngredients();
     void showModuleAffixes();
+    void rankSupports(int slot);
 
     bool traitLocked(int supportSlot) const;
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
@@ -136,6 +143,8 @@ private:
     QComboBox* canvasTier_;
     QLabel* canvasTierLabel_;
     RollEditor* canvasRoll_;
+    // The support dropdowns ranked by DPS: per slot, the build it was worked out for and each option's DPS change.
+    std::map<int, std::pair<std::size_t, std::vector<std::pair<QString, double>>>> supportRanks_;
     nlohmann::json moduleAffixes_ = nlohmann::json::object();   // module_affixes.json
     QGroupBox* moduleBox_;
     QFormLayout* moduleForm_;

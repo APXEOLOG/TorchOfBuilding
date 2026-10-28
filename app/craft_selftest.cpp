@@ -467,6 +467,42 @@ int main(int argc, char* argv[]) {
                   combos[5]->findText("Homing Frost Bolt") < 0 && combos[5]->findText("Precise: Frigid Domain") > 0,
               "active and passive slots list their own skills");
     }
+    // The support dropdowns rank their options by DPS, best first, each with its change (the current one ±0%).
+    {
+        nlohmann::json ranked = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        SkillsEditor rankTab(game.skills, game.traits);
+        rankTab.setDpsFunction([&](const nlohmann::json& b) { return tob::buildDps(game, b); });
+        rankTab.setBuild(&ranked);
+        QElapsedTimer timer;
+        timer.start();
+        QComboBox* slot2 = nullptr;
+        int rankedSlot = 0;
+        for (int k = 1; k < 5 && !slot2; ++k)   // a slot a hero trait does not lock
+            if (QComboBox* c = rankTab.rankSupportsForTest(k); c->count() > 0 && c->itemData(0, Qt::UserRole + 7).isValid()) {
+                slot2 = c;
+                rankedSlot = k;
+            }
+        const qint64 ms = timer.elapsed();
+        if (!slot2) slot2 = rankTab.rankSupportsForTest(1);
+        bool sorted = slot2->count() > 10, currentZero = false;
+        for (int i = 0; i < slot2->count(); ++i) {
+            const QVariant v = slot2->itemData(i, Qt::UserRole + 7);
+            sorted = sorted && v.isValid() && (i == 0 || v.toDouble() <= slot2->itemData(i - 1, Qt::UserRole + 7).toDouble());
+            if (i == slot2->currentIndex()) currentZero = std::abs(v.toDouble()) < 1e-12;
+        }
+        std::printf("    ranked %d supports in %lld ms\n", slot2->count(), static_cast<long long>(ms));
+        check(sorted && currentZero, "a support dropdown lists its options by DPS, best first, the current one at 0%");
+        if (const char* shot = env("TOB_RANK_SHOT")) {   // optional picture of the open list, for a visual check
+            rankTab.resize(1200, 800);
+            rankTab.show();
+            slot2->showPopup();
+            QApplication::processEvents();
+            slot2->view()->window()->grab().save(shot);
+            slot2->hidePopup();
+        }
+        const qint64 again = [&] { QElapsedTimer t; t.start(); rankTab.rankSupportsForTest(rankedSlot); return t.elapsed(); }();
+        check(again < 200, "opening it again on the same build reuses the ranking");
+    }
     // Gem levels: below 20 is saved and lowers DPS; back at 20 the key goes and DPS returns.
     {
         nlohmann::json leveled = readJson(dataDir / "builds" / "youga_ultimate_one.json");

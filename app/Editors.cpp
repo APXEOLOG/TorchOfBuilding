@@ -29,6 +29,10 @@
 #include <QToolTip>
 #include <QSet>
 #include <regex>
+#include <future>
+#include <thread>
+#include <QPainter>
+#include <QStyledItemDelegate>
 
 #include <cmath>
 
@@ -81,6 +85,41 @@ QString changeText(double base, double now) {
     if (!color.isEmpty()) pct = "<span style='color:" + color + "'>" + pct + "</span>";
     return dpsText(now) + " DPS (" + pct + ")";
 }
+
+// A dropdown that runs a hook just before its list opens (the support slots rank their options by DPS then).
+class RankedCombo : public QComboBox {
+public:
+    std::function<void()> beforePopup;
+    void showPopup() override {
+        if (beforePopup) beforePopup();
+        QComboBox::showPopup();
+    }
+};
+
+constexpr int kDpsChangeRole = Qt::UserRole + 7;
+
+// Draws an option's DPS change at the right of its row: green for a gain, red for a loss.
+class DpsChangeDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        QStyledItemDelegate::paint(painter, option, index);
+        const QVariant v = index.data(kDpsChangeRole);
+        if (!v.isValid()) return;
+        const double change = v.toDouble();
+        const bool same = std::abs(change) < 5e-5;
+        const QString text = same ? QString("±0%") : (change > 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";
+        painter->save();
+        painter->setPen(same ? option.palette.color(QPalette::PlaceholderText) : change > 0 ? QColor(58, 166, 85) : QColor(224, 85, 85));
+        painter->drawText(option.rect.adjusted(0, 0, -8, 0), Qt::AlignRight | Qt::AlignVCenter, text);
+        painter->restore();
+    }
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        if (index.data(kDpsChangeRole).isValid()) size.rwidth() += option.fontMetrics.horizontalAdvance("+0000.00%") + 16;
+        return size;
+    }
+};
 
 } // namespace
 
@@ -537,10 +576,14 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             return source.startsWith("support:") && canMoveSupport(source.section(':', 1).toInt(), k);
         };
         pick->onDrop = [this, k](const QString& source) { moveSupport(source.section(':', 1).toInt(), k); };
-        auto* combo = new QComboBox;
+        auto* combo = new RankedCombo;
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         combo->setMinimumContentsLength(14);
         makeSearchable(combo);
+        // Opening the list ranks the options by the build's DPS with each in this slot.
+        combo->beforePopup = [this, k] { rankSupports(k); };
+        combo->view()->setItemDelegate(new DpsChangeDelegate(combo));
+        combo->completer()->popup()->setItemDelegate(new DpsChangeDelegate(combo));
         cellLayout->addWidget(pick, 0, Qt::AlignHCenter);
         cellLayout->addWidget(combo);
         cell->setFixedWidth(176);
@@ -1090,6 +1133,64 @@ QString SkillsEditor::supportTooltip(int slot, const QString& name) {
                qs(skillData_[name.toStdString()]["description"][0][0].get<std::string>()).toHtmlEscaped() +
                ") was not checked.</i>";
     return tip;
+}
+
+// Ranks a support slot's options by the build's DPS with each in the slot, best first, each with its DPS change (shown
+// green or red). The builds are made here (canvas supports need widgets) and worked out on every core; the results are
+// kept until the build changes.
+void SkillsEditor::rankSupports(int slot) {
+    nlohmann::json* skill = selectedSkill();
+    QComboBox* combo = supportSlots_[slot];
+    if (!dpsOf_ || !build_ || !skill || !combo->isEnabled() || traitLocked(slot)) return;
+    const std::size_t key = std::hash<std::string>{}(build_->dump() + "|" + selKind_ + std::to_string(selIndex_));
+    auto& cached = supportRanks_[slot];
+    if (cached.first != key || cached.second.empty()) {
+        const QString current = combo->itemText(combo->currentIndex());
+        std::vector<QString> names;
+        std::vector<nlohmann::json> builds;
+        for (int i = 0; i < combo->count(); ++i) {
+            const QString name = combo->itemText(i);
+            names.push_back(name);
+            nlohmann::json after = *build_;
+            if (name != current) {
+                nlohmann::json& afterList = arrayAt(arrayAt(after["skills"], selKind_.c_str())[selIndex_], "supports");
+                while (static_cast<int>(afterList.size()) <= slot) afterList.push_back(nullptr);
+                if (name == "(empty)") {
+                    afterList[slot] = nullptr;
+                } else {
+                    afterList[slot] = {{"name", name.toStdString()}};
+                    initSupport(afterList[slot]);
+                }
+            }
+            builds.push_back(std::move(after));
+        }
+        const double base = dpsOf_(*build_);
+        std::vector<double> dps(builds.size(), base);
+        const unsigned workers = std::max(1u, std::min<unsigned>(std::thread::hardware_concurrency(), 16u));
+        std::vector<std::future<void>> jobs;
+        for (unsigned w = 0; w < workers; ++w)
+            jobs.push_back(std::async(std::launch::async, [&, w] {
+                for (std::size_t i = w; i < builds.size(); i += workers)
+                    if (names[i] != current) dps[i] = dpsOf_(builds[i]);
+            }));
+        for (auto& j : jobs) j.get();
+        cached.first = key;
+        cached.second.clear();
+        for (std::size_t i = 0; i < names.size(); ++i)
+            cached.second.emplace_back(names[i], base > 0.0 ? dps[i] / base - 1.0 : 0.0);
+        std::stable_sort(cached.second.begin(), cached.second.end(),
+                         [](const auto& a, const auto& b) { return a.second > b.second; });
+    }
+    const QString current = combo->itemText(combo->currentIndex());
+    const bool wasUpdating = updating_;
+    updating_ = true;
+    combo->clear();
+    for (const auto& [name, change] : cached.second) {
+        combo->addItem(name);
+        combo->setItemData(combo->count() - 1, change, kDpsChangeRole);
+    }
+    combo->setCurrentIndex(std::max(0, combo->findText(current)));
+    updating_ = wasUpdating;
 }
 
 bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
