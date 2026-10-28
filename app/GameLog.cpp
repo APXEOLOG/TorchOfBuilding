@@ -503,15 +503,12 @@ const nlohmann::json* boardOf(const nlohmann::json& boards, long long career) {
 
 const char* kPageSlots[] = {"main", "sub", "advanced", "advanced"};
 
-// Prism texts compared without tlidb's " | " line breaks and spacing.
+// Prism and Fate texts compared without tlidb's " | " line breaks and any spacing (an id's text can have "Weapon 's"
+// where the card has "Weapon's", the owner's Towering Presence prism, 2026-10-28).
 std::string flat(const std::string& s) {
     std::string out;
-    for (char c : s) {
-        if (c == '|') continue;
-        if (std::isspace(static_cast<unsigned char>(c)) && (out.empty() || out.back() == ' ')) continue;
-        out += std::isspace(static_cast<unsigned char>(c)) ? ' ' : c;
-    }
-    while (!out.empty() && out.back() == ' ') out.pop_back();
+    for (char c : s)
+        if (c != '|' && !std::isspace(static_cast<unsigned char>(c))) out += c;
     return out;
 }
 

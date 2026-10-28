@@ -1996,6 +1996,31 @@ int main(int argc, char* argv[]) {
                       inversePage["inverse"] == nlohmann::json({{"slot", {5, 0}}, {"micro", -100.0}, {"medium", -100.0}, {"legendary", 50.0}}) &&
                       inversePage["nodes"] == nlohmann::json::array({nlohmann::json::array({0, 0, 2}), nlohmann::json::array({0, 4, 1})}),
                   "a game-log Inverse Image reads its slot and tempered effects, and its reflected talents stay on their cells");
+            // The owner's Steel Vanguard prism (2026-10-28): Towering Presence, a 3x4 area, +6% Aura Effect for Legendary
+            // Medium talents, and the Towering Presence mutation, whose id text has "Weapon 's".
+            const std::string mutatedLog =
+                "+geniusInfos+info+1+geniusCareerId [62]\n"
+                "|           |    | +prismInfo+geniusId [62050300]\n"
+                "|           |    | |         +item+Prefix+1+Id [1234308021]\n"
+                "|           |    | |         |    |      +2+Id [1234300521]\n"
+                "|           |    | |         |    |      +3+Id [1234333209]\n"
+                "|           |    | |         |    +BaseAttrAffix+1+Id [1204509011]\n"
+                "|           |    | |         |    +BaseAffix+1+Id [1204210091]\n"
+                "|           |    | +bonusGeniusInfo+1+key [0]\n"
+                "|           |    | |               | +value+geniusId [62001100]\n"
+                "+playerData+HeroPurchaseId [8003]\n"
+                "|          +Level [99]\n"
+                "|          +HeroId [1300]\n";
+            const auto mutatedChar = gamelog::importCharacter(mutatedLog, skillJson, boards, readJson(json / "hero_traits.json"),
+                                                              readJson(json / "item_ids.json"), data.prisms);
+            const nlohmann::json mutated =
+                mutatedChar.talents.is_array() && mutatedChar.talents.size() == 1 ? mutatedChar.talents[0].value("prism", nlohmann::json())
+                                                                                  : nlohmann::json();
+            check(mutatedChar.talentNotes.empty() && mutated.is_object() && mutated.value("rarity", "") == "legendary" &&
+                      mutated.value("area", "") == "3x4" && mutated["slot"] == nlohmann::json::array({4, 2}) &&
+                      mutated.value("slot3_text", "").find("[Towering Presence]") != std::string::npos &&
+                      mutated.value("slot2_text", "").find("Aura Effect") != std::string::npos && !mutated.contains("core_replace"),
+                  "a game-log mutated prism keeps its area, slot 2 and slot 3 affixes (id text spacing ignored)");
             check(page.is_object() && page["core"].is_array() && page["core"].size() == 1 &&
                       page["core"][0] == "Unmatched Valor" && page.contains("prism"),
                   "a game-log prism replacing the core talent leaves the page's core a list of that one talent");
