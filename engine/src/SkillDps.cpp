@@ -51,7 +51,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -133,8 +133,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Max Life, Max Mana and Max Energy Shield for "for every 100 Max Mana" style lines; Config can override them.
     r.defences = calculateDefences(build);
     for (const auto& [var, value] : {std::pair{"max life", r.defences.maxLife}, {"max mana", r.defences.maxMana},
-                                     {"max energy shield", r.defences.maxEnergyShield}})
+                                     {"max energy shield", r.defences.maxEnergyShield},
+                                     {"life sealed", r.defences.sealedLifePercent},
+                                     {"mana sealed", r.defences.sealedManaPercent}})
         if (!cfg.var(var)) cfg.vars[var] = value;
+    // Storm Field's Currents: the dummy and you (owner); minions add more. Tidewell: the dummy sits at 5 Slow stacks.
+    if (!cfg.var("currents targets")) cfg.vars["currents targets"] = 2.0;
+    if (!cfg.var("slow stacks")) cfg.vars["slow stacks"] = 5.0;
 
     VarResolver resolver;
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {
@@ -236,7 +241,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // "at least N" conditions, and "at max" means the regular stacks are full.
     // Per stack: Focus +5% additional damage; Agility +4% Attack and Cast Speed and +2% additional damage; Tenacity
     // 4% less damage taken (defensive; Sacrifice changes it to additional damage per stack).
-    const bool hasReaping = std::ranges::any_of(db.mods(), [&](const Mod& m) { return m.stat == "ReapSource" && db.applies(m, ctx); });
+    const bool hasReaping = std::ranges::any_of(db.mods(), [&](const Mod& m) {
+        return (m.stat == "ReapSource" || m.stat == "TerraRecastReap") && db.applies(m, ctx);
+    });
     // A Non-Critical Strike source works unless every hit crits (owner); crit chance comes from the first pass.
     const bool nonCrits = cfg.var("crit chance").value_or(0.0) < 1.0;
     // What a source needs besides the dummy, by the suffix after "<Type>BlessingSource".
@@ -643,6 +650,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(m);
     }
 
+    // Dance Step: Eternal Sleep (tlidb): +66% additional damage taken. Crimson Endless Dance picks a random Dance Step,
+    // so it is a Config toggle, off by default (owner).
+    if (flagSet("DanceStep") && cfg.flag("eternal sleep"))
+        db.add(builtin("DamageTaken", ModType::Additional, 66.0, "Eternal Sleep"));
+
     // Enhanced Mark (tlidb): +15% additional Projectile Damage taken for 3 s; counts as Mark and replaces it.
     // ASSUMED: a Spirit Magus' steady hits keep it up the whole time.
     if (flagSet("InflictEnhancedMark")) {
@@ -721,28 +733,79 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // during one Terra: a restore takes base / (1 + Terra Charge Recovery Speed bonuses) (Kingly Armor sets the speed
     // instead). ASSUMED: the player recasts when the Terra ends, not when charges are full; skills with no stated
     // duration (eruption skills) are recast at full charges. Config "terra charges consumed" sets the count.
+    //
+    // Selena (owner, 2026-10-28): Activation Medium: Terra recasts the Terra as soon as the charges are full, and builds
+    // with The Cycle I Resist cast that way too; a recast before the Terra ends reaps part of its remaining duration.
+    // Config "terra recast interval" sets the seconds between casts. Layered Hem adds Max Spell Burst to the max charges
+    // (up to its cap); The Cycle I Resist adds a share of Crit Rating bonuses to Terra Skill Duration; Artificial Moon
+    // makes each consumed charge worth its value instead of the card's. ASSUMED: a recast is never sooner than the
+    // card's Cooldown. Lonely Ensemble's Crimson Shades: one per N Max Spell Burst, up to the cap, each a copy of the
+    // Terra with the charge bonus and less damage (owner); ASSUMED all are up and on the dummy (needs a dummy test).
+    double terraCastRate = 0.0;
     if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) {
-        const double maxCharges = s.terraChargeMax + base("TerraChargeMax");
+        double maxCharges = s.terraChargeMax + base("TerraChargeMax");
+        if (const Mod* cap = db.findOverride("TerraChargeFromSpellBurst", ctx))
+            maxCharges += std::min(base("MaxSpellBurst"), cap->value);
+        maxCharges = std::max(0.0, maxCharges);
         double speed = 1.0 + db.sum(ModType::Increased, {"TerraChargeSpeed"}, ctx) / 100.0;
         if (const Mod* set = db.findOverride("TerraChargeSpeed", ctx)) speed = db.effectiveValue(*set, ctx) / 100.0;
         const double restore = speed > 0.0 ? s.terraChargeRestore / speed : 0.0;
-        const double duration = s.terraDuration * (1.0 + db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
+        const double critShare = base("TerraDurationFromCritRating") / 100.0 * db.sum(ModType::Increased, {"CritRating"}, ctx);
+        const double duration = s.terraDuration *
+                                std::max(0.0, 1.0 + (db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) + critShare) / 100.0) *
                                 db.more({"SkillEffectDuration"}, ctx);
+        const double reapPct = base("TerraRecastReap");
+        const double recovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *
+                                db.more({"CooldownRecoverySpeed"}, ctx);
+        const double cooldown = recovery > 0.0 ? s.cardCooldown / recovery : s.cardCooldown;
+        const bool castAtFull = flagSet("TerraMedium") || reapPct > 0.0 || duration <= 0.0;
+        double recast = castAtFull ? std::max(cooldown, maxCharges * restore) : duration;
+        recast = std::max(1e-3, cfg.var("terra recast interval").value_or(recast));
+        terraCastRate = 1.0 / recast;
         double consumed = maxCharges;
-        if (duration > 0.0 && restore > 0.0) consumed = std::min(maxCharges, std::floor(duration / restore));
+        if (restore > 0.0) consumed = std::min(maxCharges, std::floor(recast / restore + 1e-9));
         if (!cfg.var("terra charges consumed")) cfg.vars["terra charges consumed"] = consumed;
-        r.breakdown.add("Terra", std::format("{:g} max Terra Charge, one restored every {:.3g} s{}: {:g} consumed per cast",
+        r.breakdown.add("Terra", std::format("{:g} max Terra Charge, one restored every {:.3g} s{}, cast every {:.3g} s: {:g} "
+                                             "consumed per cast",
                                              maxCharges, restore,
                                              duration > 0.0 ? std::format(", Terra lasts {:.3g} s", duration) : std::string(),
-                                             cfg.var("terra charges consumed").value_or(0.0)));
+                                             recast, cfg.var("terra charges consumed").value_or(0.0)));
+        if (const Mod* moon = db.findOverride("TerraChargeBonus", ctx)) {
+            const double perCharge = moon->value;
+            for (Mod& m : db.mutableMods())
+                if (m.per && m.per->var == "terra charges consumed" && m.source == "Skill: " + s.name) m.value = perCharge;
+            r.breakdown.add("Terra", std::format("Artificial Moon: {:g}% additional damage per Terra Charge consumed", perCharge));
+        }
+        if (reapPct > 0.0 && duration > recast) {
+            const double seconds = reapPct / 100.0 * (duration - recast);
+            Mod reap = builtin("ReapSource", ModType::Base, seconds, "The Cycle I Resist");
+            reap.group = "terracast|";
+            db.add(reap);
+        }
+        const Mod* per = db.findOverride("CrimsonShadePer", ctx);
+        const Mod* most = db.findOverride("CrimsonShadeMax", ctx);
+        if (per && most && per->value > 0.0) {
+            const double shades = std::min(most->value, std::floor(base("MaxSpellBurst") / per->value));
+            const Mod* less = db.findOverride("CrimsonShadeDamage", ctx);
+            const double each = 1.0 + (less ? less->value : 0.0) / 100.0;
+            if (shades > 0.0) {
+                db.add(builtin("Damage", ModType::Additional, shades * each * 100.0, "Crimson Shades"));
+                r.breakdown.add("Terra", std::format("{:g} Crimson Shades, each a copy of the Terra at x{:.2f}", shades, each));
+            }
+        }
     }
     // Eruptions: the Terra hits every interval, shortened by Cast Speed (plain only, like Immolating World, unless the
     // card says additional Cast Speed applies too); the recasts themselves deal no hit (the Terra does the damage).
+    // Barrage skills (Fallen Star) also take Barrage Wave Interval (owner); Nether Grasp's interval is fixed (owner).
     if (s.eruptionInterval > 0.0) {
-        const double speedFactor = (1.0 + castInc / 100.0) * (s.eruptionMoreCastSpeed ? castMore : 1.0);
-        r.castsPerSecond = std::min(kMaxActionsPerSecond, speedFactor / s.eruptionInterval);
-        r.breakdown.add("Speed", std::format("Erupts every {:g} s, shortened by Cast Speed: {:.3g} per second",
-                                             s.eruptionInterval, r.castsPerSecond));
+        const double speedFactor =
+            s.eruptionFixed ? 1.0 : (1.0 + castInc / 100.0) * (s.eruptionMoreCastSpeed ? castMore : 1.0);
+        double interval = s.eruptionInterval;
+        if (s.tags & bit(SkillTag::Barrage))
+            interval *= std::max(0.0, 1.0 + db.sum(ModType::Increased, {"BarrageWaveInterval"}, ctx) / 100.0);
+        r.castsPerSecond = interval > 0.0 ? std::min(kMaxActionsPerSecond, speedFactor / interval) : kMaxActionsPerSecond;
+        r.breakdown.add("Speed", std::format("Erupts every {:.3g} s{}: {:.3g} per second", interval,
+                                             s.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
     }
 
     // Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
@@ -921,6 +984,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double more = db.more({"Damage", "DotDamage"}, dotCtx);
             double v = s.dotPerSecond * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                        afflictionFactor;
+            // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
+            if (s.dotRandomRoll && flagSet("LuckyDamage")) v *= 7.0 / 6.0;
             if (s.damageType != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
             r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
@@ -967,6 +1032,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (trigger == "hit") triggerRate = hitsPerSecond;
             else if (trigger == "dot") triggerRate = std::numeric_limits<double>::infinity();   // DoT ticks continuously
             else if (trigger == "affliction") triggerRate = affliction >= 100.0 ? std::numeric_limits<double>::infinity() : 0.0;
+            else if (trigger == "terracast") triggerRate = terraCastRate;
             // Beam reaps happen once per channel cycle: at max channeled stacks the stacks reset (confirmed), so
             // the rate is how fast cast speed rebuilds them, capped by any stated cooldown (owner: Wilting Beam).
             // Once per cycle of max - Min rounds at cast speed; Config var "beam reaps per second" overrides it.
@@ -1608,9 +1674,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto factor = [&](std::string name, double v) { r.factors.push_back({std::move(name), v}); };
 
     // Flat added damage scales with the skill's added damage effectiveness (confirmed).
-    const double baseAvg =
-        rollAverage(s.baseMin + db.sum(ModType::Base, {"AddedDamageMin"}, hitCtx) * s.addedDamageEffectiveness,
-                    s.baseMax + db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness, hitCtx);
+    const double addedMin = db.sum(ModType::Base, {"AddedDamageMin"}, hitCtx) * s.addedDamageEffectiveness;
+    const double addedMax = db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness;
+    double baseAvg = rollAverage(s.baseMin + addedMin, s.baseMax + addedMax, hitCtx);
+    for (const MainSkill::ExtraHit& e : s.extraHits) {
+        if (e.minTargets > 0.0 && cfg.var("currents targets").value_or(0.0) < e.minTargets) continue;
+        baseAvg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, hitCtx);
+        r.breakdown.add("Hit", std::format("{} x{:g} lands with each hit", e.name, e.count));
+    }
     factor(std::format("Skill level {}", s.level), skillLevelDamageMultiplier(s.level));
     double mainStat = 0.0;
     for (const std::string& st : s.mainStats) mainStat += attribute(st);
@@ -1771,8 +1842,6 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // same target at the card's shotgun falloff.
             const double blades = projectileParts ? 1.0 + std::max(0.0, base("ProjectileQuantity")) : 1.0;
             const double bladeHits = 1.0 + (blades - 1.0) * laterHit;
-            const double addedMin = db.sum(ModType::Base, {"AddedDamageMin"}, hitCtx) * s.addedDamageEffectiveness;
-            const double addedMax = db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness;
             for (std::size_t i = 1; i < s.spellParts.size(); ++i) {
                 const auto& p = s.spellParts[i];
                 const double ratio = baseAvg > 0.0 ? rollAverage(p.min + addedMin, p.max + addedMax, hitCtx) / baseAvg : 0.0;

@@ -260,6 +260,12 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"cannot inflict ignite, frostbite or numbed", "CannotInflictElementalAilments"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
+        // Selena (Dance of the Deep), owner 2026-10-28: the Main Terra Skill follows you, so the dummy is always inside
+        // it. Silencing Severance's Activation Medium: Terra recasts it at max Terra Charge (+30% additional damage, seals
+        // 20% Mana); Dreambreaker's Gyre's Crimson Tide is always up; The Paradise I Curse curses the dummy.
+        {"the main terra skill is supported by activation medium: terra", "TerraMedium"},
+        {"creates a crimson tide while the main terra skill lasts", "CrimsonTide"},
+        {"enemies within the main terra skill's area are cursed with lv. 1 ominous", "TerraCurse"},
         // Immolating World: the max stack bonuses (not the base 4) of Tenacity also raise Focus.
         {"bonuses to max stacks of tenacity blessing also apply to focus blessing", "TenacityMaxBonusToFocus"},
         // Predicted Justice: Focus gets the bigger of Agility's and Tenacity's max stack bonuses as well.
@@ -379,7 +385,15 @@ const std::vector<std::regex>& inertPatterns() {
            R"(^damage over time statuses inflicted by the skill can't be spread \(excludes ailments\)$|)"
            R"(^(?:rains down a wave of comets|erupts) every [\d.]+ ?s\. this interval is affected by cast speed$|)"
            R"(^each (?:wave rains down|eruption fires) \d+ \w+$|^currents generation(?: interval: [\d.]+ ?s \(affected by cast speed\))?$|)"
-           R"(^deals [\d.]+ persistent \w+ damage (?:every|per) second for [\d.]+ ?s\.?(?: this damage changes randomly between 50% and 150%\.)?$)"),
+           R"(^erupts \d+ fire bombs? every [\d.]+ ?s\. this interval is affected by cast speed$|)"
+           R"(^creates a nether grasp to hit enemies every [\d.]+ ?s, dealing [\d.]+-[\d.]+ spell \w+ damage and reverse knocking back enemies toward the central area of nether terra$|)"
+           // Split projectiles hit other enemies; the dummy takes the first (ASSUMED).
+           R"(^the skill's projectiles' effect after splitting [+-]?[\d.]+% additional damage$|)"
+           // Selena: placement, other Terra skills, the medium's exclusivity and the Dance Step timer.
+           R"(^the main terra skill is always centered on you and follows you$|^non-main terra skill cannot deal damage$|)"
+           R"(^main skills cannot be supported by other activation mediums$|^the dance step state lasts [\d.]+ ?s$|)"
+           R"(^deals [\d.]+ persistent \w+ damage (?:every|per) second for [\d.]+ ?s\.?(?: this damage changes randomly between 50% and 150%\.)?$|)"
+           R"(^deals [\d.]+ persistent \w+ damage$)"),
         // Movement while channelling; each channel round still counts as using the skill (owner).
         re(R"(movement is not restricted when the skill is being channeled|forced to move forward when channeling|)"
            R"(pass through enemies while channeling|^you can pass through enemies$|allows movement while channeling|)"
@@ -914,6 +928,14 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
         // "Replaces Sealed Mana of the supported skill with Sealed Life": that skill seals Life instead (tlidb Seal).
+        // Drenched Hem: "Activation Medium: Terra seals Life instead" (the medium Silencing Severance adds).
+        r.push_back(Rule{re(R"(^activation medium: terra seals life instead$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SealsLife", ModType::Base, 1.0);
+                             mod.skillScope = "Activation Medium: Terra";
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^replaces sealed mana(?: of the supported skill)? with sealed life$)"),
                          [](const std::smatch&, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("SealsLife", ModType::Base, 1.0));
@@ -1057,6 +1079,75 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("TerraChargeSpeed", ModType::Override, std::stod(m[1].str())));
                              return true;
                          }});
+        // Selena (owner, 2026-10-28). Artificial Moon: the per-charge bonus becomes 32% (replacing the card's 26%, still
+        // additional). Layered Hem: Max Spell Burst (no base) also raises Max Terra Charge, up to the cap. The Cycle I
+        // Resist: a share of Crit Rating bonuses lengthens Terra Skill Duration, and a recast reaps part of the
+        // previous Terra's remaining duration. Lonely Ensemble: Crimson Shades, one per N Max Spell Burst, up to a cap,
+        // each casting the Main Terra Skill with less damage.
+        r.push_back(Rule{re(R"(^each terra charge consumed by terra skills now grants ([\d.]+)% damage bonus to that terra skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraChargeBonus", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^max spell burst also raises max terra charge stacks by at most (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraChargeFromSpellBurst", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([\d.]+)% of the increase/decrease on critical strike rating is also applied to terra skill duration$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraDurationFromCritRating", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^when casting a terra skill, if the previous main terra skill hasn't ended, reaps damage over time )"
+                            R"(equal to ([\d.]+)% of the previous skill's remaining duration from enemies within this skill's area$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TerraRecastReap", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^crimson shade summoning ratio (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CrimsonShadePer", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^crimson shades: (\d+) at most, ([+-]?[\d.]+)% additional damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CrimsonShadeMax", ModType::Override, std::stod(m[1].str())));
+                             out.push_back(make("CrimsonShadeDamage", ModType::Override, std::stod(m[2].str())));
+                             return true;
+                         }});
+        // Crimson Endless Dance: a random Dance Step each cast. Only Eternal Sleep (+66% additional damage taken) does
+        // damage; Config "eternal sleep" switches it on (owner).
+        r.push_back(Rule{re(R"(^enters a random dance step state when casting a main terra skill(?:\. interval: [\d.]+ ?s)?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("DanceStep", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage taken by enemies affected by crimson tide$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"crimson tide"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Storm Field (owner): "+3% additional Hit Damage" per Currents target, you counted; Config "currents targets"
+        // (default 2: the dummy and you). Tidewell: per Slow stack on the enemy, 5 at most (owner: the dummy sits at 5).
+        r.push_back(Rule{re(R"(^currents target hit damage boost ([\d.]+)% at most (\d+) targets$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("HitDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"currents targets", 1.0, std::nullopt, false, std::nullopt, std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^slow stack hit damage boost ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("HitDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"slow stacks", 1.0, std::nullopt, false, std::nullopt, 5.0};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Barrage Wave Interval (Carpet Bombardment): owner, Fallen Star's comet waves come faster with it.
+        r.push_back(qualifiedRule("(?:barrage )?wave interval", "BarrageWaveInterval", ModType::Increased));
 
         // Reaping scales only through its duration (seconds reaped) and recovery speed (confirmed).
         for (ModType t : {ModType::Additional, ModType::Increased}) {
@@ -1310,6 +1401,25 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         const std::string pct = m[1].matched ? m[1].str() : (m[2].matched ? m[2].str() : m[3].str()) + "% additional damage";
         s = pct + " for every terra charge consumed";
     }
+    // Selena, Storm Field and Tidewell lines whose "up to" / "for every" / "stacks up to" are not a cap or a per-stat
+    // on another line: rewritten whole so the condition splitting leaves them alone.
+    static const std::vector<std::pair<std::regex, std::string>> kWhole = {
+        {re(R"(^any increase/decrease on max spell burst stacks is also applied to max terra charge stacks, up to \+(\d+)$)"),
+         "max spell burst also raises max terra charge stacks by at most $1"},
+        {re(R"(^when casting a main terra skill, summons 1 crimson shade inside the terra skill's area for every (\d+) stacks? of max spell burst(?:\. interval: [\d.]+ ?s)?$)"),
+         "crimson shade summoning ratio $1"},
+        {re(R"(^max crimson shade quantity is (\d+) ?\. ([+-]?[\d.]+)% additional damage for the terra cast by crimson shade$)"),
+         "crimson shades: $1 at most, $2% additional damage"},
+        {re(R"(^additional hit damage boost per target hit by currents: ([\d.]+)%\. stacks up to (\d+) times?$)"),
+         "currents target hit damage boost $1% at most $2 targets"},
+        {re(R"(^this skill deals \+?([\d.]+)% additional hit damage to an enemy for every stack of slow that enemy has$)"),
+         "slow stack hit damage boost $1%"},
+    };
+    for (const auto& [from, to] : kWhole)
+        if (std::regex_match(s, from)) {
+            s = std::regex_replace(s, from, to);
+            break;
+        }
     return trim(s);
 }
 

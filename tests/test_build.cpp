@@ -393,8 +393,34 @@ GameData attackData() {
     }
     d.skills["Test Terra"] = {{"name", "Test Terra"}, {"tags", {"Spell", "Cold", "Area", "Persistent", "Terra"}},
                               {"stats", nlohmann::json::object()}, {"levels", ground}};
-    d.skills["Test Star"] = {{"name", "Test Star"}, {"tags", {"Spell", "Physical", "Area", "Persistent", "Terra"}},
+    d.skills["Test Star"] = {{"name", "Test Star"}, {"tags", {"Spell", "Physical", "Area", "Persistent", "Terra", "Barrage"}},
                              {"stats", nlohmann::json::object()}, {"levels", star}};
+    // Flame Jet, Storm Field, Nether Grasp and Voltaic Ripple shapes.
+    nlohmann::json jet = nlohmann::json::array(), field = nlohmann::json::array(), grasp = nlohmann::json::array(),
+                   ripple = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i) {
+        jet.push_back({{"level", i},
+                       {"text", {"Fire Terra Eruption:", "Deals 10-10 Spell Fire Damage.", "Fire Bomb:",
+                                 "Deals 100-100 Spell Fire Damage.",
+                                 "Erupts 2 Fire Bomb(s) every 0.5s. This interval is affected by Cast Speed"}}});
+        field.push_back({{"level", i},
+                         {"text", {"Currents Generation Interval: 1s (affected by Cast Speed)", "Currents:",
+                                   "Deals 100-100 Spell Lightning Damage", "Thunderstrike:", "Deals 200-200 Spell Lightning Damage",
+                                   "Additional Hit Damage Boost per Target Hit by Currents: 3%. Stacks up to 8 time(s)"}}});
+        grasp.push_back({{"level", i},
+                         {"text", {"Deals 100 Persistent Erosion Damage every second for 2s",
+                                   "Creates a Nether Grasp to hit enemies every 0.5s, dealing 37-37 Spell Erosion Damage and "
+                                   "Reverse Knocking Back enemies toward the central area of Nether Terra"}}});
+        ripple.push_back({{"level", i},
+                          {"text", {"Deals 100 Persistent Lightning Damage per second for 2s. This damage changes randomly "
+                                    "between 50% and 150%."}}});
+    }
+    for (const auto& [name, tags, rows] :
+         {std::tuple{"Test Jet", nlohmann::json{"Spell", "Fire", "Area", "Persistent", "Terra"}, jet},
+          std::tuple{"Test Field", nlohmann::json{"Spell", "Lightning", "Area", "Persistent", "Terra"}, field},
+          std::tuple{"Test Grasp", nlohmann::json{"Spell", "Erosion", "Area", "Persistent", "Terra"}, grasp},
+          std::tuple{"Test Ripple", nlohmann::json{"Spell", "Lightning", "Area", "Persistent", "Terra"}, ripple}})
+        d.skills[name] = {{"name", name}, {"tags", tags}, {"stats", nlohmann::json::object()}, {"levels", rows}};
     // Channelled skills: one keeps its stacks, a Beam spends them at max.
     nlohmann::json channel = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
@@ -1155,6 +1181,99 @@ TEST_CASE("Terra: a cast consumes the charges restored during one Terra, +26% ea
           Approx(perCharge * (1 + 0.26 * 6)));
     // The Config sets the count.
     CHECK(skillWith("Test Terra", {}, {{"terra charges consumed", 0}}).dps == Approx(perCharge));
+}
+
+TEST_CASE("Selena: Artificial Moon, Activation Medium: Terra, Crimson Tide, Ominous, Layered Hem, Crimson Shades") {
+    // Owner, 2026-10-28.
+    const double perCharge = skillWith("Test Terra", {}).dps / 1.26;
+    // Artificial Moon: 32% per charge instead of the card's 26%, still added up.
+    const char* moon = "Each Terra Charge consumed by Terra skills now grants 32% Damage Bonus to that Terra skill";
+    CHECK(skillWith("Test Terra", {moon}).dps == Approx(perCharge * 1.32));
+    CHECK(skillWith("Test Terra", {moon, "Max Terra Charge Stacks +2"}).dps == Approx(perCharge * 1.96));
+    // Activation Medium: Terra recasts at full charges (no waiting out the Terra) and adds +30% additional damage:
+    // 21 charges at 0.5 s each, all consumed, where the 6 s Terra alone restores 12.
+    const char* medium = "The Main Terra Skill is supported by Activation Medium: Terra";
+    CHECK(skillWith("Test Terra", {medium, "Max Terra Charge Stacks +20"}).dps == Approx(perCharge * (1 + 0.26 * 21) * 1.3));
+    // Crimson Tide is always up (the Terra follows you), so its damage taken applies; not without the Tide.
+    const char* tide = "+75% additional damage taken by enemies affected by Crimson Tide";
+    CHECK(skillWith("Test Terra", {tide}).dps == Approx(perCharge * 1.26));
+    CHECK(skillWith("Test Terra", {"Creates a Crimson Tide while the Main Terra Skill lasts", tide}).dps ==
+          Approx(perCharge * 1.26 * 1.75));
+    // The Paradise I Curse curses the dummy.
+    const char* cursed = "+30% additional damage against Cursed enemies";
+    CHECK(skillWith("Test Terra", {cursed}).dps == Approx(perCharge * 1.26));
+    CHECK(skillWith("Test Terra", {"Enemies within the Main Terra Skill's area are cursed with Lv. 1 Ominous", cursed}).dps ==
+          Approx(perCharge * 1.26 * 1.3));
+    // Layered Hem: Max Spell Burst (no base) adds to Max Terra Charge, up to +3: 1 + 3 charges.
+    const char* hem = "Any increase/decrease on Max Spell Burst Stacks is also applied to Max Terra Charge Stacks, up to +3";
+    CHECK(skillWith("Test Terra", {hem, "+2 Max Spell Burst"}).dps == Approx(perCharge * (1 + 0.26 * 3)));
+    CHECK(skillWith("Test Terra", {hem, "+5 Max Spell Burst"}).dps == Approx(perCharge * (1 + 0.26 * 4)));
+    // Lonely Ensemble (ASSUMED, needs a dummy test): 2 Max Spell Burst, 2 Shades, each a copy at -40%.
+    const char* shades[] = {"When casting a Main Terra Skill, summons 1 Crimson Shade inside the Terra Skill's Area for every "
+                            "1 stack(s) of Max Spell Burst. Interval: 1s",
+                            "Max Crimson Shade Quantity is 3 . -40% additional damage for the Terra cast by Crimson Shade"};
+    CHECK(skillWith("Test Terra", {shades[0], shades[1], "+2 Max Spell Burst"}).dps == Approx(perCharge * 1.26 * 2.2));
+    CHECK(skillWith("Test Terra", {shades[0], shades[1], "+5 Max Spell Burst"}).dps == Approx(perCharge * 1.26 * 2.8));
+}
+
+TEST_CASE("Selena: The Cycle I Resist reaps on each recast; Drenched Hem; Eternal Sleep") {
+    const SkillDpsResult plain = skillWith("Test Terra", {});
+    // Cast as soon as the charge is back (0.5 s): each recast reaps 10% of the 5.5 s left, 2 casts a second.
+    const char* reap = "When casting a Terra Skill, if the previous Main Terra Skill hasn't ended, Reaps Damage Over Time "
+                       "equal to 10% of the previous skill's remaining duration from enemies within this skill's Area";
+    const SkillDpsResult reaped = skillWith("Test Terra", {reap});
+    CHECK(reaped.reapingDps == Approx(plain.dps * 0.55 * 2));
+    // The Config sets the recast interval: every 2 s, 10% of 4 s.
+    CHECK(skillWith("Test Terra", {reap}, {{"terra recast interval", 2}}).reapingDps == Approx(plain.dps * 0.4 * 0.5));
+    // 25% of Crit Rating bonuses also lengthen the Terra: +100% -> 7.5 s, 15 charges restored.
+    const double perCharge = plain.dps / 1.26;
+    CHECK(skillWith("Test Terra", {"25% of the increase/decrease on Critical Strike Rating is also applied to Terra Skill Duration",
+                                   "+100% Critical Strike Rating", "Max Terra Charge Stacks +20"})
+              .dps == Approx(perCharge * (1 + 0.26 * 15)));
+
+    // Drenched Hem: the medium seals 20% Life instead of Mana; 1.8% per 3% Life sealed.
+    const char* medium = "The Main Terra Skill is supported by Activation Medium: Terra";
+    const char* perSealed = "1.8% additional damage for every 3% Life sealed";
+    const double withMedium = skillWith("Test Terra", {medium, perSealed}).dps;
+    CHECK(withMedium == Approx(plain.dps * 1.3));
+    CHECK(skillWith("Test Terra", {medium, perSealed, "Activation Medium: Terra seals Life instead"}).dps ==
+          Approx(withMedium * 1.108));
+
+    // Eternal Sleep: a Config toggle, off by default.
+    const char* dance = "Enters a random Dance Step state when casting a Main Terra Skill. Interval: 4 s";
+    CHECK(skillWith("Test Terra", {dance}).dps == Approx(plain.dps));
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Terra";
+    build["skills"]["active"][0]["name"] = "Test Terra";
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {dance}}});
+    build["config"]["flags"] = {"eternal sleep"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain.dps * 1.66));
+}
+
+TEST_CASE("Flame Jet's Fire Bombs, Storm Field's Currents targets, Nether Grasp, Voltaic Ripple, Tidewell's Slow") {
+    // Flame Jet (owner): 2 Fire Bombs land with each eruption (the eruption's own hit too, ASSUMED): 10 + 2 x 100,
+    // twice a second. Storm Field: the dummy and you are 2 Currents targets (+6%), no Thunderstrike.
+    const SkillDpsResult jet = skillWith("Test Jet", {});
+    const SkillDpsResult field = skillWith("Test Field", {});
+    CHECK(jet.castsPerSecond == Approx(2.0));
+    CHECK(field.castsPerSecond == Approx(1.0));
+    CHECK(jet.hitDps / field.hitDps == Approx(210.0 * 2 / (100.0 * 1.06)));
+    // 3 targets: the Thunderstrike joins (100 + 200) and +9%; the boost stops at 8 targets.
+    CHECK(skillWith("Test Field", {}, {{"currents targets", 3}}).hitDps == Approx(field.hitDps * 3 * 1.09 / 1.06));
+    CHECK(skillWith("Test Field", {}, {{"currents targets", 12}}).hitDps == Approx(field.hitDps * 3 * 1.24 / 1.06));
+    // Nether Grasp hits every 0.5 s whatever the Cast Speed (owner).
+    CHECK(skillWith("Test Grasp", {}).castsPerSecond == Approx(2.0));
+    CHECK(skillWith("Test Grasp", {"+50% Cast Speed"}).castsPerSecond == Approx(2.0));
+    // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% with Lucky Damage (owner).
+    const double ripple = skillWith("Test Ripple", {}).dps;
+    CHECK(skillWith("Test Ripple", {"Lucky Damage"}).dps == Approx(ripple * 7 / 6));
+    // Tidewell: +5% additional Hit Damage per Slow stack, the dummy at 5 (owner).
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    const char* slow = "This skill deals +5% additional Hit Damage to an enemy for every stack of Slow that enemy has";
+    CHECK(skillWith("Test Bolt", {slow}).hitDps == Approx(bolt * 1.25));
+    CHECK(skillWith("Test Bolt", {slow}, {{"slow stacks", 2}}).hitDps == Approx(bolt * 1.10));
+    // Barrage Wave Interval shortens a Barrage Terra's waves (owner).
+    CHECK(skillWith("Test Star", {"-50% Barrage Wave Interval"}).castsPerSecond == Approx(2.5));
 }
 
 TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {

@@ -84,6 +84,17 @@ struct MainSkill {
     double eruptionInterval = 0.0;
     double eruptionHits = 0.0;
     bool eruptionMoreCastSpeed = false;
+    bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
+    double cardCooldown = 0.0;          // the card's "Cooldown", seconds before Cooldown Recovery Speed
+    // Other hits landing with each hit of the skill, each taking added damage like it: Flame Jet's Fire Bombs, Storm
+    // Field's Thunderstrike (only when Currents hit at least minTargets targets).
+    struct ExtraHit {
+        std::string name;
+        double min = 0.0, max = 0.0, count = 1.0;
+        double minTargets = 0.0;
+    };
+    std::vector<ExtraHit> extraHits;
+    bool dotRandomRoll = false;         // Voltaic Ripple: the DoT rolls 50%-150% each time
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:

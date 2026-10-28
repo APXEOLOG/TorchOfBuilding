@@ -47,6 +47,8 @@ public:
     void clear() { mods_.clear(); }
 
     const std::vector<Mod>& mods() const { return mods_; }
+    // For changing values in place (the engine rewriting a card's own line); keeps pointers into the list valid.
+    std::vector<Mod>& mutableMods() { return mods_; }
 
     // Sum of Base or Increased values over the listed stats.
     double sum(ModType type, std::initializer_list<std::string_view> stats, const EvalContext& ctx) const;

@@ -137,19 +137,20 @@ const std::set<std::string> kDerivedFlags = {
     "affected by ailments", "cast by spell burst", "consuming demolisher charge", "agility blessing active", "focus blessing at max",
     "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
     "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
-    "moving while attacking", "main hand", "off hand",
+    "moving while attacking", "main hand", "off hand", "crimson tide",
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
     "cooldown recovery speed", "skill effect duration", "sealed mana compensation", "skill effect duration scale",
     "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks", "explosions recently",
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
+    "life sealed", "mana sealed",
 };
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
     "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
-    "projectiles hitting the dummy", "ring of blades hits per blade",
+    "projectiles hitting the dummy", "ring of blades hits per blade", "terra recast interval",
 };
 
 QDoubleSpinBox* autoSpin(double value) {
@@ -1378,6 +1379,7 @@ void MainWindow::rebuildConfigPanel() {
     // Thea's Divine Realm: whether the player stands in it (owner: builds do either).
     for (const Mod& m : base.mods.mods())
         if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
+        else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
     flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
     flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
 

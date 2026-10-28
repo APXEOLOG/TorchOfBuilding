@@ -368,6 +368,36 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.eruptionMoreCastSpeed = true;
     }
     if (std::regex_search(text, m, kEruptionHits)) s.eruptionHits = std::stod(m[1].str());
+    if (stats.contains("Cooldown")) {
+        static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
+        const std::string cd = stats["Cooldown"].get<std::string>();
+        if (std::smatch cm; std::regex_search(cd, cm, kNumber)) s.cardCooldown = std::stod(cm[1].str());
+    }
+    // Flame Jet (owner): each eruption fires 2 Fire Bombs and both hit the dummy; ASSUMED the eruption's own hit lands
+    // too. Storm Field: a Thunderstrike when the Currents hit 3 or more targets. Nether Grasp: a hit every 0.5 s that
+    // Cast Speed does not shorten (owner). Voltaic Ripple: its damage rolls 50%-150% (average 100%, Lucky 116.7%).
+    auto part = [&](const std::string& name) -> const MainSkill::SpellPart* {
+        for (const auto& p : s.spellParts)
+            if (p.name == name) return &p;
+        return nullptr;
+    };
+    static const std::regex kFireBombs(R"(erupts (\d+) fire bomb(?:\(s\)|s)? every (\d+(?:\.\d+)?) ?s\. this interval is affected by cast speed)");
+    if (std::regex_search(text, m, kFireBombs)) {
+        s.eruptionInterval = std::stod(m[2].str());
+        if (const auto* bomb = part("fire bomb"))
+            s.extraHits.push_back({"Fire Bomb", bomb->min, bomb->max, std::stod(m[1].str()), 0.0});
+    }
+    if (const auto* strike = part("thunderstrike"); strike && s.spellParts.size() >= 2)
+        s.extraHits.push_back({"Thunderstrike", strike->min, strike->max, 1.0, 3.0});
+    static const std::regex kGrasp(
+        R"(creates a nether grasp to hit enemies every (\d+(?:\.\d+)?) ?s, dealing (\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) spell)");
+    if (std::regex_search(text, m, kGrasp)) {
+        s.eruptionInterval = std::stod(m[1].str());
+        s.eruptionFixed = true;
+        s.baseMin = std::stod(m[2].str());
+        s.baseMax = std::stod(m[3].str());
+    }
+    if (text.find("this damage changes randomly between 50% and 150%") != std::string::npos) s.dotRandomRoll = true;
     static const std::regex kFalloff(
         R"((?:shotgun effect falloff coefficient|shotgun effect falloff coefficient of this skill) is (\d+(?:\.\d+)?)%)");
     if (std::regex_search(text, m, kFalloff)) {
@@ -698,6 +728,19 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         b.buffUptimes.push_back({buff.name, uptime, duration, recovery > 0.0 ? buff.cooldown / recovery : 0.0});
         addLines(b, buff.lines, "Empower: " + buff.name,
                  {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name});
+    }
+
+    // Selena (owner, 2026-10-28). Silencing Severance: the Main Terra Skill is supported by Activation Medium: Terra
+    // (+30% additional damage, seals 20% Mana, or Life with Drenched Hem). The Terra follows you, so the dummy is always
+    // in it: Crimson Tide is up and The Paradise I Curse's Ominous curses it.
+    if (b.main.tags & bit(SkillTag::Terra)) {
+        const EvalContext mainCtx{b.main.tags, 0, &b.config, b.main.name, nullptr};
+        if (b.mods.flag("TerraMedium", mainCtx)) {
+            addLine(b, "+30% additional damage for the supported skill", "Activation Medium: Terra", {.scope = b.main.name});
+            b.sealedSkills.push_back({"Activation Medium: Terra", b.main.tags, 20.0, {}});
+        }
+        if (b.mods.flag("CrimsonTide", mainCtx)) b.config.flags["crimson tide"] = true;
+        if (b.mods.flag("TerraCurse", mainCtx)) b.config.flags["cursed"] = true;
     }
 
     // Flags the user switched off, applied last so they also override flags set while loading (e.g. "cursed").
