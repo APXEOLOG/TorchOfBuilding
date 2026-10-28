@@ -1390,6 +1390,7 @@ const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
         {201, {{0, 0}}},                              // Sparks of Moth Fire, When Sparks Set the Prairie Ablaze
         {202, {{0, 0}, {0, -1}}},                     // Fallen Starlight
         {203, {{0, 0}, {1, 0}, {0, -1}}},             // A Corner of Divinity (unique 1005)
+        {208, {{0, -3}, {0, -2}, {0, -1}, {0, 0}, {0, 1}, {0, 2}}},   // Space Rift (unique 1009), a whole column
         {209, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
     };
     return k;
@@ -1505,7 +1506,8 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
         }
         // Unique 1005 is A Corner of Divinity (owner, 2026-10-28).
         std::string type = unique == 1010 ? "Pedigree of Gods" : unique == 1003 ? "Fallen Starlight" : unique == 1005 ? "A Corner of Divinity"
-                         : unique == 1001 ? "Sparks of Moth Fire" : unique == 1012 ? "When Sparks Set the Prairie Ablaze" : "";
+                         : unique == 1001 ? "Sparks of Moth Fire" : unique == 1012 ? "When Sparks Set the Prairie Ablaze"
+                         : unique == 1009 ? "Space Rift" : "";
         const std::vector<std::string> candidates = !type.empty() ? std::vector<std::string>{type == "Sparks of Moth Fire" ||
                                                                        type == "When Sparks Set the Prairie Ablaze" ? "1x1" : type}
                                                                   : std::vector<std::string>{"L", "T", "Box", "S"};
@@ -1545,6 +1547,20 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
             if (type == "Sparks of Moth Fire" && logged.empty())
                 notes.push_back("Sparks of Moth Fire: its side (InfluenceId " + std::to_string(influence) + ") is not known yet; " +
                                 (old ? "kept the build's" : "up for now") + ", check it");
+        } else if (type == "Space Rift") {
+            // Space Rift (unique 1009) copies from the slate on one side: InfluenceId 7001 is left (owner's test board,
+            // 2026-10-28) and 7002 right (ASSUMED: tlidb's Space Rift page lists left then right, and Sparks of Moth
+            // Fire's ids follow its page's order); another keeps the build's side, else left, with a note.
+            const nlohmann::json* old = nullptr;
+            for (const auto& b : beforeList)
+                if (b.value("slate", "") == type) old = &b;
+            const long long influence = toId(item.val("InfluenceId"));
+            const std::string logged = influence == 7001 ? "RiftLeft" : influence == 7002 ? "RiftRight" : "";
+            slate.update({{"name", type}, {"kind", "sparks"}, {"slate", type},
+                          {"side", !logged.empty() ? logged : old ? old->value("side", "RiftLeft") : "RiftLeft"}});
+            if (logged.empty())
+                notes.push_back("Space Rift: its side (InfluenceId " + std::to_string(influence) + ") is not known yet; " +
+                                (old ? "kept the build's" : "left for now") + ", check it");
         } else if (!type.empty()) {
             // Pedigree of Gods, Fallen Starlight or A Corner of Divinity: mods from talent ids, core talents by name.
             nlohmann::json mods = nlohmann::json::array(), cores = nlohmann::json::array();
@@ -1572,7 +1588,11 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
                 for (const QString& l : QString::fromStdString(m.value("text", "")).split(" | ")) lines.push_back(l.toStdString());
             slate["lines"] = lines;
         } else {
-            // A god slate: its god from its talents' boards, 2 fixed talents and up to 3 branded.
+            // A god slate: its god from its talents' boards, 2 fixed talents and up to 3 branded. A legacy slate (an
+            // older version of the game: six-digit talent ids, the owner's Lv 90 God of Machines slate, 2026-10-28) is
+            // left out (owner).
+            if (std::any_of(talents.begin(), talents.end(), [](long long id) { return id > 0 && id < 10000000; }))
+                continue;
             nlohmann::json fixed = nlohmann::json::array(), brandedText = nlohmann::json::array();
             std::string god;
             for (auto [ids, into] : {std::pair{&talents, &fixed}, std::pair{&branded, &brandedText}})

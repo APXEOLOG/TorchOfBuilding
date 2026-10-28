@@ -2213,6 +2213,42 @@ int main(int argc, char* argv[]) {
                                                                                   "Frostbitten enemies(Max Active Divinity: 1)"}) &&
                       boxes[0]["branded"] == nlohmann::json::array({"+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)"}),
                   "game-log god slate talents read as the slate pools write them (Max Active Divinity)");
+            // The owner's second test board (2026-10-28): two 1040 slates turned once and three times.
+            const std::string lLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+ShapeId [1040]\n"
+                "|   | |    +BaseTalentList+1 [20070200]\n"
+                "|   | |    +Direction [1]\n"
+                "|   | +Index [36]\n"
+                "|   +2+PageId [-4]\n"
+                "|   | +Item+ShapeId [1040]\n"
+                "|   | |    +BaseTalentList+1 [21070200]\n"
+                "|   | |    +Direction [3]\n"
+                "|   | +Index [41]\n";
+            std::vector<std::string> lNotes;
+            const nlohmann::json ls = gamelog::importSlates(lLog, boards, nlohmann::json::object(), data.slates, nlohmann::json::array(), lNotes);
+            check(ls.size() == 2 && covers(ls[0]) == Cells{{2, 3}, {2, 4}, {2, 5}, {3, 5}} &&
+                      covers(ls[1]) == Cells{{2, 0}, {3, 0}, {3, 1}, {3, 2}},
+                  "game-log L slates (1040) turned once and three times cover the owner's second test board");
+            // The owner's third test board (2026-10-28): a legacy God of Machines slate (six-digit ids), and Space Rift
+            // (InfluenceId 7001: copies from the left) down column 4.
+            const std::string riftLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+ShapeId [1014]\n"
+                "|   | |    +BaseTalentList+1 [610701]\n"
+                "|   | |    |              +2 [620903]\n"
+                "|   | |    +Direction [1]\n"
+                "|   | +Index [24]\n"
+                "|   +2+PageId [-4]\n"
+                "|   | +Item+ShapeId [2080]\n"
+                "|   | |    +UniqueItmId [1009]\n"
+                "|   | |    +InfluenceId [7001]\n"
+                "|   | +Index [44]\n";
+            std::vector<std::string> riftNotes;
+            const nlohmann::json rift = gamelog::importSlates(riftLog, boards, nlohmann::json::object(), data.slates, nlohmann::json::array(), riftNotes);
+            check(rift.size() == 1 && rift[0].value("slate", "") == "Space Rift" && rift[0].value("side", "") == "RiftLeft" &&
+                      covers(rift[0]) == Cells{{3, 0}, {3, 1}, {3, 2}, {3, 3}, {3, 4}, {3, 5}},
+                  "game-log Space Rift fills its column and copies from the left (7001); a legacy slate is left out");
         }
         {
             // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).
