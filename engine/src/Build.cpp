@@ -674,6 +674,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
         b.config.flags["cursed"] = true;
+        if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
     }
     struct EmpowerBuff {
         std::string name;
@@ -735,6 +736,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                      {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
             b.config.flags["cursed"] = true;
             b.installedCurses.push_back(name);
+            if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {
             // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the
             // next label are a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once

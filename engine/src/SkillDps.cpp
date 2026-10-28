@@ -1,9 +1,11 @@
 #include "tob/SkillDps.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <format>
 #include <limits>
+#include <optional>
 #include <random>
 #include <set>
 #include <vector>
@@ -55,7 +57,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
-        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "MaxDamage", "MinDamage", "GainAs",
+        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
@@ -2427,6 +2429,40 @@ SkillDpsResult calculateUncapped(const BuildState& build);
 } // namespace
 
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    // Curse limit (owner, 2026-10-28): an enemy carries 1 Curse, plus 1 for each "You can cast N additional Curses";
+    // curses past the limit overwrite each other. For now the best ones stay (owner): every choice of curses within
+    // the limit is calculated and the highest DPS kept.
+    const EvalContext character{0, 0, &build.config, "", nullptr};
+    const std::size_t limit = 1 + static_cast<std::size_t>(std::max(0.0, build.mods.sum(ModType::Base, {"MaxCurses"}, character)));
+    if (build.curses.size() > limit && build.curses.size() < 16) {
+        std::optional<SkillDpsResult> best;
+        std::vector<std::string> bestKept;
+        const std::size_t n = build.curses.size();
+        for (unsigned mask = 0; mask < (1u << n); ++mask) {
+            if (static_cast<std::size_t>(std::popcount(mask)) != limit) continue;
+            BuildState trial = build;
+            std::vector<std::string> kept, dropped;
+            for (std::size_t i = 0; i < n; ++i) (mask & (1u << i) ? kept : dropped).push_back(build.curses[i]);
+            ModDB mods;
+            for (const Mod& m : build.mods.mods())
+                if (m.effectStat != "CurseEffect" || std::ranges::find(dropped, m.effectScope) == dropped.end()) mods.add(m);
+            trial.mods = std::move(mods);
+            trial.curses = kept;
+            std::erase_if(trial.installedCurses, [&](const std::string& c) { return std::ranges::find(dropped, c) != dropped.end(); });
+            SkillDpsResult r = calculateMainSkillDps(trial);
+            if (!best || r.dps > best->dps) {
+                best = std::move(r);
+                bestKept = kept;
+            }
+        }
+        std::string keptText, droppedText;
+        for (const std::string& c : build.curses)
+            (std::ranges::find(bestKept, c) != bestKept.end() ? keptText : droppedText) += (c + ", ");
+        best->breakdown.add("Buffs", std::format("Curse limit {}: {} on the enemy; {} overwritten", limit,
+                                                 keptText.substr(0, keptText.size() - 2),
+                                                 droppedText.substr(0, droppedText.size() - 2)));
+        return *best;
+    }
     // Cohesion: "for the next Main Skill used every 1 s" boosts one use per interval (owner, 2026-10-28). Crit feeds
     // many things, so a plain and a boosted pass are blended by the share of uses that get it. The Config's "cohesion
     // boost" switch, when set, forces it fully on or off.

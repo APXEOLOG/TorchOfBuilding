@@ -430,6 +430,9 @@ GameData attackData() {
     nlohmann::json timid = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i) timid.push_back({{"level", i}, {"text", {"+39% additional Hit Damage taken by Cursed enemies"}}});
     d.skills["Timid"] = {{"name", "Timid"}, {"tags", {"Spell", "Curse"}}, {"stats", nlohmann::json::object()}, {"levels", timid}};
+    nlohmann::json hex = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i) hex.push_back({{"level", i}, {"text", {"+20% additional Hit Damage taken by Cursed enemies"}}});
+    d.skills["Test Hex"] = {{"name", "Test Hex"}, {"tags", {"Spell", "Curse"}}, {"stats", nlohmann::json::object()}, {"levels", hex}};
     // An Elixir skill and a Sage-like trait tree: a Basic Scent Bottle in the second slot and two Ingredients.
     nlohmann::json elixir = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
@@ -3393,4 +3396,23 @@ TEST_CASE("Elixir skills: charges, uptime, Elixir Skill Effect, Ingredients and 
           Approx(bolt * 1.06 * 1.08));
     CHECK(parseModLine("1.5% Elixir Skill Effect for every Elixir Skill cast recently. Stacks up to 12 time(s)", "test")
               .mods.at(0).stat == "ElixirEffect");
+}
+
+TEST_CASE("Curse limit: one Curse on an enemy, plus additional Curses; the best ones stay (owner)") {
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Hex"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    const char* timid = "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s";
+    CHECK(run({}) == Approx(bolt * 1.20));
+    // Timid (+39%) and Test Hex (+20%) overwrite each other: Timid, the better one, stays.
+    CHECK(run({timid}) == Approx(bolt * 1.39));
+    // A second Curse slot keeps both.
+    CHECK(run({timid, "You can cast 1 additional Curses"}) == Approx(bolt * 1.39 * 1.20));
 }
