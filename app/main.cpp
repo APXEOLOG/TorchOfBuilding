@@ -8,6 +8,7 @@
 #include <QTreeWidget>
 #include <QAction>
 #include <QComboBox>
+#include <QDialog>
 #include <QEventLoop>
 #include <QFile>
 #include <QGroupBox>
@@ -16,6 +17,7 @@
 #include <QTableWidget>
 
 #include <functional>
+#include <memory>
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
@@ -46,7 +48,39 @@ int main(int argc, char* argv[]) {
                     w.grab().save(QDir(dir).filePath(QString("tab_%1.png").arg(tabs->tabText(i))));
                 }
             }
-            QApplication::quit();
+            if (!qEnvironmentVariableIsSet("TOB_SHOT_IMPORT")) {
+                QApplication::quit();
+                return;
+            }
+            // Dev: TOB_SHOT_IMPORT=1 also saves the "Import from game..." dialog, imports the ticked parts (the settings'
+            // game folder) and saves the summary and each editing tab with its banner.
+            auto* poll = new QTimer(&w);
+            auto step = std::make_shared<int>(0);
+            QObject::connect(poll, &QTimer::timeout, &w, [&w, dir, poll, step] {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                dialog->grab().save(QDir(dir).filePath(*step == 0 ? "import_dialog.png" : "import_result.png"));
+                dialog->accept();
+                if (++*step < 2) return;
+                poll->stop();
+                QTimer::singleShot(500, &w, [&w, dir] {
+                    for (QTabWidget* tabs : w.findChildren<QTabWidget*>()) {
+                        if (tabs->count() == 0 || tabs->tabText(0) != "Hero") continue;
+                        for (int i = 0; i < tabs->count(); ++i) {
+                            tabs->setCurrentIndex(i);
+                            QApplication::processEvents();
+                            w.grab().save(QDir(dir).filePath(QString("imported_%1.png").arg(tabs->tabText(i))));
+                        }
+                    }
+                    QCoreApplication::exit(0);   // not quit(): closing would ask about the unsaved import
+                });
+            });
+            poll->start(300);
+            for (QAction* action : w.findChildren<QAction*>())
+                if (action->text() == "Import from game...") {
+                    action->trigger();
+                    break;
+                }
         });
     }
     // Dev: TOB_UITEST=<report file> drives the window (run offscreen, with TOB_SETTINGS_DIR and a short TOB_AUTOSAVE_MS):

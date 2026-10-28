@@ -51,12 +51,21 @@ private:
     void newBuild();
     void openBuild();
     enum class GamePart { Gear, Skills, Talents, Hero, Pacts, Slates };
-    void importFromGame(GamePart part);
+    // "Import from game...": a dialog with a box per tab; the ticked parts are read from the game's log in one go.
+    void openGameImport();
+    // One part from the log's text into the build, without dialogs: what was imported (empty: nothing, and `failure`
+    // says why) and the checks the player should make.
+    struct PartImport {
+        QStringList done, checks;
+        QString failure;
+    };
+    PartImport importPart(GamePart part, const std::string& text);
     QString gameLogPath(bool ask);   // empty when not set (ask: let the owner pick the folder first)
     bool chooseGameFolder();
     // A text file shipped next to the exe (PATCH_NOTES.txt, README.txt), shown read-only.
     void showTextFile(const QString& file, const QString& title);
-    QWidget* withImport(QWidget* editor, GamePart part, const QString& what);
+    QWidget* withBanner(QWidget* editor, GamePart part);
+    void showImportBanner(GamePart part, const QStringList& checks);
     // The checks an import asks for stay on its tab, in a red banner, until dismissed (testers missed the dialog).
     std::map<GamePart, QLabel*> importBanners_;
     bool saveBuild();

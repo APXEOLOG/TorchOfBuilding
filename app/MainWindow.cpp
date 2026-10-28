@@ -619,12 +619,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         setBuild(*build);
         setDirty(true);   // not saved anywhere yet
     });
-    // The character from the game's own log: the game writes it there on login.
-    // Each of the Gear, Skills, Talents and Hero tabs has its own "Import from game" button.
-    QAction* gameFolder = toolbar->addAction("Game folder...");
-    gameFolder->setToolTip("Where Torchlight Infinite is installed, for the tabs' \"Import from game\" buttons (they read "
-                           "the game's log, UE_game.log)");
-    connect(gameFolder, &QAction::triggered, this, [this] { chooseGameFolder(); });
+    // The character from the game's own log: the game writes it there on login. The dialog picks which tabs to
+    // replace and holds the game folder setting.
+    QAction* gameImport = toolbar->addAction("Import from game...");
+    gameImport->setToolTip("Replace the ticked parts of the build (hero, talents, slates, Pactspirits, skills, gear) with "
+                           "your character's, read from the game's log (log in to the character first)");
+    connect(gameImport, &QAction::triggered, this, [this] { openGameImport(); });
     // Dark mode is the default; the choice is remembered between runs.
     QAction* dark = toolbar->addAction("Dark mode");
     dark->setCheckable(true);
@@ -820,17 +820,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
     talentEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
-    editTabs->addTab(withImport(heroEditor_, GamePart::Hero, "hero, traits and Hero Memories"), "Hero");
-    editTabs->addTab(withImport(talentEditor_, GamePart::Talents, "character level and talent pages (with their Ethereal Prisms)"), "Talents");
+    editTabs->addTab(withBanner(heroEditor_, GamePart::Hero), "Hero");
+    editTabs->addTab(withBanner(talentEditor_, GamePart::Talents), "Talents");
     slateEditor_ = new SlateEditor(craftData_.slates);
     slateEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
-    editTabs->addTab(withImport(slateEditor_, GamePart::Slates, "slates and their places on the board"), "Slates");
+    editTabs->addTab(withBanner(slateEditor_, GamePart::Slates), "Slates");
     pactEditor_ = new PactEditor(craftData_.pactspirits, craftData_.fates);
-    editTabs->addTab(withImport(pactEditor_, GamePart::Pacts, "battle Pactspirits and their Fates"), "Pactspirits");
+    editTabs->addTab(withBanner(pactEditor_, GamePart::Pacts), "Pactspirits");
     followerEditor_ = new FollowerEditor(craftData_.followers, data_.skills);
     editTabs->addTab(followerEditor_, "Follower");
-    editTabs->addTab(withImport(skillsEditor_, GamePart::Skills, "skills and supports"), "Skills");
-    editTabs->addTab(withImport(gearEditor_, GamePart::Gear, "worn gear (the items it replaces stay in the inventory)"), "Gear");
+    editTabs->addTab(withBanner(skillsEditor_, GamePart::Skills), "Skills");
+    editTabs->addTab(withBanner(gearEditor_, GamePart::Gear), "Gear");
     editTabs->addTab(configScroll, "Config");
     connect(skillsEditor_, &SkillsEditor::changed, this, [this] { buildEdited(true); });
     connect(gearEditor_, &GearEditor::changed, this, [this] { buildEdited(true); });
@@ -936,18 +936,29 @@ bool MainWindow::chooseGameFolder() {
     return ok;
 }
 
+namespace {
+
+struct GamePartInfo {
+    const char* tab;
+    const char* what;
+};
+
+} // namespace
+
+// The parts in tab order: the Hero part goes before Skills, whose trait supports it places.
+static const std::vector<std::pair<int, GamePartInfo>> kGameParts = {
+    {3, {"Hero", "hero, trait picks and Hero Memories"}},
+    {2, {"Talents", "character level and talent pages (with their Ethereal Prisms)"}},
+    {5, {"Slates", "slates and their places on the board"}},
+    {4, {"Pactspirits", "battle Pactspirits and their Fates"}},
+    {1, {"Skills", "skills and supports"}},
+    {0, {"Gear", "worn gear (the items it replaces stay in the inventory)"}},
+};
+
 // One section from the game's log. Each replaces only its own part of the build and lists only its own warnings.
-void MainWindow::importFromGame(GamePart part) {
-    const QString title = "Import from game";
-    const QString path = gameLogPath(true);
-    if (path.isEmpty()) return;
-    QFile file(path);   // the game keeps the log open; reading alongside it is fine
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(this, title, "Cannot read " + path);
-        return;
-    }
-    const std::string text = file.readAll().toStdString();
-    const QString noCharacter = "Nothing for this section in the game's log. Log in to the character (the game rewrites the "
+MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& text) {
+    PartImport r;
+    const QString noCharacter = "Nothing for this part in the game's log. Log in to the character (the game rewrites the "
                                 "log each time it starts), then import again.";
     QStringList done, notes, reminders;
     auto addNotes = [&notes](const std::vector<std::string>& list) {
@@ -957,12 +968,12 @@ void MainWindow::importFromGame(GamePart part) {
     if (part == GamePart::Gear) {
         const auto worn = gamelog::wornItems(text);
         if (worn.empty()) {
-            QMessageBox::information(this, title, noCharacter);
-            return;
+            r.failure = noCharacter;
+            return r;
         }
         if (craftData_.itemIds.is_null()) {
-            QMessageBox::warning(this, title, "data/json/item_ids.json is missing (made by the scraper's `ids` command).");
-            return;
+            r.failure = "data/json/item_ids.json is missing (made by the scraper's `ids` command).";
+            return r;
         }
         std::vector<std::pair<std::string, nlohmann::json>> items;
         for (const auto& imported : gamelog::importGear(worn, craftData_, craftData_.itemIds)) {
@@ -978,8 +989,8 @@ void MainWindow::importFromGame(GamePart part) {
             gamelog::importSlates(text, data_.boards, craftData_.itemIds, build.value("slates", nlohmann::json::array()), slateNotes);
         addNotes(slateNotes);
         if (slates.empty()) {
-            QMessageBox::information(this, title, notes.isEmpty() ? noCharacter : "No slate read:\n• " + notes.join("\n• "));
-            return;
+            r.failure = notes.isEmpty() ? noCharacter : "No slate read: " + notes.join("; ");
+            return r;
         }
         build["slates"] = slates;
         setBuild(build, true);   // the Slates tab fills in what Sparks of Moth Fire and the like copy
@@ -995,8 +1006,8 @@ void MainWindow::importFromGame(GamePart part) {
         for (const auto& p : pacts) found += p.is_object() ? 1 : 0;
         addNotes(pactNotes);
         if (found == 0) {
-            QMessageBox::information(this, title, notes.isEmpty() ? noCharacter : "No battle Pactspirit read:\n• " + notes.join("\n• "));
-            return;
+            r.failure = notes.isEmpty() ? noCharacter : "No battle Pactspirit read: " + notes.join("; ");
+            return r;
         }
         nlohmann::json build = loaded_ ? build_ : emptyBuild();
         addNotes(gamelog::applyPacts(build, pacts));
@@ -1044,8 +1055,8 @@ void MainWindow::importFromGame(GamePart part) {
             if (memories > 0) done << QString("%1 Hero Memories").arg(memories);
         }
         if (done.isEmpty()) {
-            QMessageBox::information(this, title, noCharacter);
-            return;
+            r.failure = noCharacter;
+            return r;
         }
         // The editors are reloaded with the build. The Hero tab writes the trait nodes and memory lines on loading,
         // and a trait's Clockwork Core is then placed.
@@ -1058,51 +1069,160 @@ void MainWindow::importFromGame(GamePart part) {
             recalculate();
         }
     }
-    committed_ = build_;   // what the tabs wrote after loading is part of the import's undo step
-    updateHistoryActions();
-    setDirty(true);
-    // Testers missed the checks in a plain message: with anything to check the dialog is a warning, the checks come
-    // first in bold red, and they stay on the tab in a banner until dismissed.
-    QStringList checks = reminders;
-    for (const QString& n : notes) checks << n;
-    if (checks.isEmpty()) {
-        QMessageBox::information(this, title, "Imported " + done.join(", ") + ".");
-    } else {
-        QString list;
-        for (const QString& c : checks) list += "<li>" + c.toHtmlEscaped() + "</li>";
-        QMessageBox box(QMessageBox::Warning, title, QString(), QMessageBox::Ok, this);
-        box.setTextFormat(Qt::RichText);
-        box.setText(QString("<p style='color:#e05555; font-size:large'><b>Check the import before trusting the DPS (%1 "
-                            "item%2):</b></p><ul style='color:#e05555'><b>%3</b></ul><p>Imported %4.</p>"
-                            "<p>These stay on the tab in red until you dismiss them.</p>")
-                        .arg(checks.size())
-                        .arg(checks.size() == 1 ? "" : "s")
-                        .arg(list, done.join(", ").toHtmlEscaped()));
-        box.button(QMessageBox::Ok)->setText("I'll check them");
-        box.exec();
-    }
-    if (QLabel* banner = importBanners_[part]) {
-        QString list;
-        for (const QString& c : checks) list += "<li>" + c.toHtmlEscaped() + "</li>";
-        banner->setText("<b>Check the import:</b><ul style='margin:0'>" + list + "</ul>");
-        banner->parentWidget()->setVisible(!checks.isEmpty());
-    }
+    committed_ = build_;   // what the tabs wrote after loading is part of the import
+    r.done = done;
+    r.checks = reminders;
+    for (const QString& n : notes) r.checks << n;
+    return r;
 }
 
-// An editor with an "Import from game" row above it.
-QWidget* MainWindow::withImport(QWidget* editor, GamePart part, const QString& what) {
+// "Import from game...": a box per tab (remembered between runs), the game folder, and one Import for all ticked
+// parts. The ticked parts are one undo step. Testers missed the checks in a plain message: with anything to check the
+// summary is a warning with the checks in bold red, and they stay on each tab in a banner until dismissed.
+void MainWindow::openGameImport() {
+    const QString title = "Import from game";
+    QDialog dialog(this);
+    dialog.setWindowTitle(title);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* intro = new QLabel("Reads your character from the game's log: log in to the character first (the game writes "
+                             "it to the log at login and rewrites the log each time it starts). Each ticked part replaces "
+                             "that tab's part of the build.");
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+
+    auto* folderRow = new QHBoxLayout;
+    auto* logLabel = new QLabel;
+    logLabel->setWordWrap(true);
+    auto showLog = [this, logLabel] {
+        const QString path = gameLogPath(false);
+        logLabel->setText(path.isEmpty() ? "<span style='color:#e05555'>Game folder not set.</span>"
+                                         : "Log: " + QDir::toNativeSeparators(path).toHtmlEscaped());
+    };
+    showLog();
+    folderRow->addWidget(logLabel, 1);
+    auto* folder = new QPushButton("Game folder...");
+    folder->setToolTip("Where Torchlight Infinite is installed (or its Saved\\Logs folder, with UE_game.log)");
+    connect(folder, &QPushButton::clicked, &dialog, [this, showLog] {
+        chooseGameFolder();
+        showLog();
+    });
+    folderRow->addWidget(folder, 0, Qt::AlignTop);
+    layout->addLayout(folderRow);
+
+    auto* box = new QGroupBox("Import");
+    auto* boxes = new QVBoxLayout(box);
+    QSettings settings;
+    const QStringList saved = settings.value("gameImportParts").toStringList();
+    std::vector<std::pair<GamePart, QCheckBox*>> checks;
+    for (const auto& [id, info] : kGameParts) {
+        auto* check = new QCheckBox(QString("%1 - %2").arg(info.tab, info.what));
+        check->setChecked(saved.isEmpty() || saved.contains(info.tab));
+        boxes->addWidget(check);
+        checks.push_back({static_cast<GamePart>(id), check});
+    }
+    auto* allRow = new QHBoxLayout;
+    auto* all = new QPushButton("Tick all");
+    auto* none = new QPushButton("Untick all");
+    allRow->addWidget(all);
+    allRow->addWidget(none);
+    allRow->addStretch(1);
+    boxes->addLayout(allRow);
+    layout->addWidget(box);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    QPushButton* importButton = buttons->button(QDialogButtonBox::Ok);
+    importButton->setText("Import");
+    auto updateButton = [&checks, importButton] {
+        importButton->setEnabled(std::ranges::any_of(checks, [](const auto& c) { return c.second->isChecked(); }));
+    };
+    for (const auto& c : checks) connect(c.second, &QCheckBox::toggled, &dialog, updateButton);
+    connect(all, &QPushButton::clicked, &dialog, [&checks] { for (const auto& c : checks) c.second->setChecked(true); });
+    connect(none, &QPushButton::clicked, &dialog, [&checks] { for (const auto& c : checks) c.second->setChecked(false); });
+    updateButton();
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.resize(560, 0);
+    if (dialog.exec() != QDialog::Accepted) return;
+
+    QStringList ticked;
+    std::vector<GamePart> parts;
+    for (const auto& [part, check] : checks)
+        if (check->isChecked()) {
+            parts.push_back(part);
+            ticked << check->text().section(" - ", 0, 0);
+        }
+    settings.setValue("gameImportParts", ticked);
+
+    const QString path = gameLogPath(true);
+    if (path.isEmpty()) return;
+    QFile file(path);   // the game keeps the log open; reading alongside it is fine
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, title, "Cannot read " + path);
+        return;
+    }
+    const std::string text = file.readAll().toStdString();
+
+    commitEdit();   // an edit still waiting for the pause is its own step
+    const nlohmann::json before = committed_;
+    const std::size_t undoSize = undo_.size();
+    QString imported, failed, checkList;
+    int checkCount = 0;
+    for (GamePart part : parts) {
+        const auto info = std::ranges::find_if(kGameParts, [part](const auto& p) { return p.first == static_cast<int>(part); });
+        const QString tab = info->second.tab;
+        const PartImport r = importPart(part, text);
+        if (r.done.isEmpty()) {
+            failed += "<li><b>" + tab + ":</b> " + r.failure.toHtmlEscaped() + "</li>";
+            continue;
+        }
+        imported += "<li><b>" + tab + ":</b> " + r.done.join(", ").toHtmlEscaped() + "</li>";
+        showImportBanner(part, r.checks);
+        for (const QString& c : r.checks) checkList += "<li>" + tab + ": " + c.toHtmlEscaped() + "</li>";
+        checkCount += static_cast<int>(r.checks.size());
+    }
+    // All the ticked parts are one undo step.
+    if (before != committed_) {
+        undo_.resize(undoSize);
+        undo_.push_back(before);
+        redo_.clear();
+        setDirty(true);
+    }
+    updateHistoryActions();
+
+    QString message;
+    if (checkCount > 0)
+        message += QString("<p style='color:#e05555; font-size:large'><b>Check the import before trusting the DPS (%1 item%2):"
+                           "</b></p><ul style='color:#e05555'><b>%3</b></ul>")
+                       .arg(checkCount)
+                       .arg(checkCount == 1 ? "" : "s")
+                       .arg(checkList);
+    if (!imported.isEmpty()) message += "<p>Imported:</p><ul>" + imported + "</ul>";
+    if (!failed.isEmpty()) message += "<p>Not imported:</p><ul>" + failed + "</ul>";
+    if (checkCount > 0) message += "<p>The checks stay on their tabs in red until you dismiss them.</p>";
+    QMessageBox result(checkCount > 0 || imported.isEmpty() ? QMessageBox::Warning : QMessageBox::Information, title,
+                       QString(), QMessageBox::Ok, this);
+    result.setTextFormat(Qt::RichText);
+    result.setText(message);
+    if (checkCount > 0) result.button(QMessageBox::Ok)->setText("I'll check them");
+    result.exec();
+}
+
+// The last import's checks on a tab, in red, until dismissed; none hides the banner.
+void MainWindow::showImportBanner(GamePart part, const QStringList& checks) {
+    QLabel* banner = importBanners_[part];
+    if (!banner) return;
+    QString list;
+    for (const QString& c : checks) list += "<li>" + c.toHtmlEscaped() + "</li>";
+    banner->setText("<b>Check the import:</b><ul style='margin:0'>" + list + "</ul>");
+    banner->parentWidget()->setVisible(!checks.isEmpty());
+}
+
+// An editor with room above it for its import checks.
+QWidget* MainWindow::withBanner(QWidget* editor, GamePart part) {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(6, 6, 6, 0);
-    auto* button = new QPushButton("Import from game");
-    button->setToolTip("Replaces this tab's " + what + " with your character's, read from the game's log (log in to the "
-                       "character first). Set the game's folder with \"Game folder...\" in the toolbar.");
-    connect(button, &QPushButton::clicked, this, [this, part] { importFromGame(part); });
-    row->addWidget(button);
-    row->addStretch(1);
-    layout->addLayout(row);
     // The last import's checks, until dismissed.
     auto* banner = new QFrame;
     banner->setStyleSheet("QFrame { background: #5a1e1e; border: 2px solid #e05555; border-radius: 4px; } "
