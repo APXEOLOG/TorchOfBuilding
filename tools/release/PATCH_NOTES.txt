@@ -1,6 +1,45 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.11
+--------------
+Sage and Elixir skills (new)
+- Elixir skills: Charging Progress, charges, cooldown and uptime; Elixir Skill Effect scales everything an
+  Elixir gives. The Basic Scent Bottle's Ingredients are picked in the Skills tab (Scattered Spore, Husk
+  and the other base effects).
+- Pungent Stimulant Salt shares the Scent Bottle's effect with its prepared Curse; Everlasting Nectar,
+  Scent of Ambition, Tailored Remedy and Omni-Elixir Notes count.
+
+True Flame and curses
+- Immolating World's True Flame Immolation: 233 per Focus or Tenacity Blessing consumed, refilled by
+  Cooldown Recovery Speed, cast on its trigger. The True Flame core talent adds 65% of Affliction's bonus
+  to Fire hits.
+- Curse limit: an enemy carries one Curse, plus one per "additional Curses"; the best ones stay. An
+  overwritten Curse takes its supports' effects (Deepened Curse) with it.
+- Gear that triggers a Curse (Depicted Ward Ring's Timid) and Magmaskull's Affliction debuff.
+
+Skills tab
+- Support drop-downs are sorted by DPS, best first, with each option's change in green or red.
+- Synthetic Troop Modules: pick the Module's affixes; what its minions give you counts.
+- Weakness Infiltration on a Module stacks with the main skill's.
+
+Import from game
+- Slates (every god shape, Space Rift, Nether King, Residence of Stars), Inverse Images, Pactspirit
+  levels, Undetermined Fates, Activation Medium rolls, legendary belt blends, the last character only.
+- A re-import keeps your Scent Bottle Ingredients, and takes a Module's affixes from the log.
+
+More lines understood
+- Blending Rituals and core talents (Very Lucky, Transition, Cohesion, Caged Fury), Mystic Spread from
+  the follower's Max Spell Burst, Fire and Lightning Infiltration on damage, nearby Frail, damage when
+  channelling, Paralyze on hit, crit per Attack Block, Elemental gained as Erosion.
+- Farming lines (drops, rewards, laborers, corrosion crafting) are recognised as having no DPS effect.
+
+Fixes
+- The app no longer crashes when you change a Fate roll on the Pactspirits page.
+- A support or item whose DPS cannot be worked out no longer crashes a drop-down or tooltip; it shows
+  "DPS could not be worked out".
+- The Config's "elixir skills cast recently" is no longer overwritten.
+
 0.1.0-alpha.10
 --------------
 Shadow skills (new)
