@@ -1963,6 +1963,39 @@ int main(int argc, char* argv[]) {
             const auto ranger = gamelog::importCharacter(rangerLog, skillJson, boards, readJson(json / "hero_traits.json"),
                                                          readJson(json / "item_ids.json"), data.prisms);
             const nlohmann::json page = ranger.talents.is_array() && ranger.talents.size() == 1 ? ranger.talents[0] : nlohmann::json();
+            // The owner's Elementalist page (2026-10-28): an Inverse Image at column 6, row 1 (Micro and Medium -100,
+            // Legendary +50) and a reflected talent at column 1, row 5 carrying the id of column 7, row 1.
+            const std::string inverseLog =
+                "+geniusInfos+info+1+geniusCareerId [33]\n"
+                "|           |    | +prismInfo+geniusId [33060100]\n"
+                "|           |    | |         +item+FixedBaseAffix+1+Id [1224626031]\n"
+                "|           |    | |         |    |              | +DynArgs+1 [-100.0]\n"
+                "|           |    | |         |    |              +2+Id [1224626041]\n"
+                "|           |    | |         |    |              | +DynArgs+1 [-100.0]\n"
+                "|           |    | |         |    |              +3+Id [1224626021]\n"
+                "|           |    | |         |    |              | +DynArgs+1 [50.0]\n"
+                "|           |    | |         |    +BaseId [360701]\n"
+                "|           |    | +geniusList+1+geniusId [33010100]\n"
+                "|           |    | |          | +position+x [1]\n"
+                "|           |    | |          | |        +y [1]\n"
+                "|           |    | |          | +point [2]\n"
+                "|           |    | |          +2+position+x [5]\n"
+                "|           |    | |          | |        +y [1]\n"
+                "|           |    | |          | +geniusId [33070100]\n"
+                "|           |    | |          | +isMapping [true]\n"
+                "|           |    | |          | +effectEnhance [50]\n"
+                "|           |    | |          | +point [1]\n"
+                "+playerData+HeroPurchaseId [8003]\n"
+                "|          +Level [99]\n"
+                "|          +HeroId [1300]\n";
+            const auto inverseChar = gamelog::importCharacter(inverseLog, skillJson, boards, readJson(json / "hero_traits.json"),
+                                                              readJson(json / "item_ids.json"), data.prisms);
+            const nlohmann::json inversePage =
+                inverseChar.talents.is_array() && inverseChar.talents.size() == 1 ? inverseChar.talents[0] : nlohmann::json();
+            check(inversePage.is_object() && !inversePage.contains("prism") &&
+                      inversePage["inverse"] == nlohmann::json({{"slot", {5, 0}}, {"micro", -100.0}, {"medium", -100.0}, {"legendary", 50.0}}) &&
+                      inversePage["nodes"] == nlohmann::json::array({nlohmann::json::array({0, 0, 2}), nlohmann::json::array({0, 4, 1})}),
+                  "a game-log Inverse Image reads its slot and tempered effects, and its reflected talents stay on their cells");
             check(page.is_object() && page["core"].is_array() && page["core"].size() == 1 &&
                       page["core"][0] == "Unmatched Valor" && page.contains("prism"),
                   "a game-log prism replacing the core talent leaves the page's core a list of that one talent");

@@ -599,7 +599,9 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
             const bool exists = std::any_of(board["nodes"].begin(), board["nodes"].end(), [&](const nlohmann::json& n) {
                 return n.value("col", -1LL) == col && n.value("row", -1LL) == row;
             });
-            if (exists) nodes.push_back({col, row, points});
+            // A talent in an Inverse Image's reflected area ("isMapping") is listed at its own cell with the reflected
+            // talent's id; it counts even where the page has no node (owner's Elementalist page, 2026-10-28).
+            if (exists || g.val("isMapping") == "true") nodes.push_back({col, row, points});
             else notes.push_back(name + ": talent at column " + std::to_string(col + 1) + ", row " + std::to_string(row + 1) + " left out");
         }
         // The game writes at most 30 of a page's talents. A left-off talent the board's rules keep empty (too few
@@ -661,6 +663,23 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
                           {"nodes", nodes}};
     // The prism's place is a talent id (y and x, from 1). A replacement core talent is the page's only core option
     // (as installing it in the Talents tab does).
+    // An Inverse Image sits in the same place; its fixed affixes are the reflected Micro (1224626031), Medium
+    // (1224626041) and Legendary Medium (1224626021) talent effects (the owner's Inverse Image, 2026-10-28: the hover
+    // lists them in that order, and tlidb names the first two).
+    const Node* inverseItem = nullptr;
+    if (const Node* prism = info.get("prismInfo"); prism && prism->get("item"))
+        for (const Affix& a : affixes(*prism->get("item"), "FixedBaseAffix"))
+            if (a.id == 1224626021 || a.id == 1224626031 || a.id == 1224626041) inverseItem = prism->get("item");
+    if (inverseItem) {
+        const long long at = toId(info.get("prismInfo")->val("geniusId"));
+        nlohmann::json inverse = {{"slot", {at / 10000 % 100 - 1, at / 100 % 100 - 1}}};
+        for (const Affix& a : affixes(*inverseItem, "FixedBaseAffix")) {
+            const char* key = a.id == 1224626021 ? "legendary" : a.id == 1224626031 ? "micro" : a.id == 1224626041 ? "medium" : nullptr;
+            if (key && !a.values.empty()) inverse[key] = a.values[0];
+        }
+        out["inverse"] = inverse;
+        return out;
+    }
     if (const Node* prism = info.get("prismInfo"); prism && !prism->kids.empty())
         if (nlohmann::json p = prismOf(*prism, prisms, ids, name, notes); p.is_object()) {
             if (p.contains("core") && !core.empty()) out["core"] = nlohmann::json::array({p["core"]});
@@ -982,9 +1001,15 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
             out.talentNotes.insert(out.talentNotes.end(), hidden.begin(), hidden.end());
         }
     } else if (out.level > 0) {
-        // The game does not write the pages at every login (the owner's log of 2026-10-28 had two logins without them).
-        out.talentNotes.push_back("the game's log has no talent pages, so the build's pages were kept; log in again and "
-                                  "import, or set them in the Talents tab");
+        // The game does not write the pages at every login (the owner's log of 2026-10-28 had two logins without them),
+        // and for some characters it cuts the whole section at every login ("+geniusInfos+...", the owner's second
+        // character, 2026-10-28).
+        const Node* genius = findLast(dumps, "geniusInfos");
+        out.talentNotes.push_back(genius && cutOff(*genius)
+                                      ? "the game's log cut this character's talent pages (it writes only so much at a login), "
+                                        "so the build's pages were kept; set them in the Talents tab"
+                                      : "the game's log has no talent pages, so the build's pages were kept; log in again and "
+                                        "import, or set them in the Talents tab");
     }
 
     // The game writes picked traits two ways: a linked tree's "treeActivatedNodes" (each pick with its Hero Memory
