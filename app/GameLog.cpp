@@ -1377,19 +1377,20 @@ std::string joined(const nlohmann::json& mods) {
     return out;
 }
 
-// The game's shapes as cells round the anchor, before turning (from the owner's board; 1012, 1020 and 2030 from the
-// alpha tester's, 2026-10-28).
+// The game's shapes as cells round the anchor, before turning, by ShapeId / 10: the last digit is not the shape (the
+// owner's slate 260205 reshaped from S 1012 to T 1062, 2026-10-28). From the owner's boards and the alpha tester's.
 const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
     static const std::map<long long, std::vector<std::pair<int, int>>> k = {
-        {1012, {{0, 0}, {-1, 0}, {-1, -1}, {0, 1}}},   // an S (god slate)
-        {1020, {{0, 0}, {0, 1}, {1, 0}, {1, -1}}},     // the mirrored S
-        {1032, {{0, 0}, {1, 0}, {2, 0}, {0, -1}}},   // an L (god slate)
-        {1042, {{0, 0}, {-1, 0}, {-2, 0}, {0, -1}}},  // the mirrored L
-        {2010, {{0, 0}}},                              // Sparks of Moth Fire
-        {2012, {{0, 0}}},                              // When Sparks Set the Prairie Ablaze (unique 1012)
-        {2020, {{0, 0}, {0, -1}}},                     // Fallen Starlight
-        {2030, {{0, 0}, {1, 0}, {0, -1}}},             // A Corner of Divinity (unique 1005)
-        {2090, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
+        {101, {{0, 0}, {-1, 0}, {-1, -1}, {0, 1}}},   // an S (god slate)
+        {102, {{0, 0}, {0, 1}, {1, 0}, {1, -1}}},     // the mirrored S
+        {103, {{0, 0}, {1, 0}, {2, 0}, {0, -1}}},     // an L
+        {104, {{0, 0}, {-1, 0}, {-2, 0}, {0, -1}}},   // the mirrored L
+        {105, {{0, 0}, {1, 0}, {0, 1}, {1, 1}}},      // a Box
+        {106, {{0, 0}, {-1, 0}, {1, 0}, {0, 1}}},     // a T
+        {201, {{0, 0}}},                              // Sparks of Moth Fire, When Sparks Set the Prairie Ablaze
+        {202, {{0, 0}, {0, -1}}},                     // Fallen Starlight
+        {203, {{0, 0}, {1, 0}, {0, -1}}},             // A Corner of Divinity (unique 1005)
+        {209, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
     };
     return k;
 }
@@ -1397,7 +1398,7 @@ const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
 }  // namespace
 
 nlohmann::json importSlates(const std::string& text, const nlohmann::json& boards, const nlohmann::json& itemIds,
-                            const nlohmann::json& before, std::vector<std::string>& notes) {
+                            const nlohmann::json& slates, const nlohmann::json& before, std::vector<std::string>& notes) {
     nlohmann::json out = nlohmann::json::array();
     // The board as the last dump that lists it has it.
     std::vector<const Node*> board;
@@ -1411,6 +1412,22 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
         if (!here.empty()) board = here;
     }
     const nlohmann::json beforeList = before.is_array() ? before : nlohmann::json::array();
+    // A talent's text as its board's slate pool writes it, which the Slates tab lists: a Legendary Medium talent ends
+    // "(Max Active Divinity: 1)", a Hero Trait's "Source: ..." (owner's test board, 2026-10-28). The board's text when
+    // the pool has none.
+    auto slateText = [&](const std::string& board, const std::string& text) {
+        static const nlohmann::json kNone = nlohmann::json::array();
+        const nlohmann::json& pool = slates.contains("pools") && slates["pools"].contains(board) ? slates["pools"][board] : kNone;
+        for (const auto& e : pool) {
+            std::string bare = e.value("text", "");
+            if (const std::size_t cut = std::min(bare.find("(Max Active Divinity"), bare.find("Source:")); cut != std::string::npos)
+                bare.erase(cut);
+            while (!bare.empty() && bare.back() == ' ') bare.pop_back();
+            if (e.value("kind", "") != "core" && bare == text) return e.value("text", "");
+        }
+        if (!pool.empty()) notes.push_back(board + " talent \"" + text + "\" is not in its slate pool; check it in the Slates tab");
+        return text;
+    };
     // A talent id's mod as the Slates tab keeps it.
     auto mod = [&](long long id, std::string& where) -> nlohmann::json {
         const nlohmann::json* b = nullptr;
@@ -1419,7 +1436,7 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
         where = b->value("name", "");
         const long long type = n->value("type", 0LL);
         return {{"god", where}, {"kind", type == 4 ? "legendary" : type == 3 ? "medium" : "micro"},
-                {"text", joined((*n)["mods"])}, {"name", ""}};
+                {"text", slateText(where, joined((*n)["mods"]))}, {"name", ""}};
     };
     for (const Node* p : board) {
         const Node& item = *p->get("Item");
@@ -1471,13 +1488,13 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
             out.push_back(slate);
             continue;
         }
-        if (!gameShapes().contains(shapeId)) {
+        if (!gameShapes().contains(shapeId / 10)) {
             notes.push_back(where + ": shape " + std::to_string(shapeId) + " is not known yet; add it by hand");
             continue;
         }
         // The cells it covers, and the Slates tab's shape, turn and flip covering the same.
         std::set<std::pair<int, int>> cells;
-        for (auto [x, y] : gameShapes().at(shapeId)) {
+        for (auto [x, y] : gameShapes().at(shapeId / 10)) {
             for (int r = 0; r < dir % 4; ++r) std::tie(x, y) = std::pair{-y, x};
             cells.insert({col + x, row + y});
         }
@@ -1513,7 +1530,8 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
         if (type == "Sparks of Moth Fire" || type == "When Sparks Set the Prairie Ablaze") {
             // Sparks of Moth Fire's side is its InfluenceId, in the order tlidb's Sparks of Moth Fire page lists them
             // (owner, 2026-10-27): 1001 above, 1002 left, 1003 below, 1004 right (1001 and 1003 checked in the owner's
-            // log); another keeps the build's side, else up. Unique 1012 is When Sparks Set the Prairie Ablaze (owner).
+            // log, 1002 and 1004 confirmed by the owner on 2026-10-28); another keeps the build's side, else up. Unique
+            // 1012 is When Sparks Set the Prairie Ablaze (owner).
             const nlohmann::json* old = nullptr;
             for (const auto& b : beforeList)
                 if (b.value("slate", "") == type) old = &b;
@@ -1565,7 +1583,7 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
                         notes.push_back(where + ": talent " + std::to_string(id) + " left out");
                         continue;
                     }
-                    into->push_back(joined((*n)["mods"]));
+                    into->push_back(slateText(b->value("name", ""), joined((*n)["mods"])));
                     if (god.empty())
                         if (const nlohmann::json* g = boardOf(boards, id / 10000000)) god = g->value("name", "");
                 }

@@ -996,7 +996,7 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
         std::vector<std::string> slateNotes;
         nlohmann::json build = loaded_ ? build_ : emptyBuild();
         const nlohmann::json slates =
-            gamelog::importSlates(text, data_.boards, craftData_.itemIds, build.value("slates", nlohmann::json::array()), slateNotes);
+            gamelog::importSlates(text, data_.boards, craftData_.itemIds, craftData_.slates, build.value("slates", nlohmann::json::array()), slateNotes);
         addNotes(slateNotes);
         if (slates.empty()) {
             r.failure = notes.isEmpty() ? noCharacter : "No slate read: " + notes.join("; ");

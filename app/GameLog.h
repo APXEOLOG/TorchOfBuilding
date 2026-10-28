@@ -125,10 +125,10 @@ std::vector<std::string> applyPacts(nlohmann::json& build, const nlohmann::json&
 // "Direction" turns its shape a quarter clockwise per step about that cell. Its talents are talent ids, as on the
 // talent pages (a core talent's id has column 0). Returns the build's "slates", in the Slates tab's form, with lines
 // for god and legendary slates. `boards` is talent_boards.json, `itemIds` item_ids.json (a Nether King slate's
-// talents, "slate_talents"); `before` is the build's own slates (a Sparks of Moth Fire whose InfluenceId gives no
-// known side keeps the build's).
+// talents, "slate_talents"), `slates` slates.json (its "pools" give each talent's text as the Slates tab lists it);
+// `before` is the build's own slates (a Sparks of Moth Fire whose InfluenceId gives no known side keeps the build's).
 nlohmann::json importSlates(const std::string& text, const nlohmann::json& boards, const nlohmann::json& itemIds,
-                            const nlohmann::json& before, std::vector<std::string>& notes);
+                            const nlohmann::json& slates, const nlohmann::json& before, std::vector<std::string>& notes);
 
 
 }  // namespace gamelog

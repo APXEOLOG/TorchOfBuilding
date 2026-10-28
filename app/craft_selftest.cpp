@@ -2144,7 +2144,7 @@ int main(int argc, char* argv[]) {
                 "|   | |    +InfluenceId [1003]\n"
                 "|   | +Index [64]\n";
             std::vector<std::string> slateNotes;
-            const nlohmann::json slates = gamelog::importSlates(slateLog, boards, {{"slate_talents", {{"92100014", "+1 to All Skills' Levels"}}}},
+            const nlohmann::json slates = gamelog::importSlates(slateLog, boards, {{"slate_talents", {{"92100014", "+1 to All Skills' Levels"}}}}, data.slates,
                                                                 nlohmann::json::array(), slateNotes);
             std::cout << "    imported slates: " << slates.dump() << "\n";
             check(slates.size() == 3 && slates[0].value("shape", "") == "Fallen Starlight" && slates[0].value("rotation", 0) % 2 == 1 &&
@@ -2174,7 +2174,7 @@ int main(int argc, char* argv[]) {
                 "|   | |    +Direction [3]\n"
                 "|   | +Index [35]\n";
             std::vector<std::string> testerNotes;
-            const nlohmann::json tester = gamelog::importSlates(testerLog, boards, nlohmann::json::object(), nlohmann::json::array(), testerNotes);
+            const nlohmann::json tester = gamelog::importSlates(testerLog, boards, nlohmann::json::object(), data.slates, nlohmann::json::array(), testerNotes);
             std::cout << "    imported tester slates: " << tester.dump() << "\n";
             auto covers = [](const nlohmann::json& s) {
                 const auto cells = SlateEditor::shapeCells(s.value("shape", ""), s.value("rotation", 0), {s["cell"][0].get<int>(), s["cell"][1].get<int>()},
@@ -2186,6 +2186,33 @@ int main(int argc, char* argv[]) {
                       covers(tester[1]) == Cells{{2, 0}, {3, 0}, {3, 1}, {4, 1}} &&
                       tester[2].value("slate", "") == "A Corner of Divinity" && covers(tester[2]) == Cells{{2, 3}, {1, 4}, {2, 4}},
                   "game-log S slates (1012, 1020) and A Corner of Divinity (2030) cover the tester's board cells");
+            // The owner's test board (2026-10-28): a Box (1052) and two Ts (1062 turned twice, 1060 three times).
+            const std::string boxLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+ShapeId [1062]\n"
+                "|   | |    +BaseTalentList+1 [34050500]\n"
+                "|   | |    +talentSlotList+1+talentId [30070400]\n"
+                "|   | |    +Direction [2]\n"
+                "|   | +Index [35]\n"
+                "|   +2+PageId [-4]\n"
+                "|   | +Item+ShapeId [1052]\n"
+                "|   | |    +BaseTalentList+1 [33020300]\n"
+                "|   | +Index [31]\n"
+                "|   +3+PageId [-4]\n"
+                "|   | +Item+ShapeId [1060]\n"
+                "|   | |    +BaseTalentList+1 [21070200]\n"
+                "|   | |    +Direction [3]\n"
+                "|   | +Index [53]\n";
+            std::vector<std::string> boxNotes;
+            const nlohmann::json boxes = gamelog::importSlates(boxLog, boards, nlohmann::json::object(), data.slates, nlohmann::json::array(), boxNotes);
+            check(boxes.size() == 3 && covers(boxes[0]) == Cells{{2, 3}, {1, 4}, {2, 4}, {3, 4}} &&
+                      covers(boxes[1]) == Cells{{2, 0}, {3, 0}, {2, 1}, {3, 1}} &&
+                      covers(boxes[2]) == Cells{{4, 1}, {4, 2}, {4, 3}, {5, 2}},
+                  "game-log T (1060, 1062) and Box (1052) slates cover the owner's test board cells");
+            check(boxes.size() == 3 && boxes[0]["fixed"] == nlohmann::json::array({"Inflicts Cold Infiltration when dealing damage to "
+                                                                                  "Frostbitten enemies(Max Active Divinity: 1)"}) &&
+                      boxes[0]["branded"] == nlohmann::json::array({"+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)"}),
+                  "game-log god slate talents read as the slate pools write them (Max Active Divinity)");
         }
         {
             // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).
@@ -2300,7 +2327,7 @@ int main(int argc, char* argv[]) {
             // The log's slates over the owner's build: placed, with their mods; the Slates tab fills in the copies.
             nlohmann::json slateOwn = readJson(dataDir / "builds" / "youga_ultimate_one.json");
             std::vector<std::string> slateNotes;
-            slateOwn["slates"] = gamelog::importSlates(text, boards, ids, slateOwn["slates"], slateNotes);
+            slateOwn["slates"] = gamelog::importSlates(text, boards, ids, data.slates, slateOwn["slates"], slateNotes);
             for (const auto& n : slateNotes) std::cout << "  slate note: " << n << "\n";
             SlateEditor slateTab(data.slates);
             slateTab.setBuild(&slateOwn);
