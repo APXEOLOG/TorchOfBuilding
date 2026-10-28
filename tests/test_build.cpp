@@ -3411,6 +3411,14 @@ TEST_CASE("Elixir skills: charges, uptime, Elixir Skill Effect, Ingredients and 
           Approx(bolt * 1.06 * 1.08));
     CHECK(parseModLine("1.5% Elixir Skill Effect for every Elixir Skill cast recently. Stacks up to 12 time(s)", "test")
               .mods.at(0).stat == "ElixirEffect");
+    // The Config's "elixir skills cast recently" wins over the count from the cast rate (12 casts: +18%).
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Elixir"}}};
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {progress, "1.5% Elixir Skill Effect for every Elixir Skill cast recently. Stacks up to 12 time(s)"}}});
+    build["config"]["vars"]["elixir skills cast recently"] = 12.0;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(bolt * (1.0 + 0.10 * 1.18 * 0.6)));
 }
 
 TEST_CASE("Curse limit: one Curse on an enemy, plus additional Curses; the best ones stay (owner)") {

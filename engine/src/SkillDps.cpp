@@ -157,7 +157,7 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
         casts.push_back(rate);
         totalCasts += rate;
     }
-    cfg.vars["elixir skills cast recently"] = totalCasts * constants::kRecentlySeconds;
+    if (!cfg.var("elixir skills cast recently")) cfg.vars["elixir skills cast recently"] = totalCasts * constants::kRecentlySeconds;
     const double lifeBonus = std::max(db.sum(ModType::Increased, {"MaxLife"}, character),
                                       db.sum(ModType::Increased, {"MaxMana"}, character));
     for (std::size_t i = 0; i < build.elixirs.size(); ++i) {
