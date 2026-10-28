@@ -128,10 +128,41 @@ QString RollEditor::resolved() const {
 
 // One slider per range, defaulting to the top of the range.
 void RollEditor::setText(const QString& text, const std::vector<double>& values) {
+    // The same lines again (an editor refreshing after this one's own change): move the sliders, keep the widgets. A
+    // slider deleted inside its own valueChanged leaves its auto-repeat timer firing at freed memory (the Pact page
+    // crashed so when a Fate's roll was changed).
+    if (text == text_ && !text.isEmpty()) {
+        int row = 0;
+        auto it = rangePattern().globalMatch(text);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            QLayoutItem* sliderItem = grid_->itemAtPosition(row, 0);
+            QLayoutItem* labelItem = grid_->itemAtPosition(row, 1);
+            auto* slider = sliderItem ? qobject_cast<QSlider*>(sliderItem->widget()) : nullptr;
+            auto* label = labelItem ? qobject_cast<QLabel*>(labelItem->widget()) : nullptr;
+            const std::size_t index = static_cast<std::size_t>(row++);
+            if (!slider || !label || index >= values_.size() || index >= values.size()) continue;
+            double lo = m.captured(1).toDouble(), hi = m.captured(2).toDouble();
+            if (lo > hi) std::swap(lo, hi);
+            const int decimals = std::max(decimalsOf(m.captured(1)), decimalsOf(m.captured(2)));
+            const double step = std::pow(10.0, -decimals);
+            values_[index] = std::clamp(values[index], lo, hi);
+            const QSignalBlocker quiet(slider);
+            slider->setValue(static_cast<int>(std::lround((values_[index] - lo) / step)));
+            label->setText(QString("%1  (%2 to %3)").arg(formatValue(values_[index], decimals), formatValue(lo, decimals),
+                                                          formatValue(hi, decimals)));
+        }
+        preview_->setText(resolved());
+        return;
+    }
     text_ = text;
     values_.clear();
+    // Old widgets go once control returns to the event loop: one of them may be the slider whose change led here.
     while (QLayoutItem* child = grid_->takeAt(0)) {
-        delete child->widget();
+        if (QWidget* w = child->widget()) {
+            w->hide();
+            w->deleteLater();
+        }
         delete child;
     }
     int row = 0;

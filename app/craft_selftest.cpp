@@ -37,6 +37,7 @@
 #include <QGroupBox>
 #include <QListWidget>
 #include <QSpinBox>
+#include <QSlider>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QCheckBox>
@@ -502,6 +503,29 @@ int main(int argc, char* argv[]) {
         }
         const qint64 again = [&] { QElapsedTimer t; t.start(); rankTab.rankSupportsForTest(rankedSlot); return t.elapsed(); }();
         check(again < 200, "opening it again on the same build reuses the ranking");
+    }
+    // A roll slider whose own change re-sets its editor (the Pact page's Fate rolls) must survive: the same text moves
+    // the slider in place, other text replaces it only after the signal returns. Before, the slider was deleted inside
+    // its valueChanged and its timer later fired at freed memory.
+    {
+        RollEditor roll;
+        const QString line = "+(10-20)% Slow Effect Mitigation";
+        roll.setText(line);
+        int resets = 0;
+        QObject::connect(&roll, &RollEditor::changed, &roll, [&] {
+            ++resets;
+            roll.setText(line, roll.values());
+            if (resets == 2) roll.setText("+(1-5)% Movement Speed");
+        });
+        QSlider* slider = roll.findChild<QSlider*>();
+        slider->setValue(7);
+        check(resets == 1 && roll.findChild<QSlider*>() == slider && roll.resolved() == "+17% Slow Effect Mitigation",
+              "a Fate roll set from its own slider keeps the slider and its value");
+        slider->setValue(3);
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto sliders = roll.findChildren<QSlider*>();
+        check(resets == 2 && sliders.size() == 1 && roll.resolved().contains("Movement Speed"),
+              "a roll replaced from its own slider swaps the slider after the signal");
     }
     // Gem levels: below 20 is saved and lowers DPS; back at 20 the key goes and DPS returns.
     {
