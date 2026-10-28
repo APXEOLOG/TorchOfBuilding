@@ -53,10 +53,14 @@ bool isTreeLine(const std::string& line) {
 std::vector<Node> parseDumps(const std::string& text) {
     std::vector<Node> dumps;
     std::vector<std::pair<std::size_t, Node*>> stack;   // (column, node); pointers stay valid, see below
-    std::istringstream in(text);
     std::string line;
     bool inDump = false;
-    while (std::getline(in, line)) {
+    // Line by line without a copy of the text, which can be 256 MB (the alpha tester's 3 GB log, 2026-10-28).
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t lineEnd = text.find('\n', at);
+        if (lineEnd == std::string::npos) lineEnd = text.size();
+        line.assign(text, at, lineEnd - at);
+        at = lineEnd + 1;
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (!isTreeLine(line)) {
             inDump = false;
@@ -975,6 +979,10 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
                                     " (the game writes only 30 talents a page)");
             out.talentNotes.insert(out.talentNotes.end(), hidden.begin(), hidden.end());
         }
+    } else if (out.level > 0) {
+        // The game does not write the pages at every login (the owner's log of 2026-10-28 had two logins without them).
+        out.talentNotes.push_back("the game's log has no talent pages, so the build's pages were kept; log in again and "
+                                  "import, or set them in the Talents tab");
     }
 
     if (const Node* active = findLast(dumps, "treeActivatedNodes")) {
