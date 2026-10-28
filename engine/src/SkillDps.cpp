@@ -54,7 +54,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
-        "MirageInterval", "Ferocity", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -607,6 +607,46 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                               share / 100.0 * speed));
         break;
     }
+    // Mobility Skills (owner, 2026-10-28). With Config "used mobility skill recently" the player casts the equipped
+    // Mobility Skill just often enough to keep its effects up: once per 4 s ("recently"; the "for 4-5 s after using a
+    // Mobility Skill" buffs stay up too). Each cast takes its cast time from the main skill; its own damage is not
+    // counted. A Mobility main skill counts every cast. Only a main skill cast by hand loses time: not one cast by
+    // Clockwork Core, an Activation Medium (other than Still Attack and Motionless) or a Blessing trigger (owner).
+    // ASSUMED: an Attack Mobility Skill attacks at the weapons' speed with the build's Attack Speed bonuses (a spell at
+    // its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
+    double loopShare = 1.0;         // the main skill's share of the time
+    double mobilityInterval = 0.0;  // seconds between Mobility casts, 0 = none
+    if (s.tags & bit(SkillTag::Mobility)) {
+        cfg.flags["used mobility skill recently"] = true;
+        if (s.tags & bit(SkillTag::Attack)) cfg.flags["used attack mobility skill recently"] = true;
+    } else if (build.mobility && cfg.flag("used mobility skill recently")) {
+        const BuildState::MobilitySkill& m = *build.mobility;
+        const bool attack = m.tags & bit(SkillTag::Attack);
+        const EvalContext mctx{m.tags, 0, &cfg, m.name, &resolver};
+        double castTime = 0.0;
+        if (const auto t = cfg.var("mobility cast time")) {
+            castTime = std::max(0.0, *t);
+        } else {
+            double speed = m.castSpeed;
+            if (attack && !build.weapons.empty()) {
+                speed = 0.0;
+                for (const WeaponStats& w : build.weapons) speed += w.attackSpeed / static_cast<double>(build.weapons.size());
+            }
+            speed *= (1.0 + db.sum(ModType::Increased, {attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx) / 100.0) *
+                     db.more({attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx);
+            castTime = speed > 0.0 ? 1.0 / speed : 0.0;
+        }
+        mobilityInterval = kRecentlySeconds;
+        const bool byHand = !s.clockworkCore && !s.autoCast &&
+                            std::none_of(db.mods().begin(), db.mods().end(), [&](const Mod& b) {
+                                return b.stat == "BlessingTrigger" && b.value > 0.0 && db.applies(b, ctx);
+                            });
+        if (byHand) loopShare = std::max(0.0, 1.0 - castTime / mobilityInterval);
+        if (attack) cfg.flags["used attack mobility skill recently"] = true;
+        r.breakdown.add("Speed", std::format("{} cast every {:g} s for its effects: {:.3f} s each, the main skill keeps "
+                                             "{:.1f}% of the time{}", m.name, mobilityInterval, castTime, loopShare * 100.0,
+                                             byHand ? "" : " (the main skill is not cast by hand)"));
+    }
     // Ferocity (tlidb): +10% additional Physical Damage.
     if (flagSet("Ferocity")) {
         Mod m = builtin("Damage", ModType::Additional, kFerocityPhysical, "Ferocity");
@@ -772,7 +812,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // --- Speed and projectiles ---------------------------------------------------------------------
     const double castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
     const double castMore = db.more({"CastSpeed", "Speed"}, ctx);
-    r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore);
+    r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore) * loopShare;
     // Scorching Beam's Fire Explosion comes once per trip to max (owner): "for every explosion ... recently" counts
     // those of the last 4 s.
     if (spendsChannel && s.spellParts.size() >= 2 && !cfg.var("explosions recently"))
@@ -1306,8 +1346,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             row.value = num(sources(row, ModType::Base, {"ProjectileQuantity"}, ctx, false), 0);
         }
         {
-            SheetStat& row = add("Damage", spell ? "Spells cast per second" : "Attacks per second", num(r.castsPerSecond, 2) + " /s");
+            // The character's speed, as the game's sheet shows it: without the time spent on Mobility casts.
+            SheetStat& row = add("Damage", spell ? "Spells cast per second" : "Attacks per second",
+                                 num(loopShare > 0.0 ? r.castsPerSecond / loopShare : r.castsPerSecond, 2) + " /s");
             if (spell) row.sources.push_back({"Skill base", num(s.baseCastSpeed, 3) + " /s"});
+            if (loopShare < 1.0)
+                row.sources.push_back({"Time left after Mobility casts", num(loopShare * 100.0, 1) + "%"});
         }
         bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx);
         additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);
@@ -1526,7 +1570,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 hit *= hitScale;
                 erosion *= hitScale;
 
-                const double aps = std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + handSpeedInc / 100.0) * speedMore);
+                const double aps =
+                    std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + handSpeedInc / 100.0) * speedMore) * loopShare;
                 if (log) {
                     r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
                     if (&w == &weapons.front()) r.critChance = chance;
@@ -1754,6 +1799,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             mirage = 1.0 + perAttack * shadowShare;
             mirageHits = 1.0 + perAttack * shadowCount / (1.0 + shadowCount);
             r.breakdown.add("Shadows", std::format("Mirage: the Shadows attack alone {:.3f} times/s: x{:.3f} damage", rate, mirage));
+        }
+        // Nether King's Shadow Strike effect: each Attack Mobility cast triggers the main Shadow Strike skill (full
+        // casts, owner). ASSUMED: Multistrike does not repeat them.
+        if (const double triggers = base("MobilityShadowTriggers");
+            triggers > 0.0 && mobilityInterval > 0.0 && cfg.flag("used attack mobility skill recently") && attacksPerSecond > 0.0) {
+            const double extra = triggers / mobilityInterval / (attacksPerSecond * r.multistrikeAttacks / msTime);
+            mirage += extra;
+            mirageHits += extra;
+            r.breakdown.add("Speed", std::format("Each Attack Mobility cast triggers {:g} casts: +{:.3f} casts/s", triggers,
+                                                 triggers / mobilityInterval));
         }
         const double dpsAt100 =
             plain.damage * r.hitsPerCast * attacksPerSecond * msDamage / msTime * r.tangles * mirage;

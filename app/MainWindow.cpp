@@ -151,7 +151,7 @@ const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
     "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
     "projectiles hitting the dummy", "ring of blades hits per blade", "terra recast interval",
-    "icy blades hitting the dummy",
+    "icy blades hitting the dummy", "mobility cast time",
 };
 
 QDoubleSpinBox* autoSpin(double value) {
@@ -1514,6 +1514,7 @@ void MainWindow::rebuildConfigPanel() {
     // Nearby (6 m) and Proximity (4 m): the player is assumed that close to the dummy unless one is ticked (owner).
     flagNames.insert("not nearby the enemy");
     flagNames.insert("not in proximity of the enemy");
+    if (base.mobility) flagNames.insert("used mobility skill recently");   // casts the equipped Mobility Skill
     flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
 
     for (const std::string& name : flagNames) {

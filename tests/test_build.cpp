@@ -391,6 +391,9 @@ GameData attackData() {
                                     "additional damage"}}});
     d.skills["Test Arrows"] = {{"name", "Test Arrows"}, {"tags", {"Attack", "Projectile", "Physical"}},
                                {"stats", nlohmann::json::object()}, {"levels", arrows}};
+    // An Attack Mobility Skill to weave in.
+    d.skills["Test Leap"] = {{"name", "Test Leap"}, {"tags", {"Attack", "Mobility", "Melee", "Physical"}},
+                             {"stats", nlohmann::json::object()}, {"levels", levels}};
     // Double Thrusts: "thrusts forward twice" in its description.
     nlohmann::json thrust = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
@@ -1423,6 +1426,53 @@ TEST_CASE("Projectile Speed bonuses as additional damage: increased bonuses only
     CHECK(skillWith("Test Arrows", {"+100% Projectile Speed", "Increases the Projectile Speed additional damage bonus for "
                                                               "the supported skill to 30%"}).hitDps == Approx(plain * 1.3));
     CHECK(skillWith("Test Strike", {"+100% Projectile Speed"}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+}
+
+TEST_CASE("Mobility Skills: cast every 4 s for their effects, the cast time taken from the main skill") {
+    // Owner, 2026-10-28.
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines, bool leap, bool used) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        if (leap) build["skills"]["active"].push_back({{"name", "Test Leap"}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (used) build["config"]["flags"].push_back("used mobility skill recently");
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run("Test Strike", {}, false, false);
+    const double aps = plain.castsPerSecond;
+    const double share = 1.0 - 1.0 / aps / 4.0;   // one Leap (at the same speed) every 4 s
+    // Nothing happens without the switch; with it the Leap costs its cast time.
+    CHECK(run("Test Strike", {}, true, false).hitDps == Approx(plain.hitDps));
+    CHECK(run("Test Strike", {}, true, true).hitDps == Approx(plain.hitDps * share));
+    // "+10% additional damage for 4s after using Mobility Skills" stays up.
+    const char* after = "+10% additional damage for 4s after using Mobility Skills";
+    CHECK(run("Test Strike", {after}, true, true).hitDps == Approx(plain.hitDps * share * 1.1));
+    CHECK(run("Test Strike", {after}, false, false).hitDps == Approx(plain.hitDps));
+    // Nether King's Shadow Strike effect: 2 full casts per Leap and +5% Shadow Strike damage.
+    const double spike = run("Test Spike", {}, false, false).hitDps;
+    const SkillDpsResult king = run("Test Spike", {"+5% additional Shadow Strike Skill Damage for 4s after casting an Attack "
+                                                   "Mobility Skill",
+                                                   "Triggers the Main Shadow Strike Skill 2 time(s) when casting an Attack "
+                                                   "Mobility Skill"},
+                                    true, true);
+    CHECK(king.hitDps == Approx(spike * share * 1.05 * (1.0 + 0.5 / (aps * share))));
+    // No time cost when the main skill is not cast by hand (owner): an Activation Medium casts it here.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Strike";
+    build["skills"]["active"][0]["name"] = "Test Strike";
+    build["skills"]["active"][0]["supports"] = {{{"name", "Activation Medium: Start"}}};
+    build["skills"]["active"].push_back({{"name", "Test Leap"}});
+    build["config"]["flags"].push_back("used mobility skill recently");
+    const BuildState state = loadBuild(attackData(), build);
+    CHECK(state.main.autoCast);
+    nlohmann::json alone = attackBuild(false, false);
+    alone["skills"]["main"] = "Test Strike";
+    alone["skills"]["active"][0]["name"] = "Test Strike";
+    alone["skills"]["active"][0]["supports"] = {{{"name", "Activation Medium: Start"}}};
+    CHECK(calculateMainSkillDps(state).hitDps == Approx(calculateMainSkillDps(loadBuild(attackData(), alone)).hitDps));
 }
 
 TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Effect, always up with a source") {

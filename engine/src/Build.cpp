@@ -438,6 +438,11 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         const int supportLevel = skillLevel(b, bit(SkillTag::Support), sup.value("level", kBaseSkillLevel));
         const std::string name = sup.value("name", "");
         const std::string source = "Support: " + name + " (" + skill + ")";
+        // Activation Media cast the skill for the player, except Still Attack and Motionless, which attack while the
+        // player stands still (owner).
+        if (skill == b.main.name && name.starts_with("Activation Medium:") && name != "Activation Medium: Still Attack" &&
+            name != "Activation Medium: Motionless")
+            b.main.autoCast = true;
         if (name == "Clockwork Core") {
             if (skill == b.main.name) {
                 b.main.clockworkCore = true;
@@ -630,6 +635,13 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
         if (name == b.main.name) tags |= bit(SkillTag::Main);
         const int level = skillLevel(b, tags, s.value("level", kBaseSkillLevel));
+        if (name != b.main.name && (tags & bit(SkillTag::Mobility)) &&
+            (!b.mobility || ((tags & bit(SkillTag::Attack)) && !(b.mobility->tags & bit(SkillTag::Attack))))) {
+            BuildState::MobilitySkill m{name, tags, 1.0};
+            const auto stats = card ? card->value("stats", nlohmann::json::object()) : nlohmann::json::object();
+            if (stats.contains("Cast Speed")) m.castSpeed = std::stod(stats["Cast Speed"].get<std::string>());
+            b.mobility = m;
+        }
 
         if (name == b.main.name) {
             b.main.tags = tags;

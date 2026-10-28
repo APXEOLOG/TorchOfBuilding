@@ -32,6 +32,7 @@ struct MainSkill {
     double addedDamageEffectiveness = 1.0;  // multiplies flat "Adds X - Y Damage" (level-20 card value)
     std::vector<std::string> mainStats;
     bool clockworkCore = false;     // supported by Clockwork Core: hits are multiplied by Tangle count
+    bool autoCast = false;          // cast by an Activation Medium (not Still Attack / Motionless), not by hand
 
     // Attacks: one entry per hit component ("Icy Lances: Deals 407% Weapon Attack Damage"). Conversions are mods
     // ("ConvertDamage"), from the card like any other line.
@@ -122,6 +123,14 @@ struct BuildState {
     MainSkill main;
     std::vector<WeaponStats> weapons;        // main hand first
     std::vector<std::string> activeSkills;   // names, including the main skill
+    // The equipped Mobility Skill other than the main skill (an Attack one first), cast to keep "used a Mobility Skill
+    // recently" effects up (owner, 2026-10-28).
+    struct MobilitySkill {
+        std::string name;
+        TagMask tags = 0;
+        double castSpeed = 1.0;   // the card's Cast Speed (spells)
+    };
+    std::optional<MobilitySkill> mobility;
     std::vector<std::string> externalAilments;
     // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
     struct BuffUptime {

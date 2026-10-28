@@ -1381,6 +1381,13 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("ProjectileSpeedDamageShare", ModType::Override, std::stod(m[1].str())));
                              return true;
                          }});
+        r.push_back(Rule{re(R"(^attack mobility casts trigger the main shadow strike skill (\d+) times$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MobilityShadowTriggers", ModType::Base, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::ShadowStrike);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // A talent's two lines joined: "Inflicts Lightning Infiltration on hit +100% Lightning Infiltration Effect".
         r.push_back(Rule{re(R"(^inflicts (fire|cold|lightning) infiltration on hit \+?([\d.]+)% \1 infiltration effect$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -1765,6 +1772,11 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "projectile speed damage share $1% cap $2%"},
         {re(R"(^increases the projectile speed additional damage bonus(?: for the supported skill)? to ([\d.]+)%$)"),
          "projectile speed damage share set to $1%"},
+        // Nether King's Shadow Strike effect: "+5% additional Shadow Strike Skill Damage for 4s after casting an Attack
+        // Mobility Skill", "Triggers the Main Shadow Strike Skill 2 time(s) when casting an Attack Mobility Skill".
+        {re(R"(^(.+) for [\d.]+ ?s after casting an attack mobility skill$)"), "$1 while attack mobility skill used recently"},
+        {re(R"(^triggers the main shadow strike skill (\d+) times? when casting an attack mobility skill$)"),
+         "attack mobility casts trigger the main shadow strike skill $1 times"},
         // "Additional -30% Skill Effect Duration" is "-30% additional Skill Effect Duration".
         {re(R"(^additional ([+-]?[\d.]+)% skill effect duration$)"), "$1% additional skill effect duration"},
         {re(R"(^changes the buff effect to: \+?([\d.]+)% additional deterioration damage$)"),
@@ -2486,6 +2498,10 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "sealed mana") && contains(f, "life")) return "sealed mana and life";
     if (contains(f, "selves of all realms")) return "selves of all realms active";
     if (contains(f, "blocked recently")) return "blocked recently";
+    // "after using a Mobility Skill", "if you have used a Mobility Skill recently": one Config switch (owner); an
+    // Attack Mobility Skill is set from it when the equipped Mobility Skill is an Attack.
+    if (contains(f, "attack mobility skill")) return "used attack mobility skill recently";
+    if (contains(f, "mobility skill") && (contains(f, "used") || contains(f, "recently"))) return "used mobility skill recently";
     // Movement (owner, 2026-10-27): two Config switches, "standing still while attacking" and "moved recently".
     if (contains(f, "standing still")) return "standing still while attacking";
     if (contains(f, "moved recently") || contains(f, "moving recently")) return "moved recently";
