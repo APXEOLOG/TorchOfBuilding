@@ -39,7 +39,8 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
-        "InflictColdInfiltration", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
+        "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "CannotInflictIgnite",
+        "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
         "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
         "WeaponBaseMin", "WeaponBaseMax", "WeaponAddedMin", "WeaponAddedMax", "WeaponDamage", "WeaponAttackSpeed",
@@ -52,7 +53,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
-        "MirageInterval", "Ferocity", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "MirageInterval", "Ferocity", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -130,6 +131,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // (owner), or 1 with Config "not fighting an elite". ASSUMED: the dummy is in range of every such area. Config var
     // "enemy count" overrides it.
     if (!cfg.var("enemy count")) cfg.vars["enemy count"] = cfg.flag("not fighting an elite") ? 1.0 : kEliteEnemyCount;
+    // Nearby is within 6 m, Proximity within 4 m (owner, 2026-10-28): assumed unless the Config switches say the player
+    // stands further away; out of Nearby is out of Proximity too. Enemies counted "nearby" or "in proximity" are the
+    // enemy count while in range, none otherwise.
+    if (cfg.flag("not nearby the enemy")) cfg.flags["not in proximity of the enemy"] = true;
+    if (!cfg.var("enemies nearby"))
+        cfg.vars["enemies nearby"] = cfg.flag("not nearby the enemy") ? 0.0 : *cfg.var("enemy count");
+    if (!cfg.var("enemies in proximity"))
+        cfg.vars["enemies in proximity"] = cfg.flag("not in proximity of the enemy") ? 0.0 : *cfg.var("enemy count");
 
     // Max Life, Max Mana and Max Energy Shield for "for every 100 Max Mana" style lines; Config can override them.
     r.defences = calculateDefences(build);
@@ -178,7 +187,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto rollAverage = [&](double min, double max, const EvalContext& c) {
         const double lo = min * db.more({"MinDamage"}, c);
         const double hi = std::max(lo, max * db.more({"MaxDamage"}, c));
-        return lo + (hi - lo) * (flagSet("LuckyDamage") ? 2.0 / 3.0 : 0.5);
+        // Unlucky keeps the lower roll (min + 1/3 of the range). ASSUMED: Lucky and Unlucky together cancel, as they
+        // do for crits (owner).
+        const bool lucky = flagSet("LuckyDamage"), unlucky = flagSet("UnluckyDamage");
+        return lo + (hi - lo) * (lucky == unlucky ? 0.5 : lucky ? 2.0 / 3.0 : 1.0 / 3.0);
     };
     // "Adds X% of <from> Damage as <to> Damage" (or "to <to> Damage"): extra damage of the new type on top,
     // counting as both types for additional AND increased mods, like converted damage (owner's character-sheet
@@ -226,6 +238,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // sheet: 6% -> 17% Additional Attack Speed). On whenever two weapons are held, also with Conspire / Joined
     // Forces, where the off-hand does not attack (owner).
     if (build.weapons.size() >= 2) cfg.flags["dual wielding"] = true;
+    if (build.weapons.empty()) cfg.flags["unarmed"] = true;
     if (cfg.flag("dual wielding")) {
         db.add(builtin("AttackBlock", ModType::Base, kDualWieldAttackBlock, "Dual wielding"));
         db.add(builtin("AttackSpeed", ModType::Additional, kDualWieldAttackSpeed, "Dual wielding"));
@@ -463,7 +476,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.flags["fervor"] = rating > 0;
         Mod m = builtin("CritRating", ModType::Increased, 2.0, "Fervor");
         m.per = perVar("fervor rating");
-        m.effectStat = "FervorEffect";
+        m.effectStat = "FervorBaseEffect";
         db.add(m);
     } else {
         cfg.vars["fervor rating"] = 0.0;
@@ -601,7 +614,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Ailments", "The main skill cannot inflict Ignite, Frostbite or Numbed; only other sources apply them");
 
     // Frostbite: the max rating is applied at once (confirmed); Frozen at 100 or more.
-    if (flagSet("InflictFrostbite") && !noElementalAilments) {
+    if (flagSet("InflictFrostbite") && !noElementalAilments && !flagSet("CannotInflictFrostbite")) {
         r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
@@ -636,6 +649,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (flagSet("InflictFrail")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
         m.requiredTags = bit(SkillTag::Spell);
+        db.add(m);
+    }
+    // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
+    // reduction does nothing here).
+    if (flagSet("InflictFireInfiltration")) {
+        Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Fire Infiltration");
+        m.damageTypes = bit(DamageType::Fire);
+        m.effectStat = "FireInfiltrationEffect";
         db.add(m);
     }
     if (flagSet("InflictColdInfiltration")) {
@@ -1003,7 +1024,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0);
 
         for (const AilmentDef& a : kAilments) {
-            if (noElementalAilments && std::string_view(a.name) == "ignite") continue;
+            if ((noElementalAilments || flagSet("CannotInflictIgnite")) && std::string_view(a.name) == "ignite") continue;
             const double baseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 +
                                    flatAddedAvg * (groupSum("AilmentFromFlatMin", a.name) +
                                                    groupSum("AilmentFromFlatMax", a.name)) / 200.0;   // average of the A%-B% range (confirmed)
@@ -1060,7 +1081,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double v = s.dotPerSecond * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                        afflictionFactor;
             // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
-            if (s.dotRandomRoll && flagSet("LuckyDamage")) v *= 7.0 / 6.0;
+            if (s.dotRandomRoll && flagSet("LuckyDamage") != flagSet("UnluckyDamage"))
+                v *= flagSet("LuckyDamage") ? 7.0 / 6.0 : 5.0 / 6.0;
             if (s.damageType != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
             r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});

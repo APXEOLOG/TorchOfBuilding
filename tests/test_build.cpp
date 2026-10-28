@@ -1705,6 +1705,76 @@ TEST_CASE("Lucky damage and min/max damage change the average roll") {
     CHECK(skillWith("Test Spark", {"Lucky Damage", "+50% additional Max Damage"}).averageHit == Approx(plain * 2.0));
 }
 
+TEST_CASE("Unlucky damage, Fire Infiltration, Cannot inflict, and conditions on ailments, weapons and triggers") {
+    // Unlucky keeps the lower roll: 0-300 averages 100; with Lucky too they cancel (ASSUMED, as for crits).
+    const double spark = skillWith("Test Spark", {}).averageHit;
+    CHECK(skillWith("Test Spark", {"Unlucky Damage"}).averageHit == Approx(spark * 100.0 / 150.0));
+    CHECK(skillWith("Test Spark", {"Unlucky Damage", "Lucky Damage"}).averageHit == Approx(spark));
+    // Fire Infiltration (in-game tooltip): +13% additional Fire Damage taken, scaled by its effect.
+    const char* toFire = "Converts 100% of Physical Damage to Fire Damage";
+    const double fire = skillWith("Test Strike", {toFire}).hitDps;
+    CHECK(skillWith("Test Strike", {toFire, "Inflicts Fire Infiltration on hit"}).hitDps == Approx(fire * 1.13));
+    CHECK(skillWith("Test Strike", {toFire, "Inflicts Fire Infiltration on hit", "+100% Fire Infiltration Effect"}).hitDps ==
+          Approx(fire * 1.26));
+    CHECK(skillWith("Test Strike", {"Inflicts Fire Infiltration on hit"}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+    // "to enemies with Elemental Ailments": only while the target has one (Frostbite here); "Cannot inflict
+    // Frostbite" takes it away.
+    const char* frostbite = "Inflicts Frostbite when dealing Hit Cold Damage";
+    const char* elemental = "+20% additional Elemental Damage to enemies with Elemental Ailments";
+    const SkillDpsResult bitten = skillWith("Test Bolt", {frostbite});
+    CHECK(skillWith("Test Bolt", {frostbite, elemental}).hitDps == Approx(bitten.hitDps * 1.2));
+    CHECK(skillWith("Test Bolt", {elemental}).hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
+    CHECK(skillWith("Test Bolt", {frostbite, "Cannot inflict Frostbite"}).hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
+    // "when unarmed" needs no weapon; "when no enemies are nearby" is off against the dummy; a manually used skill is
+    // one not triggered.
+    const double strike = skillWith("Test Strike", {}).hitDps;
+    CHECK(skillWith("Test Strike", {"+25% additional damage when unarmed"}).hitDps == Approx(strike));
+    CHECK(skillWith("Test Strike", {"+30% additional Attack Damage when no enemies are nearby"}).hitDps == Approx(strike));
+    CHECK(skillWith("Test Strike", {"+30% additional damage for manually used supported skill"}).hitDps == Approx(strike * 1.3));
+}
+
+TEST_CASE("Nearby (6 m) and Proximity (4 m) are assumed unless the Config says the player stands further away") {
+    // Owner, 2026-10-28.
+    auto run = [](std::initializer_list<const char*> lines, std::initializer_list<const char*> flags) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double plain = run({}, {});
+    const char* taken = "+20% additional damage taken by Nearby enemies";
+    CHECK(run({taken}, {}) == Approx(plain * 1.2));
+    CHECK(run({taken}, {"not nearby the enemy"}) == Approx(plain));
+    CHECK(run({"+15% additional Attack Damage dealt to Nearby enemies"}, {}) == Approx(plain * 1.15));
+    // "when no enemies are Nearby / in Proximity" only counts from further away; out of Nearby is out of Proximity.
+    const char* far = "+20% additional Attack Damage when no enemies are Nearby";
+    const char* outside = "+20% additional Attack Damage when no enemies are in Proximity";
+    CHECK(run({far}, {}) == Approx(plain));
+    CHECK(run({far}, {"not nearby the enemy"}) == Approx(plain * 1.2));
+    CHECK(run({outside}, {"not in proximity of the enemy"}) == Approx(plain * 1.2));
+    CHECK(run({outside}, {"not nearby the enemy"}) == Approx(plain * 1.2));
+    CHECK(run({far}, {"not in proximity of the enemy"}) == Approx(plain));
+    // "when an Elite is Nearby" needs both the Elite and the distance.
+    const char* elite = "+30% additional damage when an Elite is Nearby";
+    CHECK(run({elite}, {}) == Approx(plain * 1.3));
+    CHECK(run({elite}, {"not nearby the enemy"}) == Approx(plain));
+    CHECK(run({elite}, {"not fighting an elite"}) == Approx(plain));
+    // A check for one enemy: the dummy is that enemy (owner), while nearby.
+    const char* lone = "+65% additional damage when there is only 1 enemy nearby";
+    CHECK(run({lone}, {}) == Approx(plain * 1.65));
+    CHECK(run({lone}, {"not nearby the enemy"}) == Approx(plain));
+    // Long Shot: "no enemies nearby" fails while the dummy is nearby; from further away Fervor's additional effects
+    // (not its basic Crit Rating) are +60% stronger: +75% at 100 Fervor Rating becomes +120%.
+    const char* extra = "Fervor gains an additional base effect: +3% additional Attack Damage for every 4 Fervor Rating";
+    const char* longShot = "When there are no enemies nearby, Fervor's effect on the supported skill additionally +60% "
+                           "(does not apply to the basic effects of Fervor)";
+    const double away = run({extra}, {"fervor", "not nearby the enemy"});
+    CHECK(run({extra, longShot}, {"fervor", "not nearby the enemy"}) == Approx(away * 2.2 / 1.75));
+    CHECK(run({extra, longShot}, {"fervor"}) == Approx(run({extra}, {"fervor"})));
+}
+
 TEST_CASE("Damage gained as another type is added on top and scaled by both types") {
     // Physical attack: the gained fire meets resistance and non-physical armor (0.7 x 0.7) instead of
     // 50% physical armor.

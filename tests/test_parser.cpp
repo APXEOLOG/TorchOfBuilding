@@ -991,12 +991,15 @@ TEST_CASE("Movement lines read the Config's standing still / moved recently swit
 }
 
 TEST_CASE("Enemy-count wordings share one value") {
-    for (const char* v : {"enemy affected", "enemy within 8 m", "enemy in Proximity", "enemy in the area of effect",
+    for (const char* v : {"enemy affected", "enemy within 8 m", "enemy in the area of effect",
                           "enemy inside Realm of Mercury", "enemy hit by the Projectiles fired by this skill"}) {
         INFO(v);
         CHECK(canonicalVar(v) == "enemy count");
     }
     CHECK(canonicalVar("enemy defeated recently") != "enemy count");
+    // Nearby (6 m) and Proximity (4 m) have their own counts, none when the player stands further away (owner).
+    CHECK(canonicalVar("enemy in Proximity") == "enemies in proximity");
+    CHECK(canonicalVar("enemy nearby") == "enemies nearby");
 }
 
 TEST_CASE("Buffs gained when casting, Fervor Effect sentences, Tide switch") {
@@ -1152,6 +1155,24 @@ TEST_CASE("Defence lines: resistances, Max Resistance, Block Ratio, Armor's non-
     CHECK(parseModLine("+12% Armor Effective Rate against non-Physical Damage").mods[0].stat == "ArmorNonPhysicalRate");
     // Minions' lines are still not the player's.
     CHECK(parseModLine("+26% Minion Max Life").inert);
+}
+
+TEST_CASE("Clear-cut wordings: gear crit, additional Skill Effect Duration, unarmed, card facts") {
+    const ParseResult crit = parseModLine("+50 Critical Strike Rating for this gear");
+    REQUIRE(crit.ok);
+    CHECK(crit.mods.at(0).stat == "WeaponCritRating");
+    CHECK(crit.mods.at(0).type == ModType::Base);
+    const ParseResult duration = parseModLine("Additional -30% Skill Effect Duration");
+    REQUIRE(duration.ok);
+    CHECK(duration.mods.at(0).type == ModType::Additional);
+    CHECK(duration.mods.at(0).value == Approx(-30.0));
+    const ParseResult unarmed = parseModLine("+25% additional damage when unarmed");
+    REQUIRE(unarmed.ok);
+    CHECK(unarmed.mods.at(0).conditions.at(0).flag == "unarmed");
+    for (const char* fact : {"Projectiles from this skill always Penetrate", "This skill fires 1 Projectile in its base state.",
+                             "The Shotgun Effect falloff coefficient of this skill is 70%",
+                             "Projectiles fired by the skill are not affected by Projectile Quantity bonuses."})
+        CHECK(parseModLine(fact).inert);
 }
 
 TEST_CASE("Sealed Mana Compensation for a skill, a tag, or the supported skill") {

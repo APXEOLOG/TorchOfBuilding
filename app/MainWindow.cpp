@@ -1511,6 +1511,9 @@ void MainWindow::rebuildConfigPanel() {
         if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
         else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
     flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
+    // Nearby (6 m) and Proximity (4 m): the player is assumed that close to the dummy unless one is ticked (owner).
+    flagNames.insert("not nearby the enemy");
+    flagNames.insert("not in proximity of the enemy");
     flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
 
     for (const std::string& name : flagNames) {

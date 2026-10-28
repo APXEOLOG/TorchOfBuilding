@@ -21,6 +21,10 @@ constexpr double kDefaultShotgunFalloff = 64.0;
 // The Config switch for fights that are not against an Elite. The calculator assumes the dummy, an Elite, so lines
 // "against Elites" or "when an Elite is nearby" count unless it is set (owner).
 const std::string kNotElite = "not fighting an elite";
+// Nearby is within 6 m of the target, Proximity within 4 m (owner, 2026-10-28). The calculator assumes the player stands
+// that close to the dummy unless these Config switches say otherwise; out of Nearby is also out of Proximity.
+const std::string kNotNearby = "not nearby the enemy";
+const std::string kNotInProximity = "not in proximity of the enemy";
 
 constexpr const char* kNum = R"(([+-]?\d+(?:\.\d+)?))";
 constexpr const char* kQual = R"(((?:[a-z]+ )*))";   // zero or more qualifier words, each followed by a space
@@ -172,6 +176,7 @@ constexpr StatWords kPercentStats[] = {
     {"curse effect", "CurseEffect", ModType::Increased},
     {"frostbite effect", "FrostbiteEffect", ModType::Increased},
     {"cold infiltration effect", "ColdInfiltrationEffect", ModType::Increased},
+    {"fire infiltration effect", "FireInfiltrationEffect", ModType::Increased},
     {"spell aggression effect", "SpellAggressionEffect", ModType::Increased},
     {"night feather entanglement effect", "NightFeatherEffect", ModType::Increased},
     {"effect for selves of all realms", "SelvesEffect", ModType::Increased},
@@ -224,6 +229,7 @@ constexpr StatWords kAdditionalStats[] = {
     {"evasion", "Evasion", ModType::Additional},
     {"sealed mana compensation", "SealedManaCompensation", ModType::Additional},
     {"affliction effect", "AfflictionEffect", ModType::Additional},
+    {"skill effect duration", "SkillEffectDuration", ModType::Additional},
 };
 
 constexpr StatWords kFlatStats[] = {
@@ -258,6 +264,13 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when dealing hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
         {"inflicts frostbite when this skill deals hit cold damage", "InflictFrostbite"},
+        {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
+        {"inflicts fire infiltration on hit", "InflictFireInfiltration"},
+        {"inflicts fire infiltration when this skill hits", "InflictFireInfiltration"},
+        {"cannot inflict ignite", "CannotInflictIgnite"},
+        {"cannot inflict frostbite", "CannotInflictFrostbite"},
+        // Unlucky: the damage roll is made twice and the lower one kept.
+        {"unlucky damage", "UnluckyDamage"},
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
         // Every hit of a Frostbite build Frostbites the target first (Frostbite applies at once).
         {"inflicts cold infiltration when dealing damage to frostbitten enemies", "InflictColdInfiltration"},
@@ -419,6 +432,14 @@ const std::vector<std::regex>& inertPatterns() {
            // Frost Spike's card facts, read in Build.cpp; Glaciate's penetration and Rumbling Thunder's charge do
            // nothing on one dummy; Double Thrusts' spread only reaches other enemies.
            R"(^fires \d+ projectiles? in its base state$|^this skill's projectile quantity is not affected by bonuses$|)"
+           // Card facts read in Build.cpp (Projectile Quantity, Shotgun falloff), and Penetrate / Jump / Return, which
+           // do nothing on one dummy.
+           R"(^projectiles fired by the skill are not affected by projectile quantity bonuses\.?$|)"
+           R"(^this skill fires \d+ projectiles? in its base state$|)"
+           R"(^deals \d+(?:\.\d+)? (?:persistent |spell )*\w+ damage every second$|)"
+           R"(^the shotgun effect falloff coefficient of this skill is [\d.]+%$|)"
+           R"(^projectiles from this skill always penetrate$|)"
+           R"(^the projectiles launched by this skill are not affected by penetrate, jump, or return effects$|)"
            R"(^[+-]?\d+ horizontal projectile penetrations?(?:\(s\))?$|)"
            R"(^this skill gains the mobility tag\. charges forward when casting this skill$|)"
            R"(^if a shadow's first thrust inflicts trauma, the trauma inflicted by its second thrust will spread(?: to nearby enemies)?$|)"
@@ -592,6 +613,12 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(std::string("^") + kNum + "% gear attack speed$"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("WeaponAttackSpeed", ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "+50 Critical Strike Rating for this gear": added to the weapon's own rating.
+        r.push_back(Rule{re(std::string("^") + kNum + " critical strike rating for this gear$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("WeaponCritRating", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
         r.push_back(Rule{re(std::string("^") + kNum + "% (?:attack )?critical strike rating for this gear$"),
@@ -1178,6 +1205,7 @@ const std::vector<Rule>& rules() {
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("MarkEffect", ModType::Increased, std::stod(m[1].str()));
                              mod.conditions.push_back({"not fighting an elite", true});
+                             mod.conditions.push_back({kNotInProximity, true});
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -1265,7 +1293,7 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(R"(^attack speed ([\d.]+)% with each traumatized enemy at most ([\d.]+)%$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("AttackSpeed", ModType::Additional, std::stod(m[1].str()));
-                             mod.per = PerStat{"enemy count", 1.0, std::stod(m[2].str()), false, std::nullopt};
+                             mod.per = PerStat{"enemies nearby", 1.0, std::stod(m[2].str()), false, std::nullopt};
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -1330,6 +1358,22 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(R"(^icy blade shotgun effect (\d+)%$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Fervor's additional effects, not its basic one, from more than 6 m away (owner: the dummy is an enemy).
+        r.push_back(Rule{re(R"(^fervor extra effect ([\d.]+)% away from enemies$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("FervorExtraEffect", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({kNotNearby});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^nearby enemies suffer ([+-]?[\d.]+)% additional (attack )?damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make(m[2].matched ? "Damage" : "DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             if (m[2].matched) mod.requiredTags = bit(SkillTag::Attack);
+                             mod.conditions.push_back({kNotNearby, true});
+                             out.push_back(std::move(mod));
                              return true;
                          }});
         // Languish (owner, 2026-10-28): Wilt Spike's buff becomes +6% additional Deterioration Damage per stack, the
@@ -1675,6 +1719,18 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "icy blade shotgun effect $1%"},
         {re(R"(^reaps ([\d.]+) ?s of damage over time when the supported skill hits\. only reaps (trauma|ignite|wilt) damage dealt by the supported skill$)"),
          "reaps $1 s of $2 on hit"},
+        // Enemies near you: "+20% additional damage taken by Nearby enemies", "+15% additional Attack Damage dealt to
+        // Nearby enemies".
+        {re(R"(^([+-]?[\d.]+)% additional damage taken by nearby enemies$)"), "nearby enemies suffer $1% additional damage"},
+        // Long Shot: "When there are no enemies nearby, Fervor's effect on the supported skill additionally +60% (does
+        // not apply to the basic effects of Fervor)".
+        {re(R"(^when there are no enemies nearby, fervor's effect on the supported skill additionally \+?([\d.]+)%.*$)"),
+         "fervor extra effect $1% away from enemies"},
+        // "+30% additional damage when there is only 1 enemy nearby": the dummy is that one enemy (owner).
+        {re(R"(^(.+) when (?:there (?:is|are) )?only 1 enem(?:y|ies) (?:is |are )?nearby$)"), "$1 near a lone enemy"},
+        {re(R"(^([+-]?[\d.]+)% additional attack damage dealt to nearby enemies$)"), "nearby enemies suffer $1% additional attack damage"},
+        // "Additional -30% Skill Effect Duration" is "-30% additional Skill Effect Duration".
+        {re(R"(^additional ([+-]?[\d.]+)% skill effect duration$)"), "$1% additional skill effect duration"},
         {re(R"(^changes the buff effect to: \+?([\d.]+)% additional deterioration damage$)"),
          "skill buff deterioration damage $1%"},
         {re(R"(^for every stack of wilt inflicted by the supported skill recently, \+?([\d.]+)% additional deterioration damage and ([+-]?[\d.]+)% additional deterioration duration\. stacks up to (\d+) times?$)"),
@@ -2336,6 +2392,8 @@ std::string canonicalVar(std::string v) {
         R"(^enem(?:y|ies) (?:affected(?: by (?:warcry|this skill|the skill))?|the skill affects|affected by this skill|)"
         R"(within [\d.]+ ?m(?: nearby)?|in the area of effect|hit(?: with this skill| by .+)?|in the holy domain|)"
         R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
+    if (v == "nearby" || v == "enemies nearby" || v == "enemy nearby") return "enemies nearby";
+    if (v == "in proximity" || v == "enemies in proximity" || v == "enemy in proximity") return "enemies in proximity";
     if (std::regex_match(v, kEnemyCount)) return "enemy count";
     // Channelling: "for every +1 additional Max Channeled Stack(s)", "for every channeled stack", "for every 1 s spent
     // channeling".
@@ -2638,6 +2696,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // "+20% additional Erosion Area Damage against Elites": the dummy is an Elite (owner); see kNotElite.
     static const std::regex kAgainstElites = re(R"(^(.*) against elites?$)");
     static const std::regex kIfCursed = re(R"(^(.*) if affected by curses.*$)");
+    // "when unarmed": set when the build holds no weapon. "to enemies with Elemental Ailments": while the target has
+    // one. "when no enemies are nearby": a Config switch, off against the dummy. "for manually used supported skill":
+    // not a triggered cast (Config "skill triggered" off).
+    static const std::regex kUnarmed = re(R"(^(.*) when unarmed$)");
+    static const std::regex kElementalAilments = re(R"(^(.*) to enemies with elemental ailments$)");
+    static const std::regex kNoEnemiesNearby = re(R"(^(.*) when no enemies are (nearby|in proximity)$)");
+    static const std::regex kWhenElite = re(R"(^(.*) when (?:there is )?an elite is (nearby|in proximity)$)");
+    static const std::regex kLoneEnemy = re(R"(^(.*) near a lone enemy$)");
+    static const std::regex kManuallyUsed = re(R"(^(.*) for manually used supported skill$)");
     static const std::regex kIfYouHave = re(R"(^(.*) if you have (.+)$)");
     static const std::regex kComboConsumed =
         re(R"(^(.*) if the combo finisher cast recently consumes at least (\d+) combo points?$)");
@@ -2736,6 +2803,33 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kIfCursed)) {
             conditions.push_back({"cursed"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kUnarmed)) {
+            conditions.push_back({"unarmed"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kElementalAilments)) {
+            conditions.push_back({{}, false, "elemental ailment types", 1.0});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kNoEnemiesNearby)) {
+            conditions.push_back({m[2].str() == "nearby" ? kNotNearby : kNotInProximity});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kLoneEnemy)) {
+            // A check for one enemy: the dummy counts as one (owner), while the player is nearby.
+            conditions.push_back({kNotNearby, true});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kWhenElite)) {
+            conditions.push_back({kNotElite, true});
+            conditions.push_back({m[2].str() == "nearby" ? kNotNearby : kNotInProximity, true});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kManuallyUsed)) {
+            conditions.push_back({"skill triggered", true});
+            result.supportScoped = true;
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kComboConsumed)) {
@@ -2864,12 +2958,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         // sheet: Severed Wrist 1.5 x 1.15 = 1.72 with a 1.5 off hand shows 1.77 on both hands).
         if (handed && mod.stat == "AttackSpeed" && mod.type == ModType::Increased) mod.stat = "HandAttackSpeed";
         // An Elite nearby or targeted is always true on the dummy (owner): such lines count unless the Config says
-        // the fight is not against an Elite.
+        // the fight is not against an Elite, or (for "nearby") that the player stands further than 6 m away.
+        bool nearbyToo = false;
         for (Condition& c : mod.conditions)
             if (c.flag == "an elite is nearby" && !c.negate) {
                 c.flag = kNotElite;
                 c.negate = true;
+                nearbyToo = true;
             }
+        if (nearbyToo) mod.conditions.push_back({kNotNearby, true});
         mod.anyTags |= anyTags;
         if (per) {
             if (mod.per) {

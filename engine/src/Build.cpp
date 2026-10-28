@@ -84,7 +84,7 @@ void loadWeaponItem(BuildState& b, const nlohmann::json& lines, const std::strin
                 continue;
             }
             if (mod.stat == "WeaponAttackSpeed") (mod.type == ModType::Base ? speedBase : speedInc) += mod.value;
-            if (mod.stat == "WeaponCritRating") critInc += mod.value;
+            if (mod.stat == "WeaponCritRating") (mod.type == ModType::Base ? critBase : critInc) += mod.value;
             // "Elemental" adds the same roll to each of fire, cold and lightning (confirmed).
             for (DamageType t : kAllDamageTypeList) {
                 if (!(mod.damageTypes & bit(t))) continue;
