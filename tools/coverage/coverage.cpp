@@ -96,6 +96,84 @@ void collectTraits(const nlohmann::json& traits, std::vector<Line>& out) {
     }
 }
 
+// One text that holds several lines: " | " between an affix's lines, "; " between a Pactspirit level's.
+void addSplit(std::vector<Line>& out, const std::string& category, const std::string& source, const std::string& text,
+              const std::string& separator = " | ") {
+    std::size_t start = 0;
+    for (std::size_t at; (at = text.find(separator, start)) != std::string::npos; start = at + separator.size())
+        out.push_back({category, source, text.substr(start, at - start)});
+    out.push_back({category, source, text.substr(start)});
+}
+
+void addStrings(std::vector<Line>& out, const std::string& category, const std::string& source, const nlohmann::json& list) {
+    if (!list.is_array()) return;
+    for (const auto& l : list)
+        if (l.is_string()) addSplit(out, category, source, l.get<std::string>());
+        else if (l.is_object() && l.contains("text")) addSplit(out, category, source, l.value("text", ""));
+}
+
+// Gear and Vorax affixes: every tier's wording, the base affixes and the Corrosion Base pool.
+void collectGear(const nlohmann::json& types, const std::string& category, std::vector<Line>& out) {
+    for (auto it = types.begin(); it != types.end(); ++it) {
+        if (!it.value().is_object()) continue;
+        for (const char* key : {"prefixes", "suffixes", "base_affixes", "corrosion_base"})
+            addStrings(out, category, it.key(), it.value().value(key, nlohmann::json::array()));
+        for (const auto& b : it.value().value("bases", nlohmann::json::array()))
+            addStrings(out, category, it.key() + ": " + b.value("name", ""), b.value("lines", nlohmann::json::array()));
+    }
+}
+
+// Hero Memory affixes and the other crafting pools (blending, Tower Sequence, Soul Candle, Memory Revival...).
+void collectCrafting(const nlohmann::json& crafting, std::vector<Line>& out) {
+    for (auto it = crafting.begin(); it != crafting.end(); ++it) {
+        if (it.key() == "hero_memories") {
+            for (auto mem = it.value().begin(); mem != it.value().end(); ++mem)
+                for (auto pool = mem.value().begin(); pool != mem.value().end(); ++pool)
+                    addStrings(out, "Hero Memories", mem.key() + ": " + pool.key(), pool.value());
+        } else {
+            addStrings(out, "Crafting pools", it.key(), it.value());
+        }
+    }
+}
+
+void collectSlates(const nlohmann::json& slates, std::vector<Line>& out) {
+    for (const char* key : {"pools", "banishment_effects"}) {
+        const nlohmann::json pools = slates.value(key, nlohmann::json::object());
+        for (auto it = pools.begin(); it != pools.end(); ++it) addStrings(out, "Slates", it.key(), it.value());
+    }
+}
+
+void collectPactspirits(const nlohmann::json& pacts, const nlohmann::json& fates, std::vector<Line>& out) {
+    for (auto it = pacts.begin(); it != pacts.end(); ++it) {
+        if (!it.value().is_object()) continue;
+        const nlohmann::json levels = it.value().value("levels", nlohmann::json::object());
+        if (!levels.empty())   // the highest level lists every line
+            for (const auto& l : std::prev(levels.end()).value())
+                if (l.is_string()) addSplit(out, "Pactspirits", it.key(), l.get<std::string>(), "; ");
+        for (const auto& n : it.value().value("nodes", nlohmann::json::array()))
+            addStrings(out, "Pactspirits", it.key() + ": " + n.value("name", ""), n.value("lines", nlohmann::json::array()));
+    }
+    for (const auto& f : fates) addStrings(out, "Fates", f.value("name", ""), f.value("lines", nlohmann::json::array()));
+}
+
+void collectFollowers(const nlohmann::json& followers, const nlohmann::json& mods, const nlohmann::json& modules,
+                      std::vector<Line>& out) {
+    for (const auto& f : followers) addStrings(out, "Followers", f.value("title", ""), f.value("lines", nlohmann::json::array()));
+    for (auto it = mods.begin(); it != mods.end(); ++it)
+        for (const char* pool : {"drop", "temper"})
+            for (const auto& m : it.value().value(pool, nlohmann::json::array()))
+                addStrings(out, "Follower mods", it.key() + ": " + m.value("name", ""), m.value("lines", nlohmann::json::array()));
+    for (auto it = modules.begin(); it != modules.end(); ++it)
+        addStrings(out, "Module affixes", it.key(), it.value().value("lines", nlohmann::json::array()));
+}
+
+void collectPrisms(const nlohmann::json& prisms, const nlohmann::json& keystones, std::vector<Line>& out) {
+    for (const char* key : {"base", "slot2", "slot3"}) addStrings(out, "Prisms", key, prisms.value(key, nlohmann::json::array()));
+    const nlohmann::json replacements = prisms.value("replacements", nlohmann::json::object());
+    for (auto it = replacements.begin(); it != replacements.end(); ++it) addStrings(out, "Prisms", it.key(), it.value());
+    for (auto it = keystones.begin(); it != keystones.end(); ++it) addStrings(out, "Keystones", it.key(), it.value());
+}
+
 } // namespace
 
 // One build's lines the calculator leaves out: unsupported, or parsed into stats it does not use.
@@ -233,6 +311,18 @@ int main(int argc, char** argv) {
     collectLegendaries(readJson(dir + "legendaries.json"), lines);
     collectBoards(readJson(dir + "talent_boards.json"), lines);
     collectTraits(readJson(dir + "hero_traits.json"), lines);
+    collectGear(readJson(dir + "gear_types.json"), "Gear affixes", lines);
+    collectGear(readJson(dir + "vorax.json"), "Vorax affixes", lines);
+    collectCrafting(readJson(dir + "crafting.json"), lines);
+    collectSlates(readJson(dir + "slates.json"), lines);
+    collectPactspirits(readJson(dir + "pactspirits.json"), readJson(dir + "fates.json"), lines);
+    collectFollowers(readJson(dir + "followers.json"), readJson(dir + "follower_mods.json"), readJson(dir + "module_affixes.json"), lines);
+    collectPrisms(readJson(dir + "prisms.json"), readJson(dir + "keystones.json"), lines);
+    // The same wording in one source group counts once (gear tiers and memory pools repeat it).
+    {
+        std::set<std::pair<std::string, std::string>> seen;
+        std::erase_if(lines, [&](const Line& l) { return !seen.insert({l.category, l.text}).second; });
+    }
 
     struct Tally {
         int total = 0, effect = 0, unused = 0, inert = 0, failed = 0;

@@ -283,6 +283,12 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         // Unlucky: the damage roll is made twice and the lower one kept.
         {"unlucky damage", "UnluckyDamage"},
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
+        {"inflicts fire infiltration when dealing damage", "InflictFireInfiltration"},
+        {"inflicts lightning infiltration when dealing damage", "InflictLightningInfiltration"},
+        // The gear wording the other way round ("When dealing damage, inflicts Fire Infiltration").
+        {"when dealing damage, inflicts cold infiltration", "InflictColdInfiltration"},
+        {"when dealing damage, inflicts fire infiltration", "InflictFireInfiltration"},
+        {"when dealing damage, inflicts lightning infiltration", "InflictLightningInfiltration"},
         // Every hit of a Frostbite build Frostbites the target first (Frostbite applies at once).
         {"inflicts cold infiltration when dealing damage to frostbitten enemies", "InflictColdInfiltration"},
         // Counted as an ailment on the target only when the main skill deals Lightning Damage.
@@ -423,6 +429,13 @@ const std::vector<std::regex>& inertPatterns() {
         // Blocking: the dummy never attacks, so nothing triggered by a block happens (owner, 2026-10-27). Lines that
         // read Block Chance are modelled.
         re(R"(\b(when blocking|on block|triggered on block)\b)"),
+        // Farming and crafting: drops, rewards and replicated loot, map and season events, laborers and trades, and
+        // what a corrosion does to gear. A line that mentions damage is never caught here.
+        re(R"(^(?!.*damage).*\b(drop quantity|drop rarity|drop rate|items dropped|dropped (?:have|has)|drops? an additional|)"
+           R"(to drop|replicated|rewards?|laborers?|chests? of (?:destiny|folklores)|splendor eggs?|dream (?:bubbles|omens?)|)"
+           R"(nightmare roots|member services|cogwheel|carjack|central vault|star of calamity|gladiators?|mistville|)"
+           R"(whispering mist|clock tower|candelabrum|twinightmare|warden's cache|antidote vial|)"
+           R"(during (?:\w+ )?corrosion|when already corroded|without rendering this gear bound)\b)"),
         // Blend / core talent lines with no DPS effect on the dummy: Joined Force's first line (its second carries the
         // merge), Blunt's enemy Injury Buffer (tlidb hover: "Delays a portion of Hit Damage taken in the next 4s", so
         // the damage still lands), Command (tlidb hover: Synthetic Troop minions only), Centralize (the dummy sits at

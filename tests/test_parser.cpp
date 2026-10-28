@@ -166,6 +166,20 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     CHECK(parseModLine("+2 to Hero Trait Level").inert);
 }
 
+TEST_CASE("Infiltration on damage in either word order; farming lines have no DPS effect") {
+    CHECK(parseModLine("When dealing damage, inflicts Fire Infiltration. Interval for each enemy: 1 s").mods.at(0).stat ==
+          "InflictFireInfiltration");
+    CHECK(parseModLine("Inflicts Lightning Infiltration when dealing damage. Interval for each enemy: 1 s").mods.at(0).stat ==
+          "InflictLightningInfiltration");
+    for (const char* line : {"+5% additional Drop Quantity", "+9% additional Compass Drop Quantity",
+                             "Fluorescent Memories dropped have a 10% chance to be replicated 1 time(s)",
+                             "When returning from a trade, there is a 5% chance to bring back 1 laborer",
+                             "Upgrades 1 pre-fixes/suffixes by 1 tier during Arrogant Corrosion"})
+        CHECK(parseModLine(line).inert);
+    // A line about damage is never passed over as farming.
+    CHECK_FALSE(parseModLine("+10% additional damage against enemies that drop rewards").inert);
+}
+
 TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy damage dealt") {
     ParseResult trade = parseModLine("+230 Dexterity. -100 Strength and Intelligence");
     REQUIRE(trade.ok);
