@@ -1,0 +1,33 @@
+{
+  "_note": "The game's hero ids (the login record's HeroPurchaseId) and their trait trees (hero_traits.json slugs), from a public id table (2026-10-28); the owner's logs agree for 8003 The Ultimate One and 18001 Licorice Note. Not scraped; edit by hand.",
+  "heroes": {
+    "1001": "Anger",
+    "1002": "Seething_Silhouette",
+    "2001": "Ranger_of_Glory",
+    "2002": "Lethal_Flash",
+    "2003": "Zealot_of_War",
+    "3001": "Wind_Stalker",
+    "3002": "Lightning_Shadow",
+    "3003": "Vendettas_Sting",
+    "4001": "Blast_Nova",
+    "4002": "Creative_Genius",
+    "5000": "Flame_of_Pleasure",
+    "5001": "Frostbitten_Heart",
+    "5002": "Ice-Fire_Fusion",
+    "7001": "Wisdom_of_The_Gods",
+    "7002": "Incarnation_of_the_Gods",
+    "7003": "Blasphemer",
+    "8001": "Spacetime_Illusion",
+    "8002": "Spacetime_Elapse",
+    "8003": "The_Ultimate_One",
+    "9001": "Order_Calling",
+    "9002": "Charge_Calling",
+    "15001": "High_Court_Chariot",
+    "15002": "Unsullied_Blade",
+    "16001": "Growing_Breeze",
+    "16002": "Vigilant_Breeze",
+    "17001": "Sing_with_the_Tide",
+    "17002": "Dance_of_the_Deep",
+    "18001": "Licorice_Note"
+  }
+}

@@ -161,6 +161,25 @@ void collect(const Node& n, std::map<int, Item>& worn) {
 
 }  // namespace
 
+std::size_t lastCharacterStart(const std::string& text) {
+    static const std::string kKey = "+PlayerId [";
+    std::vector<std::pair<std::size_t, std::string>> records;
+    for (std::size_t at = text.find(kKey); at != std::string::npos; at = text.find(kKey, at + kKey.size())) {
+        const std::size_t from = at + kKey.size(), close = text.find(']', from);
+        if (close == std::string::npos) break;
+        records.push_back({at, text.substr(from, close - from)});
+    }
+    if (records.empty()) return 0;
+    std::size_t lastOther = std::string::npos;
+    for (const auto& [at, id] : records)
+        if (id != records.back().second) lastOther = at;
+    if (lastOther == std::string::npos) return 0;
+    const std::size_t login = text.find("GetPlayerData", lastOther);
+    if (login == std::string::npos) return 0;
+    const std::size_t line = text.rfind('\n', login);
+    return line == std::string::npos ? 0 : line + 1;
+}
+
 std::vector<Item> wornItems(const std::string& text) {
     std::map<int, Item> worn;
     for (const Node& dump : parseDumps(text)) collect(dump, worn);
@@ -950,6 +969,9 @@ nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann:
         int support = 0;
         nlohmann::json* skill = skillAt(s.slot, support);
         const auto known = nameById.find(s.id);
+        // Skills the game no longer has but a character can still hold (owner): left out without a note.
+        static const std::set<long long> kLegacy = {7987};
+        if (kLegacy.contains(s.id)) continue;
         if (!skill || known == nameById.end()) {
             notes.push_back("skill slot " + std::to_string(s.slot) + ": game skill " + std::to_string(s.id) +
                             " is not in our skill data, left out (a hero trait's Clockwork Core is added by the Hero tab)");
@@ -1185,10 +1207,24 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
         } else if (!active->kids.empty()) {
             out.heroNotes.push_back("hero traits: unknown trait ids, left out");
         }
-    } else if (out.level > 0) {
+    }
+    if (!out.traits.is_object() && out.level > 0) {
         // The game writes the picked traits only at some logins (the owner's Bing and Youga logs of 2026-10-28 had none).
-        out.heroNotes.push_back("hero traits: the game's log has no picked traits (none picked yet, or not written at this "
-                                "login), so the build's were kept; pick them in the Hero tab");
+        // The hero still comes from the login record's HeroPurchaseId (hero_ids_owner.json, as itemIds "heroes"); the
+        // build's picks stay when it has the same trait tree.
+        const std::string key = std::to_string(out.heroId);
+        const nlohmann::json* tree = nullptr;
+        if (itemIds.contains("heroes") && itemIds["heroes"].contains(key))
+            for (const auto& t : heroTraits)
+                if (t.value("slug", "") == itemIds["heroes"][key].get<std::string>()) tree = &t;
+        if (tree) {
+            out.hero = tree->value("hero", "");
+            out.traits = {{"tree", tree->value("slug", "")}, {"picks", {"", "", ""}}, {"picks_b", {"", "", ""}}, {"_unpicked", true}};
+        }
+        out.heroNotes.push_back(tree ? "hero traits: the game's log has no picked traits (none picked yet, or not written at this "
+                                       "login); the build's picks stay if it has the same trait tree, else pick them in the Hero tab"
+                                     : "hero traits: the game's log has no picked traits (none picked yet, or not written at this "
+                                       "login), so the build's were kept; pick them in the Hero tab");
     }
 
     // Hero Memory levels set the picks' trait levels. Slot index 1-3 is taken as Origin, Discipline, Progress
@@ -1204,7 +1240,12 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
         for (const Node& m : overview->get("reminiscence")->kids) {
             const long long index = toId(m.val("index"));
             const Node* detail = m.get("detail");
-            if (index < 1 || index > 3 || !detail) continue;
+            if (index < 1 || index > 3) continue;
+            if (!detail) {
+                // An unlocked slot with no memory equipped (the owner's Sage, 2026-10-28).
+                if (!cutOff(*overview->get("reminiscence"))) out.memoryLevels[static_cast<std::size_t>(index - 1)] = -1;
+                continue;
+            }
             const int level = static_cast<int>(toId(detail->val("ReminiscenceLevel")));
             out.memoryLevels[static_cast<std::size_t>(index - 1)] = level;
             if (memoryTexts.empty()) continue;
@@ -1309,7 +1350,13 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
     if (c.talents.is_array() && !c.talents.empty()) build["talents"] = c.talents;
     if (c.traits.is_object()) {
         build["hero"] = c.hero;
-        build["traits"] = c.traits;
+        nlohmann::json traits = c.traits;
+        if (traits.value("_unpicked", false)) {
+            traits.erase("_unpicked");
+            const nlohmann::json old = build.value("traits", nlohmann::json::object());
+            if (old.value("tree", "") == traits.value("tree", "")) traits = old;
+        }
+        build["traits"] = traits;
     }
     // A memory takes its trait level as "trait_level_bonus": +1 at levels 30 and 50 (the Hero tab's rule, which then
     // also counts a "+2 Hero Trait Level" affix). Memories the log gives the affixes of are written whole; without
@@ -1319,7 +1366,17 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
     nlohmann::json& memories = build["hero_memories"];
     if (!memories.is_array()) memories = nlohmann::json::array();
     for (std::size_t i = 0; i < c.memoryLevels.size() && i < 3; ++i) {
-        if (c.memoryLevels[i] <= 0) continue;
+        if (c.memoryLevels[i] < 0) {
+            // No memory in this slot in game: the build's goes.
+            const auto had = std::find_if(memories.begin(), memories.end(),
+                                          [&](const nlohmann::json& m) { return m.value("slot", "") == memorySlots[i]; });
+            if (had != memories.end()) {
+                memories.erase(had);
+                notes.push_back(std::string(memoryNames[i]) + ": no memory equipped in game, so the build's was removed");
+            }
+            continue;
+        }
+        if (c.memoryLevels[i] == 0) continue;
         nlohmann::json* entry = nullptr;
         for (auto& m : memories)
             if (m.value("slot", "") == memorySlots[i]) entry = &m;

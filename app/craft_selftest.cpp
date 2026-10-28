@@ -113,6 +113,7 @@ int main(int argc, char* argv[]) {
                    {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}},
                    std::filesystem::exists(json / "item_ids.json") ? readJson(json / "item_ids.json") : nlohmann::json()};
     data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
+    if (data.itemIds.is_object()) data.itemIds["heroes"] = readJson(json / "hero_ids_owner.json").value("heroes", nlohmann::json::object());
 
     // Game pictures (scraper "images", not in git): checked only where they were downloaded.
     const QString dataRoot = QString::fromStdString(json.parent_path().string());
@@ -2619,6 +2620,40 @@ int main(int argc, char* argv[]) {
         check(cooldownEntry.value("bonus", "") == "cooldown" && !cooldownEntry.contains("_cooldown_assumed") &&
                   std::any_of(cooldown.skillNotes.begin(), cooldown.skillNotes.end(), [](const std::string& n) { return n.find("read as Cooldown Recovery Speed") != std::string::npos; }),
               "a medium's bonus line 1 reads as Cooldown Recovery Speed, with a note (not yet checked in game)");
+        // A log with two characters (the owner's 15:40 log held four): every part reads the last one only, from the
+        // login after the other character's last record.
+        const std::string twoCharacters =
+            "[1] ----Socket SendMessage STT----GetPlayerData@@\n"
+            "+player+Level [98]\n"
+            "|      +PlayerId [111]\n"
+            "|      +HeroPurchaseId [8003]\n"
+            "+heroCharacterv3OverView+treeActivatedNodes+1+node_id [1320013]\n"
+            "|                       |                  | +matched_slot [1]\n"
+            "[2] ----Socket SendMessage STT----GetPlayerData@@\n"
+            "+player+Level [99]\n"
+            "|      +PlayerId [222]\n"
+            "|      +HeroId [1800]\n"
+            "|      +HeroPurchaseId [18001]\n"
+            "+heroCharacterv3OverView+reminiscenceOverView+reminiscence+1+state [Unlocked]\n"
+            "|                       |                    |            | +index [1]\n";
+        const std::size_t sageStart = gamelog::lastCharacterStart(twoCharacters);
+        check(twoCharacters.compare(sageStart, 3, "[2]") == 0, "the import starts at the last character's first login");
+        const std::string sageText = twoCharacters.substr(sageStart);
+        const nlohmann::json heroIds = {{"heroes", {{"18001", "Licorice_Note"}, {"8003", "The_Ultimate_One"}}}};
+        const auto sage = gamelog::importCharacter(sageText, skillJson, boards, readJson(json / "hero_traits.json"), heroIds);
+        nlohmann::json sageBuild = {{"hero", "Spacetime Witness|Youga"}, {"traits", {{"tree", "The_Ultimate_One"}, {"picks", {"I Meet the Selves", "", ""}}}},
+                                    {"hero_memories", {{{"slot", "Origin"}, {"name", "Memory of Origin"}}, {{"slot", "Discipline"}, {"name", "Memory of Discipline"}}}}};
+        const auto sageNotes = gamelog::applyCharacter(sageBuild, sage);
+        check(sageBuild["hero_memories"].size() == 1 && sageBuild["hero_memories"][0].value("slot", "") == "Discipline" &&
+                  !sageNotes.empty() && sageNotes.back().find("no memory equipped") != std::string::npos,
+              "an unlocked Hero Memory slot with nothing in it removes the build's memory there, with a note");
+        std::cout << "    hero from its id: " << sageBuild["hero"].dump() << " " << sageBuild["traits"].dump() << "\n";
+        check(sageBuild.value("hero", "") == "Scent Weaver|Sage" && sageBuild["traits"].value("tree", "") == "Licorice_Note" &&
+                  sageBuild["traits"]["picks"] == nlohmann::json::array({"", "", ""}),
+              "with no picked traits in the log, the hero and its trait tree come from the login's HeroPurchaseId");
+        nlohmann::json sameTree = {{"hero", "Scent Weaver|Sage"}, {"traits", {{"tree", "Licorice_Note"}, {"picks", {"Pungent Stimulant Salt", "", ""}}}}};
+        gamelog::applyCharacter(sameTree, sage);
+        check(sameTree["traits"]["picks"][0] == "Pungent Stimulant Salt", "the build's picks stay when it has the same trait tree");
         check(canvasTier(skillJson[barb], nlohmann::json::object({{"name", barb}})) == "1",
               "a canvas support saved before tiers reads as the tier its card text shows (T1)");
     }
@@ -2628,7 +2663,8 @@ int main(int argc, char* argv[]) {
         std::cout << std::unitbuf;   // a crash in the import still shows how far it got
         std::setvbuf(stdout, nullptr, _IONBF, 0);
         std::ifstream in(logPath, std::ios::binary);
-        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        text.erase(0, gamelog::lastCharacterStart(text));   // as the app does
         const char* idsPath = env("TOB_ITEM_IDS");
         const nlohmann::json ids = idsPath ? readJson(idsPath) : data.itemIds;
         nlohmann::json logBuild = nlohmann::json::object();

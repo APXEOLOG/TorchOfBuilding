@@ -385,11 +385,11 @@ def cmd_skills(f: Fetcher, index_slug: str, out_name: str) -> None:
 
 
 def cmd_traits(f: Fetcher) -> None:
-    # Trait entries on the Hero page are labelled "<Hero> | <Trait>".
+    # Trait entries on the Hero page are labelled "<Hero> | <Trait>" (newer ones "<Hero>|<Trait>", no spaces).
     soup = BeautifulSoup(f.get("Hero"), "html.parser")
     slugs = list(dict.fromkeys(
         a["href"] for a in soup.select("div.flex-grow-1 > a[href]")
-        if " | " in a.get_text() and _is_entry_link(a["href"])
+        if "|" in a.get_text() and _is_entry_link(a["href"])
     ))
     print(f"Hero: {len(slugs)} trait pages")
     traits = []

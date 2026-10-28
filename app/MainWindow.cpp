@@ -818,6 +818,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         craftData_.followers = {{"letters", readJsonFile(json.filePath("followers.json"))},
                                 {"mods", readJsonFile(json.filePath("follower_mods.json"))}};
         if (QFile::exists(json.filePath("item_ids.json"))) craftData_.itemIds = readJsonFile(json.filePath("item_ids.json"));
+        // The game's hero ids (hand-kept), read with the item ids.
+        if (QFile::exists(json.filePath("hero_ids_owner.json")) && craftData_.itemIds.is_object())
+            craftData_.itemIds["heroes"] = readJsonFile(json.filePath("hero_ids_owner.json")).value("heroes", nlohmann::json::object());
     } catch (const std::exception& e) {
         output_->setHtml("<h2>Could not load game data</h2><p>" + html(e.what()) + "</p>");
         return;
@@ -1177,6 +1180,7 @@ void MainWindow::openGameImport() {
     const qint64 got = file.read(text.data(), size - start);
     text.resize(static_cast<std::size_t>(std::max<qint64>(0, got)));
     if (start > 0) text.erase(0, std::min(text.size(), text.find('\n') + 1));
+    text.erase(0, gamelog::lastCharacterStart(text));   // the last character only
 
     commitEdit();   // an edit still waiting for the pause is its own step
     const nlohmann::json before = committed_;

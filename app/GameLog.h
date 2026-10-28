@@ -42,6 +42,10 @@ struct Item {
 // The worn items of the last login in the log text.
 std::vector<Item> wornItems(const std::string& text);
 
+// Where the log's last character starts: the first login after the last record of another character (each login's
+// player record has "+PlayerId [N]"). A log can hold several characters, and every part reads only the last one.
+std::size_t lastCharacterStart(const std::string& text);
+
 // A worn item as the gear crafter's "craft" block, or what stopped it.
 struct Imported {
     std::string slot;
@@ -74,7 +78,8 @@ struct Character {
     nlohmann::json talents;   // the build's "talents" pages
     std::string hero;         // hero_traits.json "hero" ("Spacetime Witness|Youga")
     nlohmann::json traits;    // {"tree", "picks", "picks_b"}, as the Hero tab writes them
-    std::vector<int> memoryLevels;   // Hero Memory levels, Origin / Discipline / Progress slots (0: none)
+    std::vector<int> memoryLevels;   // Hero Memory levels, Origin / Discipline / Progress slots (0: not in the log,
+                                     // -1: the slot is listed with no memory in it)
     // The three memories' "memory" parts as the Hero tab writes them ({rarity, level, base, fixed, random}), null
     // where the log has none. An affix whose id item_ids.json lacks is {"unknown": id, "values": [...]}.
     nlohmann::json memories;
