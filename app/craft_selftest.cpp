@@ -51,6 +51,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 
 #ifdef _WIN32
 #include <crtdbg.h>
@@ -2138,6 +2139,37 @@ int main(int argc, char* argv[]) {
                       slates[2].value("slate", "") == "Sparks of Moth Fire" && slates[2].value("side", "") == "Down" &&
                       slates[2]["cell"] == nlohmann::json::array({5, 3}),
                   "game-log slates land on their board cells, turned as the log says (Sparks' InfluenceId 1003: down)");
+            // The alpha tester's board (owner's copy, 2026-10-28): S shapes 1012 and 1020, and A Corner of Divinity.
+            const std::string testerLog =
+                "+bag+1+PageId [-4]\n"
+                "|   | +Item+ShapeId [1012]\n"
+                "|   | |    +BaseTalentList+1 [34050500]\n"
+                "|   | |    +Direction [1]\n"
+                "|   | +Index [46]\n"
+                "|   +2+PageId [-4]\n"
+                "|   | +Item+ShapeId [1020]\n"
+                "|   | |    +BaseTalentList+1 [21070200]\n"
+                "|   | |    +Direction [1]\n"
+                "|   | +Index [41]\n"
+                "|   +3+PageId [-4]\n"
+                "|   | +Item+UniqueItmId [1005]\n"
+                "|   | |    +ShapeId [2030]\n"
+                "|   | |    +BaseTalentList+1 [24050500]\n"
+                "|   | |    +Direction [3]\n"
+                "|   | +Index [35]\n";
+            std::vector<std::string> testerNotes;
+            const nlohmann::json tester = gamelog::importSlates(testerLog, boards, nlohmann::json::object(), nlohmann::json::array(), testerNotes);
+            std::cout << "    imported tester slates: " << tester.dump() << "\n";
+            auto covers = [](const nlohmann::json& s) {
+                const auto cells = SlateEditor::shapeCells(s.value("shape", ""), s.value("rotation", 0), {s["cell"][0].get<int>(), s["cell"][1].get<int>()},
+                                                           s.value("flip", false));
+                return std::set<std::pair<int, int>>(cells.begin(), cells.end());
+            };
+            using Cells = std::set<std::pair<int, int>>;
+            check(tester.size() == 3 && covers(tester[0]) == Cells{{3, 4}, {4, 4}, {2, 5}, {3, 5}} &&
+                      covers(tester[1]) == Cells{{2, 0}, {3, 0}, {3, 1}, {4, 1}} &&
+                      tester[2].value("slate", "") == "A Corner of Divinity" && covers(tester[2]) == Cells{{2, 3}, {1, 4}, {2, 4}},
+                  "game-log S slates (1012, 1020) and A Corner of Divinity (2030) cover the tester's board cells");
         }
         {
             // A replacement prism replaces the core talent; with its mutation in slot 3 it adds on, once (owner).

@@ -1015,6 +1015,10 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
         } else if (!active->kids.empty()) {
             out.heroNotes.push_back("hero traits: unknown trait ids, left out");
         }
+    } else if (out.level > 0) {
+        // The game writes the picked traits only at some logins (the owner's Bing and Youga logs of 2026-10-28 had none).
+        out.heroNotes.push_back("hero traits: the game's log has no picked traits (none picked yet, or not written at this "
+                                "login), so the build's were kept; pick them in the Hero tab");
     }
 
     // Hero Memory levels set the picks' trait levels. Slot index 1-3 is taken as Origin, Discipline, Progress
@@ -1318,14 +1322,18 @@ std::string joined(const nlohmann::json& mods) {
     return out;
 }
 
-// The game's shapes as cells round the anchor, before turning (from the owner's board).
+// The game's shapes as cells round the anchor, before turning (from the owner's board; 1012, 1020 and 2030 from the
+// alpha tester's, 2026-10-28).
 const std::map<long long, std::vector<std::pair<int, int>>>& gameShapes() {
     static const std::map<long long, std::vector<std::pair<int, int>>> k = {
+        {1012, {{0, 0}, {-1, 0}, {-1, -1}, {0, 1}}},   // an S (god slate)
+        {1020, {{0, 0}, {0, 1}, {1, 0}, {1, -1}}},     // the mirrored S
         {1032, {{0, 0}, {1, 0}, {2, 0}, {0, -1}}},   // an L (god slate)
         {1042, {{0, 0}, {-1, 0}, {-2, 0}, {0, -1}}},  // the mirrored L
         {2010, {{0, 0}}},                              // Sparks of Moth Fire
         {2012, {{0, 0}}},                              // When Sparks Set the Prairie Ablaze (unique 1012)
         {2020, {{0, 0}, {0, -1}}},                     // Fallen Starlight
+        {2030, {{0, 0}, {1, 0}, {0, -1}}},             // A Corner of Divinity (unique 1005)
         {2090, {{-1, -1}, {-1, 0}, {0, -1}, {0, 0}, {0, 1}, {1, 0}, {1, 1}}},   // Pedigree of Gods
     };
     return k;
@@ -1423,7 +1431,8 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
             minC = std::min(minC, c);
             minR = std::min(minR, r);
         }
-        std::string type = unique == 1010 ? "Pedigree of Gods" : unique == 1003 ? "Fallen Starlight"
+        // Unique 1005 is A Corner of Divinity (owner, 2026-10-28).
+        std::string type = unique == 1010 ? "Pedigree of Gods" : unique == 1003 ? "Fallen Starlight" : unique == 1005 ? "A Corner of Divinity"
                          : unique == 1001 ? "Sparks of Moth Fire" : unique == 1012 ? "When Sparks Set the Prairie Ablaze" : "";
         const std::vector<std::string> candidates = !type.empty() ? std::vector<std::string>{type == "Sparks of Moth Fire" ||
                                                                        type == "When Sparks Set the Prairie Ablaze" ? "1x1" : type}
@@ -1464,7 +1473,7 @@ nlohmann::json importSlates(const std::string& text, const nlohmann::json& board
                 notes.push_back("Sparks of Moth Fire: its side (InfluenceId " + std::to_string(influence) + ") is not known yet; " +
                                 (old ? "kept the build's" : "up for now") + ", check it");
         } else if (!type.empty()) {
-            // Pedigree of Gods or Fallen Starlight: mods from talent ids, core talents by name.
+            // Pedigree of Gods, Fallen Starlight or A Corner of Divinity: mods from talent ids, core talents by name.
             nlohmann::json mods = nlohmann::json::array(), cores = nlohmann::json::array();
             for (long long id : talents) {
                 std::string god;
