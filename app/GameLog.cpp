@@ -1385,13 +1385,27 @@ nlohmann::json importPacts(const std::string& text, const nlohmann::json& itemId
         }
     const Node* points = page->get("pointDatas");
     if (!points) return out;
+    // Point 11 is the Undetermined slot: an Undetermined Fate (item 350900) names the extra slots it opens in
+    // "ExtraContractPoints" (CPT_MIDDLE Medium, CPT_SMALL Micro), and points 12-16 (tlidb's Destiny Slots) hold the
+    // Fates in them, in that order (owner's log, 2026-10-28).
+    std::map<std::size_t, std::vector<std::string>> extraKinds;            // pact -> the Undetermined Fate's slot kinds
+    std::map<std::size_t, std::map<long long, nlohmann::json>> destiny;    // pact -> point -> Fate
+    std::map<std::size_t, std::set<long long>> destinyListed;
     for (const Node& p : points->kids) {
         const long long id = toId(p.val("contractPointId")), area = id / 100, point = id % 100;
-        if (!areaSlot.contains(area) || point < 1 || point > 9) continue;   // 10 major node, 11 Undetermined slot
+        if (!areaSlot.contains(area) || point < 1 || point > 16 || point == 10) continue;   // 10: the major node
         nlohmann::json& pact = out[areaSlot[area]];
-        const std::string index = std::to_string(point - 1);
-        pact["listed"].push_back(point - 1);
         const Node* tattoo = p.get("tattoInfo");
+        if (point == 11) {
+            pact["undetermined_listed"] = true;
+            std::vector<std::string>& kinds = extraKinds[areaSlot[area]];
+            if (const Node* extra = tattoo ? tattoo->get("ExtraContractPoints") : nullptr)
+                for (const Node& k : extra->kids) kinds.push_back(k.value);
+            continue;
+        }
+        const std::string index = std::to_string(point - 1);
+        if (point <= 9) pact["listed"].push_back(point - 1);
+        else destinyListed[areaSlot[area]].insert(point);
         if (!tattoo) continue;
         const auto base = affixes(*tattoo, "BaseAffix");
         if (base.empty()) continue;
@@ -1405,14 +1419,55 @@ nlohmann::json importPacts(const std::string& text, const nlohmann::json& itemId
             std::string lines;
             for (const auto& l : f.value("lines", nlohmann::json::array())) lines += " " + l.get<std::string>();
             const bool micro = f.value("kind", "") == "Micro Fate";
-            if (!line.empty() && flat(lines) == flat(line) && micro == (point <= 6)) fate = &f;
+            const bool microNode = point <= 9 ? point <= 6 : p.val("pointType") == "CPT_SMALL";
+            if (!line.empty() && flat(lines) == flat(line) && micro == microNode) fate = &f;
         }
         if (!fate) {
             notes.push_back(pact.value("name", "") + ": Fate " + std::to_string(base[0].id) +
                             (line.empty() ? "" : " (\"" + line + "\")") + " on node " + std::to_string(point) + " left out");
             continue;
         }
-        pact["fates"][index] = {{"name", fate->value("name", "")}, {"values", ranges(line).empty() ? std::vector<double>{} : fit(values, line)}};
+        const nlohmann::json chosen = {{"name", fate->value("name", "")},
+                                       {"values", ranges(line).empty() ? std::vector<double>{} : fit(values, line)}};
+        if (point >= 12) destiny[areaSlot[area]][point] = chosen;
+        else pact["fates"][index] = chosen;
+    }
+    // The Undetermined Fate as the Pactspirits tab keeps it: its variant ("2 Medium", "1 Medium + 2 Micro") and its
+    // slots, Medium ones first.
+    static const std::vector<std::pair<std::string, std::pair<int, int>>> kVariants = {
+        {"1 Micro", {0, 1}},  {"2 Micro", {0, 2}},  {"3 Micro", {0, 3}},  {"4 Micro", {0, 4}},
+        {"5 Micro", {0, 5}},  {"1 Medium", {1, 0}}, {"1 Medium + 1 Micro", {1, 1}},
+        {"2 Medium", {2, 0}}, {"3 Medium", {3, 0}}, {"1 Medium + 2 Micro", {1, 2}}};
+    for (std::size_t slot = 0; slot < out.size(); ++slot) {
+        nlohmann::json& pact = out[slot];
+        if (!pact.is_object() || !pact.value("undetermined_listed", false)) continue;
+        pact.erase("undetermined_listed");
+        const std::vector<std::string>& kinds = extraKinds[slot];
+        if (kinds.empty()) {
+            pact["undetermined"] = nlohmann::json::object();   // listed with no Undetermined Fate
+            continue;
+        }
+        const int medium = static_cast<int>(std::count(kinds.begin(), kinds.end(), "CPT_MIDDLE"));
+        const int micro = static_cast<int>(kinds.size()) - medium;
+        std::string variant;
+        for (const auto& [name, counts] : kVariants)
+            if (counts == std::pair{medium, micro}) variant = name;
+        if (variant.empty()) {
+            notes.push_back(pact.value("name", "") + ": an Undetermined Fate with " + std::to_string(medium) + " Medium and " +
+                            std::to_string(micro) + " Micro slots, which the Pactspirits tab does not have; left out");
+            continue;
+        }
+        nlohmann::json extraSlots = nlohmann::json::array();
+        for (const char* kind : {"CPT_MIDDLE", "CPT_SMALL"})
+            for (std::size_t k = 0; k < kinds.size(); ++k)
+                if (kinds[k] == kind) {
+                    // A point the log did not list (cut at 30 entries) keeps the build's Fate in that slot.
+                    const long long point = 12 + static_cast<long long>(k);
+                    extraSlots.push_back(destiny[slot].contains(point)            ? destiny[slot][point]
+                                    : destinyListed[slot].contains(point) ? nlohmann::json()
+                                                                         : nlohmann::json{{"_keep", true}});
+                }
+        pact["undetermined"] = {{"variant", variant}, {"slots", extraSlots}};
     }
     if (cutOff(*points))
         notes.push_back("the game's log lists only 30 of the Pact page's nodes: Fates on the others are kept from the build; "
@@ -1434,7 +1489,20 @@ std::vector<std::string> applyPacts(nlohmann::json& build, const nlohmann::json&
         const bool same = !old.empty();
         nlohmann::json entry = {{"name", pacts[i]["name"]}, {"kind", "pact"}, {"level", same ? old.value("level", 6) : 6},
                                 {"fates", nlohmann::json::object()}};
-        if (same && old.contains("undetermined")) entry["undetermined"] = old["undetermined"];
+        if (pacts[i].contains("undetermined")) {
+            // From the log; a slot it did not list keeps the build's when the build has the same Undetermined Fate.
+            nlohmann::json und = pacts[i]["undetermined"];
+            const nlohmann::json oldUnd = same ? old.value("undetermined", nlohmann::json::object()) : nlohmann::json::object();
+            const bool sameVariant = oldUnd.value("variant", "") == und.value("variant", "");
+            const nlohmann::json oldSlots = oldUnd.value("slots", nlohmann::json::array());
+            if (und.contains("slots"))
+                for (std::size_t k = 0; k < und["slots"].size(); ++k)
+                    if (und["slots"][k].is_object() && und["slots"][k].value("_keep", false))
+                        und["slots"][k] = sameVariant && k < oldSlots.size() ? oldSlots[k] : nlohmann::json();
+            if (!und.empty()) entry["undetermined"] = und;
+        } else if (same && old.contains("undetermined")) {
+            entry["undetermined"] = old["undetermined"];
+        }
         std::set<long long> listed;
         for (const auto& x : pacts[i]["listed"]) listed.insert(x.get<long long>());
         const nlohmann::json oldFates = old.value("fates", nlohmann::json::object());

@@ -1024,9 +1024,7 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
         PactEditor::writeLines(build, craftData_.pactspirits, craftData_.fates);
         setBuild(build, true);
         done << QString("%1 battle Pactspirits with their Fates").arg(found);
-        // Standing reminder (owner): the log lists only part of the page, and a new build has no Fates to keep.
-        reminders << "Check all Fates on the Pactspirits tab: the game's log lists only part of the Pact page, so Fates "
-                     "can be missing (in a new build especially) or left over from the build.";
+        // The pact notes say when the log cut the page (owner, 2026-10-28, replacing the standing reminder).
     } else {
         const gamelog::Character all = gamelog::importCharacter(text, data_.skills, data_.boards, data_.traits,
                                                                 craftData_.itemIds, craftData_.prisms);

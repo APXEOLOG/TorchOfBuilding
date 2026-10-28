@@ -2294,6 +2294,63 @@ int main(int argc, char* argv[]) {
                       preserver.value("name", "") == "Preserver of Eternity" && preserver.value("level", 0) == 6 &&
                       preserver["fates"].contains("8") && preserver["fates"]["8"].value("name", "") == "Kismet: Stone Bear",
                   "the game log's Pact page fills the battle Pactspirits and their Fates by area and point");
+
+            // The owner's newer page (2026-10-28 log): point 11 holds an Undetermined Fate (item 350900) whose
+            // ExtraContractPoints name its extra slots, and points 12-16 (tlidb's Destiny Slots) the Fates in them.
+            // Dreamweaver (area 1): 2 Medium, Dual Kismets on 112 and 113. Preserver (area 3): 3 Micro, Seal
+            // Compensation on 313 and 314; 315 is not listed (the log's cut), so the build's Fate there stays.
+            const std::string destinyLog =
+                "+ContractInfosV2+schemeIndex [7]\n"
+                "|               +pointDatas+1+contractPointId [111]\n"
+                "|               |          | +selectContract [2]\n"
+                "|               |          | +tattoInfo+BaseId [350900]\n"
+                "|               |          | |         +ExtraContractPoints+1 [CPT_MIDDLE]\n"
+                "|               |          | |         |                   +2 [CPT_MIDDLE]\n"
+                "|               |          +2+contractPointId [112]\n"
+                "|               |          | +pointType [CPT_MIDDLE]\n"
+                "|               |          | +tattoInfo+BaseAffix+1+Id [100350749]\n"
+                "|               |          +3+contractPointId [113]\n"
+                "|               |          | +pointType [CPT_MIDDLE]\n"
+                "|               |          | +tattoInfo+BaseAffix+1+Id [100350744]\n"
+                "|               |          +4+contractPointId [311]\n"
+                "|               |          | +tattoInfo+BaseId [350900]\n"
+                "|               |          | |         +ExtraContractPoints+1 [CPT_SMALL]\n"
+                "|               |          | |         |                   +2 [CPT_SMALL]\n"
+                "|               |          | |         |                   +3 [CPT_SMALL]\n"
+                "|               |          +5+contractPointId [313]\n"
+                "|               |          | +pointType [CPT_SMALL]\n"
+                "|               |          | +tattoInfo+BaseAffix+1+Id [100350104]\n"
+                "|               |          | |         |         | +DynArgs+1 [3.0]\n"
+                "|               |          +6+contractPointId [312]\n"
+                "|               |          | +pointType [CPT_SMALL]\n"
+                "|               |          | +tattoInfo+BaseAffix+1+Id [100350104]\n"
+                "|               |          | |         |         | +DynArgs+1 [2.0]\n"
+                "|               +ContractDatas+1+servantId [2330]\n"
+                "|               |             | +areaId [1]\n"
+                "|               |             +2+servantId [5330]\n"
+                "|               |             | +areaId [3]\n";
+            std::vector<std::string> destinyNotes;
+            const nlohmann::json destinyPacts =
+                gamelog::importPacts(destinyLog, data.itemIds, data.fates, readJson(json / "pactspirit_ids_owner.json")["servants"], destinyNotes);
+            nlohmann::json keptSlot = {{"name", "Micro Fate: Aura Effect"}, {"values", {3.0}}};
+            nlohmann::json destinyBuild = {{"pactspirits", nlohmann::json::array(
+                {{{"name", "Preserver of Eternity"}, {"kind", "pact"}, {"level", 6}, {"fates", nlohmann::json::object()},
+                  {"undetermined", {{"variant", "3 Micro"}, {"slots", {nullptr, nullptr, keptSlot}}}}}})}};
+            gamelog::applyPacts(destinyBuild, destinyPacts);
+            for (const auto& n : destinyNotes) std::cout << "    destiny note: " << n << "\n";
+            std::cout << "    imported Undetermined Fates: " << destinyBuild["pactspirits"].dump() << "\n";
+            const nlohmann::json& dream = destinyBuild["pactspirits"][0];
+            const nlohmann::json& keeper = destinyBuild["pactspirits"][2];
+            const nlohmann::json dreamSlots = dream.value("undetermined", nlohmann::json::object()).value("slots", nlohmann::json::array());
+            const nlohmann::json keeperSlots = keeper.value("undetermined", nlohmann::json::object()).value("slots", nlohmann::json::array());
+            check(dream["undetermined"].value("variant", "") == "2 Medium" && dreamSlots.size() == 2 &&
+                      dreamSlots[0].value("name", "") == "Dual Kismet: Bird in a Pond" &&
+                      dreamSlots[1].value("name", "") == "Dual Kismet: Unholy Grail",
+                  "an Undetermined Fate's variant and its Destiny slot Fates come from the log");
+            check(keeper["undetermined"].value("variant", "") == "3 Micro" && keeperSlots.size() == 3 &&
+                      keeperSlots[0].value("name", "") == "Micro Fate: Seal Compensation" && keeperSlots[0]["values"] == nlohmann::json::array({2.0}) &&
+                      keeperSlots[1]["values"] == nlohmann::json::array({3.0}) && keeperSlots[2] == keptSlot && destinyNotes.empty(),
+                  "a Destiny slot the log did not list keeps the build's Fate");
         }
         {
             // Slates (owner's board, 2026-10-26): Index = 10 * (column + 1) + (row + 1) of the anchor, Direction quarter
