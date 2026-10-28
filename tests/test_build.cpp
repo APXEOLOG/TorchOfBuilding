@@ -1373,6 +1373,38 @@ TEST_CASE("Shadow skills: Icy Blades, Double Thrusts, Recourse, Mirage, the foll
     CHECK(skillWith("Test Strike", {"Gains Ferocity when dealing Physical Damage"}).hitDps == Approx(plain * 1.1));
 }
 
+TEST_CASE("Wilt Spike supports and Frantic Shadow: Languish, Evanescence, Shadow-hit Attack Speed") {
+    // Owner, 2026-10-28.
+    const double plain = skillWith("Test Strike", {}).hitDps;
+    // Languish: the buff's +3% (multiplies) per stack is gone; the +1 Shadow at max stays.
+    const char* languish = "Changes the buff effect of the supported skill to: +6% additional Deterioration Damage";
+    CHECK(skillWith("Test Buff Spike", {languish}).hitDps == Approx(plain * 2.0));
+    // Its +6% per stack adds up: 5 stacks, +30% Deterioration Damage.
+    const SkillDpsResult rot = skillWith("Test Rot", {"+50% Deterioration Chance"}, {{"skill buff stacks", 5}});
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", languish}, {{"skill buff stacks", 5}}).deteriorationDps ==
+          Approx(rot.deteriorationDps * 1.3));
+    // Evanescence: +0.8% per Wilt stack inflicted in the last 4 s, added up, at most 80.
+    const char* evanescence = "For every stack of Wilt inflicted by the supported skill recently, 0.8% additional "
+                              "Deterioration Damage and -0.2% additional Deterioration Duration for the supported skill. "
+                              "Stacks up to 80 time(s)";
+    const SkillDpsResult wilt = skillWith("Test Rot", {"+50% Deterioration Chance", "+100% Wilt chance"});
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", "+100% Wilt chance", evanescence}).deteriorationDps ==
+          Approx(wilt.deteriorationDps * (1.0 + 0.008 * std::min(80.0, wilt.castsPerSecond * 4.0))));
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", "+100% Wilt chance", evanescence},
+                    {{"wilt stacks recently", 200}}).deteriorationDps == Approx(wilt.deteriorationDps * 1.64));
+    // Frantic Shadow: each proc is its own buff, up 1 - e^(-chance x Shadow hits/s x seconds) of the time.
+    const SkillDpsResult one = skillWith("Test Spike", {"+1 Shadow Quantity"});
+    const char* frantic = "100% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies";
+    const SkillDpsResult fast = skillWith("Test Spike", {"+1 Shadow Quantity", frantic});
+    CHECK(fast.castsPerSecond > one.castsPerSecond);
+    CHECK(fast.castsPerSecond <= one.castsPerSecond * 1.1 + 1e-9);
+    CHECK(skillWith("Test Spike", {frantic}).castsPerSecond == Approx(skillWith("Test Spike", {}).castsPerSecond));
+    const SkillDpsResult rare = skillWith("Test Spike", {"+1 Shadow Quantity",
+                                                         "1% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies"});
+    CHECK(rare.castsPerSecond > one.castsPerSecond);
+    CHECK(rare.castsPerSecond < fast.castsPerSecond);
+}
+
 TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Effect, always up with a source") {
     // Owner, 2026-10-28. Test Bolt crits 5% of the time for x1.5: 0.95 + 0.05 x 1.5 = 1.025 without Mark.
     const double plain = skillWith("Test Bolt", {}).hitDps / 1.025;

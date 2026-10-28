@@ -1332,6 +1332,38 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Languish (owner, 2026-10-28): Wilt Spike's buff becomes +6% additional Deterioration Damage per stack, the
+        // stacks adding up, in place of the card's Erosion bonus; the +1 Shadow at max stays.
+        r.push_back(Rule{re(R"(^skill buff deterioration damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DeteriorationDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"skill buff stacks", 1.0, std::nullopt, false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             out.push_back(make("SkillBuffReplaced", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Evanescence (owner): per Wilt stack the skill inflicted in the last 4 s, counted from its Wilt rate unless
+        // the Config sets "wilt stacks recently"; the bonuses add up, to the cap.
+        r.push_back(Rule{re(R"(^wilt recently deterioration ([\d.]+)% duration ([+-]?[\d.]+)% cap (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const double cap = std::stod(m[3].str());
+                             Mod dmg = make("DeteriorationDamage", ModType::Additional, std::stod(m[1].str()));
+                             dmg.per = PerStat{"wilt stacks recently", 1.0, std::nullopt, false, std::nullopt, cap};
+                             Mod dur = make("DeteriorationDuration", ModType::Additional, std::stod(m[2].str()));
+                             dur.per = dmg.per;
+                             out.push_back(std::move(dmg));
+                             out.push_back(std::move(dur));
+                             return true;
+                         }});
+        // Frantic Shadow (owner): each line is its own Attack Speed buff, refreshed by a new proc; group
+        // "<chance>|<seconds>". Their uptime comes from the Shadows' hit rate in SkillDps.
+        r.push_back(Rule{re(R"(^shadow hit attack speed ([\d.]+)% chance ([\d.]+)% lasting ([\d.]+) s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ShadowHitAttackSpeed", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str() + "|" + m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Wither: "+6% chance to inflict 1 additional stack of Wilt for every stack of buff": the average extra stacks.
         r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to inflict (\d+) additional stacks? of (ignite|wilt|trauma)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -1643,6 +1675,12 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "icy blade shotgun effect $1%"},
         {re(R"(^reaps ([\d.]+) ?s of damage over time when the supported skill hits\. only reaps (trauma|ignite|wilt) damage dealt by the supported skill$)"),
          "reaps $1 s of $2 on hit"},
+        {re(R"(^changes the buff effect to: \+?([\d.]+)% additional deterioration damage$)"),
+         "skill buff deterioration damage $1%"},
+        {re(R"(^for every stack of wilt inflicted by the supported skill recently, \+?([\d.]+)% additional deterioration damage and ([+-]?[\d.]+)% additional deterioration duration\. stacks up to (\d+) times?$)"),
+         "wilt recently deterioration $1% duration $2% cap $3"},
+        {re(R"(^([\d.]+)% chance to gain \+?([\d.]+)% attack speed for ([\d.]+) ?s when shadows hit enemies$)"),
+         "shadow hit attack speed $2% chance $1% lasting $3 s"},
     };
     for (const auto& [from, to] : kWhole)
         if (std::regex_match(s, from)) {

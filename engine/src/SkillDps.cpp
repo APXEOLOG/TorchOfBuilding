@@ -52,7 +52,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
-        "MirageInterval", "Ferocity", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "MirageInterval", "Ferocity", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -764,6 +764,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // A skill's own buff stacks (Wilt Spike) sit at max while it keeps hitting (owner).
     if (const Mod* most = db.findOverride("SkillBuffMaxStacks", ctx); most && !cfg.var("skill buff stacks"))
         cfg.vars["skill buff stacks"] = most->value;
+    // Languish changes the buff's effect: the card's per-stack damage bonus no longer applies (owner).
+    if (flagSet("SkillBuffReplaced"))
+        std::erase_if(db.mutableMods(), [](const Mod& m) {
+            return m.stat == "Damage" && m.per && m.per->var == "skill buff stacks";
+        });
     if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) {
         double maxCharges = s.terraChargeMax + base("TerraChargeMax");
         if (const Mod* cap = db.findOverride("TerraChargeFromSpellBurst", ctx))
@@ -1141,6 +1146,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto addDeterioration = [&](double erosionHitDps, double hitsPerSecond) {
         const double chance = std::clamp(base("DeteriorationChance") / 100.0, 0.0, 1.0);
         if (erosionHitDps <= 0.0 || chance <= 0.0) return;
+        // "For every stack of Wilt inflicted recently" (Evanescence): the Wilt stacks of the last 4 s, from the hits'
+        // Wilt chance and extra stacks (owner).
+        if (!cfg.var("wilt stacks recently"))
+            cfg.vars["wilt stacks recently"] = hitsPerSecond * std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0) *
+                                               (1.0 + groupSum("AilmentExtraStacks", "wilt")) * kRecentlySeconds;
         const double stacksPerHit = chance * (1.0 + base("DeteriorationExtraStacks"));
         const double duration = 1.0 * (1.0 + db.sum(ModType::Increased, {"DeteriorationDuration"}, ctx) / 100.0) *
                                 db.more({"DeteriorationDuration"}, ctx);
@@ -1484,6 +1494,38 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
             return st;
         };
+        // Frantic Shadow (owner, 2026-10-28): "X% chance to gain +Y% Attack Speed for Z s when Shadows hit enemies".
+        // Each line is its own buff and a new proc refreshes it, so it is up 1 - e^(-chance x Shadow hits/s x Z) of the
+        // time; the Attack Speed raises the Shadows' hit rate, so the two are worked out together.
+        {
+            struct Proc { std::size_t index; double speed, chance, seconds; };
+            std::vector<Proc> procs;
+            if (shadowCount > 0.0) {
+                for (const Mod& m : db.mods()) {
+                    if (m.stat != "ShadowHitAttackSpeed" || !db.applies(m, ctx)) continue;
+                    const auto bar = m.group.find('|');
+                    procs.push_back({0, m.value, std::stod(m.group.substr(0, bar)) / 100.0, std::stod(m.group.substr(bar + 1))});
+                }
+            }
+            double hitsPerAttack = 0.0;   // each Shadow's hits per attack: every part, all landing blades
+            for (const auto& c : s.attackComponents)
+                hitsPerAttack += c.hits * (c.name == s.projectileComponent ? partProjectileHits : 1.0);
+            if (hitsPerAttack <= 0.0) hitsPerAttack = 1.0;
+            for (Proc& p : procs) {
+                p.index = db.mods().size();
+                db.add(builtin("AttackSpeed", ModType::Increased, 0.0, "Frantic Shadow"));
+            }
+            for (int pass = 0; pass < 20 && !procs.empty(); ++pass) {
+                const Strike t = strike(false);
+                const double shadowHits = t.time > 0.0 ? shadowCount * hitsPerAttack / t.time : 0.0;
+                for (const Proc& p : procs)
+                    db.mutableMods()[p.index].value = p.speed * (1.0 - std::exp(-p.chance * shadowHits * p.seconds));
+            }
+            for (const Proc& p : procs)
+                r.breakdown.add("Shadows", std::format("Frantic Shadow: +{:g}% Attack Speed for {:g} s at {:g}% per Shadow hit, "
+                                                       "up {:.1f}% of the time", p.speed, p.seconds, p.chance * 100.0,
+                                                       db.mods()[p.index].value / p.speed * 100.0));
+        }
         const Strike plain = strike(true);
         r.castsPerSecond = plain.time > 0 ? 1.0 / plain.time : 0.0;
 
