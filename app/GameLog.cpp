@@ -1354,8 +1354,12 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
         for (std::size_t i = 0; i < skills["active"].size() && i < oldActive.size(); ++i) {
             nlohmann::json& a = skills["active"][i];
             if (!a.is_object() || !oldActive[i].is_object() || a.value("name", "") != oldActive[i].value("name", "")) continue;
-            for (const char* key : {"ingredients", "module_affixes", "module_ultimate"})
+            for (const char* key : {"ingredients", "module_affixes", "module_ultimate"}) {
+                // A Module whose affix ids came with this import keeps those (and their count's Ultimate), not the
+                // names set before.
+                if (std::string_view(key) != "ingredients" && a.contains("module_affix_ids")) continue;
                 if (oldActive[i].contains(key)) a[key] = oldActive[i][key];
+            }
         }
         build["skills"] = skills;
     }

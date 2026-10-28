@@ -2804,6 +2804,22 @@ int main(int argc, char* argv[]) {
         nlohmann::json sameTree = {{"hero", "Scent Weaver|Sage"}, {"traits", {{"tree", "Licorice_Note"}, {"picks", {"Pungent Stimulant Salt", "", ""}}}}};
         gamelog::applyCharacter(sameTree, sage);
         check(sameTree["traits"]["picks"][0] == "Pungent Stimulant Salt", "the build's picks stay when it has the same trait tree");
+        {
+            // A re-import keeps the Scent Bottle's Ingredients (the log has none), but a Module's affixes come from the log.
+            nlohmann::json before = {{"skills", {{"active", {{{"name", "Scorpion Stinger Distillate"}, {"ingredients", {"Husk"}}},
+                                                             {{"name", "Module: Ratlin Stormer Captain"},
+                                                              {"module_affixes", {"Agile Protocol", "Cold Protocol", "Fire Protocol"}},
+                                                              {"module_ultimate", true}}}}}}};
+            gamelog::Character again;
+            again.skills = {{"active", {{{"name", "Scorpion Stinger Distillate"}},
+                                        {{"name", "Module: Ratlin Stormer Captain"}, {"module_affix_ids", {772000021, 772000018}}}}},
+                            {"passive", nlohmann::json::array()}};
+            gamelog::applyCharacter(before, again);
+            const nlohmann::json& active = before["skills"]["active"];
+            check(active[0]["ingredients"] == nlohmann::json::array({"Husk"}) && !active[1].contains("module_affixes") &&
+                      !active[1].contains("module_ultimate") && active[1].contains("module_affix_ids"),
+                  "a re-import keeps the Ingredients and takes a Module's affixes from the log, not the old names");
+        }
         check(canvasTier(skillJson[barb], nlohmann::json::object({{"name", barb}})) == "1",
               "a canvas support saved before tiers reads as the tier its card text shows (T1)");
     }

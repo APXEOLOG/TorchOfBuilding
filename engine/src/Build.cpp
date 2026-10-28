@@ -727,7 +727,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (moduleAffixes.empty() && data.moduleAffixes.is_object())   // straight from a game import: the log's ids
             for (const auto& id : s.value("module_affix_ids", nlohmann::json::array()))
                 for (auto it = data.moduleAffixes.begin(); it != data.moduleAffixes.end(); ++it)
-                    if (it->is_object() && it->value("id", 0LL) == id.get<long long>()) moduleAffixes.push_back(it.key());
+                    if (it->is_object() && id.is_number() && it->value("id", 0LL) == id.get<long long>())
+                        moduleAffixes.push_back(it.key());
         for (const auto& affix : moduleAffixes) {
             const std::string affixName = affix.is_string() ? affix.get<std::string>() : std::string();
             if (affixName.empty()) continue;
