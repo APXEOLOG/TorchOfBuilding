@@ -1982,6 +1982,27 @@ TEST_CASE("Magmaskull: Affliction's extra Hit Fire Damage taken, scaled by Affli
     CHECK(parseModLine("Changes the initially inflicted Affliction to 100", "test").mods.at(0).stat == "AfflictionInitial");
 }
 
+TEST_CASE("True Flame: 65% of Affliction's Damage Over Time taken bonus on Fire hits while the enemy is Ignited") {
+    // Core talent (owner, 2026-10-28): a separate additional Fire Hit Damage multiplier.
+    const char* fire = "Converts 100% of Cold Damage to Fire Damage";
+    const char* afflict = "+30 Affliction inflicted per second";
+    const char* base = "Adds 100 - 100 Base Ignite Damage";
+    const char* chance = "+100% Ignite chance";
+    const char* flame = "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time taken from Affliction is "
+                        "also applied to your Fire Hit Damage";
+    const double plain = skillWith("Test Bolt", {fire, afflict, base, chance}).hitDps;
+    CHECK(skillWith("Test Bolt", {fire, afflict, base, chance, flame}).hitDps == Approx(plain * 1.65));
+    // Affliction Effect raises the bonus: +100% Affliction is +200% DoT taken, 65% of it is +130%.
+    CHECK(skillWith("Test Bolt", {fire, afflict, base, chance, flame, "+100% Affliction Effect"}).hitDps ==
+          Approx(skillWith("Test Bolt", {fire, afflict, base, chance, "+100% Affliction Effect"}).hitDps * 2.3));
+    // Not Ignited, no Affliction, or a Cold hit: nothing.
+    CHECK(skillWith("Test Bolt", {fire, afflict, flame}).hitDps == Approx(skillWith("Test Bolt", {fire, afflict}).hitDps));
+    CHECK(skillWith("Test Bolt", {fire, base, chance, flame}).hitDps ==
+          Approx(skillWith("Test Bolt", {fire, base, chance}).hitDps));
+    CHECK(skillWith("Test Bolt", {afflict, base, chance, flame}).hitDps ==
+          Approx(skillWith("Test Bolt", {afflict, base, chance}).hitDps));
+}
+
 TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage build's other lines") {
     const double bolt = skillWith("Test Bolt", {}).hitDps;
     // Depicted Ward Ring: the curse is on the dummy, scaled by Curse Effect.

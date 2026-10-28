@@ -2484,6 +2484,13 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("AfflictionEffect", ModType::Additional, std::stod(m[1].str())));
                              return true;
                          }});
+        // True Flame (core talent): "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time taken from
+        // Affliction is also applied to your Fire Hit Damage" (SkillDps).
+        r.push_back(Rule{re(R"(^when an enemy is ignited, ([\d.]+)% of the additional bonus to damage over time taken from affliction is also applied to your fire hit damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AfflictionToFireHit", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Depicted Ward Ring: "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s". The loader
         // loads a triggered curse like a slotted one (group = the skill), always up on a dummy taking damage.
         r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? upon dealing damage to enemies(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),

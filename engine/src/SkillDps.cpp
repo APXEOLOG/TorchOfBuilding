@@ -55,7 +55,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
-        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "TriggeredSkill", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "MaxDamage", "MinDamage", "GainAs",
+        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
@@ -1240,6 +1240,36 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
         }
         for (Mod& m : extra) db.add(std::move(m));
+    }
+    // True Flame (core talent, 2026-10-28): "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time
+    // taken from Affliction is also applied to your Fire Hit Damage". Affliction's bonus is +1% per point (100 held)
+    // times Affliction Effect; 65% of it is a separate additional Fire Hit Damage multiplier (owner). ASSUMED: the enemy
+    // is Ignited when the main skill can Ignite, another source Ignites it, or the Config says so.
+    if (const double share = base("AfflictionToFireHit"); share > 0.0) {
+        double affliction = 0.0;
+        if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
+            affliction = std::clamp(cfg.var("affliction").value_or(100.0), 0.0, 100.0);
+        if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0 && base("AfflictionInitial") < affliction)
+            affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
+        const double bonus = affliction * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
+                             db.more({"AfflictionEffect"}, ctx);
+        const bool selfIgnite = !noElementalAilments && !flagSet("CannotInflictIgnite") &&
+                                groupSum("AilmentChance", "ignite") > 0.0 &&
+                                groupSum("AilmentBaseMin", "ignite") + groupSum("AilmentBaseMax", "ignite") +
+                                        groupSum("AilmentFromFlatMin", "ignite") + groupSum("AilmentFromFlatMax", "ignite") > 0.0;
+        const bool ignited = cfg.flag("ignited") || selfIgnite ||
+                             std::find(build.externalAilments.begin(), build.externalAilments.end(), "ignite") !=
+                                 build.externalAilments.end() ||
+                             std::find(build.externalAilments.begin(), build.externalAilments.end(), "Ignite") !=
+                                 build.externalAilments.end();
+        if (ignited && bonus > 0.0) {
+            Mod m = builtin("HitDamage", ModType::Additional, share / 100.0 * bonus, "True Flame");
+            m.damageTypes = bit(DamageType::Fire);
+            db.add(m);
+            r.breakdown.add("Additional damage", std::format("True Flame: {:g}% of Affliction's +{:.1f}% Damage Over Time "
+                                                             "taken: +{:.1f}% additional Fire Hit Damage",
+                                                             share, bonus, share / 100.0 * bonus));
+        }
     }
 
     // shotgunShare: the average damage of a landing hit after the Shotgun falloff (in-game tooltip: it applies to ailment
