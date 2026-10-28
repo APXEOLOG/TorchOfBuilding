@@ -3,7 +3,27 @@ TorchOfBuilding - patch notes
 
 0.1.0-alpha.10
 --------------
+Shadow skills (new)
+- Shadow Strike skills: Shadow Quantity, Shadow Damage, Recourse, Mirage and the Shadow Strike tag.
+- Wilt Spike supports (Languish, Evanescence) and Frantic Shadow.
+- Conversion follows the game's order: Physical, Lightning, Cold, Fire, Erosion.
+
+Mobility Skills (new)
+- Config "used mobility skill recently": your Mobility Skill is cast every 4 s to keep its effects
+  up. When you cast the main skill by hand, the Mobility cast takes its time away from it.
+- Nether King's Shadow Strike effect: Attack Mobility casts trigger the main Shadow Strike skill.
+
+More mechanics
+- Config switches for Nearby (on by default) and In Proximity. Lines that count enemies treat the
+  dummy as 5; lines about a single enemy count the dummy.
+- Fire and Lightning Infiltration, Unlucky Damage, Long Shot.
+- Projectile Speed as additional damage (Rain of Arrows); additional Projectile Speed does not count
+  for it.
+
 Fixes (from alpha testers)
+- Import from game no longer crashes on a very large game log (3 GB): only its last 256 MB is read.
+- Importing talents no longer crashes when an Ethereal Prism replaces a page's core talent.
+- A log without talent pages now says so instead of keeping the build's pages silently.
 - The toolbar no longer has its own Save button next to File; File -> Save and Ctrl+S save.
 - The drop-downs (File, Import / Share, View, Help) no longer show a small arrow.
 
