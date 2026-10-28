@@ -9,7 +9,7 @@ Running it
 1. Unzip the whole folder anywhere (keep the "data" folder next to TorchOfBuilding.exe).
 2. Run TorchOfBuilding.exe. Windows may warn that the app is unrecognised (it is not signed yet):
    choose "More info" -> "Run anyway".
-3. It opens the example build (data\builds\youga_ultimate_one.json). Use New / Open / Save in the
+3. It opens the example build (data\builds\youga_ultimate_one.json). Use File (New / Open / Save) in the
    toolbar for your own builds. Save them anywhere; they are plain JSON files.
    Two more Youga builds, checked against dummy runs, are in data\builds (youga_myth_test.json,
    youga_lewis_test.json).

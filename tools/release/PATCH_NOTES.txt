@@ -44,6 +44,9 @@ More mechanics
 
 Editing
 - Undo / Redo, and Recent builds in the toolbar.
+- A tidier toolbar: File (New, Open, Recent, Save, Save as, Reload), Save, Undo and Redo, then
+  Import / Share (Import from game, Import share code, Copy share code), View (Dark mode) and Help.
+  The shortcuts (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y) work as before.
 - Search on the Sheet, Calcs and Modifier lines tabs.
 - Autosave: if the app closes unexpectedly, your unsaved build is offered back the next time.
 - Imports that need checking show a warning and a red banner on their tab.
@@ -60,11 +63,11 @@ Fixes
   items have no Energy set yet (Gear tab). It does not change their DPS.
 
 Import from game (new)
-- Read your character straight from the game's log: "Import from game..." in the toolbar. Tick the
-  parts to import (Hero, Talents, Slates, Pactspirits, Skills, Gear; one or all) and press Import: each
-  ticked part replaces only that tab's part of the build, and the whole import is one Undo step. Set the
-  game's folder once with "Game folder..." in the same window (the Torchlight Infinite install folder,
-  or its Saved\Logs folder). The ticks are remembered.
+- Read your character straight from the game's log: "Import from game..." under Import / Share.
+  Tick the parts to import (Hero, Talents, Slates, Pactspirits, Skills, Gear; one or all) and press
+  Import: each ticked part replaces only that tab's part of the build, and the whole import is one Undo
+  step. Set the game's folder once with "Game folder..." in the same window (the Torchlight Infinite
+  install folder, or its Saved\Logs folder). The ticks are remembered.
 - Anything to check after an import is listed in red, and stays on its tab in a red banner until you
   dismiss it.
 - Log in to your character first: the game writes your character to its log at login, and rewrites

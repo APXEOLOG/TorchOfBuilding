@@ -6,6 +6,8 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QToolButton>
+#include <QMenu>
 #include <QAction>
 #include <QComboBox>
 #include <QDialog>
@@ -48,6 +50,13 @@ int main(int argc, char* argv[]) {
                     w.grab().save(QDir(dir).filePath(QString("tab_%1.png").arg(tabs->tabText(i))));
                 }
             }
+            // The toolbar's drop-downs, each menu on its own.
+            for (QToolButton* button : w.findChildren<QToolButton*>())
+                if (QMenu* menu = button->menu()) {
+                    menu->ensurePolished();
+                    menu->adjustSize();
+                    menu->grab().save(QDir(dir).filePath(QString("menu_%1.png").arg(button->text().remove('/').simplified())));
+                }
             if (!qEnvironmentVariableIsSet("TOB_SHOT_IMPORT")) {
                 QApplication::quit();
                 return;

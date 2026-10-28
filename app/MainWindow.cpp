@@ -547,21 +547,31 @@ nlohmann::json emptyBuild() {
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    // The toolbar: File, Save, Undo and Redo, then Import / Share, View and Help as drop-downs, and the build's name.
     auto* toolbar = addToolBar("Build");
     toolbar->setMovable(false);
-    QAction* newAction = toolbar->addAction("New");
-    QAction* open = toolbar->addAction("Open...");
+    auto dropDown = [toolbar](const QString& text) {
+        auto* button = new QToolButton;
+        button->setText(text);
+        button->setPopupMode(QToolButton::InstantPopup);
+        auto* menu = new QMenu(button);
+        button->setMenu(menu);
+        toolbar->addWidget(button);
+        return menu;
+    };
+    QMenu* file = dropDown("File");
+    QAction* newAction = file->addAction("New");
+    QAction* open = file->addAction("Open...");
     // Recent builds: the last ten opened or saved, newest first.
-    auto* recent = new QToolButton;
-    recent->setText("Recent");
-    recent->setPopupMode(QToolButton::InstantPopup);
-    recentMenu_ = new QMenu(recent);
-    recent->setMenu(recentMenu_);
+    recentMenu_ = file->addMenu("Recent");
     connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
-    toolbar->addWidget(recent);
-    QAction* save = toolbar->addAction("Save");
-    QAction* saveAs = toolbar->addAction("Save as...");
-    QAction* reload = toolbar->addAction("Reload");
+    file->addSeparator();
+    QAction* save = file->addAction("Save");
+    QAction* saveAs = file->addAction("Save as...");
+    QAction* reload = file->addAction("Reload");
+    toolbar->addAction(save);   // also on its own: the one used most
+    // A drop-down's actions are only in a hidden menu: on the window too, so their shortcuts work.
+    addActions({newAction, open, saveAs});
     newAction->setShortcut(QKeySequence::New);
     open->setShortcut(QKeySequence::Open);
     save->setShortcut(QKeySequence::Save);
@@ -583,11 +593,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(undoAction_, &QAction::triggered, this, [this] { undoRedo(false); });
     connect(redoAction_, &QAction::triggered, this, [this] { undoRedo(true); });
     updateHistoryActions();
-    // Share codes: the whole build as one line of text, to paste in a chat.
-    QAction* copyCode = toolbar->addAction("Copy code");
-    copyCode->setToolTip("Copy this build as a share code (paste it in a chat; Import code reads it back)");
-    QAction* importCode = toolbar->addAction("Import code...");
+    // Import / Share: the character from the game's log, and share codes (the whole build as one line of text, to
+    // paste in a chat).
+    QMenu* share = dropDown("Import / Share");
+    share->setToolTipsVisible(true);
+    QAction* gameImport = share->addAction("Import from game...");
+    QAction* importCode = share->addAction("Import share code...");
     importCode->setToolTip("Open a build from a share code");
+    share->addSeparator();
+    QAction* copyCode = share->addAction("Copy share code");
+    copyCode->setToolTip("Copy this build as a share code (paste it in a chat; Import share code reads it back)");
     connect(copyCode, &QAction::triggered, this, [this] {
         if (!loaded_) return;
         const QString code = sharecode::encode(build_);
@@ -621,12 +636,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
     // The character from the game's own log: the game writes it there on login. The dialog picks which tabs to
     // replace and holds the game folder setting.
-    QAction* gameImport = toolbar->addAction("Import from game...");
     gameImport->setToolTip("Replace the ticked parts of the build (hero, talents, slates, Pactspirits, skills, gear) with "
                            "your character's, read from the game's log (log in to the character first)");
     connect(gameImport, &QAction::triggered, this, [this] { openGameImport(); });
-    // Dark mode is the default; the choice is remembered between runs.
-    QAction* dark = toolbar->addAction("Dark mode");
+    // View: dark mode is the default; the choice is remembered between runs.
+    QAction* dark = dropDown("View")->addAction("Dark mode");
     dark->setCheckable(true);
     dark->setChecked(QSettings().value("darkMode", true).toBool());
     applyTheme(dark->isChecked());
@@ -635,14 +649,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         applyTheme(on);
     });
     // Help: the patch notes (also shown once when a new version first opens) and the read-me.
-    auto* help = new QToolButton;
-    help->setText("Help");
-    help->setPopupMode(QToolButton::InstantPopup);
-    auto* helpMenu = new QMenu(help);
-    connect(helpMenu->addAction("Patch notes"), &QAction::triggered, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
-    connect(helpMenu->addAction("Read me"), &QAction::triggered, this, [this] { showTextFile("README.txt", "Read me"); });
-    help->setMenu(helpMenu);
-    toolbar->addWidget(help);
+    QMenu* help = dropDown("Help");
+    connect(help->addAction("Patch notes"), &QAction::triggered, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
+    connect(help->addAction("Read me"), &QAction::triggered, this, [this] { showTextFile("README.txt", "Read me"); });
     toolbar->addSeparator();
     buildLabel_ = new QLabel("No build loaded");
     toolbar->addWidget(buildLabel_);
