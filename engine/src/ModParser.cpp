@@ -430,6 +430,13 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("Damage", ModType::Additional, std::stod(m[1].str())));
                              return true;
                          }});
+        // "+40% additional Base Damage for Off-Hand Weapons": multiplies that weapon's own damage, before Conspire /
+        // Joined Forces add it to the main hand.
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional base damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("WeaponBaseDamage", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
         // "+12% damage dealt (when holding a Shield)": the plain increased damage bucket (owner).
         r.push_back(Rule{re(std::string("^") + kNum + R"(% damage dealt$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -2190,6 +2197,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kWhile = re(R"(^(.*) while (not )?(.+)$)");
     // "+12% Spell Damage when holding a Shield": a Config switch, like "dual wielding".
     static const std::regex kWhenHolding = re(R"(^(.*) when holding an? (shield|one-handed weapon|two-handed weapon)$)");
+    // "+25% additional damage for Main-Hand Weapons", "Adds 92 - 122 Physical Damage to the Main-Hand Weapon",
+    // "+25% Main-Hand Weapon Attack Speed": only that hand's swings (owner: the sheet shows each hand's crit).
+    static const std::regex kForHand = re(R"(^(.*?) (?:for|to) (?:the )?(main|off)-hand weapons?$)");
+    static const std::regex kHandPrefix = re(R"(^([+-]?\d+(?:\.\d+)?% )(main|off)-hand weapon (.+)$)");
     // "+4% Cast Speed when Focus Blessing is active": the same as "while ... is active".
     static const std::regex kWhenActive = re(R"(^(.*) when (.+ is active)$)");
     static const std::regex kAgainstAffected = re(R"(^(.*) against enemies affected by (.+)$)");
@@ -2264,6 +2275,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         } else if (std::regex_match(s, m, kWhile)) {
             conditions.push_back({canonicalFlag(m[3].str()), m[2].matched});
             s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kForHand)) {
+            conditions.push_back({m[2].str() + " hand"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kHandPrefix)) {
+            conditions.push_back({m[2].str() + " hand"});
+            s = m[1].str() + m[3].str();
             changed = true;
         } else if (std::regex_match(s, m, kWhenHolding)) {
             conditions.push_back({"holding a " + m[2].str()});

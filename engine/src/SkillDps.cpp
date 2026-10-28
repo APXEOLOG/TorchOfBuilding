@@ -51,7 +51,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -1181,6 +1181,22 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // --- Attacks: weapon damage, per-weapon crit and speed, weapons alternate ------------------------
     if ((s.tags & bit(SkillTag::Attack)) && !build.weapons.empty()) {
         std::vector<WeaponStats> weapons = build.weapons;
+        // Main-hand and off-hand lines count only on that hand's swings (owner: the sheet shows each hand's crit).
+        // The first weapon is the main hand; one weapon, or Conspire / Joined Forces, attacks with the main hand only.
+        Config mainCfg = cfg, offCfg = cfg;
+        mainCfg.flags["main hand"] = true;
+        offCfg.flags["off hand"] = true;
+        EvalContext mainCtx = ctx, offCtx = ctx;
+        mainCtx.config = &mainCfg;
+        offCtx.config = &offCfg;
+        // "+40% additional Base Damage for Off-Hand Weapons" scales the weapon's own damage.
+        for (std::size_t h = 0; h < weapons.size() && h < 2; ++h) {
+            const double scale = db.more({"WeaponBaseDamage"}, h == 0 ? mainCtx : offCtx);
+            for (DamageRange& d : weapons[h].damage) {
+                d.min *= scale;
+                d.max *= scale;
+            }
+        }
         // Conspire (100%) / Joined Forces (60%): the off-hand does not attack; that share of its
         // damage is added to the main-hand base damage instead (confirmed).
         const double merge = flagSet("Conspire") ? 1.0 : flagSet("JoinedForces") ? 0.6 : 0.0;
@@ -1203,13 +1219,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         auto strike = [&](bool log) {
             Strike st;
             st.speedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
-            const double speedMore = db.more({"AttackSpeed", "Speed"}, ctx);
             double mainStat = 0.0;
             for (const std::string& name : s.mainStats) mainStat += attribute(name);
             const double common = skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0) *
                                   (1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
-            const double critInc = 1.0 + db.sum(ModType::Increased, {"CritRating"}, ctx) / 100.0;
-            const double critMore = db.more({"CritRating"}, ctx);
             const double critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
             const double onCrit = db.more({"CritHitDamage"}, ctx);
 
@@ -1218,9 +1231,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double weaponSpeed = 0.0;
             for (const WeaponStats& w : weapons) weaponSpeed += w.attackSpeed / static_cast<double>(weapons.size());
             for (const WeaponStats& w : weapons) {
+                // The current config (a combo stage's flags) plus this hand's flag.
+                Config handCfg = *ctx.config;
+                handCfg.flags[&w == &weapons.front() ? "main hand" : "off hand"] = true;
+                EvalContext hctx = ctx;
+                hctx.config = &handCfg;
+                const double critInc = 1.0 + db.sum(ModType::Increased, {"CritRating"}, hctx) / 100.0;
+                const double critMore = db.more({"CritRating"}, hctx);
+                const double handSpeedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, hctx);
+                const double speedMore = db.more({"AttackSpeed", "Speed"}, hctx);
                 DamageByType raw{};
                 for (DamageType t : kAllDamageTypeList) {
-                    EvalContext tctx = ctx;
+                    EvalContext tctx = hctx;
                     tctx.damageTypes = bit(t);
                     const double addMin = db.sum(ModType::Base, {"AddedDamageMin"}, tctx);
                     const double addMax = db.sum(ModType::Base, {"AddedDamageMax"}, tctx);
@@ -1230,7 +1252,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 }
                 double hit = 0.0, erosion = 0.0;
                 for (const DamagePortion& p : withGained(applyConversions(raw, conversions))) {
-                    EvalContext finalCtx = ctx, historyCtx = ctx;
+                    EvalContext finalCtx = hctx, historyCtx = hctx;
                     finalCtx.damageTypes = bit(p.type);
                     historyCtx.damageTypes = p.history;
                     double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
@@ -1246,7 +1268,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     if (p.type == DamageType::Erosion) erosion += v;
                 }
                 // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
-                double chance = std::clamp((w.critRating + base("CritRating")) * critInc * critMore * constants::kCritChancePerRating,
+                double chance = std::clamp((w.critRating + db.sum(ModType::Base, {"CritRating"}, hctx)) * critInc * critMore * constants::kCritChancePerRating,
                                            0.0, constants::kMaxCritChance);
                 chance = luckyCrit(chance);
                 if (flagSet("GuaranteedCrit")) chance = 1.0;
@@ -1254,7 +1276,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 hit *= hitScale;
                 erosion *= hitScale;
 
-                const double aps = std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + st.speedInc / 100.0) * speedMore);
+                const double aps = std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + handSpeedInc / 100.0) * speedMore);
                 if (log) {
                     r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
                     if (&w == &weapons.front()) r.critChance = chance;
@@ -1304,6 +1326,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // main-hand weapon is used.
         EvalContext allTypes = ctx;
         allTypes.damageTypes = kAllDamageTypesMask;
+        allTypes.config = &mainCfg;
         double flat = (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
         for (const DamageRange& d : weapons.front().damage) flat += d.avg();
 

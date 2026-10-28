@@ -182,6 +182,18 @@ TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy d
 
     CHECK(parseModLine("-15% additional damage dealt by Blinded enemies").inert);
     CHECK(parseModLine("+20% additional damage dealt by Nearby enemies").inert);
+    // Main-hand / off-hand lines carry that hand's condition.
+    for (const char* line : {"+25% additional damage for Main-Hand Weapons", "+25% Main-Hand Weapon Attack Speed",
+                             "Adds 92 - 122 Physical Damage to the Main-Hand Weapon",
+                             "+36% Critical Strike Rating for the Main-Hand Weapon"}) {
+        const ParseResult hand = parseModLine(line);
+        REQUIRE(hand.ok);
+        CHECK(hand.mods.at(0).conditions.at(0).flag == "main hand");
+    }
+    const ParseResult offBase = parseModLine("+40% additional Base Damage for Off-Hand Weapons");
+    REQUIRE(offBase.ok);
+    CHECK(offBase.mods.at(0).stat == "WeaponBaseDamage");
+    CHECK(offBase.mods[0].conditions.at(0).flag == "off hand");
     // "damage dealt" is the plain increased damage bucket (owner).
     for (const char* line : {"+12% damage dealt when holding a Shield", "+25% damage dealt to Nearby enemies"}) {
         const ParseResult dealt = parseModLine(line);

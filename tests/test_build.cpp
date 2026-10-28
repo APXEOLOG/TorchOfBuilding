@@ -557,6 +557,28 @@ TEST_CASE("Dual wielding alternates weapons; Conspire merges the off-hand into t
     CHECK(merged.dps == Approx(290 * 1.0375 * 1.8 * 1.1));   // (240 + 50) x 200% x 0.5, main-hand crit and speed
 }
 
+TEST_CASE("Main-hand and off-hand lines count only on that hand's swings") {
+    // Owner: the sheet shows main-hand and off-hand crit separately.
+    nlohmann::json build = attackBuild(true, false);
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                              {"lines", {"+50% additional damage for Main-Hand Weapons",
+                                         "+100% Critical Strike Rating for the Main-Hand Weapon"}}});
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    const double mainHit = 240 * 1.5 * (1 + 0.15 * 0.5), offHit = 50 * 1.025;   // main: 750 x 2 = 15% crit
+    CHECK(r.dps == Approx((mainHit + offHit) / 2 * 1.4 * 1.1));
+
+    // Main-hand Attack Speed: the main hand swings faster, the off hand does not.
+    build["items"].back()["lines"] = {"+50% Main-Hand Weapon Attack Speed"};
+    r = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK(r.castsPerSecond == Approx(1.0 / ((1.0 / (1.4 * 1.5 * 1.1) + 1.0 / (1.4 * 1.1)) / 2)));
+
+    // Off-hand base damage scales the off-hand weapon before Conspire adds it to the main hand.
+    build = attackBuild(true, true);
+    build["items"].push_back({{"slot", "Belt"}, {"name", "Test Belt"},
+                              {"lines", {"+40% additional Base Damage for Off-Hand Weapons"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx((240 + 50 * 1.4) * 1.0375 * 1.8 * 1.1));
+}
+
 TEST_CASE("Dual-wield speed matches the owner's character sheet") {
     // 1.35 and 1.46 swords with +38% Attack Speed and +6% additional: 1.405 x 1.38 x 1.06 x 1.10 = 2.26 per hand.
     nlohmann::json build = attackBuild(true, false);
