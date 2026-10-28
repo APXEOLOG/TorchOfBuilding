@@ -315,6 +315,24 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
     CHECK(r.dps == Approx(4.018e12).epsilon(0.005));
 }
 
+// Mia's Sage (True Flame Immolation): one 60 s run of this setup read 3.458T (owner, 2026-10-28); the engine gives
+// 3.63T. Her hits were 208B and 1.7T against the engine's 155B and 1.21T, at fewer hits a second: the near match hides
+// two gaps (open). A regression check: the DPS should not change unasked.
+TEST_CASE("Mia's Sage build against its dummy run") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
+    const BuildState b = loadBuild(gameData(), nlohmann::json::parse(in));
+    int failures = 0;
+    for (const LineReport& l : b.lines) {
+        if (l.ok) continue;
+        UNSCOPED_INFO(l.source << ": \"" << l.line << "\" -> " << l.error);
+        ++failures;
+    }
+    CHECK(failures == 1);   // Elixir Fairies' "Obtain a Lv. 20 Precise: Rejuvenation buff" (Life only; open)
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    describe(r);
+    CHECK(r.dps == Approx(3.626e12).epsilon(0.005));
+}
+
 // Enhanced Mark is a debuff on the target: Target Projection on Thunder Magus raises the main skill's Projectile Damage
 // taken by 15%. Confirmed: turning Thunder Magus off cost the Myth build x1.557 (engine x1.556 with the Mark).
 TEST_CASE("Enhanced Mark from a Spirit Magus' support reaches the main skill") {
