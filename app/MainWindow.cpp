@@ -1171,7 +1171,21 @@ void MainWindow::openGameImport() {
         QMessageBox::warning(this, title, "Cannot read " + path);
         return;
     }
-    const std::string text = file.readAll().toStdString();
+    // The game appends to its log across sessions; testers have had logs of 3 GB, which do not fit in memory twice
+    // (alpha 9 crashed). Each part reads the latest login, near the end, so only the last 512 MB is read, from the
+    // first full line, straight into one string.
+    constexpr qint64 kMaxLogBytes = 512LL << 20;
+    const qint64 size = file.size();
+    const qint64 start = std::max<qint64>(0, size - kMaxLogBytes);
+    std::string text;
+    if (!file.seek(start)) {
+        QMessageBox::warning(this, title, "Cannot read " + path);
+        return;
+    }
+    text.resize(static_cast<std::size_t>(size - start));
+    const qint64 got = file.read(text.data(), size - start);
+    text.resize(static_cast<std::size_t>(std::max<qint64>(0, got)));
+    if (start > 0) text.erase(0, std::min(text.size(), text.find('\n') + 1));
 
     commitEdit();   // an edit still waiting for the pause is its own step
     const nlohmann::json before = committed_;
@@ -1181,7 +1195,18 @@ void MainWindow::openGameImport() {
     for (GamePart part : parts) {
         const auto info = std::ranges::find_if(kGameParts, [part](const auto& p) { return p.first == static_cast<int>(part); });
         const QString tab = info->second.tab;
-        const PartImport r = importPart(part, text);
+        // A log the importer does not expect (another folder's, an old one) must not take the app down: that part is
+        // left out with the reason.
+        PartImport r;
+        try {
+            r = importPart(part, text);
+        } catch (const std::exception& e) {
+            r = {};
+            r.failure = QString("could not read this part of the log (%1). Check the game folder.").arg(e.what());
+        } catch (...) {
+            r = {};
+            r.failure = "could not read this part of the log. Check the game folder.";
+        }
         if (r.done.isEmpty()) {
             failed += "<li><b>" + tab + ":</b> " + r.failure.toHtmlEscaped() + "</li>";
             continue;
@@ -1209,6 +1234,10 @@ void MainWindow::openGameImport() {
                        .arg(checkList);
     if (!imported.isEmpty()) message += "<p>Imported:</p><ul>" + imported + "</ul>";
     if (!failed.isEmpty()) message += "<p>Not imported:</p><ul>" + failed + "</ul>";
+    if (start > 0)
+        message += QString("<p>The game's log is %1 GB; only its last 512 MB (the latest logins) was read. If a part is "
+                           "missing, log in again and import, or delete UE_game.log while the game is closed.</p>")
+                       .arg(static_cast<double>(size) / (1LL << 30), 0, 'f', 1);
     if (checkCount > 0) message += "<p>The checks stay on their tabs in red until you dismiss them.</p>";
     QMessageBox result(checkCount > 0 || imported.isEmpty() ? QMessageBox::Warning : QMessageBox::Information, title,
                        QString(), QMessageBox::Ok, this);
