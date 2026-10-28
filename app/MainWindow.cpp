@@ -1036,13 +1036,8 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
             only.skills = all.skills;
             addNotes(all.skillNotes);
             if (all.skills.is_object()) done << "skills";
-            bool slotted = false;
-            for (const char* group : {"active", "passive"})
-                for (const auto& skill : all.skills.is_object() ? all.skills[group] : nlohmann::json::array())
-                    for (const auto& sup : skill.is_object() ? skill.value("supports", nlohmann::json::array()) : nlohmann::json::array())
-                        if (sup.is_object() && (sup.contains("line_tiers") || sup.contains("tier") || sup.contains("stars"))) slotted = true;
-            // Standing reminder (owner): skill affixes come only as ids, and a medium's bonus choice is not logged.
-            if (slotted) reminders << "Check all Activation Mediums and Canvas Supports (tiers, rolls and a medium's bonus).";
+            // Tiers, rolls and a medium's bonus come from the log; the skill notes name what was not read (owner,
+            // 2026-10-28, replacing the standing reminder).
         } else if (part == GamePart::Talents) {
             only.talents = all.talents;
             only.level = all.level;

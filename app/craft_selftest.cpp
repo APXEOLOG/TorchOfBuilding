@@ -2522,6 +2522,42 @@ int main(int argc, char* argv[]) {
                   prep.value("line_tiers", nlohmann::json()) == nlohmann::json::array({"2", "0"}) &&
                   prep.value("values", nlohmann::json()) == nlohmann::json::array({6.0, 25.0}) && !prep.contains("_bonus"),
               "a game-log Activation Medium takes each line's own tier and roll");
+        // The owner's Perpetual Motion (2026-10-28 log): its trigger line (771002001, T1) has no roll, its bonus
+        // (771002022, line 2, T2) rolled 8%. Both are placed, so the rolls are read; line 2 is Duration (owner).
+        const std::string motionLog =
+            "[2026.10.28] TLLua: Display: [Game] ItemChange@ Add Id=7143_aa BagNum=1 in PageId=-6 SlotId=1\n"
+            "[2026.10.28] TLLua: Display: [Game] ItemChange@ Add Id=8002_bb BagNum=1 in PageId=-6 SlotId=101\n"
+            "+dressSkillItems+1+Item+Level [20]\n"
+            "|               | |    +BaseId [8002]\n"
+            "|               | |    +Id [8002_bb]\n"
+            "|               | |    +Prefix+1+Id [771002001]\n"
+            "|               | |    |      +2+Id [771002022]\n"
+            "|               | |    |      | +DynArgs+1 [8.0]\n";
+        const auto motion = gamelog::importCharacter(motionLog, skillJson, boards, readJson(json / "hero_traits.json"), memoryIds);
+        const nlohmann::json motionEntry = motion.skills.is_object() ? motion.skills["active"][0]["supports"][0] : nlohmann::json();
+        std::cout << "    imported Perpetual Motion: " << motionEntry.dump() << "\n";
+        check(motionEntry.value("name", "") == "Activation Medium: Perpetual Motion" && !motionEntry.contains("_keep") &&
+                  motionEntry.value("values", nlohmann::json()) == nlohmann::json::array({8.0}),
+              "a medium affix with no roll (Perpetual Motion's trigger line) no longer stops its rolls being read");
+        check(motionEntry.value("bonus", "") == "duration" && !motionEntry.contains("_bonus"),
+              "a medium's bonus line 2 in its affix id is Duration, so the import does not ask for it");
+        // Line 1 (an inventory Preparation, 771000011) reads as Cooldown, with a note until it is checked in game.
+        const std::string cooldownLog =
+            "[2026.10.28] TLLua: Display: [Game] ItemChange@ Add Id=7143_aa BagNum=1 in PageId=-6 SlotId=1\n"
+            "[2026.10.28] TLLua: Display: [Game] ItemChange@ Add Id=8000_cc BagNum=1 in PageId=-6 SlotId=101\n"
+            "+dressSkillItems+1+Item+Level [20]\n"
+            "|               | |    +BaseId [8000]\n"
+            "|               | |    +Id [8000_cc]\n"
+            "|               | |    +Prefix+1+Id [771000002]\n"
+            "|               | |    |      | +DynArgs+1 [6.0]\n"
+            "|               | |    |      +2+Id [771000011]\n"
+            "|               | |    |      | +DynArgs+1 [15.0]\n";
+        const auto cooldown = gamelog::importCharacter(cooldownLog, skillJson, boards, readJson(json / "hero_traits.json"), memoryIds);
+        const nlohmann::json cooldownEntry = cooldown.skills.is_object() ? cooldown.skills["active"][0]["supports"][0] : nlohmann::json();
+        for (const auto& n : cooldown.skillNotes) std::cout << "    cooldown note: " << n << "\n";
+        check(cooldownEntry.value("bonus", "") == "cooldown" && !cooldownEntry.contains("_cooldown_assumed") &&
+                  std::any_of(cooldown.skillNotes.begin(), cooldown.skillNotes.end(), [](const std::string& n) { return n.find("read as Cooldown Recovery Speed") != std::string::npos; }),
+              "a medium's bonus line 1 reads as Cooldown Recovery Speed, with a note (not yet checked in game)");
         check(canvasTier(skillJson[barb], nlohmann::json::object({{"name", barb}})) == "1",
               "a canvas support saved before tiers reads as the tier its card text shows (T1)");
     }

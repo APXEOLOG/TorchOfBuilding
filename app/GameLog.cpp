@@ -816,12 +816,16 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
         e["lines"] = lines;
     } else if (card.contains("tiers")) {
         // An Activation Medium: each affix is one line at its own tier (the id's last digit, owner). It goes to the
-        // line group whose range at that tier holds its value. Which bonus (Cooldown or Duration) is not in the
-        // log: the build's own is kept ("_bonus").
+        // line group whose range at that tier holds its value; an affix with no value (Perpetual Motion's "Always
+        // attempts to trigger the supported skill") to a group whose line has no range. An affix id is 7710 + the
+        // medium's number + its line + its tier; the bonus is line 2 for Duration (owner: all of their Perpetual Motions,
+        // 2026-10-28) and line 1 for Cooldown Recovery Speed (ASSUMED: the other one). Otherwise the build's own bonus
+        // is kept ("_bonus").
         const std::vector<tob::MediumGroup> groups = tob::mediumGroups(card);
         std::vector<std::string> lineTiers;
         for (const auto& g : groups) lineTiers.push_back(g.tiers.empty() ? std::string() : g.tiers.back());
         std::map<int, std::vector<double>> groupValues;
+        std::string bonus;
         bool allPlaced = !s.affixes.empty();
         for (const Affix& a : s.affixes) {
             const std::string tier = std::to_string(a.id % 10);
@@ -834,13 +838,14 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
                     probe["bonus"] = bonus;
                     for (const tob::MediumLine& l : tob::mediumTemplate(card, probe))
                         if (l.group == static_cast<int>(g) && std::find(groups[g].tiers.begin(), groups[g].tiers.end(), tier) != groups[g].tiers.end() &&
-                            !ranges(l.text).empty() && fits(a.values, l.text))
+                            (a.values.empty() ? ranges(l.text).empty() : !ranges(l.text).empty() && fits(a.values, l.text)))
                             placed = true;
                     if (placed) break;
                 }
                 if (placed) {
                     lineTiers[g] = tier;
                     groupValues[static_cast<int>(g)] = a.values;
+                    if (groups[g].key == "bonus") bonus = a.id / 10 % 10 == 2 ? "duration" : a.id / 10 % 10 == 1 ? "cooldown" : "";
                 }
             }
             allPlaced = allPlaced && placed;
@@ -849,8 +854,9 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
             e["_keep"] = true;   // rolls not read: the build's own
         } else {
             e["line_tiers"] = lineTiers;
-            e["_bonus"] = true;
-            e["bonus"] = "cooldown";
+            if (bonus.empty()) e["_bonus"] = true;
+            e["bonus"] = bonus.empty() ? "cooldown" : bonus;
+            if (bonus == "cooldown") e["_cooldown_assumed"] = true;
             nlohmann::json values = nlohmann::json::array();
             for (const tob::MediumLine& l : tob::mediumTemplate(card, e)) {
                 const auto vs = groupValues.contains(l.group) ? fit(groupValues[l.group], l.text) : fit({}, l.text);
@@ -952,6 +958,11 @@ nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann:
         const std::string& name = known->second;
         if (s.level == 0 && !isCanvasName(name) && !skillData[name].contains("tiers")) unleveled.push_back(name);
         nlohmann::json entry = skillEntry(s, name, skillData[name]);
+        if (entry.value("_cooldown_assumed", false)) {
+            entry.erase("_cooldown_assumed");
+            notes.push_back(name + ": its bonus was read as Cooldown Recovery Speed (line 1 of its affix id; only line 2, "
+                                   "Duration, has been checked in game), check it");
+        }
         if (support == 0) {
             const nlohmann::json supports = skill->is_object() ? (*skill)["supports"] : emptySupports;
             *skill = entry;
