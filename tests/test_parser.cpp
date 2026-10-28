@@ -162,6 +162,8 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     CHECK(parseModLine("+1% additional Terra Skill Damage").mods.at(0).requiredTags == bit(SkillTag::Terra));
     // A Defensive skill's level stays a line with no DPS effect.
     CHECK(parseModLine("+15 Defensive Skill Level").inert);
+    // Hero Trait Level is already in the trait levels the build has (the game shows them raised, owner).
+    CHECK(parseModLine("+2 to Hero Trait Level").inert);
 }
 
 TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy damage dealt") {
