@@ -52,7 +52,7 @@ enum class SkillTag : std::uint8_t {
     // Not tlidb card tags, set by the engine:
     Tangle,         // the skill is tangled, so "+X% Tangle Damage" applies
     ClockworkCore,  // supported by Clockwork Core, so "Clockwork Core damage" applies
-    Active,         // any non-support skill ("+X Active Skill Level")
+    Active,         // an active skill slot's skill ("+X Active Skill Level"); passive skills are not (owner)
     Minion,         // minion-only mods; player skills never have it, so those mods stay inert
     Main,           // the build's main skill ("+4 Main Skill Level")
     Passive,        // a passive skill slot's skill ("+2 Passive Skill Level")

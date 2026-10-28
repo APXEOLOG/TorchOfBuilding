@@ -277,6 +277,7 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"gains 1 stack of focus blessing every 1 s when night feather entanglement reaches max stacks",
          "FocusBlessingSource"},
         {"lucky critical strike", "LuckyCrit"},
+        {"unlucky critical strike", "UnluckyCrit"},
         {"this skill is guaranteed to land critical strikes", "GuaranteedCrit"},
         // Off-hand does not attack; its damage is added to the main-hand weapon's base damage.
         {"conspire", "Conspire"},
@@ -367,6 +368,9 @@ const std::vector<std::regex>& inertPatterns() {
         // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
         // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
         re(R"(projectile max deviation angle|feline figure area)"),
+        // "In general, the Projectiles shot by this skill cannot hit the same enemy": no Shotgun Effect by default, which is
+        // the engine's default; a Hero Trait or support that grants Shotgun Effect still lifts it (owner).
+        re(R"(^(?:in general, )?(?:the )?projectiles (?:shot|fired) by this skill cannot hit the same enemy\.?$)"),
         // Movement while channelling; each channel round still counts as using the skill (owner).
         re(R"(movement is not restricted when the skill is being channeled|forced to move forward when channeling|)"
            R"(pass through enemies while channeling|^you can pass through enemies$|allows movement while channeling|)"
@@ -424,6 +428,12 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage dealt$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("Damage", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "+12% damage dealt (when holding a Shield)": the plain increased damage bucket (owner).
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% damage dealt$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("Damage", ModType::Increased, std::stod(m[1].str())));
                              return true;
                          }});
 
@@ -745,13 +755,16 @@ const std::vector<Rule>& rules() {
         // "+8% Sealed Mana Compensation for Aura Skills" (a tag) and "+20% Sealed Mana Compensation for Steadfast" (one
         // skill by name; an aura's name also covers its Precise version, owner). A named skill's stat carries the name, as
         // the parser does not know card names; Defence.cpp looks it up per sealing skill. Spirit Magus skills have no
-        // card tag, so that form stays unsupported.
+        // card tag: they are the "Summon ... Magus" skills (owner).
         r.push_back(Rule{re(std::string("^") + kNum + R"(% (additional )?sealed mana compensation for (?!the supported skill$)(.+?)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                              const ModType type = m[2].matched ? ModType::Additional : ModType::Increased;
                              const std::string target = m[3].str();
                              Mod mod = make("SealedManaCompensation", type, std::stod(m[1].str()));
-                             if (target.ends_with(" skills")) {
+                             if (target == "spirit magus skills") {
+                                 // The "Summon ... Magus" skills (owner); Defence.cpp matches them by name.
+                                 mod.stat = "SealedManaCompensationFor:spirit magus";
+                             } else if (target.ends_with(" skills")) {
                                  const auto tag = skillTagFromString(target.substr(0, target.size() - 7));
                                  if (!tag) {
                                      err = "'" + target + "' are not a card tag";
@@ -951,6 +964,14 @@ const std::vector<Rule>& rules() {
                              Mod mod = make("AilmentLimit", ModType::Base, std::stod(m[1].str()));
                              mod.group = m[2].str();
                              if (m[3].matched) mod.conditions.push_back({"numbed"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "Inflicts 1 stack(s) of Wilt when this skill hits" (Tartarus: Wilt Spike): every hit inflicts it (owner).
+        r.push_back(Rule{re(R"(^inflicts 1 stacks? of (ignite|wilt|trauma)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AilmentChance", ModType::Base, 100.0);
+                             mod.group = m[1].str();
                              out.push_back(std::move(mod));
                              return true;
                          }});

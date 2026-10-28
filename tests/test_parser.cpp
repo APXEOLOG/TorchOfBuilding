@@ -182,6 +182,14 @@ TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy d
 
     CHECK(parseModLine("-15% additional damage dealt by Blinded enemies").inert);
     CHECK(parseModLine("+20% additional damage dealt by Nearby enemies").inert);
+    // "damage dealt" is the plain increased damage bucket (owner).
+    for (const char* line : {"+12% damage dealt when holding a Shield", "+25% damage dealt to Nearby enemies"}) {
+        const ParseResult dealt = parseModLine(line);
+        REQUIRE(dealt.ok);
+        CHECK(dealt.mods.at(0).stat == "Damage");
+        CHECK(dealt.mods[0].type == ModType::Increased);
+        CHECK(dealt.mods[0].type == parseModLine("+12% damage").mods.at(0).type);
+    }
     CHECK(parseModLine("Does not render this gear Bound during Void Corrosion").inert);
 }
 
@@ -222,6 +230,15 @@ TEST_CASE("Ailment and damage-over-time wordings") {
 
     CHECK(parseModLine("+3% Wilt chance").mods.at(0).group == "wilt");
     CHECK(parseModLine("+10% chance to Ignite targets").mods.at(0).group == "ignite");
+    // Tartarus: Wilt Spike inflicts Wilt on every hit (owner).
+    ParseResult spike = parseModLine("Inflicts 1 stack(s) of Wilt when this skill hits");
+    REQUIRE(spike.ok);
+    CHECK(spike.mods.at(0).stat == "AilmentChance");
+    CHECK(spike.mods[0].group == "wilt");
+    CHECK(spike.mods[0].value == 100.0);
+    // No Shotgun Effect by default: already the engine's default (owner).
+    CHECK(parseModLine("In general, the Projectiles shot by this skill cannot hit the same enemy").inert);
+    CHECK(parseModLine("Projectiles fired by this skill cannot hit the same enemy").inert);
 
     ParseResult proj = parseModLine("+62% additional Ailment Damage dealt by Projectiles");
     REQUIRE(proj.ok);
@@ -1110,8 +1127,9 @@ TEST_CASE("Sealed Mana Compensation for a skill, a tag, or the supported skill")
     ParseResult tagged = parseModLine("+8% Sealed Mana Compensation for Aura Skills");
     REQUIRE(tagged.ok);
     CHECK(tagged.mods[0].requiredTags == bit(SkillTag::Aura));
-    // No card tag for Spirit Magus skills: reported, not guessed.
-    CHECK_FALSE(parseModLine("+8% Sealed Mana Compensation for Spirit Magus Skills").ok);
+    // Spirit Magus skills have no card tag: the "Summon ... Magus" skills, matched by name (owner).
+    CHECK(parseModLine("+8% Sealed Mana Compensation for Spirit Magus Skills").mods.at(0).stat ==
+          "SealedManaCompensationFor:spirit magus");
 }
 
 TEST_CASE("Passive Skill Level and guaranteed Critical Strikes") {

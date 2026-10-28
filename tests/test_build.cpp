@@ -2483,3 +2483,49 @@ TEST_CASE("EHP: the pool, hit damage taken by type, avoidance, and damage over t
     CHECK(run({"+60000 Armor", "-35% additional Damage Over Time taken when having at least 50000 Armor"}).erosionEhp.dotEhp ==
           Approx(1337 / 0.65));
 }
+
+TEST_CASE("Unlucky Critical Strike keeps the worse roll; Lucky and Unlucky together cancel (owner)") {
+    const double c = withLines({}).critChance;
+    REQUIRE(c > 0.0);
+    CHECK(withLines({"Unlucky Critical Strike"}).critChance == Approx(c * c));
+    CHECK(withLines({"Lucky Critical Strike"}).critChance == Approx(1 - (1 - c) * (1 - c)));
+    CHECK(withLines({"Lucky Critical Strike", "Unlucky Critical Strike"}).critChance == Approx(c));
+}
+
+TEST_CASE("Passive skills: Passive Skill Level reaches them, Active Skill Level does not (owner)") {
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                std::format("+{}% additional damage", i)}}});
+    data.skills["Test Wrath"] = {{"name", "Test Wrath"}, {"tags", {"Aura", "Area"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", rows}};
+    data.skills["Summon Test Magus"] = {{"name", "Summon Test Magus"}, {"tags", {"Spell", "Summon"}},
+                                        {"stats", {{"Sealed Mana", "20%"}}}, {"levels", rows}};
+    auto build = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["passive"] = {{{"name", "Test Wrath"}, {"level", 20}}, {{"name", "Summon Test Magus"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return loadBuild(data, b);
+    };
+    // The aura's line is read at its level: 20 with Active Skill Level, 22 with Passive Skill Level.
+    auto auraValue = [](const BuildState& b) {
+        for (const Mod& m : b.mods.mods())
+            if (m.source == "Aura: Test Wrath" && m.stat == "Damage") return m.value;
+        return -1.0;
+    };
+    CHECK(auraValue(build({})) == Approx(20));
+    CHECK(auraValue(build({"+2 Active Skill Level"})) == Approx(20));
+    CHECK(auraValue(build({"+2 Passive Skill Level"})) == Approx(22));
+    // Levels for all skills and for the card's own tags still reach it; ones for other tags do not.
+    CHECK(auraValue(build({"+2 Skill Level"})) == Approx(22));
+    CHECK(auraValue(build({"+2 Aura Skill Level"})) == Approx(22));
+    CHECK(auraValue(build({"+2 Fire Skill Level"})) == Approx(20));
+    CHECK(auraValue(build({"+2 Support Skill Level"})) == Approx(20));
+    // Spirit Magus skills' compensation reaches "Summon ... Magus".
+    const Defences d = calculateDefences(build({"+25% Sealed Mana Compensation for Spirit Magus Skills"}));
+    for (const Defences::Seal& s : d.seals)
+        if (s.skill == "Summon Test Magus") CHECK(s.percent == Approx(20 / 1.25));
+}

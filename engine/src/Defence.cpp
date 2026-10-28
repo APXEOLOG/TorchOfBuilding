@@ -52,9 +52,14 @@ Defences calculateDefences(const BuildState& build) {
         std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (lower.starts_with("precise: ")) lower.erase(0, 9);
         const std::string named = "SealedManaCompensationFor:" + lower;
-        const double compensation =
-            (1.0 + db.sum(ModType::Increased, {"SealedManaCompensation", named}, skillCtx) / 100.0) *
-            db.more({"SealedManaCompensation", named}, skillCtx);
+        // "for Spirit Magus Skills": the "Summon ... Magus" skills (owner).
+        const bool magus = lower.starts_with("summon ") && lower.ends_with(" magus");
+        const char* kMagus = "SealedManaCompensationFor:spirit magus";
+        const double increased = magus ? db.sum(ModType::Increased, {"SealedManaCompensation", named, kMagus}, skillCtx)
+                                       : db.sum(ModType::Increased, {"SealedManaCompensation", named}, skillCtx);
+        const double more = magus ? db.more({"SealedManaCompensation", named, kMagus}, skillCtx)
+                                  : db.more({"SealedManaCompensation", named}, skillCtx);
+        const double compensation = (1.0 + increased / 100.0) * more;
         const double percent = compensation > 0.0 ? s.sealedPct * multiplier / compensation : 0.0;
         const bool life = db.sum(ModType::Base, {"SealsLife"}, skillCtx) > 0.0;
         d.seals.push_back({s.name, percent, life});

@@ -40,7 +40,7 @@ bool isModelledStat(std::string_view stat) {
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
-        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
+        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
         "WeaponBaseMin", "WeaponBaseMax", "WeaponAddedMin", "WeaponAddedMax", "WeaponDamage", "WeaponAttackSpeed",
         "WeaponCritRating",
@@ -155,6 +155,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
     auto base = [&](std::string_view stat) { return db.sum(ModType::Base, {stat}, ctx); };
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
+    // Lucky rolls the crit check twice and keeps the better, Unlucky the worse; both together cancel (owner).
+    auto luckyCrit = [&](double chance) {
+        const bool lucky = flagSet("LuckyCrit"), unlucky = flagSet("UnluckyCrit");
+        if (lucky == unlucky) return chance;
+        return lucky ? 1.0 - (1.0 - chance) * (1.0 - chance) : chance * chance;
+    };
     auto attribute = [&](std::string_view stat) {
         return db.sum(ModType::Base, {stat}, ctx) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0) *
                db.more({stat}, ctx);
@@ -1242,7 +1248,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
                 double chance = std::clamp((w.critRating + base("CritRating")) * critInc * critMore * constants::kCritChancePerRating,
                                            0.0, constants::kMaxCritChance);
-                if (flagSet("LuckyCrit")) chance = 1.0 - (1.0 - chance) * (1.0 - chance);
+                chance = luckyCrit(chance);
                 if (flagSet("GuaranteedCrit")) chance = 1.0;
                 const double hitScale = common * ((1.0 - chance) + chance * critMultiplier * onCrit);
                 hit *= hitScale;
@@ -1598,8 +1604,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double critRating = flatCrit * (1.0 + db.sum(ModType::Increased, {"CritRating"}, ctx) / 100.0) *
                               db.more({"CritRating"}, ctx);
     r.critChance = std::clamp(critRating * constants::kCritChancePerRating, 0.0, constants::kMaxCritChance);
-    // Lucky (tlidb): the check is rolled twice and the better result is kept.
-    if (flagSet("LuckyCrit")) r.critChance = 1.0 - (1.0 - r.critChance) * (1.0 - r.critChance);
+    // Lucky (tlidb): the check is rolled twice and the better result is kept; Unlucky the worse (owner).
+    r.critChance = luckyCrit(r.critChance);
     if (flagSet("GuaranteedCrit")) r.critChance = 1.0;   // "This skill is guaranteed to land Critical Strikes"
     r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
     const double onCrit = db.more({"CritHitDamage"}, ctx);
