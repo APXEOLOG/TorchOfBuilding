@@ -432,6 +432,17 @@ GameData attackData() {
     d.skills["Timid"] = {{"name", "Timid"}, {"tags", {"Spell", "Curse"}}, {"stats", nlohmann::json::object()}, {"levels", timid}};
     nlohmann::json hex = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i) hex.push_back({{"level", i}, {"text", {"+20% additional Hit Damage taken by Cursed enemies"}}});
+    // A Synthetic Troop Module and three of its affixes (tlidb hover text).
+    d.skills["Module: Test Captain"] = {{"name", "Module: Test Captain"}, {"tags", {"Spell", "Summon", "Synthetic Troop"}},
+                                        {"stats", nlohmann::json::object()}, {"levels", nlohmann::json::array()}};
+    d.moduleAffixes = {
+        {"Agile Protocol", {{"id", 772000026}, {"ultimate_only", false},
+                            {"lines", {"Minions summoned by this skill grant +30% Attack and Cast Speed to you and allies"}}}},
+        {"Cold Protocol", {{"id", 772000011}, {"ultimate_only", false},
+                           {"lines", {"Inflicts Cold Infiltration when Minions summoned by this skill deal Cold Damage"}}}},
+        {"Critical Strike Program", {{"id", 772000006}, {"ultimate_only", false},
+                                     {"lines", {"+100% Critical Strike Rating and +50% Critical Strike Damage for Minions "
+                                                "summoned by this skill"}}}}};
     d.skills["Test Hex"] = {{"name", "Test Hex"}, {"tags", {"Spell", "Curse"}}, {"stats", nlohmann::json::object()}, {"levels", hex}};
     // An Elixir skill and a Sage-like trait tree: a Basic Scent Bottle in the second slot and two Ingredients.
     nlohmann::json elixir = nlohmann::json::array();
@@ -2016,12 +2027,16 @@ TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage
     const char* grudge = "When the supported skill deals damage to a Cursed target, there is a +40% chance to Paralyze it";
     CHECK(skillWith("Test Bolt", {grudge}).hitDps == Approx(bolt));
     CHECK(skillWith("Test Bolt", {timid, grudge}).hitDps == Approx(bolt * 1.39 * 1.15));
-    // Mystic Spread: +14% additional Spell Damage per stack, 8 / 6 stacks by default (ASSUMED), the Config sets them.
+    // Mystic Spread: +14% additional Spell Damage per stack, 1 + the follower's Max Spell Burst held (owner: +3 keeps the
+    // 4-stack max; the app writes it as "follower max spell burst"), the Config sets them.
     const char* mystic = "Grants 1 stack of Mystic Spread to allies when casting this skill. There is a 50% chance for allies "
                          "within this skill's area to gain 1 additional stack of Mystic Spread for each stack of Spell Burst "
                          "this unit consume";
-    CHECK(skillWith("Test Bolt", {mystic}).hitDps == Approx(bolt * (1.0 + 0.14 * 8.0 / 6.0)));
-    CHECK(skillWith("Test Bolt", {mystic}, {{"mystic spread stacks", 4.0}}).hitDps == Approx(bolt * 1.56));
+    CHECK(skillWith("Test Bolt", {mystic}).hitDps == Approx(bolt * 1.14));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 1.0}}).hitDps == Approx(bolt * 1.28));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 3.0}}).hitDps == Approx(bolt * 1.56));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 5.0}}).hitDps == Approx(bolt * 1.56));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"mystic spread stacks", 2.0}}).hitDps == Approx(bolt * 1.28));
     CHECK(skillWith("Test Strike", {mystic}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
     // The follower's Spell Aggression reaches you.
     CHECK(parseModLine("The Follower and allies have Spell Aggression", "test").mods.at(0).stat == "GainSpellAggression");
@@ -3415,4 +3430,52 @@ TEST_CASE("Curse limit: one Curse on an enemy, plus additional Curses; the best 
     CHECK(run({timid}) == Approx(bolt * 1.39));
     // A second Curse slot keeps both.
     CHECK(run({timid, "You can cast 1 additional Curses"}) == Approx(bolt * 1.39 * 1.20));
+}
+
+TEST_CASE("Ishtar Chant of Conquest: Spell Aggression effect and Lightning Beam's Spell Damage taken") {
+    // The letter's "+50% effect for Spell Aggression applied by the Follower" scales the Spell Aggression it gives you.
+    const ParseResult aggression = parseModLine("+50% effect for Spell Aggression applied by the Follower", "test");
+    REQUIRE(aggression.ok);
+    CHECK(aggression.mods.at(0).stat == "SpellAggressionEffect");
+    CHECK(aggression.mods.at(0).value == 50.0);
+    // Lightning Beam: +5% additional Spell Damage taken per hit recently, 2 stacks that multiply; a follower debuff
+    // with no cooldown is always up (owner), the Config sets "follower hits recently".
+    const char* beam = "5% additional Spell Damage taken by enemies (multiplies) for each time this skill hits recently. "
+                       "Stacks up to 2 time(s)";
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    CHECK(skillWith("Test Bolt", {beam}).hitDps == Approx(bolt * 1.05 * 1.05));
+    CHECK(skillWith("Test Bolt", {beam}, {{"follower hits recently", 1.0}}).hitDps == Approx(bolt * 1.05));
+    CHECK(skillWith("Test Strike", {beam}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+}
+
+TEST_CASE("Synthetic Troop Module affixes: what the minions give you counts, their own stats do not (owner)") {
+    auto run = [](const nlohmann::json& module) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}}, module};
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const nlohmann::json bare = {{"name", "Module: Test Captain"}};
+    const SkillDpsResult plain = run(bare);
+    // Agile Protocol: +30% Attack and Cast Speed for you.
+    nlohmann::json agile = bare;
+    agile["module_affixes"] = {"Agile Protocol"};
+    CHECK(run(agile).castsPerSecond == Approx(plain.castsPerSecond * 1.3));
+    // The same from a game import's affix id.
+    nlohmann::json byId = bare;
+    byId["module_affix_ids"] = {772000026};
+    CHECK(run(byId).castsPerSecond == Approx(plain.castsPerSecond * 1.3));
+    // Cold Protocol: the minions' Cold Infiltration on the enemy (+13% additional Cold Damage taken).
+    nlohmann::json cold = bare;
+    cold["module_affixes"] = {"Cold Protocol"};
+    CHECK(run(cold).hitDps == Approx(plain.hitDps * 1.13));
+    // A minion's own stat does nothing for you.
+    nlohmann::json crit = bare;
+    crit["module_affixes"] = {"Critical Strike Program"};
+    CHECK(run(crit).hitDps == Approx(plain.hitDps));
+    // Aura Overwrite: a granted Aura.
+    const ParseResult aura = parseModLine("Minions summoned by this skill grant a Lv. 1 Precise: Charged Flames to you and allies", "test");
+    REQUIRE(aura.ok);
+    CHECK(aura.mods.at(0).stat == "GrantSkill");
+    CHECK(aura.mods.at(0).group == "precise: charged flames");
 }

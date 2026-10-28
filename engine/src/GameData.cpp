@@ -40,6 +40,7 @@ GameData GameData::load(const std::string& dataDir) {
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
     d.keystones = readJson(dir + "keystones.json", false);
+    d.moduleAffixes = readJson(dir + "module_affixes.json", false);
     return d;
 }
 

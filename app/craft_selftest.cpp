@@ -601,6 +601,30 @@ int main(int argc, char* argv[]) {
                   state.elixirs[0].huskProgress == 5.0,
               "the engine reads Scattered Spore (+5%) and Husk (5 progress) at the trait levels");
     }
+    // A Synthetic Troop Module's affixes: two pickers (three on an Ultimate Module); a game import's ids are named.
+    {
+        nlohmann::json troop = {{"skills", {{"main", "Homing Frost Bolt"},
+                                            {"active", {{{"name", "Homing Frost Bolt"}},
+                                                        {{"name", "Module: Ratlin Stormer Captain"},
+                                                         {"module_affix_ids", {772000021, 772000018}}}}}}}};
+        SkillsEditor troopTab(game.skills, game.traits);
+        troopTab.setModuleAffixes(game.moduleAffixes);
+        troopTab.setBuild(&troop);
+        check(troop["skills"]["active"][1].value("module_affixes", nlohmann::json::array()) ==
+                  nlohmann::json::array({"Resistance Protocol", "Haste Protocol"}),
+              "the log's Module affix ids 772000021 and 772000018 are Resistance Protocol and Haste Protocol");
+        troopTab.selectSkillForTest("active", 1);
+        auto* box = troopTab.findChild<QGroupBox*>("moduleAffixes");
+        const auto picks = box ? box->findChildren<QComboBox*>() : QList<QComboBox*>();
+        check(box && !box->isHidden() && picks.size() == 2 && picks[0]->currentText() == "Resistance Protocol" &&
+                  picks[1]->findText("Aura Overwrite: Charged Flames") < 0,
+              "a Module shows its two affixes; Aura Overwrites only on an Ultimate Module");
+        const tob::BuildState state = tob::loadBuild(game, troop);
+        bool resist = false;
+        for (const auto& l : state.lines)
+            resist = resist || (l.source == "Module: Resistance Protocol" && l.ok && !l.inert);
+        check(resist, "Resistance Protocol's +10% Elemental Resistance reaches you");
+    }
 
     // Skills move into the game's slots without changing DPS; canvas supports go to their slots.
     SkillsEditor::normalize(build, game.skills);

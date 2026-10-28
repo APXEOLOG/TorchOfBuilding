@@ -65,7 +65,8 @@ class Fetcher:
     def get(self, slug: str) -> str:
         """A page by slug ("Craft"), or by site path ("/cache/en/Torchlight_Hyperlink_hover/<hash>",
         the hover cards behind Hyperlink entries)."""
-        name = re.sub(r"[^\w.-]+", "_", slug.strip("/")) if slug.startswith("/") else slug
+        # Site paths and query links ("?s=Hyperlink%2F2018", a Module's affix hovers) are cached under a safe name.
+        name = re.sub(r"[^\w.-]+", "_", slug.strip("/")) if slug.startswith("/") or "?" in slug else slug
         path = RAW_DIR / f"{name}.html"
         if path.exists() and not self.refresh:
             return path.read_text(encoding="utf-8")
@@ -1059,6 +1060,35 @@ def cmd_followers(f: Fetcher) -> None:
     write_json("follower_mods.json", pools)
 
 
+def cmd_modules(f: Fetcher) -> None:
+    """The affixes a Synthetic Troop Module rolls ("<Random Module-Related Affix>"): Programs and Protocols on a
+    Module, and also Aura Overwrites and Source Codes on an Ultimate Module. tlidb lists both pools on each Module's
+    page; their text is in the links' hover cards, one line per <br>."""
+    html = f.get("Module_Ratlin_Stormer_Captain")
+    ultimate_at = html.find("Random Module-Related Ultimate Affix")
+    soup = BeautifulSoup(html, "html.parser")
+    affixes: dict[str, dict] = {}
+    for link in soup.select("[data-hover]"):
+        name = link.get_text(" ", strip=True)
+        hover = BeautifulSoup(f.get(link["data-hover"]), "html.parser")
+        card = hover.select_one(".card-text")
+        if not card:   # a minion skill's link, not an affix
+            continue
+        title = hover.select_one(".card-title[data-id]")
+        ultimate = ultimate_at >= 0 and html.find(str(link["data-hover"]), ultimate_at) >= 0 and             html.find(str(link["data-hover"])) > ultimate_at
+        if name in affixes:
+            continue
+        affixes[name] = {"lines": text_lines(card), "ultimate_only": ultimate}
+        # The game log names a Module's affixes by id: 772000000 + the hover card's data-id - 2000 (Haste Protocol's
+        # 2018 is 772000018 and Resistance Protocol's 2021 is 772000021 in the owner's 2026-10-28 log). UNVERIFIED for
+        # the Ultimate-only affixes.
+        if title:
+            affixes[name]["id"] = 772000000 + int(title["data-id"]) - 2000
+    normal = sum(1 for a in affixes.values() if not a["ultimate_only"])
+    print(f"  {len(affixes)} affixes, {normal} on any Module, {len(affixes) - normal} on Ultimate Modules only")
+    write_json("module_affixes.json", affixes)
+
+
 def cmd_skilltypes(f: Fetcher) -> None:
     """Marks each skill in skills.json "active" or "passive" from tlidb's Active Skill and Passive Skill index
     pages (each row's own link; links inside a row, such as a Spirit Magus's minion skills, are not rows)."""
@@ -1281,6 +1311,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("pactspirits")
     sub.add_parser("followers")
     sub.add_parser("skilltypes")
+    sub.add_parser("modules")
     sub.add_parser("images")
     ic = sub.add_parser("icons"); ic.add_argument("--size", type=int, default=96, help="icon size in px (default 96)")
     args = ap.parse_args(argv)
@@ -1314,6 +1345,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_followers(f)
     elif args.cmd == "skilltypes":
         cmd_skilltypes(f)
+    elif args.cmd == "modules":
+        cmd_modules(f)
     elif args.cmd == "slates":
         cmd_slates(f)
     elif args.cmd == "prisms":

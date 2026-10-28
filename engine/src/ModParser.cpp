@@ -273,6 +273,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts fire infiltration on hit", "InflictFireInfiltration"},
         {"inflicts fire infiltration when this skill hits", "InflictFireInfiltration"},
         {"inflicts lightning infiltration on hit", "InflictLightningInfiltration"},
+        {"inflicts lightning infiltration when this skill hits", "InflictLightningInfiltration"},
+        {"inflicts cold infiltration when this skill hits", "InflictColdInfiltration"},
         // On Critical Strike: up while the skill can crit (as Mark on crit).
         {"inflicts lightning infiltration on critical strike", "InflictLightningInfiltrationOnCrit"},
         {"inflicts lightning infiltration when this skill lands a critical strike", "InflictLightningInfiltrationOnCrit"},
@@ -1739,6 +1741,13 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // Selena, Storm Field and Tidewell lines whose "up to" / "for every" / "stacks up to" are not a cap or a per-stat
     // on another line: rewritten whole so the condition splitting leaves them alone.
     static const std::vector<std::pair<std::regex, std::string>> kWhole = {
+        // Synthetic Troop Module affixes (tlidb hover): what the Module's minions give you. The minion is always there
+        // (owner, 2026-10-28). "Grant a Lv. 1 Precise: Charged Flames to you and allies" is a granted Aura.
+        {re(R"(^minions summoned by this skill grant a (lv\. \d+ .+) to you and allies$)"), "you have a $1"},
+        {re(R"(^minions summoned by this skill grant (.+) to (?:you and allies|the summoner)$)"), "$1"},
+        // Their Infiltration on the enemy (ASSUMED: the minions hit the dummy, with Sever's -99% damage too).
+        {re(R"(^inflicts (fire|cold|lightning) infiltration when minions summoned by this skill deal \w+ damage$)"),
+         "inflicts $1 infiltration when this skill hits"},
         {re(R"(^any increase/decrease on max spell burst stacks is also applied to max terra charge stacks, up to \+(\d+)$)"),
          "max spell burst also raises max terra charge stacks by at most $1"},
         {re(R"(^when casting a main terra skill, summons 1 crimson shade inside the terra skill's area for every (\d+) stacks? of max spell burst(?:\. interval: [\d.]+ ?s)?$)"),
@@ -2484,6 +2493,24 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("AfflictionEffect", ModType::Additional, std::stod(m[1].str())));
                              return true;
                          }});
+        // Ishtar Chant of Conquest's letter: "+50% effect for Spell Aggression applied by the Follower". The follower gives
+        // you Spell Aggression ("The Follower and allies have Spell Aggression"). ASSUMED: you have no other source.
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% effect for spell aggression applied by the follower$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SpellAggressionEffect", ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // The follower's Lightning Beam: "5% additional Spell Damage taken by enemies (multiplies) for each time this
+        // skill hits recently. Stacks up to 2 time(s)". A follower debuff with no cooldown is always up (owner): full
+        // stacks unless the Config sets "follower hits recently".
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional spell damage taken by enemies (?:\(multiplies\) )?for each time this skill hits recently\. stacks up to (\d+) times?(?:\(s\))?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Spell);
+                             mod.per = PerStat{"follower hits recently", 1.0, std::nullopt, true, std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // True Flame (core talent): "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time taken from
         // Affliction is also applied to your Fire Hit Damage" (SkillDps).
         r.push_back(Rule{re(R"(^when an enemy is ignited, ([\d.]+)% of the additional bonus to damage over time taken from affliction is also applied to your fire hit damage$)"),
@@ -3032,6 +3059,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     }
 
     std::optional<double> limit;
+    // "0.5% Elemental Resistance per 3000 Armor. Stacks up to 6%": a cap on the value, not a stack count.
+    static const std::regex kStacksPercent = re(R"(^(.*?)\. stacks up to \+?(\d+(?:\.\d+)?)%$)");
+    if (std::regex_match(s, m, kStacksPercent)) {
+        limit = std::stod(m[2].str());
+        s = m[1].str();
+    }
     static const std::regex kLimit = re(R"(^(.*?),? \(?up to \+?(\d+(?:\.\d+)?)%?\)?$)");
     // "..., up to +50% additional damage": the cap restates the stat (Indifference).
     static const std::regex kLimitRestated = re(R"(^(.*?),? up to \+?(\d+(?:\.\d+)?)% additional damage$)");

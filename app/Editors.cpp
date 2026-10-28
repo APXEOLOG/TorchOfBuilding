@@ -442,6 +442,30 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     ingredientBox_->hide();
     layout->addWidget(ingredientBox_);
 
+    // A Synthetic Troop Module's random affixes (2, or 3 on an Ultimate Module): the game log does not give them.
+    moduleBox_ = new QGroupBox("Module affixes");
+    moduleBox_->setObjectName("moduleAffixes");
+    moduleForm_ = new QFormLayout(moduleBox_);
+    moduleUltimate_ = new QCheckBox("Ultimate Module (3 affixes, Aura Overwrite and Source Code too)");
+    moduleForm_->addRow(moduleUltimate_);
+    connect(moduleUltimate_, &QCheckBox::toggled, this, [this](bool on) {
+        if (updating_ || !build_) return;
+        if (nlohmann::json* skill = selectedSkill()) {
+            (*skill)["module_ultimate"] = on;
+            if (!on && skill->contains("module_affixes") && (*skill)["module_affixes"].size() > 2) {
+                nlohmann::json& list = (*skill)["module_affixes"];
+                list.erase(list.begin() + 2, list.end());
+                for (auto& a : list)
+                    if (a.is_string() && moduleAffixes_.value(a.get<std::string>(), nlohmann::json::object()).value("ultimate_only", false))
+                        a = "";
+            }
+            showModuleAffixes();
+            emit changed();
+        }
+    });
+    moduleBox_->hide();
+    layout->addWidget(moduleBox_);
+
     auto* passiveBox = new QGroupBox("Passive skills");
     auto* passiveGrid = new QGridLayout(passiveBox);
     for (int i = 0; i < kPassiveSlots; ++i) {
@@ -700,9 +724,39 @@ void SkillsEditor::setEnergy(double total, double spent) {
     showSupports();
 }
 
+namespace {
+
+// A game import keeps a Module's affixes as the log's ids ("module_affix_ids"): name them from module_affixes.json.
+bool nameModuleAffixes(nlohmann::json& build, const nlohmann::json& moduleAffixes) {
+    bool changed = false;
+    if (!build.contains("skills") || !moduleAffixes.is_object()) return false;
+    for (auto& a : arrayAt(build["skills"], "active")) {
+        if (!a.is_object() || !a.contains("module_affix_ids")) continue;
+        nlohmann::json names = nlohmann::json::array();
+        for (const auto& id : a["module_affix_ids"])
+            for (auto it = moduleAffixes.begin(); it != moduleAffixes.end(); ++it)
+                if (it->is_object() && id.is_number() && it->value("id", 0LL) == id.get<long long>()) names.push_back(it.key());
+        if (!names.empty()) a["module_affixes"] = names;
+        if (names.size() > 2) a["module_ultimate"] = true;
+        a.erase("module_affix_ids");
+        changed = true;
+    }
+    return changed;
+}
+
+} // namespace
+
+void SkillsEditor::setModuleAffixes(const nlohmann::json& affixes) {
+    moduleAffixes_ = affixes;
+    moduleLayout_.clear();
+    if (build_ && nameModuleAffixes(*build_, moduleAffixes_)) emit changed();
+    refresh();
+}
+
 void SkillsEditor::setBuild(nlohmann::json* build) {
     build_ = build;
     if (build_) {
+        nameModuleAffixes(*build_, moduleAffixes_);
         normalize(*build_, skillData_);
         applyTraitSupports(*build_, skillData_, traitData_);
     }
@@ -775,8 +829,62 @@ void SkillsEditor::refresh() {
         if (QAbstractButton* b = skillGroup_->button(id)) b->setChecked(true);
     }
     showIngredients();
+    showModuleAffixes();
     updating_ = wasUpdating;
     showSupports();
+}
+
+void SkillsEditor::showModuleAffixes() {
+    nlohmann::json* skill = selKind_ == "active" ? selectedSkill() : nullptr;
+    const nlohmann::json* card = skill ? cardFor(skillData_, skill->value("name", "")) : nullptr;
+    const auto tags = card ? card->value("tags", nlohmann::json::array()) : nlohmann::json::array();
+    const bool module = card && std::find(tags.begin(), tags.end(), "Synthetic Troop") != tags.end() &&
+                        skill->value("name", "").starts_with("Module:") && moduleAffixes_.is_object() && !moduleAffixes_.empty();
+    moduleBox_->setVisible(module);
+    if (!module) return;
+    const bool ultimate = skill->value("module_ultimate", false);
+    const std::string layoutKey = skill->value("name", "") + (ultimate ? "|u" : "|n") + std::to_string(selIndex_);
+    const bool wasUpdating = updating_;
+    updating_ = true;
+    moduleUltimate_->setChecked(ultimate);
+    if (layoutKey != moduleLayout_) {
+        moduleLayout_ = layoutKey;
+        while (moduleForm_->rowCount() > 1) moduleForm_->removeRow(1);
+        moduleBoxes_.clear();
+        QStringList names;
+        for (auto it = moduleAffixes_.begin(); it != moduleAffixes_.end(); ++it)
+            if (!it.key().starts_with("_") && (ultimate || !it->value("ultimate_only", false))) names << qs(it.key());
+        for (int k = 0; k < (ultimate ? 3 : 2); ++k) {
+            auto* combo = new QComboBox;
+            combo->addItem("(none)");
+            combo->addItems(names);
+            for (int i = 1; i < combo->count(); ++i) {
+                QStringList lines;
+                for (const auto& l : moduleAffixes_[combo->itemText(i).toStdString()].value("lines", nlohmann::json::array()))
+                    lines << qs(l.get<std::string>());
+                combo->setItemData(i, lines.join('\n'), Qt::ToolTipRole);
+            }
+            makeSearchable(combo);
+            connect(combo, &QComboBox::currentIndexChanged, this, [this] {
+                if (updating_ || !build_) return;
+                nlohmann::json* target = selectedSkill();
+                if (!target) return;
+                nlohmann::json list = nlohmann::json::array();
+                for (QComboBox* b : moduleBoxes_) list.push_back(b->currentIndex() > 0 ? b->currentText().toStdString() : std::string());
+                (*target)["module_affixes"] = list;
+                emit changed();
+            });
+            moduleForm_->addRow(QString("Affix %1").arg(k + 1), combo);
+            moduleBoxes_.push_back(combo);
+        }
+    }
+    moduleBox_->setTitle(QString("Module affixes (%1)").arg(qs(skill->value("name", ""))));
+    const nlohmann::json current = skill->value("module_affixes", nlohmann::json::array());
+    for (std::size_t k = 0; k < moduleBoxes_.size(); ++k) {
+        const QString have = k < current.size() && current[k].is_string() ? qs(current[k].get<std::string>()) : QString();
+        moduleBoxes_[k]->setCurrentIndex(std::max(0, have.isEmpty() ? 0 : moduleBoxes_[k]->findText(have)));
+    }
+    updating_ = wasUpdating;
 }
 
 namespace {

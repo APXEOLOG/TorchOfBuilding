@@ -101,9 +101,14 @@ Defences calculateDefences(const BuildState& build) {
     d.spellEvadeChance = evade(d.evasion * (noSpellPenalty ? 1.0 : kSpellEvasionShare) * db.more({"SpellEvasion"}, ctx));
     d.avoidChance = std::clamp(db.sum(ModType::Base, {"AvoidDamage"}, ctx) / 100.0, 0.0, kAvoidCap);
 
+    // "0.5% Elemental Resistance per 3000 Armor" reads the Armor and Evasion above.
+    Config withDefences = build.config;
+    if (!withDefences.var("armor")) withDefences.vars["armor"] = d.armor;
+    if (!withDefences.var("evasion")) withDefences.vars["evasion"] = d.evasion;
+    const EvalContext resistCtx{0, 0, &withDefences, "", nullptr};
     auto resistance = [&](const char* kind) {
         Defences::Resistance r;
-        r.total = db.sum(ModType::Base, {std::string(kind) + "Resistance"}, ctx);
+        r.total = db.sum(ModType::Base, {std::string(kind) + "Resistance"}, resistCtx);
         r.max = std::min(kMaxResistanceCap, kBaseMaxResistance + db.sum(ModType::Base, {"Max" + std::string(kind) + "Resistance"}, ctx));
         r.effective = std::min(r.total, r.max);
         return r;

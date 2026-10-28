@@ -149,6 +149,32 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
             if (l.ok && l.inert) std::cout << "  INERT " << l.source << " | " << l.line << "\n";
         return 0;
     }
+    // --stat all: every mod in the build, whether it reaches the main skill (a mod scoped to another skill is checked
+    // in that skill's context), and why not: for reviewing a build line by line.
+    if (stat == "all") {
+        tob::EvalContext ctx;
+        ctx.skillTags = b.main.tags;
+        ctx.config = &b.config;
+        ctx.skillName = b.main.name;
+        for (const tob::Mod& m : b.mods.mods()) {
+            tob::EvalContext mctx = ctx;
+            if (!m.skillScope.empty()) mctx.skillName = m.skillScope;
+            if (m.damageTypes) mctx.damageTypes = m.damageTypes;
+            std::string when;
+            for (const tob::Condition& c : m.conditions)
+                when += " [" + (c.var.empty() ? (c.negate ? "not " : "") + c.flag
+                                              : c.var + " >= " + std::to_string(c.atLeast)) + "]";
+            if (m.per) when += " [per " + m.per->var + "]";
+            if (m.requiredTags) when += " [" + tob::tagMaskToString(m.requiredTags) + "]";
+            if (!m.skillScope.empty()) when += " (" + m.skillScope + ")";
+            if (!m.group.empty()) when += " {" + m.group + "}";
+            if (!m.effectStat.empty()) when += " <" + m.effectStat + ">";
+            const bool applies = b.mods.applies(m, mctx);
+            std::cout << "  MOD " << (applies ? "yes" : "NO ") << " " << m.stat << " " << tob::toString(m.type) << " "
+                      << (applies ? b.mods.effectiveValue(m, mctx) : m.value) << "  " << m.source << when << "\n";
+        }
+        return 0;
+    }
     // --stat <name>: every mod of that stat that applies to the main skill, with its value (values the
     // calculation works out itself, such as stacks it assumes, may read 0 here).
     if (!stat.empty()) {
@@ -198,7 +224,7 @@ int main(int argc, char** argv) {
         return reportBuild(argv[1], argv[3], argv[5]);
     if (argc < 3) {
         std::cerr << "usage: tob_coverage <data dir> <output.md>\n"
-                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert]\n";
+                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert | --stat all]\n";
         return 2;
     }
     const std::string dir = std::string(argv[1]) + "/json/";

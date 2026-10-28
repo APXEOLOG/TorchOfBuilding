@@ -827,6 +827,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     }
 
     skillsEditor_ = new SkillsEditor(data_.skills, data_.traits);
+    skillsEditor_->setModuleAffixes(data_.moduleAffixes);
     skillsEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
     gearEditor_ = new GearEditor(craftData_);
     gearEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });

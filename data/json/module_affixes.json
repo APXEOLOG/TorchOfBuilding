@@ -1,0 +1,333 @@
+{
+ "Damage Boost Program: Physical": {
+  "lines": [
+   "+15% additional Physical Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000001
+ },
+ "Damage Boost Program: Cold": {
+  "lines": [
+   "+15% additional Cold Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000002
+ },
+ "Damage Boost Program: Fire": {
+  "lines": [
+   "+15% additional Fire Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000003
+ },
+ "Damage Boost Program: Lightning": {
+  "lines": [
+   "+15% additional Lightning Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000004
+ },
+ "Damage Boost Program: Erosion": {
+  "lines": [
+   "+15% additional Erosion Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000005
+ },
+ "Critical Strike Program": {
+  "lines": [
+   "+100% Critical Strike Rating and +50% Critical Strike Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000006
+ },
+ "Transience Program": {
+  "lines": [
+   "-20% additional min damage and +30% additional max damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000007
+ },
+ "Fury Program": {
+  "lines": [
+   "+25% additional damage when a Minion summoned by this skill is at Low Life"
+  ],
+  "ultimate_only": false,
+  "id": 772000008
+ },
+ "Spell Program": {
+  "lines": [
+   "+1 Max Spell Burst and +5% additional Spell Damage for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000009
+ },
+ "Fearless Program": {
+  "lines": [
+   "+10% additional Melee Damage and +30% Melee Skill Area for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000010
+ },
+ "Cold Protocol": {
+  "lines": [
+   "Inflicts Cold Infiltration when Minions summoned by this skill deal Cold Damage"
+  ],
+  "ultimate_only": false,
+  "id": 772000011
+ },
+ "Fire Protocol": {
+  "lines": [
+   "Inflicts Fire Infiltration when Minions summoned by this skill deal Fire Damage"
+  ],
+  "ultimate_only": false,
+  "id": 772000012
+ },
+ "Lightning Protocol": {
+  "lines": [
+   "Inflicts Lightning Infiltration when Minions summoned by this skill deal Lightning Damage"
+  ],
+  "ultimate_only": false,
+  "id": 772000013
+ },
+ "Erosion Protocol": {
+  "lines": [
+   "+30% Deterioration Chance for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000014
+ },
+ "Armor Break Protocol": {
+  "lines": [
+   "+12% Armor DMG Mitigation Penetration for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000015
+ },
+ "Life Protocol": {
+  "lines": [
+   "Minions summoned by this skill grant +10% additional Max Life to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000016
+ },
+ "Energy Shield Protocol": {
+  "lines": [
+   "Minions summoned by this skill grant +10% additional Max Energy Shield to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000017
+ },
+ "Haste Protocol": {
+  "lines": [
+   "+20% Attack, Cast, and Movement Speed for Minions summoned by this skill",
+   "Minions summoned by this skill grant +20% Movement Speed to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000018
+ },
+ "Projectile Protocol": {
+  "lines": [
+   "+2 Projectile Quantity and +2 Horizontal Projectile piercing counter for Minions summoned by this skill",
+   "Minions summoned by this skill grant +45% Projectile Speed to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000019
+ },
+ "Area Protocol": {
+  "lines": [
+   "+10% additional Area Damage for Minions summoned by this skill",
+   "Minions summoned by this skill grant +60% Skill Area to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000020
+ },
+ "Resistance Protocol": {
+  "lines": [
+   "+12% additional Elemental Damage for Minions summoned by this skill",
+   "Minions summoned by this skill grant +10% Elemental Resistance to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000021
+ },
+ "Ailment Protocol": {
+  "lines": [
+   "When Minions summoned by this skill deal damage, +3% additional damage for every type of Ailment the enemy has (multiplies)",
+   "Minions summoned by this skill grant +12% additional Ailment Damage to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000022
+ },
+ "Block Protocol": {
+  "lines": [
+   "+100% Attack and Spell Block Chance for Minions summoned by this skill. Minions taunt enemies when blocking"
+  ],
+  "ultimate_only": false,
+  "id": 772000023
+ },
+ "Knockback Protocol": {
+  "lines": [
+   "+100% Knockback Chance for Minions summoned by this skill. Inflicts Paralysis when knocking back enemies"
+  ],
+  "ultimate_only": false,
+  "id": 772000024
+ },
+ "Restoration Protocol": {
+  "lines": [
+   "+10% Life Regain and Shield Regain for Minions summoned by this skill",
+   "Minions summoned by this skill grant 3% Life Regeneration to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000025
+ },
+ "Agile Protocol": {
+  "lines": [
+   "Minions summoned by this skill grant +30% Attack and Cast Speed to you and allies"
+  ],
+  "ultimate_only": false,
+  "id": 772000026
+ },
+ "Elemental Protocol": {
+  "lines": [
+   "Adds 5% of Physical Damage as random Elemental Damage and +100% Elemental Ailment Chance for Minions summoned by this skill"
+  ],
+  "ultimate_only": false,
+  "id": 772000027
+ },
+ "Aura Overwrite: Weapon Amplification": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Weapon Amplification to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000028
+ },
+ "Aura Overwrite: Charged Flames": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Charged Flames to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000029
+ },
+ "Aura Overwrite: Electric Conversion": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Electric Conversion to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000030
+ },
+ "Aura Overwrite: Erosion Amplification": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Erosion Amplification to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000031
+ },
+ "Aura Overwrite: Frigid Domain": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Frigid Domain to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000037
+ },
+ "Aura Overwrite: Steadfast": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Steadfast to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000033
+ },
+ "Aura Overwrite: Nimbleness": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Nimbleness to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000034
+ },
+ "Aura Overwrite: Energy Fortress": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Energy Fortress to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000035
+ },
+ "Aura Overwrite: Elemental Resistance": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Elemental Resistance to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000036
+ },
+ "Aura Overwrite: Swiftness": {
+  "lines": [
+   "Minions summoned by this skill grant a Lv. 1 Precise: Swiftness to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000038
+ },
+ "Source Code: Tenacity Pulse": {
+  "lines": [
+   "When Minions summoned by this skill hit, +50% chance to grant you and allies 1 stack of Tenacity Blessing"
+  ],
+  "ultimate_only": true,
+  "id": 772000039
+ },
+ "Source Code: Agility Pulse": {
+  "lines": [
+   "When Minions summoned by this skill hit, +50% chance to grant you and allies 1 stack of Agility Blessing"
+  ],
+  "ultimate_only": true,
+  "id": 772000040
+ },
+ "Source Code: Focus Pulse": {
+  "lines": [
+   "When Minions summoned by this skill hit, +50% chance to grant you and allies 1 stack of Focus Blessing"
+  ],
+  "ultimate_only": true,
+  "id": 772000041
+ },
+ "Source Code: Condensation": {
+  "lines": [
+   "For every +1 Max Frostbite Rating, +1 Max Frostbite Rating for Minions summoned by this skill",
+   "Minions summoned by this skill grant +30 Max Frostbite Rating to the summoner"
+  ],
+  "ultimate_only": true,
+  "id": 772000042
+ },
+ "Source Code: Meltdown": {
+  "lines": [
+   "Enemies have a 20% chance to explode when defeated by an Attack or Spell of a Minion summoned by this skill, dealing True Damage equal to 250% of their Max Life to enemies within a 6m radius"
+  ],
+  "ultimate_only": true,
+  "id": 772000043
+ },
+ "Source Code: Power Surge": {
+  "lines": [
+   "+500% Movement Speed for Minions summoned by this skill",
+   "+20% additional Lightning Damage to you and allies if Minions summoned by this skill have recently moved more than 10m"
+  ],
+  "ultimate_only": true,
+  "id": 772000044
+ },
+ "Source Code: Breakpoint": {
+  "lines": [
+   "When you or allies deal damage through Minions summoned by this skill, eliminates enemies with less than 18% Life"
+  ],
+  "ultimate_only": true,
+  "id": 772000045
+ },
+ "Source Code: Dimensional Collapse": {
+  "lines": [
+   "Minions summoned by this skill fix the Erosion Resistance of nearby enemies within 10m at 10"
+  ],
+  "ultimate_only": true,
+  "id": 772000046
+ },
+ "Source Code: Overclock Composition": {
+  "lines": [
+   "+20% additional Cooldown Recovery Speed for Minions summoned by this skill",
+   "Minions summoned by this skill grant +20% Cooldown Recovery Speed and +20% Injury Buffer to you and allies"
+  ],
+  "ultimate_only": true,
+  "id": 772000047
+ }
+}

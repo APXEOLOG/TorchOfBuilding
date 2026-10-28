@@ -12,6 +12,7 @@ struct GameData {
     nlohmann::json skills;          // skills.json: name -> skill card + level table
     nlohmann::json traits;          // hero_traits.json: array of trait trees
     nlohmann::json alternateYouga;  // alternate_spacetime_youga.json: skill name -> lines
+    nlohmann::json moduleAffixes;   // module_affixes.json: Synthetic Troop Module affix -> {lines, ultimate_only}
     nlohmann::json keystones;       // keystones.json: named effects (e.g. Vorax grafts "Wield My Sword") -> lines
 
     // Throws std::runtime_error if a required file is missing or malformed.

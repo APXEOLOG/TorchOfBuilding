@@ -281,6 +281,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (name == "sealed mana compensation") return db.sum(ModType::Increased, {"SealedManaCompensation"}, ctx);
         // The skill being asked about (an Empower skill, for its supports' "for every +1 Charge").
         if (name == "max charges") return db.sum(ModType::Base, {"MaxCharges"}, ctx);
+        // "+1% Fire Damage per 12 Strength": the character's attribute after its bonuses.
+        for (const auto& [var, stat] : {std::pair{"strength", "Strength"}, {"dexterity", "Dexterity"}, {"intelligence", "Intelligence"}})
+            if (name == var) {
+                const EvalContext character{0, 0, ctx.config, "", nullptr};
+                return db.sum(ModType::Base, {stat}, character) *
+                       (1.0 + db.sum(ModType::Increased, {stat}, character) / 100.0) * db.more({stat}, character);
+            }
         return std::nullopt;
     };
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
@@ -886,11 +893,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(m);
     }
     // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)", each stack timed on its own;
-    // the stacks add into one multiplier. Ishtar's Arcane Circle grants 1 per cast (6 s cooldown). ASSUMED: one cast
-    // per cooldown and no extra stacks from the follower's Spell Burst, so 8 / 6 stacks; Config "mystic spread stacks"
-    // sets the count.
+    // the stacks add into one multiplier. Ishtar's Arcane Circle (Origin Tartarus) grants 1 per cast, plus a 50% chance
+    // of 1 more per Spell Burst stack the follower consumes: the follower's Max Spell Burst decides the stacks held
+    // (owner, 2026-10-28: +3 keeps the 4-stack max). ASSUMED: 1 + the follower's Max Spell Burst, since its 6 s
+    // cooldown is shorter than the 8 s stacks and the 50% chances top them up. Config "mystic spread stacks" sets it.
     if (flagSet("MysticSpread")) {
-        const double stacks = std::clamp(cfg.var("mystic spread stacks").value_or(8.0 / 6.0), 0.0, 4.0);
+        const double stacks = std::clamp(
+            cfg.var("mystic spread stacks").value_or(1.0 + cfg.var("follower max spell burst").value_or(0.0)), 0.0, 4.0);
         Mod m = builtin("Damage", ModType::Additional, 14.0 * stacks, std::format("Mystic Spread ({:.2f} stacks)", stacks));
         m.requiredTags = bit(SkillTag::Spell);
         db.add(m);

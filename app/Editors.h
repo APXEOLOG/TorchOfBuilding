@@ -43,6 +43,8 @@ class SkillsEditor : public QWidget {
 public:
     SkillsEditor(const nlohmann::json& skillData, const nlohmann::json& traitData, QWidget* parent = nullptr);
     void setBuild(nlohmann::json* build);
+    // Synthetic Troop Module affixes (module_affixes.json), offered for a selected Module skill.
+    void setModuleAffixes(const nlohmann::json& affixes);
     // Supports a hero trait puts in a fixed slot, e.g. "Tanglable Main Active Spell Skills are supported
     // by Clockwork Core, replacing the support skill in the second support skill slot". Returns true if
     // the build changed.
@@ -93,6 +95,7 @@ private:
     void showMedium();
     void mediumEdited();
     void showIngredients();
+    void showModuleAffixes();
 
     bool traitLocked(int supportSlot) const;
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
@@ -133,6 +136,12 @@ private:
     QComboBox* canvasTier_;
     QLabel* canvasTierLabel_;
     RollEditor* canvasRoll_;
+    nlohmann::json moduleAffixes_ = nlohmann::json::object();   // module_affixes.json
+    QGroupBox* moduleBox_;
+    QFormLayout* moduleForm_;
+    QCheckBox* moduleUltimate_;
+    std::vector<QComboBox*> moduleBoxes_;
+    std::string moduleLayout_;
     QGroupBox* ingredientBox_;
     QFormLayout* ingredientForm_;
     std::vector<QComboBox*> ingredientBoxes_;

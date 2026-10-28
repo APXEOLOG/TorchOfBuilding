@@ -987,6 +987,9 @@ nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann:
         }
         if (support == 0) {
             const nlohmann::json supports = skill->is_object() ? (*skill)["supports"] : emptySupports;
+            // A Synthetic Troop Module's random affixes are its Prefix ids (772000018 Haste Protocol); the Skills tab
+            // names them from module_affixes.json.
+            if (name.starts_with("Module:") && !s.affixIds.empty()) entry["module_affix_ids"] = s.affixIds;
             *skill = entry;
             (*skill)["supports"] = supports;
             if (skill >= &passive[0] && skill <= &passive[3]) (*skill)["enabled"] = true;
@@ -1345,13 +1348,14 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
             }
         for (const auto& a : skills["active"])
             if (a.is_object() && a.value("name", "") == old.value("main", "")) skills["main"] = old["main"];
-        // The log does not record a Scent Bottle's Ingredients: keep the ones set for the same skill in the same slot.
+        // The log does not record a Scent Bottle's Ingredients or a Module's affixes: keep the ones set for the same skill
+        // in the same slot.
         const nlohmann::json oldActive = old.value("active", nlohmann::json::array());
         for (std::size_t i = 0; i < skills["active"].size() && i < oldActive.size(); ++i) {
             nlohmann::json& a = skills["active"][i];
-            if (a.is_object() && oldActive[i].is_object() && oldActive[i].contains("ingredients") &&
-                a.value("name", "") == oldActive[i].value("name", ""))
-                a["ingredients"] = oldActive[i]["ingredients"];
+            if (!a.is_object() || !oldActive[i].is_object() || a.value("name", "") != oldActive[i].value("name", "")) continue;
+            for (const char* key : {"ingredients", "module_affixes", "module_ultimate"})
+                if (oldActive[i].contains(key)) a[key] = oldActive[i][key];
         }
         build["skills"] = skills;
     }

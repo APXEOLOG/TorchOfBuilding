@@ -504,14 +504,16 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
     }
 }
 
-void loadAura(BuildState& b, const GameData& data, const std::string& name, int level, const std::string& source) {
+// Returns whether the skill is an Aura (for "when affected by 5 or more Auras").
+bool loadAura(BuildState& b, const GameData& data, const std::string& name, int level, const std::string& source) {
     const nlohmann::json* card = data.skill(name);
     if (!card) {
         b.lines.push_back({source, name, false, false, "unknown aura skill"});
-        return;
+        return false;
     }
     const std::string auraName = card->value("name", name);
     addLines(b, levelText(*card, level), source, {.effectStat = "AuraEffect", .effectScope = auraName});
+    return (cardTags(*card) & bit(SkillTag::Aura)) != 0;
 }
 
 } // namespace
@@ -634,6 +636,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         if (f.contains("projectile_amplification_stacks"))
             b.config.vars["projectile amplification"] = f["projectile_amplification_stacks"].get<double>();
+        if (f.contains("max_spell_burst") && !b.config.var("follower max spell burst"))
+            b.config.vars["follower max spell burst"] = f["max_spell_burst"].get<double>();
         for (const auto& a : f.value("ailments", nlohmann::json::array())) b.externalAilments.push_back(a.get<std::string>());
     }
     // Lines typed in the Config tab's Extra modifiers box: anything no other editor produces yet.
@@ -713,6 +717,30 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                         supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)},
                                             {"fixed_level", true}});
         loadSupports(b, data, supports, name);
+        // A Synthetic Troop Module's affixes (set in the Skills tab; tlidb hover text in module_affixes.json): what its
+        // minions give you and their Infiltration on the enemy count for you; the minions' own stats have no effect on
+        // your damage (their damage is not counted).
+        nlohmann::json moduleAffixes = s.value("module_affixes", nlohmann::json::array());
+        if (moduleAffixes.empty() && data.moduleAffixes.is_object())   // straight from a game import: the log's ids
+            for (const auto& id : s.value("module_affix_ids", nlohmann::json::array()))
+                for (auto it = data.moduleAffixes.begin(); it != data.moduleAffixes.end(); ++it)
+                    if (it->is_object() && it->value("id", 0LL) == id.get<long long>()) moduleAffixes.push_back(it.key());
+        for (const auto& affix : moduleAffixes) {
+            const std::string affixName = affix.is_string() ? affix.get<std::string>() : std::string();
+            if (affixName.empty()) continue;
+            const auto it = data.moduleAffixes.is_object() ? data.moduleAffixes.find(affixName) : data.moduleAffixes.end();
+            if (!data.moduleAffixes.is_object() || it == data.moduleAffixes.end()) {
+                b.lines.push_back({"Module: " + affixName, affixName, false, false, "unknown Module affix"});
+                continue;
+            }
+            for (const auto& l : it->value("lines", nlohmann::json::array())) {
+                const std::string line = l.get<std::string>(), n = normalizeText(line);
+                const bool forYou = n.find("you and allies") != std::string::npos || n.find("the summoner") != std::string::npos ||
+                                    n.find("infiltration") != std::string::npos;
+                if (forYou) addLine(b, line, "Module: " + affixName);
+                else b.lines.push_back({"Module: " + affixName, line, true, true, ""});   // the minions' own stat
+            }
+        }
 
         if (!card) continue;
         const std::string source = "Skill: " + name;
@@ -867,6 +895,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             b.elixirs.push_back(std::move(e));
         }
     }
+    int auras = 0;
     for (const auto& p : skills.value("passive", nlohmann::json::array())) {
         if (!p.is_object() || p.value("name", "").empty()) continue;   // empty skill slot
         if (!p.value("enabled", true)) continue;
@@ -881,14 +910,18 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                     multipliers.push_back(percentStat(data.skill(sup.value("name", "")), "Mana Cost Multiplier", 100.0) / 100.0);
             b.sealedSkills.push_back({card ? card->value("name", name) : name, tags, sealed, multipliers});
         }
-        loadAura(b, data, name, skillLevel(b, tags, p.value("level", kBaseSkillLevel)), "Aura: " + name);
+        if (loadAura(b, data, name, skillLevel(b, tags, p.value("level", kBaseSkillLevel)), "Aura: " + name)) ++auras;
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }
     // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level.
     std::vector<std::pair<std::string, int>> granted;
     for (const Mod& m : b.mods.mods())
         if (m.stat == "GrantSkill") granted.emplace_back(m.group, static_cast<int>(m.value));
-    for (const auto& [name, level] : granted) loadAura(b, data, name, level, "Granted: " + name);
+    for (const auto& [name, level] : granted)
+        if (loadAura(b, data, name, level, "Granted: " + name)) ++auras;
+    // "When affected by 5 or more Auras": your own Auras, from the passive slots and items. ASSUMED: no other source
+    // (a follower's or ally's Aura) counts; Config "auras" sets the count.
+    if (!b.config.var("auras")) b.config.vars["auras"] = auras;
 
     // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
     // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line

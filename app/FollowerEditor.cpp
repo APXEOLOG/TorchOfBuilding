@@ -78,6 +78,10 @@ bool reachesPlayer(const QString& line) {
     const QString l = line.toLower();
     static const QRegularExpression you("\\byou\\b");
     if (l.contains("allies") || l.contains("ally") || you.match(l).hasMatch()) return true;
+    // A debuff on enemies, an Infiltration the follower inflicts (Blazing Meteor), or a buff it gives ("Spell Aggression
+    // applied by the Follower").
+    if (l.contains("infiltration") && l.contains("inflict")) return true;
+    if (l.contains("applied by the follower")) return true;
     return l.contains("enem") && (l.contains("taken") || l.contains("inflict") || l.contains("take "));
 }
 
@@ -194,6 +198,14 @@ void FollowerEditor::writeLines(nlohmann::json& build, const nlohmann::json& fol
         f["ailments"] = ailments;
         if (e.amplificationStacks > 0) f["projectile_amplification_stacks"] = e.amplificationStacks;
         else f.erase("projectile_amplification_stacks");
+        // The follower's own Max Spell Burst (its letter, skills, supports and tempering: "+2 Max Spell Burst"), for the
+        // Mystic Spread stacks its Arcane Circle grants. ASSUMED: every source counts for the follower as a whole.
+        static const QRegularExpression maxBurst(R"(^\+(\d+) Max Spell Burst$)", QRegularExpression::CaseInsensitiveOption);
+        int burst = 0;
+        for (const Candidate& c : candidates(f, followers, skills))
+            if (const auto m = maxBurst.match(c.text); m.hasMatch()) burst += m.captured(1).toInt();
+        if (burst > 0) f["max_spell_burst"] = burst;
+        else f.erase("max_spell_burst");
     }
     nlohmann::json lines = nlohmann::json::array();
     const auto choices = f.value("line_choices", nlohmann::json::object());
