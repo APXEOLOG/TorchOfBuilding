@@ -357,6 +357,18 @@ GameData attackData() {
         levels.push_back({{"level", i}, {"text", {"Deals 200% Weapon Attack Damage."}}});
     d.skills = {{"Test Strike", {{"name", "Test Strike"}, {"tags", {"Attack", "Melee", "Physical"}},
                                  {"stats", nlohmann::json::object()}, {"levels", levels}}}};
+    // Shadow Strike skills: a plain one, and one with Wilt Spike's buff (+3% per stack, +1 Shadow at max).
+    d.skills["Test Spike"] = {{"name", "Test Spike"}, {"tags", {"Attack", "Melee", "Physical", "Shadow Strike"}},
+                              {"stats", nlohmann::json::object()}, {"levels", levels}};
+    nlohmann::json buffed = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        buffed.push_back({{"level", i},
+                          {"text", {"Deals 200% Weapon Attack Damage.",
+                                    "Gains 1 stack of buff when this skill hits. Lasts 4 s. Stacks up to 5 times",
+                                    "+3% additional Physical Damage (multiplies) for every stack of buffs",
+                                    "Shadow Quantity +1 when buff reaches max stacks"}}});
+    d.skills["Test Buff Spike"] = {{"name", "Test Buff Spike"}, {"tags", {"Attack", "Melee", "Physical", "Shadow Strike"}},
+                                   {"stats", nlohmann::json::object()}, {"levels", buffed}};
     nlohmann::json twoPart = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
         twoPart.push_back({{"level", i},
@@ -1274,6 +1286,28 @@ TEST_CASE("Flame Jet's Fire Bombs, Storm Field's Currents targets, Nether Grasp,
     CHECK(skillWith("Test Bolt", {slow}, {{"slow stacks", 2}}).hitDps == Approx(bolt * 1.10));
     // Barrage Wave Interval shortens a Barrage Terra's waves (owner).
     CHECK(skillWith("Test Star", {"-50% Barrage Wave Interval"}).castsPerSecond == Approx(2.5));
+}
+
+TEST_CASE("Shadows: Shadow Quantity Shadows attack with each cast, the first at full damage, the rest at 30%") {
+    // tlidb Shadow Strike manual + owner, 2026-10-28.
+    const double plain = skillWith("Test Strike", {}).hitDps;
+    CHECK(skillWith("Test Spike", {}).hitDps == Approx(plain));   // no Shadows by default
+    // 2 Shadows: you, the first Shadow, and the second at 30%.
+    CHECK(skillWith("Test Spike", {"+2 Shadow Quantity"}).hitDps == Approx(plain * 2.3));
+    // Shadow Quantity does nothing for other skills.
+    CHECK(skillWith("Test Strike", {"+2 Shadow Quantity"}).hitDps == Approx(plain));
+    // Shadow Damage reaches only the Shadows: 1 + (1 + 0.3 + 0.3) x 1.5.
+    CHECK(skillWith("Test Spike", {"+3 Shadow Quantity", "+50% additional Shadow Damage"}).hitDps == Approx(plain * 3.4));
+    // Shadow Strike Damage reaches the whole skill, and only Shadow Strike skills.
+    CHECK(skillWith("Test Spike", {"+2 Shadow Quantity", "+10% additional Shadow Strike Damage"}).hitDps ==
+          Approx(plain * 2.3 * 1.1));
+    CHECK(skillWith("Test Strike", {"+10% additional Shadow Strike Damage"}).hitDps == Approx(plain));
+    // Despised Shadow's chance counts as its average: 0.99 Shadows, all of the first one's share.
+    CHECK(skillWith("Test Spike", {"33% chance to gain +3 Shadows when using the Shadow Strike skill"}).hitDps ==
+          Approx(plain * 1.99));
+    // Wilt Spike's buff at max (owner): 5 stacks of +3% (multiplies) and its +1 Shadow.
+    CHECK(skillWith("Test Buff Spike", {}).hitDps == Approx(plain * std::pow(1.03, 5) * 2.0));
+    CHECK(skillWith("Test Buff Spike", {}, {{"skill buff stacks", 2}}).hitDps == Approx(plain * std::pow(1.03, 2) * 2.0));
 }
 
 TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Effect, always up with a source") {

@@ -51,7 +51,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -752,6 +752,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // card's Cooldown. Lonely Ensemble's Crimson Shades: one per N Max Spell Burst, up to the cap, each a copy of the
     // Terra with the charge bonus and less damage (owner); ASSUMED all are up and on the dummy (needs a dummy test).
     double terraCastRate = 0.0;
+    // A skill's own buff stacks (Wilt Spike) sit at max while it keeps hitting (owner).
+    if (const Mod* most = db.findOverride("SkillBuffMaxStacks", ctx); most && !cfg.var("skill buff stacks"))
+        cfg.vars["skill buff stacks"] = most->value;
     if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) {
         double maxCharges = s.terraChargeMax + base("TerraChargeMax");
         if (const Mod* cap = db.findOverride("TerraChargeFromSpellBurst", ctx))
@@ -857,6 +860,26 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Effect" bonuses (owner's reading: multiplicative).
     const double laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);
     r.hitsPerCast = 1.0 + (projectiles - 1.0) * laterHit;
+    // Shadows (tlidb Shadow Strike manual, owner 2026-10-28): Shadow Quantity Shadows (none by default) attack with
+    // each cast, using the same skill and hits (both thrusts, Icy Blades), the same crits, ailments and on-hit effects.
+    // On one enemy the first Shadow deals full damage and each further one -70% additional. "Shadow Damage" bonuses
+    // reach only the Shadows' hits. ASSUMED: their ailments carry the same share as their hits (as the Shotgun
+    // Effect's later hits do).
+    if (s.tags & bit(SkillTag::ShadowStrike)) {
+        const double shadows = std::max(0.0, base("ShadowQuantity"));
+        if (shadows > 0.0) {
+            const double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, ctx);
+            const double shadowScale = (1.0 + (inc + db.sum(ModType::Increased, {"ShadowDamage"}, ctx)) / 100.0) /
+                                       (1.0 + inc / 100.0) * db.more({"ShadowDamage"}, ctx);
+            // A fractional count (a chance for more Shadows, averaged) fills the first, full-damage Shadow first.
+            const double weight = (std::min(shadows, 1.0) + kShadowLaterHit * std::max(0.0, shadows - 1.0)) * shadowScale;
+            r.hitsPerCast *= 1.0 + weight;
+            projectiles *= 1.0 + shadows;   // hits landing per cast, for ailments and on-hit effects
+            r.breakdown.add("Shadows", std::format("{:g} Shadows attack with each cast: the first at full damage, the rest at "
+                                                   "{:g}%, Shadow Damage x{:.3f}: x{:.3f} damage per cast",
+                                                   shadows, kShadowLaterHit * 100.0, shadowScale, 1.0 + weight));
+        }
+    }
 
     // --- Ailments: damage over time from Ignite, Wilt and Trauma ------------------------------------
     // tlidb: base damage comes from "Adds X - Y Base <Ailment> Damage" and from a share of the added

@@ -73,6 +73,20 @@ bool applyQualifiers(const std::string& words, Mod& mod, std::string& error) {
             continue;
         }
         if (w == "skill" || w == "skills" || w == "all" || w == "and" || w == "the") continue;
+        // "Shadow Strike (Skill) Damage" is the skill's tag (two words); "Shadow Damage" reaches only the Shadows'
+        // hits (owner).
+        if (w == "shadow") {
+            if (words.compare(i, 6, "strike") == 0) {
+                mod.requiredTags |= bit(SkillTag::ShadowStrike);
+                i += 7;
+            } else if (mod.stat == "Damage") {
+                mod.stat = "ShadowDamage";
+            } else {
+                error = "'shadow' qualifier only works on damage";
+                return false;
+            }
+            continue;
+        }
         if (auto mask = damageTypeMaskFromString(w)) {
             if (!skillQualified) {
                 mod.damageTypes |= *mask;
@@ -391,6 +405,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(^the skill's projectiles' effect after splitting [+-]?[\d.]+% additional damage$|)"
            // Selena: placement, other Terra skills, the medium's exclusivity and the Dance Step timer.
            R"(^the main terra skill is always centered on you and follows you$|^non-main terra skill cannot deal damage$|)"
+           R"(^[+-]?[\d.]+% (?:shadows? )?tracking area(?: for shadow strike skills)?$|)"
            R"(^main skills cannot be supported by other activation mediums$|^the dance step state lasts [\d.]+ ?s$|)"
            R"(^deals [\d.]+ persistent \w+ damage (?:every|per) second for [\d.]+ ?s\.?(?: this damage changes randomly between 50% and 150%\.)?$|)"
            R"(^deals [\d.]+ persistent \w+ damage$)"),
@@ -1183,6 +1198,26 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Shadow Strike (tlidb manual, owner 2026-10-28): Shadow Quantity Shadows attack with each cast. "Shadow Quantity
+        // +1 when buff reaches max stacks" (Wilt Spike): the buff sits at max (owner). Despised Shadow's "33% chance to
+        // gain +3 Shadows" counts as its average (owner).
+        r.push_back(Rule{re(R"(^([+-]?\d+) (?:to )?shadow quantity$|^shadow quantity \+?(\d+)(?: when buff reaches max stacks)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShadowQuantity", ModType::Base, std::stod(m[1].matched ? m[1].str() : m[2].str())));
+                             return true;
+                         }});
+        // Wilt Spike's buff ("Gains 1 stack of buff when this skill hits ... Stacks up to 5 times"): at max while the
+        // skill keeps hitting (owner); Config "skill buff stacks" sets fewer.
+        r.push_back(Rule{re(R"(^skill buff max stacks (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SkillBuffMaxStacks", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([\d.]+)% chance to gain \+?(\d+) shadows when using the shadow strike skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShadowQuantity", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str())));
+                             return true;
+                         }});
         // Barrage Wave Interval (Carpet Bombardment): owner, Fallen Star's comet waves come faster with it.
         r.push_back(qualifiedRule("(?:barrage )?wave interval", "BarrageWaveInterval", ModType::Increased));
 
@@ -1451,6 +1486,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "currents target hit damage boost $1% at most $2 targets"},
         {re(R"(^this skill deals \+?([\d.]+)% additional hit damage to an enemy for every stack of slow that enemy has$)"),
          "slow stack hit damage boost $1%"},
+        {re(R"(^gains 1 stack of buff when this skill hits\. lasts [\d.]+ ?s\. stacks up to (\d+) times?$)"),
+         "skill buff max stacks $1"},
         {re(R"(^while stalker is active, marks all enemies within \+?[\d.]+ ?m\. \+?([\d.]+)% mark effect$)"),
          "stalker marks enemies with $1% mark effect"},
         {re(R"(^for every time you used the supported skill recently, \+?([\d.]+)% mark effect, stacking up to (\d+) times?$)"),
@@ -2140,6 +2177,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "aura")) return "auras";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
+    if (v == "stack of buffs" || v == "stack of buff" || v == "stacks of buffs") return "skill buff stacks";
     if (contains(v, "remaining energy")) return "remaining energy";
     // Mass Effect: "for every +1 Charge" counts the skill's +Max Charges bonuses (its own, talents), not its base
     // charge (owner, 2026-10-25).

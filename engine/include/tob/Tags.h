@@ -48,7 +48,7 @@ enum class SkillTag : std::uint8_t {
     Physical, Fire, Cold, Lightning, Erosion,
     Strength, Dexterity, Intelligence,
     Curse, Aura, Empower, Support, Combo, Beam,
-    Focus, Barrage, Elixir, Chain, Parabolic, Vertical, Terra, Restoration, SlashStrike,
+    Focus, Barrage, Elixir, Chain, Parabolic, Vertical, Terra, Restoration, SlashStrike, ShadowStrike,
     // Not tlidb card tags, set by the engine:
     Tangle,         // the skill is tangled, so "+X% Tangle Damage" applies
     ClockworkCore,  // supported by Clockwork Core, so "Clockwork Core damage" applies
