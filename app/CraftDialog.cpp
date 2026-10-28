@@ -225,8 +225,9 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
         }
         affixLayout->addWidget(box);
     }
-    auto* extraBox = new QGroupBox("Blending (belts) and TOWER Sequence (weapons)");
-    auto* extra = new QFormLayout(extraBox);
+    // Under both pages: legendary belts take blends too, legendary weapons no TOWER Sequence (owner).
+    extraBox_ = new QGroupBox("Blending (belts) and TOWER Sequence (weapons)");
+    auto* extra = extraForm_ = new QFormLayout(extraBox_);
     blending_ = new QComboBox;
     makeSearchable(blending_);
     blendingRoll_ = new RollEditor;
@@ -237,7 +238,6 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     towerRoll_ = new RollEditor;
     extra->addRow("TOWER Sequence", tower_);
     extra->addRow("", towerRoll_);
-    affixLayout->addWidget(extraBox);
 
     organPage_ = new QGroupBox("Organ grafts (up to 2 lines from one legendary)");
     auto* organForm = new QFormLayout(organPage_);
@@ -273,6 +273,7 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     mutationForm->addRow("", legendaryMutationRoll_);
     legendaryForm->addRow(legendaryMutationBox_);
     body_->addWidget(legendaryPage_);
+    body_->addWidget(extraBox_);
     body_->addStretch(1);
 
     summary_ = new QLabel;
@@ -417,6 +418,8 @@ void CraftDialog::fillTypes() {
     affixPage_->setVisible(kind != 2);
     legendaryPage_->setVisible(kind == 2);
     organPage_->setVisible(kind == 1);
+    extraForm_->setRowVisible(tower_, kind != 2);
+    extraForm_->setRowVisible(towerRoll_, kind != 2);
     type_->clear();
     legendary_->clear();
     if (kind == 1) {
@@ -468,8 +471,13 @@ void CraftDialog::typeChanged() {
         if (std::find(gear.begin(), gear.end(), ss(type)) == gear.end()) continue;
         tower_->addItem(qs(s.value("sequence", "")) + ": " + qs(s.value("text", "")), qs(s.value("text", "")));
     }
+    if (kind_->currentIndex() == 2) {
+        tower_->clear();
+        tower_->addItem("(none)", QString());
+    }
     blending_->setEnabled(blending_->count() > 1);
     tower_->setEnabled(tower_->count() > 1);
+    extraBox_->setVisible(blending_->count() > 1 || tower_->count() > 1);
     blendingRoll_->setText({});
     towerRoll_->setText({});
     for (std::vector<AffixRow>* rows : {&prefixes_, &suffixes_})
@@ -877,6 +885,7 @@ QStringList CraftDialog::resolvedLines() const {
         for (const RollEditor* r : legendaryRolls_) add(r->resolved());
         if (corrosion_->currentData().toString() == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             add(legendaryMutationRoll_->resolved());
+        if (!blendingRoll_->text().isEmpty()) add(blendingRoll_->resolved());
         return out;
     }
     if (const nlohmann::json* t = typeData()) {
@@ -913,6 +922,7 @@ nlohmann::json CraftDialog::craftJson() const {
         c["corrosion"] = ss(corrosion_->currentData().toString());
         if (c["corrosion"] == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             c["legendary"]["mutation"] = rollJson(legendaryMutationRoll_);
+        if (!blendingRoll_->text().isEmpty()) c["blending"] = rollJson(blendingRoll_);
         return c;
     }
     c["type"] = ss(type_->currentText());
@@ -960,6 +970,11 @@ void CraftDialog::loadCraft(const nlohmann::json& c) {
         corrosion_->setCurrentIndex(std::max(0, corrosion_->findData(qs(c.value("corrosion", "none")))));
         loading_ = false;
         fillLegendaryLines(l);
+        if (c.contains("blending")) {
+            blending_->setCurrentIndex(std::max(0, blending_->findData(qs(c["blending"].value("text", "")))));
+            blendingRoll_->setText(blendingRoll_->text(), toValues(c["blending"]["values"]));
+        }
+        updateSummary();
         return;
     }
     type_->setCurrentText(qs(c.value("type", "")));

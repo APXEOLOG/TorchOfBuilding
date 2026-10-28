@@ -71,7 +71,7 @@ bool isModelledStat(std::string_view stat) {
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
         "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion", "RippleChance", "RipplePercent",
-        "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase",
+        "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase", "AllBlessingBase", "BlessingMaxFixed",
         // Blessings gained only in ways a dummy test never triggers: no stacks unless set in the Config.
         "FocusBlessingSourceOffDummy", "AgilityBlessingSourceOffDummy", "TenacityBlessingSourceOffDummy",
         "AgilityBlessingSourceSpellBurst", "TenacityBlessingSourceSpellBurst", "FocusBlessingSourceFrostbite",
@@ -337,9 +337,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         if (cap > 0.0) desecrationMax = std::min(desecrationMax, cap);
     }
-    const double maxFocus = std::max(0.0, kBaseMaxBlessings + focusBonus);
-    const double maxAgility = std::max(0.0, kBaseMaxBlessings + agilityBonus);
-    const double maxTenacity = std::max(0.0, kBaseMaxBlessings + tenacityBonus);
+    // Divine Grace: "Max stacks of each Blessing: 4" caps every Blessing at 4 (owner, 2026-10-28): lines raising a
+    // Blessing's max do nothing, and permanent "additional" stacks count within the cap.
+    const Mod* fixedMax = db.findOverride("BlessingMaxFixed", ctx);
+    const double maxFocus = fixedMax ? fixedMax->value : std::max(0.0, kBaseMaxBlessings + focusBonus);
+    const double maxAgility = fixedMax ? fixedMax->value : std::max(0.0, kBaseMaxBlessings + agilityBonus);
+    const double maxTenacity = fixedMax ? fixedMax->value : std::max(0.0, kBaseMaxBlessings + tenacityBonus);
     // Consuming lines (owner: compare the rate of generation with the rate of consumption).
     // Thunderclap / Burst Hammer: each cast spends stacks for its bonus. Casts get it at the rate stacks come back,
     // up to every cast. ASSUMED: when generation falls short, the regular stacks are spent as soon as they come (none
@@ -431,7 +434,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add("Buffs", std::format("Banquet: {:g} Agility stacks lost at max, back at {:.2f}/s, up {:.0f}% of the time",
                                                  lost, rate, uptime * 100.0));
         }
-        const double total = regular + base("Additional" + t + "Blessing");
+        double total = regular + base("Additional" + t + "Blessing");
+        if (fixedMax) total = std::min(total, fixedMax->value);
         cfg.vars[var] = total;
         if (total > 0) cfg.flags[var + " active"] = true;
         if (max > 0 && full && regular >= max - 1e-9) cfg.flags[var + " at max"] = true;
@@ -457,13 +461,22 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (maxAgility >= std::max(maxFocus, maxTenacity)) cfg.flags["agility blessing max highest"] = true;
     if (maxTenacity >= std::max(maxFocus, maxAgility)) cfg.flags["tenacity blessing max highest"] = true;
     // The Blessings' own effects take the exact (possibly time-averaged) stack count.
-    if (focus > 0) db.add(builtin("Damage", ModType::Additional, 5.0 * focus, "Focus Blessing"));
-    if (agility > 0) {
+    // Divine Grace replaces every Blessing's base effect with +X% additional damage per stack, each stack multiplying.
+    // ASSUMED: it also replaces Sacrifice's Tenacity effect.
+    if (const Mod* all = db.findOverride("AllBlessingBase", ctx)) {
+        const double stacks = focus + agility + tenacity;
+        if (stacks > 0)
+            db.add(builtin("Damage", ModType::Additional, (std::pow(1.0 + all->value / 100.0, stacks) - 1.0) * 100.0,
+                           std::format("Blessings, Divine Grace ({:g} stacks)", stacks)));
+    } else if (focus > 0) {
+        db.add(builtin("Damage", ModType::Additional, 5.0 * focus, "Focus Blessing"));
+    }
+    if (agility > 0 && !db.findOverride("AllBlessingBase", ctx)) {
         for (const char* stat : {"AttackSpeed", "CastSpeed"})
             db.add(builtin(stat, ModType::Increased, 4.0 * agility, "Agility Blessing"));
         db.add(builtin("Damage", ModType::Additional, 2.0 * agility, "Agility Blessing"));
     }
-    if (tenacity > 0) {
+    if (tenacity > 0 && !db.findOverride("AllBlessingBase", ctx)) {
         if (const Mod* sacrifice = db.findOverride("TenacityBase", ctx))
             db.add(builtin("Damage", ModType::Additional, sacrifice->value * tenacity, "Tenacity Blessing (Sacrifice)"));
     }
@@ -1421,12 +1434,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (flagSet("InflictFrostbite"))
             bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
         if (tenacity > 0) {
-            SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(maxTenacity + base("AdditionalTenacityBlessing"), 0));
+            SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(fixedMax ? fixedMax->value : maxTenacity + base("AdditionalTenacityBlessing"), 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
             sources(row, ModType::Base, {"MaxTenacityBlessing", "AdditionalTenacityBlessing"}, ctx, false);
         }
         if (focus > 0) {
-            SheetStat& row = add(engineOnly, "Max Focus Blessing", num(maxFocus + base("AdditionalFocusBlessing"), 0));
+            SheetStat& row = add(engineOnly, "Max Focus Blessing", num(fixedMax ? fixedMax->value : maxFocus + base("AdditionalFocusBlessing"), 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
             sources(row, ModType::Base, {"MaxFocusBlessing", "AdditionalFocusBlessing"}, ctx, false);
             if (flagSet("TenacityMaxBonusToFocus") && tenacityBonus != 0)
@@ -1436,7 +1449,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                        num(std::max(agilityBonus, tenacityBonus), 0)});
         }
         if (agility > 0) {
-            SheetStat& row = add(engineOnly, "Max Agility Blessing", num(maxAgility + base("AdditionalAgilityBlessing"), 0));
+            SheetStat& row = add(engineOnly, "Max Agility Blessing", num(fixedMax ? fixedMax->value : maxAgility + base("AdditionalAgilityBlessing"), 0));
             row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
             sources(row, ModType::Base, {"MaxAgilityBlessing", "AdditionalAgilityBlessing"}, ctx, false);
         }

@@ -2333,6 +2333,19 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make(name + "BlessingSourceOffDummy", ModType::Flag, 1.0));
                              return true;
                          }});
+        // Divine Grace (a Blending Ritual, owner's hover 2026-10-28): "Changes the base effect of all Blessings to: +4%
+        // additional damage and -4% additional damage taken (multiplies) | Max stacks of each Blessing: 4".
+        r.push_back(Rule{re(std::string(R"(^changes the base effect of all blessings to: )") + kNum +
+                            R"(% additional damage(?: and [+-]?[\d.]+% additional damage taken)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AllBlessingBase", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^max stacks of each blessing: (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BlessingMaxFixed", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Sacrifice (core talent): "Changes the base effect of Tenacity Blessing to: +8% additional damage" per stack.
         r.push_back(Rule{re(std::string(R"(^changes the base effect of tenacity blessing to: )") + kNum + R"(% additional damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {

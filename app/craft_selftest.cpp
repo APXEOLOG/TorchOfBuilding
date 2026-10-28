@@ -1870,6 +1870,111 @@ int main(int argc, char* argv[]) {
                   hasLine("Main Hand", "+85% Gear Physical Damage"),
               "imported game-log items are worn with their rolled lines");
 
+        // The owner's worn items (2026-10-28 log), with the real id table: tier 80 is the corroded T0 ("0+"), a two-part
+        // base affix and Blending line ("Immune to Slow Immune to Weaken" in the id table, " | " in ours), a shield's
+        // TOWER line under another group's id, a corroded Vorax limb with no corroded organ, a ring affix tier tlidb
+        // lacks (T7), and a corroded legendary belt with a Blending line.
+        const std::string ownerLog =
+            "|   +wearItems+1+PageId [-1]\n"
+            "|   |         | +Item+BaseId [4531]\n"
+            "|   |         | |    +Level [100]\n"
+            "|   |         | |    +Corrode [true]\n"
+            "|   |         | |    +Prefix+1+Id [130200080]\n"
+            "|   |         | |    |      | +DynArgs+1 [4.0]\n"
+            "|   |         | |    +Suffix+1+Id [140200080]\n"
+            "|   |         | |    |      | +DynArgs+1 [76.0]\n"
+            "|   |         | +Index [5]\n"
+            "|   |         +2+PageId [-1]\n"
+            "|   |         | +Item+BaseId [4411]\n"
+            "|   |         | |    +Level [100]\n"
+            "|   |         | |    +ChipAffix+1+Id [160584082]\n"
+            "|   |         | |    |         | +DynArgs+1 [25.0]\n"
+            "|   |         | |    |         | |       +2 [-25.0]\n"
+            "|   |         | +Index [3]\n"
+            "|   |         +3+PageId [-1]\n"
+            "|   |         | +Item+BaseId [4731]\n"
+            "|   |         | |    +Level [100]\n"
+            "|   |         | |    +BaseAffix+1+Id [1502317]\n"
+            "|   |         | |    +EnchantAffixs+1+Id [3502008]\n"
+            "|   |         | +Index [8]\n"
+            "|   |         +4+PageId [-1]\n"
+            "|   |         | +Item+BaseId [380004]\n"
+            "|   |         | |    +Level [89]\n"
+            "|   |         | |    +Corrode [true]\n"
+            "|   |         | |    +Prefix+1+Id [51413051]\n"
+            "|   |         | |    |      | +DynArgs+1 [19.0]\n"
+            "|   |         | |    |      +2+Id [251320900]\n"
+            "|   |         | |    |      | +DynArgs+1 [3.0]\n"
+            "|   |         | +Index [4]\n"
+            "|   |         +5+PageId [-1]\n"
+            "|   |         | +Item+BaseId [4643]\n"
+            "|   |         | |    +Level [90]\n"
+            "|   |         | |    +Suffix+1+Id [110210007]\n"
+            "|   |         | |    |      | +DynArgs+1 [11.0]\n"
+            "|   |         | +Index [6]\n";
+        const auto ownerItems = gamelog::importGear(gamelog::wornItems(ownerLog), data, data.itemIds);
+        std::map<std::string, const gamelog::Imported*> bySlot;
+        std::vector<std::string> ownerNotes;
+        for (const auto& i : ownerItems) {
+            bySlot[i.slot] = &i;
+            for (const auto& n : i.notes) {
+                std::cout << "    owner item note: " << n << "\n";
+                ownerNotes.push_back(n);
+            }
+        }
+        auto craftOf = [&](const std::string& slot) { return bySlot.contains(slot) ? bySlot[slot]->craft : nlohmann::json(); };
+        const nlohmann::json pendant = craftOf("Amulet"), shield = craftOf("Off Hand"), belt = craftOf("Belt"),
+                             limb = craftOf("Chest"), ring = craftOf("Ring 1");
+        check(pendant.is_object() && pendant["prefixes"].size() == 1 && pendant["prefixes"][0].value("tier", "") == "0+" &&
+                  pendant["suffixes"].size() == 1 && pendant["suffixes"][0].value("tier", "") == "0+" &&
+                  pendant.value("corrosion", "") == "void",
+              "a game-log affix tier 80 is the corroded T0 (0+), and a corroded crafted item reads as Void");
+        check(shield.is_object() && shield.contains("tower") &&
+                  shield["tower"].value("text", "").starts_with("Converts 25% of Physical Damage taken"),
+              "a shield's TOWER line is found under another gear group's id");
+        check(belt.is_object() && belt["base_affixes"].size() == 1 &&
+                  belt["base_affixes"][0].value("text", "") == "Immune to Slow | Immune to Weaken" && belt.contains("blending") &&
+                  belt["blending"].value("text", "").starts_with("[Bunch]"),
+              "two-part base affix and Blending lines match the id table's text");
+        check(limb.is_object() && limb.value("corrosion", "") == "festered" && limb.contains("organ"),
+              "a corroded Vorax limb with no corroded organ reads as Festered");
+        check(ring.is_object() && ring["suffixes"].size() == 1 && ring["suffixes"][0].value("tier", "") == "6" &&
+                  std::any_of(ownerNotes.begin(), ownerNotes.end(), [](const std::string& n) { return n.find("tier 7 isn't in tlidb") != std::string::npos; }),
+              "an affix tier tlidb lacks goes on the nearest tier, with a note");
+        check(std::none_of(ownerNotes.begin(), ownerNotes.end(), [](const std::string& n) { return n.find("left out") != std::string::npos || n.find("check it") != std::string::npos; }),
+              "the owner's worn crafted items import with no left-out lines");
+        const std::string omniLog =
+            "|   +wearItems+1+PageId [-1]\n"
+            "|   |         | +Item+BaseId [4725]\n"
+            "|   |         | |    +UniqueItmId [113342]\n"
+            "|   |         | |    +Corrode [true]\n"
+            "|   |         | |    +Prefix+1+Id [51534210]\n"
+            "|   |         | |    |      | +DynArgs+1 [54.0]\n"
+            "|   |         | |    |      +2+Id [51534221]\n"
+            "|   |         | |    |      | +DynArgs+1 [20.0]\n"
+            "|   |         | |    |      +3+Id [51534240]\n"
+            "|   |         | |    |      | +DynArgs+1 [78.0]\n"
+            "|   |         | |    +EnchantAffixs+1+Id [3704000]\n"
+            "|   |         | +Index [8]\n";
+        const auto omni = gamelog::importGear(gamelog::wornItems(omniLog), data, data.itemIds);
+        for (const auto& n : omni.empty() ? std::vector<std::string>() : omni[0].notes) std::cout << "    omni note: " << n << "\n";
+        check(omni.size() == 1 && omni[0].craft.value("corrosion", "") == "desecration" && omni[0].notes.empty() &&
+                  omni[0].craft.contains("blending") && omni[0].craft["blending"].value("text", "").starts_with("[Divine Grace]"),
+              "a legendary with two corroded lines reads as Desecration without a warning, and keeps its blend (the id "
+              "table names Divine Grace only)");
+        nlohmann::json omniBuild = nlohmann::json::object();
+        GearEditor omniTab(data);
+        omniTab.setBuild(&omniBuild);
+        omniTab.importItems({{omni[0].slot, omni[0].craft}});
+        std::cout << "    omni item: " << omniBuild["items"].dump() << "\n";
+        bool graceLines = false, fixedLine = false;
+        for (const auto& item : omniBuild["items"])
+            for (const auto& l : item["lines"]) {
+                graceLines |= l.get<std::string>().starts_with("[Divine Grace] Changes the base effect of all Blessings");
+                fixedLine |= l == "Max stacks of each Blessing: 4";
+            }
+        check(graceLines && fixedLine, "a legendary belt's blend becomes its lines in the build");
+
         // Talents (Goddess of Knowledge: x 3, y 1 is column 0, row 2; core 1200 is the second 12-point core), the
         // trait tree from its node ids, and a level 50 Origin memory (trait level 3).
         // Skills come from the per-item login lines; a support's level from its record in a dump.

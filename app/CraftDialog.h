@@ -11,6 +11,7 @@
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
+class QGroupBox;
 class QGridLayout;
 class QLabel;
 class QVBoxLayout;
@@ -110,6 +111,8 @@ private:
     RollEditor* legendaryMutationRoll_;
     QVBoxLayout* body_;
     QWidget* affixPage_;
+    QGroupBox* extraBox_;      // Blending and TOWER Sequence, under either page
+    QFormLayout* extraForm_;
     QWidget* legendaryPage_;
     QVBoxLayout* legendaryLines_;
     QVBoxLayout* baseAffixBox_;

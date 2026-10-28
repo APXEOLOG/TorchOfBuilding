@@ -171,7 +171,8 @@ std::vector<Item> wornItems(const std::string& text) {
 
 namespace {
 
-// For comparing tlidb's page text with our data: lower case, no spaces, one kind of dash.
+// For comparing tlidb's page text with our data: lower case, no spaces or '|' (the id table joins a two-part line
+// with a space, our data with " | "), one kind of dash.
 std::string norm(const std::string& s) {
     std::string out;
     for (std::size_t i = 0; i < s.size(); ++i) {
@@ -180,7 +181,7 @@ std::string norm(const std::string& s) {
             (static_cast<unsigned char>(s[i + 2]) == 0x93 || static_cast<unsigned char>(s[i + 2]) == 0x94)) {
             out += '-';
             i += 2;
-        } else if (!std::isspace(c)) {
+        } else if (!std::isspace(c) && c != '|') {
             out += static_cast<char>(std::tolower(c));
         }
     }
@@ -230,11 +231,13 @@ std::string idText(const nlohmann::json& table, long long id) {
     return table.contains(key) ? table[key].get<std::string>() : std::string();
 }
 
-// A crafted or Vorax affix: family = id / 100, tier = id % 100 ("0", "1", ...). The tier whose ranges hold the rolls
-// is taken, the id's own tier first.
-bool affixRow(const nlohmann::json& rows, const Affix& a, nlohmann::json& out) {
+// A crafted or Vorax affix: family = id / 100, tier = id % 100 ("0", "1", ...; 80 is "0+", the corroded T0, read from
+// the owner's items on 2026-10-28: their rolls sit in tlidb's 0+ ranges). The tier whose ranges hold the rolls is
+// taken, the id's own tier first; with none, the tier nearest the first roll (tlidb lacks some low tiers, e.g. a
+// ring's T7 Critical Strike Rating), and `note` says so.
+bool affixRow(const nlohmann::json& rows, const Affix& a, nlohmann::json& out, std::string& note) {
     const long long family = a.id / 100;
-    const std::string tier = std::to_string(a.id % 100);
+    const std::string tier = a.id % 100 == 80 ? "0+" : std::to_string(a.id % 100);
     const nlohmann::json* pick = nullptr;
     for (const auto& r : rows) {
         if (r.value("family", 0LL) != family) continue;
@@ -248,6 +251,18 @@ bool affixRow(const nlohmann::json& rows, const Affix& a, nlohmann::json& out) {
     if (!pick)
         for (const auto& r : rows)
             if (r.value("family", 0LL) == family && r.value("tier", "") == tier) pick = &r;
+    if (!pick && !a.values.empty()) {
+        double best = std::numeric_limits<double>::max();
+        for (const auto& r : rows) {
+            if (r.value("family", 0LL) != family) continue;
+            const auto rs = ranges(r.value("text", ""));
+            if (rs.empty()) continue;
+            const double gap = std::max({0.0, rs[0].first - a.values[0], a.values[0] - rs[0].second});
+            if (gap < best) best = gap, pick = &r;
+        }
+        if (pick) note = "affix " + std::to_string(a.id) + ": tier " + tier + " isn't in tlidb's table, so the roll was put on T" +
+                         pick->value("tier", "") + " (" + pick->value("text", "") + ")";
+    }
     if (!pick) return false;
     out = {{"family", family}, {"tier", pick->value("tier", "")}, {"upgrade", 0}, {"values", fit(a.values, pick->value("text", ""))}};
     return true;
@@ -261,6 +276,16 @@ std::string findLine(const nlohmann::json& list, const std::string& text) {
         const std::string t = e.is_string() ? e.get<std::string>() : e.value("text", "");
         if (norm(t) == want) return t;
     }
+    return {};
+}
+
+// A Blending line: the id table names some blends only ("Divine Grace" for "[Divine Grace] Changes the base effect of
+// all Blessings to: ..."), so a bare name matches the line it heads.
+std::string findBlend(const nlohmann::json& list, const std::string& text) {
+    if (std::string line = findLine(list, text); !line.empty() || text.empty() || !list.is_array()) return line;
+    const std::string head = norm("[" + text + "]");
+    for (const auto& e : list)
+        if (e.is_string() && norm(e.get<std::string>()).starts_with(head)) return e.get<std::string>();
     return {};
 }
 
@@ -360,12 +385,29 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
         legendary["mutation"] = {{"text", line}, {"values", fit(a.values, line)}};
     }
     if (corrosion == "none" && corrodedLines > 0) {
-        // ASSUMED: one corroded line is Arrogance, two Desecration, more Void (matches the owner's Israfel's Laws).
+        // Arrogance corrodes one line and Desecration two (owner); no outcome corrodes more.
         corrosion = corrodedLines == 1 ? "arrogance" : corrodedLines == 2 ? "desecration" : "void";
-        out.notes.push_back(slotNote(it) + ": corrosion read as " + corrosion + " from " + std::to_string(corrodedLines) +
-                            " corroded line(s); check it");
+        if (corrodedLines > 2)
+            out.notes.push_back(slotNote(it) + ": " + std::to_string(corrodedLines) +
+                                " corroded lines, more than any corrosion gives; the editor keeps none of them corroded");
+    } else if (corrosion == "none" && it.corroded) {
+        corrosion = "void";
     }
+    nlohmann::json blending;
+    // Legendary belts take blends; legendary weapons cannot be sequenced (owner), so a TOWER line here is unexpected.
+    for (const auto& [list, what] : {std::pair{&it.tower, "TOWER Sequence"}, std::pair{&it.blending, "Blending"}})
+        for (const Affix& a : *list) {
+            const std::string text = idText(ids["affixes"], a.id);
+            const std::string line = list == &it.blending ? findBlend(data.crafting.value("blending", nlohmann::json::array()), text) : "";
+            if (!line.empty()) {
+                blending = {{"text", line}, {"values", fit(a.values, line)}};
+                continue;
+            }
+            out.notes.push_back(slotNote(it) + ": " + what + " " + std::to_string(a.id) + (text.empty() ? "" : " (" + text + ")") +
+                                (list == &it.tower ? " left out (legendary weapons can't be sequenced)" : " left out (not in tlidb's Blending Rituals)"));
+        }
     out.craft = {{"kind", "legendary"}, {"corrosion", corrosion}, {"legendary", legendary}};
+    if (!blending.is_null()) out.craft["blending"] = blending;
     return out;
 }
 
@@ -387,8 +429,10 @@ Imported craftedItem(const Item& it, const nlohmann::json& base, const CraftData
     for (auto [list, key] : {std::pair{&it.prefixes, "prefixes"}, std::pair{&it.suffixes, "suffixes"}})
         for (const Affix& a : *list) {
             nlohmann::json row;
-            if (affixRow(typeData.value(key, nlohmann::json::array()), a, row)) {
+            std::string note;
+            if (affixRow(typeData.value(key, nlohmann::json::array()), a, row, note)) {
                 craft[key].push_back(row);
+                if (!note.empty()) out.notes.push_back(slotNote(it) + ": " + note);
                 continue;
             }
             // A Vorax limb's grafted organ: a legendary's fixed line ("Absolve My Sin" of Silent Avowal).
@@ -423,8 +467,17 @@ Imported craftedItem(const Item& it, const nlohmann::json& base, const CraftData
     }
     auto extra = [&](const std::vector<Affix>& list, const nlohmann::json& options, const char* key, const char* what) {
         for (const Affix& a : list) {
-            const std::string text = idText(ids["affixes"], a.id);
-            const std::string line = findLine(options, text);
+            std::string text = idText(ids["affixes"], a.id);
+            // A TOWER line's last three digits name its gear group (009 bows, 032 wands, 080-082 shields), and tlidb's id
+            // table has each line under one group only; the text is the same for every group.
+            const std::string prefix = std::to_string(a.id / 1000);
+            if (text.empty() && key == std::string("tower"))
+                for (const auto& [id, t] : ids["affixes"].items())
+                    if (id.size() == prefix.size() + 3 && id.starts_with(prefix)) {
+                        text = t.get<std::string>();
+                        break;
+                    }
+            const std::string line = key == std::string("blending") ? findBlend(options, text) : findLine(options, text);
             if (line.empty()) {
                 out.notes.push_back(slotNote(it) + ": " + what + " " + std::to_string(a.id) + (text.empty() ? "" : " (" + text + ")") +
                                     " left out");
@@ -435,10 +488,13 @@ Imported craftedItem(const Item& it, const nlohmann::json& base, const CraftData
     };
     extra(it.tower, data.crafting.value("tower_sequence", nlohmann::json::array()), "tower", "tower line");
     extra(it.blending, data.crafting.value("blending", nlohmann::json::array()), "blending", "blending line");
-    if (it.corroded && craft["corrosion"] == "none") {
-        craft["corrosion"] = "void";   // ASSUMED: tiers and values already show any other corrosion's effect
-        out.notes.push_back(slotNote(it) + ": corroded; read as Void (values only), check it");
-    }
+    // Any other corrosion's effect already shows in the tiers and values read above, so the item is marked corroded
+    // only: Void for crafted gear, Festered for a Vorax limb. A corroded organ line needs a limb outcome that picks
+    // random lines: Hyperplastic for one, Limb-Stitched for two (owner).
+    int corrodedOrgans = 0;
+    for (const auto& l : organ.is_null() ? nlohmann::json::array() : organ["lines"]) corrodedOrgans += l.value("corroded", false);
+    if (it.corroded && craft["corrosion"] == "none")
+        craft["corrosion"] = !vorax ? "void" : corrodedOrgans == 1 ? "hyperplastic" : corrodedOrgans == 2 ? "stitched" : "festered";
     out.craft = craft;
     return out;
 }

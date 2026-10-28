@@ -2411,6 +2411,26 @@ TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer,
           Approx(plain * 1.2));
 }
 
+TEST_CASE("Divine Grace: every Blessing stack is +4% additional damage (multiplies), each Blessing's max fixed at 4") {
+    // A Blending Ritual (tlidb's Belt page), worn by the owner on Omni-Elixir Notes. It caps every Blessing at 4, max
+    // stack bonuses and permanent stacks included (owner, 2026-10-28). ASSUMED: the change replaces Sacrifice's.
+    const char* grace = "[Divine Grace] Changes the base effect of all Blessings to: +4% additional damage and -4% additional "
+                        "damage taken (multiplies)";
+    const char* fixed = "Max stacks of each Blessing: 4";
+    const char* focusOnHit = "+100% chance to gain 1 stack of Focus Blessing on hit";
+    const char* tenacityOnHit = "+50% chance to gain 1 stack(s) of Tenacity Blessing when hitting an enemy";
+    const char* sacrifice = "[Sacrifice] Changes the base effect of Tenacity Blessing to: +8% additional damage";
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    CHECK(skillWith("Test Bolt", {grace, fixed}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit}).hitDps == Approx(plain * std::pow(1.04, 4)));
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, "+2 to Max Focus Blessing Stacks"}).hitDps ==
+          Approx(plain * std::pow(1.04, 4)));
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, "Own 2 additional stacks of Focus Blessing"}).hitDps ==
+          Approx(plain * std::pow(1.04, 4)));
+    CHECK(skillWith("Test Bolt", {grace, fixed, "Own 2 additional stacks of Focus Blessing"}).hitDps == Approx(plain * std::pow(1.04, 2)));
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, tenacityOnHit, sacrifice}).hitDps == Approx(plain * std::pow(1.04, 8)));
+}
+
 TEST_CASE("Blessings: additional stacks, max stack sharing, sources that need the build, stack conditions") {
     const char* sacrifice = "[Sacrifice] Changes the base effect of Tenacity Blessing to: +8% additional damage";
     const char* onHit = "+50% chance to gain 1 stack(s) of Tenacity Blessing when hitting an enemy";
