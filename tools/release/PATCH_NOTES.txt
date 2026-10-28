@@ -1,6 +1,12 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.10
+--------------
+Fixes (from alpha testers)
+- The toolbar no longer has its own Save button next to File; File -> Save and Ctrl+S save.
+- The drop-downs (File, Import / Share, View, Help) no longer show a small arrow.
+
 0.1.0-alpha.9
 -------------
 Defences

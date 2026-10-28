@@ -547,13 +547,14 @@ nlohmann::json emptyBuild() {
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    // The toolbar: File, Save, Undo and Redo, then Import / Share, View and Help as drop-downs, and the build's name.
+    // The toolbar: File, Undo and Redo, then Import / Share, View and Help as drop-downs, and the build's name.
     auto* toolbar = addToolBar("Build");
     toolbar->setMovable(false);
     auto dropDown = [toolbar](const QString& text) {
         auto* button = new QToolButton;
         button->setText(text);
         button->setPopupMode(QToolButton::InstantPopup);
+        button->setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }");   // no arrow (testers)
         auto* menu = new QMenu(button);
         button->setMenu(menu);
         toolbar->addWidget(button);
@@ -569,9 +570,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     QAction* save = file->addAction("Save");
     QAction* saveAs = file->addAction("Save as...");
     QAction* reload = file->addAction("Reload");
-    toolbar->addAction(save);   // also on its own: the one used most
     // A drop-down's actions are only in a hidden menu: on the window too, so their shortcuts work.
-    addActions({newAction, open, saveAs});
+    addActions({newAction, open, save, saveAs});
     newAction->setShortcut(QKeySequence::New);
     open->setShortcut(QKeySequence::Open);
     save->setShortcut(QKeySequence::Save);
