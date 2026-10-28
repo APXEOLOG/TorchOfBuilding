@@ -1940,6 +1940,32 @@ int main(int argc, char* argv[]) {
         const auto charNotes = gamelog::applyCharacter(charBuild, character);
         std::cout << "    imported character: " << charBuild.dump() << "\n";
         check(charBuild.value("character_level", 0) == 97, "a game-log character level is read from the player record");
+        {
+            // The owner's copy of the alpha tester's Ranger page (2026-10-28): a prism replacing the core talent, on a
+            // page with a core talent, crashed alpha 8 (its core became a string).
+            const std::string rangerLog =
+                "+geniusInfos+info+1+geniusCareerId [43]\n"
+                "|           |    | +geniusList+1+geniusId [43010300]\n"
+                "|           |    | |          | +point [3]\n"
+                "|           |    | |          | +position+x [3]\n"
+                "|           |    | |          | |        +y [1]\n"
+                "|           |    | +prismInfo+geniusId [43060200]\n"
+                "|           |    | |         +item+BaseAttrAffix+1+Id [1204509011]\n"
+                "|           |    | |         |    +BaseAffix+1+Id [1204210141]\n"
+                "|           |    | |         |    +Prefix+1+Id [1234308011]\n"
+                "|           |    | |         |    |      +2+Id [1234300081]\n"
+                "|           |    | +bonusGeniusInfo+1+key [0]\n"
+                "|           |    |                 | +value+geniusId [43001100]\n"
+                "+playerData+HeroPurchaseId [8003]\n"
+                "|          +Level [97]\n"
+                "|          +HeroId [1300]\n";
+            const auto ranger = gamelog::importCharacter(rangerLog, skillJson, boards, readJson(json / "hero_traits.json"),
+                                                         readJson(json / "item_ids.json"), data.prisms);
+            const nlohmann::json page = ranger.talents.is_array() && ranger.talents.size() == 1 ? ranger.talents[0] : nlohmann::json();
+            check(page.is_object() && page["core"].is_array() && page["core"].size() == 1 &&
+                      page["core"][0] == "Unmatched Valor" && page.contains("prism"),
+                  "a game-log prism replacing the core talent leaves the page's core a list of that one talent");
+        }
         // Two sheets: the imported hero's (8003), then another character's (18001) after a switch.
         const std::string sheetLog =
             "[x][0]TLLua: Display: [Game] UIModelShowCfgMgr:GetHeroShowResourceInfo HeroPurchaseId ==  8003\n"

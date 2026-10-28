@@ -661,7 +661,7 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
     // (as installing it in the Talents tab does).
     if (const Node* prism = info.get("prismInfo"); prism && !prism->kids.empty())
         if (nlohmann::json p = prismOf(*prism, prisms, ids, name, notes); p.is_object()) {
-            if (p.contains("core") && !core.empty()) out["core"] = {p["core"]};
+            if (p.contains("core") && !core.empty()) out["core"] = nlohmann::json::array({p["core"]});
             out["prism"] = p;
         }
     return out;
