@@ -233,6 +233,7 @@ constexpr StatWords kAdditionalStats[] = {
     {"skill effect duration", "SkillEffectDuration", ModType::Additional},
     // Not a Projectile Speed bonus for lines that count those (owner, 2026-10-28): its own multiplier.
     {"projectile speed", "ProjectileSpeed", ModType::Additional},
+    {"origin of spirit magus effect", "OriginEffect", ModType::Additional},
 };
 
 constexpr StatWords kFlatStats[] = {
@@ -414,6 +415,14 @@ const std::vector<std::regex>& inertPatterns() {
         // Blocking: the dummy never attacks, so nothing triggered by a block happens (owner, 2026-10-27). Lines that
         // read Block Chance are modelled.
         re(R"(\b(when blocking|on block|triggered on block)\b)"),
+        // Blend / core talent lines with no DPS effect on the dummy: Joined Force's first line (its second carries the
+        // merge), Blunt's enemy Injury Buffer (tlidb hover: "Delays a portion of Hit Damage taken in the next 4s", so
+        // the damage still lands), Command (tlidb hover: Synthetic Troop minions only), Centralize (the dummy sits at
+        // max Fervor Rating and never hits you), Resistance's ailment avoidance (tlidb writes "avoidElemental"), and
+        // Rotted Taboo's self damage.
+        re(R"(^(off-hand weapons do not participate in attacks(?: while dual wielding)?|enemies [+-]?[\d.]+% injury buffer|)"
+           R"(\+ ?\d+ command per second|gains additional fervor rating equal to .*|)"
+           R"([+-]?[\d.]+% chance to avoid ?elemental ailments(?: for every .*)?|takes \d+ true damage when casting a skill.*)$)"),
         // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
         // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
         re(R"(projectile max deviation angle|feline figure area)"),
@@ -2346,6 +2355,87 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("BlessingMaxFixed", ModType::Override, std::stod(m[1].str())));
                              return true;
                          }});
+        // Transition (core talent / blend): "When casting a skill, there is a 50% chance for that cast to deal +16%
+        // additional damage". Averaged over casts it is chance x bonus as one additional multiplier (independent of the
+        // other multipliers, so the mean of the product is the product of the means).
+        r.push_back(Rule{re(std::string(R"(^when casting a skill, there is an? ([\d.]+)% chance for that cast to deal )") + kNum +
+                            R"(% additional damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("Damage", ModType::Additional,
+                                                std::stod(m[1].str()) / 100.0 * std::stod(m[2].str())));
+                             return true;
+                         }});
+        // Impermanence: "-90% additional Min Physical Damage, and +80% additional Max Physical Damage".
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional min (\w+ )?damage,? and )" + kNum +
+                            R"(% additional max (\w+ )?damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod lo = make("MinDamage", ModType::Additional, std::stod(m[1].str()));
+                             Mod hi = make("MaxDamage", ModType::Additional, std::stod(m[3].str()));
+                             if (!applyQualifiers(m[2].str(), lo, err) || !applyQualifiers(m[4].str(), hi, err)) return false;
+                             out.push_back(std::move(lo));
+                             out.push_back(std::move(hi));
+                             return true;
+                         }});
+        // Joined Force: "Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon"
+        // (with "Off-Hand Weapons do not participate in Attacks while Dual Wielding", inert): the off-hand's share
+        // joins the main hand, as Joined Forces / Conspire do (confirmed).
+        r.push_back(Rule{re(std::string(R"(^adds )") + kNum +
+                            R"(% of the damage of the off-hand weapon to the final damage of the main-hand weapon$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("OffHandMerge", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Play Safe: "100% of the bonuses and additional bonuses to Cast Speed is also applied to Spell Burst Charge
+        // Speed" (tlidb Spell Burst page: "100% of Cast Speed bonuses and additional bonuses").
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% of (?:the )?(?:bonuses and additional bonuses to cast speed|cast speed bonuses and additional bonuses) )"
+                            R"((?:is|are) also applied to spell burst charge speed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CastSpeedToBurstCharge", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Ambition: "+100% chance to gain 10 Fervor rating on hit" and "Gains Fervor when there are enemies Nearby"
+        // (the dummy is Nearby): Fervor sources; the dummy sits at max Fervor Rating (confirmed).
+        r.push_back(Rule{re(R"(^(?:\+?[\d.]+% chance to gain \d+ fervor rating on hit|gains fervor when there are enemies nearby)$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FervorSource", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Thrice Lucky: "Very Lucky Damage" (tlidb hover: "Roll damage three times and take the most favorable result").
+        r.push_back(Rule{re(R"(^(?:deals )?very lucky damage$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("VeryLuckyDamage", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Cohesion: "+40% additional Critical Strike Rating for the next Main Skill used every 1 s". One use per interval
+        // gets it (owner, 2026-10-28); the engine blends a boosted and a plain pass by that share of uses. group = the
+        // interval in seconds.
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% additional critical strike rating for the next main skill used every ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("CritRating", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"cohesion boost"});
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Blend and core talent lines for skill kinds or mechanics the engine does not model yet: they fail with a
+        // reason, never silently.
+        for (auto [pattern, reason] : {
+                 std::pair{R"(^max sentry quantity \+?\d+$|additional cast speed for sentry skills$|)"
+                           R"(if sentry skill is not used in the last|sentries' cast frequency$)",
+                           "Sentry skills are not modelled yet"},
+                 std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
+                 std::pair{R"(elixir skill effect while affected by no more than)", "Elixir skills are not modelled yet"},
+                 std::pair{R"(ill omen cumulative efficiency$)", "Ill Omen is not modelled yet"},
+             }) {
+            const std::string why = reason;
+            r.push_back(Rule{re(std::string("^(?=.*(?:") + pattern + ")).*$"),
+                             [why](const std::smatch&, std::vector<Mod>&, std::string& err) {
+                                 err = why;
+                                 return false;
+                             }});
+        }
         // Sacrifice (core talent): "Changes the base effect of Tenacity Blessing to: +8% additional damage" per stack.
         r.push_back(Rule{re(std::string(R"(^changes the base effect of tenacity blessing to: )") + kNum + R"(% additional damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -2533,6 +2623,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         return result;
     }
     if (tryFixed(s, result, source)) return result;
+    // Whole lines with no DPS effect whose later sentence would otherwise parse on its own. Centralize: "Consumes half
+    // of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed" (the dummy never hits you).
+    static const std::regex kInertWhole = re(R"(^consumes half of current fervor rating when hit\b.*$)");
+    if (std::regex_match(s, kInertWhole)) {
+        result.ok = true;
+        result.inert = true;
+        return result;
+    }
     for (const Rule& rule : wholeLineRules()) {
         std::smatch wm;
         if (!std::regex_match(s, wm, rule.pattern)) continue;
@@ -2750,6 +2848,8 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kWhile = re(R"(^(.*) while (not )?(.+)$)");
     // "+12% Spell Damage when holding a Shield": a Config switch, like "dual wielding".
     static const std::regex kWhenHolding = re(R"(^(.*) when holding an? (shield|one-handed weapon|two-handed weapon)$)");
+    // "+10% additional Base Damage for Two-Handed Weapons": the same switch as "when holding a two-handed weapon".
+    static const std::regex kForTwoHanded = re(R"(^(.*) for two-handed weapons?$)");
     // "+25% additional damage for Main-Hand Weapons", "Adds 92 - 122 Physical Damage to the Main-Hand Weapon",
     // "+25% Main-Hand Weapon Attack Speed": only that hand's swings (owner: the sheet shows each hand's crit).
     static const std::regex kForHand = re(R"(^(.*?) (?:for|to) (?:the )?(main|off)-hand weapons?$)");
@@ -2799,6 +2899,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         conditions.push_back({"consuming demolisher charge"});
         s = m[1].str();
     }
+    // Caged Fury: "If you have moved 12m or more in the last 1s, ..." / "If you have moved less than 12m in the last
+    // 1s, ...": a Config switch, "moved 12 m in the last 1 s", off by default (owner, 2026-10-28).
+    static const std::regex kMovedInLast =
+        re(R"(^if you have moved (?:(\d+(?:\.\d+)?) ?m or more|less than (\d+(?:\.\d+)?) ?m) in the last ([\d.]+) ?s, (.+)$)");
+    if (std::regex_match(s, m, kMovedInLast)) {
+        const bool less = m[2].matched;
+        conditions.push_back({"moved " + (less ? m[2].str() : m[1].str()) + " m in the last " + m[3].str() + " s", less});
+        s = m[4].str();
+    }
     for (bool changed = true; changed;) {
         changed = false;
         if (std::regex_match(s, m, kConsumesDemolisher)) {
@@ -2845,6 +2954,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         } else if (std::regex_match(s, m, kHandPrefix)) {
             conditions.push_back({m[2].str() + " hand"});
             s = m[1].str() + m[3].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kForTwoHanded)) {
+            conditions.push_back({"holding a two-handed weapon"});
+            s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kWhenHolding)) {
             conditions.push_back({"holding a " + m[2].str()});

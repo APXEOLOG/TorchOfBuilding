@@ -698,6 +698,10 @@ TEST_CASE("Joined Forces adds 60% of the off-hand to the main hand") {
     build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"Joined Forces"}}});
     SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
     CHECK(r.dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8 * 1.1));   // (240 + 30) x 200% x 0.5 armor; still dual wielding
+    // Joined Force (core talent / blend) writes the share out.
+    build["items"].back()["lines"] = {"Off-Hand Weapons do not participate in Attacks while Dual Wielding",
+                                      "Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8 * 1.1));
 }
 
 TEST_CASE("Multi-part attacks report each part and can leave parts out of the total") {
@@ -1773,6 +1777,115 @@ TEST_CASE("Lucky damage and min/max damage change the average roll") {
     CHECK(skillWith("Test Spark", {"Lucky Damage"}).averageHit == Approx(plain * 200.0 / 150.0));
     CHECK(skillWith("Test Spark", {"+50% additional Max Damage"}).averageHit == Approx(plain * 225.0 / 150.0));
     CHECK(skillWith("Test Spark", {"Lucky Damage", "+50% additional Max Damage"}).averageHit == Approx(plain * 2.0));
+}
+
+TEST_CASE("Blends and core talents: Very Lucky, Transition, Impermanence, two-handed base damage, Play Safe") {
+    // Thrice Lucky (tlidb hover: "Roll damage three times and take the most favorable result"): 0-300 averages 225.
+    const double spark = skillWith("Test Spark", {}).averageHit;
+    CHECK(skillWith("Test Spark", {"[Thrice Lucky] Very Lucky Damage"}).averageHit == Approx(spark * 225.0 / 150.0));
+    CHECK(skillWith("Test Spark", {"Very Lucky Damage", "Lucky Damage"}).averageHit == Approx(spark * 225.0 / 150.0));
+    CHECK(skillWith("Test Spark", {"Very Lucky Damage", "Unlucky Damage"}).averageHit == Approx(spark));   // ASSUMED
+    CHECK(skillWith("Test Ripple", {"Very Lucky Damage"}).dps == Approx(skillWith("Test Ripple", {}).dps * 1.25));
+
+    // Transition: chance x bonus on average, +8% for each of its three lines.
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    for (const char* t : {"[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage",
+                          "When casting a skill, there is a 25% chance for that cast to deal +32% additional damage",
+                          "When casting a skill, there is a 10% chance for that cast to deal +80% additional damage"})
+        CHECK(skillWith("Test Bolt", {t}).hitDps == Approx(bolt * 1.08));
+
+    // Impermanence on a 240-240 physical weapon: (0.1 + 1.8) / 2 of the roll; a Lightning spell is untouched.
+    const char* imp = "[Impermanence] -90% additional Min Physical Damage, and +80% additional Max Physical Damage";
+    CHECK(skillWith("Test Strike", {imp}).hitDps == Approx(skillWith("Test Strike", {}).hitDps * 0.95));
+    CHECK(skillWith("Test Spark", {imp}).averageHit == Approx(spark));
+
+    // "for Two-Handed Weapons": the "holding a two-handed weapon" Config switch.
+    auto twoHanded = [](bool holding) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Belt"}, {"name", "Test Belt"},
+                                  {"lines", {"+10% additional Base Damage for Two-Handed Weapons"}}});
+        if (holding) build["config"]["flags"] = {"holding a two-handed weapon"};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(twoHanded(true) == Approx(twoHanded(false) * 1.1));
+
+    // Play Safe: Cast Speed bonuses also speed up the Spell Burst charge. 4 casts/s with +100% Cast Speed: a 1 s
+    // recharge bursts every 4th cast (1/s) instead of every 8th.
+    auto burstsPerSecond = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).spellBurstsPerSecond;
+    };
+    const char* playSafe = "[Play Safe] 100% of the bonuses and additional bonuses to Cast Speed is also applied to Spell "
+                           "Burst Charge Speed";
+    CHECK(burstsPerSecond({"+3 Max Spell Burst", "+100% Cast Speed"}) == Approx(0.5));
+    CHECK(burstsPerSecond({"+3 Max Spell Burst", "+100% Cast Speed", playSafe}) == Approx(1.0));
+    CHECK(burstsPerSecond({"+3 Max Spell Burst", "+100% additional Cast Speed", playSafe}) == Approx(1.0));
+}
+
+TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and lines that need a model") {
+    auto stat = [](const char* line) {
+        const ParseResult r = parseModLine(line, "test");
+        return r.ok && !r.mods.empty() ? r.mods[0].stat : std::string();
+    };
+    CHECK(stat("[Ambition] +100% chance to gain 10 Fervor rating on hit") == "FervorSource");
+    CHECK(stat("Gains Fervor when there are enemies Nearby") == "FervorSource");
+    CHECK(stat("+30% additional Origin of Spirit Magus Effect") == "OriginEffect");
+    CHECK(stat("[Joined Force] Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon") ==
+          "OffHandMerge");
+    for (const char* line : {"[Joined Force] Off-Hand Weapons do not participate in Attacks while Dual Wielding",
+                             "Enemies +20% Injury Buffer", "+ 4 Command per second",
+                             "[Centralize] Gains additional Fervor Rating equal to 25% of the current Fervor Rating on hit. "
+                             "Cooldown: 0.3 s",
+                             "Consumes half of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed",
+                             "[Resistance] +1% chance to avoidElemental Ailments for every 1% effective Erosion Resistance",
+                             "[Rotted Taboo] Takes 100 True Damage when casting a skill. Interval: 0.1s"}) {
+        const ParseResult r = parseModLine(line, "test");
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+    // Sentry, Warcry, Elixir and Ill Omen are not modelled: they fail with a reason.
+    for (const char* line : {"[Sentry] Max Sentry Quantity +1", "+100% additional Cast Speed for Sentry Skills",
+                             "[Formless] Doubles Max Warcry Skill Effects", "+30% Ill Omen Cumulative Efficiency",
+                             "+60% additional Elixir Skill Effect while affected by no more than 2 Elixir Skills",
+                             }) {
+        const ParseResult r = parseModLine(line, "test");
+        CHECK_FALSE(r.ok);
+        CHECK_FALSE(r.error.empty());
+    }
+    // Lines that already parsed are untouched by the Sentry ones.
+    CHECK(stat("+25% additional Sentry Damage") == "Damage");
+}
+
+TEST_CASE("Cohesion boosts one use per second; Caged Fury follows its Config switch") {
+    // Test Bolt casts 2 times a second, so half its casts get +40% additional Crit Rating (owner, 2026-10-28).
+    const char* cohesion = "[Cohesion] +40% additional Critical Strike Rating for the next Main Skill used every 1 s";
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const double boosted = skillWith("Test Bolt", {"+40% additional Critical Strike Rating"}).hitDps;
+    REQUIRE(boosted > plain);
+    CHECK(skillWith("Test Bolt", {cohesion}).hitDps == Approx((plain + boosted) / 2));
+    // Once a second or slower, every use gets it.
+    CHECK(skillWith("Test Bolt", {cohesion, "-50% Cast Speed"}).hitDps ==
+          Approx(skillWith("Test Bolt", {"+40% additional Critical Strike Rating", "-50% Cast Speed"}).hitDps));
+
+    // Caged Fury: off by default (moved less than 12 m), so the damage line counts.
+    auto fury = [](bool moved) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Belt"}, {"name", "Test Belt"},
+                                  {"lines", {"[Caged Fury] If you have moved 12m or more in the last 1s, +15% additional "
+                                             "Attack Speed and +15% Movement Speed",
+                                             "If you have moved less than 12m in the last 1s, +35% additional damage and "
+                                             "+35% Physique"}}});
+        if (moved) build["config"]["flags"] = {"moved 12 m in the last 1 s"};
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult still = fury(false), moving = fury(true);
+    CHECK(still.hitDps / still.castsPerSecond == Approx(moving.hitDps / moving.castsPerSecond * 1.35));
+    CHECK(moving.castsPerSecond == Approx(still.castsPerSecond * 1.15));
 }
 
 TEST_CASE("Unlucky damage, Fire Infiltration, Cannot inflict, and conditions on ailments, weapons and triggers") {

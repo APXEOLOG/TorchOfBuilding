@@ -638,11 +638,12 @@ TEST_CASE("Defence and utility lines have no DPS effect, unless they mention dam
     }
     for (const char* line : {"For every Restoration Skill equipped in a non-main skill slot, +10% additional damage (multiplies)",
                              "+20% additional Wilt Damage if you haven't used any Restoration Skills recently",
-                             "+20% chance to inflict an additional stack of Wilt if you haven't used any Restoration Skills recently",
-                             "Enemies +10% Injury Buffer"}) {
+                             "+20% chance to inflict an additional stack of Wilt if you haven't used any Restoration Skills recently"}) {
         INFO(line);
         CHECK_FALSE(parseModLine(line).inert);
     }
+    // An enemy's Injury Buffer only delays the hit damage it takes by 4 s (tlidb hover), so it all still lands.
+    CHECK(parseModLine("Enemies +10% Injury Buffer").inert);
     // Defences the EHP reads (no DPS effect either).
     CHECK(parseModLine("+20% Critical Strike Damage Mitigation").mods.at(0).stat == "CritDamageMitigation");
     // Origin of Spirit Magus is the buff on you, still parsed.

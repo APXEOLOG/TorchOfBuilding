@@ -55,7 +55,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
-        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
+        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "CastSpeedToBurstCharge", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
@@ -182,16 +182,23 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                db.more({stat}, ctx);
     };
 
+    // Where the average damage roll sits in the range: n rolls keeping the best average n/(n+1) of it. Lucky rolls
+    // twice (2/3), Very Lucky three times (tlidb hover: "Roll damage three times and take the most favorable result",
+    // 3/4, and it replaces Lucky), Unlucky keeps the lower of two (1/3). ASSUMED: Unlucky cancels Lucky, as it does
+    // for crits (owner), and cancels Very Lucky the same way.
+    auto rollShare = [&] {
+        const bool lucky = flagSet("LuckyDamage") || flagSet("VeryLuckyDamage"), unlucky = flagSet("UnluckyDamage");
+        if (lucky == unlucky) return 0.5;
+        if (unlucky) return 1.0 / 3.0;
+        return flagSet("VeryLuckyDamage") ? 3.0 / 4.0 : 2.0 / 3.0;
+    };
     // Average of one damage roll. "additional Min/Max Damage" scale that end of the range; Lucky damage
     // rolls twice and keeps the higher, which averages min + 2/3 of the range (tlidb, confirmed). Applied to
     // the whole hit, not per damage type (owner unsure). Ailments keep the plain average.
     auto rollAverage = [&](double min, double max, const EvalContext& c) {
         const double lo = min * db.more({"MinDamage"}, c);
         const double hi = std::max(lo, max * db.more({"MaxDamage"}, c));
-        // Unlucky keeps the lower roll (min + 1/3 of the range). ASSUMED: Lucky and Unlucky together cancel, as they
-        // do for crits (owner).
-        const bool lucky = flagSet("LuckyDamage"), unlucky = flagSet("UnluckyDamage");
-        return lo + (hi - lo) * (lucky == unlucky ? 0.5 : lucky ? 2.0 / 3.0 : 1.0 / 3.0);
+        return lo + (hi - lo) * rollShare();
     };
     // "Adds X% of <from> Damage as <to> Damage" (or "to <to> Damage"): extra damage of the new type on top,
     // counting as both types for additional AND increased mods, like converted damage (owner's character-sheet
@@ -1157,8 +1164,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double v = s.dotPerSecond * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                        afflictionFactor;
             // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
-            if (s.dotRandomRoll && flagSet("LuckyDamage") != flagSet("UnluckyDamage"))
-                v *= flagSet("LuckyDamage") ? 7.0 / 6.0 : 5.0 / 6.0;
+            if (s.dotRandomRoll) v *= 0.5 + rollShare();
             if (s.damageType != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
             r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
@@ -1506,7 +1512,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         // Conspire (100%) / Joined Forces (60%): the off-hand does not attack; that share of its
         // damage is added to the main-hand base damage instead (confirmed).
-        const double merge = flagSet("Conspire") ? 1.0 : flagSet("JoinedForces") ? 0.6 : 0.0;
+        // Joined Force (core talent / blend) writes its share out: "Adds 60% of the damage of the Off-Hand Weapon ...".
+        const double merge = std::max({flagSet("Conspire") ? 1.0 : 0.0, flagSet("JoinedForces") ? 0.6 : 0.0,
+                                       base("OffHandMerge") / 100.0});
         if (merge > 0 && weapons.size() > 1) {
             for (std::size_t i = 0; i < kDamageTypeCount; ++i) {
                 weapons[0].damage[i].min += merge * weapons[1].damage[i].min;
@@ -2031,9 +2039,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if ((s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !s.clockworkCore && base("MaxSpellBurst") >= 1.0 &&
         r.castsPerSecond > 0.0) {
         r.spellBurstCasts = std::floor(base("MaxSpellBurst"));
-        const double recharge = kSpellBurstRechargeSeconds /
-                                ((1.0 + db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) / 100.0) *
-                                 db.more({"SpellBurstChargeSpeed"}, ctx));
+        // Play Safe: a share of the Cast Speed bonuses (increased) and additional bonuses also count for the charge
+        // speed, as their own entries in those buckets.
+        const double castShare = base("CastSpeedToBurstCharge") / 100.0;
+        const double recharge =
+            kSpellBurstRechargeSeconds /
+            ((1.0 + (db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) +
+                     castShare * db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx)) / 100.0) *
+             db.more({"SpellBurstChargeSpeed"}, ctx) * (1.0 + castShare * (db.more({"CastSpeed", "Speed"}, ctx) - 1.0)));
         // The burst fires on the first cast after the recharge completes.
         const double castsPerBurst = std::max(1.0, std::ceil(recharge * r.castsPerSecond - 1e-9));
         r.spellBurstsPerSecond = r.castsPerSecond / castsPerBurst;
@@ -2224,7 +2237,38 @@ SkillDpsResult calculateUncapped(const BuildState& build);
 } // namespace
 
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
-    return withDamageCap(calculateUncapped(build), build.config);
+    // Cohesion: "for the next Main Skill used every 1 s" boosts one use per interval (owner, 2026-10-28). Crit feeds
+    // many things, so a plain and a boosted pass are blended by the share of uses that get it. The Config's "cohesion
+    // boost" switch, when set, forces it fully on or off.
+    double interval = 0.0;
+    for (const Mod& m : build.mods.mods())
+        if (std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "cohesion boost"; }))
+            interval = std::max(interval, m.group.empty() ? 1.0 : std::stod(m.group));
+    if (interval <= 0.0 || build.config.flags.contains("cohesion boost"))
+        return withDamageCap(calculateUncapped(build), build.config);
+    BuildState plainBuild = build, boostedBuild = build;
+    plainBuild.config.flags["cohesion boost"] = false;
+    boostedBuild.config.flags["cohesion boost"] = true;
+    SkillDpsResult r = calculateUncapped(plainBuild);
+    const SkillDpsResult boosted = calculateUncapped(boostedBuild);
+    const double uses = r.castsPerSecond * interval;
+    const double share = uses > 1.0 ? 1.0 / uses : 1.0;
+    auto mix = [&](double& v, double b) { v = (1.0 - share) * v + share * b; };
+    mix(r.dps, boosted.dps);
+    mix(r.hitDps, boosted.hitDps);
+    mix(r.reapingDps, boosted.reapingDps);
+    mix(r.explosionDps, boosted.explosionDps);
+    mix(r.rippleDps, boosted.rippleDps);
+    mix(r.deteriorationDps, boosted.deteriorationDps);
+    mix(r.averageHit, boosted.averageHit);
+    mix(r.critChance, boosted.critChance);
+    if (r.ailments.size() == boosted.ailments.size())
+        for (std::size_t i = 0; i < r.ailments.size(); ++i) mix(r.ailments[i].dps, boosted.ailments[i].dps);
+    if (r.components.size() == boosted.components.size())
+        for (std::size_t i = 0; i < r.components.size(); ++i) mix(r.components[i].dps, boosted.components[i].dps);
+    r.breakdown.add("DPS", std::format("Cohesion: 1 use every {:g} s boosted, {:.0f}% of {:.2f} uses/s", interval,
+                                       share * 100.0, r.castsPerSecond));
+    return withDamageCap(std::move(r), build.config);
 }
 
 namespace {
