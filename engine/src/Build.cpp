@@ -104,8 +104,11 @@ void loadWeaponItem(BuildState& b, const nlohmann::json& lines, const std::strin
     for (std::size_t i = 0; i < kDamageTypeCount; ++i) {
         const double f = std::max(0.0, 1.0 + damageInc[i] / 100.0);   // "-100% gear physical damage" removes it
         w.damage[i] = {(base[i].min + added[i].min) * f, (base[i].max + added[i].max) * f};
+        w.gearDamageScale[i] = f;
     }
     w.attackSpeed = speedBase * (1.0 + speedInc / 100.0);
+    w.baseAttackSpeed = speedBase;
+    w.gearAttackSpeedInc = speedInc;
     w.critRating = critBase * (1.0 + critInc / 100.0);
     b.weapons.push_back(w);
 }

@@ -83,7 +83,9 @@ struct MainSkill {
 struct WeaponStats {
     std::string slot;
     DamageByType damage{};
+    std::array<double, kDamageTypeCount> gearDamageScale{1, 1, 1, 1, 1};   // 1 + "% Gear <type> Damage", for hand-added damage
     double attackSpeed = 0.0;
+    double baseAttackSpeed = 0.0, gearAttackSpeedInc = 0.0;   // attackSpeed = base x (1 + gear inc / 100)
     double critRating = 0.0;
 };
 

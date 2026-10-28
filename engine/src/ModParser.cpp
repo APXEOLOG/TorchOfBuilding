@@ -2424,6 +2424,15 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
     for (Mod& mod : all) {
         mod.conditions.insert(mod.conditions.end(), conditions.begin(), conditions.end());
+        // "Adds X - Y Physical Damage to the Main-Hand Weapon" (Death's Touch) joins that weapon's base flat damage, so
+        // the weapon's "% Gear Physical Damage" scales it (owner).
+        const bool handed = std::any_of(mod.conditions.begin(), mod.conditions.end(),
+                                        [](const Condition& c) { return c.flag == "main hand" || c.flag == "off hand"; });
+        if (handed && mod.stat == "AddedDamageMin") mod.stat = "HandAddedMin";
+        if (handed && mod.stat == "AddedDamageMax") mod.stat = "HandAddedMax";
+        // "+15% Main-Hand Weapon Attack Speed" raises that weapon's own speed before the hands are averaged (owner's
+        // sheet: Severed Wrist 1.5 x 1.15 = 1.72 with a 1.5 off hand shows 1.77 on both hands).
+        if (handed && mod.stat == "AttackSpeed" && mod.type == ModType::Increased) mod.stat = "HandAttackSpeed";
         // An Elite nearby or targeted is always true on the dummy (owner): such lines count unless the Config says
         // the fight is not against an Elite.
         for (Condition& c : mod.conditions)

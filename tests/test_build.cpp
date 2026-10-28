@@ -567,10 +567,23 @@ TEST_CASE("Main-hand and off-hand lines count only on that hand's swings") {
     const double mainHit = 240 * 1.5 * (1 + 0.15 * 0.5), offHit = 50 * 1.025;   // main: 750 x 2 = 15% crit
     CHECK(r.dps == Approx((mainHit + offHit) / 2 * 1.4 * 1.1));
 
-    // Main-hand Attack Speed: the main hand swings faster, the off hand does not.
+    // Main-hand Attack Speed raises the main-hand weapon's own speed, then both hands attack at the average (owner's
+    // sheet: a 1.5 Severed Wrist with +15% and a 1.5 off hand show 1.77 on both hands).
+    nlohmann::json wrist = attackBuild(true, false);
+    wrist["items"][0]["lines"] = {"100 - 100 Physical Damage", "1.5 Attack Speed", "+15% Main-Hand Weapon Attack Speed"};
+    wrist["items"][1]["lines"] = {"100 - 100 Physical Damage", "1.5 Attack Speed"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), wrist)).castsPerSecond == Approx((1.5 * 1.15 + 1.5) / 2 * 1.1));
+    // From gloves it adds to the weapon's gear Attack Speed (owner's sheet: +9% gear and Death's Touch +16% gave
+    // 1.5 x 1.25 = 1.88): with the axe's +20%, 1.5 x 1.7 = 2.55 main hand.
     build["items"].back()["lines"] = {"+50% Main-Hand Weapon Attack Speed"};
     r = calculateMainSkillDps(loadBuild(attackData(), build));
-    CHECK(r.castsPerSecond == Approx(1.0 / ((1.0 / (1.4 * 1.5 * 1.1) + 1.0 / (1.4 * 1.1)) / 2)));
+    CHECK(r.castsPerSecond == Approx((2.55 + 1.0) / 2 * 1.1));
+
+    // Main-hand added damage (Death's Touch) joins the weapon's base flat, so the axe's +100% Gear Physical Damage
+    // doubles it (owner): (100 + 20 + 20) x 2 = 280.
+    build["items"].back()["lines"] = {"Adds 20 - 20 Physical Damage to the Main-Hand Weapon"};
+    r = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK(r.dps == Approx((280 * 1.0375 + offHit) / 2 * 1.4 * 1.1));
 
     // Off-hand base damage scales the off-hand weapon before Conspire adds it to the main hand.
     build = attackBuild(true, true);
