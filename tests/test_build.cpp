@@ -382,6 +382,15 @@ GameData attackData() {
     d.skills["Test Frost Spike"] = {{"name", "Test Frost Spike"},
                                     {"tags", {"Attack", "Melee", "Projectile", "Physical", "Shadow Strike"}},
                                     {"stats", nlohmann::json::object()}, {"levels", blades}};
+    // Rain of Arrows' card: a share of Projectile Speed bonuses as additional damage.
+    nlohmann::json arrows = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        arrows.push_back({{"level", i},
+                          {"text", {"Deals 200% Weapon Attack Damage.",
+                                    "25% of bonuses to Projectile Speed for this skill (up to 200% ) also apply to this skill's "
+                                    "additional damage"}}});
+    d.skills["Test Arrows"] = {{"name", "Test Arrows"}, {"tags", {"Attack", "Projectile", "Physical"}},
+                               {"stats", nlohmann::json::object()}, {"levels", arrows}};
     // Double Thrusts: "thrusts forward twice" in its description.
     nlohmann::json thrust = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
@@ -1405,6 +1414,17 @@ TEST_CASE("Wilt Spike supports and Frantic Shadow: Languish, Evanescence, Shadow
     CHECK(rare.castsPerSecond < fast.castsPerSecond);
 }
 
+TEST_CASE("Projectile Speed bonuses as additional damage: increased bonuses only, up to the cap") {
+    // Owner, 2026-10-28: additional Projectile Speed is not a bonus for this. ASSUMED: the cap is on the speed bonus.
+    const double plain = skillWith("Test Arrows", {}).hitDps;
+    CHECK(skillWith("Test Arrows", {"+100% Projectile Speed"}).hitDps == Approx(plain * 1.25));
+    CHECK(skillWith("Test Arrows", {"+100% Projectile Speed", "-20% additional Projectile Speed"}).hitDps == Approx(plain * 1.25));
+    CHECK(skillWith("Test Arrows", {"+300% Projectile Speed"}).hitDps == Approx(plain * 1.5));
+    CHECK(skillWith("Test Arrows", {"+100% Projectile Speed", "Increases the Projectile Speed additional damage bonus for "
+                                                              "the supported skill to 30%"}).hitDps == Approx(plain * 1.3));
+    CHECK(skillWith("Test Strike", {"+100% Projectile Speed"}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+}
+
 TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Effect, always up with a source") {
     // Owner, 2026-10-28. Test Bolt crits 5% of the time for x1.5: 0.95 + 0.05 x 1.5 = 1.025 without Mark.
     const double plain = skillWith("Test Bolt", {}).hitDps / 1.025;
@@ -1717,6 +1737,11 @@ TEST_CASE("Unlucky damage, Fire Infiltration, Cannot inflict, and conditions on 
     CHECK(skillWith("Test Strike", {toFire, "Inflicts Fire Infiltration on hit", "+100% Fire Infiltration Effect"}).hitDps ==
           Approx(fire * 1.26));
     CHECK(skillWith("Test Strike", {"Inflicts Fire Infiltration on hit"}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+    // Lightning Infiltration (in-game tooltip): the same +13% for Lightning Damage.
+    const double sparkHit = skillWith("Test Spark", {}).hitDps;
+    CHECK(skillWith("Test Spark", {"Inflicts Lightning Infiltration on hit"}).hitDps == Approx(sparkHit * 1.13));
+    CHECK(skillWith("Test Spark", {"Inflicts Lightning Infiltration on hit", "+100% Lightning Infiltration Effect"}).hitDps ==
+          Approx(sparkHit * 1.26));
     // "to enemies with Elemental Ailments": only while the target has one (Frostbite here); "Cannot inflict
     // Frostbite" takes it away.
     const char* frostbite = "Inflicts Frostbite when dealing Hit Cold Damage";

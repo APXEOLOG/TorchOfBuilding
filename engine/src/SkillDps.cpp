@@ -39,7 +39,8 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
-        "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "CannotInflictIgnite",
+        "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
+        "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
         "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
         "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
@@ -53,7 +54,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
-        "MirageInterval", "Ferocity", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "MirageInterval", "Ferocity", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -593,6 +594,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(builtin("CastSpeed", ModType::Additional, 8.0, "Hasten"));
         db.add(builtin("AttackSpeed", ModType::Additional, 8.0, "Hasten"));
     }
+    // "25% of bonuses to Projectile Speed for this skill (up to 200%) also apply to this skill's additional damage"
+    // (Rain of Arrows): the increased Projectile Speed bonuses only, not additional Projectile Speed (owner,
+    // 2026-10-28); a support can set the share. ASSUMED: the cap is on the speed bonus counted.
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "ProjectileSpeedDamageShare" || m.type != ModType::Base || !db.applies(m, ctx)) continue;
+        const Mod* set = db.findOverride("ProjectileSpeedDamageShare", ctx);
+        const double share = set ? set->value : m.value;
+        const double speed = std::clamp(db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx), 0.0, std::stod(m.group));
+        db.add(builtin("Damage", ModType::Additional, share / 100.0 * speed, "Projectile Speed"));
+        r.breakdown.add("Damage", std::format("{:g}% of +{:g}% Projectile Speed: +{:.1f}% additional damage", share, speed,
+                                              share / 100.0 * speed));
+        break;
+    }
     // Ferocity (tlidb): +10% additional Physical Damage.
     if (flagSet("Ferocity")) {
         Mod m = builtin("Damage", ModType::Additional, kFerocityPhysical, "Ferocity");
@@ -657,6 +671,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Fire Infiltration");
         m.damageTypes = bit(DamageType::Fire);
         m.effectStat = "FireInfiltrationEffect";
+        db.add(m);
+    }
+    // Lightning Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Lightning Damage taken (its Attack
+    // Speed reduction is the enemy's). On-crit sources need the skill to crit.
+    if (flagSet("InflictLightningInfiltration") ||
+        (flagSet("InflictLightningInfiltrationOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
+        Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Lightning Infiltration");
+        m.damageTypes = bit(DamageType::Lightning);
+        m.effectStat = "LightningInfiltrationEffect";
         db.add(m);
     }
     if (flagSet("InflictColdInfiltration")) {

@@ -177,6 +177,7 @@ constexpr StatWords kPercentStats[] = {
     {"frostbite effect", "FrostbiteEffect", ModType::Increased},
     {"cold infiltration effect", "ColdInfiltrationEffect", ModType::Increased},
     {"fire infiltration effect", "FireInfiltrationEffect", ModType::Increased},
+    {"lightning infiltration effect", "LightningInfiltrationEffect", ModType::Increased},
     {"spell aggression effect", "SpellAggressionEffect", ModType::Increased},
     {"night feather entanglement effect", "NightFeatherEffect", ModType::Increased},
     {"effect for selves of all realms", "SelvesEffect", ModType::Increased},
@@ -230,6 +231,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"sealed mana compensation", "SealedManaCompensation", ModType::Additional},
     {"affliction effect", "AfflictionEffect", ModType::Additional},
     {"skill effect duration", "SkillEffectDuration", ModType::Additional},
+    // Not a Projectile Speed bonus for lines that count those (owner, 2026-10-28): its own multiplier.
+    {"projectile speed", "ProjectileSpeed", ModType::Additional},
 };
 
 constexpr StatWords kFlatStats[] = {
@@ -267,6 +270,10 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         {"inflicts fire infiltration on hit", "InflictFireInfiltration"},
         {"inflicts fire infiltration when this skill hits", "InflictFireInfiltration"},
+        {"inflicts lightning infiltration on hit", "InflictLightningInfiltration"},
+        // On Critical Strike: up while the skill can crit (as Mark on crit).
+        {"inflicts lightning infiltration on critical strike", "InflictLightningInfiltrationOnCrit"},
+        {"inflicts lightning infiltration when this skill lands a critical strike", "InflictLightningInfiltrationOnCrit"},
         {"cannot inflict ignite", "CannotInflictIgnite"},
         {"cannot inflict frostbite", "CannotInflictFrostbite"},
         // Unlucky: the damage roll is made twice and the lower one kept.
@@ -1360,6 +1367,28 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Projectile Speed bonuses (the increased ones only, owner) also give additional damage at the card's share.
+        // ASSUMED: "up to 200%" caps the Projectile Speed bonus counted, so +50% damage at most.
+        r.push_back(Rule{re(R"(^projectile speed damage share ([\d.]+)% cap ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ProjectileSpeedDamageShare", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^projectile speed damage share set to ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ProjectileSpeedDamageShare", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // A talent's two lines joined: "Inflicts Lightning Infiltration on hit +100% Lightning Infiltration Effect".
+        r.push_back(Rule{re(R"(^inflicts (fire|cold|lightning) infiltration on hit \+?([\d.]+)% \1 infiltration effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string t = m[1].str() == "fire" ? "Fire" : m[1].str() == "cold" ? "Cold" : "Lightning";
+                             out.push_back(make("Inflict" + t + "Infiltration", ModType::Flag, 1.0));
+                             out.push_back(make(t + "InfiltrationEffect", ModType::Increased, std::stod(m[2].str())));
+                             return true;
+                         }});
         // Fervor's additional effects, not its basic one, from more than 6 m away (owner: the dummy is an enemy).
         r.push_back(Rule{re(R"(^fervor extra effect ([\d.]+)% away from enemies$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -1729,6 +1758,13 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // "+30% additional damage when there is only 1 enemy nearby": the dummy is that one enemy (owner).
         {re(R"(^(.+) when (?:there (?:is|are) )?only 1 enem(?:y|ies) (?:is |are )?nearby$)"), "$1 near a lone enemy"},
         {re(R"(^([+-]?[\d.]+)% additional attack damage dealt to nearby enemies$)"), "nearby enemies suffer $1% additional attack damage"},
+        // Rain of Arrows, Inexhaustible Barrage: "25% of bonuses to Projectile Speed for this skill (up to 200% ) also
+        // apply to this skill's additional damage"; a support "Increases the Projectile Speed additional damage bonus
+        // for the supported skill to 30%".
+        {re(R"(^([\d.]+)% of bonuses to projectile speed(?: for this skill)? \(up to ([\d.]+)% ?\) also apply(?: to this skill)?'s additional damage$)"),
+         "projectile speed damage share $1% cap $2%"},
+        {re(R"(^increases the projectile speed additional damage bonus(?: for the supported skill)? to ([\d.]+)%$)"),
+         "projectile speed damage share set to $1%"},
         // "Additional -30% Skill Effect Duration" is "-30% additional Skill Effect Duration".
         {re(R"(^additional ([+-]?[\d.]+)% skill effect duration$)"), "$1% additional skill effect duration"},
         {re(R"(^changes the buff effect to: \+?([\d.]+)% additional deterioration damage$)"),
