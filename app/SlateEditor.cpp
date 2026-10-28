@@ -2221,6 +2221,7 @@ QString dpsText(double v) {
 }
 
 QString changeText(double base, double now) {
+    if (!std::isfinite(now) || !std::isfinite(base)) return "DPS could not be worked out";
     if (base <= 0.0) return dpsText(now) + " DPS";
     const double change = now / base - 1.0;
     QString pct = (change >= 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";

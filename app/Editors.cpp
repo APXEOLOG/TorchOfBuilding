@@ -30,6 +30,7 @@
 #include <QSet>
 #include <regex>
 #include <future>
+#include <limits>
 #include <thread>
 #include <QPainter>
 #include <QStyledItemDelegate>
@@ -78,6 +79,7 @@ QString dpsText(double v) {
 }
 
 QString changeText(double base, double now) {
+    if (!std::isfinite(now) || !std::isfinite(base)) return "DPS could not be worked out";
     if (base <= 0.0) return dpsText(now) + " DPS";
     const double change = now / base - 1.0;
     QString pct = (change >= 0 ? "+" : "") + QString::number(change * 100.0, 'f', 2) + "%";
@@ -1170,16 +1172,25 @@ void SkillsEditor::rankSupports(int slot) {
         std::vector<std::future<void>> jobs;
         for (unsigned w = 0; w < workers; ++w)
             jobs.push_back(std::async(std::launch::async, [&, w] {
-                for (std::size_t i = w; i < builds.size(); i += workers)
-                    if (names[i] != current) dps[i] = dpsOf_(builds[i]);
+                for (std::size_t i = w; i < builds.size(); i += workers) {
+                    if (names[i] == current) continue;
+                    try {   // an error here would reach the GUI thread through get()
+                        dps[i] = dpsOf_(builds[i]);
+                    } catch (...) {
+                        dps[i] = std::numeric_limits<double>::quiet_NaN();
+                    }
+                }
             }));
         for (auto& j : jobs) j.get();
         cached.first = key;
         cached.second.clear();
         for (std::size_t i = 0; i < names.size(); ++i)
             cached.second.emplace_back(names[i], base > 0.0 ? dps[i] / base - 1.0 : 0.0);
-        std::stable_sort(cached.second.begin(), cached.second.end(),
-                         [](const auto& a, const auto& b) { return a.second > b.second; });
+        // An option whose DPS could not be worked out (NaN) goes last, with no change shown.
+        std::stable_sort(cached.second.begin(), cached.second.end(), [](const auto& a, const auto& b) {
+            if (std::isnan(a.second) || std::isnan(b.second)) return !std::isnan(a.second) && std::isnan(b.second);
+            return a.second > b.second;
+        });
     }
     const QString current = combo->itemText(combo->currentIndex());
     const bool wasUpdating = updating_;
@@ -1187,7 +1198,7 @@ void SkillsEditor::rankSupports(int slot) {
     combo->clear();
     for (const auto& [name, change] : cached.second) {
         combo->addItem(name);
-        combo->setItemData(combo->count() - 1, change, kDpsChangeRole);
+        if (!std::isnan(change)) combo->setItemData(combo->count() - 1, change, kDpsChangeRole);
     }
     combo->setCurrentIndex(std::max(0, combo->findText(current)));
     updating_ = wasUpdating;

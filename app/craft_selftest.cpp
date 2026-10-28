@@ -503,6 +503,23 @@ int main(int argc, char* argv[]) {
         }
         const qint64 again = [&] { QElapsedTimer t; t.start(); rankTab.rankSupportsForTest(rankedSlot); return t.elapsed(); }();
         check(again < 200, "opening it again on the same build reuses the ranking");
+        // A support whose build cannot be worked out (the DPS function throws on a worker) goes last, unlabelled.
+        nlohmann::json failing = ranked;
+        SkillsEditor failTab(game.skills, game.traits);
+        QString bad;   // a support the build does not use anywhere yet
+        for (int i = 0; i < slot2->count() && bad.isEmpty(); ++i)
+            if (slot2->itemText(i) != "(empty)" &&
+                failing.dump().find("\"" + slot2->itemText(i).toStdString() + "\"") == std::string::npos)
+                bad = slot2->itemText(i);
+        failTab.setDpsFunction([&](const nlohmann::json& b) {
+            if (b.dump().find("\"" + bad.toStdString() + "\"") != std::string::npos) throw std::runtime_error("test");
+            return tob::buildDps(game, b);
+        });
+        failTab.setBuild(&failing);
+        QComboBox* failed = failTab.rankSupportsForTest(rankedSlot);
+        const int last = failed->count() - 1;
+        check(!bad.isEmpty() && last > 0 && failed->itemText(last) == bad && !failed->itemData(last, Qt::UserRole + 7).isValid(),
+              "a support whose DPS cannot be worked out is listed last, with no change shown");
     }
     // A roll slider whose own change re-sets its editor (the Pact page's Fate rolls) must survive: the same text moves
     // the slider in place, other text replaces it only after the signal returns. Before, the slider was deleted inside

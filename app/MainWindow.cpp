@@ -73,6 +73,7 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <limits>
 #include <QEvent>
 #include <filesystem>
 #include <functional>
@@ -826,18 +827,27 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         return;
     }
 
+    // The editors' "what if" DPS for tooltips and ranked lists: NaN when a variant cannot be worked out, as the main
+    // recalculation shows "Calculation failed" instead of letting the error out (ranked lists run it on worker threads).
+    const auto dpsOf = [this](const nlohmann::json& b) {
+        try {
+            return buildDps(data_, b);
+        } catch (const std::exception&) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
+    };
     skillsEditor_ = new SkillsEditor(data_.skills, data_.traits);
     skillsEditor_->setModuleAffixes(data_.moduleAffixes);
-    skillsEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
+    skillsEditor_->setDpsFunction(dpsOf);
     gearEditor_ = new GearEditor(craftData_);
-    gearEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
+    gearEditor_->setDpsFunction(dpsOf);
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
-    talentEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
+    talentEditor_->setDpsFunction(dpsOf);
     editTabs->addTab(withBanner(heroEditor_, GamePart::Hero), "Hero");
     editTabs->addTab(withBanner(talentEditor_, GamePart::Talents), "Talents");
     slateEditor_ = new SlateEditor(craftData_.slates);
-    slateEditor_->setDpsFunction([this](const nlohmann::json& b) { return buildDps(data_, b); });
+    slateEditor_->setDpsFunction(dpsOf);
     editTabs->addTab(withBanner(slateEditor_, GamePart::Slates), "Slates");
     pactEditor_ = new PactEditor(craftData_.pactspirits, craftData_.fates);
     editTabs->addTab(withBanner(pactEditor_, GamePart::Pacts), "Pactspirits");
