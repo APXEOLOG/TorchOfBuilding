@@ -1506,16 +1506,21 @@ const std::vector<Rule>& rules() {
 
         // Extra damage of another type: "Adds 30% of Physical Damage as Fire Damage". group = "<from>><to>". Several
         // types ("... as Fire, Cold, and Lightning Damage") each gain the %.
-        r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% of (physical|fire|cold|lightning|erosion) damage (?:as|to) )"
+        // "Adds 12% of Elemental Damage as Erosion Damage": each of Fire, Cold and Lightning gains it.
+        r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% of (physical|fire|cold|lightning|erosion|elemental) damage (?:as|to) )"
                                                           R"(((?:physical|fire|cold|lightning|erosion)(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion))*) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              static const std::regex kType(R"(physical|fire|cold|lightning|erosion)");
                              const std::string to = m[3].str();
-                             for (auto it = std::sregex_iterator(to.begin(), to.end(), kType); it != std::sregex_iterator(); ++it) {
-                                 Mod mod = make("GainAs", ModType::Base, std::stod(m[1].str()));
-                                 mod.group = m[2].str() + ">" + it->str();
-                                 out.push_back(std::move(mod));
-                             }
+                             const std::vector<std::string> from = m[2].str() == "elemental"
+                                                                       ? std::vector<std::string>{"fire", "cold", "lightning"}
+                                                                       : std::vector<std::string>{m[2].str()};
+                             for (const std::string& f : from)
+                                 for (auto it = std::sregex_iterator(to.begin(), to.end(), kType); it != std::sregex_iterator(); ++it) {
+                                     Mod mod = make("GainAs", ModType::Base, std::stod(m[1].str()));
+                                     mod.group = f + ">" + it->str();
+                                     out.push_back(std::move(mod));
+                                 }
                              return true;
                          }});
         // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".
@@ -1756,6 +1761,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // Selena, Storm Field and Tidewell lines whose "up to" / "for every" / "stacks up to" are not a cap or a per-stat
     // on another line: rewritten whole so the condition splitting leaves them alone.
     static const std::vector<std::pair<std::regex, std::string>> kWhole = {
+        // Gear wordings of lines the parser reads in another form. "Nearby enemies within 15 m have Frail" is Frail on
+        // the dummy (in range of every area, as elsewhere); "when channeling" is "while channeling"; Paralyze is
+        // Paralysis; "every 5% of Attack Block" is Attack Block Chance.
+        {re(R"(^nearby enemies within [\d.]+ ?m have frail$)"), "inflicts frail when dealing spell damage"},
+        {re(R"(^(.+) when channeling$)"), "$1 while channeling"},
+        {re(R"(^(\+?[\d.]+)% chance to paralyze the target on hit$)"), "$1% chance to inflict paralysis on hit"},
+        {re(R"(^(\+?[\d.]+)% critical strike rating and critical strike damage for every ([\d.]+)% of attack block$)"),
+         "$1% critical strike rating and $1% critical strike damage for every $2% attack block chance"},
         // Synthetic Troop Module affixes (tlidb hover): what the Module's minions give you. The minion is always there
         // (owner, 2026-10-28). "Grant a Lv. 1 Precise: Charged Flames to you and allies" is a granted Aura.
         {re(R"(^minions summoned by this skill grant a (lv\. \d+ .+) to you and allies$)"), "you have a $1"},

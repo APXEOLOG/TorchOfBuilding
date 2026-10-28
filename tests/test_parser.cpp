@@ -176,6 +176,21 @@ TEST_CASE("Infiltration on damage in either word order; farming lines have no DP
                              "When returning from a trade, there is a 5% chance to bring back 1 laborer",
                              "Upgrades 1 pre-fixes/suffixes by 1 tier during Arrogant Corrosion"})
         CHECK(parseModLine(line).inert);
+    // Gear wordings of lines read in another form.
+    CHECK(parseModLine("Nearby enemies within 15 m have Frail").mods.at(0).stat == "InflictFrail");
+    const ParseResult channel = parseModLine("+16% additional damage when channeling");
+    REQUIRE(channel.ok);
+    CHECK(channel.mods.at(0).stat == "Damage");
+    CHECK_FALSE(channel.mods.at(0).conditions.empty());
+    CHECK(parseModLine("+100% chance to Paralyze the target on hit").mods.at(0).stat == "InflictParalysis");
+    const ParseResult block = parseModLine("+2% Critical Strike Rating and Critical Strike Damage for every 5% of Attack Block");
+    REQUIRE(block.ok);
+    REQUIRE(block.mods.size() == 2);
+    for (const Mod& m : block.mods) CHECK((m.per && m.per->var == "attack block chance"));
+    const ParseResult erosion = parseModLine("Adds 12% of Elemental Damage as Erosion Damage");
+    REQUIRE(erosion.mods.size() == 3);
+    CHECK(erosion.mods[0].group == "fire>erosion");
+    CHECK(erosion.mods[2].group == "lightning>erosion");
     // A line about damage is never passed over as farming.
     CHECK_FALSE(parseModLine("+10% additional damage against enemies that drop rewards").inert);
 }
