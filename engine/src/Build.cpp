@@ -33,7 +33,10 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
         m.value *= o.multiplier;
         // Enemy debuffs from a skill or support affect every hit, not only that skill. Enhanced Mark (Target
         // Projection on a Spirit Magus) is a debuff on the target, so the main skill's hits take it too.
-        const bool enemyDebuff = m.stat == "DamageTaken" || m.stat == "HitDamageTaken" || m.stat == "InflictEnhancedMark";
+        // Weakness Infiltration's "+30% Infiltration Effect taken by enemies" is one too, and a copy on another skill
+        // (a Module's minions) stacks with the main skill's (owner, 2026-10-28).
+        const bool enemyDebuff = m.stat == "DamageTaken" || m.stat == "HitDamageTaken" || m.stat == "InflictEnhancedMark" ||
+                                 (m.stat.ends_with("InfiltrationEffect") && text.find("taken by enemies") != std::string::npos);
         if (!o.scope.empty() && !enemyDebuff && !pr.playerBuff) m.skillScope = o.scope;
         if (pr.fixedEffect) {
             m.effectStat.clear();

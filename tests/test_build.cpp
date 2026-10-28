@@ -3473,6 +3473,17 @@ TEST_CASE("Synthetic Troop Module affixes: what the minions give you counts, the
     nlohmann::json crit = bare;
     crit["module_affixes"] = {"Critical Strike Program"};
     CHECK(run(crit).hitDps == Approx(plain.hitDps));
+    // Weakness Infiltration's "+30% Infiltration Effect taken by enemies" is a debuff on the enemy: the Module's copy
+    // counts for your hits and stacks with the main skill's (owner).
+    const nlohmann::json weakness = {{"name", "Weakness Infiltration"}, {"stars", 1},
+                                     {"lines", {"+30% Infiltration Effect taken by enemies for 4 s when the supported skill deals damage"}}};
+    nlohmann::json weakModule = cold;
+    weakModule["supports"] = nlohmann::json::array({weakness});
+    CHECK(run(weakModule).hitDps == Approx(plain.hitDps * (1.0 + 0.13 * 1.3)));
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"] = {{{"name", "Test Bolt"}, {"supports", nlohmann::json::array({weakness})}}, weakModule};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain.hitDps * (1.0 + 0.13 * 1.6)));
     // Aura Overwrite: a granted Aura.
     const ParseResult aura = parseModLine("Minions summoned by this skill grant a Lv. 1 Precise: Charged Flames to you and allies", "test");
     REQUIRE(aura.ok);
