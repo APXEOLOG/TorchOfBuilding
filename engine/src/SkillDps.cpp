@@ -51,7 +51,8 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "MirageInterval", "Ferocity", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
@@ -579,6 +580,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(builtin("CastSpeed", ModType::Additional, 8.0, "Hasten"));
         db.add(builtin("AttackSpeed", ModType::Additional, 8.0, "Hasten"));
     }
+    // Ferocity (tlidb): +10% additional Physical Damage.
+    if (flagSet("Ferocity")) {
+        Mod m = builtin("Damage", ModType::Additional, kFerocityPhysical, "Ferocity");
+        m.damageTypes = bit(DamageType::Physical);
+        db.add(m);
+    }
     // Projectile Amplification (follower): +1.4% additional projectile damage per stack (multiplies).
     if (cfg.var("projectile amplification").value_or(0.0) > 0) {
         Mod m = builtin("Damage", ModType::Additional, 1.4, "Projectile Amplification");
@@ -599,6 +606,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
     }
+    // "When this skill hits an enemy with at least N Frostbite Rating" (Frost Spike); Config "frostbite rating" sets it.
+    if (!cfg.var("frostbite rating")) cfg.vars["frostbite rating"] = r.frostbiteRating;
     // Ice Puppet's Ice Cage (owner): the prison lasts 6 s and its 10 s cooldown is fixed (Cooldown Recovery Speed does
     // not shorten it); the debuff's 6 s is lengthened by the character's Skill Effect Duration. The prisons on the
     // player and the Pactspirit add 2 stacks a second to a Frostbitten target, and each new stack refreshes them all,
@@ -839,6 +848,22 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.shotgunFalloffPct;
     double projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
     if (const auto cap = cfg.var("projectiles hitting the dummy")) projectiles = std::clamp(*cap, 1.0, projectiles);
+    // Frost Spike (owner, 2026-10-28): its projectiles are the Icy Blades fired on each thrust hit, 2 plus the card's
+    // own +1 at 60 Frostbite Rating (bonuses add none). They do not hit the thrust's target, but all are counted as
+    // hitting (owner: packs); Config "icy blades hitting the dummy" lowers it. Later blades fall off only with a
+    // Shotgun Effect (Glaciate). The thrust stays one hit.
+    double partProjectileHits = 1.0;
+    if (!s.projectileComponent.empty()) {
+        const double own = std::max(0.0, base("OwnProjectileQuantity"));
+        cfg.vars["own projectile quantity"] = own;
+        fired = s.baseProjectiles + own;
+        const double landing = std::clamp(cfg.var("icy blades hitting the dummy").value_or(fired), 0.0, fired);
+        const double later = shotgun ? (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx) : 1.0;
+        partProjectileHits = landing < 1.0 ? landing : 1.0 + (landing - 1.0) * later;
+        projectiles = 1.0;
+        r.breakdown.add("Speed", std::format("{:g} {}s per thrust hit, {:g} hit the dummy, {:.3g} hits' worth", fired,
+                                             s.projectileComponent, landing, partProjectileHits));
+    }
     r.projectiles = projectiles;
     if (fired > 1.0)
         r.breakdown.add("Speed", std::format("{:g} projectiles fired, {:g} hit the dummy{}", fired, projectiles,
@@ -865,6 +890,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // On one enemy the first Shadow deals full damage and each further one -70% additional. "Shadow Damage" bonuses
     // reach only the Shadows' hits. ASSUMED: their ailments carry the same share as their hits (as the Shotgun
     // Effect's later hits do).
+    double shadowShare = 0.0;   // the Shadows' part of a cast's damage (for Mirage)
+    double shadowCount = 0.0;
     if (s.tags & bit(SkillTag::ShadowStrike)) {
         const double shadows = std::max(0.0, base("ShadowQuantity"));
         if (shadows > 0.0) {
@@ -873,11 +900,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                        (1.0 + inc / 100.0) * db.more({"ShadowDamage"}, ctx);
             // A fractional count (a chance for more Shadows, averaged) fills the first, full-damage Shadow first.
             const double weight = (std::min(shadows, 1.0) + kShadowLaterHit * std::max(0.0, shadows - 1.0)) * shadowScale;
-            r.hitsPerCast *= 1.0 + weight;
+            // Recourse (owner): every hit adds a stack, and each Nth hit is a Shadow's with the bonus: per cast,
+            // (1 + Shadows) hits per part, so the bonus lands on (1 + Shadows) / N of an average Shadow hit per part.
+            double recourse = 0.0;
+            if (const Mod* every = db.findOverride("RecourseHits", ctx); every && every->value > 0.0) {
+                recourse = base("RecourseBonus") / 100.0 * (1.0 + shadows) / every->value * weight / shadows;
+                r.breakdown.add("Shadows", std::format("Recourse: every {:g} hits a Shadow's hit deals +{:g}%: +{:.3f} hits' "
+                                                       "worth per cast", every->value, base("RecourseBonus"), recourse));
+            }
+            r.hitsPerCast *= 1.0 + weight + recourse;
+            shadowShare = (weight + recourse) / (1.0 + weight + recourse);
+            shadowCount = shadows;
             projectiles *= 1.0 + shadows;   // hits landing per cast, for ailments and on-hit effects
             r.breakdown.add("Shadows", std::format("{:g} Shadows attack with each cast: the first at full damage, the rest at "
                                                    "{:g}%, Shadow Damage x{:.3f}: x{:.3f} damage per cast",
-                                                   shadows, kShadowLaterHit * 100.0, shadowScale, 1.0 + weight));
+                                                   shadows, kShadowLaterHit * 100.0, shadowScale, 1.0 + weight + recourse));
         }
     }
 
@@ -1059,7 +1096,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         for (const Mod& m : db.mods()) {
             if (m.stat != "ReapSource" || !db.applies(m, ctx)) continue;
             const std::string trigger = m.group.substr(0, m.group.find('|'));
-            const std::string rec = m.group.substr(m.group.find('|') + 1);
+            std::string rec = m.group.substr(m.group.find('|') + 1);
+            // "Only Reaps Trauma Damage" (Cutthroat): a third field names the one ailment reaped.
+            std::string only;
+            if (const auto bar = rec.find('|'); bar != std::string::npos) {
+                only = rec.substr(bar + 1);
+                rec.resize(bar);
+            }
+            double reaped = dotDps;
+            if (!only.empty()) {
+                reaped = 0.0;
+                for (const AilmentDps& a : r.ailments)
+                    if (a.name == only) reaped += a.dps;
+            }
             // How often the trigger happens on its own (per target).
             double triggerRate = 0.0;
             if (trigger == "hit") triggerRate = hitsPerSecond;
@@ -1078,11 +1127,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double rate = std::min(triggerRate, cooldownRate);
             if (!std::isfinite(rate) || rate <= 0.0) continue;
             const double seconds = m.value * durationScale;
-            const double v = seconds * dotDps * rate;
+            const double v = seconds * reaped * rate;
             r.reapingDps += v;
             r.dps += v;
             r.breakdown.add("Reaping", std::format("{}: {:.2f} s of {:.4g} DoT/s, {:.3f} reaps/s -> {:.4g} DPS",
-                                                   m.source.empty() ? trigger : m.source, seconds, dotDps, rate, v));
+                                                   m.source.empty() ? trigger : m.source, seconds, reaped, rate, v));
         }
     };
 
@@ -1607,7 +1656,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
         const double attacksPerSecond = r.castsPerSecond;   // outside Multistrike
         r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
-        const double dpsAt100 = plain.damage * r.hitsPerCast * attacksPerSecond * msDamage / msTime * r.tangles;
+        // Mirage (owner): the Shadows alone attack once per interval, shortened by the skill's Attack Speed bonuses.
+        // ASSUMED: Multistrike does not repeat these attacks.
+        double mirage = 1.0, mirageHits = 1.0;
+        if (const Mod* mi = db.findOverride("MirageInterval", ctx); mi && mi->value > 0.0 && shadowShare > 0.0 &&
+                                                                      attacksPerSecond > 0.0) {
+            const double rate = (1.0 + db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx) / 100.0) *
+                                db.more({"AttackSpeed", "Speed"}, ctx) / mi->value;
+            const double perAttack = rate / (attacksPerSecond * r.multistrikeAttacks / msTime);
+            mirage = 1.0 + perAttack * shadowShare;
+            mirageHits = 1.0 + perAttack * shadowCount / (1.0 + shadowCount);
+            r.breakdown.add("Shadows", std::format("Mirage: the Shadows attack alone {:.3f} times/s: x{:.3f} damage", rate, mirage));
+        }
+        const double dpsAt100 =
+            plain.damage * r.hitsPerCast * attacksPerSecond * msDamage / msTime * r.tangles * mirage;
 
         // Multi-part attacks (e.g. Ice Shot's lances and explosion) each get their own DPS; whether a
         // part hits the main target depends on the situation, so each can be excluded from the total.
@@ -1679,7 +1741,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double includedHits = 0.0;
         for (const auto& part : parts) {
             const bool included = !cfg.flag("exclude " + part.name);
-            const double share = partShare(part.name);
+            const double share = partShare(part.name) * part.hits * (part.name == s.projectileComponent ? partProjectileHits : 1.0);
             const double dps = dpsAt100 * part.weaponDamagePct / 100.0 * share;
             r.components.push_back({part.name, dps, included});
             r.breakdown.add("DPS", std::format("{}: {:.0f}% weapon damage{}, {:.4g} DPS{}", part.name, part.weaponDamagePct,
@@ -1697,7 +1759,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                          r.castsPerSecond * projectiles * r.tangles);
 
         // Every included part's hit rolls for ailments (a Slash-Strike form only when it is cast).
-        addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits, flat, r.hitsPerCast / projectiles);
+        addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits * mirageHits, flat, r.hitsPerCast / projectiles);
 
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
         fillSheet();

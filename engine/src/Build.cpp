@@ -333,6 +333,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         else if (std::regex_search(line, pm, kWeaponPct))
             s.attackComponents.push_back({component.empty() ? "hit" : component, std::stod(pm[1].str())});
         else if (s.attackComponents.empty()) continue;
+        else if (line.starts_with("fires ") && line.find("in its base state") != std::string::npos)
+            s.projectileComponent = s.attackComponents.back().name;
         else if (std::regex_search(line, pm, kHits)) s.attackComponents.back().hits = std::stod(pm[1].str());
         else if (std::regex_search(line, pm, kPerPoint)) s.attackComponents.back().hitsPerPointCap = std::stoi(pm[1].str());
         else if (line.starts_with("on hit, inflicts mark")) s.attackComponents.back().inflictsMark = true;
@@ -342,6 +344,12 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         }
         else if (std::regex_search(line, pm, kCloneFalloff)) s.attackComponents.back().extraHitFalloffPct = std::stod(pm[1].str());
     }
+    // Double Thrusts (its description: "thrusts forward twice"): each thrust is a hit.
+    for (const auto& block : card.value("description", nlohmann::json::array()))
+        for (const auto& l : block)
+            if (l.is_string() && normalizeText(l.get<std::string>()).find("thrusts forward twice") != std::string::npos)
+                for (auto& c : s.attackComponents)
+                    if (c.name == "thrust") c.hits = 2.0;
     static const std::regex kExtra(R"(generates 1 additional .*? for every \+(\d+) projectile quantity, up to \+(\d+))");
     if (std::regex_search(text, m, kExtra)) {
         s.extraProjectilePer = std::stod(m[1].str());

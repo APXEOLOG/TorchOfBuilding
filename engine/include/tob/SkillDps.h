@@ -38,6 +38,7 @@ inline constexpr double kMaxTangleCap = 4.0;
 inline constexpr double kDualWieldAttackBlock = 30.0;
 inline constexpr double kDualWieldAttackSpeed = 10.0;   // additional
 inline constexpr double kMarkDamageTaken = 30.0;       // Spectral Slash's Mark: additional damage taken from the skill
+inline constexpr double kFerocityPhysical = 10.0;      // Ferocity: +10% additional Physical Damage (tlidb)
 inline constexpr double kShadowLaterHit = 0.3;        // Shadows after the first on one enemy: -70% additional (tlidb)
 inline constexpr double kMarkCritDamageTaken = 10.0;   // Mark (owner): +10% additional Critical Strike Damage taken
 inline constexpr int kUnfiredBoltHoldCap = 10;

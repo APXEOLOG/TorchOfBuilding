@@ -14,19 +14,31 @@ std::vector<DamagePortion> applyConversions(const DamageByType& raw, const std::
         if (raw[index(t)].max > 0.0) portions.push_back({t, bit(t), raw[index(t)]});
     }
 
-    for (DamageType from : kAllDamageTypeList) {
+    // In-game Help (Damage Type Conversion): damage converts only from a lower to a higher priority type, low to high
+    // Physical, Lightning, Cold, Fire, Erosion. Taking the types in that order lets converted damage convert again
+    // (Lightning -> Cold -> Fire).
+    static constexpr DamageType kPriority[] = {DamageType::Physical, DamageType::Lightning, DamageType::Cold,
+                                               DamageType::Fire, DamageType::Erosion};
+    auto rank = [](DamageType t) {
+        return static_cast<int>(std::find(std::begin(kPriority), std::end(kPriority), t) - std::begin(kPriority));
+    };
+    std::vector<Conversion> upward;
+    for (const Conversion& c : conversions)
+        if (rank(c.to) > rank(c.from)) upward.push_back(c);
+
+    for (DamageType from : kPriority) {
         double total = 0.0;
-        for (const Conversion& c : conversions) {
+        for (const Conversion& c : upward) {
             if (c.from == from) total += c.pct;
         }
         if (total <= 0.0) continue;
-        // Over-conversion is scaled down to 100%, as in most ARPGs.
+        // Over 100% from one type: scaled down to 100%, shared by their weights (in-game Help).
         double scale = total > 100.0 ? 100.0 / total : 1.0;
 
         std::vector<DamagePortion> added;
         for (DamagePortion& p : portions) {
             if (p.type != from) continue;
-            for (const Conversion& c : conversions) {
+            for (const Conversion& c : upward) {
                 if (c.from != from) continue;
                 double f = c.pct * scale / 100.0;
                 added.push_back({c.to, static_cast<DamageTypeMask>(p.history | bit(c.to)),

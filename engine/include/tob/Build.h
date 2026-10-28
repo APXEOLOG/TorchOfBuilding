@@ -64,6 +64,7 @@ struct MainSkill {
     // Projectile Quantity unless the card says the skill's projectiles ignore it (or the skill counts its own: see
     // SkillDps). shotgunFalloffPct > 0 or hasShotgun: later projectiles also hit the same target.
     double baseProjectiles = 1.0;
+    std::string projectileComponent;   // the attack part the card's projectiles belong to (Frost Spike's "icy blade")
     bool projectileQuantityApplies = false;
     bool hasShotgun = false;
 

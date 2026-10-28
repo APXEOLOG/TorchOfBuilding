@@ -144,13 +144,14 @@ const std::set<std::string> kDerivedVars = {
     "cooldown recovery speed", "skill effect duration", "sealed mana compensation", "skill effect duration scale",
     "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks", "explosions recently",
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
-    "life sealed", "mana sealed",
+    "life sealed", "mana sealed", "own projectile quantity",
 };
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
     "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
     "projectiles hitting the dummy", "ring of blades hits per blade", "terra recast interval",
+    "icy blades hitting the dummy",
 };
 
 QDoubleSpinBox* autoSpin(double value) {

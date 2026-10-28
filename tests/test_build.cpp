@@ -369,6 +369,27 @@ GameData attackData() {
                                     "Shadow Quantity +1 when buff reaches max stacks"}}});
     d.skills["Test Buff Spike"] = {{"name", "Test Buff Spike"}, {"tags", {"Attack", "Melee", "Physical", "Shadow Strike"}},
                                    {"stats", nlohmann::json::object()}, {"levels", buffed}};
+    // Frost Spike's card (Physical here): a thrust, and 2 Icy Blades that bonuses do not add to.
+    nlohmann::json blades = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        blades.push_back({{"level", i},
+                          {"text", {"Thrust:", "Deals 200% Weapon Attack Damage.", "Icy Blade:", "Deals 200% Weapon Attack Damage.",
+                                    "Fires 2 Projectiles in its base state",
+                                    "+1 Projectile Quantity when this skill hits an enemy with at least 60 Frostbite Rating",
+                                    "+10% additional damage when this skill hits an enemy with at least 30 Frostbite Rating",
+                                    "This skill's Projectile Quantity is not affected by bonuses",
+                                    "+8% additional Damage for every +1 Projectile Quantity of this skill"}}});
+    d.skills["Test Frost Spike"] = {{"name", "Test Frost Spike"},
+                                    {"tags", {"Attack", "Melee", "Projectile", "Physical", "Shadow Strike"}},
+                                    {"stats", nlohmann::json::object()}, {"levels", blades}};
+    // Double Thrusts: "thrusts forward twice" in its description.
+    nlohmann::json thrust = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        thrust.push_back({{"level", i}, {"text", {"Thrust:", "Deals 100% Weapon Attack Damage"}}});
+    d.skills["Test Thrusts"] = {{"name", "Test Thrusts"}, {"tags", {"Attack", "Melee", "Physical", "Shadow Strike"}},
+                                {"stats", nlohmann::json::object()}, {"levels", thrust},
+                                {"description", {{"Casts the skill and thrusts forward twice, dealing 100% Weapon Attack Damage."},
+                                                 {"Thrust:", "Deals 100% Weapon Attack Damage"}}}};
     nlohmann::json twoPart = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i)
         twoPart.push_back({{"level", i},
@@ -1308,6 +1329,48 @@ TEST_CASE("Shadows: Shadow Quantity Shadows attack with each cast, the first at 
     // Wilt Spike's buff at max (owner): 5 stacks of +3% (multiplies) and its +1 Shadow.
     CHECK(skillWith("Test Buff Spike", {}).hitDps == Approx(plain * std::pow(1.03, 5) * 2.0));
     CHECK(skillWith("Test Buff Spike", {}, {{"skill buff stacks", 2}}).hitDps == Approx(plain * std::pow(1.03, 2) * 2.0));
+}
+
+TEST_CASE("Shadow skills: Icy Blades, Double Thrusts, Recourse, Mirage, the follower's Shadow Damage, Ferocity") {
+    // Owner, 2026-10-28.
+    const SkillDpsResult strike = skillWith("Test Strike", {});
+    const double plain = strike.hitDps;
+    // Frost Spike: the thrust and both Icy Blades hit. 30 Frostbite Rating: +10%; 60: a third blade, and +8% for it.
+    CHECK(skillWith("Test Frost Spike", {}).hitDps == Approx(plain * 3.0));
+    CHECK(skillWith("Test Frost Spike", {"+2 Projectile Quantity"}).hitDps == Approx(plain * 3.0));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 30}}).hitDps == Approx(plain * 3.0 * 1.1));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 60}}).hitDps == Approx(plain * 4.0 * 1.1 * 1.08));
+    CHECK(skillWith("Test Frost Spike", {}, {{"icy blades hitting the dummy", 1}}).hitDps == Approx(plain * 2.0));
+    // Glaciate's Shotgun Effect: the second blade at 70%.
+    CHECK(skillWith("Test Frost Spike", {"Icy Blades launched by the supported skill also deal damage to enemies hit by "
+                                         "Thrust, and the Icy Blades have a 30% Shotgun Effect"}).hitDps ==
+          Approx(plain * 2.7));
+    // Shadows repeat the whole cast, blades included.
+    CHECK(skillWith("Test Frost Spike", {"+1 Shadow Quantity"}).hitDps == Approx(plain * 6.0));
+    // Double Thrusts: two thrusts of 100% = one 200% strike.
+    CHECK(skillWith("Test Thrusts", {}).hitDps == Approx(plain));
+    // Recourse with 2 Shadows: 3 hits a cast, so every 11 casts one Shadow hit (average 1.3 / 2) deals +640%.
+    CHECK(skillWith("Test Spike", {"+2 Shadow Quantity",
+                                   "Inflicts 1 stack of debuff when the supported skill hits. +640% additional hit damage "
+                                   "for this hit and removes all debuff stacks when the supported skill's Shadows hit an "
+                                   "enemy with 33 or more stacks of debuffs"}).hitDps ==
+          Approx(plain * (2.3 + 6.4 * 3.0 / 33.0 * 1.3 / 2.0)));
+    // Mirage: the Shadow alone attacks every 2 s besides each cast.
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity",
+                                   "Triggers the supported skill every 2s. Skills triggered by this effect can only generate "
+                                   "Shadows that attack enemies. The number of Shadows generated is equal to the Shadow "
+                                   "Quantity of this skill."}).hitDps ==
+          Approx(plain * 2.0 * (1.0 + 0.5 / strike.castsPerSecond * 0.5)));
+    // The Origin follower's Frost Spike: +0.9% Shadow Damage (multiplies) per hit recently, full 60 stacks by default.
+    const char* origin = "0.9% additional Shadow Damage (multiplies) for the Follower and nearby allies for each hit "
+                         "recently. Stacks up to 60 time(s)";
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity", origin}).hitDps == Approx(plain * (1.0 + std::pow(1.009, 60))));
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity", origin}, {{"follower hits recently", 10}}).hitDps ==
+          Approx(plain * (1.0 + std::pow(1.009, 10))));
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity", "+12% additional Shadow Damage for nearby allies for 4 s when "
+                                                         "this skill hits"}).hitDps == Approx(plain * 2.12));
+    // Ferocity: +10% additional Physical Damage.
+    CHECK(skillWith("Test Strike", {"Gains Ferocity when dealing Physical Damage"}).hitDps == Approx(plain * 1.1));
 }
 
 TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Effect, always up with a source") {

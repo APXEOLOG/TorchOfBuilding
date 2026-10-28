@@ -274,6 +274,15 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"cannot inflict ignite, frostbite or numbed", "CannotInflictElementalAilments"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
+        // Thunder Spike's True Body and Numb: Numbed sources on a Lightning skill (owner, 2026-10-28: the dummy sits at
+        // the default 10 stacks; Config "numbed stacks" sets fewer).
+        {"when the skill's shadow strike true body hits an enemy, it inflicts 1 stack of numbed on enemies within 1000 m of the enemy hit",
+         "InflictNumbedOnLightningHit"},
+        {"20% chance to inflict 1 stack of numbed on enemies within a 10m radius when the supported skill's shadows hit an enemy",
+         "InflictNumbedOnLightningHit"},
+        // Ferocity (tlidb): +10% additional Physical Damage. The follower's Double Thrusts and God of War keep it up.
+        {"this unit and nearby allies gain ferocity for 4s when this skill deals damage", "Ferocity"},
+        {"gains ferocity when dealing physical damage", "Ferocity"},
         // Selena (Dance of the Deep), owner 2026-10-28: the Main Terra Skill follows you, so the dummy is always inside
         // it. Silencing Severance's Activation Medium: Terra recasts it at max Terra Charge (+30% additional damage, seals
         // 20% Mana); Dreambreaker's Gyre's Crimson Tide is always up; The Paradise I Curse curses the dummy.
@@ -406,6 +415,16 @@ const std::vector<std::regex>& inertPatterns() {
            // Selena: placement, other Terra skills, the medium's exclusivity and the Dance Step timer.
            R"(^the main terra skill is always centered on you and follows you$|^non-main terra skill cannot deal damage$|)"
            R"(^[+-]?[\d.]+% (?:shadows? )?tracking area(?: for shadow strike skills)?$|)"
+           R"(^[+-]?[\d.]+% shadow tracking area for [\d.]+ ?s when the true body of this skill hits(?:\. stacks up to \d+ times?)?$|)"
+           // Frost Spike's card facts, read in Build.cpp; Glaciate's penetration and Rumbling Thunder's charge do
+           // nothing on one dummy; Double Thrusts' spread only reaches other enemies.
+           R"(^fires \d+ projectiles? in its base state$|^this skill's projectile quantity is not affected by bonuses$|)"
+           R"(^[+-]?\d+ horizontal projectile penetrations?(?:\(s\))?$|)"
+           R"(^this skill gains the mobility tag\. charges forward when casting this skill$|)"
+           R"(^if a shadow's first thrust inflicts trauma, the trauma inflicted by its second thrust will spread(?: to nearby enemies)?$|)"
+           // The follower Frost Spike's description lines.
+           R"(^fires \d+ icy blades on hit, dealing [\d-]+ attack cold damage$|^enemy frostbite rating increases this skill's damage and icy blade quantity$|)"
+           R"(^the attack speed and additional attack speed (?:of the supported skill )?is also applied to the reduction of this effect's interval$|)"
            R"(^main skills cannot be supported by other activation mediums$|^the dance step state lasts [\d.]+ ?s$|)"
            R"(^deals [\d.]+ persistent \w+ damage (?:every|per) second for [\d.]+ ?s\.?(?: this damage changes randomly between 50% and 150%\.)?$|)"
            R"(^deals [\d.]+ persistent \w+ damage$)"),
@@ -1218,6 +1237,109 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("ShadowQuantity", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str())));
                              return true;
                          }});
+        // Frost Spike (owner, 2026-10-28): the card's own +1 Icy Blade at 60 Frostbite Rating (bonuses do not add
+        // blades), +10% additional damage at 30, and +8% additional per +1 Quantity past the base 2.
+        r.push_back(Rule{re(R"(^own projectile quantity (\d+) at frostbite rating (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("OwnProjectileQuantity", ModType::Base, std::stod(m[1].str()));
+                             mod.conditions.push_back({"", false, "frostbite rating", std::stod(m[2].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^additional damage ([\d.]+)% at frostbite rating (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"", false, "frostbite rating", std::stod(m[2].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^own projectile quantity damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"own projectile quantity", 1.0, std::nullopt, false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Restless: per enemy nearby with Trauma (the enemy count, an Elite as 5), up to the cap. ASSUMED: the enemies
+        // have Trauma (Double Thrusts inflicts it).
+        r.push_back(Rule{re(R"(^attack speed ([\d.]+)% with each traumatized enemy at most ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AttackSpeed", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"enemy count", 1.0, std::stod(m[2].str()), false, std::nullopt};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // The follower's Frost Spike (owner): its +12% for allies is always up; the Origin one's stacks are full unless
+        // the Config sets "follower hits recently" (as Projectile Amplification's are).
+        r.push_back(Rule{re(R"(^follower shadow damage ([\d.]+)% hits recently cap (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ShadowDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{"follower hits recently", 1.0, std::nullopt, true, std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^ally shadow damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShadowDamage", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Recourse (owner): every hit (yours and the Shadows') adds a stack; at N stacks a Shadow's hit deals the bonus
+        // and the stacks reset.
+        r.push_back(Rule{re(R"(^recourse ([\d.]+)% every (\d+) hits$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("RecourseBonus", ModType::Base, std::stod(m[1].str())));
+                             out.push_back(make("RecourseHits", ModType::Override, std::stod(m[2].str())));
+                             return true;
+                         }});
+        // Mirage (owner): the Shadows alone attack every N s, the interval shortened by Attack Speed bonuses.
+        r.push_back(Rule{re(R"(^shadow mirage every ([\d.]+) s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MirageInterval", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Ice Fission's "Phantom Damage" is a mistranslation of Shadow Damage (owner).
+        r.push_back(Rule{re(R"(^frozen phantom damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ShadowDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"frozen"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Rumbling Thunder: the True Body hits every cast, so the bonus is always up.
+        r.push_back(Rule{re(R"(^true body lightning damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.damageTypes = bit(DamageType::Lightning);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Offshoot: the skill is used again within the 2 s.
+        r.push_back(Rule{re(R"(^max frostbite rating (\d+) after use$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FrostbiteRating", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Double Thrusts: counted as +30% additional Trauma Damage (owner).
+        r.push_back(Rule{re(R"(^second thrust trauma damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TraumaDamage", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Glaciate: the Icy Blades hit the thrust's target too, with a Shotgun Effect. ASSUMED: "30% Shotgun Effect" is
+        // the falloff coefficient, so later blades deal 70%.
+        r.push_back(Rule{re(R"(^icy blade shotgun effect (\d+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Wither: "+6% chance to inflict 1 additional stack of Wilt for every stack of buff": the average extra stacks.
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to inflict (\d+) additional stacks? of (ignite|wilt|trauma)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AilmentExtraStacks", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str()));
+                             mod.group = m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Barrage Wave Interval (Carpet Bombardment): owner, Fallen Star's comet waves come faster with it.
         r.push_back(qualifiedRule("(?:barrage )?wave interval", "BarrageWaveInterval", ModType::Increased));
 
@@ -1492,6 +1614,35 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "stalker marks enemies with $1% mark effect"},
         {re(R"(^for every time you used the supported skill recently, \+?([\d.]+)% mark effect, stacking up to (\d+) times?$)"),
          "supported skill use mark effect $1% at most $2"},
+        // Shadow Strike skills and supports (owner, 2026-10-28).
+        {re(R"(^\+?(\d+) projectile quantity when this skill hits an enemy with at least (\d+) frostbite rating$)"),
+         "own projectile quantity $1 at frostbite rating $2"},
+        {re(R"(^\+?([\d.]+)% additional damage when this skill hits an enemy with at least (\d+) frostbite rating$)"),
+         "additional damage $1% at frostbite rating $2"},
+        {re(R"(^\+?([\d.]+)% additional damage for every \+1 projectile quantity of this skill$)"),
+         "own projectile quantity damage $1%"},
+        {re(R"(^\+?([\d.]+)% additional attack speed, up to \+?([\d.]+)% ?,(?: for the supported skill)? for every enemy with trauma nearby$)"),
+         "attack speed $1% with each traumatized enemy at most $2%"},
+        {re(R"(^([\d.]+)% additional shadow damage(?: \(multiplies\))? for the follower and nearby allies for each hit recently\. stacks up to (\d+) times?$)"),
+         "follower shadow damage $1% hits recently cap $2"},
+        {re(R"(^\+?([\d.]+)% additional shadow damage for nearby allies for [\d.]+ ?s(?: when this skill hits)?$)"),
+         "ally shadow damage $1%"},
+        {re(R"(^inflicts 1 stack of debuff when the supported skill hits\. \+?([\d.]+)% additional hit damage for this hit and removes all debuff stacks when the supported skill's shadows hit an enemy with (\d+) or more stacks of debuffs$)"),
+         "recourse $1% every $2 hits"},
+        {re(R"(^triggers the supported skill every ([\d.]+) ?s\. skills triggered by this effect can only generate shadows that attack enemies\. the number of shadows generated is equal to the shadow quantity of this skill\.?$)"),
+         "shadow mirage every $1 s"},
+        {re(R"(^\+?([\d.]+)% additional phantom damage when the supported skill hits a frozen enemy$)"),
+         "frozen phantom damage $1%"},
+        {re(R"(^when the supported skill's shadow strike true body hits an enemy, \+?([\d.]+)% additional lightning damage dealt by the skill to the enemy for [\d.]+ ?s$)"),
+         "true body lightning damage $1%"},
+        {re(R"(^\+?(\d+) max frostbite rating for [\d.]+ ?s after using the supported skill$)"),
+         "max frostbite rating $1 after use"},
+        {re(R"(^if the first thrust inflicts trauma, the second thrust deals \+?([\d.]+)% additional trauma damage$)"),
+         "second thrust trauma damage $1%"},
+        {re(R"(^icy blades launched by the supported skill also deal damage to enemies hit by thrust, and the icy blades have a (\d+)% shotgun effect$)"),
+         "icy blade shotgun effect $1%"},
+        {re(R"(^reaps ([\d.]+) ?s of damage over time when the supported skill hits\. only reaps (trauma|ignite|wilt) damage dealt by the supported skill$)"),
+         "reaps $1 s of $2 on hit"},
     };
     for (const auto& [from, to] : kWhole)
         if (std::regex_match(s, from)) {
@@ -2279,6 +2430,17 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // joined on (Wilting Beam): the cooldown is the reap's recovery time.
     static const std::regex kReapBeam = re(R"(^reaps enemies within the \w+ area, dealing (\d+(?:\.\d+)?) ?s of damage over time)"
                                            R"((?:\.? cooldown: ?(\d+(?:\.\d+)?) ?s)?$)");
+    // Cutthroat: "Reaps 0.039 s of Damage Over Time when the supported skill hits. Only Reaps Trauma Damage" (rewritten
+    // in preprocessing); group "hit||trauma".
+    static const std::regex kReapOne = re(R"(^reaps (\d+(?:\.\d+)?) s of (trauma|ignite|wilt) on hit$)");
+    if (std::regex_match(s, m, kReapOne)) {
+        Mod mod = make("ReapSource", ModType::Base, std::stod(m[1].str()));
+        mod.group = "hit||" + m[2].str();
+        mod.source = source;
+        result.mods.push_back(std::move(mod));
+        result.ok = true;
+        return result;
+    }
     if (std::regex_match(s, m, kReap) || std::regex_match(s, m, kReapBeam)) {
         const bool beam = m.size() == 3;
         std::string trigger = beam ? "channel" : (m[2].str().find("hits") != std::string::npos ? "hit"

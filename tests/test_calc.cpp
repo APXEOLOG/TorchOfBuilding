@@ -50,6 +50,39 @@ TEST_CASE("Converted cold damage is reduced by resistance and non-physical armor
     CHECK(calculateHit(in).components.at(0).avgHit == Approx(200 * 0.7 * 0.7));
 }
 
+TEST_CASE("Conversion: lower to higher priority only, chains in priority order, over 100% shared by weight") {
+    // In-game Help, Damage Type Conversion: Physical < Lightning < Cold < Fire < Erosion.
+    DamageByType raw{};
+    raw[index(DamageType::Physical)] = {100.0, 100.0};
+    auto amount = [](const std::vector<DamagePortion>& ps, DamageType t) {
+        double v = 0.0;
+        for (const DamagePortion& p : ps)
+            if (p.type == t) v += p.damage.max;
+        return v;
+    };
+    // Physical -> Lightning -> Cold -> Fire: all of it ends as Fire, having been every type on the way.
+    const auto chain = applyConversions(raw, {{DamageType::Physical, DamageType::Lightning, 100},
+                                              {DamageType::Lightning, DamageType::Cold, 100},
+                                              {DamageType::Cold, DamageType::Fire, 100}});
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].type == DamageType::Fire);
+    CHECK(chain[0].damage.max == Approx(100.0));
+    CHECK(chain[0].history == (bit(DamageType::Physical) | bit(DamageType::Lightning) | bit(DamageType::Cold) |
+                               bit(DamageType::Fire)));
+    // Fire -> Cold is downward: nothing happens.
+    raw = {};
+    raw[index(DamageType::Fire)] = {100.0, 100.0};
+    CHECK(amount(applyConversions(raw, {{DamageType::Fire, DamageType::Cold, 50}}), DamageType::Fire) == Approx(100.0));
+    // 60% to Fire and 60% to Cold: 50% each.
+    raw = {};
+    raw[index(DamageType::Physical)] = {100.0, 100.0};
+    const auto split = applyConversions(raw, {{DamageType::Physical, DamageType::Fire, 60},
+                                              {DamageType::Physical, DamageType::Cold, 60}});
+    CHECK(amount(split, DamageType::Fire) == Approx(50.0));
+    CHECK(amount(split, DamageType::Cold) == Approx(50.0));
+    CHECK(amount(split, DamageType::Physical) == Approx(0.0));
+}
+
 TEST_CASE("Penetration lowers resistance directly and can go negative") {
     CalcInput in = basicAttack();
     in.skill.conversions.push_back({DamageType::Physical, DamageType::Cold, 100});
