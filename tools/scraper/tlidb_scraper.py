@@ -846,7 +846,8 @@ def cmd_canvas(f: Fetcher) -> None:
 
 def cmd_crafting(f: Fetcher) -> None:
     """Crafting pools beyond the gear types: Hero Memories (with tiers), Blending Rituals (belts), TOWER
-    Sequence (weapons), Soul Candle and Memory Revival affixes, from tlidb's Craft and Hero Memories pages."""
+    Sequence (weapons) and Memory Revival affixes, from tlidb's Craft and Hero Memories pages. tlidb's Soul Candle
+    affixes are left out: Soul Candles are no longer in the game (owner, 2026-10-29)."""
     craft = parse_tables(f.get("Craft"))
     by_type = lambda table: [{"text": _cell(r, "Affix Effect"), "source": _cell(r, "Source"), "type": _cell(r, "Type")}
                              for r in table["rows"]]
@@ -870,7 +871,6 @@ def cmd_crafting(f: Fetcher) -> None:
         "hero_memories": memories,
         "blending": [r["text"] for r in by_type(find("Belt")) if r["type"] == "Blending Rituals"],
         "tower_sequence": tower,
-        "soul_candle": by_type(find("Soul Candle")),
         "memory_revival": by_type(find("Memory Revival")),
     }
     write_json("crafting.json", data)

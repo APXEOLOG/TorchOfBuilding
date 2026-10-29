@@ -123,7 +123,7 @@ void collectGear(const nlohmann::json& types, const std::string& category, std::
     }
 }
 
-// Hero Memory affixes and the other crafting pools (blending, Tower Sequence, Soul Candle, Memory Revival...).
+// Hero Memory affixes and the other crafting pools (blending, Tower Sequence, Memory Revival...).
 void collectCrafting(const nlohmann::json& crafting, std::vector<Line>& out) {
     for (auto it = crafting.begin(); it != crafting.end(); ++it) {
         if (it.key() == "hero_memories") {
