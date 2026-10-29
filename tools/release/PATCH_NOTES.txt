@@ -1,6 +1,41 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.12
+--------------
+Immolating World
+- Its trigger now rounds to the game's frames (30 a second), as tested in game: Cast Speed raises the
+  casts a second in steps. Additional Cast Speed counts; Cast Speed for the supported skill only (Quick
+  Decision) does not shorten the trigger.
+- The Sheet tab shows the trigger interval, in seconds and frames, and how much more Cast Speed reaches
+  the next step.
+
+Crafter
+- Gloves made from First Aember: pick "Made from First Aember" on a Matchless Legendary Glove to add up to
+  4 Aember Bases and upgrade up to 3 lines. A glove whose Mutation added Aember Bases loses its implicit.
+- Soul Candle affixes are gone, as they are from the game.
+
+More lines understood
+- Reaping: "Reaps ... when inflicting Ignite/Wilt/Trauma/an Ailment" (belts) reaps every DoT on the
+  target; "Reaps ... of Ignite/Wilt/Trauma Damage when dealing Damage Over Time" (weapons) reaps only that
+  ailment. Also Trauma/Ignite/Wilt Reaping Duration, a fixed Reaping Recovery Speed, Reaping Duration per
+  Damaging Ailment type, and "Cannot inflict Reap".
+- Standing still (Config: "standing still while attacking", on by default): hammers' "additional Attack
+  Damage after standing still" (their Attack Speed penalty always applies), The Brave: Static at +48%, and
+  Aim triggered while standing still, held back by its own cooldown.
+- Legendary jewellery and belts now include their own base line (Immolating World's +24 Intelligence,
+  Omni-Elixir Notes' +110 Max Life and others).
+- Supports gain the levels of every tag on their card ("+1 Fire Skill Level" raises Fire Explosion).
+- "Against Ignited enemies" lines count when your build ignites the enemy itself.
+
+Import from game
+- Worn items now bring their Energy with them, so the support-slot Energy count is right after an import.
+
+Fixes
+- A Dual Kismet pair on the Pact page gives its effect once, not once per copy.
+- Warlord's "+8 Affliction inflicted per second by Minions" counts only for minions.
+- An Ethereal Prism's "+75% to the effects of Random Affixes" is no longer applied twice.
+
 0.1.0-alpha.11
 --------------
 Sage and Elixir skills (new)
