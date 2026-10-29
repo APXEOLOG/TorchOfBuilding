@@ -2934,6 +2934,24 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
     CHECK(trig({"+131% Cast Speed", "+46% additional Cast Speed"}) == Approx(7.5));
     CHECK(trig({"+317% Cast Speed", "+35% additional Cast Speed"}) == Approx(10.0));
     CHECK(trig({"+316% Cast Speed", "+46% additional Cast Speed"}) == Approx(15.0));
+
+    // The Sheet shows the interval and the next breakpoint: x3.373 is 4 frames; 3 frames needs x4.286 (15 / 3.5).
+    const SkillDpsResult fast = skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+131% Cast Speed",
+                                                        "+46% additional Cast Speed"});
+    auto sheetRow = [&](const std::string& name) -> const SheetStat* {
+        for (const SheetStat& s : fast.sheet)
+            if (s.name == name) return &s;
+        return nullptr;
+    };
+    REQUIRE(sheetRow("Trigger interval"));
+    CHECK(sheetRow("Trigger interval")->value == "0.133 s (4 frames), 7.50 /s");
+    REQUIRE(sheetRow("Next breakpoint"));
+    CHECK(sheetRow("Next breakpoint")->value == "x4.286 total Cast Speed (+27.1%): 3 frames, 10.00 /s");
+    // The sheet's casts per second is the hand-cast speed, as in game (Test Bolt's base x 3.373), not the trigger's 7.5.
+    REQUIRE(sheetRow("Spells cast per second"));
+    CHECK(sheetRow("Spells cast per second")->value != "7.50 /s");
+    // No trigger, no rows.
+    for (const SheetStat& s : skillWith("Test Bolt", {"+131% Cast Speed"}).sheet) CHECK(s.name != "Trigger interval");
 }
 
 TEST_CASE("Immolating World's trigger ignores Cast Speed for the supported skill only") {

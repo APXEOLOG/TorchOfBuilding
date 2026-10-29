@@ -1014,6 +1014,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     for (const auto& c : db.contributions(ModType::Increased, {"CastSpeed", "Speed"}, ctx))
         if (characterOnly(*c.mod)) triggerInc += c.value;
     const double triggerMore = db.more({"CastSpeed", "Speed"}, ctx, characterOnly);
+    struct BlessingTriggerTiming {
+        double timer = 0.0, speed = 0.0, interval = 0.0, frames = 0.0;
+    };
+    std::optional<BlessingTriggerTiming> triggerTiming;   // for the Sheet: the interval and its breakpoints
     for (const Mod& m : db.mods()) {
         if (m.stat != "BlessingTrigger" || m.value <= 0.0 || !db.applies(m, ctx)) continue;
         const double maxStacks = maxFocus + maxAgility + maxTenacity + base("AdditionalFocusBlessing") +
@@ -1022,6 +1026,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double interval = m.value / ((1.0 + triggerInc / 100.0) * triggerMore);
         const double frames = std::max(1.0, std::round(interval * kFramesPerSecond));
         r.castsPerSecond = std::min(kMaxActionsPerSecond, kFramesPerSecond / frames);
+        triggerTiming = BlessingTriggerTiming{m.value, (1.0 + triggerInc / 100.0) * triggerMore, interval, frames};
         r.breakdown.add("Speed", std::format("Triggered once every {:g} s at {:g} max Blessing stacks, shortened by Cast Speed "
                                              "to {:.3f} s, rounded to {:g} frames",
                                              m.value, maxStacks, interval, frames));
@@ -1578,9 +1583,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         {
             // The character's speed, as the game's sheet shows it: without the time spent on Mobility casts.
-            SheetStat& row = add("Damage", spell ? "Spells cast per second" : "Attacks per second",
-                                 num(loopShare > 0.0 ? r.castsPerSecond / loopShare : r.castsPerSecond, 2) + " /s");
+            // A triggered skill's sheet shows its hand-cast speed, not the trigger's rate (Mia's sheet, 2026-10-29).
+            const double shown = triggerTiming ? std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore)
+                                 : loopShare > 0.0 ? r.castsPerSecond / loopShare
+                                                   : r.castsPerSecond;
+            SheetStat& row = add("Damage", spell ? "Spells cast per second" : "Attacks per second", num(shown, 2) + " /s");
             if (spell) row.sources.push_back({"Skill base", num(s.baseCastSpeed, 3) + " /s"});
+            if (triggerTiming) row.sources.push_back({"Cast by Immolating World's trigger instead", num(r.castsPerSecond, 2) + " /s"});
             if (loopShare < 1.0)
                 row.sources.push_back({"Time left after Mobility casts", num(loopShare * 100.0, 1) + "%"});
         }
@@ -1645,6 +1654,35 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         if (readsSealedMana)
             bonusRow("Other", "Sealed Mana Compensation", ModType::Increased, {"SealedManaCompensation"}, ctx);
+
+        // Immolating World's trigger (Mia's dummy runs, 2026-10-29): its interval in frames, and how far the character's
+        // own total Cast Speed is from the breakpoints either side. Frames for hand casts and attacks are untested.
+        if (triggerTiming) {
+            const BlessingTriggerTiming& t = *triggerTiming;
+            const double perFrame = t.timer * kFramesPerSecond;   // frames = perFrame / speed, to the nearest frame
+            SheetStat& row = add("Immolating World trigger", "Trigger interval",
+                                 std::format("{:.3f} s ({:g} frames), {:.2f} /s", t.frames / kFramesPerSecond, t.frames,
+                                             r.castsPerSecond));
+            row.sources.push_back({"Timer", std::format("{:g} s", t.timer)});
+            row.sources.push_back({"Your total Cast Speed (supports' Cast Speed does not count)", std::format("x{:.3f}", t.speed)});
+            row.sources.push_back({"Raw interval", std::format("{:.3f} s = {:.2f} frames", t.interval, t.interval * kFramesPerSecond)});
+            row.sources.push_back({"Rounded to the nearest frame", std::format("{:g} frames of 1/{} s", t.frames, kFramesPerSecond)});
+            SheetStat& next = add("Immolating World trigger", "Next breakpoint", "");
+            if (t.frames <= 1.0) {
+                next.value = "none (1 frame, the fastest)";
+            } else {
+                const double needed = perFrame / (t.frames - 0.5);
+                const double incNeeded = (needed / triggerMore - 1.0) * 100.0 - triggerInc;
+                next.value = std::format("x{:.3f} total Cast Speed (+{:.1f}%): {:g} frames, {:.2f} /s", needed,
+                                         (needed / t.speed - 1.0) * 100.0, t.frames - 1.0,
+                                         std::min(kMaxActionsPerSecond, kFramesPerSecond / (t.frames - 1.0)));
+                next.sources.push_back({"As Cast Speed Bonus, with your additional unchanged", std::format("{:+.1f}%", incNeeded)});
+            }
+            const double below = perFrame / (t.frames + 0.5);
+            next.sources.push_back({std::format("Below x{:.3f} it drops to {:g} frames", below, t.frames + 1.0),
+                                    std::format("{:.2f} /s, {:.1f}% Cast Speed to spare", kFramesPerSecond / (t.frames + 1.0),
+                                                (t.speed / below - 1.0) * 100.0)});
+        }
 
         // Used by the engine, not on the in-game sheet.
         const std::string engineOnly = "Not on the in-game sheet";
