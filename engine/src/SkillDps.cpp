@@ -989,15 +989,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.vars["explosions recently"] = kRecentlySeconds * r.castsPerSecond / channelRounds;
     // Immolating World: the main skill cast once per interval, the interval shortened by Cast Speed, while the three
     // max Blessing stacks (permanent ones included) add up to the threshold. Only the trigger counts (owner).
-    // Additional (more) Cast Speed does not shorten the interval, only plain Cast Speed (owner).
+    // ASSUMED (owner, 2026-10-29, until a test with +15% additional Cast Speed): additional Cast Speed counts too, either
+    // way, and the trigger fires on a frame, so the interval rounds up to whole frames. Mia's +8% additional changed
+    // nothing (0.190 s and 0.176 s are both 6 frames).
     for (const Mod& m : db.mods()) {
         if (m.stat != "BlessingTrigger" || m.value <= 0.0 || !db.applies(m, ctx)) continue;
         const double maxStacks = maxFocus + maxAgility + maxTenacity + base("AdditionalFocusBlessing") +
                                  base("AdditionalAgilityBlessing") + base("AdditionalTenacityBlessing");
         if (maxStacks < std::stod(m.group)) continue;
-        r.castsPerSecond = std::min(kMaxActionsPerSecond, (1.0 + castInc / 100.0) / m.value);
-        r.breakdown.add("Speed", std::format("Triggered once every {:g} s at {:g} max Blessing stacks, shortened by Cast Speed",
-                                             m.value, maxStacks));
+        const double interval = m.value / ((1.0 + castInc / 100.0) * castMore);
+        const double frames = std::max(1.0, std::ceil(interval * kFramesPerSecond - 1e-9));
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, kFramesPerSecond / frames);
+        r.breakdown.add("Speed", std::format("Triggered once every {:g} s at {:g} max Blessing stacks, shortened by Cast Speed "
+                                             "to {:.3f} s, rounded up to {:g} frames",
+                                             m.value, maxStacks, interval, frames));
     }
 
     // Terra (tlidb manual, owner 2026-10-28). One Terra at a time; a recast replaces it, so the player recasts as each

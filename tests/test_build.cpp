@@ -318,8 +318,8 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
 }
 
 // Mia's Sage (True Flame Immolation): one 60 s run of this setup read 3.458T (owner, 2026-10-28); the engine gives
-// 4.15T. Her hits were 209B and 1.6-1.7T against the engine's 178B and 1.39T, at fewer hits a second: two gaps (open,
-// see needs-dummy-testing.md). A regression check: the DPS should not change unasked.
+// 2.85T at 5.0 casts a second (ASSUMED frame-rounded trigger). Her hits were 209B and 1.6-1.7T against the engine's 178B
+// and 1.39T (open, see needs-dummy-testing.md). A regression check: the DPS should not change unasked.
 TEST_CASE("Mia's Sage build against its dummy run") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
     const BuildState b = loadBuild(gameData(), nlohmann::json::parse(in));
@@ -332,7 +332,7 @@ TEST_CASE("Mia's Sage build against its dummy run") {
     CHECK(failures == 1);   // Elixir Fairies' "Obtain a Lv. 20 Precise: Rejuvenation buff" (Life only; open)
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
-    CHECK(r.dps == Approx(4.150e12).epsilon(0.005));
+    CHECK(r.dps == Approx(2.852e12).epsilon(0.005));
 }
 
 // A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
@@ -2881,11 +2881,17 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
                           "is affected by Cast Speed";
     CHECK(skillWith("Test Bolt", {trigger}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks"}).castsPerSecond == Approx(2.0));
-    // Cast Speed shortens the interval; additional Cast Speed does not (owner).
+    // Cast Speed shortens the interval, additional Cast Speed too, and it rounds up to whole frames at 30 a second
+    // (ASSUMED, owner 2026-10-29): 0.333 s is 10 frames, 0.357 s rounds up to 11 (2.73 a second, not 2.8).
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+50% Cast Speed"}).castsPerSecond ==
           Approx(3.0));
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+50% additional Cast Speed"}).castsPerSecond ==
-          Approx(2.0));
+          Approx(3.0));
+    CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+40% Cast Speed"}).castsPerSecond ==
+          Approx(30.0 / 11.0));
+    // A negative additional lengthens it: 0.5 s / 0.85 = 0.588 s, 18 frames.
+    CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "-15% additional Cast Speed"}).castsPerSecond ==
+          Approx(30.0 / 18.0));
     CHECK(skillWith("Test Bolt", {"+50% additional Cast Speed"}).castsPerSecond ==
           Approx(skillWith("Test Bolt", {}).castsPerSecond * 1.5));
 }
