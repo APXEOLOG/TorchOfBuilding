@@ -280,6 +280,7 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts lightning infiltration when this skill lands a critical strike", "InflictLightningInfiltrationOnCrit"},
         {"cannot inflict ignite", "CannotInflictIgnite"},
         {"cannot inflict frostbite", "CannotInflictFrostbite"},
+        {"cannot inflict reap", "CannotReap"},
         // Unlucky: the damage roll is made twice and the lower one kept.
         {"unlucky damage", "UnluckyDamage"},
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
@@ -2969,6 +2970,47 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // Cutthroat: "Reaps 0.039 s of Damage Over Time when the supported skill hits. Only Reaps Trauma Damage" (rewritten
     // in preprocessing); group "hit||trauma".
     static const std::regex kReapOne = re(R"(^reaps (\d+(?:\.\d+)?) s of (trauma|ignite|wilt) on hit$)");
+    // Belts: "Reaps 0.2 s of Damage Over Time when inflicting Ignite" (or "an Ailment") reaps every DoT on the target,
+    // triggered by inflicting that ailment; weapons: "Reaps 0.16 s of Ignite Damage when dealing Damage Over Time"
+    // reaps only that ailment (owner, 2026-10-29). Groups "inflict:<ailment or any>|<s>" and "dot|<s>|<ailment>".
+    static const std::regex kReapInflict = re(R"(^reaps (\d+(?:\.\d+)?) ?s of damage over time when inflicting )"
+                                              R"((trauma|ignite|wilt|an ailment)\.? the effect has an? (\d+(?:\.\d+)?) ?s )"
+                                              R"(recovery time against the same target$)");
+    static const std::regex kReapTyped = re(R"(^reaps (\d+(?:\.\d+)?) ?s of (trauma|ignite|wilt) damage when dealing damage )"
+                                            R"(over time\.? the effect has an? (\d+(?:\.\d+)?) ?s recovery time against the same target$)");
+    if (std::regex_match(s, m, kReapInflict) || std::regex_match(s, m, kReapTyped)) {
+        const bool inflict = s.find("when inflicting") != std::string::npos;
+        const std::string ailment = m[2].str() == "an ailment" ? "any" : m[2].str();
+        Mod mod = make("ReapSource", ModType::Base, std::stod(m[1].str()));
+        mod.group = inflict ? "inflict:" + ailment + "|" + m[3].str() : "dot|" + m[3].str() + "|" + ailment;
+        mod.source = source;
+        result.mods.push_back(std::move(mod));
+        result.ok = true;
+        return result;
+    }
+    // "+16% Trauma Reaping Duration" lengthens the Trauma part of every reap (owner). "Reaping Recovery Speed is fixed at
+    // 375% of the default value"; "When Reaping, +10% additional Reaping Duration for each type of Damaging Ailment the
+    // enemy has" (Ignite, Wilt, Trauma).
+    static const std::regex kReapTypedDuration =
+        re(R"(^([+-]?\d+(?:\.\d+)?)% (additional )?(trauma|ignite|wilt) reaping duration$)");
+    static const std::regex kReapFixed = re(R"(^reaping recovery speed is fixed at (\d+(?:\.\d+)?)% of the default value$)");
+    static const std::regex kReapPerAilment = re(R"(^when reaping, ([+-]?\d+(?:\.\d+)?)% additional reaping duration for each )"
+                                                 R"(type of damaging ailment the enemy has$)");
+    if (std::regex_match(s, m, kReapTypedDuration) || std::regex_match(s, m, kReapFixed) ||
+        std::regex_match(s, m, kReapPerAilment)) {
+        Mod mod;
+        if (m.size() == 4) {
+            mod = make("ReapingDuration", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+            mod.group = m[3].str();
+        } else {
+            mod = make(s.starts_with("when") ? "ReapingDurationPerAilmentType" : "ReapingRecoveryFixed", ModType::Base,
+                       std::stod(m[1].str()));
+        }
+        mod.source = source;
+        result.mods.push_back(std::move(mod));
+        result.ok = true;
+        return result;
+    }
     if (std::regex_match(s, m, kReapOne)) {
         Mod mod = make("ReapSource", ModType::Base, std::stod(m[1].str()));
         mod.group = "hit||" + m[2].str();

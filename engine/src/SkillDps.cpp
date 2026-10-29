@@ -51,7 +51,8 @@ bool isModelledStat(std::string_view stat) {
         // Ailments and damage over time.
         "AilmentBaseMin", "AilmentBaseMax", "AilmentFromFlatMin", "AilmentFromFlatMax", "AilmentChance", "AilmentDuration",
         "AfflictionPerSecond", "AfflictionEffect", "DotDamage", "AilmentDamage", "IgniteDamage", "WiltDamage", "TraumaDamage",
-        "ReapSource", "ReapingDuration", "ReapingRecoverySpeed",
+        "ReapSource", "ReapingDuration", "ReapingRecoverySpeed", "ReapingRecoveryFixed", "ReapingDurationPerAilmentType",
+        "CannotReap",
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
@@ -1323,6 +1324,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double skillFactor =
             skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0);
 
+        std::map<std::string, double> inflictRate;   // ailment -> applications a second, for "Reaps ... when inflicting X"
         for (const AilmentDef& a : kAilments) {
             if ((noElementalAilments || flagSet("CannotInflictIgnite")) && std::string_view(a.name) == "ignite") continue;
             const double baseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 +
@@ -1342,6 +1344,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double maxStacks = a.maxStacks + groupSum("AilmentLimit", a.name);
             const double perApplication = 1.0 + groupSum("AilmentExtraStacks", a.name);
             const double applied = hitsPerSecond * chance * perApplication * a.duration * durationInc;
+            inflictRate[a.name] = hitsPerSecond * chance;
             double stacks = std::min(maxStacks, applied);
             // Independent stacks build up linearly until steady: one duration, or sooner at the cap.
             if (maxStacks > 1.0 && applied > 0.0)
@@ -1414,11 +1417,28 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // has its own cooldown per target.
         double dotDps = 0.0;
         for (const AilmentDps& a : r.ailments) dotDps += a.dps;
-        if (dotDps <= 0.0) return;
-        const double durationScale = (1.0 + db.sum(ModType::Increased, {"ReapingDuration"}, ctx) / 100.0) *
-                                     db.more({"ReapingDuration"}, ctx);
-        const double recoveryScale = (1.0 + db.sum(ModType::Increased, {"ReapingRecoverySpeed"}, ctx) / 100.0) *
-                                     db.more({"ReapingRecoverySpeed"}, ctx);
+        if (dotDps <= 0.0 || flagSet("CannotReap")) return;
+        // Reaping Duration: the generic lines lengthen every reap, "+16% Trauma Reaping Duration" only the Trauma part
+        // of it (owner); "+10% additional Reaping Duration for each type of Damaging Ailment the enemy has" counts the
+        // ailments with damage on the target.
+        int ailmentTypes = 0;
+        for (const AilmentDps& a : r.ailments)
+            if (a.dps > 0.0 && (a.name == "ignite" || a.name == "wilt" || a.name == "trauma")) ++ailmentTypes;
+        const double perTypeMore = 1.0 + base("ReapingDurationPerAilmentType") / 100.0 * ailmentTypes;
+        auto durationScale = [&](const std::string& dot) {
+            double inc = 1.0, more = perTypeMore;
+            for (const Mod& m : db.mods()) {
+                if (m.stat != "ReapingDuration" || (!m.group.empty() && m.group != dot) || !db.applies(m, ctx)) continue;
+                if (m.type == ModType::Additional) more *= 1.0 + db.effectiveValue(m, ctx) / 100.0;
+                else inc += db.effectiveValue(m, ctx) / 100.0;
+            }
+            return inc * more;
+        };
+        // "Reaping Recovery Speed is fixed at 375% of the default value" replaces every Recovery Speed bonus.
+        const double recoveryScale = base("ReapingRecoveryFixed") > 0.0
+                                         ? base("ReapingRecoveryFixed") / 100.0
+                                         : (1.0 + db.sum(ModType::Increased, {"ReapingRecoverySpeed"}, ctx) / 100.0) *
+                                               db.more({"ReapingRecoverySpeed"}, ctx);
         for (const Mod& m : db.mods()) {
             if (m.stat != "ReapSource" || !db.applies(m, ctx)) continue;
             const std::string trigger = m.group.substr(0, m.group.find('|'));
@@ -1429,15 +1449,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 only = rec.substr(bar + 1);
                 rec.resize(bar);
             }
-            double reaped = dotDps;
-            if (!only.empty()) {
-                reaped = 0.0;
-                for (const AilmentDps& a : r.ailments)
-                    if (a.name == only) reaped += a.dps;
-            }
+            // The DoT reaped, each part lengthened by its own Reaping Duration (the skill's own DoT by the generic one).
+            double reaped = 0.0;
+            for (const AilmentDps& a : r.ailments)
+                if (only.empty() || a.name == only) reaped += a.dps * durationScale(a.name);
             // How often the trigger happens on its own (per target).
             double triggerRate = 0.0;
             if (trigger == "hit") triggerRate = hitsPerSecond;
+            // "when inflicting Ignite": each hit that inflicts it; "an Ailment": any damaging one (ASSUMED: Frostbite,
+            // Numbed and the like are left out, and the most frequent one stands for all).
+            else if (trigger.starts_with("inflict:")) {
+                const std::string what = trigger.substr(8);
+                for (const auto& [name, rate] : inflictRate)
+                    if (what == "any" || what == name) triggerRate = std::max(triggerRate, rate);
+            }
             else if (trigger == "dot") triggerRate = std::numeric_limits<double>::infinity();   // DoT ticks continuously
             else if (trigger == "affliction") triggerRate = affliction >= 100.0 ? std::numeric_limits<double>::infinity() : 0.0;
             else if (trigger == "terracast") triggerRate = terraCastRate;
@@ -1452,12 +1477,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                     : recoveryScale / std::stod(rec);
             const double rate = std::min(triggerRate, cooldownRate);
             if (!std::isfinite(rate) || rate <= 0.0) continue;
-            const double seconds = m.value * durationScale;
-            const double v = seconds * reaped * rate;
+            const double v = m.value * reaped * rate;
             r.reapingDps += v;
             r.dps += v;
-            r.breakdown.add("Reaping", std::format("{}: {:.2f} s of {:.4g} DoT/s, {:.3f} reaps/s -> {:.4g} DPS",
-                                                   m.source.empty() ? trigger : m.source, seconds, reaped, rate, v));
+            r.breakdown.add("Reaping", std::format("{}: {:.2f} s of {:.4g} DoT/s (after Reaping Duration), {:.3f} reaps/s "
+                                                   "-> {:.4g} DPS",
+                                                   m.source.empty() ? trigger : m.source, m.value, reaped, rate, v));
         }
     };
 

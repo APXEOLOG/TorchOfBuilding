@@ -896,6 +896,47 @@ TEST_CASE("Reaping deals seconds of final DoT, limited by each source's cooldown
     CHECK(withLines({"Reaps 0.2 s of Damage Over Time when the skill hits"}).reapingDps == 0.0);
 }
 
+TEST_CASE("Reaping when inflicting an ailment, typed reaps and Trauma Reaping Duration (owner, 2026-10-29)") {
+    const char* wiltLines[] = {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"};
+    const char* traumaLines[] = {"Adds 50 - 50 Base Trauma Damage", "+100% chance to inflict Trauma"};
+    const SkillDpsResult base = withLines({wiltLines[0], wiltLines[1], traumaLines[0], traumaLines[1]});
+    const double w = ailmentDps(base, "wilt"), t = ailmentDps(base, "trauma");
+    REQUIRE(w > 0.0);
+    REQUIRE(t > 0.0);
+    auto reap = [&](std::initializer_list<const char*> extra) {
+        std::vector<std::string> lines = {wiltLines[0], wiltLines[1], traumaLines[0], traumaLines[1]};
+        for (const char* l : extra) lines.push_back(l);
+        nlohmann::json b = attackBuild(false, false);
+        b["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", lines}});
+        return calculateMainSkillDps(loadBuild(attackData(), b)).reapingDps;
+    };
+    // "when inflicting Wilt" reaps every DoT on the target (Wilt and Trauma here), once a second: the hits inflict
+    // Wilt 1.8 times a second, the 1 s Recovery Time allows one.
+    const char* onWilt = "Reaps 0.2 s of Damage Over Time when inflicting Wilt. The effect has a 1 s Recovery Time against the same target";
+    CHECK(reap({onWilt}) == Approx(0.2 * (w + t)));
+    CHECK(reap({"Reaps 0.2 s of Damage Over Time when inflicting an Ailment. The effect has a 1 s Recovery Time against "
+                "the same target"}) == Approx(0.2 * (w + t)));
+    // No Ignite inflicted, so it never triggers.
+    CHECK(reap({"Reaps 0.2 s of Damage Over Time when inflicting Ignite. The effect has a 1 s Recovery Time against the "
+                "same target"}) == 0.0);
+    // "Reaps 0.16 s of Trauma Damage when dealing Damage Over Time": only the Trauma part, once a second.
+    const char* typed = "Reaps 0.16 s of Trauma Damage when dealing Damage Over Time. The effect has a 1 s Recovery Time "
+                        "against the same target";
+    CHECK(reap({typed}) == Approx(0.16 * t));
+    // Each line keeps its own Recovery Time: both reap.
+    CHECK(reap({onWilt, typed}) == Approx(0.2 * (w + t) + 0.16 * t));
+    // "+16% Trauma Reaping Duration" lengthens the Trauma part of every reap, adding to the generic Reaping Duration.
+    CHECK(reap({onWilt, "+16% Trauma Reaping Duration", "+50% Reaping Duration"}) == Approx(0.2 * (w * 1.5 + t * 1.66)));
+    CHECK(reap({typed, "+16% Trauma Reaping Duration"}) == Approx(0.16 * t * 1.16));
+    // +10% additional Reaping Duration for each Damaging Ailment type on the enemy: Wilt and Trauma, x1.2.
+    CHECK(reap({onWilt, "When Reaping, +10% additional Reaping Duration for each type of Damaging Ailment the enemy has"}) ==
+          Approx(0.2 * (w + t) * 1.2));
+    // A fixed Reaping Recovery Speed replaces the bonuses: 3.75 reaps a second.
+    CHECK(reap({typed, "+100% Reaping Recovery Speed", "Reaping Recovery Speed is fixed at 375% of the default value"}) ==
+          Approx(0.16 * t * 3.75));
+    CHECK(reap({onWilt, typed, "Cannot inflict Reap"}) == 0.0);
+}
+
 TEST_CASE("Channelling: held stacks at max, Beams spend them and start again from 1 + Min") {
     auto channel = [](const std::string& skill, std::initializer_list<const char*> lines,
                       const nlohmann::json& vars = nlohmann::json::object()) {
