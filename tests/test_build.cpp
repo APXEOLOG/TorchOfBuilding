@@ -318,8 +318,8 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
 }
 
 // Mia's Sage (True Flame Immolation): one 60 s run of this setup read 3.458T (owner, 2026-10-28); the engine gives
-// 2.85T at 5.0 casts a second (ASSUMED frame-rounded trigger). Her hits were 209B and 1.6-1.7T against the engine's 178B
-// and 1.39T (open, see needs-dummy-testing.md). A regression check: the DPS should not change unasked.
+// 3.76T at 5.0 casts a second (ASSUMED frame-rounded trigger). Her hits were 209B and 1.6-1.7T against the engine's 217B
+// and 1.86T (open, see needs-dummy-testing.md). A regression check: the DPS should not change unasked.
 TEST_CASE("Mia's Sage build against its dummy run") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
     const BuildState b = loadBuild(gameData(), nlohmann::json::parse(in));
@@ -332,7 +332,7 @@ TEST_CASE("Mia's Sage build against its dummy run") {
     CHECK(failures == 0);
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
-    CHECK(r.dps == Approx(2.852e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.757e12).epsilon(0.005));
 }
 
 // A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
@@ -2050,6 +2050,22 @@ TEST_CASE("True Flame: 65% of Affliction's Damage Over Time taken bonus on Fire 
           Approx(skillWith("Test Bolt", {fire, base, chance}).hitDps));
     CHECK(skillWith("Test Bolt", {afflict, base, chance, flame}).hitDps ==
           Approx(skillWith("Test Bolt", {afflict, base, chance}).hitDps));
+}
+
+TEST_CASE("An Igniting build keeps the enemy Ignited for lines against Ignited enemies") {
+    // Warlord's nodes (owner, 2026-10-29, Mia's tree). ASSUMED: her own Ignite keeps the dummy Ignited.
+    const char* fire = "Converts 100% of Cold Damage to Fire Damage";
+    const char* base = "Adds 100 - 100 Base Ignite Damage";
+    const char* chance = "+100% Ignite chance";
+    const char* infiltrate = "Inflicts Fire Infiltration when dealing Fire Damage to Ignited enemies";
+    const char* pen = "+6% Fire Penetration against Ignited enemies";
+    const double plain = skillWith("Test Bolt", {fire, base, chance}).hitDps;
+    // Fire Infiltration: +13% additional Fire Damage taken.
+    CHECK(skillWith("Test Bolt", {fire, base, chance, infiltrate}).hitDps == Approx(plain * 1.13));
+    CHECK(skillWith("Test Bolt", {fire, base, chance, pen}).hitDps > plain);
+    // No Ignite (no base Ignite damage): neither line counts.
+    CHECK(skillWith("Test Bolt", {fire, chance, infiltrate}).hitDps == Approx(skillWith("Test Bolt", {fire, chance}).hitDps));
+    CHECK(skillWith("Test Bolt", {fire, chance, pen}).hitDps == Approx(skillWith("Test Bolt", {fire, chance}).hitDps));
 }
 
 TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage build's other lines") {

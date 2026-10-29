@@ -863,6 +863,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.requiredTags = bit(SkillTag::Spell);
         db.add(m);
     }
+    auto groupSum = [&](std::string_view stat, const std::string& group) {
+        double total = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == stat && m.group == group && db.applies(m, ctx)) total += db.effectiveValue(m, ctx);
+        return total;
+    };
+    // The enemy is Ignited when the main skill can Ignite, another source Ignites it, or the Config says so. ASSUMED
+    // (owner, 2026-10-29: Mia's "+2% Fire Penetration against Ignited enemies"): an Igniting build keeps it Ignited, so
+    // every "against Ignited enemies" line counts, as True Flame below. A Config switch set off keeps it off.
+    if (!cfg.flags.contains("ignited") && !noElementalAilments && !flagSet("CannotInflictIgnite") && groupSum("AilmentChance", "ignite") > 0.0 &&
+        groupSum("AilmentBaseMin", "ignite") + groupSum("AilmentBaseMax", "ignite") + groupSum("AilmentFromFlatMin", "ignite") +
+                groupSum("AilmentFromFlatMax", "ignite") > 0.0)
+        cfg.flags["ignited"] = true;
+    for (const std::string& a : build.externalAilments)
+        if ((a == "ignite" || a == "Ignite") && !cfg.flags.contains("ignited")) cfg.flags["ignited"] = true;
     // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
     // reduction does nothing here).
     if (flagSet("InflictFireInfiltration")) {
@@ -1202,12 +1217,6 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         {"wilt", "WiltDamage", DamageType::Erosion, 1.5, 30.0},
         {"trauma", "TraumaDamage", DamageType::Physical, 4.0, 1.0},
     };
-    auto groupSum = [&](std::string_view stat, const std::string& group) {
-        double total = 0.0;
-        for (const Mod& m : db.mods())
-            if (m.stat == stat && m.group == group && db.applies(m, ctx)) total += db.effectiveValue(m, ctx);
-        return total;
-    };
     // Optional fight length (config "fight duration", seconds). Unset = steady state. When set, effects
     // that ramp up are averaged over the fight: something that grows linearly from 0 to full over `rampTime`
     // averages to this fraction of its full value.
@@ -1260,8 +1269,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     // True Flame (core talent, 2026-10-28): "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time
     // taken from Affliction is also applied to your Fire Hit Damage". Affliction's bonus is +1% per point (100 held)
-    // times Affliction Effect; 65% of it is a separate additional Fire Hit Damage multiplier (owner). ASSUMED: the enemy
-    // is Ignited when the main skill can Ignite, another source Ignites it, or the Config says so.
+    // times Affliction Effect; 65% of it is a separate additional Fire Hit Damage multiplier (owner). The enemy is Ignited
+    // as set above.
     if (const double share = base("AfflictionToFireHit"); share > 0.0) {
         double affliction = 0.0;
         if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
@@ -1270,16 +1279,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
         const double bonus = affliction * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
                              db.more({"AfflictionEffect"}, ctx);
-        const bool selfIgnite = !noElementalAilments && !flagSet("CannotInflictIgnite") &&
-                                groupSum("AilmentChance", "ignite") > 0.0 &&
-                                groupSum("AilmentBaseMin", "ignite") + groupSum("AilmentBaseMax", "ignite") +
-                                        groupSum("AilmentFromFlatMin", "ignite") + groupSum("AilmentFromFlatMax", "ignite") > 0.0;
-        const bool ignited = cfg.flag("ignited") || selfIgnite ||
-                             std::find(build.externalAilments.begin(), build.externalAilments.end(), "ignite") !=
-                                 build.externalAilments.end() ||
-                             std::find(build.externalAilments.begin(), build.externalAilments.end(), "Ignite") !=
-                                 build.externalAilments.end();
-        if (ignited && bonus > 0.0) {
+        if (cfg.flag("ignited") && bonus > 0.0) {
             Mod m = builtin("HitDamage", ModType::Additional, share / 100.0 * bonus, "True Flame");
             m.damageTypes = bit(DamageType::Fire);
             db.add(m);

@@ -166,6 +166,10 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     CHECK(parseModLine("+2 to Hero Trait Level").inert);
     // Kismet: Deeproot gives a Life Regeneration Aura.
     CHECK(parseModLine("Obtain a Lv. 20 Precise: Rejuvenation buff").inert);
+    // Warlord's Fire Infiltration node holds only while the enemy is Ignited.
+    const ParseResult infiltrate = parseModLine("Inflicts Fire Infiltration when dealing Fire Damage to Ignited enemies");
+    CHECK(infiltrate.mods.at(0).stat == "InflictFireInfiltration");
+    CHECK(infiltrate.mods.at(0).conditions.at(0).flag == "ignited");
 }
 
 TEST_CASE("Infiltration on damage in either word order; farming lines have no DPS effect") {

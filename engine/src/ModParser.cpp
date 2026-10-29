@@ -291,6 +291,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"when dealing damage, inflicts lightning infiltration", "InflictLightningInfiltration"},
         // Every hit of a Frostbite build Frostbites the target first (Frostbite applies at once).
         {"inflicts cold infiltration when dealing damage to frostbitten enemies", "InflictColdInfiltration"},
+        // Warlord's node: only while the target is Ignited (tryFixed adds the condition).
+        {"inflicts fire infiltration when dealing fire damage to ignited enemies", "InflictFireInfiltration"},
         // Counted as an ailment on the target only when the main skill deals Lightning Damage.
         {"inflicts numbed when dealing hit lightning damage", "InflictNumbedOnLightningHit"},
         {"inflicts numbed when this skill deals hit lightning damage", "InflictNumbedOnLightningHit"},
@@ -2797,6 +2799,7 @@ bool tryFixed(const std::string& s, ParseResult& result, const std::string& sour
     if (it == flagLines().end()) return false;
     Mod mod = make(it->second, ModType::Flag, 1.0);
     mod.source = source;
+    if (s.ends_with(" to ignited enemies")) mod.conditions.push_back(Condition{"ignited"});
     result.mods.push_back(std::move(mod));
     result.ok = true;
     return true;

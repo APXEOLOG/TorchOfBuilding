@@ -1,5 +1,5 @@
 {
- "_comment": "Sample build: Mia's Scent Weaver Sage (True Flame Immolation from Immolating World), the reduced setup of her 2026-10-28 dummy run: no follower, no Lone Walker's Boots, the four passive Auras off, Memory of Origin revived. Made with the app's editors from the owner's in-game checks. Her Israfel's Laws gloves have two Corrosion Bases (Mark, +1 Max Tenacity Blessing Stacks) and corroded lines the Crafter cannot make yet, so their lines are set by hand. Her hits read 209B (non-crit) and 1.6-1.7T (crit); the engine reads 178B and 1.39T, an open gap. Every modifier is stored as in-game text.",
+ "_comment": "Sample build: Mia's Scent Weaver Sage (True Flame Immolation from Immolating World), the reduced setup of her 2026-10-28 dummy run: no follower, no Lone Walker's Boots, the four passive Auras off, Memory of Origin revived. Made with the app's editors from the owner's in-game checks. Her Israfel's Laws gloves have two Corrosion Bases (Mark, +1 Max Tenacity Blessing Stacks) and corroded lines the Crafter cannot make yet, so their lines are set by hand. Her hits read 209B (non-crit) and 1.6-1.7T (crit); the engine reads 217B and 1.86T, an open gap. Every modifier is stored as in-game text.",
  "character_level": 96,
  "config": {
   "enemy": {
@@ -1196,7 +1196,11 @@
       ]
      }
     ],
-    "type": "Wand"
+    "type": "Wand",
+    "tower": {
+     "text": "+10% additional damage on Critical Strike",
+     "values": []
+    }
    },
    "id": 13,
    "lines": [
@@ -1212,7 +1216,8 @@
     "+44% Cast Speed",
     "+44% Minion Cast Speed",
     "-15% additional Cast Speed",
-    "+49% additional Spell Damage"
+    "+49% additional Spell Damage",
+    "+10% additional damage on Critical Strike"
    ],
    "name": "Headless Cleric Wand",
    "slot": "Off Hand"
@@ -2100,7 +2105,11 @@
       ]
      }
     ],
-    "type": "Wand"
+    "type": "Wand",
+    "tower": {
+     "text": "+10% additional damage on Critical Strike",
+     "values": []
+    }
    },
    "id": 13,
    "lines": [
@@ -2116,7 +2125,8 @@
     "+44% Cast Speed",
     "+44% Minion Cast Speed",
     "-15% additional Cast Speed",
-    "+49% additional Spell Damage"
+    "+49% additional Spell Damage",
+    "+10% additional damage on Critical Strike"
    ],
    "name": "Headless Cleric Wand",
    "slot": "Off Hand"
@@ -2984,11 +2994,6 @@
     ],
     [
      5,
-     1,
-     3
-    ],
-    [
-     5,
      4,
      3
     ],
@@ -3003,13 +3008,18 @@
      1
     ],
     [
-     6,
      4,
+     1,
      1
     ],
     [
      4,
-     1,
+     2,
+     3
+    ],
+    [
+     5,
+     2,
      1
     ]
    ],
@@ -3023,7 +3033,7 @@
     "rarity": "legendary",
     "slot": [
      5,
-     2
+     1
     ],
     "slot2": "All Legendary Medium Talent within the area also gain: 10.5% Sealed Mana Compensation",
     "slot2_text": "All Legendary Medium Talent within the area also gain: 10.5% Sealed Mana Compensation",
