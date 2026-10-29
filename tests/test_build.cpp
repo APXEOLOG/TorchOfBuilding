@@ -3704,3 +3704,38 @@ TEST_CASE("Synthetic Troop Module affixes: what the minions give you counts, the
     CHECK(aura.mods.at(0).stat == "GrantSkill");
     CHECK(aura.mods.at(0).group == "precise: charged flames");
 }
+
+TEST_CASE("Hand attacks and casts run at the sheet speed, with no frame steps (owner's dummy runs, 2026-10-29)") {
+    // Thunder Spike at 1.64-3.20 attacks a second and Ring of Ice at 1.62-2.45 casts a second read the sheet speed on
+    // the dummy (within 1%); rounding to 30 fps frames, nearest or up, missed by 4-6%. Only Immolating World's trigger
+    // rounds to frames.
+    auto run = [](const char* skill, const char* speed) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = skill;
+        b["skills"]["active"] = nlohmann::json::array({{{"name", skill}}});
+        b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {speed}}});
+        return calculateMainSkillDps(loadBuild(attackData(), b));
+    };
+    // 2.42 and 2.54 attacks a second (+21% and +27% on a 1.626 weapon, 23% additional) are 12.4 and 11.8 frames.
+    const SkillDpsResult a = run("Test Strike", "+21% Attack Speed"), b = run("Test Strike", "+27% Attack Speed");
+    CHECK(b.castsPerSecond / a.castsPerSecond == Approx(1.27 / 1.21));
+    CHECK(b.hitDps / a.hitDps == Approx(1.27 / 1.21));
+    const SkillDpsResult c = run("Test Bolt", "+89% Cast Speed"), d = run("Test Bolt", "+96% Cast Speed");
+    CHECK(d.castsPerSecond / c.castsPerSecond == Approx(1.96 / 1.89));
+    CHECK(d.hitDps / c.hitDps == Approx(1.96 / 1.89));
+}
+
+TEST_CASE("Armor DMG Mitigation Penetration counts in full against the dummy's 30% non-physical armour cut (owner)") {
+    // Ring of Ice on the dummy: +8% read x1.08-1.10 and +16% x1.21 (full value: x1.114 and x1.229; taking it off
+    // before armour's 60% non-physical share, as the in-game sheet's range average suggests, would be x1.069 and x1.137).
+    auto hit = [](const char* line) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        b["skills"]["active"] = nlohmann::json::array({{{"name", "Test Bolt"}}});
+        if (*line) b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {line}}});
+        return calculateMainSkillDps(loadBuild(attackData(), b)).hitDps;
+    };
+    const double none = hit("");
+    CHECK(hit("+8% Armor DMG Mitigation Penetration") == Approx(none * 78.0 / 70.0));
+    CHECK(hit("+16% Armor DMG Mitigation Penetration") == Approx(none * 86.0 / 70.0));
+}
