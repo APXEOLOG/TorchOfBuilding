@@ -2901,8 +2901,8 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
                           "is affected by Cast Speed";
     CHECK(skillWith("Test Bolt", {trigger}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks"}).castsPerSecond == Approx(2.0));
-    // Cast Speed shortens the interval, additional Cast Speed too, and it rounds up to whole frames at 30 a second
-    // (ASSUMED, owner 2026-10-29): 0.333 s is 10 frames, 0.357 s rounds up to 11 (2.73 a second, not 2.8).
+    // Cast Speed shortens the interval, additional Cast Speed too, and it rounds to the nearest frame at 30 a second
+    // (Mia's dummy runs, 2026-10-29): 0.333 s is 10 frames, 0.357 s (10.7 frames) is 11 (2.73 a second, not 2.8).
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+50% Cast Speed"}).castsPerSecond ==
           Approx(3.0));
     CHECK(skillWith("Test Bolt", {trigger, "+8 to Max Focus Blessing Stacks", "+50% additional Cast Speed"}).castsPerSecond ==
@@ -2914,6 +2914,54 @@ TEST_CASE("Thea and Blessing gear: God's Boon, Divine Realm, Desecration, Banque
           Approx(30.0 / 18.0));
     CHECK(skillWith("Test Bolt", {"+50% additional Cast Speed"}).castsPerSecond ==
           Approx(skillWith("Test Bolt", {}).castsPerSecond * 1.5));
+    // Mia's breakpoint runs: frames = 15 / total speed, to the nearest frame. x2.31 is 6.49 frames (6, as x2.58),
+    // x2.20 is 6.82 (7, 14% less); x3.37 is 4.45 (4, 7.5 a second, +25% over x3.21's 5); x6.09 is 2.46 (2, 15 a second).
+    auto trig = [&](std::initializer_list<const char*> speed) {
+        std::vector<const char*> lines = {trigger, "+8 to Max Focus Blessing Stacks"};
+        lines.insert(lines.end(), speed);
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond;
+    };
+    CHECK(trig({"+158% Cast Speed"}) == Approx(5.0));
+    CHECK(trig({"+131% Cast Speed"}) == Approx(5.0));
+    CHECK(trig({"+120% Cast Speed"}) == Approx(30.0 / 7.0));
+    CHECK(trig({"+120% Cast Speed", "+46% additional Cast Speed"}) == Approx(6.0));
+    CHECK(trig({"+131% Cast Speed", "+46% additional Cast Speed"}) == Approx(7.5));
+    CHECK(trig({"+317% Cast Speed", "+35% additional Cast Speed"}) == Approx(10.0));
+    CHECK(trig({"+316% Cast Speed", "+46% additional Cast Speed"}) == Approx(15.0));
+}
+
+TEST_CASE("Immolating World's trigger ignores Cast Speed for the supported skill only") {
+    // ASSUMED (owner, 2026-10-29): the trigger is the gear's, so a support's Cast Speed (Quick Decision) does not
+    // shorten its interval, though it still speeds up casting the skill by hand.
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"+50% additional Attack and Cast Speed for the supported skill"}}});
+    data.skills["Test Quick"] = {{"name", "Test Quick"}, {"tags", {"Support"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", rows}};
+    auto casts = [&](std::initializer_list<const char*> lines, bool supported) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        nlohmann::json bolt = {{"name", "Test Bolt"}};
+        if (supported) bolt["supports"] = nlohmann::json::array({{{"name", "Test Quick"}}});
+        b["skills"]["active"] = nlohmann::json::array({bolt});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, b)).castsPerSecond;
+    };
+    const char* trigger = "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval "
+                          "is affected by Cast Speed";
+    CHECK(casts({trigger, "+8 to Max Focus Blessing Stacks"}, true) == Approx(2.0));
+    // The character's own additional Cast Speed still counts: 0.333 s, 10 frames.
+    CHECK(casts({trigger, "+8 to Max Focus Blessing Stacks", "+50% additional Cast Speed"}, true) == Approx(3.0));
+    CHECK(casts({}, true) == Approx(casts({}, false) * 1.5));
 }
 
 TEST_CASE("Ice Puppet's Ice Cage: 4 stacks on a Frostbitten target, up all the time on the dummy (owner)") {
