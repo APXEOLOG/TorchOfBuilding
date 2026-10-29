@@ -1837,8 +1837,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^([+-]?[\d.]+% additional (?:[a-z]+ )*?damage (?:over time )?taken) by cursed enemies\.?$)"), "cursed enemies $1"},
         // Fire Explosion: "+25 Affliction Per Second if the supported skill has dealt damage recently": always, on the dummy.
         {re(R"(^(.+) if the supported skill has dealt damage recently$)"), "$1"},
-        // Warlord: "+8 Affliction inflicted per second by Minions". ASSUMED: a minion's Affliction counts on the enemy.
-        {re(R"(^([+-]?[\d.]+ affliction inflicted per second) by minions$)"), "$1"},
+        // Warlord: "+8 Affliction inflicted per second by Minions" is a minion line, like its "+15% Minion Affliction
+        // Effect": it counts only for Affliction the minions inflict, not yours (owner, 2026-10-29).
+        {re(R"(^([+-]?[\d.]+) (affliction inflicted per second) by minions$)"), "$1 minion $2"},
         // Long Shot: "When there are no enemies nearby, Fervor's effect on the supported skill additionally +60% (does
         // not apply to the basic effects of Fervor)".
         {re(R"(^when there are no enemies nearby, fervor's effect on the supported skill additionally \+?([\d.]+)%.*$)"),
