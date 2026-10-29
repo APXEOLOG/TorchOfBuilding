@@ -2246,6 +2246,17 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("SteepStrikeDamagePerChance", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Broken Sun Ring's keyword (tlidb): "+48% Skill Area; enemies within the Solar Ring take +40% additional damage
+        // (Corona +60%) and are considered to be within 3m of you". The dummy is always inside it (owner) unless Config
+        // says otherwise; the 3m part makes it Nearby and in Proximity whatever the distance switches say (SkillDps).
+        r.push_back(Rule{re(R"(^(solar ring|corona)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod taken = make("DamageTaken", ModType::Additional, m[1].str() == "corona" ? 60.0 : 40.0);
+                             taken.conditions.push_back({"enemy outside the solar ring", true});
+                             out.push_back(std::move(taken));
+                             out.push_back(make("SolarRing", ModType::Flag, 1.0));
+                             return true;
+                         }});
         // Icy Blade: "+100% chance to grant 1 Steep Strike attempt(s) when this skill hits a Frozen enemy" (its interval
         // is cut off earlier): an attempt makes the next cast a Steep Strike.
         r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to grant 1 steep strike attempt\(?s?\)? when this skill hits a frozen enemy$)"),

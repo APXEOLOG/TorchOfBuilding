@@ -2259,6 +2259,13 @@ TEST_CASE("Nearby (6 m) and Proximity (4 m) are assumed unless the Config says t
     const double away = run({extra}, {"fervor", "not nearby the enemy"});
     CHECK(run({extra, longShot}, {"fervor", "not nearby the enemy"}) == Approx(away * 2.2 / 1.75));
     CHECK(run({extra, longShot}, {"fervor"}) == Approx(run({extra}, {"fervor"})));
+    // Solar Ring / Corona (owner, 2026-10-30): the dummy is inside it, taking +40% / +60% additional damage, and counts
+    // as within 3 m of you whatever the distance switches say; Config "enemy outside the solar ring" turns both off.
+    CHECK(run({"Solar Ring"}, {}) == Approx(plain * 1.4));
+    CHECK(run({"Corona"}, {}) == Approx(plain * 1.6));
+    CHECK(run({"Solar Ring", taken}, {"not nearby the enemy"}) == Approx(plain * 1.4 * 1.2));
+    CHECK(run({"Solar Ring", outside}, {"not in proximity of the enemy"}) == Approx(plain * 1.4));
+    CHECK(run({"Solar Ring", taken}, {"not nearby the enemy", "enemy outside the solar ring"}) == Approx(plain));
 }
 
 TEST_CASE("Damage gained as another type is added on top and scaled by both types") {
