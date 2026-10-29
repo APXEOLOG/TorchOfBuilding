@@ -3780,3 +3780,51 @@ TEST_CASE("Armor DMG Mitigation Penetration counts in full against the dummy's 3
     CHECK(hit("+8% Armor DMG Mitigation Penetration") == Approx(none * 78.0 / 70.0));
     CHECK(hit("+16% Armor DMG Mitigation Penetration") == Approx(none * 86.0 / 70.0));
 }
+
+TEST_CASE("Standing still: hammer lines, The Brave: Static and a gear-triggered Aim (owner, 2026-10-29)") {
+    GameData data = attackData();
+    nlohmann::json aim = nlohmann::json::array();
+    for (int i = 1; i <= 30; ++i)
+        aim.push_back({{"level", i},
+                       {"text", {"Casts the skill and gains Euphoria:", "+35% additional damage for Projectile and Beam Skills",
+                                 "-16% Attack and Cast Speed while this skill lasts. This effect is not affected by the effects of "
+                                 "Empower Skills",
+                                 "Lasts 6s."}}});
+    data.skills["Test Aim"] = {{"name", "Test Aim"}, {"tags", {"Spell", "Persistent", "Empower"}},
+                               {"stats", {{"Cooldown", "10 s"}}}, {"levels", aim}};
+    auto run = [&](const char* skill, std::initializer_list<const char*> lines, bool still = true) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = skill;
+        b["skills"]["active"] = nlohmann::json::array({{{"name", skill}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        if (!still) b["config"]["flags_off"] = {"standing still while attacking"};
+        return calculateMainSkillDps(loadBuild(data, b));
+    };
+    // Hammers: the damage while standing still, the Attack Speed always.
+    const char* hammer = "+33% additional Attack Damage after standing still for 0.1s. -15% additional Attack Speed";
+    const SkillDpsResult plain = run("Test Strike", {}), still = run("Test Strike", {hammer}),
+                         moving = run("Test Strike", {hammer}, false);
+    CHECK(still.castsPerSecond == Approx(plain.castsPerSecond * 0.85));
+    CHECK(moving.castsPerSecond == Approx(plain.castsPerSecond * 0.85));
+    CHECK(still.hitDps == Approx(plain.hitDps * 1.33 * 0.85));
+    CHECK(moving.hitDps == Approx(plain.hitDps * 0.85));
+    // The Brave: Static at its +48% cap while standing still.
+    const char* brave = "+12% additional damage every 0.25s while standing still, up to +48% additional damage";
+    CHECK(run("Test Strike", {brave}).hitDps == Approx(plain.hitDps * 1.48));
+    CHECK(run("Test Strike", {brave}, false).hitDps == Approx(plain.hitDps));
+    CHECK(parseModLine("Removes the effect when no longer standing still", "test").inert);
+    CHECK(parseModLine("Has Lv. 25 Precise: Rejuvenation while standing still", "test").inert);
+    // Aim triggered while standing still: Euphoria is up 6 s of its 10 s cooldown, so +35% x 0.6 for a Projectile skill;
+    // +50% Cooldown Recovery Speed makes it 6 s of 6.67 s (x 0.9). Moving, no Aim.
+    const char* trigger = "Triggers Lv. 20 Test Aim while standing still. Interval: 1 s";
+    const SkillDpsResult arrows = run("Test Arrows", {}), aimed = run("Test Arrows", {trigger}),
+                         faster = run("Test Arrows", {trigger, "+50% Cooldown Recovery Speed"});
+    CHECK(aimed.averageHit == Approx(arrows.averageHit * (1.0 + 0.35 * 0.6)));
+    CHECK(aimed.castsPerSecond < arrows.castsPerSecond);
+    CHECK(faster.averageHit == Approx(arrows.averageHit * (1.0 + 0.35 * 0.9)));
+    CHECK(run("Test Arrows", {trigger}, false).averageHit == Approx(arrows.averageHit));
+    // Not a Projectile or Beam skill: no damage from Euphoria.
+    CHECK(run("Test Strike", {trigger}).averageHit == Approx(plain.averageHit));
+}

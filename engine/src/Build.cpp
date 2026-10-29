@@ -23,6 +23,7 @@ struct LineOptions {
     double multiplier = 1.0;    // talent points
     std::string effectStat;     // e.g. AuraEffect, CurseEffect
     std::string effectScope;
+    std::string condition;      // a flag every mod also needs (a skill triggered "while standing still")
 };
 
 void addLine(BuildState& b, const std::string& text, const std::string& source, const LineOptions& o = {}) {
@@ -31,6 +32,7 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
     if (!pr.ok) return;
     for (Mod m : pr.mods) {
         m.value *= o.multiplier;
+        if (!o.condition.empty()) m.conditions.push_back({o.condition});
         // Enemy debuffs from a skill or support affect every hit, not only that skill. Enhanced Mark (Target
         // Projection on a Spirit Magus) is a debuff on the target, so the main skill's hits take it too.
         // Weakness Infiltration's "+30% Infiltration Effect taken by enemies" is one too, and a copy on another skill
@@ -670,29 +672,65 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         break;
     }
     b.main.name = skills.value("main", "");
+    struct EmpowerBuff {
+        std::string name;
+        TagMask tags;
+        nlohmann::json lines;
+        double duration, cooldown;
+        std::string condition;   // a gear trigger's ("while standing still")
+    };
+    std::vector<EmpowerBuff> empowerBuffs;
+    // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the next label are
+    // a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once the build's Cooldown Recovery
+    // Speed and Skill Effect Duration are known.
+    auto readEmpower = [&](const nlohmann::json& card, int level, const std::string& name, TagMask tags) {
+        static const std::regex kGains(R"(^casts (?:the|this) skill and gains? [^:]+:$)", std::regex::icase);
+        static const std::regex kLabel(R"(^[^:]+:$)");
+        static const std::regex kLasts(R"(lasts (?:for )?(\d+(?:\.\d+)?) ?s)", std::regex::icase);
+        EmpowerBuff buff{name, tags, nlohmann::json::array(), 0.0, 0.0, ""};
+        bool inBuff = false;
+        for (const auto& l : levelText(card, level)) {
+            const std::string line = l.get<std::string>();
+            std::smatch m;
+            if (std::regex_search(line, m, kLasts) && buff.duration == 0.0) buff.duration = std::stod(m[1].str());
+            if (std::regex_match(line, kGains)) inBuff = true;
+            else if (std::regex_match(line, kLabel)) inBuff = false;
+            else if (inBuff) buff.lines.push_back(line);
+            // Fixate: "Casts the skill and Marks enemies within 10m" (a Mark source, owner: always up).
+            else if (normalizeText(line).starts_with("casts the skill and marks enemies")) addLine(b, line, "Skill: " + name);
+        }
+        static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
+        const std::string cd = card.value("stats", nlohmann::json::object()).value("Cooldown", "");
+        if (std::smatch m; std::regex_search(cd, m, kNumber)) buff.cooldown = std::stod(m[1].str());
+        return buff;
+    };
     // Gear-triggered curses ("Triggers Lv. 20 Timid Curse upon dealing damage to enemies"): the curse at that level
-    // (ASSUMED: Skill Level mods do not raise it), scaled by Curse Effect; other triggered skills are not modelled yet.
-    std::vector<std::pair<std::string, int>> triggered;
+    // (ASSUMED: Skill Level mods do not raise it), scaled by Curse Effect. Gear-triggered Empower skills ("Triggers
+    // Lv. 20 Aim while standing still. Interval: 1 s"): the skill's own cooldown still holds the buff back, shortened by
+    // Cooldown Recovery Speed and lengthened by Skill Effect Duration like a slotted one (owner, 2026-10-29), and only
+    // while the trigger's condition holds. Other triggered skills are not modelled yet.
+    std::vector<std::tuple<std::string, int, std::string>> triggered;
     for (const Mod& m : b.mods.mods())
-        if (m.stat == "TriggeredSkill") triggered.emplace_back(m.group, static_cast<int>(m.value));
-    for (const auto& [skill, level] : triggered) {
+        if (m.stat == "TriggeredSkill")
+            triggered.emplace_back(m.group, static_cast<int>(m.value), m.conditions.empty() ? "" : m.conditions.front().flag);
+    for (const auto& [skill, level, condition] : triggered) {
         const nlohmann::json* card = data.skill(skill);
         const std::string name = card ? card->value("name", skill) : skill;
-        if (!card || !(cardTags(*card) & bit(SkillTag::Curse))) {
-            b.lines.push_back({"Triggered: " + name, "Triggers " + name, false, false, "a triggered skill other than a curse is not modelled yet"});
+        const TagMask tags = card ? cardTags(*card) : 0;
+        if (card && (tags & bit(SkillTag::Empower))) {
+            EmpowerBuff buff = readEmpower(*card, level, name, tags);
+            buff.condition = condition;
+            if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
+            continue;
+        }
+        if (!card || !(tags & bit(SkillTag::Curse))) {
+            b.lines.push_back({"Triggered: " + name, "Triggers " + name, false, false, "a triggered skill other than a curse or Empower skill is not modelled yet"});
             continue;
         }
         addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
         b.config.flags["cursed"] = true;
         if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
     }
-    struct EmpowerBuff {
-        std::string name;
-        TagMask tags;
-        nlohmann::json lines;
-        double duration, cooldown;
-    };
-    std::vector<EmpowerBuff> empowerBuffs;
     for (const auto& s : skills.value("active", nlohmann::json::array())) {
         if (!s.is_object() || s.value("name", "").empty()) continue;   // empty skill slot
         const std::string name = s.value("name", "");
@@ -773,27 +811,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             b.installedCurses.push_back(name);
             if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {
-            // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the
-            // next label are a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once
-            // the build's Cooldown Recovery Speed and Skill Effect Duration are known.
-            static const std::regex kGains(R"(^casts (?:the|this) skill and gains? [^:]+:$)", std::regex::icase);
-            static const std::regex kLabel(R"(^[^:]+:$)");
-            static const std::regex kLasts(R"(lasts (?:for )?(\d+(?:\.\d+)?) ?s)", std::regex::icase);
-            EmpowerBuff buff{name, tags, nlohmann::json::array(), 0.0, 0.0};
-            bool inBuff = false;
-            for (const auto& l : levelText(*card, level)) {
-                const std::string line = l.get<std::string>();
-                std::smatch m;
-                if (std::regex_search(line, m, kLasts) && buff.duration == 0.0) buff.duration = std::stod(m[1].str());
-                if (std::regex_match(line, kGains)) inBuff = true;
-                else if (std::regex_match(line, kLabel)) inBuff = false;
-                else if (inBuff) buff.lines.push_back(line);
-                // Fixate: "Casts the skill and Marks enemies within 10m" (a Mark source, owner: always up).
-                else if (normalizeText(line).starts_with("casts the skill and marks enemies")) addLine(b, line, "Skill: " + name);
-            }
-            static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
-            const std::string cd = card->value("stats", nlohmann::json::object()).value("Cooldown", "");
-            if (std::smatch m; std::regex_search(cd, m, kNumber)) buff.cooldown = std::stod(m[1].str());
+            EmpowerBuff buff = readEmpower(*card, level, name, tags);
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
         }
     }
@@ -945,7 +963,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
         b.buffUptimes.push_back({buff.name, uptime, duration, recovery > 0.0 ? buff.cooldown / recovery : 0.0});
         addLines(b, buff.lines, "Empower: " + buff.name,
-                 {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name});
+                 {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name, .condition = buff.condition});
     }
 
     // Selena (owner, 2026-10-28). Silencing Severance: the Main Terra Skill is supported by Activation Medium: Terra

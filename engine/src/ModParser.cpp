@@ -367,7 +367,9 @@ const std::vector<std::regex>& inertPatterns() {
            R"(skill cost|minion|minions|barrier|defense|xp|avoid|immune|regenerates|restores|blessing duration|)"
            R"(parabolic|knockback|movement distance|refractions?|blind|slow|max charges|damage over time taken|damage taken|crowd control|ailment duration|)"
            R"(beam length|spirit magi|spirit magi's|harmonious field)\b)"),
-        re(R"(^(homing frost bolt:|deals \d+-\d+ |generates \d+ additional|base condensation time|cast speed affects|)"
+        // Precise: Rejuvenation only regenerates Life, and does not count as one of your Auras (owner, 2026-10-29).
+        re(R"(^(homing frost bolt:|has lv\. [\d.]+ precise: rejuvenation|removes the effect when no longer standing still|)"
+           R"(deals \d+-\d+ |generates \d+ additional|base condensation time|cast speed affects|)"
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
            R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
@@ -2569,6 +2571,15 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Heels of Hands: "Triggers Lv. 20 Aim while standing still. Interval: 1 s" (the interval is cut off earlier).
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) while standing still$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             mod.conditions.push_back({"standing still while attacking"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Weakness Infiltration: "+30% Infiltration Effect taken by enemies for 4 s when the supported skill deals damage":
         // every Infiltration's effect, always up on the dummy.
         r.push_back(Rule{re(std::string("^") + kNum +
@@ -2987,6 +2998,30 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         result.mods.push_back(std::move(mod));
         result.ok = true;
         return result;
+    }
+    // Standing still (owner, 2026-10-29), under the Config's "standing still while attacking" (on by default). Hammers:
+    // "+33% additional Attack Damage after standing still for 0.1s. -15% additional Attack Speed": the damage while
+    // standing still, the Attack Speed always. The Brave: Static: "+12% additional damage every 0.25s while standing
+    // still, up to +48% additional damage": at its cap.
+    static const std::regex kStillHammer = re(R"(^([+-]?\d+(?:\.\d+)?)% additional attack damage after standing still for )"
+                                              R"([\d.]+ ?s\.? ([+-]?\d+(?:\.\d+)?)% additional attack speed$)");
+    static const std::regex kStillStacking = re(R"(^[+-]?\d+(?:\.\d+)?% additional damage every [\d.]+ ?s while standing still, )"
+                                                R"(up to ([+-]?\d+(?:\.\d+)?)% additional damage$)");
+    if (std::regex_match(s, m, kStillHammer) || std::regex_match(s, m, kStillStacking)) {
+        const bool hammer = m.size() == 3;
+        ParseResult still = parseModLine(m[1].str() + (hammer ? "% additional attack damage" : "% additional damage"), source);
+        ParseResult always;
+        if (hammer) always = parseModLine(m[2].str() + "% additional attack speed", source);
+        else always.ok = true;
+        if (still.ok && always.ok) {
+            for (Mod mod : still.mods) {
+                mod.conditions.push_back({"standing still while attacking"});
+                result.mods.push_back(std::move(mod));
+            }
+            for (Mod mod : always.mods) result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
     }
     // "+16% Trauma Reaping Duration" lengthens the Trauma part of every reap (owner). "Reaping Recovery Speed is fixed at
     // 375% of the default value"; "When Reaping, +10% additional Reaping Duration for each type of Damaging Ailment the
