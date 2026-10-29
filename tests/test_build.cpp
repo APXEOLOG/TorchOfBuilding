@@ -2058,6 +2058,10 @@ TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage
     const char* timid = "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s";
     CHECK(skillWith("Test Bolt", {timid}).hitDps == Approx(bolt * 1.39));
     CHECK(skillWith("Test Bolt", {timid, "+100% Curse Effect"}).hitDps == Approx(bolt * 1.78));
+    // It stays at its stated level: no level mods raise it (owner, 2026-10-29).
+    CHECK(skillWith("Test Bolt", {timid, "+10 Spell Skill Level", "+2 to All Skills' Levels"}).hitDps /
+              skillWith("Test Bolt", {"+10 Spell Skill Level", "+2 to All Skills' Levels"}).hitDps ==
+          Approx(1.39));
     // Grudge: Paralysis only on a Cursed target.
     const char* grudge = "When the supported skill deals damage to a Cursed target, there is a +40% chance to Paralyze it";
     CHECK(skillWith("Test Bolt", {grudge}).hitDps == Approx(bolt));
