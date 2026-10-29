@@ -1699,6 +1699,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         result.playerBuff = true;
         result.effectStat = "OriginEffect";
     }
+    // Modularization: Sever (Noble): "+1.2% additional damage for the summoner when there is at least 1 Minion summoned
+    // by the supported skill", a buff on you. The Module's minion is always there (owner, 2026-10-28).
+    static const std::regex kSummonerBuff =
+        re(R"(^(.+) for the summoner when there (?:is|are) at least 1 minions? summoned by the supported skill$)");
+    if (std::smatch sm; std::regex_match(s, sm, kSummonerBuff)) {
+        s = std::string(sm[1].str());
+        result.playerBuff = true;
+    }
     // Heart of Magic: "Gains 1 stack of Focus Blessing every 0.5 s. Loses Focus Blessing instead if you have not
     // dealt any Critical Strikes recently": a Focus Blessing source while you crit.
     static const std::regex kFocusOverTime = re(

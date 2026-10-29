@@ -316,8 +316,8 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
 }
 
 // Mia's Sage (True Flame Immolation): one 60 s run of this setup read 3.458T (owner, 2026-10-28); the engine gives
-// 3.63T. Her hits were 208B and 1.7T against the engine's 155B and 1.21T, at fewer hits a second: the near match hides
-// two gaps (open). A regression check: the DPS should not change unasked.
+// 4.15T. Her hits were 209B and 1.6-1.7T against the engine's 178B and 1.39T, at fewer hits a second: two gaps (open,
+// see needs-dummy-testing.md). A regression check: the DPS should not change unasked.
 TEST_CASE("Mia's Sage build against its dummy run") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
     const BuildState b = loadBuild(gameData(), nlohmann::json::parse(in));
@@ -330,7 +330,22 @@ TEST_CASE("Mia's Sage build against its dummy run") {
     CHECK(failures == 1);   // Elixir Fairies' "Obtain a Lv. 20 Precise: Rejuvenation buff" (Life only; open)
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
-    CHECK(r.dps == Approx(3.626e12).epsilon(0.005));
+    CHECK(r.dps == Approx(4.150e12).epsilon(0.005));
+}
+
+// A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
+// line, which tlidb keeps in another block ("+24 Intelligence" on Immolating World). Phantom's page also shows other
+// items (Frantic Shadow), whose weapon stats are not Phantom's.
+TEST_CASE("Legendaries keep their base's own line") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/json/legendaries.json");
+    const nlohmann::json legendaries = nlohmann::json::parse(in);
+    auto implicit = [&](const char* name) { return legendaries.at(name).at("implicit").get<std::vector<std::string>>(); };
+    CHECK(implicit("Immolating World") == std::vector<std::string>{"+24 Intelligence"});
+    CHECK(implicit("Omni-Elixir Notes") == std::vector<std::string>{"+110 Max Life"});
+    CHECK(implicit("Israfel's Laws") == std::vector<std::string>{"+120 gear Energy Shield"});
+    CHECK(implicit("Scorching Tempo") ==
+          std::vector<std::string>{"500 Critical Strike Rating", "1.2 Attack Speed", "Adds 32 - 32 Fire Damage to Spells"});
+    CHECK(implicit("Phantom") == std::vector<std::string>{"+3 Intelligence"});
 }
 
 // Enhanced Mark is a debuff on the target: Target Projection on Thunder Magus raises the main skill's Projectile Damage
@@ -3371,6 +3386,60 @@ TEST_CASE("Passive skills: Passive Skill Level reaches them, Active Skill Level 
         if (s.skill == "Summon Test Magus") CHECK(s.percent == Approx(20 / 1.25));
 }
 
+TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {std::format("+{}% additional damage for the supported skill", i)}}});
+    data.skills["Test Fire Support"] = {{"name", "Test Fire Support"}, {"tags", {"Fire", "Support"}},
+                                        {"stats", nlohmann::json::object()}, {"levels", rows}};
+    auto level = [&](std::initializer_list<const char*> lines, bool socketed = true) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        const nlohmann::json support = {{"name", "Test Fire Support"}};
+        nlohmann::json bolt = {{"name", "Test Bolt"}};
+        if (socketed) bolt["supports"] = nlohmann::json::array({support});
+        b["skills"]["active"] = nlohmann::json::array({bolt});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        const BuildState state = loadBuild(data, b);
+        for (const Mod& m : state.mods.mods())
+            if (m.source == "Support: Test Fire Support (Test Bolt)" && m.stat == "Damage") return m.value;
+        return -1.0;
+    };
+    CHECK(level({}) == Approx(20));
+    // Its card's Fire tag, Support Skill Level and All Skills' levels reach it; levels for a tag it lacks do not.
+    CHECK(level({"+2 Fire Skill Level"}) == Approx(22));
+    CHECK(level({"+2 Fire Skill Level", "+1 Support Skill Level", "+1 Skill Level"}) == Approx(24));
+    CHECK(level({"+2 Cold Skill Level"}) == Approx(20));
+    // Gear's "Main Skill is supported by Lv. 30 ..." keeps that level.
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level"}, false) == Approx(30));
+}
+
+TEST_CASE("A skill with two main stats adds both into one sum (owner)") {
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", {"Deals 100-100 Spell Fire Damage"}}});
+    data.skills["Test Twin"] = {{"name", "Test Twin"}, {"tags", {"Spell", "Fire"}},
+                                {"stats", {{"Cast Speed", "1"}, {"Main Stat", "Strength, Intelligence"}}}, {"levels", rows}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Twin";
+        b["skills"]["active"][0]["name"] = "Test Twin";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, b)).hitDps;
+    };
+    const double plain = run({});
+    REQUIRE(plain > 0.0);
+    // +0.5% per point of either (True Flame Immolation): 200 points are x2, not x1.5 x1.5.
+    CHECK(run({"+100 Strength"}) == Approx(plain * 1.5));
+    CHECK(run({"+100 Strength", "+100 Intelligence"}) == Approx(plain * 2.0));
+    CHECK(run({"+100 Dexterity"}) == Approx(plain));
+}
+
 namespace {
 
 // Test Bolt with Test Elixir in the second slot (the Scent Bottle with the Test_Sage trait) and Timid in the third.
@@ -3404,7 +3473,8 @@ TEST_CASE("Elixir skills: charges, uptime, Elixir Skill Effect, Ingredients and 
               .hitDps == Approx(bolt * (1.0 + 0.16 * 0.6)));
     // The cooldown caps the casts: 30 progress a second would be 2 casts, 0.5 s cooldown allows 2.
     CHECK(elixirWith({"Elixir Skills gain 60 Charging Progress every second"}, none).hitDps == Approx(bolt * 1.10));
-    // Scattered Spore: 0.2 casts a second, each stack lasts 8 s: 1.6 of 2 stacks of +5% additional damage taken.
+    // Scattered Spore: 0.2 casts a second, each stack lasts 8 s: 1.6 of 2 stacks of +5% additional damage taken, the
+    // stacks adding (owner, 2026-10-29).
     CHECK(elixirWith({progress}, {"Scattered Spore"}).hitDps == Approx(bolt * 1.06 * 1.08));
     // Ingredients only on the Basic Scent Bottle's skill.
     CHECK(elixirWith({progress}, {"Scattered Spore"}, false).hitDps == Approx(bolt * 1.06));
@@ -3520,6 +3590,15 @@ TEST_CASE("Synthetic Troop Module affixes: what the minions give you counts, the
     build["skills"]["main"] = "Test Bolt";
     build["skills"]["active"] = {{{"name", "Test Bolt"}, {"supports", nlohmann::json::array({weakness})}}, weakModule};
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain.hitDps * (1.0 + 0.13 * 1.6)));
+    // Modularization: Sever (Noble): "+1.2% additional damage for the summoner" is yours (the minion is always there);
+    // the minions' immunity and -99% damage stay theirs.
+    const nlohmann::json sever = {{"name", "Modularization: Sever (Noble)"}, {"stars", 1},
+                                  {"lines", {"Minions summoned by the supported skill are immune to damage",
+                                             "-99% additional damage for Minions summoned by the supported skill",
+                                             "+1.2% additional damage for the summoner when there is at least 1 Minion summoned by the supported skill"}}};
+    nlohmann::json severModule = bare;
+    severModule["supports"] = nlohmann::json::array({sever});
+    CHECK(run(severModule).hitDps == Approx(plain.hitDps * 1.012));
     // Aura Overwrite: a granted Aura.
     const ParseResult aura = parseModLine("Minions summoned by this skill grant a Lv. 1 Precise: Charged Flames to you and allies", "test");
     REQUIRE(aura.ok);

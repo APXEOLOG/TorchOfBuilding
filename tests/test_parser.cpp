@@ -193,6 +193,15 @@ TEST_CASE("Infiltration on damage in either word order; farming lines have no DP
     CHECK(erosion.mods[2].group == "lightning>erosion");
     // A line about damage is never passed over as farming.
     CHECK_FALSE(parseModLine("+10% additional damage against enemies that drop rewards").inert);
+    // Sever (Noble): the summoner's bonus is a buff on you, not on the Module it supports.
+    const ParseResult summoner =
+        parseModLine("+1.2% additional damage for the summoner when there is at least 1 Minion summoned by the supported skill");
+    REQUIRE(summoner.ok);
+    CHECK_FALSE(summoner.inert);
+    CHECK(summoner.playerBuff);
+    CHECK(summoner.mods.at(0).stat == "Damage");
+    CHECK(summoner.mods.at(0).type == ModType::Additional);
+    CHECK(summoner.mods.at(0).value == Approx(1.2));
 }
 
 TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy damage dealt") {

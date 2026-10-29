@@ -366,7 +366,9 @@
     "For every Restoration Skill equipped in a non-Main Skill slot, +(4–12)% additional damage (multiplies)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+18 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 8093500,
@@ -476,7 +478,9 @@
     "If only 1 Ring is equipped, (-49–10)% Life Regeneration Speed"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3% Fire Resistance"
+  ],
   "lines": [
    {
     "id": 5151181,
@@ -525,7 +529,9 @@
     "If only 1 Ring is equipped, the Main Skill is supported by a Lv. (8–10) Added Erosion Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3% Cold Resistance"
+  ],
   "lines": [
    {
     "id": 5151191,
@@ -576,7 +582,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 3 - 3 Lightning Damage to Spells"
   ],
   "lines": [
    {
@@ -976,7 +983,9 @@
     "-30% additional Energy Shield Charge Interval"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152131,
@@ -1018,7 +1027,9 @@
     "Regenerates (8–10) Mana per second"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+50 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153061,
@@ -1342,7 +1353,9 @@
     "Adds (11–13) - (13–15) Erosion Damage to Spells"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Dexterity"
+  ],
   "lines": []
  },
  "Desire of Survival": {
@@ -1365,7 +1378,9 @@
     "Restores 65% of Max Life and knocks back Nearby enemies when at Low Life. Interval: 16 s"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153151,
@@ -1614,7 +1629,9 @@
     "+(4–8)% additional damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Lightning Resistance"
+  ],
   "lines": [
    {
     "id": 5152821,
@@ -1660,7 +1677,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 8 - 8 Erosion Damage to Spells"
   ],
   "lines": [
    {
@@ -1800,7 +1818,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 8 - 8 Erosion Damage to Spells"
   ],
   "lines": [
    {
@@ -1836,7 +1855,9 @@
     "Regenerates (41–50) Life per second"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3% Fire Resistance"
+  ],
   "lines": [
    {
     "id": 5151011,
@@ -2051,7 +2072,9 @@
     "+(120–180)% Warcry Area"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+10 Max Life"
+  ],
   "lines": [
    {
     "id": 5153011,
@@ -2144,7 +2167,9 @@
     "+(33–35) to All Stats"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152171,
@@ -2425,7 +2450,9 @@
     "+15% Cold Resistance"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Cold Resistance"
+  ],
   "lines": [
    {
     "id": 5151321,
@@ -2541,7 +2568,9 @@
     "When activating Spell Burst,there's (5–10)% additional Skill Area for each time Spell Burst is activated."
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152671,
@@ -2894,7 +2923,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 12 - 12 Lightning Damage to Spells"
   ],
   "lines": [
    {
@@ -3198,7 +3228,9 @@
     "(-40–-20)% Reaping Recovery Speed"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+9% Fire Resistance"
+  ],
   "lines": [
    {
     "id": 5151121,
@@ -3232,7 +3264,9 @@
     "Gains 1 stack of Agility Blessing upon inflicting damage. Interval: 0.5 s"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Lightning Resistance"
+  ],
   "lines": [
    {
     "id": 5452650,
@@ -3286,7 +3320,9 @@
     "+(3–4)% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate."
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152721,
@@ -3327,7 +3363,9 @@
     "+10% additional Cold Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152855,
@@ -3362,7 +3400,9 @@
     "Gains 12 Command every second for 4 s when Minions land a Critical Strike"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+10 Max Life"
+  ],
   "lines": [
    {
     "id": 5153192,
@@ -3397,7 +3437,9 @@
     "Gains 5 Growth for 25s when Minions land a Critical Strike, up to (55–70)."
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+15 Max Life"
+  ],
   "lines": [
    {
     "id": 5153331,
@@ -3589,7 +3631,9 @@
     "Adds a stack of Slow for 3 s on hit"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Cold Resistance"
+  ],
   "lines": [
    {
     "id": 5151171,
@@ -3637,7 +3681,9 @@
     "+50 Max Life"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5153341,
@@ -3858,7 +3904,9 @@
     "+(72–86)% Area Damage if no enemies are defeated recently"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Strength"
+  ],
   "lines": [
    {
     "id": 5152011,
@@ -3896,7 +3944,9 @@
     "+(27–35)% additional Elemental Damage to enemies with Elemental Ailments"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152782,
@@ -3975,7 +4025,9 @@
     "+(45–50)% additional damage when at Full Life"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153091,
@@ -4027,7 +4079,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 32 - 32 Fire Damage to Spells"
   ],
   "lines": [
    {
@@ -4072,7 +4125,9 @@
     "+(24–29)% Energy Shield Charge Speed"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152181,
@@ -4124,7 +4179,9 @@
     "+(525–605) Max Life"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153381,
@@ -4246,7 +4303,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "+21% Damage Over Time"
   ],
   "lines": [
    {
@@ -4690,7 +4748,9 @@
     "+20% additional Erosion Area Damage against Elites"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+12 Intelligence"
+  ],
   "lines": [
    {
     "id": 5452647,
@@ -4773,7 +4833,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 7 - 7 Lightning Damage to Spells"
   ],
   "lines": [
    {
@@ -4984,7 +5045,9 @@
     "+2 Main Skill Level for each empty Passive Skill Slot"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152811,
@@ -5023,7 +5086,9 @@
     "+15% Cold and Lightning Resistance"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152831,
@@ -6371,7 +6436,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 20 - 20 Lightning Damage to Spells"
   ],
   "lines": [
    {
@@ -6418,7 +6484,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 10 - 10 Cold Damage to Spells"
   ],
   "lines": [
    {
@@ -6516,7 +6583,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 16 - 16 Fire Damage to Spells"
   ],
   "lines": [
    {
@@ -6557,7 +6625,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "+21% Damage Over Time"
   ],
   "lines": [
    {
@@ -6598,7 +6667,8 @@
   },
   "implicit": [
    "500 Critical Strike Rating",
-   "1.2 Attack Speed"
+   "1.2 Attack Speed",
+   "Adds 10 - 10 Cold Damage to Spells"
   ],
   "lines": [
    {
@@ -12983,7 +13053,9 @@
     "+(5–8)% additional damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+6% Fire Resistance"
+  ],
   "lines": [
    {
     "id": 5151023,
@@ -13030,7 +13102,9 @@
     "(-5–5)% additional damage taken"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+12% Minion Damage"
+  ],
   "lines": [
    {
     "id": 5151071,
@@ -13074,7 +13148,9 @@
     "Converts 100% of Minion Physical Damage to Erosion Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8% Minion Damage"
+  ],
   "lines": [
    {
     "id": 5151081,
@@ -13216,7 +13292,9 @@
     "+20% physique while Fervor is active"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5151111,
@@ -13255,7 +13333,9 @@
     "+(35–40)% additional Thunder Focus Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+9% Lightning Resistance"
+  ],
   "lines": [
    {
     "id": 5151161,
@@ -13300,7 +13380,9 @@
     "+(13–15)% Armor Effective Rate for Non-Physical Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+9% Fire Resistance"
+  ],
   "lines": [
    {
     "id": 5251201,
@@ -13339,7 +13421,9 @@
     "-99% additional Ignite Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+11% Fire Resistance"
+  ],
   "lines": [
    {
     "id": 5151221,
@@ -13388,7 +13472,9 @@
     "+(8–10) to Max Frostbite Rating"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+11% Cold Resistance"
+  ],
   "lines": [
    {
     "id": 5151231,
@@ -13437,7 +13523,9 @@
     "+(12–16)% chance to avoid damage when channeling"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5151241,
@@ -13486,7 +13574,9 @@
     "+(45–60)% chance to deal Double Damage while channeling"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5151251,
@@ -13531,7 +13621,9 @@
     "Reaps 0.5 s of Damage Over Time from Nearby enemies within 10 m that have full Affliction. The effect has a (2–3) s Recovery Time against the same target"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+6% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5151261,
@@ -13572,7 +13664,9 @@
     "+(55–65)% additional Physical Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+4% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5151281,
@@ -13611,7 +13705,9 @@
     "Blur gains an additional effect: +2.5% Damage Over Time for every 1 Blur Rating"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+6% Erosion Resistance"
+  ],
   "lines": [
    {
     "id": 5151311,
@@ -13658,7 +13754,9 @@
     "+4% additional damage for every type of Ailment or Crowd Control Effect inflicted recently (multiplies)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+11% Cold Resistance"
+  ],
   "lines": [
    {
     "id": 8061701,
@@ -13695,7 +13793,9 @@
     "-4% additional damage for every type of Ailment or Crowd Control Effect the enemy has (multiplies)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+11% Lightning Resistance"
+  ],
   "lines": [
    {
     "id": 8061801,
@@ -13733,7 +13833,9 @@
     "+(5–8)% additional damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+6% Cold Resistance"
+  ],
   "lines": [
    {
     "id": 5452670,
@@ -13776,7 +13878,9 @@
     "+(5–8)% additional damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+6% Lightning Resistance"
+  ],
   "lines": [
    {
     "id": 5452680,
@@ -13818,7 +13922,9 @@
     "+25% Armor Effective Rate for Non-Physical Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Strength"
+  ],
   "lines": [
    {
     "id": 5152023,
@@ -13864,7 +13970,9 @@
     "+25% Attack Skill Area when holding a Two-Handed Weapon"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Strength"
+  ],
   "lines": [
    {
     "id": 5152031,
@@ -13911,7 +14019,9 @@
     "Block Ratio is set to (51–55)%"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152051,
@@ -13956,7 +14066,9 @@
     "+100% Skill Area"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152071,
@@ -14015,7 +14127,9 @@
     "+(50–60)% Skill Effect Duration"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152081,
@@ -14053,7 +14167,9 @@
     "+(8–10)% additional Minion Erosion Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5552091,
@@ -14093,7 +14209,9 @@
     "Adds (16–20)% of Max Life to Energy Shield"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Strength"
+  ],
   "lines": [
    {
     "id": 5152111,
@@ -14141,7 +14259,9 @@
     "-100% additional Armor"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152151,
@@ -14196,9 +14316,7 @@
    ]
   },
   "implicit": [
-   "49 - 49 Physical Damage",
-   "500 Critical Strike Rating",
-   "1.5 Attack Speed"
+   "+3 Intelligence"
   ],
   "lines": [
    {
@@ -14284,7 +14402,9 @@
     "Converts 75% of Erosion Damage taken to Physical Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152421,
@@ -14341,7 +14461,9 @@
     "Converts 75% of Erosion Damage taken to Fire Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152431,
@@ -14397,7 +14519,9 @@
     "Converts 75% of Erosion Damage taken to Lightning Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152441,
@@ -14454,7 +14578,9 @@
     "Converts 75% of Erosion Damage taken to Cold Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152451,
@@ -14510,7 +14636,9 @@
     "+(6–7)% Max Erosion Resistance, +20% Erosion Resistance"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Strength"
+  ],
   "lines": [
    {
     "id": 5152461,
@@ -14570,7 +14698,9 @@
     "+(57–70)% additional Area Damage for this skill when Demolisher Charge is consumed."
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152511,
@@ -14607,7 +14737,9 @@
     "When consuming Terra Charge, gains 4 stack(s) of Gash for every 3 stack(s) of Terra Charge consumed"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152521,
@@ -14649,7 +14781,9 @@
     "+(48–58)% chance to Multistrike"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152541,
@@ -14693,7 +14827,9 @@
     "Gains (5–10) points of Blur Rating for every 2 m of movement"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Strength"
+  ],
   "lines": [
    {
     "id": 5152551,
@@ -14740,7 +14876,9 @@
     "Restores 15% Life when not at Full Life. Interval: 1s"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Strength"
+  ],
   "lines": [
    {
     "id": 5152561,
@@ -14792,7 +14930,9 @@
     "+(12–15)% All Stats"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Strength"
+  ],
   "lines": [
    {
     "id": 5152570,
@@ -14827,7 +14967,9 @@
     "Unlucky Critical Strike"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152601,
@@ -14874,7 +15016,9 @@
     "(-85–-75)% Command Return Speed per second"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152631,
@@ -14923,7 +15067,9 @@
     "+(17–20)% additional Channeled Skill Damage and Ailment Damage dealt by Channeled Skills for every Mobility Skill cast recently (multiplies). Stacks up to 4 time(s)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+18 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152642,
@@ -14969,7 +15115,9 @@
     "+(170–230)% Ranged Attack Critical Strike Rating"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152691,
@@ -15006,7 +15154,9 @@
     "+(150–165)% Erosion Amplification Aura Effect"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+3 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152741,
@@ -15051,7 +15201,9 @@
     "For each Attack Horizontal Projectile Skill used recently, +(9–10)% Storm Effect. Stacks up to 10 time(s)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152751,
@@ -15094,7 +15246,9 @@
     "Immune to Slow"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152771,
@@ -15139,7 +15293,9 @@
     "+(15–20)% additional damage for Focus Skills"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152791,
@@ -15184,7 +15340,9 @@
     "Gains 2 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Dexterity"
+  ],
   "lines": [
    {
     "id": 5152801,
@@ -15235,7 +15393,9 @@
     "Seals (1–5)% Max Mana. Gains Insatiable Greed"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152841,
@@ -15288,7 +15448,9 @@
     "+(175–200) Tangle Critical Strike Rating"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+5 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152851,
@@ -15337,7 +15499,9 @@
     "(-8–-7)% additional Fire Damage taken (multiplies) for each stack of Focus Blessing. Stacks up to 8 time(s)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+24 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152871,
@@ -15399,7 +15563,9 @@
     "+20% Skill Effect Duration"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+8 Intelligence"
+  ],
   "lines": [
    {
     "id": 5152881,
@@ -15426,7 +15592,9 @@
     "-35% additional Damage taken while Life is not full"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153031,
@@ -15469,7 +15637,9 @@
     "+(10–20)% additional Evasion on Spell Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+12 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153041,
@@ -15515,7 +15685,9 @@
     "+20% Cooldown Recovery Speed for Restoration Skills"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+18 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153051,
@@ -15569,7 +15741,9 @@
     "When Dexterity is greater than Intelligence, gains (20–22)% - (35–38)% of the added Flat Damage's value as Base Ignite Damage"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+10 Max Life"
+  ],
   "lines": [
    {
     "id": 5153071,
@@ -15616,7 +15790,9 @@
     "25% of the increase/decrease on Skill Area is also applied to Area Damage, up to + 125%"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+15 Max Life"
+  ],
   "lines": [
    {
     "id": 5153081,
@@ -15660,7 +15836,9 @@
     "+(130–150)% additional Minion Damage when you have at least (6–7) stack(s) of Focus Blessing"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+18 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153111,
@@ -15709,7 +15887,9 @@
     "You have a Lv. (35–40) Spell Amplification when not at Full Mana"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+10 Max Life"
+  ],
   "lines": [
    {
     "id": 5153132,
@@ -15758,7 +15938,9 @@
     "+(40–50)% Ignite Duration"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+18 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153171,
@@ -15808,7 +15990,9 @@
     "(-40–-35)% additional damage taken while Energy Shield is active"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+50 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153181,
@@ -15857,7 +16041,9 @@
     "Converts 30% of Physical Damage taken to Fire Damage for each time you inflictIgnite recently, up to 60%"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+15 Max Life"
+  ],
   "lines": [
    {
     "id": 5153201,
@@ -15899,7 +16085,9 @@
     "+(65–75)% additional Beam Length"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+12 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5553221,
@@ -15941,7 +16129,9 @@
     "Restores 25% of Max Life and Mana per 3 s when Tenacity Blessing is active"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+18 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153231,
@@ -15988,7 +16178,9 @@
     "+100% chance to gain Blur when evading"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+15 Max Life"
+  ],
   "lines": [
    {
     "id": 5153261,
@@ -16041,7 +16233,9 @@
     "+1 Melee Skill Level"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+50 Max Energy Shield"
+  ],
   "lines": [
    {
     "id": 5153301,
@@ -16083,7 +16277,9 @@
     "-10% Minion Attack and Cast Speed"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153351,
@@ -16125,7 +16321,9 @@
     "Every 5 time(s) a Fire Skill is cast, gains Ash for 1 s"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153361,
@@ -16178,7 +16376,9 @@
     "+(120–150) Intelligence"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153371,
@@ -16224,7 +16424,9 @@
     "+(25–30)% additional Attack and Cast Speed for Combo Finishers"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+15 Max Life"
+  ],
   "lines": [
    {
     "id": 5153391,
@@ -16257,7 +16459,9 @@
     "-99% additional Damage Over Time"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+110 Max Life"
+  ],
   "lines": [
    {
     "id": 5153401,
@@ -16299,7 +16503,9 @@
     "Gains (2–3) stack(s) of a random Blessing when consuming Spell Burst"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+35 Max Life"
+  ],
   "lines": [
    {
     "id": 5153411,
@@ -16343,7 +16549,9 @@
     "+(18–20)% additional damage for you and your Minions for every Elixir Skill cast recently. Stacks up to 5 time(s)"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+110 Max Life"
+  ],
   "lines": [
    {
     "id": 5153421,
@@ -16394,7 +16602,9 @@
     "+50% chance to gain 2 stack(s) of Eternal Reign upon defeating an Elite, up to 10 stacks"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+110 Max Life"
+  ],
   "lines": [
    {
     "id": 5152101,
@@ -16542,7 +16752,9 @@
     "15% of damage taken is transferred to a random Minion"
    ]
   },
-  "implicit": [],
+  "implicit": [
+   "+110 Max Life"
+  ],
   "lines": [
    {
     "id": 5153431,

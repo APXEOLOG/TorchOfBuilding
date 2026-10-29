@@ -1,5 +1,5 @@
 {
- "_comment": "Sample build: Mia's Scent Weaver Sage (True Flame Immolation from Immolating World), the reduced setup of her 2026-10-28 dummy run: no follower, no Lone Walker's Boots, the four passive Auras off, Memory of Origin revived. Made with the app's editors from the owner's in-game checks. Her Israfel's Laws gloves have two Corrosion Bases (Mark, +1 Max Tenacity Blessing Stacks) and corroded lines the Crafter cannot make yet, so their lines are set by hand. Her hits read 208B (non-crit) and 1.7T (crit); the engine reads 155B and 1.21T at more hits a second, an open gap. Every modifier is stored as in-game text.",
+ "_comment": "Sample build: Mia's Scent Weaver Sage (True Flame Immolation from Immolating World), the reduced setup of her 2026-10-28 dummy run: no follower, no Lone Walker's Boots, the four passive Auras off, Memory of Origin revived. Made with the app's editors from the owner's in-game checks. Her Israfel's Laws gloves have two Corrosion Bases (Mark, +1 Max Tenacity Blessing Stacks) and corroded lines the Crafter cannot make yet, so their lines are set by hand. Her hits read 209B (non-crit) and 1.6-1.7T (crit); the engine reads 178B and 1.39T at more hits a second, an open gap. Every modifier is stored as in-game text.",
  "character_level": 96,
  "config": {
   "enemy": {
@@ -1331,6 +1331,7 @@
    },
    "id": 15,
    "lines": [
+    "+24 Intelligence",
     "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)",
     "Replaces the Main Skill with Lv. 23 True Flame Immolation",
     "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
@@ -1542,6 +1543,7 @@
    },
    "id": 18,
    "lines": [
+    "+110 Max Life",
     "+27% Max Life and Max Mana",
     "+18% Defense",
     "+41% Elixir Skill Effect",
@@ -1688,6 +1690,7 @@
    },
    "id": 15,
    "lines": [
+    "+24 Intelligence",
     "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)",
     "Replaces the Main Skill with Lv. 23 True Flame Immolation",
     "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
@@ -1742,6 +1745,7 @@
    },
    "id": 18,
    "lines": [
+    "+110 Max Life",
     "+27% Max Life and Max Mana",
     "+18% Defense",
     "+41% Elixir Skill Effect",

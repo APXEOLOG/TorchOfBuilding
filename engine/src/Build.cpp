@@ -456,12 +456,15 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill) {
     for (const auto& sup : supports) {
         if (!sup.is_object() || sup.value("name", "").empty()) continue;   // empty support slot
-        // Gear's "Main Skill is supported by Lv. 39 Cataclysm" gives that level as it is (ASSUMED: Support Skill Level
-        // mods do not raise it).
+        const std::string name = sup.value("name", "");
+        const nlohmann::json* card = data.skill(name);
+        // A support gains the levels of every tag on its card, besides Support Skill Level and All Skills' levels: "+1
+        // Fire Skill Level" raises Fire Explosion, "+1 Spell Skill Level" Overload (owner, 2026-10-29). Gear's "Main
+        // Skill is supported by Lv. 39 Cataclysm" gives that level as it is (ASSUMED: level mods do not raise it).
         const int supportLevel = sup.value("fixed_level", false)
                                      ? sup.value("level", kBaseSkillLevel)
-                                     : skillLevel(b, bit(SkillTag::Support), sup.value("level", kBaseSkillLevel));
-        const std::string name = sup.value("name", "");
+                                     : skillLevel(b, bit(SkillTag::Support) | (card ? cardTags(*card) : 0),
+                                                  sup.value("level", kBaseSkillLevel));
         const std::string source = "Support: " + name + " (" + skill + ")";
         // Activation Media cast the skill for the player, except Still Attack and Motionless, which attack while the
         // player stands still (owner).
@@ -484,7 +487,6 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
             addLines(b, arr(sup, "lines"), source, {.scope = skill});
             continue;
         }
-        const nlohmann::json* card = data.skill(name);
         // Canvas supports (Noble, Magnificent) have tiers too, but keep their lines in the build ("stars" above).
         if (card && card->contains("tiers") && !name.ends_with("(Noble)") && !name.ends_with("(Magnificent)")) {
             for (const std::string& line : activationMediumLines(*card, sup)) addLine(b, line, source, {.scope = skill});

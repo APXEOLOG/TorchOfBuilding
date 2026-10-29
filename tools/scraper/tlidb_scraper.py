@@ -463,15 +463,17 @@ def parse_legendary(slug: str, html: str) -> dict:
     # Implicit lines (above the rule, e.g. "+1777 Gear Armor") stay on corrosion. Every other line has exactly
     # one corroded counterpart; tlidb gives both the same modifier id apart from the last digit (1 normal,
     # 0 corroded), so they are paired by id // 10. Multi-line effects are joined with " | ".
+    # Gear stats sit in the "attrs2" block; a jewellery or belt base's own line ("+24 Intelligence" on Immolating
+    # World, "+110 Max Life" on Omni-Elixir Notes) in the next block, so every line outside the affix list counts.
     implicit: list[str] = []
     paired: dict[int, dict] = {}
     for card in soup.select("div.card"):
         header = card_header(card) or "Normal"
         if header not in ("Normal", "Corroded"):
             continue
-        block = card.select_one('[data-block="attrs2"]')
-        if block and header == "Normal" and not implicit:
-            implicit = [" | ".join(text_lines(s)) for s in block.select("span[data-modifier-id]")]
+        if header == "Normal" and not implicit:
+            implicit = [" | ".join(text_lines(s)) for s in card.select("span[data-modifier-id]")
+                        if not s.find_parent(class_="tierParent")]
         for s in card.select(".tierParent span[data-modifier-id]"):
             mod_id = int(s["data-modifier-id"])
             entry = paired.setdefault(mod_id // 10, {"id": mod_id // 10})
