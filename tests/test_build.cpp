@@ -1144,6 +1144,30 @@ TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep
     CHECK(slash("Test Slash", {"+30% Steep Strike chance."}).hitDps == Approx(per100 * 2.0));
     // The chance stops at 100%.
     CHECK(slash("Test Slash", {"+150% Steep Strike chance"}).hitDps == Approx(per100 * 3.0));
+
+    // Each form's own additional damage, every line its own multiplier (owner, 2026-10-29).
+    CHECK(slash("Test Slash", {"+25% additional Steep Strike Damage"}).hitDps == Approx(per100 * (0.8 + 0.6 * 1.25)));
+    CHECK(slash("Test Slash", {"+25% additional Steep Strike Damage", "+7% additional Steep Strike Damage"}).hitDps ==
+          Approx(per100 * (0.8 + 0.6 * 1.25 * 1.07)));
+    // Highest Glance: both forms in one line.
+    CHECK(slash("Test Slash", {"-90% additional Sweep Slash Damage; +160% additional Steep Strike Damage"}).hitDps ==
+          Approx(per100 * (0.8 * 0.1 + 0.6 * 2.6)));
+    // Behead: always a Steep Strike; Wind Barrier: never.
+    CHECK(slash("Test Slash", {"This skill is guaranteed to land a Steep Strike"}).hitDps == Approx(per100 * 3.0));
+    CHECK(slash("Test Slash", {"This skill no longer launches Steep Strike"}).hitDps == Approx(per100 * 1.0));
+    // Hidden Edge: +1.2% additional Hit Damage on the Steep Strike per 1% chance, counting chance above 100%; and no
+    // Steep Strikes from the chance itself (only from attempts).
+    const char* hidden = "For every +1% Steep Strike chance, +1.2% additional Hit Damage for this skill's Steep Strike form";
+    CHECK(slash("Test Slash", {hidden}).hitDps == Approx(per100 * (0.8 + 0.6 * 1.24)));
+    CHECK(slash("Test Slash", {hidden, "+130% Steep Strike chance"}).hitDps == Approx(per100 * 3.0 * 2.8));
+    CHECK(slash("Test Slash", {"The supported skill cannot obtain Steep Strike attempts with Steep Strike Chance"}).hitDps ==
+          Approx(per100 * 1.0));
+    // Moon Strike: Rainbow: the chance per 100 Max Mana.
+    const ParseResult rainbow = parseModLine("+1% Steep Strike chance for the supported skill for every 100 Max Mana, up to +44%", "test");
+    REQUIRE(rainbow.ok);
+    CHECK(rainbow.mods.at(0).stat == "SteepStrikeChance");
+    REQUIRE(rainbow.mods.at(0).per.has_value());
+    CHECK(rainbow.mods.at(0).per->limit == Approx(44.0));
 }
 
 TEST_CASE("Deterioration: 60% of erosion hit damage per stack, only Deterioration mods scale it") {

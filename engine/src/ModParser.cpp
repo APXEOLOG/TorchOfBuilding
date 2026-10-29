@@ -1497,6 +1497,16 @@ const std::vector<Rule>& rules() {
         // Barrage Wave Interval (Carpet Bombardment): owner, Fallen Star's comet waves come faster with it.
         r.push_back(qualifiedRule("(?:barrage )?wave interval", "BarrageWaveInterval", ModType::Increased));
 
+        // Steep Strike and Sweep Slash damage (owner, 2026-10-29): each "+X% additional" line is its own multiplier on
+        // its form only (Icy Blade's explosions are part of the Steep Strike). Highest Glance has both, joined by ";".
+        // The chance as one part of a line: Moon Strike: Rainbow's "+1% Steep Strike chance for every 100 Max Mana".
+        r.push_back(qualifiedRule("steep strike damage", "SteepStrikeDamage", ModType::Additional));
+        r.push_back(qualifiedRule("sweep slash damage", "SweepSlashDamage", ModType::Additional));
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% steep strike chance$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SteepStrikeChance", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Reaping scales only through its duration (seconds reaped) and recovery speed (confirmed).
         for (ModType t : {ModType::Additional, ModType::Increased}) {
             r.push_back(qualifiedRule("reaping duration", "ReapingDuration", t));
@@ -2206,15 +2216,41 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         // Slash-Strike (tlidb manual): a cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance. "This skill
         // +20% Steep Strike chance." on the card, "+12% Steep Strike chance." from talents and supports.
-        r.push_back(Rule{re(R"(^(?:this skill )?([+-]?[\d.]+)% steep strike chance\.?$)"),
+        r.push_back(Rule{re(R"(^(?:this skill )?([+-]?[\d.]+)% steep strike chance(?: for the supported skill)?\.?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("SteepStrikeChance", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
-        // Thunder Slash gets its Steep Strikes from Multistrikes instead.
-        r.push_back(Rule{re(R"(^this skill cannot obtain steep strike attempts with steep strike chance\.?$)"),
+        // Thunder Slash gets its Steep Strikes from Multistrikes instead; with Icy Blade: Hidden Edge, Icy Blade gets
+        // them only from attempts (hitting a Frozen enemy, owner 2026-10-29).
+        r.push_back(Rule{re(R"(^(?:(?:this|the supported) skill )?cannot obtain steep strike attempts with steep strike chance\.?$)"),
                          [](const std::smatch&, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("NoSteepStrikeChance", ModType::Base, 1.0));
+                             return true;
+                         }});
+        // Focused Slash: Behead; Whirlwind: Wind Barrier.
+        r.push_back(Rule{re(R"(^(?:the supported skill |this skill )?is guaranteed to (?:perform|land) a steep strike$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SteepStrikeChance", ModType::Base, 1000.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(?:the supported skill |this skill )?no longer launches steep strikes?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("NoSteepStrike", ModType::Base, 1.0));
+                             return true;
+                         }});
+        // Icy Blade: Hidden Edge: "For every +1% Steep Strike chance, +1.2% additional Hit Damage for this skill's Steep
+        // Strike form", counting chance above 100% (owner).
+        r.push_back(Rule{re(R"(^for every \+?1% steep strike chance, \+?([\d.]+)% additional hit damage(?: for this skill)?'s steep strike form$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SteepStrikeDamagePerChance", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Icy Blade: "+100% chance to grant 1 Steep Strike attempt(s) when this skill hits a Frozen enemy" (its interval
+        // is cut off earlier): an attempt makes the next cast a Steep Strike.
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to grant 1 steep strike attempt\(?s?\)? when this skill hits a frozen enemy$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SteepStrikeAttemptOnFrozen", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
         // Channelling (tlidb manual, owner): a card's "Max channeled stacks: 5" / "Channels up to 5 stacks" is the skill's
@@ -3414,11 +3450,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     s = trim(s);
 
     // Compound lines: "+180 Spell Critical Strike Rating and +18% additional damage on Critical Strike", or two
-    // sentences: "+230 Dexterity. -100 Strength and Intelligence" (the second with its sign, so "Lv. 20" stays whole).
+    // sentences: "+230 Dexterity. -100 Strength and Intelligence" (the second with its sign, so "Lv. 20" stays whole),
+    // or two parts joined by ";" ("-90% additional Sweep Slash Damage; +160% additional Steep Strike Damage").
     std::vector<std::string> cores;
-    static const std::regex kAnd = re(R"(^(.+?)(?: and ([+-]?\d.*)|\. ([+-]\d.*))$)");
+    static const std::regex kAnd = re(R"(^(.+?)(?: and ([+-]?\d.*)|\. ([+-]\d.*)|; ([+-]?\d.*))$)");
     if (std::regex_match(s, m, kAnd)) {
-        cores = {trim(m[1].str()), trim(m[m[2].matched ? 2 : 3].str())};
+        cores = {trim(m[1].str()), trim(m[m[2].matched ? 2 : m[3].matched ? 3 : 4].str())};
     } else {
         cores = {s};
     }

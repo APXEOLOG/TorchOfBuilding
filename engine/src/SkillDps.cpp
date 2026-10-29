@@ -56,7 +56,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SteepStrikeAttemptOnFrozen", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
@@ -2117,8 +2117,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Blade's Explosion is part of the Steep Strike). Whirlwind (owner) sweeps every round, and the round at max,
         // where it spends its stacks, also has the chance of a Steep Strike.
         const bool slashStrike = s.tags & bit(SkillTag::SlashStrike);
-        const double steepChance =
+        // A Steep Strike attempt makes the next cast a Steep Strike whatever the chance: Icy Blade gains one when a hit
+        // lands on a Frozen enemy (ASSUMED: every cast hits, so the attempt's chance is the share of casts it turns).
+        const double attempt = cfg.flag("frozen") ? std::clamp(base("SteepStrikeAttemptOnFrozen") / 100.0, 0.0, 1.0) : 0.0;
+        const double fromChance =
             base("NoSteepStrikeChance") > 0 ? 0.0 : std::clamp(base("SteepStrikeChance") / 100.0, 0.0, 1.0);
+        const double steepChance = base("NoSteepStrike") > 0 ? 0.0 : attempt + (1.0 - attempt) * fromChance;
         const double steepShare = spendsChannel ? steepChance / channelRounds : steepChance;
         const double sweepShare = spendsChannel ? 1.0 : 1.0 - steepChance;
         if (slashStrike)
@@ -2175,19 +2179,32 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         };
         if (released)
             r.breakdown.add("Channelling", std::format("released every {:g} attacks at {:g} stacks", cycleAttacks, releaseStacks));
+        // Each form's own additional damage (owner): "+X% additional Steep Strike Damage" on the Steep Strike and its
+        // explosions, "Sweep Slash Damage" on the Sweep Slash; Hidden Edge adds per 1% of Steep Strike chance, uncapped.
+        const double steepScale = db.more({"SteepStrikeDamage"}, ctx) *
+                                  (1.0 + base("SteepStrikeDamagePerChance") / 100.0 * std::max(0.0, base("SteepStrikeChance")));
+        const double sweepScale = db.more({"SweepSlashDamage"}, ctx);
+        auto partScale = [&](const std::string& name) {
+            if (!slashStrike) return 1.0;
+            if (name == "steep strike" || name == "explosion") return steepScale;
+            if (name == "sweep slash") return sweepScale;
+            return 1.0;
+        };
         double includedPct = 0.0;
         double includedHits = 0.0;
         for (const auto& part : parts) {
             const bool included = !cfg.flag("exclude " + part.name);
             const double share = partShare(part.name) * part.hits * (part.name == s.projectileComponent ? partProjectileHits : 1.0);
-            const double dps = dpsAt100 * part.weaponDamagePct / 100.0 * share;
+            const double scale = partScale(part.name);
+            const double dps = dpsAt100 * part.weaponDamagePct / 100.0 * share * scale;
             r.components.push_back({part.name, dps, included});
-            r.breakdown.add("DPS", std::format("{}: {:.0f}% weapon damage{}, {:.4g} DPS{}", part.name, part.weaponDamagePct,
-                                               share != 1.0 ? std::format(" x{:.3g}", share) : "", dps,
+            r.breakdown.add("DPS", std::format("{}: {:.0f}% weapon damage{}{}, {:.4g} DPS{}", part.name, part.weaponDamagePct,
+                                               share != 1.0 ? std::format(" x{:.3g}", share) : "",
+                                               scale != 1.0 ? std::format(", x{:.3f} additional for this form", scale) : "", dps,
                                                included ? "" : " (excluded)"));
             if (included) {
                 r.dps += dps;
-                includedPct += part.weaponDamagePct * share;
+                includedPct += part.weaponDamagePct * share * scale;
                 includedHits += share;
             }
         }
