@@ -877,8 +877,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     nlohmann::json autosave;
     if (QFile in(autosavePath()); in.open(QIODevice::ReadOnly))
         autosave = nlohmann::json::parse(in.readAll().toStdString(), nullptr, false);
+    // Dev: TOB_OPEN=<build.json> opens that build instead of the example (for TOB_SHOT screenshots).
+    const QString openPath = qEnvironmentVariable("TOB_OPEN");
     const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
-    if (QFileInfo::exists(youga)) loadBuildPath(youga);
+    if (!openPath.isEmpty() && QFileInfo::exists(openPath)) loadBuildPath(openPath);
+    else if (QFileInfo::exists(youga)) loadBuildPath(youga);
     else newBuild();
 
     // The first time a version opens, its patch notes come up once (not for the TOB_SHOT and TOB_UITEST dev hooks).

@@ -940,6 +940,9 @@ void CraftDialog::refreshLegendaryCorrosion() {
 
 void CraftDialog::updateSummary() {
     if (loading_) return;
+    // The implicit a First Aember Mutation drops (see resolvedLines) is not shown either.
+    const bool implicitDropped = corrosion_->currentData().toString() == "aember" && hasAemberBase();
+    for (RollEditor* r : legendaryImplicit_) r->setVisible(!implicitDropped);
     int pre = 0, suf = 0, advanced = 0, ultimate = 0, upgrades = 0;
     for (std::vector<AffixRow>* rows : {&prefixes_, &suffixes_})
         for (AffixRow& row : *rows) {

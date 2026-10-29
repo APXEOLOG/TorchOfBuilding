@@ -218,6 +218,16 @@ int main(int argc, char* argv[]) {
             }
         }
         check(miaSame, "Mia's crafted items, her First Aember gloves included, match the Crafter");
+        // Dev: TOB_CRAFT_SHOT=<png> saves the Crafter with her gloves.
+        if (const char* shot = env("TOB_CRAFT_SHOT"))
+            for (const auto& it : mia["items"])
+                if (it.value("slot", "") == "Gloves") {
+                    CraftDialog dialog(data, "Gloves", it);
+                    dialog.resize(760, 980);
+                    dialog.show();
+                    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                    dialog.grab().save(shot);
+                }
         nlohmann::json board = myth;
         SlateEditor slateTab(data.slates);
         slateTab.setBuild(&board);

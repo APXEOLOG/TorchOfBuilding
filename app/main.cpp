@@ -40,12 +40,19 @@ int main(int argc, char* argv[]) {
                 if (tabs->count() == 0 || tabs->tabText(0) != "Main") continue;
                 for (int i = 0; i < tabs->count(); ++i) {
                     tabs->setCurrentIndex(i);
+                    // TOB_SHOT_GROUP=<name> opens that Sheet group's stats instead and scrolls to it.
+                    const QString group = qEnvironmentVariable("TOB_SHOT_GROUP");
                     if (auto* tree = tabs->currentWidget()->findChild<QTreeWidget*>(); tree && tabs->tabText(i) == "Sheet")
-                        for (int g = 1; g < tree->topLevelItemCount() && g < 2; ++g)
-                            if (QTreeWidgetItem* stat = tree->topLevelItem(g)->child(0)) {
+                        for (int g = group.isEmpty() ? 1 : 0; g < tree->topLevelItemCount() && (!group.isEmpty() || g < 2); ++g) {
+                            QTreeWidgetItem* top = tree->topLevelItem(g);
+                            if (!group.isEmpty() && top->text(0) != group) continue;
+                            for (int c = 0; c < top->childCount() && (c < 1 || !group.isEmpty()); ++c) {
+                                QTreeWidgetItem* stat = top->child(c);
                                 stat->setExpanded(true);
                                 for (int k = 0; k < stat->childCount() && k < 2; ++k) stat->child(k)->setExpanded(true);
                             }
+                            if (!group.isEmpty()) tree->scrollToItem(top, QAbstractItemView::PositionAtTop);
+                        }
                     QApplication::processEvents();
                     w.grab().save(QDir(dir).filePath(QString("tab_%1.png").arg(tabs->tabText(i))));
                 }
