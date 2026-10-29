@@ -329,7 +329,7 @@ TEST_CASE("Mia's Sage build against its dummy run") {
         UNSCOPED_INFO(l.source << ": \"" << l.line << "\" -> " << l.error);
         ++failures;
     }
-    CHECK(failures == 1);   // Elixir Fairies' "Obtain a Lv. 20 Precise: Rejuvenation buff" (Life only; open)
+    CHECK(failures == 0);
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
     CHECK(r.dps == Approx(2.852e12).epsilon(0.005));

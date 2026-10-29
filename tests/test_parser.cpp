@@ -164,6 +164,8 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     CHECK(parseModLine("+15 Defensive Skill Level").inert);
     // Hero Trait Level is already in the trait levels the build has (the game shows them raised, owner).
     CHECK(parseModLine("+2 to Hero Trait Level").inert);
+    // Kismet: Deeproot gives a Life Regeneration Aura.
+    CHECK(parseModLine("Obtain a Lv. 20 Precise: Rejuvenation buff").inert);
 }
 
 TEST_CASE("Infiltration on damage in either word order; farming lines have no DPS effect") {

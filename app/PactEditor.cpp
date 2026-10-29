@@ -113,10 +113,13 @@ constexpr int kMicroLimit = 9, kMediumLimit = 4;
 
 void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, const nlohmann::json& fates) {
     const auto counts = fateCounts(build);
+    std::map<std::string, int> seen;
     auto active = [&](const nlohmann::json& chosen) {
-        const nlohmann::json* f = fateNamed(fates, chosen.value("name", ""));
-        // A Dual Kismet needs a second copy on the page (owner).
-        return f && (f->value("kind", "") != "Dual Kismet" || counts.at(chosen.value("name", "")) >= 2);
+        const std::string name = chosen.value("name", "");
+        const nlohmann::json* f = fateNamed(fates, name);
+        // A Dual Kismet needs a second copy on the page, and a pair gives its effect once (owner): it is written
+        // with the second copy of each pair.
+        return f && (f->value("kind", "") != "Dual Kismet" || (counts.at(name) >= 2 && ++seen[name] % 2 == 0));
     };
     for (auto& p : build["pactspirits"]) {
         if (p.value("kind", "") != "pact" || !pacts.contains(p.value("name", ""))) continue;

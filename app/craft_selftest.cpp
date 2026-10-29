@@ -1808,14 +1808,28 @@ int main(int argc, char* argv[]) {
         check(!PactEditor::problems(page, data.fates).isEmpty(), "a lone Dual Kismet is reported");
         page["pactspirits"].push_back({{"name", "Awooawoo - Violet"}, {"kind", "pact"}, {"level", 6},
                                        {"fates", {{"7", {{"name", dual}, {"values", nlohmann::json::array()}}}}}});
+        nlohmann::json withoutDual = page;
+        withoutDual["pactspirits"][1]["fates"] = nlohmann::json::object();
+        PactEditor::writeLines(withoutDual, data.pactspirits, data.fates);
         PactEditor::writeLines(page, data.pactspirits, data.fates);
-        check(page["pactspirits"][0]["lines"].size() > single, "a paired Dual Kismet applies");
-        const auto& paired = page["pactspirits"][0]["lines"];
+        // The pair's effect is written with its second copy (one replaced node, at least one effect line).
+        check(page["pactspirits"][0]["lines"].size() == single &&
+                  page["pactspirits"][1]["lines"].size() >= withoutDual["pactspirits"][1]["lines"].size(),
+              "a paired Dual Kismet applies");
+        const auto& paired = page["pactspirits"][1]["lines"];
         check(std::none_of(paired.begin(), paired.end(), [](const nlohmann::json& l) {
                   return l.get<std::string>().find("on the same pact page") != std::string::npos;
               }),
               "the Dual Kismet pairing header is not passed to the engine");
         check(PactEditor::problems(page, data.fates).isEmpty(), "a paired Dual Kismet is not reported");
+        {   // A pair gives its effect once (owner): Mia's Preserver of Eternity has two Fish in a Cage.
+            nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage.json");
+            PactEditor::writeLines(mia, data.pactspirits, data.fates);
+            int immune = 0;
+            for (const auto& p : mia["pactspirits"])
+                for (const auto& l : p["lines"]) immune += l == "Immune to Elemental Ailments";
+            check(immune == 1, "a Dual Kismet pair gives its effect once");
+        }
         std::cout << "Pact page lines: " << page["pactspirits"][0]["lines"].dump() << "\n";
         {   // The in-game style page: clicking a node edits it beside the board.
             PactEditor shown(data.pactspirits, data.fates);

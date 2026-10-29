@@ -392,6 +392,8 @@ const std::vector<std::regex>& inertPatterns() {
            R"(inflicts desecration on yourself|desecration gains an additional base effect: .* for every [\d.]+% of life the target loses|)"
            // Hero Trait Level: the trait levels in a build are the game's, already raised by it (owner, 2026-10-29).
            R"(\+?\d+ to hero trait level$|)"
+           // Kismet: Deeproot. tlidb: an Aura of 8% Life Regeneration a second (counted by no Aura-count line yet).
+           R"(obtain a lv\. \d+ precise: rejuvenation buff$|)"
            // True Flame Immolation's refill, read from its card by the loader.
            R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
