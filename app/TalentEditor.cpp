@@ -1323,7 +1323,7 @@ void TalentEditor::refreshNodes(int r) {
                            .arg(source->first + 1).arg(source->second + 1)
                            .arg((effect - 1.0) * 100.0);
             // A prism's "All <type> Talent within the area also gain: X" (owner): shown on each talent of that type in
-            // its area, per allocated point (x1.75 with the "+75% to the effects of Random Affixes" base).
+            // its area, per allocated point (an amplified prism's values are already boosted, owner).
             QString gained;
             if (inArea) {
                 tip += "<br><br>In the prism's area";
@@ -1331,7 +1331,7 @@ void TalentEditor::refreshNodes(int r) {
                 const auto m = withinArea.match(qs(p["prism"].value("slot2", "")));
                 const int kind = !m.hasMatch() ? 0 : m.captured(1) == "Micro" ? 1 : m.captured(1) == "Medium" ? 3 : 4;
                 if (kind == tob::talentType(*n)) {
-                    const double scale = p["prism"].value("amplify", false) ? 1.75 : 1.0;
+                    const double scale = 1.0;
                     QStringList lines;
                     for (const QString& l : m.captured(2).split(" | ")) lines << scaleLine(l, scale);
                     gained = lines.join(", ");

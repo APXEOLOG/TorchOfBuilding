@@ -216,6 +216,7 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
         if (!prepares || bottleUptime <= 0.0) break;
         const double cap = std::stod(share.group.substr(6));
         const double bonus = std::min(cap, share.value / 100.0 * (bottleScale - 1.0) * 100.0);
+        // Only the installed Curse it prepares, not gear-triggered ones (owner, 2026-10-29: Mia's ring's Timid).
         for (const std::string& curse : build.installedCurses) {
             Mod m = builtin("CurseEffect", ModType::Increased, bonus * bottleUptime, "Pungent Stimulant Salt");
             m.skillScope = curse;

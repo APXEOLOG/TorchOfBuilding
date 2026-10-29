@@ -107,8 +107,10 @@ TEST_CASE("Crafted prisms: per-point area effects, amplify, core replacement; In
     lichPage(build)["prism"] = {{"name", "Test"}, {"slot", {5, 2}}, {"area", "3x3"},
                                 {"slot2", "All Micro Talent within the area also gain: +6% damage"}};
     CHECK(prismDamage(loadBuild(data, build)) == Approx(6.0 * microPoints));
+    // "+75% to the effects of Random Affixes" is cosmetic: such a prism rolls its values already boosted (owner,
+    // 2026-10-29: 10.5% Sealed Mana Compensation is the boosted 6%), so its lines count as written.
     lichPage(build)["prism"]["amplify"] = true;
-    CHECK(prismDamage(loadBuild(data, build)) == Approx(6.0 * microPoints * 1.75));
+    CHECK(prismDamage(loadBuild(data, build)) == Approx(6.0 * microPoints));
 
     // A replacement core talent removes the page's own core talent.
     auto coreLines = [](const BuildState& b) {
@@ -3413,7 +3415,7 @@ TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
     CHECK(level({"+2 Fire Skill Level"}) == Approx(22));
     CHECK(level({"+2 Fire Skill Level", "+1 Support Skill Level", "+1 Skill Level"}) == Approx(24));
     CHECK(level({"+2 Cold Skill Level"}) == Approx(20));
-    // Gear's "Main Skill is supported by Lv. 30 ..." keeps that level.
+    // Gear's "Main Skill is supported by Lv. 30 ..." keeps that level (owner, 2026-10-29).
     CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level"}, false) == Approx(30));
 }
 
@@ -3492,6 +3494,10 @@ TEST_CASE("Elixir skills: charges, uptime, Elixir Skill Effect, Ingredients and 
     CHECK(cursed == Approx(bolt * 1.10 * 1.39));
     CHECK(elixirWith({progress, "+100% Elixir Skill Effect Duration", "+20% Elixir Skill Effect", prepares, share}, none, true,
                      true).hitDps == Approx(bolt * 1.12 * (1.0 + 0.39 * 1.52)));
+    // It does not reach a gear-triggered Curse (owner, 2026-10-29: Mia's ring's Timid).
+    CHECK(elixirWith({progress, "+100% Elixir Skill Effect Duration", "+20% Elixir Skill Effect", prepares, share,
+                      "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s"},
+                     none).hitDps == Approx(bolt * 1.12 * 1.39));
     // "While an Elixir Skill is active" and "for every Elixir Skill cast recently" (0.2 casts a second: 0.8 recently).
     CHECK(parseModLine("+8% additional damage and Minion Damage while an Elixir Skill is active", "test").mods.at(0).stat ==
           "Damage");

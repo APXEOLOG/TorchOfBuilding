@@ -150,7 +150,8 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 //   "core_add" lines to the page's core talent, or "core_replace" lines instead of it (the replacement is then
 //     the page's only core talent option); either only while the page has a core talent selected;
 //   slot 2 "All <type> Talent within the area also gain: X", once per allocated point of that type in its
-//     area (x1.75 with the "+75% to the effects of Random Affixes" base affix, "amplify");
+//     area. A prism with "+75% to the effects of Random Affixes" ("amplify") rolls its values already boosted, so
+//     the line is cosmetic (owner, 2026-10-29);
 //   slot 3 "When activating N Legendary Medium Talent within the area, X" once N of them are allocated, a
 //     core mutation's penalty line, or allocation rules that only matter while editing;
 //   "lines": extra lines as written in older build files (e.g. an uncrafted prism).
@@ -222,7 +223,7 @@ void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& tale
             if (std::regex_match(slot2, m, kWithinArea)) {
                 const std::string kind = m[1].str();
                 const int points = areaPoints[kind == "Micro" ? 1 : kind == "Medium" ? 3 : 4];
-                const double scale = points * (p.value("amplify", false) ? 1.75 : 1.0);
+                const double scale = points;
                 if (points > 0) {
                     nlohmann::json lines = nlohmann::json::array();
                     std::string rest = m[2].str();
@@ -460,7 +461,7 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         const nlohmann::json* card = data.skill(name);
         // A support gains the levels of every tag on its card, besides Support Skill Level and All Skills' levels: "+1
         // Fire Skill Level" raises Fire Explosion, "+1 Spell Skill Level" Overload (owner, 2026-10-29). Gear's "Main
-        // Skill is supported by Lv. 39 Cataclysm" gives that level as it is (ASSUMED: level mods do not raise it).
+        // Skill is supported by Lv. 39 Cataclysm" gives that level as it is (owner: level mods do not raise it).
         const int supportLevel = sup.value("fixed_level", false)
                                      ? sup.value("level", kBaseSkillLevel)
                                      : skillLevel(b, bit(SkillTag::Support) | (card ? cardTags(*card) : 0),
