@@ -31,6 +31,24 @@ double scaled(const ModDB& db, const char* stat, double base, const EvalContext&
 
 } // namespace
 
+std::vector<std::string> namedCompensationStats(const std::string& skillName) {
+    // Lines naming the skill ("for Steadfast") carry its lower-cased name in the stat. An item naming an aura works
+    // for its Precise version too (owner), so "Precise: Steadfast" also reads the "steadfast" lines.
+    std::string lower = skillName;
+    std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.starts_with("precise: ")) lower.erase(0, 9);
+    std::vector<std::string> stats{"SealedManaCompensationFor:" + lower};
+    // "for Spirit Magus Skills": the "Summon ... Magus" skills (owner).
+    if (lower.starts_with("summon ") && lower.ends_with(" magus")) stats.push_back("SealedManaCompensationFor:spirit magus");
+    return stats;
+}
+
+double sealedManaCompensation(const ModDB& db, const std::string& skillName, const EvalContext& skillCtx) {
+    double total = db.sum(ModType::Increased, {"SealedManaCompensation"}, skillCtx);
+    for (const std::string& stat : namedCompensationStats(skillName)) total += db.sum(ModType::Increased, {stat}, skillCtx);
+    return total;
+}
+
 Defences calculateDefences(const BuildState& build) {
     Defences d;
     const ModDB& db = build.mods;
@@ -46,19 +64,10 @@ Defences calculateDefences(const BuildState& build) {
         const EvalContext skillCtx{s.tags, 0, &build.config, s.name, nullptr};
         double multiplier = 1.0;
         for (double m : s.supportMultipliers) multiplier *= fixedMultiplier > 0.0 ? fixedMultiplier / 100.0 : m;
-        // Lines naming the skill ("for Steadfast") carry its lower-cased name in the stat. An item naming an aura works
-        // for its Precise version too (owner), so "Precise: Steadfast" also reads the "steadfast" lines.
-        std::string lower = s.name;
-        std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (lower.starts_with("precise: ")) lower.erase(0, 9);
-        const std::string named = "SealedManaCompensationFor:" + lower;
-        // "for Spirit Magus Skills": the "Summon ... Magus" skills (owner).
-        const bool magus = lower.starts_with("summon ") && lower.ends_with(" magus");
-        const char* kMagus = "SealedManaCompensationFor:spirit magus";
-        const double increased = magus ? db.sum(ModType::Increased, {"SealedManaCompensation", named, kMagus}, skillCtx)
-                                       : db.sum(ModType::Increased, {"SealedManaCompensation", named}, skillCtx);
-        const double more = magus ? db.more({"SealedManaCompensation", named, kMagus}, skillCtx)
-                                  : db.more({"SealedManaCompensation", named}, skillCtx);
+        const std::vector<std::string> named = namedCompensationStats(s.name);
+        const double increased = sealedManaCompensation(db, s.name, skillCtx);
+        const double more = named.size() > 1 ? db.more({"SealedManaCompensation", named[0], named[1]}, skillCtx)
+                                             : db.more({"SealedManaCompensation", named[0]}, skillCtx);
         const double compensation = (1.0 + increased / 100.0) * more;
         const double percent = compensation > 0.0 ? s.sealedPct * multiplier / compensation : 0.0;
         const bool life = db.sum(ModType::Base, {"SealsLife"}, skillCtx) > 0.0;

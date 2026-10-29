@@ -3442,6 +3442,41 @@ TEST_CASE("Guaranteed Critical Strikes and Passive Skill Level") {
     CHECK(run({"+2 Passive Skill Level"}) / run({}) == Approx(1.22 / 1.20));
 }
 
+TEST_CASE("Lone Walker's Aura Effect per Sealed Mana Compensation counts each aura's own compensation") {
+    // Owner, 2026-10-30: Restrain on one aura, "for Aura Skills" and "for <aura>" lines all count, each for its aura.
+    GameData data = attackData();
+    auto aura = [](int value) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i)
+            rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                    std::format("+{}% additional damage", value)}}});
+        return rows;
+    };
+    data.skills["Test Wrath"] = {{"name", "Test Wrath"}, {"tags", {"Aura", "Area"}},
+                                 {"stats", {{"Sealed Mana", "20%"}}}, {"levels", aura(20)}};
+    data.skills["Test Calm"] = {{"name", "Test Calm"}, {"tags", {"Aura", "Area"}},
+                                {"stats", {{"Sealed Mana", "20%"}}}, {"levels", aura(10)}};
+    nlohmann::json restrain = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        restrain.push_back({{"level", i}, {"text", {"Supports Passive Skill.", "+30% Sealed Mana Compensation for the supported skill"}}});
+    data.skills["Test Restrain"] = {{"name", "Test Restrain"}, {"tags", {"Support"}},
+                                    {"stats", {{"Mana Cost Multiplier", "100.0%"}}}, {"levels", restrain}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = {{{"name", "Test Wrath"}, {"level", 20}, {"supports", {{{"name", "Test Restrain"}}}}},
+                                      {{"name", "Test Calm"}, {"level", 20}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build)).hitDps;
+    };
+    const double plain = run({}) / (1.2 * 1.1);
+    const char* walker = "+1% Aura Effect per +1% Sealed Mana Compensation";
+    CHECK(run({walker}) == Approx(plain * 1.26 * 1.1));   // Restrain's +30% only on Test Wrath
+    CHECK(run({walker, "+20% Sealed Mana Compensation for Aura Skills"}) == Approx(plain * 1.30 * 1.12));
+    CHECK(run({walker, "+25% Sealed Mana Compensation for Test Calm"}) == Approx(plain * 1.26 * 1.125));
+}
+
 TEST_CASE("Armor against non-Physical Damage: the 80% cap comes after the 60% share (owner)") {
     nlohmann::json build = attackBuild(false, false);
     build["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"},

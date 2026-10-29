@@ -285,7 +285,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (name == "spell block chance") return db.sum(ModType::Base, {"SpellBlock"}, ctx);
         if (name == "cooldown recovery speed") return db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
         if (name == "skill effect duration") return db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx);
-        if (name == "sealed mana compensation") return db.sum(ModType::Increased, {"SealedManaCompensation"}, ctx);
+        if (name == "sealed mana compensation") {
+            // Lone Walker's "+2% Aura Effect per +3% Sealed Mana Compensation" is asked as the aura (its effect scope):
+            // that aura's own compensation, with its Restrain, tag and named lines (owner).
+            for (const BuildState::SealedSkill& sealed : build.sealedSkills)
+                if (sealed.name == ctx.skillName) {
+                    EvalContext skillCtx = ctx;
+                    skillCtx.skillTags = sealed.tags;
+                    return sealedManaCompensation(db, sealed.name, skillCtx);
+                }
+            return db.sum(ModType::Increased, {"SealedManaCompensation"}, ctx);
+        }
         // The skill being asked about (an Empower skill, for its supports' "for every +1 Charge").
         if (name == "max charges") return db.sum(ModType::Base, {"MaxCharges"}, ctx);
         // "+1% Fire Damage per 12 Strength": the character's attribute after its bonuses.

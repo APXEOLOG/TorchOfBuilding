@@ -94,4 +94,10 @@ struct Defences {
 //   DoT EHP    = pool / taken(T) without Armor: no Armor, Block, Evade or Avoid (tlidb Damage Form).
 Defences calculateDefences(const BuildState& build);
 
+// A sealing skill's Sealed Mana Compensation: the stats of lines naming it ("for Steadfast", also read for its Precise
+// version; "for Spirit Magus Skills" for a "Summon ... Magus" skill), and its total increased compensation asked as
+// that skill (skillCtx carries its name and card tags, so "for the supported skill" and "for Aura Skills" count).
+std::vector<std::string> namedCompensationStats(const std::string& skillName);
+double sealedManaCompensation(const ModDB& db, const std::string& skillName, const EvalContext& skillCtx);
+
 } // namespace tob
