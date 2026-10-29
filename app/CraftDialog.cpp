@@ -14,7 +14,9 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSlider>
+#include <QStandardItemModel>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -303,6 +305,18 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     mutationForm->addRow("Corrosion Base (Mutation)", legendaryMutation_);
     mutationForm->addRow("", legendaryMutationRoll_);
     legendaryForm->addRow(legendaryMutationBox_);
+    legendaryAemberBox_ = new QWidget;
+    auto* aemberForm = new QFormLayout(legendaryAemberBox_);
+    for (int i = 0; i < 4; ++i) {
+        auto* pick = new QComboBox;
+        makeSearchable(pick);
+        auto* roll = new RollEditor;
+        aemberForm->addRow(QString("Aember Base %1").arg(i + 1), pick);
+        aemberForm->addRow("", roll);
+        aemberPick_.push_back(pick);
+        aemberRoll_.push_back(roll);
+    }
+    legendaryForm->addRow(legendaryAemberBox_);
     body_->addWidget(legendaryPage_);
     body_->addWidget(extraBox_);
     body_->addStretch(1);
@@ -408,6 +422,13 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
         legendaryMutationRoll_->setText(legendaryMutation_->currentData().toString());
         updateSummary();
     });
+    for (std::size_t i = 0; i < aemberPick_.size(); ++i) {
+        connect(aemberPick_[i], &QComboBox::currentIndexChanged, this, [this, i] {
+            aemberRoll_[i]->setText(aemberPick_[i]->currentData().toString());
+            updateSummary();
+        });
+        connect(aemberRoll_[i], &RollEditor::changed, this, &CraftDialog::updateSummary);
+    }
 
     const nlohmann::json craft = item_.value("craft", nlohmann::json::object());
     if (!craft.empty()) loadCraft(craft);
@@ -436,6 +457,9 @@ void CraftDialog::fillCorrosion() {
         corrosion_->addItem("Arrogance (1 affix +1 tier)", "arrogance");
         corrosion_->addItem("Desecration (2 affixes +1 tier)", "desecration");
         corrosion_->addItem("Mutation (base affixes become 1 Corrosion Base)", "mutation");
+        // First Aember (this season's gloves, tlidb): its Mutations add Aember Bases (up to 4) and its Desecration turns
+        // it into a random Matchless Legendary Glove that keeps them; a corroded First Aember also upgrades 3 lines.
+        if (kind_->currentIndex() == 2) corrosion_->addItem("Made from First Aember (Aember Bases, up to 3 lines +1 tier)", "aember");
     }
     corrosion_->setCurrentIndex(std::max(0, corrosion_->findData(current)));
 }
@@ -860,12 +884,43 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
         legendaryMutation_->setCurrentIndex(std::max(0, legendaryMutation_->findData(qs(saved["mutation"].value("text", "")))));
         legendaryMutationRoll_->setText(legendaryMutationRoll_->text(), toValues(saved["mutation"]["values"]));
     }
+    // Aember Bases: the same Corrosion Base affixes, up to 4.
+    const nlohmann::json savedAember = saved.is_object() ? saved.value("aember", nlohmann::json::array()) : nlohmann::json::array();
+    for (std::size_t i = 0; i < aemberPick_.size(); ++i) {
+        QSignalBlocker block(aemberPick_[i]);
+        aemberPick_[i]->clear();
+        aemberPick_[i]->addItem("(none)", QString());
+        for (int j = 1; j < legendaryMutation_->count(); ++j)
+            aemberPick_[i]->addItem(legendaryMutation_->itemText(j), legendaryMutation_->itemData(j));
+        const nlohmann::json one = i < savedAember.size() ? savedAember[i] : nlohmann::json::object();
+        aemberPick_[i]->setCurrentIndex(std::max(0, aemberPick_[i]->findData(qs(one.value("text", "")))));
+        aemberRoll_[i]->setText(aemberPick_[i]->currentData().toString(), toValues(one.value("values", nlohmann::json::array())));
+    }
+    // Only a Matchless Legendary Glove can come from First Aember.
+    if (auto* model = qobject_cast<QStandardItemModel*>(corrosion_->model()))
+        if (const int at = corrosion_->findData("aember"); at >= 0) {
+            model->item(at)->setEnabled(aemberAllowed());
+            if (!aemberAllowed() && corrosion_->currentIndex() == at) corrosion_->setCurrentIndex(0);
+        }
     refreshLegendaryCorrosion();
+}
+
+bool CraftDialog::aemberAllowed() const {
+    const nlohmann::json* l = legendaryData(ss(legendary_->itemText(legendary_->currentIndex())));
+    if (!l || l->value("slug", "") == "First_Aember") return false;
+    const std::string type = ss(legendaryGearType(l->value("name", "")));
+    if (!type.ends_with("Gloves") || !data_.gearTypes.contains(type)) return false;
+    const auto& matchless = data_.gearTypes[type].value("matchless", nlohmann::json::array());
+    return std::find(matchless.begin(), matchless.end(), l->value("slug", "")) != matchless.end();
+}
+
+bool CraftDialog::hasAemberBase() const {
+    return std::any_of(aemberRoll_.begin(), aemberRoll_.end(), [](const RollEditor* r) { return !r->text().isEmpty(); });
 }
 
 void CraftDialog::refreshLegendaryCorrosion() {
     const std::string corrosion = ss(corrosion_->currentData().toString());
-    const int allowed = corrosion == "arrogance" ? 1 : corrosion == "desecration" ? 2 : 0;
+    const int allowed = corrosion == "arrogance" ? 1 : corrosion == "desecration" ? 2 : corrosion == "aember" ? 3 : 0;
     int used = 0;
     std::vector<QCheckBox*> boxes = legendaryCorroded_;   // random lines count toward the corroded limit too
     for (const ChoiceRow& c : legendaryChoices_) boxes.push_back(c.corroded);
@@ -879,6 +934,7 @@ void CraftDialog::refreshLegendaryCorrosion() {
     for (const ChoiceRow& c : legendaryChoices_)
         c.corroded->setEnabled(c.canCorrode && (c.corroded->isChecked() || used < allowed));
     legendaryMutationBox_->setVisible(kind_->currentIndex() == 2 && corrosion == "mutation");
+    legendaryAemberBox_->setVisible(kind_->currentIndex() == 2 && corrosion == "aember");
     updateSummary();
 }
 
@@ -911,11 +967,17 @@ QStringList CraftDialog::resolvedLines() const {
             if (!part.trimmed().isEmpty()) out << part.trimmed();
     };
     if (kind_->currentIndex() == 2) {
-        for (const RollEditor* r : legendaryImplicit_) add(r->resolved());
+        // ASSUMED (owner, 2026-10-29): made from First Aember, the legendary loses its implicit only when a Mutation
+        // added Aember Bases (Mia's Israfel's Laws has no "+120 gear Energy Shield").
+        if (!(corrosion_->currentData().toString() == "aember" && hasAemberBase()))
+            for (const RollEditor* r : legendaryImplicit_) add(r->resolved());
         for (const ChoiceRow& c : legendaryChoices_) add(c.roll->resolved());
         for (const RollEditor* r : legendaryRolls_) add(r->resolved());
         if (corrosion_->currentData().toString() == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             add(legendaryMutationRoll_->resolved());
+        if (corrosion_->currentData().toString() == "aember")
+            for (const RollEditor* r : aemberRoll_)
+                if (!r->text().isEmpty()) add(r->resolved());
         if (!blendingRoll_->text().isEmpty()) add(blendingRoll_->resolved());
         return out;
     }
@@ -953,6 +1015,11 @@ nlohmann::json CraftDialog::craftJson() const {
         c["corrosion"] = ss(corrosion_->currentData().toString());
         if (c["corrosion"] == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             c["legendary"]["mutation"] = rollJson(legendaryMutationRoll_);
+        if (c["corrosion"] == "aember") {
+            c["legendary"]["aember"] = nlohmann::json::array();
+            for (const RollEditor* r : aemberRoll_)
+                if (!r->text().isEmpty()) c["legendary"]["aember"].push_back(rollJson(r));
+        }
         if (!blendingRoll_->text().isEmpty()) c["blending"] = rollJson(blendingRoll_);
         return c;
     }

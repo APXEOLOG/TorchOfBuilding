@@ -1,5 +1,5 @@
 {
- "_comment": "Sample build: Mia's Scent Weaver Sage (True Flame Immolation from Immolating World), the reduced setup of her 2026-10-28 dummy run: no follower, no Lone Walker's Boots, the four passive Auras off, Memory of Origin revived. Made with the app's editors from the owner's in-game checks. Her Israfel's Laws gloves have two Corrosion Bases (Mark, +1 Max Tenacity Blessing Stacks) and corroded lines the Crafter cannot make yet, so their lines are set by hand. Her hits read 209B (non-crit) and 1.6-1.7T (crit); the engine reads 217B and 1.86T, an open gap. Every modifier is stored as in-game text.",
+ "_comment": "Sample build: Mia's Scent Weaver Sage (True Flame Immolation from Immolating World), the reduced setup of her 2026-10-28 dummy run: no follower, no Lone Walker's Boots, the four passive Auras off, Memory of Origin revived. Made with the app's editors from the owner's in-game checks. Her Israfel's Laws gloves were made from First Aember: two Aember Bases (Mark, +1 Max Tenacity Blessing Stacks) and three upgraded lines. Her hits read 209B (non-crit) and 1.6-1.7T (crit); the engine reads 217B and 1.86T, an open gap. Every modifier is stored as in-game text.",
  "character_level": 96,
  "config": {
   "enemy": {
@@ -1562,14 +1562,26 @@
   },
   {
    "craft": {
-    "corrosion": "mutation",
+    "corrosion": "aember",
     "kind": "legendary",
     "legendary": {
+     "aember": [
+      {
+       "text": "+(15–20)% chance to Mark the target on hit",
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "text": "+1 to Max Tenacity Blessing Stacks",
+       "values": []
+      }
+     ],
      "lines": [
       {
-       "corroded": false,
+       "corroded": true,
        "values": [
-        408.0
+        492.0
        ]
       },
       {
@@ -1579,33 +1591,27 @@
        ]
       },
       {
-       "corroded": false,
+       "corroded": true,
        "values": [
-        14.0
+        18.0
        ]
       },
       {
-       "corroded": false,
-       "values": [
-        3.0
-       ]
+       "corroded": true,
+       "values": []
       }
      ],
-     "mutation": {
-      "text": "+1 to Max Tenacity Blessing Stacks",
-      "values": []
-     },
      "name": "Israfel's Laws"
     }
    },
    "id": 19,
    "lines": [
-    "+20% chance to Mark the target on hit",
-    "+1 to Max Tenacity Blessing Stacks",
     "+492 gear Energy Shield",
     "+20% Blessing Duration",
     "+18% additional Cold Damage for every stack of Focus Blessing",
-    "+4% Critical Strike Damage per stack of Focus Blessing owned"
+    "+4% Critical Strike Damage per stack of Focus Blessing owned",
+    "+20% chance to Mark the target on hit",
+    "+1 to Max Tenacity Blessing Stacks"
    ],
    "name": "Israfel's Laws",
    "slot": "Gloves"
@@ -1844,14 +1850,26 @@
   },
   {
    "craft": {
-    "corrosion": "mutation",
+    "corrosion": "aember",
     "kind": "legendary",
     "legendary": {
+     "aember": [
+      {
+       "text": "+(15–20)% chance to Mark the target on hit",
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "text": "+1 to Max Tenacity Blessing Stacks",
+       "values": []
+      }
+     ],
      "lines": [
       {
-       "corroded": false,
+       "corroded": true,
        "values": [
-        408.0
+        492.0
        ]
       },
       {
@@ -1861,33 +1879,27 @@
        ]
       },
       {
-       "corroded": false,
+       "corroded": true,
        "values": [
-        14.0
+        18.0
        ]
       },
       {
-       "corroded": false,
-       "values": [
-        3.0
-       ]
+       "corroded": true,
+       "values": []
       }
      ],
-     "mutation": {
-      "text": "+1 to Max Tenacity Blessing Stacks",
-      "values": []
-     },
      "name": "Israfel's Laws"
     }
    },
    "id": 19,
    "lines": [
-    "+20% chance to Mark the target on hit",
-    "+1 to Max Tenacity Blessing Stacks",
     "+492 gear Energy Shield",
     "+20% Blessing Duration",
     "+18% additional Cold Damage for every stack of Focus Blessing",
-    "+4% Critical Strike Damage per stack of Focus Blessing owned"
+    "+4% Critical Strike Damage per stack of Focus Blessing owned",
+    "+20% chance to Mark the target on hit",
+    "+1 to Max Tenacity Blessing Stacks"
    ],
    "name": "Israfel's Laws",
    "slot": "Gloves"

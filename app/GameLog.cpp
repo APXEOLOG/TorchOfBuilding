@@ -385,6 +385,7 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
     nlohmann::json legendary = {{"name", leg->value("name", "")}, {"lines", lines}};
     if (!choices.empty()) legendary["choices"] = choices;
     std::string corrosion = "none";
+    nlohmann::json bases = nlohmann::json::array();
     for (const Affix& a : it.baseAffixes) {
         const std::string text = idText(ids["affixes"], a.id);
         if (text.empty()) {
@@ -402,6 +403,22 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
         }
         corrosion = "mutation";
         legendary["mutation"] = {{"text", line}, {"values", fit(a.values, line)}};
+        bases.push_back(legendary["mutation"]);
+    }
+    // Made from First Aember (tlidb): a Matchless Legendary Glove with Aember Bases (up to 4) and 3 lines upgraded by a
+    // corroded First Aember's Desecration. Two or more bases, three corroded lines, or bases with corroded lines can only
+    // come from it; one base alone reads as an ordinary Mutation.
+    const std::string gloveSlug = leg->value("slug", "");
+    bool matchless = false;
+    for (const auto& [name, type] : data.gearTypes.items())
+        for (const auto& slug : type.value("matchless", nlohmann::json::array()))
+            matchless = matchless || (name.ends_with("Gloves") && slug == gloveSlug && gloveSlug != "First_Aember");
+    if (matchless && (bases.size() >= 2 || corrodedLines == 3 || (!bases.empty() && corrodedLines > 0))) {
+        corrosion = "aember";
+        legendary.erase("mutation");
+        legendary["aember"] = bases;
+    } else if (bases.size() > 1) {
+        out.notes.push_back(slotNote(it) + ": " + std::to_string(bases.size()) + " Corrosion Bases; only the last is kept");
     }
     if (corrosion == "none" && corrodedLines > 0) {
         // Arrogance corrodes one line and Desecration two (owner); no outcome corrodes more.

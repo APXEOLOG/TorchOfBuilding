@@ -2313,7 +2313,8 @@
    "Throat-Slasher",
    "Elemental_Whirl",
    "Flying_Bird"
-  ]
+  ],
+  "matchless": []
  },
  "Dagger": {
   "name": "Dagger",
@@ -4556,7 +4557,8 @@
    "Memory",
    "Shadow_of_Thunderlights_Eyes",
    "Frantic_Shadow"
-  ]
+  ],
+  "matchless": []
  },
  "One-Handed Sword": {
   "name": "One-Handed Sword",
@@ -6904,7 +6906,8 @@
    "Oathkeeper",
    "Farewell_Desire",
    "Fleeting_Regret"
-  ]
+  ],
+  "matchless": []
  },
  "One-Handed Hammer": {
   "name": "One-Handed Hammer",
@@ -9077,7 +9080,8 @@
    "Frozen_Will",
    "Misubes_Refusal",
    "Steel_Stagnation"
-  ]
+  ],
+  "matchless": []
  },
  "One-Handed Axe": {
   "name": "One-Handed Axe",
@@ -11399,7 +11403,8 @@
   "legendaries": [
    "End_Night_Banquet",
    "Ominous_Gift"
-  ]
+  ],
+  "matchless": []
  },
  "Two-Handed Sword": {
   "name": "Two-Handed Sword",
@@ -13880,7 +13885,8 @@
    "Circular_Clearing",
    "Cursed_Flame",
    "Harbingers_Reversed_Plumes"
-  ]
+  ],
+  "matchless": []
  },
  "Two-Handed Hammer": {
   "name": "Two-Handed Hammer",
@@ -16141,7 +16147,8 @@
   ],
   "legendaries": [
    "Incorrect_Arbitration"
-  ]
+  ],
+  "matchless": []
  },
  "Two-Handed Axe": {
   "name": "Two-Handed Axe",
@@ -18547,7 +18554,8 @@
    "Varagons_Attack",
    "Arminius_Guillotine",
    "Highest_Glance"
-  ]
+  ],
+  "matchless": []
  },
  "Wand": {
   "name": "Wand",
@@ -21162,7 +21170,8 @@
    "Shadow_of_Thunderlights_Fury",
    "Oversight",
    "Fiery_Oath"
-  ]
+  ],
+  "matchless": []
  },
  "Rod": {
   "name": "Rod",
@@ -23247,7 +23256,8 @@
    "+(6–10)% Cooldown Recovery Speed",
    "Adds (5–8)% of Elemental Damage as Erosion Damage"
   ],
-  "legendaries": []
+  "legendaries": [],
+  "matchless": []
  },
  "Scepter": {
   "name": "Scepter",
@@ -25319,7 +25329,8 @@
   "legendaries": [
    "Silent_Aria",
    "Supreme_Throne"
-  ]
+  ],
+  "matchless": []
  },
  "Cane": {
   "name": "Cane",
@@ -27239,7 +27250,8 @@
   ],
   "legendaries": [
    "Twisted_Branch"
-  ]
+  ],
+  "matchless": []
  },
  "Tin Staff": {
   "name": "Tin Staff",
@@ -29698,7 +29710,8 @@
   "legendaries": [
    "Sages_Foresight",
    "Scorching_Tempo"
-  ]
+  ],
+  "matchless": []
  },
  "Cudgel": {
   "name": "Cudgel",
@@ -31868,7 +31881,8 @@
    "Adds (7–12)% of Elemental Damage as Erosion Damage",
    "+(1–2) Support Skill Level"
   ],
-  "legendaries": []
+  "legendaries": [],
+  "matchless": []
  },
  "Pistol": {
   "name": "Pistol",
@@ -34191,7 +34205,8 @@
    "Severed_Wrist",
    "Buzzing",
    "Gravel"
-  ]
+  ],
+  "matchless": []
  },
  "Bow": {
   "name": "Bow",
@@ -36343,7 +36358,8 @@
    "Mountain_Howling",
    "Bow_of_Endless_Dusk",
    "Glacial_Abyss_Arrow"
-  ]
+  ],
+  "matchless": []
  },
  "Crossbow": {
   "name": "Crossbow",
@@ -38596,7 +38612,8 @@
    "Ralphs_Ambition",
    "Plain_Echo",
    "Dumb_Voice"
-  ]
+  ],
+  "matchless": []
  },
  "Musket": {
   "name": "Musket",
@@ -40832,7 +40849,8 @@
   "legendaries": [
    "Scorching_Wave",
    "King_Lionhearts_Ambition"
-  ]
+  ],
+  "matchless": []
  },
  "Fire Cannon": {
   "name": "Fire Cannon",
@@ -43098,7 +43116,8 @@
    "+(40–45)% Elemental Damage",
    "-30% additional Damage Over Time taken while standing still"
   ],
-  "legendaries": []
+  "legendaries": [],
+  "matchless": []
  },
  "STR Helmet": {
   "name": "STR Helmet",
@@ -45541,6 +45560,18 @@
    "Suns_Embrace",
    "Fools_Crown",
    "Divine_Ember",
+   "Magnus_Scar",
+   "Mask_of_Infernal_Iron",
+   "Kragols_Roar",
+   "Iron_and_Bloom",
+   "Ralphs_Dreadcrest",
+   "Magmaskull",
+   "Contained_Mind"
+  ],
+  "matchless": [
+   "Tide_of_the_Styx",
+   "Suns_Embrace",
+   "Fools_Crown",
    "Magnus_Scar",
    "Mask_of_Infernal_Iron",
    "Kragols_Roar",
@@ -47994,6 +48025,11 @@
    "Flying_Light_at_Daybreak",
    "Legless_Birds_Lament",
    "Hanging_Two-Tone_Mask"
+  ],
+  "matchless": [
+   "Legendary_Soldier_Spectacles",
+   "Machine_Lord",
+   "Legless_Birds_Lament"
   ]
  },
  "INT Helmet": {
@@ -50504,6 +50540,13 @@
    "Headless_Crown",
    "Solid_River",
    "Malign_Embrace"
+  ],
+  "matchless": [
+   "Surging_Inspiration",
+   "Imperial_Iron_Sentry",
+   "Troublemaker",
+   "Solid_River",
+   "Malign_Embrace"
   ]
  },
  "STR Chest Armor": {
@@ -52870,6 +52913,13 @@
    "Mere_Eternity",
    "Friend_Nemesis",
    "Futile_Tradeoff",
+   "Silent_Avowal",
+   "Uross_Bond"
+  ],
+  "matchless": [
+   "Magnus_Jealousy",
+   "Crimson_King",
+   "Mere_Eternity",
    "Silent_Avowal",
    "Uross_Bond"
   ]
@@ -55240,6 +55290,14 @@
    "Double_Rainbow",
    "Mad_Doctors_Silver-Plated_Lung",
    "Lightning_Strikers_Sacrum",
+   "Trinity",
+   "Silent_Monologue"
+  ],
+  "matchless": [
+   "Ralphs_Burial",
+   "Evil_Heart_Armor",
+   "Royal_Cycle",
+   "Double_Rainbow",
    "Trinity",
    "Silent_Monologue"
   ]
@@ -57620,6 +57678,18 @@
    "Ruinous_Star",
    "Agonys_Embrace",
    "The_Three_Saints"
+  ],
+  "matchless": [
+   "Israfels_Sorrow",
+   "Iced_Drinkers_Cage",
+   "Flaming_Evil",
+   "Frozen_Path",
+   "Fleeting_Sky",
+   "Cicada_Shell",
+   "Stellar_Vestment_of_Eminence",
+   "Blight",
+   "Ruinous_Star",
+   "The_Three_Saints"
   ]
  },
  "STR Gloves": {
@@ -59707,6 +59777,16 @@
    "Blade-Dancers_Edges",
    "Quantum_Convergence",
    "Grandmasters_Hands",
+   "Demons_Touch",
+   "First_Aember"
+  ],
+  "matchless": [
+   "Ghost_Slaughter",
+   "Clenched_Spring",
+   "Blade-dancers_Fingers",
+   "Magnus_Laws",
+   "Deaths_Touch",
+   "Quantum_Convergence",
    "Demons_Touch",
    "First_Aember"
   ]
@@ -61825,6 +61905,14 @@
    "Ralphs_Laws",
    "Stray_Birds_Return",
    "Vajra_Handguards"
+  ],
+  "matchless": [
+   "Chaos_Abyss",
+   "Thunder_Manipulator",
+   "Torturers_Touch",
+   "Wings_of_Light",
+   "Ralphs_Laws",
+   "Stray_Birds_Return"
   ]
  },
  "INT Gloves": {
@@ -63912,6 +64000,13 @@
    "Aeterna_Martyr",
    "Archmages_Hands",
    "Grasp_of_Truth"
+  ],
+  "matchless": [
+   "Tyrants_Iron_Fist",
+   "Miniature_Void_Sea",
+   "Israfels_Laws",
+   "Aeterna_Martyr",
+   "Archmages_Hands"
   ]
  },
  "STR Boots": {
@@ -66215,6 +66310,9 @@
    "Mind_Infusion",
    "Boots_of_Devastation",
    "Fire_Lords_Pyric_Stride",
+   "Illusory_Chimera"
+  ],
+  "matchless": [
    "Illusory_Chimera"
   ]
  },
@@ -68529,6 +68627,12 @@
    "Crows_Plume",
    "Wriggling_Tango",
    "Heels_of_Hands"
+  ],
+  "matchless": [
+   "Ralphs_Journey",
+   "Valeries_Night_Stroll",
+   "Feline_Steps",
+   "Rat_Kings_Escape_Show"
   ]
  },
  "INT Boots": {
@@ -70932,6 +71036,10 @@
    "Verdant_Steps",
    "Frozen_Ripples",
    "Beneath_the_Styx"
+  ],
+  "matchless": [
+   "Verdant_Steps",
+   "Beneath_the_Styx"
   ]
  },
  "STR Shield": {
@@ -72693,7 +72801,8 @@
    "Last_Stand",
    "Cover_the_Sun",
    "Heavy_Soul"
-  ]
+  ],
+  "matchless": []
  },
  "DEX Shield": {
   "name": "DEX Shield",
@@ -74453,7 +74562,8 @@
    "Reverse-Reverse-Reverse_Mirror",
    "Silent_Sentry_Shield",
    "Electricity_Amplifier"
-  ]
+  ],
+  "matchless": []
  },
  "INT Shield": {
   "name": "INT Shield",
@@ -76315,6 +76425,10 @@
   ],
   "legendaries": [
    "Arcane_Shield",
+   "Glacier_Caster_Shield",
+   "The_Cowards_Counterfire"
+  ],
+  "matchless": [
    "Glacier_Caster_Shield",
    "The_Cowards_Counterfire"
   ]
@@ -78897,6 +79011,23 @@
    "Heart_of_Animitta",
    "Law_of_Greed",
    "Old_Grudge",
+   "Immolating_World",
+   "Realm_Beyond_Reach"
+  ],
+  "matchless": [
+   "Forlorn_Crystal",
+   "I_Am_Truth",
+   "Wardens_Breastpin",
+   "Necklace_of_Firebird",
+   "Phantom",
+   "Broken_Sun_Ring",
+   "Crimson_Gash",
+   "Iron_Nest",
+   "Elegy_of_Immortality",
+   "Heart_of_the_Storm",
+   "Mortals_Reverie",
+   "Heart_of_Animitta",
+   "Law_of_Greed",
    "Immolating_World",
    "Realm_Beyond_Reach"
   ]
@@ -81641,6 +81772,12 @@
    "Time_of_Vow",
    "Heart_of_Rock",
    "Heart_of_Magic"
+  ],
+  "matchless": [
+   "Frozen_Flame",
+   "Burning_Ice",
+   "Windbreath_Convergence",
+   "Windbreath_Dispersion"
   ]
  },
  "Spirit Ring": {
@@ -84001,7 +84138,8 @@
   "legendaries": [
    "Horn_Ring",
    "Decayed_Mind"
-  ]
+  ],
+  "matchless": []
  },
  "Belt": {
   "name": "Belt",
@@ -86278,6 +86416,13 @@
    "Omni-Elixir_Notes",
    "Eternity",
    "Pantheons_Elegy"
+  ],
+  "matchless": [
+   "Eternal_Sun",
+   "Winter_of_Origin",
+   "Compensatory_Life",
+   "Light_Hunter_Belt",
+   "Omni-Elixir_Notes"
   ]
  }
 }

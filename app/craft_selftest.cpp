@@ -206,6 +206,18 @@ int main(int argc, char* argv[]) {
             }
         }
         check(same, "the Myth build's items are all crafted and match the Crafter");
+        // Mia's too, her First Aember gloves included.
+        const nlohmann::json mia = readJson(std::filesystem::path(argc > 1 ? argv[1] : "data") / "builds" / "Mia_Sage.json");
+        bool miaSame = true;
+        for (const auto& it : mia["items"]) {
+            if (!it.contains("craft")) continue;
+            CraftDialog dialog(data, QString::fromStdString(it.value("slot", "")), it);
+            if (dialog.item()["lines"] != it["lines"]) {
+                miaSame = false;
+                std::printf("    Mia %s differs\n", it.value("slot", "").c_str());
+            }
+        }
+        check(miaSame, "Mia's crafted items, her First Aember gloves included, match the Crafter");
         nlohmann::json board = myth;
         SlateEditor slateTab(data.slates);
         slateTab.setBuild(&board);
@@ -253,6 +265,32 @@ int main(int argc, char* argv[]) {
     check(hasLine(item, "+400 Max Life"), "corroded Max Life with roll");
     check(hasLine(item, "+40% Skill Area"), "corroded line's added stat is its own line");
     check(hasLine(item, "Consumes 11% of current Life and Energy Shield per second while Fervor is active"), "uncorroded roll");
+
+    // Made from First Aember (Mia's Israfel's Laws): two Aember Bases, three lines upgraded, and no implicit (owner:
+    // lost only when a Mutation added Aember Bases).
+    auto israfel = [](const nlohmann::json& aember) {
+        return nlohmann::json{{"kind", "legendary"}, {"corrosion", "aember"},
+                              {"legendary", {{"name", "Israfel's Laws"}, {"aember", aember},
+                                             {"lines", {{{"corroded", true}, {"values", {492}}},
+                                                        {{"corroded", false}, {"values", {20}}},
+                                                        {{"corroded", true}, {"values", {18}}},
+                                                        {{"corroded", true}, {"values", nlohmann::json::array()}}}}}}};
+    };
+    item = craft(data, "Gloves", israfel({{{"text", "+(15–20)% chance to Mark the target on hit"}, {"values", {20}}},
+                                          {{"text", "+1 to Max Tenacity Blessing Stacks"}, {"values", nlohmann::json::array()}}}));
+    std::vector<std::string> mia = {"+492 gear Energy Shield", "+20% Blessing Duration",
+                                    "+18% additional Cold Damage for every stack of Focus Blessing",
+                                    "+4% Critical Strike Damage per stack of Focus Blessing owned",
+                                    "+20% chance to Mark the target on hit", "+1 to Max Tenacity Blessing Stacks"};
+    check(item["lines"] == nlohmann::json(mia) && item["craft"].value("corrosion", "") == "aember" &&
+              item["craft"]["legendary"]["aember"].size() == 2,
+          "First Aember: Mia's gloves, two Aember Bases and three upgraded lines, no implicit");
+    item = craft(data, "Gloves", israfel(nlohmann::json::array()));
+    check(hasLine(item, "+120 gear Energy Shield"), "First Aember without Aember Bases keeps the implicit");
+    nlohmann::json grasp = israfel(nlohmann::json::array());
+    grasp["legendary"] = {{"name", "Grasp of Truth"}, {"lines", nlohmann::json::array()}};
+    item = craft(data, "Gloves", grasp);
+    check(item["craft"].value("corrosion", "") == "none", "only a Matchless Legendary Glove can be made from First Aember");
 
     // An old build file moves its items into the inventory, still worn, with the same DPS.
     const std::filesystem::path dataDir = std::filesystem::path(argc > 1 ? argv[1] : "data");

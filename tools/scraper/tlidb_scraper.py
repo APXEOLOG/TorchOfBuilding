@@ -948,9 +948,13 @@ def cmd_ids(f: Fetcher) -> None:
 
 
 def cmd_gear(f: Fetcher) -> None:
+    # Matchless legendaries (tlidb's Matchless Legendary gear page): First Aember's Desecration turns it into a random
+    # pair of Matchless Legendary Gloves (the Crafter's "Made from First Aember").
+    matchless = set(re.findall(r'href="([^"/#?]+)"', f.get("Matchless_Legendary_gear")))
     data = {}
     for name in GEAR_TYPES:
         g = parse_gear_type(name, f.get(name.replace(" ", "_")))
+        g["matchless"] = [slug for slug in g.get("legendaries", []) if slug in matchless]
         print(f"  {name}: {len(g['bases'])} bases, {len(g['prefixes'])} prefix rows, {len(g['suffixes'])} suffix rows, "
               f"{len(g['base_affixes'])} base affixes, {len(g['corrosion_base'])} corrosion")
         data[name] = g
