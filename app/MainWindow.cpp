@@ -1007,12 +1007,16 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
             return r;
         }
         std::vector<std::pair<std::string, nlohmann::json>> items;
+        std::vector<int> energy;
         for (const auto& imported : gamelog::importGear(worn, craftData_, craftData_.itemIds)) {
-            if (!imported.craft.is_null()) items.push_back({imported.slot, imported.craft});
+            if (!imported.craft.is_null()) {
+                items.push_back({imported.slot, imported.craft});
+                energy.push_back(imported.energy);
+            }
             addNotes(imported.notes);
         }
         done << QString("%1 of %2 worn items (equipped; the items they replace stay in the inventory)")
-                    .arg(gearEditor_->importItems(items)).arg(worn.size());
+                    .arg(gearEditor_->importItems(items, energy)).arg(worn.size());
     } else if (part == GamePart::Slates) {
         std::vector<std::string> slateNotes;
         nlohmann::json build = loaded_ ? build_ : emptyBuild();

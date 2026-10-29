@@ -36,6 +36,7 @@ struct Item {
     long long base = 0, legendary = 0;
     int level = 0;
     bool corroded = false;
+    int energy = 0;              // the item's Energy (the dump's "cost": 61, 122 on a chest)
     std::vector<Affix> prefixes, suffixes, baseAffixes, tower, blending;
 };
 
@@ -51,6 +52,7 @@ struct Imported {
     std::string slot;
     nlohmann::json craft;       // null when the item could not be read
     std::vector<std::string> notes;   // guesses and lines left out, for the import summary
+    int energy = 0;
 };
 
 // `itemIds` is item_ids.json.

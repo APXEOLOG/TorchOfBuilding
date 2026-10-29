@@ -177,8 +177,8 @@ public:
     QStringList slotChoices(const QString& slot) const;   // an Equipped dropdown's entries (self-test)
     QStringList inventoryLabels() const;                  // the inventory list's rows (self-test)
     // Adds items read from the game log (gamelog::importGear: slot + craft block) to the inventory and wears each in
-    // its slot. Returns how many were added.
-    int importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items);
+    // its slot, with `energy[i]` (when given) as item i's Energy. Returns how many were added.
+    int importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items, const std::vector<int>& energy = {});
 
 signals:
     void changed();

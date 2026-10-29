@@ -2128,6 +2128,7 @@ int main(int argc, char* argv[]) {
             "|   |         | +Item+BaseId [380004]\n"
             "|   |         | |    +Level [89]\n"
             "|   |         | |    +Corrode [true]\n"
+            "|   |         | |    +cost [61]\n"
             "|   |         | |    +Prefix+1+Id [51413051]\n"
             "|   |         | |    |      | +DynArgs+1 [19.0]\n"
             "|   |         | |    |      +2+Id [251320900]\n"
@@ -2170,6 +2171,10 @@ int main(int argc, char* argv[]) {
               "an affix tier tlidb lacks goes on the nearest tier, with a note");
         check(std::none_of(ownerNotes.begin(), ownerNotes.end(), [](const std::string& n) { return n.find("left out") != std::string::npos || n.find("check it") != std::string::npos; }),
               "the owner's worn crafted items import with no left-out lines");
+        check(std::count_if(ownerItems.begin(), ownerItems.end(), [](const gamelog::Imported& i) { return i.energy == 61; }) == 1 &&
+                  std::count_if(ownerItems.begin(), ownerItems.end(), [](const gamelog::Imported& i) { return i.energy == 0; }) ==
+                      static_cast<long long>(ownerItems.size()) - 1,
+              "a worn item's Energy is the log's \"cost\" (none logged: 0)");
         const std::string omniLog =
             "|   +wearItems+1+PageId [-1]\n"
             "|   |         | +Item+BaseId [4725]\n"
@@ -2192,8 +2197,11 @@ int main(int argc, char* argv[]) {
         nlohmann::json omniBuild = nlohmann::json::object();
         GearEditor omniTab(data);
         omniTab.setBuild(&omniBuild);
-        omniTab.importItems({{omni[0].slot, omni[0].craft}});
+        omniTab.importItems({{omni[0].slot, omni[0].craft}}, {37});
         std::cout << "    omni item: " << omniBuild["items"].dump() << "\n";
+        check(omniBuild["items"].size() == 1 && omniBuild["items"][0].value("energy", 0) == 37 &&
+                  omniBuild["inventory"][0].value("energy", 0) == 37,
+              "an imported item keeps the log's Energy, worn and in the inventory");
         bool graceLines = false, fixedLine = false;
         for (const auto& item : omniBuild["items"])
             for (const auto& l : item["lines"]) {
@@ -2913,11 +2921,15 @@ int main(int argc, char* argv[]) {
         GearEditor logTab(data);
         logTab.setBuild(&logBuild);
         std::vector<std::pair<std::string, nlohmann::json>> items;
+        std::vector<int> energy;
         for (const auto& i : gamelog::importGear(gamelog::wornItems(text), data, ids)) {
             for (const auto& n : i.notes) std::cout << "  note: " << n << "\n";
-            if (!i.craft.is_null()) items.push_back({i.slot, i.craft});
+            if (!i.craft.is_null()) {
+                items.push_back({i.slot, i.craft});
+                energy.push_back(i.energy);
+            }
         }
-        logTab.importItems(items);
+        logTab.importItems(items, energy);
         for (const auto& it : logBuild["items"]) std::cout << "  " << it.dump() << "\n";
         const nlohmann::json boards = readJson(json / "talent_boards.json");
         const auto character = gamelog::importCharacter(text, readJson(json / "skills.json"), boards, readJson(json / "hero_traits.json"), ids,

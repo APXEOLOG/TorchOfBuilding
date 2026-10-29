@@ -1887,16 +1887,18 @@ void GearEditor::newItem() {
 }
 
 // Each item goes through the crafter (unshown), which writes its lines as a hand-made item would get them.
-int GearEditor::importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items) {
+int GearEditor::importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items, const std::vector<int>& energy) {
     if (!build_) return 0;
     nlohmann::json& equipped = (*build_)["equipped"];
     if (!equipped.is_object()) equipped = nlohmann::json::object();
     int added = 0;
-    for (const auto& [slot, craft] : items) {
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const auto& [slot, craft] = items[i];
         QString kind = qs(slot);
         if (kind.startsWith("Ring")) kind = "Ring";
         CraftDialog dialog(data_, kind, {{"slot", kind.toStdString()}, {"craft", craft}}, this);
         nlohmann::json item = dialog.item();
+        if (i < energy.size() && energy[i] > 0) item["energy"] = energy[i];
         item["id"] = nextId();
         inventory().push_back(item);
         equipped[slot] = item["id"];

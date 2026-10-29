@@ -16,6 +16,7 @@
 #include <QGroupBox>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTableWidget>
 
 #include <functional>
@@ -32,10 +33,32 @@ int main(int argc, char* argv[]) {
     }
     MainWindow w;
     w.resize(1280, 800);
+    // Dev: TOB_SHOT_SIZE=<width>x<height> for screenshots of a bigger window.
+    if (const QStringList size = qEnvironmentVariable("TOB_SHOT_SIZE").split('x'); size.size() == 2)
+        w.resize(size[0].toInt(), size[1].toInt());
     w.show();
     // Dev: TOB_SHOT=<folder> saves the window once per results tab (Sheet with its first stats opened), then quits.
     if (const QString dir = qEnvironmentVariable("TOB_SHOT"); !dir.isEmpty()) {
         QTimer::singleShot(1500, &w, [&w, dir] {
+            // TOB_SHOT_EDIT=<tab> shows that editing tab (Talents, Gear, ...) beside the results.
+            if (const QString edit = qEnvironmentVariable("TOB_SHOT_EDIT"); !edit.isEmpty())
+                for (QTabWidget* tabs : w.findChildren<QTabWidget*>())
+                    if (tabs->count() > 0 && tabs->tabText(0) == "Hero")
+                        for (int i = 0; i < tabs->count(); ++i)
+                            if (tabs->tabText(i) == edit) tabs->setCurrentIndex(i);
+            // On the Talents tab, also each Talent Page on its own.
+            if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Talents") {
+                // The page list's buttons: checkable, one at a time, 230 x 58 (TalentEditor), top to bottom.
+                std::vector<QPushButton*> pages;
+                for (QPushButton* b : w.findChildren<QPushButton*>())
+                    if (b->isCheckable() && b->autoExclusive() && b->width() == 230 && b->height() == 58) pages.push_back(b);
+                std::sort(pages.begin(), pages.end(), [](QPushButton* a, QPushButton* b) { return a->y() < b->y(); });
+                for (std::size_t i = 0; i < pages.size(); ++i) {
+                    pages[i]->click();
+                    QApplication::processEvents();
+                    w.grab().save(QDir(dir).filePath(QString("talents_%1.png").arg(i + 1)));
+                }
+            }
             for (QTabWidget* tabs : w.findChildren<QTabWidget*>()) {
                 if (tabs->count() == 0 || tabs->tabText(0) != "Main") continue;
                 for (int i = 0; i < tabs->count(); ++i) {

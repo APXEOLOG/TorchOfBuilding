@@ -149,6 +149,7 @@ void collect(const Node& n, std::map<int, Item>& worn) {
             it.legendary = toId(item->val("UniqueItmId"));
             it.level = static_cast<int>(toId(item->val("Level")));
             it.corroded = item->val("Corrode") == "true";
+            it.energy = static_cast<int>(toId(item->val("cost")));
             it.prefixes = affixes(*item, "Prefix");
             it.suffixes = affixes(*item, "Suffix");
             it.baseAffixes = affixes(*item, "BaseAffix");
@@ -559,6 +560,7 @@ std::vector<Imported> importGear(const std::vector<Item>& items, const CraftData
         }
         out.push_back(craftedItem(it, ids["bases"][key], data, ids));
     }
+    for (std::size_t i = 0; i < out.size(); ++i) out[i].energy = items[i].energy;
     return out;
 }
 
