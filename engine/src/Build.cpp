@@ -393,6 +393,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.sentryWeaponSpeed = std::regex_search(text, kSentryWeapon);
         if (std::regex_search(text, m, kSentryQuantity)) s.sentryBaseQuantity = std::stod(m[1].str());
     }
+    if (static const std::regex kJumpsRepeat(R"(can jump at the same enemy repetitively)"); std::regex_search(text, kJumpsRepeat))
+        s.jumpsRepeat = true;
     // Ghost Blade Einherjar: "Upon reaching the max Multistrike Count, this attack causes an explosion": its Explosion
     // part comes on each attack at the max count (owner, 2026-10-30: the max count is wherever the chain ends, so the
     // last attack, and with an initial count every attack that starts there).
@@ -1089,6 +1091,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             return std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "sentry skill cast recently"; });
         }))
         b.config.flags.try_emplace("sentry skill cast recently", true);
+    // Curses on the dummy (Clinging Curse's "for each Curse affecting them"): every Curse the build puts on it.
+    b.config.vars.try_emplace("curses on enemy", static_cast<double>(b.curses.size()));
     // Wind Stalker's Stalker is up at max stacks (owner, 2026-10-30): on unless switched off.
     if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
             return m.stat == "StalkerSource" ||

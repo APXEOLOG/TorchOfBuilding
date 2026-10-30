@@ -41,7 +41,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -334,6 +334,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (!cfg.var("max sentry quantity bonus")) cfg.vars["max sentry quantity bonus"] = base("MaxSentryQuantity");
     if (!cfg.var("max sentry quantity")) cfg.vars["max sentry quantity"] = maxSentryQuantity;
     if (!cfg.var("sentries per cast")) cfg.vars["sentries per cast"] = 1.0 + base("SentriesPerCast");
+    // Origin Tartarus's Bond of Archery: "for each Sentry you and your Followers have": yours and its one.
+    if (!cfg.var("sentries with follower")) cfg.vars["sentries with follower"] = sentries + 1.0;
+    // Jumps (tlidb Chain manual): none unless a line adds them; Lightning Lasso's skill cannot Jump.
+    const double jumps = base("LassoBolts") > 0.0 ? 0.0 : std::max(0.0, base("Jumps"));
+    if (!cfg.var("jumps")) cfg.vars["jumps"] = jumps;
     if (!cfg.flags.contains("non-sentry main skill")) cfg.flags["non-sentry main skill"] = !(s.tags & bit(SkillTag::Sentry));
     // Wind Stalker's Stalker sits at max stacks (owner, 2026-10-30): 3, + Cat's Vision's Max Stalker Stacks.
     const bool stalker = flagSet("StalkerSource") && cfg.flag("stalker active");
@@ -348,6 +353,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double incShare = share > 0.0 ? 1.0 : 0.0;
         return (1.0 + (db.sum(ModType::Increased, {"SentryCastFrequency"}, c) + incShare * speedInc) / 100.0) *
                db.more({"SentryCastFrequency"}, c) * (1.0 + share * (speedMore - 1.0));
+    };
+    // Formation Breaker: "Gains Demolisher Charge when using Sentry Skills. Interval: 0.25s": every Sentry cast is a use
+    // (owner, 2026-10-30), so one cast in every interval (shortened by Restoration Speed) consumes a charge and takes the
+    // "when Demolisher Charge is consumed" bonuses. ASSUMED: the Sentries share the one charge. The factor on a hit's
+    // average damage.
+    auto sentryDemolisher = [&](double castsPerSecond) {
+        const double every = base("SentryDemolisherInterval");
+        if (!sentry || every <= 0.0 || castsPerSecond <= 0.0) return 1.0;
+        const double restore = every / ((1.0 + db.sum(ModType::Increased, {"DemolisherRestorationSpeed"}, ctx) / 100.0) *
+                                         db.more({"DemolisherRestorationSpeed"}, ctx));
+        const double share = std::min(1.0, 1.0 / (restore * castsPerSecond));
+        Config demoCfg = cfg;
+        demoCfg.flags["consuming demolisher charge"] = true;
+        EvalContext demoCtx = ctx;
+        demoCtx.config = &demoCfg;
+        const double scale = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, demoCtx) / 100.0) /
+                             (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, ctx) / 100.0) *
+                             db.more({"Damage", "HitDamage"}, demoCtx) / db.more({"Damage", "HitDamage"}, ctx);
+        r.breakdown.add("DPS", std::format("Demolisher Charge from Sentry casts every {:.2f} s: {:.0f}% of casts consume it, x{:.3f}",
+                                           restore, share * 100.0, scale));
+        return 1.0 - share + share * scale;
     };
     // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
     // 2026-10-30); each line's own stack cap still applies. Config var "enemies affected by warcry" overrides it.
@@ -1307,6 +1333,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Effect" bonuses (owner's reading: multiplicative).
     const double laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);
     r.hitsPerCast = 1.0 + (projectiles - 1.0) * laterHit;
+    // Thunder Core (owner, 2026-10-30): with the player by its Sentry each Jump hits the dummy again, at the card's
+    // Shotgun falloff; Lightning Lasso fires its bolts instead (2, +1 at the dummy while it is Numbed, up to its cap),
+    // all on the dummy.
+    if (const double lasso = base("LassoBolts"); lasso > 0.0) {
+        double cap = lasso;
+        for (const Mod& m : db.mods())
+            if (m.stat == "LassoBolts" && db.applies(m, ctx)) cap = std::stod(m.group);
+        const double bolts = std::min(cap, lasso + (cfg.flag("numbed") ? 1.0 : 0.0));
+        r.hitsPerCast = 1.0 + (bolts - 1.0) * laterHit;
+        r.breakdown.add("Speed", std::format("Lightning Lasso: {:g} bolts a cast, later ones x{:.2f}", bolts, laterHit));
+    } else if (s.jumpsRepeat && jumps > 0.0) {
+        r.hitsPerCast += jumps * laterHit;
+        r.breakdown.add("Speed", std::format("{:g} Jumps back at the dummy, x{:.2f} each", jumps, laterHit));
+    }
     // Shadows (tlidb Shadow Strike manual, owner 2026-10-28): Shadow Quantity Shadows (none by default) attack with
     // each cast, using the same skill and hits (both thrusts, Icy Blades), the same crits, ailments and on-hit effects.
     // On one enemy the first Shadow deals full damage and each further one -70% additional. "Shadow Damage" bonuses
@@ -2367,7 +2407,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add("DPS", std::format("Demolisher Charge every {:.2f} s: consumed by {:.0f}% of {}, hits x{:.3f} then",
                                                restore, demoShare * 100.0, released ? "releases" : "casts", demoScale));
         }
-        const double charged = 1.0 - demoShare + demoShare * demoScale;   // a consuming hit's average factor
+        const double charged = (1.0 - demoShare + demoShare * demoScale) * sentryDemolisher(attacksPerSecond);   // a consuming hit's average factor
         auto partShare = [&](const std::string& name) {
             if (released) {
                 if (name == "charge") return channelRounds / cycleAttacks;
@@ -2709,7 +2749,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
     }
 
-    r.dps = r.averageHit * (firstHits * castDamage + extraDamage) * r.tangles;
+    r.dps = r.averageHit * (firstHits * castDamage + extraDamage) * r.tangles * sentryDemolisher(r.castsPerSecond);
     r.hitDps = r.dps;
     r.actionsPerSecond = castsLanding;
     // Hits landing per second, each rolling for ailments.

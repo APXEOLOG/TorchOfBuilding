@@ -498,6 +498,10 @@ const std::vector<std::regex>& inertPatterns() {
            // not Cast Speed, set how fast they cast). Card facts the loader reads.
            R"([+-]?[\d.]+% (?:additional )?sentry start time.*|[+-]?[\d.]+% sentry duration|)"
            R"([+-]?[\d.]+% tracking distance(?: for sentries)?|[+-]?[\d.]+% sentry projectile speed|)"
+           // Thunder Core: its repeat Jumps are a card fact the loader reads; Jump area does nothing on one dummy. The
+           // follower's own Sentries' shockwaves (Origin Tartarus) are follower damage, not counted.
+           R"(if the player is within \d+ ?m from the sentry, the skills cast by the sentry can jump at the same enemy repetitively\.?|)"
+           R"([+-]?[\d.]+% skill area for every jump|sentries unleash \d+ additional shockwaves? each time a spell skill is cast|)"
            // Wind Stalker: moving cannot break a chain (nothing on the dummy); Stalker already sits at max (owner).
            // Unbroken's extra projectiles are extra targets (Ghost Blade's card); one dummy.
            R"([+-]?\d+ projectile quantity for every [\d.]+% multistrike chance of the sentry deployed|)"
@@ -635,6 +639,40 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Jumps (tlidb Chain manual): "+4 Jumps for the supported skill".
+        r.push_back(Rule{re(R"(^([+-]?\d+) jumps?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("Jumps", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^lightning lasso bolts (\d+) cap (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("LassoBolts", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^numbed dummy sentry cast frequency ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SentryCastFrequency", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"numbed"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^sentry demolisher interval ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SentryDemolisherInterval", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Formation Breaker: "+30% additional damage taken by enemies in proximity to Sentries": the dummy, when the
+        // main skill places them.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional damage taken by enemies in proximity to sentries$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"non-sentry main skill", true});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Cat's Punches: "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker".
         r.push_back(Rule{re(R"(^\+?(\d+) to the initial multistrike count$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -642,7 +680,7 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
         // Overly Modified: "-50% non-Sentry Active Skill damage" when the main skill is not a Sentry skill.
-        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?non-sentry active skill damage$)"),
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?non-sentry (?:active )?skill damage(?: for you)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("Damage", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
                              mod.conditions.push_back(Condition{"non-sentry main skill"});
@@ -1736,6 +1774,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kPlusSpace = re(R"(\+ (\d))");
     static const std::regex kSpacePercent = re(R"((\d) %)");
     s = std::regex_replace(s, kSpacePercent, "$1%");
+    // Formation Breaker: "Gains Demolisher Charge when using Sentry Skills. Interval: 0.25s" (a Sentry's own cast is a
+    // use, owner 2026-10-30); read before the interval is taken off.
+    static const std::regex kSentryDemolisher = re(R"(^gains demolisher charge when using sentry skills\. interval: ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kSentryDemolisher, "sentry demolisher interval $1");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
@@ -1770,6 +1812,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     for (std::size_t pos; (pos = s.find("the supported skills cast by")) != std::string::npos;) {
         s.erase(pos, 14);   // drop "the supported "
         result.supportScoped = true;
+    }
+    // Follower mods: "Sentry Array Deployment : Your Main Skill is supported by ..." (the name, then the effect). The
+    // ones for the follower's own skill do nothing for the player's damage (follower damage is not counted).
+    {
+        static const std::regex kFollowerOwn = re(R"(^(?:close guard sentry|sensory deprivation|chain shockwave) : .*$)");
+        static const std::regex kFollowerMod = re(R"(^[a-z][a-z' -]* : )");
+        if (std::regex_match(s, kFollowerOwn)) s = "follower's own skill only";
+        else s = std::regex_replace(s, kFollowerMod, "");
     }
     // Sentry wordings (owner, 2026-10-30): "... deployed (at the same time) by the supported skill", "for Sentries
     // deployed by the supported skill", "for the Sentry/Sentries placed by this skill", and a card's "If you are within
@@ -2003,6 +2053,26 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Harmonious Field's Euphoria (owner, 2026-10-30): "+12% additional damage for Sentries in the area while the skill
         // lasts" (the area follows the caster: every Sentry is in it).
         {re(R"(^([+-]?[\d.]+% additional) damage for sentries in the area(?: while the skill lasts)?$)"), "$1 sentry damage"},
+        // Thunder Core's Lightning Lasso: "The supported skill cannot Jump, launches 2 bolt(s) of lightning in its base
+        // state, and launches 1 additional bolt of lightning at Numbed enemies within 10m nearby, up to 4 bolts".
+        {re(R"(^(?:the supported skill )?cannot jump, launches (\d+) bolts?(?:\(s\))? of lightning in its base state, and launches 1 additional bolt of lightning at numbed enemies within [\d.]+ ?m nearby, up to (\d+) bolts of lightning$)"),
+         "lightning lasso bolts $1 cap $2"},
+        // Its Electric Field: "For each Numbed enemy within 10m of a Sentry generated by this skill, +6% additional Sentry
+        // Cast Frequency. Stacks up to 8 time(s)": one, the dummy, while it is Numbed.
+        {re(R"(^for each numbed enemy within [\d.]+ ?m of a sentry generated by this skill, \+?([\d.]+)% additional sentry cast frequency\. stacks up to \d+ times?$)"),
+         "numbed dummy sentry cast frequency $1%"},
+        // Origin Tartarus's Bond of Archery (follower): its Sentry is up, so "+1 to Max Sentry Quantity for the caster and
+        // you"; "+15% additional damage to skills cast by your Spell Burst for each Sentry this unit and you have. Stacks
+        // up to 5 time(s)" and Multi-Point Diversion's "+3% additional Spell Burst Charge Speed to you for each Sentry you
+        // and your Followers have. Stacks up to 6 time(s)" count its Sentry with yours; Clinging Curse's "+3% additional
+        // damage taken by enemies within the area of Sentries summoned by this skill for each Curse affecting them".
+        {re(R"(^\+(\d+) to max sentry quantity for the caster and you if there is a sentry placed by this skill$)"), "max sentry quantity +$1"},
+        {re(R"(^while this unit is within a sentry's area, ([+-]?[\d.]+% additional) damage to skills cast by your spell burst for each sentry this unit and you have\. stacks up to (\d+) times?$)"),
+         "$1 damage for skills cast by spell burst for every sentry you and your followers have. stacks up to $2 times"},
+        {re(R"(^while within range of the sentry placed by this skill, grants ([+-]?[\d.]+% additional spell burst charge speed) to you for each sentry you and your followers have\. stacks up to (\d+) times?$)"),
+         "$1 for every sentry you and your followers have. stacks up to $2 times"},
+        {re(R"(^([+-]?[\d.]+%) additional damage taken by enemies within the area of sentries summoned by this skill for each curse affecting them$)"),
+         "enemies take $1 additional damage for each curse affecting them"},
         // Ghost Blade's Prestige: "+0.3% additional Detonation Hit Damage for every 1% Multistrike chance of the Sentry
         // deployed by the supported skill. Stacks up to 200 time(s)": its Explosion (ASSUMED: the Chinese 引爆,
         // "detonation", is the card's 爆炸), the Sentry's chance with the card's +100%, counted up to 200%.
@@ -2804,7 +2874,7 @@ const std::vector<Rule>& wholeLineRules() {
                              return true;
                          }});
         // "Main Skill is supported by Lv. 39 Cataclysm" (gear): the loader adds that support to the main skill.
-        r.push_back(Rule{re(R"(^(?:the )?main skill is supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
+        r.push_back(Rule{re(R"(^(?:the |your )?main skill is supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("SupportMainSkill", ModType::Base, std::stod(m[1].str()));
                              mod.group = m[2].str();
@@ -3131,6 +3201,10 @@ const std::vector<Rule>& wholeLineRules() {
              std::pair{R"(after triggering ill omen)",
                        "buffs after triggering Ill Omen depend on the enemy's Max Life, which is not modelled"},
                  std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
+                 // Origin Tartarus's Safeguard Ring: takes the player's Ignite, Numbed, Frostbite and Wilt off the dummy and
+                 // curses it instead (left out for now, owner 2026-10-30).
+                 std::pair{R"(removes ignite, numbed, frostbite, and wilt from all units within sentry range)",
+                           "Safeguard Ring's removal of the player's ailments is not modelled yet"},
                  // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
                  std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
                            "enemy Damage Over Time taken is not modelled yet"},
@@ -3301,6 +3375,9 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
     if (v == "stack of buffs" || v == "stack of buff" || v == "stacks of buffs") return "skill buff stacks";
     if (v == "stack(s) of stalker" || v == "stacks of stalker" || v == "stack of stalker") return "stalker stacks";
+    if (v == "jump" || v == "jumps") return "jumps";
+    if (v == "sentry you and your followers have") return "sentries with follower";
+    if (v == "curse affecting them" || v == "curses affecting them") return "curses on enemy";
     if (contains(v, "remaining energy")) return "remaining energy";
     // Mass Effect: "for every +1 Charge" counts the skill's +Max Charges bonuses (its own, talents), not its base
     // charge (owner, 2026-10-25).
@@ -3354,8 +3431,8 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // Brisk Wind and Stoneskin are Defensive skills (tlidb: Evasion and Movement Speed; absorbing damage taken) triggered
     // by moving, which the dummy test never does; mobility skill charges only change how often one can be used.
     static const std::regex kInertWhole = re(
-        // Harmonious Field facts the loader reads (Build.cpp: Empower buffs).
-        R"(^(?:[+-]?[\d.]+% additional empower effect(?: for this skill)? for every 1 channeled stack|)"
+        // Harmonious Field facts the loader reads (Build.cpp: Empower buffs); follower mods for the follower's own skill.
+        R"(^(?:follower's own skill only|[+-]?[\d.]+% additional empower effect(?: for this skill)? for every 1 channeled stack|)"
         R"(if the channeling of this skill stops at max channeled stacks, \+[\d.]+ ?s duration for sentries in this area\.?|consumes half of current fervor rating when hit\b.*|)"
                                              R"(triggers lv\. [\d.]+ (?:brisk wind|stoneskin) (?:upon starting to move|when moving)\b.*|)"
                                              R"([\d.]+ damaged absorbed damage\b.*|gains a stack of buff for each evasion\b.*|)"

@@ -99,6 +99,9 @@ struct MainSkill {
     int forks = 0;
     double forkProjectiles = 0.0;
     double forkQuantityCap = 0.0;
+    // Thunder Core: "If the player is within 10m from the Sentry, the skills cast by the Sentry can Jump at the same enemy
+    // repetitively" (the player stands by it): each Jump hits the dummy again.
+    bool jumpsRepeat = false;
     // The attack part that comes once per Multistrike chain, on its last attack (Ghost Blade's "explosion").
     std::string chainEndComponent;
     // Other hits landing with each hit of the skill, each taking added damage like it: Flame Jet's Fire Bombs, Storm
