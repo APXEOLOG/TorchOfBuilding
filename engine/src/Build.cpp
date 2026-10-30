@@ -679,13 +679,14 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         nlohmann::json lines;
         double duration, cooldown;
         std::string condition;   // a gear trigger's ("while standing still")
+        bool warcry = false;     // a Warcry's buff ("Casts the skill and lets out a Warcry:")
     };
     std::vector<EmpowerBuff> empowerBuffs;
     // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the next label are
     // a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once the build's Cooldown Recovery
     // Speed and Skill Effect Duration are known.
     auto readEmpower = [&](const nlohmann::json& card, int level, const std::string& name, TagMask tags) {
-        static const std::regex kGains(R"(^casts (?:the|this) skill and gains? [^:]+:$)", std::regex::icase);
+        static const std::regex kGains(R"(^casts (?:the|this) skill and (?:gains? [^:]+|lets out a warcry):$)", std::regex::icase);
         static const std::regex kLabel(R"(^[^:]+:$)");
         static const std::regex kLasts(R"(lasts (?:for )?(\d+(?:\.\d+)?) ?s)", std::regex::icase);
         EmpowerBuff buff{name, tags, nlohmann::json::array(), 0.0, 0.0, ""};
@@ -825,6 +826,14 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
+            if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
+        } else if ((tags & bit(SkillTag::Warcry)) && name != b.main.name) {
+            // A Warcry's buff: its stacks count the enemies it affects, the dummy's 5 plus "+N to the minimum number
+            // of enemies affected by Warcry" (owner, 2026-10-30).
+            EmpowerBuff buff = readEmpower(*card, level, name, tags);
+            buff.warcry = true;
+            static const std::regex kEach(R"(\b((?:for each|per) enemy affected)\b)", std::regex::icase);
+            for (auto& l : buff.lines) l = std::regex_replace(l.get<std::string>(), kEach, "$1 by warcry");
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
         }
     }
@@ -968,15 +977,22 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const EvalContext ctx{buff.tags, 0, &b.config, buff.name, nullptr};
         const double duration = buff.duration * (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
                                 b.mods.more({"SkillEffectDuration"}, ctx);
-        const double recovery = (1.0 + b.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *
-                                b.mods.more({"CooldownRecoverySpeed"}, ctx);
+        // A Warcry also takes Warcry Cooldown Recovery Speed (ASSUMED: in the same sum).
+        const double recovery =
+            (1.0 + b.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0 +
+             (buff.warcry ? b.mods.sum(ModType::Increased, {"WarcryCooldownRecoverySpeed"}, ctx) / 100.0 : 0.0)) *
+            b.mods.more({"CooldownRecoverySpeed"}, ctx);
         double uptime = 1.0;
         if (duration > 0.0 && buff.cooldown > 0.0 && recovery > 0.0)
             uptime = std::clamp(duration / (buff.cooldown / recovery), 0.0, 1.0);
         uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
         b.buffUptimes.push_back({buff.name, uptime, duration, recovery > 0.0 ? buff.cooldown / recovery : 0.0});
-        addLines(b, buff.lines, "Empower: " + buff.name,
-                 {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name, .condition = buff.condition});
+        if (buff.warcry)
+            addLines(b, buff.lines, "Warcry: " + buff.name,
+                     {.multiplier = uptime, .effectStat = "WarcryEffect", .effectScope = buff.name, .condition = buff.condition});
+        else
+            addLines(b, buff.lines, "Empower: " + buff.name,
+                     {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name, .condition = buff.condition});
     }
 
     // Selena (owner, 2026-10-28). Silencing Severance: the Main Terra Skill is supported by Activation Medium: Terra

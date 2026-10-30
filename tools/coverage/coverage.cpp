@@ -167,8 +167,22 @@ void collectFollowers(const nlohmann::json& followers, const nlohmann::json& mod
         addStrings(out, "Module affixes", it.key(), it.value().value("lines", nlohmann::json::array()));
 }
 
+// Prism lines as loadTalents reads them: slot 2's "All <type> Talent within the area also gain: X" adds X (its parts
+// split at " | "), slot 3's "When activating N Legendary Medium Talent within the area, X" adds X, and a core mutation
+// adds its penalty (the part before " | ").
 void collectPrisms(const nlohmann::json& prisms, const nlohmann::json& keystones, std::vector<Line>& out) {
-    for (const char* key : {"base", "slot2", "slot3"}) addStrings(out, "Prisms", key, prisms.value(key, nlohmann::json::array()));
+    static const std::regex kWithinArea(R"(^All (?:Micro|Medium|Legendary Medium) Talent within the area also gain: (.*)$)");
+    static const std::regex kActivating(R"(^When activating \d+ Legendary Medium Talent within the area, (.*)$)");
+    addStrings(out, "Prisms", "base", prisms.value("base", nlohmann::json::array()));
+    for (const char* key : {"slot2", "slot3"})
+        for (const auto& e : prisms.value(key, nlohmann::json::array())) {
+            const std::string text = e.is_string() ? e.get<std::string>() : e.value("text", "");
+            std::smatch m;
+            if (std::regex_match(text, m, kWithinArea)) addSplit(out, "Prisms", key, m[1].str(), " | ");
+            else if (std::regex_match(text, m, kActivating)) addSplit(out, "Prisms", key, m[1].str(), " | ");
+            else if (text.find("Mutated Core Talents") != std::string::npos) out.push_back({"Prisms", key, text.substr(0, text.find(" | "))});
+            else addSplit(out, "Prisms", key, text, " | ");
+        }
     const nlohmann::json replacements = prisms.value("replacements", nlohmann::json::object());
     for (auto it = replacements.begin(); it != replacements.end(); ++it) addStrings(out, "Prisms", it.key(), it.value());
     for (auto it = keystones.begin(); it != keystones.end(); ++it) addStrings(out, "Keystones", it.key(), it.value());

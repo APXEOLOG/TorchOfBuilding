@@ -49,6 +49,7 @@ std::string_view toString(SkillTag t) {
 
 std::optional<SkillTag> skillTagFromString(std::string_view s) {
     if (iequals(s, "channel")) return SkillTag::Channeled;
+    if (iequals(s, "slashstrike")) return SkillTag::SlashStrike;   // ModParser writes the tag as one word
     for (std::size_t i = 0; i < kSkillTagNames.size(); ++i) {
         if (iequals(s, kSkillTagNames[i])) return static_cast<SkillTag>(i);
     }

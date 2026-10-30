@@ -109,7 +109,10 @@ double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
     // Fervor's basic effect takes only Fervor Effect; its additional effects also take "Fervor's effect additionally
     // +X%" (Long Shot), which does not reach the basic effect.
     if (mod.effectStat == "FervorBaseEffect") return 1.0 + sum(ModType::Increased, {"FervorEffect"}, ectx) / 100.0;
-    const double extra = mod.effectStat == "FervorEffect" ? more({"FervorExtraEffect"}, ectx) : 1.0;
+    // Warcry Effect (tlidb Warcry manual): x (1 + non-additional bonuses) x (1 + each additional bonus).
+    const double extra = mod.effectStat == "FervorEffect"   ? more({"FervorExtraEffect"}, ectx)
+                         : mod.effectStat == "WarcryEffect" ? more({"WarcryEffect"}, ectx)
+                                                            : 1.0;
     return (1.0 + (sum(ModType::Increased, {mod.effectStat}, ectx) + crowdControl) / 100.0) * extra;
 }
 

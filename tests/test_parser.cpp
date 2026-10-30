@@ -195,6 +195,21 @@ TEST_CASE("Infiltration on damage in either word order; farming lines have no DP
                              "+3 Max Mobility Skill Charges", "Mobility Skills gain 1 Charge for every 4 time(s) you channel",
                              "27% chance to double the effect of the Seal Whisper revealed when defeating Void Pirates"})
         CHECK(parseModLine(line).inert);
+    // Prism allocation rules and labels: the Talents tab and the loader act on them.
+    for (const char* line : {"Points can be allocated to all Micro Talent within the area 2 additional time(s)",
+                             "All Medium Talent within the area can ignore prerequisite point requirements",
+                             "Replaces the Core Talent on the God of Might/Goddess of Hunting/Goddess of Knowledge/God of War/"
+                             "Goddess of Deception/God of Machines Advanced Talent Panel with Fiery Fantasy",
+                             "+75% to the effects of Random Affixes on this Prism"})
+        CHECK(parseModLine(line).inert);
+    // Other wordings: "to Elites" is "against Elites"; Infiltration "on hit" is "when dealing damage".
+    const ParseResult elites = parseModLine("+30% additional damage to Elites");
+    REQUIRE(elites.ok);
+    CHECK_FALSE(elites.mods.at(0).conditions.empty());
+    CHECK(parseModLine("Inflicts Cold Infiltration on hit").mods.at(0).stat == "InflictColdInfiltration");
+    // Warcry Effect is its own stat, with additional bonuses.
+    CHECK(parseModLine("+25% Warcry Effect").mods.at(0).stat == "WarcryEffect");
+    CHECK(parseModLine("+9% additional Warcry Effect").mods.at(0).type == ModType::Additional);
     // Gear wordings of lines read in another form.
     CHECK(parseModLine("Nearby enemies within 15 m have Frail").mods.at(0).stat == "InflictFrail");
     const ParseResult channel = parseModLine("+16% additional damage when channeling");

@@ -194,6 +194,9 @@ constexpr StatWords kPercentStats[] = {
     {"paralysis effect", "ParalysisEffect", ModType::Increased},
     // Empower Skill buffs (tlidb Empower manual): base value x (1 + all non-additional bonuses) x additional ones.
     {"empower effect", "EmpowerEffect", ModType::Increased},
+    // Warcry buffs (tlidb Warcry manual): the same form as Empower Effect, a stat of its own.
+    {"warcry skill effect", "WarcryEffect", ModType::Increased},
+    {"warcry effect", "WarcryEffect", ModType::Increased},
     {"origin of spirit magus effect", "OriginEffect", ModType::Increased},
     {"attack block chance", "AttackBlock", ModType::Base},
     {"spell block chance", "SpellBlock", ModType::Base},
@@ -227,6 +230,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"dexterity", "Dexterity", ModType::Additional},
     {"fervor duration", "FervorDuration", ModType::Additional},
     {"numbed effect", "NumbedEffect", ModType::Additional},
+    {"warcry skill effect", "WarcryEffect", ModType::Additional},
+    {"warcry effect", "WarcryEffect", ModType::Additional},
     {"max life", "MaxLife", ModType::Additional},
     {"max mana", "MaxMana", ModType::Additional},
     {"max energy shield", "MaxEnergyShield", ModType::Additional},
@@ -425,7 +430,14 @@ const std::vector<std::regex>& inertPatterns() {
            // Nether King's Divinity lines that act on the slate board; the slate editor applies them.
            R"(when (judgment|contamination|banishment) is active, .*(effect increase multiplier|projection effect|)"
            R"(diagonally adjacent spaces|divinity slate.*, gains?:$)|)"
-           // ... and their "for every 1 Divinity Slate ..., gain:" label, once the per clause is taken off.
+           // Ethereal Prism allocation rules: the Talents tab applies them, so the build's points already hold them.
+           R"(points can be allocated to all (?:micro|medium) talent within the area \d+ additional times?|)"
+           R"(all (?:legendary )?medium talent within the area can ignore prerequisite point requirements|)"
+           // A prism's own labels: its core talent swap or addition ("core_replace" / "core_add", read by the loader) and
+           // "+75% to the effects of Random Affixes", already in its rolled values (owner, 2026-10-29).
+           R"(replaces the core talent on the .* advanced talent panel with |adds an additional effect to the core talent on the |)"
+           R"(\+?\d+% to the effects of random affixes on this prism|)"
+        // ... and their "for every 1 Divinity Slate ..., gain:" label, once the per clause is taken off.
            R"(when (judgment|contamination|banishment) is active,?$))"),
         // Defence, recovery and utility that do not touch damage (a line that mentions damage, inflicts something
         // or acts on enemies is never caught here): Injury Buffer, Regain, Deflection, Evade, Fortify, knockback,
@@ -553,8 +565,9 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
 
-        // Enemy debuffs: "Cursed enemies +47.5% additional Cold Damage taken", "Enemies take +5% additional damage".
-        r.push_back(Rule{re(std::string("^enemies (?:take )?") + kNum + R"(% additional )" + kQual +
+        // Enemy debuffs: "Cursed enemies +47.5% additional Cold Damage taken", "Enemies take +5% additional damage", "The
+        // target takes +12% additional Spell Damage" (the enemy hit).
+        r.push_back(Rule{re(std::string("^(?:enemies (?:take )?|the target takes )") + kNum + R"(% additional )" + kQual +
                             "damage(?: taken)?$"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                              Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
@@ -1636,6 +1649,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     strip(s, "(s)");
     // Multi-word names that act as a single qualifier.
     for (std::size_t pos; (pos = s.find("clockwork core")) != std::string::npos;) s.replace(pos, 14, "clockworkcore");
+    // The Slash-Strike tag as one word, so qualifier and "dealt by" patterns take it.
+    for (std::size_t pos; (pos = s.find("slash-strike")) != std::string::npos;) s.replace(pos, 12, "slashstrike");
 
     if (strip(s, " (multiplies)")) result.multiplies = true;
     // Combo stages, before the strips below: "for the Combo Finisher of this skill", "for the supported skill's
@@ -1693,9 +1708,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     s = std::regex_replace(s, kFollowerBuff, "");
     // A follower skill's debuff on what it hits ("Enemies take +12% additional Spell Damage when this skill hits").
     // A skill card's own line read whole ("Gains Fervor when this skill hits", "Inflicts Fire Infiltration when this skill
-    // hits", "Gains 5 Fervor Rating when this skill hits") keeps its ending.
+    // hits", "Gains 5 Fervor Rating when this skill hits", "Reaps 1 s of all Damage Over Time when this skill hits") keeps
+    // its ending.
     static const std::regex kWhenHits = re(R"( when this skill hits$)");
-    static const std::regex kFervorOnHit = re(R"(^gains \d+ fervor rating when this skill hits$)");
+    static const std::regex kFervorOnHit = re(R"(^(?:gains \d+ fervor rating|reaps .*) when this skill hits$)");
     if (!flagLines().contains(s) && !std::regex_match(s, kFervorOnHit)) s = std::regex_replace(s, kWhenHits, "");
     // A buff for a few seconds after a Critical Strike: "+30% additional Numbed Effect on Critical Strike with
     // Lightning Damage for 2 s", "(The supported skill) gains a buff on Critical Strike: +66% Numbed Effect for 2 s".
@@ -1783,9 +1799,17 @@ std::string preprocess(std::string_view line, ParseResult& result) {
 
     // "+19% additional Elemental Damage dealt by Spell Skills" -> "+19% additional spell elemental damage";
     // "+62% additional Ailment Damage dealt by Projectiles" -> "+62% additional projectile ailment damage".
-    static const std::regex kDealtBy = re(R"(^(.*?% (?:additional )?)(.*?)damage dealt by (\w+?)s?(?: skills)?$)");
+    // Other wordings of lines read below: "+30% additional damage to Elites" (against Elites), "Inflicts Cold Infiltration
+    // on hit" (when dealing damage: a hit deals damage).
+    static const std::regex kToElites = re(R"(^(.*% additional damage) to elites$)");
+    s = std::regex_replace(s, kToElites, "$1 against elites");
+    static const std::regex kInfiltrationOnHit = re(R"(^inflicts (\w+) infiltration on hit$)");
+    s = std::regex_replace(s, kInfiltrationOnHit, "inflicts $1 infiltration when dealing damage");
+    // A per clause after it stays: "5.9% additional damage dealt by Slash-Strike skills for each enemy affected, ...".
+    static const std::regex kDealtBy =
+        re(R"(^(.*?% (?:additional )?)(.*?)damage dealt by (\w+?)s?(?: skills)?((?: for each | for every | per |, ).*)?$)");
     std::smatch m;
-    if (std::regex_match(s, m, kDealtBy)) s = m[1].str() + m[3].str() + " " + m[2].str() + "damage";
+    if (std::regex_match(s, m, kDealtBy)) s = m[1].str() + m[3].str() + " " + m[2].str() + "damage" + m[4].str();
     // Terra Charge bonus (owner: the per-charge bonuses add up, and last the whole Terra): "+26% additional damage for
     // the skill for every Terra Charge consumed", Frost Terra's "For each Terra Charge consumed when this skill is cast,
     // that cast deals 26% additional damage", Corrosive Shot's "... this skill +26% additional damage dealt to enemies

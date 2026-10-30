@@ -1752,6 +1752,32 @@ TEST_CASE("Focused Slash with Behead gains Fervor from its card; a fixed Fervor 
     CHECK(parseModLine("Gains Fervor when this skill hits").mods.at(0).stat == "FervorSource");
     CHECK(parseModLine("Gains 5 Fervor Rating when this skill hits").mods.at(0).stat == "FervorSource");
     CHECK(parseModLine("Inflicts Fire Infiltration when this skill hits").mods.at(0).stat == "InflictFireInfiltration");
+    CHECK(parseModLine("Reaps 1 s of all Damage Over Time when this skill hits").mods.at(0).stat == "ReapSource");
+    const ParseResult target = parseModLine("The target takes +12% additional Spell Damage when this skill hits");
+    REQUIRE(target.ok);
+    CHECK(target.mods.at(0).stat == "DamageTaken");
+}
+
+TEST_CASE("A slotted Warcry's buff: its stacks count the dummy's 5 plus the minimum, up for duration / cooldown") {
+    auto slash = [](bool warcry, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Focused Slash";
+        build["skills"]["active"] = {{{"name", "Focused Slash"}}};
+        if (warcry) build["skills"]["active"].push_back({{"name", "Fearless Warcry"}});
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(gameData(), build)).hitDps;
+    };
+    const double plain = slash(false, {});
+    // Fearless Warcry: 5.9% additional Slash-Strike damage per enemy affected (up to 8), Lasts 3s, Cooldown 8 s.
+    CHECK(slash(true, {}) == Approx(plain * (1.0 + 0.059 * 5 * 3.0 / 8.0)));
+    CHECK(slash(true, {"+3 to the minimum number of enemies affected by Warcry"}) == Approx(plain * (1.0 + 0.059 * 8 * 3.0 / 8.0)));
+    // Cooldown Recovery Speed and Warcry Cooldown Recovery Speed shorten the cooldown (ASSUMED: one sum).
+    CHECK(slash(true, {"+30% Cooldown Recovery Speed", "+30% Warcry Cooldown Recovery Speed"}) ==
+          Approx(plain * (1.0 + 0.059 * 5 * 3.0 / (8.0 / 1.6))));
+    // Warcry Effect scales the buff (tlidb Warcry manual); Empower Effect does not.
+    CHECK(slash(true, {"+50% Warcry Effect", "+10% additional Warcry Effect"}) ==
+          Approx(plain * (1.0 + 0.059 * 5 * 1.5 * 1.1 * 3.0 / 8.0)));
+    CHECK(slash(true, {"+50% Empower Effect"}) == Approx(slash(true, {})));
 }
 
 TEST_CASE("Warcry counts the dummy plus its minimum number of enemies, up to each line's cap (owner)") {
