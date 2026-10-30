@@ -2066,6 +2066,12 @@ TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
                  "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker"}) ==
           Approx(1.39 * (1.5 + 2.25 + 2.25) / three));
+    // Bladerunner's Preemptive Strike: "+1 initial Multistrike Count" works the same way (counts 1, 2, 2).
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+1 initial Multistrike Count"}) ==
+          Approx((1.5 + 2.25 + 2.25) / three));
+    // "+10% additional Attack Speed when performing Multistrikes" multiplies the extra attacks' speed.
+    CHECK(chain({"+200% Multistrike Chance", "+10% additional Attack Speed when performing Multistrikes"}) ==
+          Approx(3.0 / (1.0 + 2.0 / (1.2 * 1.1))));
     // Cat Dive with +100% Movement Speed: a 36% chance for a Multistrike attack below the max to deal the max count's.
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+100% Movement Speed",
                  "During Multistrike, there is a 0.36% chance for this attack to deal damage equal to the Max Multistrike "
@@ -4510,4 +4516,87 @@ TEST_CASE("Standing still: hammer lines, The Brave: Static and a gear-triggered 
     CHECK(run("Test Arrows", {trigger}, false).averageHit == Approx(arrows.averageHit));
     // Not a Projectile or Beam skill: no damage from Euphoria.
     CHECK(run("Test Strike", {trigger}).averageHit == Approx(plain.averageHit));
+}
+
+TEST_CASE("Youga's Spacetime Illusion: extra casts of the main Spell") {
+    // Owner, 2026-10-30.
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run({});
+    REQUIRE(plain.castsPerSecond == Approx(2.0));
+    // One Illusion casts once every 1.5 s; its casts are yours.
+    constexpr const char* kOwn = "Own Spacetime Illusion";
+    const SkillDpsResult one = run({kOwn});
+    CHECK(one.castsPerSecond == Approx(2.0 + 1.0 / 1.5));
+    CHECK(one.dps == Approx(plain.dps * (2.0 + 1.0 / 1.5) / 2.0));
+    // Cast Frequency; Me and Myself: +13% for every +5% Cooldown Recovery Speed or 2.5% additional (2 + 2 steps).
+    CHECK(run({kOwn, "+60% Spacetime Illusion Cast Frequency"}).castsPerSecond == Approx(2.0 + 1.6 / 1.5));
+    CHECK(run({kOwn, "For every +5% Cooldown Recovery Speed or 2.5% additional Cooldown Recovery Speed, +13% Spacetime "
+                     "Illusion Cast Frequency",
+               "+12% Cooldown Recovery Speed", "+5% additional Cooldown Recovery Speed"})
+              .castsPerSecond == Approx(2.0 + 1.52 / 1.5));
+    // Its stacking buffs sit at max: +15% Cooldown Recovery Speed, +100% additional damage.
+    CHECK(run({kOwn, "+10% additional damage for you and Spacetime Illusion for each time Spacetime Illusion consumed Mana "
+                     "recently. Stacks up to 10 time(s)"})
+              .dps == Approx(one.dps * 2.0));
+    // I'm an Illusion: two Illusions, none of your own casts, +11% additional damage on theirs.
+    const SkillDpsResult only = run({kOwn, "Unable to cast the Main Skill", "+1 Spacetime Illusion upper limit",
+                                     "+11% additional Spacetime Illusion Damage"});
+    CHECK(only.castsPerSecond == Approx(2.0 / 1.5));
+    CHECK(only.dps == Approx(plain.dps * (2.0 / 1.5) / 2.0 * 1.11));
+    // Make it Quick: 70% of +100% Cast Speed as additional Illusion damage (up to 300%).
+    const SkillDpsResult quick = run({"+100% Cast Speed"});
+    constexpr const char* kQuick = "70% of the bonuses for Cast Speed is also applied to additional Spacetime Illusion "
+                                   "Damage, up to 300%.";
+    CHECK(run({kOwn, "+100% Cast Speed", kQuick}).dps == Approx(quick.dps * (4.0 + 1.7 / 1.5) / 4.0));
+    // Eeeendless Mana: the Illusion casts as fast as you do, +1.6% additional damage for every +4% Cast Frequency.
+    CHECK(run({kOwn, "+60% Spacetime Illusion Cast Frequency", "Seals 25% Max Mana. Spacetime Illusion no longer has "
+                                                               "Cast Frequency limitations",
+               "1.6% additional Spacetime Illusion Damage for every +4% Spacetime Illusion Cast Frequency"})
+              .dps == Approx(plain.dps * (2.0 + 2.0 * 1.24) / 2.0));
+}
+
+TEST_CASE("Youga's Spacetime Elapse: Turbulence from recorded Damage Over Time") {
+    // Owner, 2026-10-30: Twisted Spacetime is kept up by the DoT and moved with its Speed-up stacks full.
+    auto run = [](std::initializer_list<const char*> lines, bool omen = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                               {"lines", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (omen) build["config"]["flags"] = nlohmann::json::array({"ill omen"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run({});
+    const double wilt = ailmentDps(plain, "wilt");
+    REQUIRE(wilt > 0.0);
+    constexpr const char* kCast = "Clicking the Trait Skill or dealing Damage Over Time to an enemy casts Twisted Spacetime. "
+                                  "Interval: 2 s. Lasts for 6 s";
+    constexpr const char* kRecord = "Records 50% of Damage Over Time, Reaping Damage, and Additional Damage dealt to enemies "
+                                    "while Twisted Spacetime is active";
+    // Nothing without Twisted Spacetime.
+    CHECK(run({kRecord}).turbulenceDps == 0.0);
+    const SkillDpsResult turb = run({kCast, kRecord});
+    CHECK(turb.turbulenceDps == Approx(wilt * 0.5));
+    CHECK(turb.dps == Approx(plain.dps + wilt * 0.5));
+    // Speed-up (+11% for each of 5 s) and Pause (+100%) add to the recorded damage.
+    CHECK(run({kCast, kRecord, "For every 1 s Twisted Spacetime lasts, +11% to all recorded damage for Twisted Spacetime. "
+                               "Stacks up to 5 time(s)",
+               "+100% to all recorded damage for Twisted Spacetime"})
+              .turbulenceDps == Approx(wilt * 0.5 * 2.55));
+    // "While Twisted Spacetime lasts" holds while it is cast; Torment is +15% additional DoT at its 3 stacks.
+    CHECK(ailmentDps(run({"+30% additional Damage Over Time while Twisted Spacetime lasts"}), "wilt") == Approx(wilt));
+    CHECK(ailmentDps(run({kCast, "+30% additional Damage Over Time while Twisted Spacetime lasts"}), "wilt") == Approx(wilt * 1.3));
+    CHECK(ailmentDps(run({"Gains a stack of Torment when dealing Damage Over Time"}), "wilt") == Approx(wilt * 1.15));
+    // Ill Omen counts the Turbulence (tlidb's hover): 0.4 x the DoT.
+    CHECK(run({kCast, kRecord, "Cursed enemies can gain Ill Omen"}, true).illOmenDps == Approx(wilt * 1.5 * 0.4));
 }

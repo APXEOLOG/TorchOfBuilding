@@ -164,6 +164,7 @@ constexpr StatWords kPercentStats[] = {
     {"focus speed", "FocusSpeed", ModType::Increased},
     // Sentries' attack rate (tlidb Sentry manual: worked out like Attack and Cast Speed). Only Sentries have it.
     {"sentry skill cast frequency", "SentryCastFrequency", ModType::Increased},
+    {"spacetime illusion cast frequency", "IllusionCastFrequency", ModType::Increased},
     {"cast frequency", "SentryCastFrequency", ModType::Increased},
     // How much of the Damage Over Time counts toward Ill Omen's stacks (ASSUMED: the bonuses add up and scale it).
     {"ill omen cumulative efficiency", "IllOmenEfficiency", ModType::Increased},
@@ -289,6 +290,14 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
         {"sentries can activate spell burst", "SentrySpellBurst"},
+        // Youga (owner, 2026-10-30): Spacetime Illusion's base trait, Eeeendless Mana, I'm an Illusion; Spacetime
+        // Elapse's Twisted Spacetime (cast by dealing Damage Over Time, so always up for a build that deals it) and
+        // Spacetime Cutting's Torment.
+        {"own spacetime illusion", "SpacetimeIllusion"},
+        {"spacetime illusion no longer has cast frequency limitations", "IllusionUnlimited"},
+        {"unable to cast the main skill", "CannotCastMainSkill"},
+        {"clicking the trait skill or dealing damage over time to an enemy casts twisted spacetime", "TwistedSpacetime"},
+        {"gains a stack of torment when dealing damage over time", "TormentSource"},
         // Ghost Blade Einherjar's Unbroken: no wait after a chain, no Explosion (SkillDps).
         {"sentries deployed no longer stop after performing a multistrike and no longer cause explosions", "SentryUnbroken"},
         // Wind Stalker: "Gains 1 stack of Stalker for every 1 m of movement": Stalker at max stacks (owner, 2026-10-30).
@@ -502,6 +511,20 @@ const std::vector<std::regex>& inertPatterns() {
            // follower's own Sentries' shockwaves (Origin Tartarus) are follower damage, not counted.
            R"(if the player is within \d+ ?m from the sentry, the skills cast by the sentry can jump at the same enemy repetitively\.?|)"
            R"([+-]?[\d.]+% skill area for every jump|sentries unleash \d+ additional shockwaves? each time a spell skill is cast|)"
+           // Lines that keep a chain going while moving or using other skills: nothing on the dummy (fought standing).
+           R"(.*multistrike will not be interrupted.*|)"
+           // Youga: the Illusion's casting, recall and mana; Twisted Spacetime's moves, Turbulence spreading and
+           // durations (the records are released whole: duration changes when, not how much), kills and Elite-only
+           // Turbulence (the dummy is an Elite).
+           R"(the spacetime illusion uses your main skill once every [\d.]+ ?s\. the spacetime illusion's castings are considered your castings|)"
+           R"(click the trait skill to recall spacetime illusion|)"
+           R"(spacetime illusion no longer has casting actions and is only limited by cast frequency\.?|)"
+           R"(cast twisted spacetime again to move it and extend its duration by [\d.]+ ?s?|)"
+           R"(after moving, twisted spacetime inflicts turbulence on enemies within, having them share the damage it records equally and clearing the records|)"
+           R"([+-]?[\d.]+% additional (?:spacetime turbulence duration|duration for twisted spacetime and spacetime turbulence)|)"
+           R"(reduces the casting interval of twisted spacetime by [\d.]+ ?s on defeat|)"
+           R"(twisted spacetime only inflicts spacetime turbulence on elites within its area\. records are not cleared when there are no elites within its area|)"
+           R"(enemies with spacetime turbulence are deemed as being within twisted spacetime|)"
            // Wind Stalker: moving cannot break a chain (nothing on the dummy); Stalker already sits at max (owner).
            // Unbroken's extra projectiles are extra targets (Ghost Blade's card); one dummy.
            R"([+-]?\d+ projectile quantity for every [\d.]+% multistrike chance of the sentry deployed|)"
@@ -639,6 +662,56 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        r.push_back(Rule{re(R"(^spacetime illusion cooldown recovery ([\d.]+)% times (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CooldownRecoverySpeed", ModType::Increased, std::stod(m[1].str()) * std::stod(m[2].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^spacetime illusion mana damage ([\d.]+)% times (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("Damage", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^illusion frequency from recovery ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("IllusionFrequencyPerRecovery", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^illusion damage from cast speed ([\d.]+)% cap ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("IllusionDamageFromCastSpeed", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^illusion damage from frequency ([\d.]+)% by ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("IllusionDamagePerFrequency", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // I'm an Illusion: "+1 Spacetime Illusion upper limit", "+11% additional Spacetime Illusion Damage".
+        r.push_back(Rule{re(R"(^\+?(\d+) spacetime illusion upper limit$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SpacetimeIllusionLimit", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional spacetime illusion damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SpacetimeIllusionDamage", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^twisted spacetime records ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TurbulenceRecord", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^twisted spacetime recorded damage ([\d.]+)% times (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TurbulenceRecordBonus", ModType::Base, std::stod(m[1].str()) * std::stod(m[2].str())));
+                             return true;
+                         }});
         // Jumps (tlidb Chain manual): "+4 Jumps for the supported skill".
         r.push_back(Rule{re(R"(^([+-]?\d+) jumps?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -674,7 +747,8 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
         // Cat's Punches: "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker".
-        r.push_back(Rule{re(R"(^\+?(\d+) to the initial multistrike count$)"),
+        // Bladerunner's Preemptive Strike, Corrosive Throw's Augmentation: "+1 initial Multistrike Count".
+        r.push_back(Rule{re(R"(^\+?(\d+) (?:to the )?initial multistrike count$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("MultistrikeInitialCount", ModType::Base, std::stod(m[1].str())));
                              return true;
@@ -2053,6 +2127,29 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Harmonious Field's Euphoria (owner, 2026-10-30): "+12% additional damage for Sentries in the area while the skill
         // lasts" (the area follows the caster: every Sentry is in it).
         {re(R"(^([+-]?[\d.]+% additional) damage for sentries in the area(?: while the skill lasts)?$)"), "$1 sentry damage"},
+        // Youga's Spacetime Illusion (owner, 2026-10-30): its stacking buffs sit at max ("1.5% Cooldown Recovery Speed
+        // every time you or the Spacetime Illusion casts a skill ... up to 10", I'm Out of Mana's "+10% additional damage
+        // ... up to 10"); Me and Myself, Make it Quick and Eeeendless Mana read by SkillDps.
+        {re(R"(^([\d.]+)% cooldown recovery speed every time you or the spacetime illusion casts a skill\. lasts for [\d.]+ ?s\. stacks up to (\d+) times?$)"),
+         "spacetime illusion cooldown recovery $1% times $2"},
+        {re(R"(^\+?([\d.]+)% additional damage for you and spacetime illusion for each time spacetime illusion consumed mana recently\. stacks up to (\d+) times?$)"),
+         "spacetime illusion mana damage $1% times $2"},
+        {re(R"(^for every \+5% cooldown recovery speed or 2\.5% additional cooldown recovery speed, \+?([\d.]+)% spacetime illusion cast frequency$)"),
+         "illusion frequency from recovery $1%"},
+        {re(R"(^([\d.]+)% of the bonuses for cast speed is also applied to additional spacetime illusion damage, up to ([\d.]+)%\.?$)"),
+         "illusion damage from cast speed $1% cap $2"},
+        {re(R"(^\+?([\d.]+)% additional spacetime illusion damage for every \+?([\d.]+)% spacetime illusion cast frequency$)"),
+         "illusion damage from frequency $1% by $2"},
+        // Eeeendless Mana: the Illusion's unlimited casting (the Mana seal was read as inert before, and still is).
+        {re(R"(^seals [\d.]+% max mana\. (spacetime illusion no longer has cast frequency limitations)$)"), "$1"},
+        // Spacetime Elapse: "Records 50% of Damage Over Time, Reaping Damage, and Additional Damage dealt to enemies while
+        // Twisted Spacetime is active" (the additional, settled damage is not modelled), Speed-up's "+11% to all recorded
+        // damage for every 1 s Twisted Spacetime lasts. Stacks up to 5", Pause's "+100% to all recorded damage".
+        {re(R"(^records ([\d.]+)% of damage over time, reaping damage, and additional damage dealt to enemies while twisted spacetime is active$)"),
+         "twisted spacetime records $1%"},
+        {re(R"(^for every 1 ?s twisted spacetime lasts, \+?([\d.]+)% to all recorded damage for twisted spacetime\. stacks up to (\d+) times?$)"),
+         "twisted spacetime recorded damage $1% times $2"},
+        {re(R"(^\+?([\d.]+)% to all recorded damage for twisted spacetime$)"), "twisted spacetime recorded damage $1% times 1"},
         // Thunder Core's Lightning Lasso: "The supported skill cannot Jump, launches 2 bolt(s) of lightning in its base
         // state, and launches 1 additional bolt of lightning at Numbed enemies within 10m nearby, up to 4 bolts".
         {re(R"(^(?:the supported skill )?cannot jump, launches (\d+) bolts?(?:\(s\))? of lightning in its base state, and launches 1 additional bolt of lightning at numbed enemies within [\d.]+ ?m nearby, up to (\d+) bolts of lightning$)"),
@@ -3637,6 +3734,9 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kMsMoreIncrement = re(R"(^\+?(-?\d+(?:\.\d+)?)% additional multistrike damage increment$)");
     static const std::regex kMsSpeedPerAttack = re(R"(^\+?(-?\d+(?:\.\d+)?)% attack speed for every attack made during multistrike$)");
     static const std::regex kMsSpeed = re(R"(^\+?(-?\d+(?:\.\d+)?)% attack speed when performing multistrikes$)");
+    // "+3% additional Attack Speed when performing Multistrikes", "... when the supported skill launches Multistrikes".
+    static const std::regex kMsMoreSpeed = re(
+        R"(^\+?(-?\d+(?:\.\d+)?)% additional attack speed when (?:performing multistrikes|(?:the supported skill )?launch(?:es)? multistrikes)$)");
     // Ghost Blade Einherjar: "Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed by this skill".
     // Its Heroes support: "+12% additional Multistrike Damage Increment for every 1 Sentry(ies) deployed by the supported
     // skill".
@@ -3656,7 +3756,8 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
                                        std::tuple{&kMsIncrement, "MultistrikeIncrement", ModType::Base},
                                        std::tuple{&kMsMoreIncrement, "MultistrikeIncrement", ModType::Additional},
                                        std::tuple{&kMsSpeedPerAttack, "MultistrikeAttackSpeed", ModType::Base},
-                                       std::tuple{&kMsSpeed, "MultistrikeAttackSpeed", ModType::Base}}) {
+                                       std::tuple{&kMsSpeed, "MultistrikeAttackSpeed", ModType::Base},
+                                       std::tuple{&kMsMoreSpeed, "MultistrikeAttackSpeed", ModType::Additional}}) {
         if (!std::regex_match(s, m, *pattern)) continue;
         Mod mod = make(stat, type, std::stod(m[1].str()));
         mod.source = source;

@@ -55,6 +55,11 @@ inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at 
 // True Damage equal to 20% of its Max Life.
 inline constexpr double kMaxSentries = 4.0;   // Sentries up at once in a map (tlidb Sentry manual)
 // Stalker (tlidb keyword): "+13% additional damage during Multistrike for every stack of Stalker. Initial max stacks: 3".
+// Youga: the Spacetime Illusion casts the main skill once every 1.5 s; Torment (tlidb keyword) is +5% additional
+// Damage Over Time per stack, up to 3.
+inline constexpr double kIllusionInterval = 1.5;
+inline constexpr double kTormentPerStack = 5.0;
+inline constexpr double kTormentMaxStacks = 3.0;
 inline constexpr double kStalkerBaseStacks = 3.0;
 inline constexpr double kStalkerDamagePerStack = 13.0;
 inline constexpr double kIllOmenEliteThreshold = 5.0;
@@ -104,6 +109,7 @@ struct SkillDpsResult {
     double explosionDps = 0.0;  // Burning Shot's explosion: a share of the Ignite DPS, once per cooldown
     double rippleDps = 0.0;     // Spell Ripple's Pulses: a share of the hits' final damage
     double deteriorationDps = 0.0;
+    double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;
     double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)

@@ -41,7 +41,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -340,6 +340,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double jumps = base("LassoBolts") > 0.0 ? 0.0 : std::max(0.0, base("Jumps"));
     if (!cfg.var("jumps")) cfg.vars["jumps"] = jumps;
     if (!cfg.flags.contains("non-sentry main skill")) cfg.flags["non-sentry main skill"] = !(s.tags & bit(SkillTag::Sentry));
+    // Spacetime Elapse's "while Twisted Spacetime lasts": kept up by the Damage Over Time it is cast by (owner, 2026-10-30).
+    if (!cfg.flags.contains("twisted spacetime lasts")) cfg.flags["twisted spacetime lasts"] = flagSet("TwistedSpacetime");
     // Wind Stalker's Stalker sits at max stacks (owner, 2026-10-30): 3, + Cat's Vision's Max Stalker Stacks.
     const bool stalker = flagSet("StalkerSource") && cfg.flag("stalker active");
     const double stalkerStacks = stalker ? kStalkerBaseStacks + base("MaxStalkerStacks") : 0.0;
@@ -881,6 +883,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     if (stalker)
         db.add(builtin("MultistrikeExtraDamage", ModType::Additional, kStalkerDamagePerStack * stalkerStacks, "Stalker"));
+    // Torment (Spacetime Cutting, owner 2026-10-30): a stack each time Damage Over Time is dealt, so at max.
+    if (flagSet("TormentSource"))
+        db.add(builtin("DotDamage", ModType::Additional, kTormentPerStack * kTormentMaxStacks, "Torment"));
     // Interest: "36% of the increase/decrease on Movement Speed is also applied to additional Attack Damage, up to +54%".
     for (const Mod& m : db.mods()) {
         if (m.stat != "MovementSpeedAttackDamageShare" || !db.applies(m, ctx)) continue;
@@ -1271,6 +1276,43 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.castsPerSecond = sentries * std::min(kMaxActionsPerSecond, frequency / s.sentryInterval);
         r.breakdown.add("Speed", std::format("{:g} Sentries, each casting every {:g} s at x{:.3f} Cast Frequency: {:.3g} casts per "
                                              "second", sentries, s.sentryInterval, frequency, r.castsPerSecond));
+    }
+
+    // Youga's Spacetime Illusion (owner, 2026-10-30): each Illusion casts the main Spell skill (not a Channeled one)
+    // once every 1.5 s at its Cast Frequency (Me and Myself: +13% per 5% Cooldown Recovery Speed or 2.5% additional),
+    // or as fast as you cast it with Eeeendless Mana. Its casts are yours (Tangles, Spell Burst), each taking
+    // "additional Spacetime Illusion Damage" (I'm an Illusion; Make it Quick: 70% of the Cast Speed bonuses, up to 300%;
+    // Eeeendless Mana: 1.6% per 4% Cast Frequency). I'm an Illusion adds one and stops your own casts. The share of the
+    // damage that is the Illusion's weights the casts. ASSUMED: steps of Cooldown Recovery Speed and Cast Frequency
+    // round down.
+    double illusionWeight = 1.0;
+    if (flagSet("SpacetimeIllusion") && (s.tags & bit(SkillTag::Spell)) && !(s.tags & bit(SkillTag::Channeled)) && !sentry) {
+        const double illusions = 1.0 + std::max(0.0, base("SpacetimeIllusionLimit"));
+        const double recoveryInc = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
+        const double recoveryMore = (db.more({"CooldownRecoverySpeed"}, ctx) - 1.0) * 100.0;
+        const double frequencyInc = db.sum(ModType::Increased, {"IllusionCastFrequency"}, ctx) +
+                                    base("IllusionFrequencyPerRecovery") *
+                                        (std::floor(recoveryInc / 5.0) + std::floor(std::max(0.0, recoveryMore) / 2.5));
+        const double frequency = (1.0 + frequencyInc / 100.0) * db.more({"IllusionCastFrequency"}, ctx);
+        const double each = flagSet("IllusionUnlimited") ? r.castsPerSecond : std::min(kMaxActionsPerSecond, frequency / kIllusionInterval);
+        for (const Mod& m : db.mods()) {
+            if (!db.applies(m, ctx)) continue;
+            if (m.stat == "IllusionDamageFromCastSpeed")
+                db.add(builtin("SpacetimeIllusionDamage", ModType::Additional,
+                               std::min(std::stod(m.group), m.value / 100.0 * castInc), "Make it Quick"));
+            else if (m.stat == "IllusionDamagePerFrequency")
+                db.add(builtin("SpacetimeIllusionDamage", ModType::Additional,
+                               m.value * std::floor(std::max(0.0, frequencyInc) / std::stod(m.group)), "Eeeendless Mana"));
+        }
+        const double illusionMore = db.more({"SpacetimeIllusionDamage"}, ctx);
+        const double own = flagSet("CannotCastMainSkill") ? 0.0 : r.castsPerSecond;
+        const double illusionCasts = illusions * each;
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, own + illusionCasts);
+        illusionWeight = own + illusionCasts > 0.0 ? (own + illusionCasts * illusionMore) / (own + illusionCasts) : 1.0;
+        r.breakdown.add("Speed", std::format("{:g} Spacetime Illusion(s) casting {:.3g} a second each (x{:.3f} Cast Frequency{}), "
+                                             "{:.3g} of your own: their casts x{:.3f} damage",
+                                             illusions, each, frequency, flagSet("IllusionUnlimited") ? ", unlimited" : "", own,
+                                             illusionMore));
     }
 
     // Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
@@ -1689,12 +1731,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // stack gained.
     // ASSUMED: Cumulative Efficiency scales the damage counted, True Damage takes no bonuses, and the converted effect
     // still consumes the stacks at max so they keep coming.
+    // Youga's Spacetime Elapse (owner, 2026-10-30): Twisted Spacetime, cast by dealing Damage Over Time, records 50% of
+    // the Damage Over Time and Reaping dealt (and settled damage, not modelled); moving it shares the records out as
+    // Spacetime Turbulence, True Damage taking no bonuses. Moved once its Speed-up stacks are full, so everything
+    // recorded comes out with every "+X% to all recorded damage" bonus. Counted in Ill Omen (tlidb's hover).
+    auto addTurbulence = [&] {
+        const double record = base("TurbulenceRecord");
+        if (!flagSet("TwistedSpacetime") || record <= 0.0) return;
+        double dot = r.reapingDps;
+        for (const AilmentDps& a : r.ailments) dot += a.dps;
+        const double bonus = base("TurbulenceRecordBonus");
+        r.turbulenceDps = dot * record / 100.0 * (1.0 + bonus / 100.0);
+        r.dps += r.turbulenceDps;
+        r.breakdown.add("Spacetime Turbulence", std::format("{:g}% of {:.4g} DoT and Reaping DPS, +{:g}% recorded: {:.4g} True DPS",
+                                                            record, dot, bonus, r.turbulenceDps));
+    };
     auto addIllOmen = [&] {
         if (!illOmen) return;
         // tlidb's hover (every language) also counts Reaping, Spacetime Turbulence and "additionally settled" damage
         // (额外结算: Approaching Nightfall's "Additionally settles 35% of the remaining total Damage Over Time"); of
         // those only Reaping is modelled.
-        double dot = r.reapingDps;
+        double dot = r.reapingDps + r.turbulenceDps;
         for (const AilmentDps& a : r.ailments) dot += a.dps;
         if (dot <= 0.0) return;
         // The game's Help: Cumulative Efficiency makes stacks come more often, up to 100%.
@@ -2146,7 +2203,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double msExtraChance = msChance - msFull;
         // Time of an extra attack relative to an attack outside Multistrike.
         auto extraTime = [&](double speedInc) {
-            return (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed + base("MultistrikeAttackSpeed")) / 100.0);
+            // "additional Attack Speed when performing Multistrikes" multiplies the extra attacks' speed.
+            return (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed + base("MultistrikeAttackSpeed")) / 100.0) /
+                   db.more({"MultistrikeAttackSpeed"}, ctx);
         };
         if (msChance > 0.0) {
             for (double k = 1; k <= msFull + 1; ++k) msTime += (k <= msFull ? 1.0 : msExtraChance) * extraTime(plain.speedInc);
@@ -2477,6 +2536,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Every included part's hit rolls for ailments (a Slash-Strike form only when it is cast).
         addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits * mirageHits, flat, r.hitsPerCast / projectiles);
 
+        addTurbulence();
         addIllOmen();
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
         fillSheet();
@@ -2749,7 +2809,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
     }
 
-    r.dps = r.averageHit * (firstHits * castDamage + extraDamage) * r.tangles * sentryDemolisher(r.castsPerSecond);
+    r.dps = r.averageHit * (firstHits * castDamage + extraDamage) * r.tangles * sentryDemolisher(r.castsPerSecond) * illusionWeight;
     r.hitDps = r.dps;
     r.actionsPerSecond = castsLanding;
     // Hits landing per second, each rolling for ailments.
@@ -2788,6 +2848,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.breakdown.add("DPS", std::format("{:.0f} base x factors = {:.4g} per hit", baseAvg, r.averageHit));
     r.breakdown.add("DPS", std::format("{:.2f} hits/cast ({:.0f} projectiles), {:.2f} casts/s, {:.0f} Tangles, {:.0f} unfired bolts",
                                        r.hitsPerCast, projectiles, r.castsPerSecond, r.tangles, r.unfiredBolts));
+    addTurbulence();
     addIllOmen();
     r.breakdown.add("DPS", std::format("DPS {:.4g}", r.dps));
     fillSheet();
