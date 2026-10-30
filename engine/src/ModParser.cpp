@@ -287,6 +287,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
         {"sentries can activate spell burst", "SentrySpellBurst"},
+        // Wind Stalker: "Gains 1 stack of Stalker for every 1 m of movement": Stalker at max stacks (owner, 2026-10-30).
+        {"gains 1 stack of stalker", "StalkerSource"},
+        {"gains 1 stack of stalker for every 1 m of movement", "StalkerSource"},
         {"sentries can perform multistrike", "SentryMultistrike"},
         {"sentries placed by this skill can multistrike", "SentryMultistrike"},
         {"can activate spell burst", "CanActivateSpellBurst"},
@@ -490,7 +493,13 @@ const std::vector<std::regex>& inertPatterns() {
            // tracking do nothing; Sentry skills' Cast Speed only places them (ASSUMED: the manual has Cast Frequency,
            // not Cast Speed, set how fast they cast). Card facts the loader reads.
            R"([+-]?[\d.]+% (?:additional )?sentry start time.*|[+-]?[\d.]+% sentry duration|)"
-           R"([+-]?[\d.]+% tracking distance for sentries|[+-]?[\d.]+% sentry projectile speed|)"
+           R"([+-]?[\d.]+% tracking distance(?: for sentries)?|[+-]?[\d.]+% sentry projectile speed|)"
+           // Wind Stalker: moving cannot break a chain (nothing on the dummy); Stalker already sits at max (owner).
+           R"(your multistrike count will not be interrupted during stalker|at max multistrike count, gains 1 stack of stalker|)"
+           R"([+-]?[\d.]+ ?s to the interval to gain buffs|sentries deployed will now follow the character|)"
+           R"(projectiles fired by sentries deployed will prioritize tracking the same target.*|)"
+           // One dummy: Ghost Blade's extra targets and Arrow Einherjar's repeat hits (its card's Shotgun falloff).
+           R"(projectile quantity bonuses also apply to target quantity\.?|the projectiles shot by the skill can hit the same enemy\.?|)"
            R"([+-]?[\d.]+% (?:additional )?(?:attack and )?cast speed for sentry skills|)"
            R"(the number of sentries that can be deployed at a time is equal to the max sentry quantity|)"
            R"(the sentry lasts [\d.]+ ?s\.?|sentry lasts [\d.]+ ?s|sentries last [\d.]+ ?s|skill's max base sentry quantity is \d+|)"
@@ -601,6 +610,12 @@ const std::vector<Rule>& rules() {
                              mod.requiredTags = bit(SkillTag::Sentry);
                              mod.conditions.push_back(Condition{"sentry skill cast recently", m[2].str().starts_with("is not")});
                              out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Cat's Punches: "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker".
+        r.push_back(Rule{re(R"(^\+?(\d+) to the initial multistrike count$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MultistrikeInitialCount", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
         // Overly Modified: "-50% non-Sentry Active Skill damage" when the main skill is not a Sentry skill.
@@ -1627,7 +1642,7 @@ const std::vector<Rule>& rules() {
         // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".
         // A skill's or support's own line is limited to that skill by where it is loaded. group = "<from>><to>".
         // (" of the supported skill" is stripped earlier, which leaves "converts 100%'s physical damage ...".)
-        r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:(?:the (?:supported )?skill|this skill)'s )?))"
+        r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:(?:the (?:supported )?skill|this skill)'s |the )?))"
                                                           R"((physical|fire|cold|lightning|erosion) damage to )"
                                                           R"((physical|fire|cold|lightning|erosion) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -1741,6 +1756,7 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         if (strip(s, " for sentries deployed by the supported skill")) result.supportScoped = true;
         if (s.find("deployed") != std::string::npos && strip(s, " by the supported skill")) result.supportScoped = true;
         if (strip(s, " for the sentry/sentries placed by this skill")) result.selfScoped = true;
+        if (strip(s, " dealt by the sentries placed by this skill")) result.selfScoped = true;
         static const std::regex kNearSentry =
             re(R"(^if (?:you are|the player is) within \d+ ?m from the sentry(?: placed by (?:the|this) skill)?, the sentry (?:has |deals )?)");
         if (std::regex_search(s, kNearSentry)) {
@@ -1946,6 +1962,29 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // every Sentry being up all the time (owner, 2026-10-30).
         {re(R"(^sentries placed by this skill gain 1 stack of buff every [\d.]+ ?s\. stacks up to (\d+) times?$)"),
          "skill buff max stacks $1"},
+        // Its Arrowstorm support: "+1 Base Projectile Quantity when the Sentries deployed by the supported skill reach max
+        // buffs": always (owner: every Sentry is up and at max).
+        {re(R"(^([+-]?\d+) base projectile quantity when the sentries deployed reach max buffs$)"), "$1 base projectile quantity"},
+        // Flame Core's Lone Vanguard: "For every +1 Max Sentry Quantity, +75% additional Hit Damage for the supported skill
+        // (Sentry Skills have +1 Max Sentry Quantity by default)": the card's quantity and the bonuses. Its "Damage dealt
+        // by Sentries ... is additionally increased based on the distance between them and the enemy, up to +38%
+        // additional damage to enemies in proximity": all of it, the Sentry placed at the dummy (ASSUMED).
+        {re(R"(^for every \+?(\d+) max sentry quantity, ([+-]?[\d.]+% additional hit damage) \(sentry skills have \+?\d+ max sentry quantity by default\)$)"),
+         "$2 for every $1 total max sentry quantity"},
+        // Wind Stalker (owner, 2026-10-30): the max Multistrike Count is wherever a chain ends, so "at Max Multistrike
+        // Count" comes every chain; Stalker sits at max. Cat's Vision: "+1 to Max Stalker Stacks, up to +3" (all of it);
+        // Cat's Scratch: "+55% additional Multistrike damage increment for 4 s when the Max Multistrike Count is
+        // reached" (always: chains end within 4 s); Cat Dive: "a 0.36% chance for this attack to deal damage equal to
+        // the Max Multistrike Count for every +1% Movement Speed"; Interest: "36% of the increase/decrease on Movement
+        // Speed is also applied to additional Attack Damage, up to +54%" (the sheet's total Movement Speed, owner).
+        {re(R"(^at max multistrike count, \+1 to max stalker stacks, up to \+(\d+) ?, until stalker ends$)"), "+$1 max stalker stacks"},
+        {re(R"(^(\+[\d.]+% additional multistrike damage increment) for [\d.]+ ?s when the max multistrike count is reached$)"), "$1"},
+        {re(R"(^during multistrike, there is a ([\d.]+)% chance for this attack to deal damage equal to the max multistrike count for every \+1% movement speed you have$)"),
+         "multistrike max count chance $1% per speed"},
+        {re(R"(^([\d.]+)% of the increase/decrease on movement speed is also applied to additional attack damage, up to \+([\d.]+)% additional attack damage$)"),
+         "speed to attack damage share $1% cap $2%"},
+        {re(R"(^damage dealt by sentries deployed is additionally increased based on the distance between them and the enemy, up to \+?([\d.]+)% additional damage to enemies in proximity$)"),
+         "+$1% additional damage"},
         {re(R"(^while stalker is active, marks all enemies within \+?[\d.]+ ?m\. \+?([\d.]+)% mark effect$)"),
          "stalker marks enemies with $1% mark effect"},
         {re(R"(^for every time you used the supported skill recently, \+?([\d.]+)% mark effect, stacking up to (\d+) times?$)"),
@@ -2763,6 +2802,41 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("MaxSentryQuantity", ModType::Base, std::stod(m[m[1].matched ? 1 : 2].str())));
                              return true;
                          }});
+        r.push_back(Rule{re(R"(^\+?(\d+) max stalker stacks$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MaxStalkerStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^multistrike max count chance ([\d.]+)% per speed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MultistrikeMaxCountChance", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^speed to attack damage share ([\d.]+)% cap ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MovementSpeedAttackDamageShare", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Lone Vanguard: "The supported skill can only deploy 1 Sentry(ies)".
+        r.push_back(Rule{re(R"(^can only deploy (\d+) sentr(?:y|ies|y\(ies\))$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SentryLimit", ModType::Override, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Arrow Einherjar's Advancement: "+5 buff stack upper limit for Sentries deployed by the supported skill" (the
+        // card's buff, at max).
+        r.push_back(Rule{re(R"(^\+?(\d+) buff stack upper limit$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SkillBuffMaxStacksBonus", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?\d+) base projectile quantity$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BaseProjectileQuantity", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Ghost Blade Einherjar: "Sentries placed by this skill can only attack again 1 s after launching a Multistrike".
         r.push_back(Rule{re(R"(^sentries placed by this skill can only attack again ([\d.]+) ?s after launching a multistrike$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -3154,6 +3228,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "projectile generated by this skill recently") || contains(v, "projectiles generated by this skill recently"))
         return "projectiles generated recently";
     if (v == "remaining fork" || v == "remaining forks") return "remaining forks";
+    if (v == "total max sentry quantity") return "max sentry quantity";
     if (contains(v, "max sentry quantity")) return "max sentry quantity bonus";
     if (contains(v, "deployable sentry quantity")) return "sentries per cast";
     static const std::regex kSentries =
@@ -3194,6 +3269,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
     if (v == "stack of buffs" || v == "stack of buff" || v == "stacks of buffs") return "skill buff stacks";
+    if (v == "stack(s) of stalker" || v == "stacks of stalker" || v == "stack of stalker") return "stalker stacks";
     if (contains(v, "remaining energy")) return "remaining energy";
     // Mass Effect: "for every +1 Charge" counts the skill's +Max Charges bonuses (its own, talents), not its base
     // charge (owner, 2026-10-25).
@@ -3451,12 +3527,16 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kMsSpeedPerAttack = re(R"(^\+?(-?\d+(?:\.\d+)?)% attack speed for every attack made during multistrike$)");
     static const std::regex kMsSpeed = re(R"(^\+?(-?\d+(?:\.\d+)?)% attack speed when performing multistrikes$)");
     // Ghost Blade Einherjar: "Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed by this skill".
+    // Its Heroes support: "+12% additional Multistrike Damage Increment for every 1 Sentry(ies) deployed by the supported
+    // skill".
     static const std::regex kMsPerSentry = re(
-        R"(^multistrikes deal (-?\d+(?:\.\d+)?)% increasing damage for every (\d+) sentr(?:y|ies|y\(ies\)) deployed by this skill$)");
+        R"(^(?:multistrikes deal (-?\d+(?:\.\d+)?)% increasing damage|\+?(-?\d+(?:\.\d+)?)% (additional) multistrike damage increment))"
+        R"( for every (\d+) sentr(?:y|ies|y\(ies\)) deployed(?: by this skill)?$)");
     if (std::regex_match(s, m, kMsPerSentry)) {
-        Mod mod = make("MultistrikeIncrement", ModType::Base, std::stod(m[1].str()));
+        Mod mod = make("MultistrikeIncrement", m[3].matched ? ModType::Additional : ModType::Base,
+                       std::stod(m[m[1].matched ? 1 : 2].str()));
         mod.source = source;
-        mod.per = PerStat{.var = "sentries", .per = std::stod(m[2].str())};
+        mod.per = PerStat{.var = "sentries", .per = std::stod(m[4].str())};
         result.mods.push_back(std::move(mod));
         result.ok = true;
         return result;

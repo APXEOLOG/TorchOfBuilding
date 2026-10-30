@@ -54,6 +54,9 @@ inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at 
 // Ill Omen (the game's Help): an Elite gains a stack per 5% of its Max Life in Damage Over Time taken; 10 stacks deal
 // True Damage equal to 20% of its Max Life.
 inline constexpr double kMaxSentries = 4.0;   // Sentries up at once in a map (tlidb Sentry manual)
+// Stalker (tlidb keyword): "+13% additional damage during Multistrike for every stack of Stalker. Initial max stacks: 3".
+inline constexpr double kStalkerBaseStacks = 3.0;
+inline constexpr double kStalkerDamagePerStack = 13.0;
 inline constexpr double kIllOmenEliteThreshold = 5.0;
 inline constexpr double kIllOmenMaxStacks = 10.0;
 inline constexpr double kIllOmenTrueDamage = 20.0;

@@ -41,7 +41,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -321,15 +321,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // 50% of additional bonus are also applied to Spell Sentries' Cast Frequency" carries all of the increased bonus and
     // that share of the additional one.
     const bool sentry = (s.tags & bit(SkillTag::Sentry)) && (s.sentryInterval > 0.0 || s.sentryWeaponSpeed);
+    // Lone Vanguard caps how many its skill deploys ("can only deploy 1 Sentry"); its "for every +1 Max Sentry Quantity"
+    // counts the card's quantity and the bonuses (ASSUMED: not capped at 4).
+    const double maxSentryQuantity = std::max(1.0, s.sentryBaseQuantity) + base("MaxSentryQuantity");
+    const Mod* sentryLimit = db.findOverride("SentryLimit", ctx);
     const double sentries =
-        sentry ? std::clamp(std::max(1.0, s.sentryBaseQuantity) + base("MaxSentryQuantity"), 1.0, kMaxSentries) : 0.0;
+        sentry ? std::clamp(maxSentryQuantity, 1.0, sentryLimit ? std::max(1.0, sentryLimit->value) : kMaxSentries) : 0.0;
     // Counts lines read: "for every 1 Sentry(ies) deployed by this skill" / "nearby Sentry" (the Sentries up), "for
     // every +1 to Max Sentry Quantity" (the bonus), "for every 1 Deployable Sentry Quantity Each Time" (placed per cast).
     // "Non-Sentry Active Skill damage" lines need the main skill not to be one.
     if (!cfg.var("sentries")) cfg.vars["sentries"] = sentries;
     if (!cfg.var("max sentry quantity bonus")) cfg.vars["max sentry quantity bonus"] = base("MaxSentryQuantity");
+    if (!cfg.var("max sentry quantity")) cfg.vars["max sentry quantity"] = maxSentryQuantity;
     if (!cfg.var("sentries per cast")) cfg.vars["sentries per cast"] = 1.0 + base("SentriesPerCast");
     if (!cfg.flags.contains("non-sentry main skill")) cfg.flags["non-sentry main skill"] = !(s.tags & bit(SkillTag::Sentry));
+    // Wind Stalker's Stalker sits at max stacks (owner, 2026-10-30): 3, + Cat's Vision's Max Stalker Stacks.
+    const bool stalker = flagSet("StalkerSource") && cfg.flag("stalker active");
+    const double stalkerStacks = stalker ? kStalkerBaseStacks + base("MaxStalkerStacks") : 0.0;
+    if (!cfg.var("stalker stacks")) cfg.vars["stalker stacks"] = stalkerStacks;
+    // The sheet's Movement Speed bonus, increased and additional together (Interest, Cat Dive; owner, 2026-10-30).
+    const double movementSpeed =
+        ((1.0 + db.sum(ModType::Increased, {"MovementSpeed"}, ctx) / 100.0) * db.more({"MovementSpeed"}, ctx) - 1.0) * 100.0;
     auto sentryFrequency = [&](const EvalContext& c, double speedInc, double speedMore) {
         const char* carry = (s.tags & bit(SkillTag::Attack)) ? "AttackSpeedToSentryFrequency" : "CastSpeedToSentryFrequency";
         const double share = db.sum(ModType::Base, {carry}, c) / 100.0;
@@ -841,6 +853,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         dmg.effectStat = "SpellAggressionEffect";
         db.add(dmg);
     }
+    if (stalker)
+        db.add(builtin("MultistrikeExtraDamage", ModType::Additional, kStalkerDamagePerStack * stalkerStacks, "Stalker"));
+    // Interest: "36% of the increase/decrease on Movement Speed is also applied to additional Attack Damage, up to +54%".
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "MovementSpeedAttackDamageShare" || !db.applies(m, ctx)) continue;
+        Mod dmg = builtin("Damage", ModType::Additional, std::min(std::stod(m.group), m.value / 100.0 * movementSpeed),
+                          "Movement Speed");
+        dmg.requiredTags = bit(SkillTag::Attack);
+        db.add(dmg);
+        break;
+    }
     // Hasten (tlidb "Quickness"): additionally +8% attack and cast speed.
     if (flagSet("Hasten") || cfg.flag("hasten")) {
         db.add(builtin("CastSpeed", ModType::Additional, 8.0, "Hasten"));
@@ -1142,8 +1165,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Terra with the charge bonus and less damage (owner); ASSUMED all are up and on the dummy (needs a dummy test).
     double terraCastRate = 0.0;
     // A skill's own buff stacks (Wilt Spike) sit at max while it keeps hitting (owner).
+    // Arrow Einherjar's Advancement raises its Sentries' limit ("+5 buff stack upper limit").
     if (const Mod* most = db.findOverride("SkillBuffMaxStacks", ctx); most && !cfg.var("skill buff stacks"))
-        cfg.vars["skill buff stacks"] = most->value;
+        cfg.vars["skill buff stacks"] = most->value + base("SkillBuffMaxStacksBonus");
     // Languish changes the buff's effect: the card's per-stack damage bonus no longer applies (owner).
     if (flagSet("SkillBuffReplaced"))
         std::erase_if(db.mutableMods(), [](const Mod& m) {
@@ -1236,6 +1260,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         fired += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
     else if (s.projectileQuantityApplies)
         fired += std::max(0.0, std::floor(base("ProjectileQuantity")));
+    // "+1 Base Projectile Quantity" (Arrow Einherjar's Arrowstorm) adds to the card's base, even where Projectile
+    // Quantity bonuses do not count.
+    if (s.eruptionHits <= 0.0) fired += base("BaseProjectileQuantity");
     const double supportFalloff = base("ShotgunFalloff");
     const bool shotgun = s.hasShotgun || supportFalloff > 0.0;
     const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.shotgunFalloffPct;
@@ -2064,6 +2091,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // rule). The increment does not apply to ailments (owner's best guess, untested).
         // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
+        double msLast = 1.0;   // a chain's last attack's damage multiplier, on average
         // Sentries cannot Multistrike unless a line lets them (Ghost Blade Einherjar's card, "Sentries can perform
         // Multistrike"); they never move.
         const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) |
@@ -2079,11 +2107,32 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             return (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed + base("MultistrikeAttackSpeed")) / 100.0);
         };
         if (msChance > 0.0) {
-            for (double k = 1; k <= msFull + 1; ++k) {
-                const double weight = k <= msFull ? 1.0 : msExtraChance;
-                msDamage += weight * std::pow(1.0 + increment, k) * db.more({"MultistrikeExtraDamage"}, ctx);
-                msTime += weight * extraTime(plain.speedInc);
-            }
+            for (double k = 1; k <= msFull + 1; ++k) msTime += (k <= msFull ? 1.0 : msExtraChance) * extraTime(plain.speedInc);
+            // A chain is its guaranteed attacks, or one more at the leftover chance. Each attack's Multistrike Count is
+            // its place in the chain (the first 0) plus Cat's Punches' initial count, up to the chain's last (owner,
+            // 2026-10-30: at 200% with +1, "Multistrike 1, 2, 2"); it deals (1 + increment)^count, and attacks with a
+            // count of 1 or more take "during Multistrike" damage (Stalker, "when they Multistrike"). Cat Dive gives
+            // those a chance to deal the chain's last count's damage (ASSUMED: not the first attack at count 0).
+            const double initial = std::max(0.0, std::floor(base("MultistrikeInitialCount")));
+            const double dive = std::clamp(base("MultistrikeMaxCountChance") * movementSpeed / 100.0, 0.0, 1.0);
+            const double during = db.more({"MultistrikeExtraDamage"}, ctx);
+            auto attack = [&](double count, double last) {
+                const double at = std::pow(1.0 + increment, count) * (count >= 1 ? during : 1.0);
+                if (count < 1 || count >= last) return at;
+                return (1.0 - dive) * at + dive * std::pow(1.0 + increment, last) * during;
+            };
+            auto chain = [&](double length) {
+                double total = 0.0;
+                for (double k = 0; k < length; ++k) total += attack(std::min(k + initial, length - 1.0), length - 1.0);
+                return std::pair{total, attack(length - 1.0, length - 1.0)};
+            };
+            const auto [shortTotal, shortLast] = chain(msFull + 1.0);
+            const auto [longTotal, longLast] = chain(msFull + 2.0);
+            msDamage = (1.0 - msExtraChance) * shortTotal + msExtraChance * longTotal;
+            msLast = (1.0 - msExtraChance) * shortLast + msExtraChance * longLast;
+            if (initial > 0.0 || dive > 0.0)
+                r.breakdown.add("Multistrike", std::format("counts start at {:g}, {:.0f}% chance of a max-count attack",
+                                                           initial, dive * 100.0));
             r.multistrikeAttacks = 1.0 + msChance;
             r.breakdown.add("Multistrike", std::format("{:.2f} attacks per chain, +{:.1f}% increment: x{:.3f} damage over x{:.3f} time",
                                                        r.multistrikeAttacks, increment * 100.0, msDamage, msTime));
@@ -2328,6 +2377,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                            kElectricFieldTick / cycleAttacks;
                 return 1.0 / cycleAttacks;
             }
+            // Ghost Blade's Explosion: once per chain (msTime attacks' time), on its last attack.
+            if (name == s.chainEndComponent) return charged * msLast / msDamage;
             if (!slashStrike) return charged;
             if (name == "sweep slash") return sweepShare * charged;
             if (name == "steep strike" || name == "explosion") return steepShare * charged;

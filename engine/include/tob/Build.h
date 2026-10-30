@@ -99,6 +99,8 @@ struct MainSkill {
     int forks = 0;
     double forkProjectiles = 0.0;
     double forkQuantityCap = 0.0;
+    // The attack part that comes once per Multistrike chain, on its last attack (Ghost Blade's "explosion").
+    std::string chainEndComponent;
     // Other hits landing with each hit of the skill, each taking added damage like it: Flame Jet's Fire Bombs, Storm
     // Field's Thunderstrike (only when Currents hit at least minTargets targets).
     struct ExtraHit {

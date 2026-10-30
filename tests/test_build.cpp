@@ -1456,6 +1456,9 @@ TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
     };
     const SkillDpsResult ghost = blade({});
     CHECK(ghost.multistrikeAttacks == Approx(2.0));
+    // A chain's damage: the blade (93%) on each attack, with its multiplier, and the Explosion (185%) once, on the last
+    // attack (owner, 2026-10-30: the max Multistrike Count is wherever the chain ends).
+    auto chain = [](double all, double last) { return 93.0 * all + 185.0 * last; };
     CHECK(blade({"+100% Attack Speed"}).hitDps == Approx(ghost.hitDps));
     // 1.8 a second, 2 attacks a chain, the follow-up at +20% speed: 3.6 / (1 + 1 / 1.2); with +50% Cast Frequency
     // 2.7, the follow-up at 1.7 / 1.5 of it: 5.4 / (1 + 1.5 / 1.7).
@@ -1463,13 +1466,65 @@ TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
     CHECK(blade({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(5.4 / (1.0 + 1.5 / 1.7)));
     // Its card: "Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed": a chain deals 1 + 1.15 with
     // one Sentry, 1 + 1.30 with two.
-    CHECK(blade({"Max Sentry Quantity +1"}).hitDps == Approx(ghost.hitDps * 2.0 * 2.30 / 2.15));
+    CHECK(blade({"Max Sentry Quantity +1"}).hitDps == Approx(ghost.hitDps * 2.0 * chain(2.30, 1.30) / chain(2.15, 1.15)));
     // "Can only attack again 1 s after launching a Multistrike": a chain sped up to 0.88 s (follow-up at +70%) still
     // waits 1 s, so 2 attacks a second.
     CHECK(blade({"+50% Attack Speed when performing Multistrikes"}).castsPerSecond == Approx(2.0));
     // "+60% additional damage for deployed Sentries when they Multistrike": the extra attack only (tlidb manual).
     CHECK(blade({"+60% additional damage for deployed Sentries when they Multistrike"}).hitDps ==
-          Approx(ghost.hitDps * (1.0 + 1.15 * 1.6) / 2.15));
+          Approx(ghost.hitDps * chain(1.0 + 1.15 * 1.6, 1.15 * 1.6) / chain(2.15, 1.15)));
+    // The Explosion's share: 185 x 1.15 of the chain.
+    const auto explosion = std::find_if(ghost.components.begin(), ghost.components.end(),
+                                        [](const auto& c) { return c.name == "explosion"; });
+    REQUIRE(explosion != ghost.components.end());
+    CHECK(explosion->dps == Approx(ghost.hitDps * 185.0 * 1.15 / chain(2.15, 1.15)));
+}
+
+TEST_CASE("Sentry supports: Lone Vanguard, Ghost Blade's Heroes, Arrow Einherjar's Advancement and Arrowstorm") {
+    auto with = [](const char* skillName, bool attack, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attack ? attackBuild(false, false) : nlohmann::json::object();
+        build["skills"]["main"] = skillName;
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = skillName;
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        if (!build.contains("items")) build["items"] = nlohmann::json::array();
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    // Lone Vanguard: one Sentry whatever the Max Sentry Quantity; +75% additional hit damage for each Max Sentry Quantity
+    // (the card's 1 and the bonuses), and its distance bonus in full (ASSUMED: the Sentry is placed at the dummy).
+    constexpr const char* kOnlyOne = "The supported skill can only deploy 1 Sentry(ies)";
+    constexpr const char* kPerQuantity = "For every +1 Max Sentry Quantity, +75% additional Hit Damage for the supported "
+                                         "skill (Sentry Skills have +1 Max Sentry Quantity by default)";
+    const SkillDpsResult core = with("Frost Core", false, {});
+    CHECK(with("Frost Core", false, {"Max Sentry Quantity +2", kOnlyOne}).castsPerSecond == Approx(1.0));
+    CHECK(with("Frost Core", false, {kPerQuantity}).hitDps == Approx(core.hitDps * 1.75));
+    CHECK(with("Frost Core", false, {"Max Sentry Quantity +2", kOnlyOne, kPerQuantity}).hitDps == Approx(core.hitDps * 3.25));
+    CHECK(with("Frost Core", false, {"Damage dealt by Sentries deployed by the supported skill is additionally increased "
+                                     "based on the distance between them and the enemy, up to +38% additional damage to "
+                                     "enemies in proximity"})
+              .hitDps == Approx(core.hitDps * 1.38));
+
+    // Ghost Blade Einherjar's Heroes: the card's 15% increment per Sentry, x1.12 per Sentry: one chain 1 + 1.168.
+    const SkillDpsResult ghost = with("Ghost Blade Einherjar", true, {});
+    CHECK(with("Ghost Blade Einherjar", true,
+               {"+12% additional Multistrike Damage Increment for every 1 Sentry(ies) deployed by the supported skill"})
+              .hitDps == Approx(ghost.hitDps * (93.0 * 2.168 + 185.0 * 1.168) / (93.0 * 2.15 + 185.0 * 1.15)));
+    // Its card converts the Physical Damage to Erosion: Erosion bonuses count.
+    CHECK(with("Ghost Blade Einherjar", true, {"+50% Erosion Damage"}).hitDps == Approx(ghost.hitDps * 1.5));
+
+    // Arrow Einherjar: its buff (+8% additional Sentry Damage, multiplying, per stack) at max, 5 stacks, 10 with
+    // Advancement; Arrowstorm's +1 Base Projectile Quantity counts though Projectile Quantity bonuses do not: 4 arrows
+    // instead of 3 at the card's 70% Shotgun falloff, 1 + 3 x 0.3 hits instead of 1 + 2 x 0.3.
+    const SkillDpsResult arrow = with("Arrow Einherjar", true, {});
+    CHECK(with("Arrow Einherjar", true, {"+5 buff stack upper limit for Sentries deployed by the supported skill"}).hitDps ==
+          Approx(arrow.hitDps * std::pow(1.08, 5)));
+    CHECK(with("Arrow Einherjar", true, {"+1 Projectile Quantity"}).hitDps == Approx(arrow.hitDps));
+    CHECK(with("Arrow Einherjar", true,
+               {"+1 Base Projectile Quantity when the Sentries deployed by the supported skill reach max buffs"})
+              .hitDps == Approx(arrow.hitDps * 1.9 / 1.6));
 }
 
 TEST_CASE("Forking Thunder: forked projectiles miss the dummy but feed the lines that count them") {
@@ -1880,6 +1935,47 @@ TEST_CASE("Wilt Spike supports and Frantic Shadow: Languish, Evanescence, Shadow
     CHECK(rare.castsPerSecond < fast.castsPerSecond);
 }
 
+TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive, Interest") {
+    // Owner, 2026-10-30: Stalker sits at max stacks; the max Multistrike Count is wherever a chain ends.
+    const SkillDpsResult plain = withLines({});
+    constexpr const char* kStalker = "Gains 1 stack of Stalker for every 1 m of movement";
+    const double two = 1.0 + 1.0 / 1.2;   // a 2-attack chain's time
+    const double three = 1.0 + 2.0 / 1.2;
+    auto chain = [&](std::initializer_list<const char*> lines) { return withLines(lines).hitDps / plain.hitDps; };
+    // 100%, 50% increment: 1 + 1.5. Stalker's 3 stacks: +39% additional damage on the Multistrike attack.
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage"}) == Approx(2.5 / two));
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker}) ==
+          Approx((1.0 + 1.5 * 1.39) / two));
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
+                 "Your Multistrike Count will not be interrupted during Stalker"}) == Approx((1.0 + 1.5 * 1.39) / two));
+    // Cat's Vision: +3 max stacks, 6 in all (+78%).
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
+                 "At Max Multistrike Count, +1 to Max Stalker Stacks, up to +3 , until Stalker ends"}) ==
+          Approx((1.0 + 1.5 * 1.78) / two));
+    // Cat's Scratch: +55% additional increment, always (a chain ends every few seconds).
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage",
+                 "+55% additional Multistrike damage increment for 4 s when the Max Multistrike Count is reached"}) ==
+          Approx((1.0 + 1.775) / two));
+    // Cat's Punches at 3 stacks: +1 initial count; at 200% the counts go 1, 2, 2 (owner) instead of 0, 1, 2, every one a
+    // Multistrike attack.
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker}) ==
+          Approx((1.0 + 1.39 * (1.5 + 2.25)) / three));
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
+                 "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker"}) ==
+          Approx(1.39 * (1.5 + 2.25 + 2.25) / three));
+    // Cat Dive with +100% Movement Speed: a 36% chance for a Multistrike attack below the max to deal the max count's.
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+100% Movement Speed",
+                 "During Multistrike, there is a 0.36% chance for this attack to deal damage equal to the Max Multistrike "
+                 "Count for every +1% Movement Speed you have"}) ==
+          Approx((1.0 + 0.64 * 1.5 + 0.36 * 2.25 + 2.25) / three));
+    // Interest: 36% of the sheet's Movement Speed as additional Attack Damage, up to +54%.
+    constexpr const char* kInterest = "36% of the increase/decrease on Movement Speed is also applied to additional Attack "
+                                      "Damage, up to +54% additional Attack Damage";
+    CHECK(chain({kInterest, "+100% Movement Speed"}) == Approx(1.36));
+    CHECK(chain({kInterest, "+100% Movement Speed", "+50% additional Movement Speed"}) == Approx(1.54));
+    CHECK(chain({kInterest, "+50% Movement Speed", "+20% additional Movement Speed"}) == Approx(1.0 + 0.36 * 0.8));
+}
+
 TEST_CASE("Projectile Speed bonuses as additional damage: increased bonuses only, up to the cap") {
     // Owner, 2026-10-28: additional Projectile Speed is not a bonus for this. ASSUMED: the cap is on the speed bonus.
     const double plain = skillWith("Test Arrows", {}).hitDps;
@@ -1975,12 +2071,13 @@ TEST_CASE("Mark: +10% additional Critical Strike Damage taken, scaled by Mark Ef
     build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+18% chance to Mark the target on hit", fisherman}}});
     build["config"]["flags"] = {"not fighting an elite"};
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(marked));
-    // Wind Stalker marks only while Stalker is active (Config).
+    // Wind Stalker marks while Stalker is active: Config "stalker active", on by default (owner, 2026-10-30).
     const char* stalker = "While Stalker is active, marks all enemies within +8 m. +30% Mark Effect";
-    CHECK(skillWith("Test Bolt", {stalker}).hitDps == Approx(plain * 1.025));
+    CHECK(skillWith("Test Bolt", {stalker}).hitDps == Approx(plain * (0.95 + 0.05 * 1.5 * 1.13)));
     build["items"].back()["lines"] = {stalker};
-    build["config"]["flags"] = {"stalker active"};
-    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * (0.95 + 0.05 * 1.5 * 1.13)));
+    build["config"].erase("flags");
+    build["config"]["flags_off"] = {"stalker active"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * 1.025));
 }
 
 TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {

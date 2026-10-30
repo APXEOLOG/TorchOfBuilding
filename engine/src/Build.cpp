@@ -393,6 +393,16 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.sentryWeaponSpeed = std::regex_search(text, kSentryWeapon);
         if (std::regex_search(text, m, kSentryQuantity)) s.sentryBaseQuantity = std::stod(m[1].str());
     }
+    // Ghost Blade Einherjar: "Upon reaching the max Multistrike Count, this attack causes an explosion": its Explosion
+    // part comes on a chain's last attack (owner, 2026-10-30: the max count is wherever the chain ends).
+    // (The card's summary, not its level rows.)
+    if (card.contains("description") && !card["description"].empty() && card["description"][0].is_array()) {
+        static const std::regex kChainEnd(R"(upon reaching the max multistrike count, this attack causes an? (\w+))");
+        for (const auto& l : card["description"][0]) {
+            const std::string summary = normalizeText(l.get<std::string>());
+            if (std::regex_search(summary, m, kChainEnd)) s.chainEndComponent = m[1].str();
+        }
+    }
     // Forking Thunder (owner, 2026-10-30): "Electric spear forks up to 2 time(s)", "Forks into 2 projectile(s) by
     // default", "Bonuses to Projectile Quantity apply to the number of Secondary Projectiles for each fork, up to +6".
     {
@@ -1062,6 +1072,12 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             return std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "sentry skill cast recently"; });
         }))
         b.config.flags.try_emplace("sentry skill cast recently", true);
+    // Wind Stalker's Stalker is up at max stacks (owner, 2026-10-30): on unless switched off.
+    if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
+            return m.stat == "StalkerSource" ||
+                   std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "stalker active"; });
+        }))
+        b.config.flags.try_emplace("stalker active", true);
     const bool readsMoving = std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
         return (m.per && m.per->var == "metres moved recently") ||
                std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; });
