@@ -1692,8 +1692,11 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         re(R"( for (?:this unit and )?(?:nearby )?allies(?: for [\d.]+ ?s)?(?: when (?:casting this skill|this skill is used))?$)");
     s = std::regex_replace(s, kFollowerBuff, "");
     // A follower skill's debuff on what it hits ("Enemies take +12% additional Spell Damage when this skill hits").
+    // A skill card's own line read whole ("Gains Fervor when this skill hits", "Inflicts Fire Infiltration when this skill
+    // hits", "Gains 5 Fervor Rating when this skill hits") keeps its ending.
     static const std::regex kWhenHits = re(R"( when this skill hits$)");
-    s = std::regex_replace(s, kWhenHits, "");
+    static const std::regex kFervorOnHit = re(R"(^gains \d+ fervor rating when this skill hits$)");
+    if (!flagLines().contains(s) && !std::regex_match(s, kFervorOnHit)) s = std::regex_replace(s, kWhenHits, "");
     // A buff for a few seconds after a Critical Strike: "+30% additional Numbed Effect on Critical Strike with
     // Lightning Damage for 2 s", "(The supported skill) gains a buff on Critical Strike: +66% Numbed Effect for 2 s".
     {

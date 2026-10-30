@@ -1721,9 +1721,37 @@ TEST_CASE("Fervor: +2% crit rating per point at 100; Fervor Effect scales its ba
     // Without Fervor the buff line does nothing.
     CHECK(skillWith("Test Bolt", {"Fervor gains an additional base effect: +1% additional damage for every 4 Fervor Rating"})
               .hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
-    // Fixed Fervor Rating holds the rating at its value, with no other source and whatever the Config says (owner).
-    CHECK(skillWith("Test Bolt", {"Has 80 point(s) of fixed Fervor Rating"}).critChance == Approx(0.13));
-    CHECK(skillWith("Test Bolt", {"Has 80 point(s) of fixed Fervor Rating"}, {{"fervor rating", 50}}).critChance == Approx(0.13));
+    // Fixed Fervor Rating holds the rating at its value whatever the Config says, but only with a Fervor source (owner).
+    CHECK(skillWith("Test Bolt", {"Has 80 point(s) of fixed Fervor Rating"}).critChance == Approx(0.05));
+    CHECK(skillWith("Test Bolt", {"Have Fervor", "Has 80 point(s) of fixed Fervor Rating"}).critChance == Approx(0.13));
+    CHECK(skillWith("Test Bolt", {"Have Fervor", "Has 80 point(s) of fixed Fervor Rating"}, {{"fervor rating", 50}}).critChance ==
+          Approx(0.13));
+}
+
+TEST_CASE("Focused Slash with Behead gains Fervor from its card; a fixed Fervor Rating then holds it there (owner)") {
+    auto slash = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Focused Slash";
+        // A Noble support keeps its stars and lines in the build, as the Skills tab writes them.
+        build["skills"]["active"] = {{{"name", "Focused Slash"},
+                                      {"supports", {{{"name", "Focused Slash: Behead (Noble)"}, {"stars", 1},
+                                                     {"lines", {"The supported skill is guaranteed to perform a Steep Strike",
+                                                                "The supported skill can now only hit 1 enemy"}}}}}}};
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        const BuildState b = loadBuild(gameData(), build);
+        const SkillDpsResult r = calculateMainSkillDps(b);
+        return std::pair{r, b.config};
+    };
+    // The Test Axe's 750 Critical Strike Rating, +2% per Fervor Rating point.
+    const auto [full, fullCfg] = slash({});
+    REQUIRE(full.dps > 0);
+    CHECK(full.critChance == Approx(0.075 * 3.0));
+    const auto [fixed, fixedCfg] = slash({"Has 80 point(s) of fixed Fervor Rating"});
+    CHECK(fixed.critChance == Approx(0.075 * 2.6));
+    // Card lines ending "when this skill hits" are read whole (a follower rule had cut that ending off).
+    CHECK(parseModLine("Gains Fervor when this skill hits").mods.at(0).stat == "FervorSource");
+    CHECK(parseModLine("Gains 5 Fervor Rating when this skill hits").mods.at(0).stat == "FervorSource");
+    CHECK(parseModLine("Inflicts Fire Infiltration when this skill hits").mods.at(0).stat == "InflictFireInfiltration");
 }
 
 TEST_CASE("Warcry counts the dummy plus its minimum number of enemies, up to each line's cap (owner)") {

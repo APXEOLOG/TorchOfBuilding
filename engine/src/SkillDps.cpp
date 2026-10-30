@@ -652,13 +652,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Fervor (owner, confirmed): +2% Critical Strike Rating per point of Fervor Rating, max 100 and no decay
     // by default, so a dummy sits at max. Fervor Effect scales this and every "Fervor gains an additional
     // base effect" line, but not lines that only count Fervor Rating.
-    // "Has 80 point(s) of fixed Fervor Rating": the rating stays at that value (owner, 2026-10-30), whatever the
-    // Config says. ASSUMED: with two such lines the highest holds.
+    // "Has 80 point(s) of fixed Fervor Rating": the rating stays at that value whatever the Config says, when the build
+    // has Fervor or a way to gain it; on its own it gives none (owner, 2026-10-30). ASSUMED: with two such lines the
+    // highest holds.
     std::optional<double> fixedFervor;
     for (const Mod& m : db.mods())
         if (m.stat == "FixedFervorRating" && db.applies(m, ctx)) fixedFervor = std::max(fixedFervor.value_or(0.0), m.value);
-    if (fixedFervor) cfg.vars["fervor rating"] = *fixedFervor;
-    if (fixedFervor || flagSet("FervorSource") || cfg.flag("fervor")) {
+    if (flagSet("FervorSource") || cfg.flag("fervor")) {
+        if (fixedFervor) cfg.vars["fervor rating"] = *fixedFervor;
         const double rating = std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
         cfg.vars["fervor rating"] = rating;
         cfg.flags["fervor"] = rating > 0;
