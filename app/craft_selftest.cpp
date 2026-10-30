@@ -680,6 +680,12 @@ int main(int argc, char* argv[]) {
                   !drag.canMoveSupport(0, 2) && drag.moveSupport(0, 1) &&
                   moved["skills"]["active"][3]["supports"][1].value("name", "") == "Multiple Projectiles",
               "plain supports swap, but cannot leave a gap before a used slot");
+        nlohmann::json& three = moved["skills"]["active"][3]["supports"];
+        three = {{{"name", "Multiple Projectiles"}}, {{"name", "Multistrike"}}, {{"name", "Recuperation"}}, nullptr, nullptr};
+        check(!drag.canRemoveSupport(3) && drag.removeSupport(0) && three[0].value("name", "") == "Multistrike" &&
+                  three[1].value("name", "") == "Recuperation" && !three[2].is_object() && drag.removeSupport(1) &&
+                  three[0].value("name", "") == "Multistrike" && !three[1].is_object(),
+              "removing a support moves the later ones up");
         // A build listing supports without slots fills slots 1, 2, 3 in order.
         nlohmann::json loose = moved;
         loose["skills"]["active"][3]["supports"] = nlohmann::json::array(

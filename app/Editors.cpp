@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -29,6 +30,7 @@
 #include <QToolTip>
 #include <QSet>
 #include <regex>
+#include <functional>
 #include <future>
 #include <limits>
 #include <thread>
@@ -599,6 +601,13 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         });
         cellLayout->addWidget(supportLevel_[k], 0, Qt::AlignHCenter);
         supportGroup_->addButton(pick, k);
+        pick->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(pick, &QWidget::customContextMenuRequested, this, [this, k, pick](const QPoint& at) {
+            QMenu menu;
+            QAction* remove = menu.addAction("Remove support");
+            remove->setEnabled(canRemoveSupport(k));
+            if (menu.exec(pick->mapToGlobal(at)) == remove) removeSupport(k);
+        });
         supportSlots_[k] = combo;
         // Hovering a support in the dropdown shows the DPS change of putting it in this slot.
         combo->view()->viewport()->setProperty("tobSupportSlot", k);
@@ -608,6 +617,10 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             if (updating_ || !skill) return;
             const QString name = combo->currentText();
             if (name != "(empty)" && combo->findText(name) < 0) return;
+            if (name == "(empty)") {
+                if (!removeSupport(k)) showSupports();
+                return;
+            }
             nlohmann::json& supports = arrayAt(*skill, "supports");
             while (supports.size() < kSupportSlots) supports.push_back(nullptr);
             nlohmann::json after = supports;
@@ -757,6 +770,46 @@ bool SkillsEditor::moveSupport(int from, int to) {
     while (static_cast<int>(list.size()) < kSupportSlots) list.push_back(nullptr);
     std::swap(list[from], list[to]);
     selSupport_ = to;
+    showSupports();
+    emit changed();
+    return true;
+}
+
+// The supports left after emptying a slot, in order: one with a required slot (Activation Medium, Magnificent,
+// Noble) or placed by a hero trait stays where it is, the rest move up into the first free slots. Empty when that
+// would leave a gap (slots fill in order, owner).
+static nlohmann::json withoutSupport(const nlohmann::json& list, int slot, const nlohmann::json& skillData,
+                                     const std::function<bool(int)>& pinned) {
+    nlohmann::json before = list;
+    while (static_cast<int>(before.size()) < kSupportSlots) before.push_back(nullptr);
+    nlohmann::json after = nlohmann::json::array();
+    std::vector<nlohmann::json> moving;
+    for (int k = 0; k < kSupportSlots; ++k) {
+        const nlohmann::json& sup = before[k];
+        const nlohmann::json* card = sup.is_object() ? cardFor(skillData, sup.value("name", "")) : nullptr;
+        const bool fixed = k != slot && sup.is_object() && (pinned(k) || (card && requiredSupportSlot(*card)));
+        after.push_back(fixed ? sup : nlohmann::json(nullptr));
+        if (k != slot && sup.is_object() && !fixed) moving.push_back(sup);
+    }
+    std::size_t next = 0;
+    for (int k = 0; k < kSupportSlots && next < moving.size(); ++k)
+        if (!after[k].is_object()) after[k] = moving[next++];
+    return hasSupportGap(after) ? nlohmann::json() : after;
+}
+
+bool SkillsEditor::canRemoveSupport(int slot) {
+    nlohmann::json* skill = selectedSkill();
+    if (!skill || slot < 0 || slot >= kSupportSlots || traitLocked(slot)) return false;
+    const nlohmann::json& list = arrayAt(*skill, "supports");
+    if (slot >= static_cast<int>(list.size()) || !list[slot].is_object()) return false;
+    return !withoutSupport(list, slot, skillData_, [this](int k) { return traitLocked(k); }).is_null();
+}
+
+bool SkillsEditor::removeSupport(int slot) {
+    if (!canRemoveSupport(slot)) return false;
+    nlohmann::json& list = arrayAt(*selectedSkill(), "supports");
+    list = withoutSupport(list, slot, skillData_, [this](int k) { return traitLocked(k); });
+    selSupport_ = slot;
     showSupports();
     emit changed();
     return true;
@@ -1067,9 +1120,9 @@ void SkillsEditor::showSupports() {
             if (k < static_cast<int>(list.size()) && list[k].is_object()) current = qs(list[k].value("name", ""));
             prevUsed = prevUsed || (k - 1 < static_cast<int>(list.size()) && list[k - 1].is_object());
         }
-        // Slots fill in order: a support before the last one cannot be removed, only replaced, and an empty
-        // slot opens once the one before it is used.
-        if (current == "(empty)" || k >= lastUsed) combo->addItem("(empty)");
+        // Slots fill in order: an empty slot opens once the one before it is used, and emptying one moves the later
+        // supports up (removeSupport).
+        if (current == "(empty)" || k >= lastUsed || canRemoveSupport(k)) combo->addItem("(empty)");
         combo->addItems(supportsForSlot(k, skillName));
         if (combo->findText(current) < 0) combo->addItem(current);   // kept from the build file even if unknown
         combo->setCurrentIndex(combo->findText(current));
@@ -1158,7 +1211,7 @@ void SkillsEditor::rankSupports(int slot) {
                 nlohmann::json& afterList = arrayAt(arrayAt(after["skills"], selKind_.c_str())[selIndex_], "supports");
                 while (static_cast<int>(afterList.size()) <= slot) afterList.push_back(nullptr);
                 if (name == "(empty)") {
-                    afterList[slot] = nullptr;
+                    afterList = withoutSupport(afterList, slot, skillData_, [this](int k) { return traitLocked(k); });
                 } else {
                     afterList[slot] = {{"name", name.toStdString()}};
                     initSupport(afterList[slot]);
@@ -1196,7 +1249,14 @@ void SkillsEditor::rankSupports(int slot) {
     const bool wasUpdating = updating_;
     updating_ = true;
     combo->clear();
+    // "(empty)" stays at the top, where it can be found.
+    for (const auto& [name, change] : cached.second)
+        if (name == "(empty)") {
+            combo->addItem(name);
+            if (!std::isnan(change)) combo->setItemData(0, change, kDpsChangeRole);
+        }
     for (const auto& [name, change] : cached.second) {
+        if (name == "(empty)") continue;
         combo->addItem(name);
         if (!std::isnan(change)) combo->setItemData(combo->count() - 1, change, kDpsChangeRole);
     }

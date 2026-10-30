@@ -804,10 +804,17 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
 
-        // "+18% additional damage on Critical Strike": multiplies crit hits only.
-        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage on critical strike$)"),
+        // "+18% additional damage on Critical Strike": multiplies crit hits only. Slates' "+14% additional Cold Damage
+        // on Critical Strike": the same for that type's hits (and what is converted from it).
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional (?:([a-z]+) )?damage on critical strike$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             out.push_back(make("CritHitDamage", ModType::Additional, std::stod(m[1].str())));
+                             Mod mod = make("CritHitDamage", ModType::Additional, std::stod(m[1].str()));
+                             if (m[2].matched) {
+                                 const auto mask = damageTypeMaskFromString(m[2].str());
+                                 if (!mask) return false;
+                                 mod.damageTypes = *mask;
+                             }
+                             out.push_back(std::move(mod));
                              return true;
                          }});
 
@@ -3177,6 +3184,20 @@ const std::vector<Rule>& wholeLineRules() {
                                  out.push_back(make(stat, ModType::Increased, std::stod(m[1].str())));
                              return true;
                          }});
+        // Follower (Ishtar's Coercion): "Inflicts Paralysis on enemies within 10m of this unit when casting the
+        // supported skill": the dummy, by the Follower, is Paralyzed.
+        r.push_back(Rule{re(R"(^inflicts paralysis on enemies within [\d.]+ ?m of this unit when casting the supported skill$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("InflictParalysis", ModType::Flag, 100.0));
+                             return true;
+                         }});
+        // Follower: "+8% additional Affliction Effect for allies for 4 s when this skill deals damage" (its uptime is the
+        // Follower line's).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional affliction effect for allies for [\d.]+ ?s when this skill deals damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AfflictionEffect", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Grudge: "When the supported skill deals damage to a Cursed target, there is a +50% chance to Paralyze it".
         r.push_back(Rule{re(std::string(R"(^when the supported skill deals damage to a cursed target, there is an? )") + kNum +
                             R"(% chance to paralyze it$)"),
@@ -3240,6 +3261,12 @@ const std::vector<Rule>& wholeLineRules() {
                              return true;
                          }});
         // "Elixir Skills gain 4 Charging Progress every second" (15 make a charge).
+        // Hyper Metabolism: "The supported skill gains 0.95 Charging Progress every second" (the support's own Elixir).
+        r.push_back(Rule{re(R"(^gains ([\d.]+) charging progress every second\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^elixir skills gain ([\d.]+) charging progress every second$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));

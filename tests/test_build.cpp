@@ -4600,3 +4600,65 @@ TEST_CASE("Youga's Spacetime Elapse: Turbulence from recorded Damage Over Time")
     // Ill Omen counts the Turbulence (tlidb's hover): 0.4 x the DoT.
     CHECK(run({kCast, kRecord, "Cursed enemies can gain Ill Omen"}, true).illOmenDps == Approx(wilt * 1.5 * 0.4));
 }
+
+TEST_CASE("Typed crit lines apply to the hit's own type and what it was converted from") {
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Test Bolt is Cold: the Cold line multiplies its crits, the Fire one does not, until the Cold is converted to Fire.
+    const SkillDpsResult plain = run({});
+    CHECK(run({"+14% additional Cold Damage on Critical Strike"}).critHitRatio == Approx(plain.critHitRatio * 1.14));
+    CHECK(run({"+14% additional Fire Damage on Critical Strike"}).critHitRatio == Approx(plain.critHitRatio));
+    CHECK(run({"+50% Fire Critical Strike Damage"}).critMultiplier == Approx(plain.critMultiplier));
+    constexpr const char* kConvert = "Converts 100% of Cold Damage to Fire Damage";
+    CHECK(run({kConvert, "+14% additional Fire Damage on Critical Strike"}).critHitRatio == Approx(plain.critHitRatio * 1.14));
+    CHECK(run({kConvert, "+50% Fire Critical Strike Damage"}).critMultiplier == Approx(plain.critMultiplier + 0.5));
+}
+
+TEST_CASE("Hyper Metabolism and Follower Paralysis and Affliction lines") {
+    const ParseResult charging = parseModLine("The supported skill gains 0.95 Charging Progress every second.");
+    REQUIRE(charging.ok);
+    REQUIRE(charging.mods.size() == 1);
+    CHECK(charging.mods[0].stat == "ElixirChargingProgress");
+    CHECK(charging.mods[0].value == Approx(0.95));
+    const ParseResult paralysis = parseModLine("Inflicts Paralysis on enemies within 10m of this unit when casting the supported skill");
+    REQUIRE(paralysis.ok);
+    REQUIRE(paralysis.mods.size() == 1);
+    CHECK(paralysis.mods[0].stat == "InflictParalysis");
+    const ParseResult affliction = parseModLine("+8% additional Affliction Effect for allies for 4 s when this skill deals damage");
+    REQUIRE(affliction.ok);
+    REQUIRE(affliction.mods.size() == 1);
+    CHECK(affliction.mods[0].stat == "AfflictionEffect");
+    CHECK(affliction.mods[0].type == ModType::Additional);
+}
+
+TEST_CASE("Pungent Stimulant Salt multiplies a prepared Empower skill's effect") {
+    // Owner, 2026-10-30: the Scent Bottle Elixir's share (260% of its Skill Effect Bonus, up to +100%) is its own
+    // multiplier on the Empower skill. Mia's Sage with Secret Origin Unleash in place of Scorch: its Scent Bottle is far
+    // past the cap, so the Euphoria's additional damage doubles with the trait picked.
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Scorch") s = {{"name", "Secret Origin Unleash"}, {"supports", nlohmann::json::array()}};
+    auto euphoria = [](const nlohmann::json& b) {
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), b));
+        for (const std::string& line : r.breakdown.sections.at("Additional damage"))
+            if (line.ends_with("Empower: Secret Origin Unleash")) return std::stod(line);
+        return 0.0;
+    };
+    const double with = euphoria(build);
+    REQUIRE(with > 0.0);
+    nlohmann::json without = build;
+    for (auto& pick : without["traits"]["picks"])
+        if (pick == "Pungent Stimulant Salt") pick = "";
+    auto& nodes = without["traits"]["nodes"];
+    for (auto it = nodes.begin(); it != nodes.end();)
+        it = it->value("name", "") == "Pungent Stimulant Salt" ? nodes.erase(it) : it + 1;
+    CHECK(with == Approx(2.0 * euphoria(without)).epsilon(0.01));
+}

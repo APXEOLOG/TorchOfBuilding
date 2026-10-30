@@ -213,6 +213,25 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
     }
     // "While an Elixir Skill is active": on when one is up at least half of the time (ASSUMED).
     if (!cfg.flags.contains("elixir skill active")) cfg.flags["elixir skill active"] = downtime <= 0.5;
+    // Pungent Stimulant Salt's Empower share: its own multiplier on each installed Empower skill's effect (owner,
+    // 2026-10-30). ASSUMED, like the Curse share: prepared while the Scent Bottle Elixir is up, whichever skill the
+    // random pick takes.
+    for (const Mod& share : db.mods()) {
+        if (share.stat != "PreparedEffectShare" || !share.group.starts_with("empower|") || !db.applies(share, character)) continue;
+        bool prepares = false;
+        for (const Mod& m : db.mods()) prepares = prepares || (m.stat == "PreparesSkill" && db.applies(m, character));
+        if (!prepares || bottleUptime <= 0.0) break;
+        const double cap = std::stod(share.group.substr(8));
+        const double bonus = std::min(cap, share.value / 100.0 * (bottleScale - 1.0) * 100.0);
+        for (const std::string& empower : build.installedEmpowers) {
+            Mod m = builtin("EmpowerEffect", ModType::Additional, bonus * bottleUptime, "Pungent Stimulant Salt");
+            m.skillScope = empower;
+            breakdown.add("Buffs", std::format("Pungent Stimulant Salt: {} prepared, +{:.1f}% additional Empower Effect ({:g}% of the "
+                                               "Scent Bottle's +{:.1f}%, up to +{:g}%)", empower, bonus * bottleUptime,
+                                               share.value, (bottleScale - 1.0) * 100.0, cap));
+            out.push_back(std::move(m));
+        }
+    }
     for (const Mod& share : db.mods()) {
         if (share.stat != "PreparedEffectShare" || !share.group.starts_with("curse|") || !db.applies(share, character)) continue;
         bool prepares = false;
@@ -2103,7 +2122,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     raw[index(t)] = {w.damage[index(t)].min * pct / 100.0 + addMin * pct / 100.0,
                                      w.damage[index(t)].max * pct / 100.0 + addMax * pct / 100.0};
                 }
-                double hit = 0.0, erosion = 0.0;
+                // Crit damage of the types each portion has been ("+21% Fire Critical Strike Damage").
+                double hit = 0.0, erosion = 0.0, critHit = 0.0, critErosion = 0.0;
                 for (const DamagePortion& p : withGained(applyConversions(raw, conversions))) {
                     EvalContext finalCtx = hctx, historyCtx = hctx;
                     finalCtx.damageTypes = bit(p.type);
@@ -2117,17 +2137,22 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                         v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, finalCtx)) / 100.0;
                     v *= 1.0 - ((p.type == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
                                 db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
+                    const double onCritV = v * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, historyCtx)) / 100.0) *
+                                           db.more({"CritHitDamage"}, historyCtx);
                     hit += v;
-                    if (p.type == DamageType::Erosion) erosion += v;
+                    critHit += onCritV;
+                    if (p.type == DamageType::Erosion) {
+                        erosion += v;
+                        critErosion += onCritV;
+                    }
                 }
                 // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
                 double chance = std::clamp((w.critRating + db.sum(ModType::Base, {"CritRating"}, hctx)) * critInc * critMore * constants::kCritChancePerRating,
                                            0.0, constants::kMaxCritChance);
                 chance = luckyCrit(chance);
                 if (flagSet("GuaranteedCrit")) chance = 1.0;
-                const double hitScale = common * ((1.0 - chance) + chance * critMultiplier * onCrit);
-                hit *= hitScale;
-                erosion *= hitScale;
+                hit = common * ((1.0 - chance) * hit + chance * critHit);
+                erosion = common * ((1.0 - chance) * erosion + chance * critErosion);
 
                 // Attack Sentries (Einherjars): the weapons' attack speed is their base, sped up by Cast Frequency.
                 const double aps =
@@ -2679,7 +2704,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     factor(std::format("Enemy armor mitigation {:.1f}%", armor), 1.0 - armor / 100.0);
 
     // Converted and gained damage: each portion goes through its own type's scaling and mitigation, shown as one
-    // factor relative to the skill's own type.
+    // factor relative to the skill's own type. Each portion's share of the hit (and the types it has been) is kept for
+    // typed crit lines ("+21% Fire Critical Strike Damage", "+14% additional Cold Damage on Critical Strike").
+    std::vector<std::pair<double, DamageTypeMask>> hitShares;
     {
         auto typeFactor = [&](DamageType t, DamageTypeMask history) {
             EvalContext fc = ctx, hc = ctx;
@@ -2700,7 +2727,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         unit[index(s.damageType)] = {1.0, 1.0};
         const auto portions = withGained(applyConversions(unit, conversions));
         double total = 0.0;
-        for (const DamagePortion& p : portions) total += p.damage.min * typeFactor(p.type, p.history);
+        for (const DamagePortion& p : portions) {
+            const double part = p.damage.min * typeFactor(p.type, p.history);
+            total += part;
+            hitShares.emplace_back(part, p.history);
+        }
         const double own = typeFactor(s.damageType, bit(s.damageType));
         if (portions.size() > 1 || portions.empty() || portions[0].type != s.damageType)
             factor(conversions.empty() ? "Damage gained as other types" : "Conversion and damage gained as other types",
@@ -2714,9 +2745,23 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Lucky (tlidb): the check is rolled twice and the better result is kept; Unlucky the worse (owner).
     r.critChance = luckyCrit(r.critChance);
     if (flagSet("GuaranteedCrit")) r.critChance = 1.0;   // "This skill is guaranteed to land Critical Strikes"
-    r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
-    const double onCrit = db.more({"CritHitDamage"}, ctx);
-    r.critHitRatio = r.critMultiplier * onCrit;
+    // Crit damage of the types each portion has been, weighted by its share of the hit.
+    double shareTotal = 0.0, critDamageSum = 0.0, onCritSum = 0.0;
+    for (const auto& [share, history] : hitShares) {
+        EvalContext tc = ctx;
+        tc.damageTypes = history;
+        shareTotal += share;
+        critDamageSum += share * db.sum(ModType::Base, {"CritDamage"}, tc);
+        onCritSum += share * db.more({"CritHitDamage"}, tc) * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, tc)) / 100.0);
+    }
+    if (shareTotal <= 0.0) {
+        r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
+        r.critHitRatio = r.critMultiplier * db.more({"CritHitDamage"}, ctx);
+    } else {
+        r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + critDamageSum / shareTotal) / 100.0;
+        r.critHitRatio = onCritSum / shareTotal;
+    }
+    const double onCrit = r.critHitRatio / r.critMultiplier;
     factor(std::format("Crit ({:.1f}% chance, x{:.2f}, x{:.2f} on crit)", r.critChance * 100.0, r.critMultiplier, onCrit),
            (1.0 - r.critChance) + r.critChance * r.critMultiplier * onCrit);
     factor("Double Damage", 1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));

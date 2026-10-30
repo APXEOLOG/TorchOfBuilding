@@ -875,6 +875,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         } else if (tags & bit(SkillTag::Empower)) {
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
+            b.installedEmpowers.push_back(name);
         } else if ((tags & bit(SkillTag::Warcry)) && name != b.main.name) {
             // A Warcry's buff: its stacks count the enemies it affects, the dummy's 5 plus "+N to the minimum number
             // of enemies affected by Warcry" (owner, 2026-10-30).
