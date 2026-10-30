@@ -393,6 +393,18 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.sentryWeaponSpeed = std::regex_search(text, kSentryWeapon);
         if (std::regex_search(text, m, kSentryQuantity)) s.sentryBaseQuantity = std::stod(m[1].str());
     }
+    // Forking Thunder (owner, 2026-10-30): "Electric spear forks up to 2 time(s)", "Forks into 2 projectile(s) by
+    // default", "Bonuses to Projectile Quantity apply to the number of Secondary Projectiles for each fork, up to +6".
+    {
+        static const std::regex kForks(R"(forks up to (\d+) times?)");
+        static const std::regex kForkInto(R"(forks into (\d+) projectiles?(?:\(s\))? by default)");
+        static const std::regex kForkCap(R"(secondary projectiles for each fork, up to \+(\d+))");
+        if (std::regex_search(text, m, kForkInto)) {
+            s.forkProjectiles = std::stod(m[1].str());
+            if (std::regex_search(text, m, kForks)) s.forks = std::stoi(m[1].str());
+            if (std::regex_search(text, m, kForkCap)) s.forkQuantityCap = std::stod(m[1].str());
+        }
+    }
     if (stats.contains("Cooldown")) {
         static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
         const std::string cd = stats["Cooldown"].get<std::string>();
@@ -856,8 +868,28 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Selves effect (evaluated with Selves' own supports).
     if (build.contains("traits") && build["traits"].value("tree", "") == "The_Ultimate_One" &&
         data.alternateYouga.contains(b.main.name)) {
-        addLines(b, data.alternateYouga[b.main.name], "Alternate Spacetime Youga",
+        // tlidb runs some entries together ("...(unaffected by effects)While Selves of All Realms is active, ...",
+        // "...up to 200%While Selves ..."): one line per "While Selves".
+        // Lines marked "(unaffected by effects)" are not scaled by Selves effect.
+        nlohmann::json lines = nlohmann::json::array(), fixed = nlohmann::json::array();
+        auto add = [&](std::string text) {
+            static const std::string kFixed = " (unaffected by effects)";
+            if (const std::size_t at = text.find(kFixed); at != std::string::npos) {
+                fixed.push_back(text.erase(at, kFixed.size()));
+                return;
+            }
+            lines.push_back(text);
+        };
+        for (const auto& l : data.alternateYouga[b.main.name]) {
+            std::string text = l.get<std::string>();
+            static const std::string kWhile = "While Selves of All Realms is active";
+            for (std::size_t at; (at = text.find(kWhile, 1)) != std::string::npos; text = text.substr(at))
+                add(text.substr(0, at));
+            add(text);
+        }
+        addLines(b, lines, "Alternate Spacetime Youga",
                  {.scope = b.main.name, .effectStat = "SelvesEffect", .effectScope = "Selves of All Realms"});
+        addLines(b, fixed, "Alternate Spacetime Youga", {.scope = b.main.name});
     }
 
     // "110.0%" -> 1.1, "50%" -> 50.

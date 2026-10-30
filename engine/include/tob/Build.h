@@ -94,6 +94,11 @@ struct MainSkill {
     double sentryInterval = 0.0;
     bool sentryWeaponSpeed = false;
     double sentryBaseQuantity = 0.0;
+    // Forking skills (Forking Thunder): a hit forks into forkProjectiles (+ Projectile Quantity, up to forkQuantityCap),
+    // each of which forks again, `forks` times in all. The forked ones miss the dummy (owner); lines count them.
+    int forks = 0;
+    double forkProjectiles = 0.0;
+    double forkQuantityCap = 0.0;
     // Other hits landing with each hit of the skill, each taking added damage like it: Flame Jet's Fire Bombs, Storm
     // Field's Thunderstrike (only when Currents hit at least minTargets targets).
     struct ExtraHit {
