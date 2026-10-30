@@ -970,7 +970,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 if (pr.ok) e.effects.insert(e.effects.end(), pr.mods.begin(), pr.mods.end());
             };
             bool inEffect = false;
-            for (const auto& l : levelText(*card, entry.value("level", kBaseSkillLevel))) {
+            // At the gem's level plus "+X Skill Level" lines that reach it (Mia's Fallen Starlight, "+2 to All Skills' Levels": level 22, owner).
+            for (const auto& l : levelText(*card, skillLevel(b, e.tags, entry.value("level", kBaseSkillLevel)))) {
                 const std::string line = normalizeText(l.get<std::string>());
                 std::smatch m;
                 if (line == "casts this skill and gains an elixir effect:") inEffect = true;

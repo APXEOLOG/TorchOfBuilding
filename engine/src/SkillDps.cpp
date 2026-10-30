@@ -35,7 +35,7 @@ PerStat perVar(std::string var, bool multiplies = false) {
 bool isModelledStat(std::string_view stat) {
     if (stat.starts_with("SealedManaCompensationFor:")) return true;   // Defence.cpp, per named skill
     static const std::set<std::string, std::less<>> kUsed = {
-        "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CastSpeed", "Speed",
+        "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CritDamageTaken", "CastSpeed", "Speed",
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
@@ -1076,14 +1076,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(m);
     }
     // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)", each stack timed on its own;
-    // the stacks add into one multiplier. Ishtar's Arcane Circle (Origin Tartarus) grants 1 per cast, plus a 50% chance
+    // the stacks multiply (owner, 2026-10-31: the buff's tooltip says "(multiplies)"): 1.14^stacks. Ishtar's Arcane Circle (Origin Tartarus) grants 1 per cast, plus a 50% chance
     // of 1 more per Spell Burst stack the follower consumes: the follower's Max Spell Burst decides the stacks held
     // (owner, 2026-10-28: +3 keeps the 4-stack max). ASSUMED: 1 + the follower's Max Spell Burst, since its 6 s
     // cooldown is shorter than the 8 s stacks and the 50% chances top them up. Config "mystic spread stacks" sets it.
     if (flagSet("MysticSpread")) {
         const double stacks = std::clamp(
             cfg.var("mystic spread stacks").value_or(1.0 + cfg.var("follower max spell burst").value_or(0.0)), 0.0, 4.0);
-        Mod m = builtin("Damage", ModType::Additional, 14.0 * stacks, std::format("Mystic Spread ({:.2f} stacks)", stacks));
+        Mod m = builtin("Damage", ModType::Additional, (std::pow(1.14, stacks) - 1.0) * 100.0,
+                        std::format("Mystic Spread ({:.2f} stacks, multiplying)", stacks));
         m.requiredTags = bit(SkillTag::Spell);
         db.add(m);
     }
@@ -1114,7 +1115,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     else if (flagSet("InflictMark") ||
              (flagSet("InflictMarkOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
         cfg.flags["marked"] = true;
-        Mod m = builtin("CritHitDamage", ModType::Additional, kMarkCritDamageTaken, "Mark");
+        // An enemy debuff: it multiplies Critical Strikes but is not on the sheet's Critical Strike Damage (owner).
+        Mod m = builtin("CritDamageTaken", ModType::Additional, kMarkCritDamageTaken, "Mark");
         m.effectStat = "MarkEffect";
         db.add(m);
     }
@@ -1992,6 +1994,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Used by the engine, not on the in-game sheet.
         const std::string engineOnly = "Not on the in-game sheet";
         additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken", "HitDamageTaken"}, typed);
+        if (!db.contributions(ModType::Additional, {"CritDamageTaken"}, ctx).empty())
+            additionalRow(engineOnly, "Enemy Critical Strike Damage taken", {"CritDamageTaken"}, typed);
         if (flagSet("InflictFrostbite"))
             bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
         if (tenacity > 0) {
@@ -2096,7 +2100,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double common = skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0) *
                                   (1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
             const double critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
-            const double onCrit = db.more({"CritHitDamage"}, ctx);
+            const double onCrit = db.more({"CritHitDamage", "CritDamageTaken"}, ctx);
 
             // Both hands attack at the average of the weapons' speeds (owner's sheet: 1.35 and 1.46 swords give
             // 1.405 x bonuses on each hand, whichever hand holds which).
@@ -2138,7 +2142,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     v *= 1.0 - ((p.type == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
                                 db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
                     const double onCritV = v * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, historyCtx)) / 100.0) *
-                                           db.more({"CritHitDamage"}, historyCtx);
+                                           db.more({"CritHitDamage", "CritDamageTaken"}, historyCtx);
                     hit += v;
                     critHit += onCritV;
                     if (p.type == DamageType::Erosion) {
@@ -2689,6 +2693,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add(section, std::format("{:+.4g}% {}", c.value, c.mod->source));
     for (const auto& c : db.contributions(ModType::Additional, {"DamageTaken", "HitDamageTaken"}, hitCtx))
         r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {}", c.value, c.mod->source));
+    for (const auto& c : db.contributions(ModType::Additional, {"CritDamageTaken"}, hitCtx))
+        r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {} (Critical Strikes only)", c.value, c.mod->source));
 
     if (cfg.flag("frostbitten") && s.damageType == DamageType::Cold) {
         const double effect = db.sum(ModType::Increased, {"FrostbiteEffect"}, hitCtx);
@@ -2752,11 +2758,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         tc.damageTypes = history;
         shareTotal += share;
         critDamageSum += share * db.sum(ModType::Base, {"CritDamage"}, tc);
-        onCritSum += share * db.more({"CritHitDamage"}, tc) * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, tc)) / 100.0);
+        onCritSum += share * db.more({"CritHitDamage", "CritDamageTaken"}, tc) * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, tc)) / 100.0);
     }
     if (shareTotal <= 0.0) {
         r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
-        r.critHitRatio = r.critMultiplier * db.more({"CritHitDamage"}, ctx);
+        r.critHitRatio = r.critMultiplier * db.more({"CritHitDamage", "CritDamageTaken"}, ctx);
     } else {
         r.critMultiplier = 1.0 + (constants::kBaseCritDamagePct + critDamageSum / shareTotal) / 100.0;
         r.critHitRatio = onCritSum / shareTotal;

@@ -28,6 +28,7 @@
 #include <QApplication>
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QLabel>
 #include <QPalette>
 #include <QStyle>
 #include <QStyleOption>
@@ -975,6 +976,23 @@ int main(int argc, char* argv[]) {
             for (const auto& l : tob::loadBuild(game, heroBuild).lines)
                 if (l.line == "+20% additional Clockwork Core Damage for every +1 to Max Sentry Quantity") moon = true;
             check(moon, "Artificial Moon affixes apply at base trait level 5");
+            // A random affix there shows its reduced value under the slider, as its saved line has it (Mia's 44 -> 18).
+            heroBuild["hero_memories"][3]["memory"]["random"] =
+                nlohmann::json::array({{{"family", "+#% Spell Critical Strike Damage"}, {"tier", "1"}, {"values", {44.0}}}});
+            hero.setBuild(&heroBuild);
+            // The roll box that shows the reduced line shows no unreduced one.
+            bool reducedShown = false, rolledShown = false;
+            for (RollEditor* roll : hero.findChildren<RollEditor*>()) {
+                bool reduced = false, rolled = false;
+                for (QLabel* label : roll->findChildren<QLabel*>()) {
+                    reduced = reduced || label->text() == "+18% Spell Critical Strike Damage";
+                    rolled = rolled || label->text() == "+44% Spell Critical Strike Damage";
+                }
+                reducedShown = reducedShown || reduced;
+                rolledShown = rolledShown || (reduced && rolled);
+            }
+            check(reducedShown && !rolledShown,
+                  "a base slot memory's random affix shows its reduced value");
 
             originRevival->setCurrentIndex(0);
             check(heroBuild["hero_memories"].size() == 3 && heroBuild["traits"]["nodes"][0].value("level", 0) == 1 &&

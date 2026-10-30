@@ -322,6 +322,10 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         for (int f = 0; f < 2; ++f) {
             AffixRow& r = p.random[f];
             r = {new QComboBox, new QComboBox, new RollEditor};
+            // In the base trait slot the line shows the reduced value, as the base stat's does.
+            r.roll->setPreviewFormat([this, i](const QString& text, const std::vector<double>& values) {
+                return resolveScaled(text, values, i == 3 ? baseSlot().factor : 1.0);
+            });
             makeSearchable(r.family);
             auto* line = new QHBoxLayout;
             line->addWidget(r.family, 1);
@@ -951,6 +955,7 @@ void HeroEditor::refreshAffixRows(int i) {
                 if (QString::number(tier) == row.tier->currentData().toString()) text = t;
             if (!active || family.isEmpty()) text.clear();
             if (text != row.roll->text()) row.roll->setText(text);
+            else row.roll->refreshPreview();   // the base trait slot's reduction may have changed
         }
     }
     updating_ = wasUpdating;

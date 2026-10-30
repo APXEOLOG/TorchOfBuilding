@@ -40,6 +40,13 @@ public:
     QString text() const { return text_; }
     std::vector<double> values() const { return values_; }
     QString resolved() const;   // the text with each range replaced by its value
+    // What the line under the sliders shows, when it is not the resolved text (the Hero tab's base trait slot shows
+    // its reduced value); refreshPreview() redraws it when what it depends on changes.
+    void setPreviewFormat(std::function<QString(const QString& text, const std::vector<double>& values)> format) {
+        format_ = std::move(format);
+        refreshPreview();
+    }
+    void refreshPreview();
 
 signals:
     void changed();
@@ -49,6 +56,7 @@ private:
     std::vector<double> values_;
     QGridLayout* grid_;
     QLabel* preview_;
+    std::function<QString(const QString&, const std::vector<double>&)> format_;
 };
 
 // Builds one item the way the game does: a gear type and base, item level, up to 3 prefixes and 3

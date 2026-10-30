@@ -154,7 +154,7 @@ void RollEditor::setText(const QString& text, const std::vector<double>& values)
             label->setText(QString("%1  (%2 to %3)").arg(formatValue(values_[index], decimals), formatValue(lo, decimals),
                                                           formatValue(hi, decimals)));
         }
-        preview_->setText(resolved());
+        refreshPreview();
         return;
     }
     text_ = text;
@@ -190,12 +190,16 @@ void RollEditor::setText(const QString& text, const std::vector<double>& values)
             values_[index] = lo + pos * step;
             label->setText(QString("%1  (%2 to %3)").arg(formatValue(values_[index], decimals),
                                                           formatValue(lo, decimals), formatValue(hi, decimals)));
-            preview_->setText(resolved());
+            refreshPreview();
             emit changed();
         });
         ++row;
     }
-    preview_->setText(text.isEmpty() ? QString() : resolved());
+    refreshPreview();
+}
+
+void RollEditor::refreshPreview() {
+    preview_->setText(text_.isEmpty() ? QString() : format_ ? format_(text_, values_) : resolved());
 }
 
 // --- CraftDialog ---------------------------------------------------------------------------------

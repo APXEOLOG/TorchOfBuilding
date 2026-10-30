@@ -2754,16 +2754,17 @@ TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage
     const char* grudge = "When the supported skill deals damage to a Cursed target, there is a +40% chance to Paralyze it";
     CHECK(skillWith("Test Bolt", {grudge}).hitDps == Approx(bolt));
     CHECK(skillWith("Test Bolt", {timid, grudge}).hitDps == Approx(bolt * 1.39 * 1.15));
-    // Mystic Spread: +14% additional Spell Damage per stack, 1 + the follower's Max Spell Burst held (owner: +3 keeps the
-    // 4-stack max; the app writes it as "follower max spell burst"), the Config sets them.
+    // Mystic Spread: +14% additional Spell Damage per stack, multiplying (owner, 2026-10-31: its tooltip says so), 1 + the
+    // follower's Max Spell Burst held (owner: +3 keeps the 4-stack max; the app writes it as "follower max spell burst"),
+    // the Config sets them.
     const char* mystic = "Grants 1 stack of Mystic Spread to allies when casting this skill. There is a 50% chance for allies "
                          "within this skill's area to gain 1 additional stack of Mystic Spread for each stack of Spell Burst "
                          "this unit consume";
     CHECK(skillWith("Test Bolt", {mystic}).hitDps == Approx(bolt * 1.14));
-    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 1.0}}).hitDps == Approx(bolt * 1.28));
-    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 3.0}}).hitDps == Approx(bolt * 1.56));
-    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 5.0}}).hitDps == Approx(bolt * 1.56));
-    CHECK(skillWith("Test Bolt", {mystic}, {{"mystic spread stacks", 2.0}}).hitDps == Approx(bolt * 1.28));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 1.0}}).hitDps == Approx(bolt * 1.14 * 1.14));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 3.0}}).hitDps == Approx(bolt * std::pow(1.14, 4)));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"follower max spell burst", 5.0}}).hitDps == Approx(bolt * std::pow(1.14, 4)));
+    CHECK(skillWith("Test Bolt", {mystic}, {{"mystic spread stacks", 2.0}}).hitDps == Approx(bolt * 1.14 * 1.14));
     CHECK(skillWith("Test Strike", {mystic}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
     // The follower's Spell Aggression reaches you.
     CHECK(parseModLine("The Follower and allies have Spell Aggression", "test").mods.at(0).stat == "GainSpellAggression");
@@ -4661,4 +4662,23 @@ TEST_CASE("Pungent Stimulant Salt multiplies a prepared Empower skill's effect")
     for (auto it = nodes.begin(); it != nodes.end();)
         it = it->value("name", "") == "Pungent Stimulant Salt" ? nodes.erase(it) : it + 1;
     CHECK(with == Approx(2.0 * euphoria(without)).epsilon(0.01));
+}
+
+TEST_CASE("Elixir skills take +Skill Level lines") {
+    // Owner, 2026-10-31: Mia's Scorpion Stinger Distillate, a level 20 gem, is level 22 with Fallen Starlight's "+2 to
+    // All Skills' Levels": +20.75% Attack and Cast Speed instead of level 20's +20% (her buff: +145.44%).
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    auto speed = [](const nlohmann::json& b) {
+        const BuildState s = loadBuild(gameData(), b);
+        for (const auto& e : s.elixirs)
+            if (e.name == "Scorpion Stinger Distillate")
+                for (const Mod& m : e.effects)
+                    if (m.stat == "CastSpeed") return m.value;
+        return 0.0;
+    };
+    CHECK(speed(build) == Approx(20.75));
+    for (auto& skill : build["skills"]["active"])
+        if (skill.is_object() && skill.value("name", "") == "Scorpion Stinger Distillate") skill["level"] = 18;
+    CHECK(speed(build) == Approx(20.0));
 }
