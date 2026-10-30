@@ -345,11 +345,12 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
     CHECK(r.dps == Approx(3.998e12).epsilon(0.005));
 }
 
-// Mia's Sage (True Flame Immolation): one 60 s run of this setup read 3.458T (owner, 2026-10-28); the engine gives
-// 3.76T at 5.0 casts a second (ASSUMED frame-rounded trigger). Her hits were 209B and 1.6-1.7T against the engine's 217B
-// and 1.86T (open, see needs-dummy-testing.md). A regression check: the DPS should not change unasked.
-TEST_CASE("Mia's Sage build against its dummy run") {
-    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage.json");
+// Mia's Sage, second setup (True Flame Immolation with no supports, Secret Origin Unleash, Ishtar): her sheet matches
+// row for row and her dummy read 3.86T; the engine gives 3.86T at 15 casts a second with the Module's Weakness
+// Infiltration minion bug (3.51T without it). Her hits were 61.3-67.2B and 594.1-648.2B, the engine's 62.3B and 599B.
+// A regression check: the DPS should not change unasked. (Her first setup, Mia_Sage.json, is no longer pinned.)
+TEST_CASE("Mia's second Sage setup against its dummy run") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
     const BuildState b = loadBuild(gameData(), nlohmann::json::parse(in));
     int failures = 0;
     for (const LineReport& l : b.lines) {
@@ -360,7 +361,7 @@ TEST_CASE("Mia's Sage build against its dummy run") {
     CHECK(failures == 0);
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
-    CHECK(r.dps == Approx(3.757e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.858e12).epsilon(0.005));
 }
 
 // A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
@@ -498,6 +499,9 @@ GameData attackData() {
     // A Synthetic Troop Module and three of its affixes (tlidb hover text).
     d.skills["Module: Test Captain"] = {{"name", "Module: Test Captain"}, {"tags", {"Spell", "Summon", "Synthetic Troop"}},
                                         {"stats", nlohmann::json::object()}, {"levels", nlohmann::json::array()}};
+    d.skills["Module: Test Squad"] = {{"name", "Module: Test Squad"}, {"tags", {"Spell", "Summon", "Synthetic Troop"}},
+                                      {"stats", nlohmann::json::object()}, {"levels", nlohmann::json::array()},
+                                      {"description", {{"Summons 1 Test Squad", "This skill summons up to 4 Minions"}}}};
     d.moduleAffixes = {
         {"Agile Protocol", {{"id", 772000026}, {"ultimate_only", false},
                             {"lines", {"Minions summoned by this skill grant +30% Attack and Cast Speed to you and allies"}}}},
@@ -4420,6 +4424,16 @@ TEST_CASE("Synthetic Troop Module affixes: what the minions give you counts, the
     build["skills"]["main"] = "Test Bolt";
     build["skills"]["active"] = {{{"name", "Test Bolt"}, {"supports", nlohmann::json::array({weakness})}}, weakModule};
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain.hitDps * (1.0 + 0.13 * 1.6)));
+    // Game bug (owner, 2026-10-31): on a Module, each minion applies the +30% and the copies add up (4 minions: +120%).
+    // Config "weakness infiltration minion bug" (on by default) switches the extra copies off.
+    nlohmann::json squad = weakModule;
+    squad["name"] = "Module: Test Squad";
+    CHECK(run(squad).hitDps == Approx(plain.hitDps * (1.0 + 0.13 * 2.2)));
+    nlohmann::json squadBuild = attackBuild(false, false);
+    squadBuild["skills"]["main"] = "Test Bolt";
+    squadBuild["skills"]["active"] = {{{"name", "Test Bolt"}}, squad};
+    squadBuild["config"]["flags_off"] = {"weakness infiltration minion bug"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), squadBuild)).hitDps == Approx(plain.hitDps * (1.0 + 0.13 * 1.3)));
     // Modularization: Sever (Noble): "+1.2% additional damage for the summoner" is yours (the minion is always there);
     // the minions' immunity and -99% damage stay theirs.
     const nlohmann::json sever = {{"name", "Modularization: Sever (Noble)"}, {"stars", 1},

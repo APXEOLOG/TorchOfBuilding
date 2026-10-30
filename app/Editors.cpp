@@ -227,8 +227,9 @@ void SkillsEditor::normalize(nlohmann::json& build, const nlohmann::json& skillD
     auto placeSupports = [&skillData](nlohmann::json& skill) {
         if (!skill.is_object()) return;
         nlohmann::json& old = arrayAt(skill, "supports");
-        // Already slotted: 5 entries, no gaps, and every slot-bound support in its own slot.
-        bool slotted = old.size() == kSupportSlots && !hasSupportGap(old);
+        // Already slotted: 5 entries with every slot-bound support in its own slot. Emptied slots stay empty (removing
+        // a support moves nothing, owner 2026-10-31); only a list without slots is packed in order.
+        bool slotted = old.size() == kSupportSlots;
         for (std::size_t i = 0; slotted && i < old.size(); ++i)
             if (old[i].is_object())
                 if (const auto* c = cardFor(skillData, old[i].value("name", ""));
@@ -775,26 +776,13 @@ bool SkillsEditor::moveSupport(int from, int to) {
     return true;
 }
 
-// The supports left after emptying a slot, in order: one with a required slot (Activation Medium, Magnificent,
-// Noble) or placed by a hero trait stays where it is, the rest move up into the first free slots. Empty when that
-// would leave a gap (slots fill in order, owner).
-static nlohmann::json withoutSupport(const nlohmann::json& list, int slot, const nlohmann::json& skillData,
-                                     const std::function<bool(int)>& pinned) {
-    nlohmann::json before = list;
-    while (static_cast<int>(before.size()) < kSupportSlots) before.push_back(nullptr);
-    nlohmann::json after = nlohmann::json::array();
-    std::vector<nlohmann::json> moving;
-    for (int k = 0; k < kSupportSlots; ++k) {
-        const nlohmann::json& sup = before[k];
-        const nlohmann::json* card = sup.is_object() ? cardFor(skillData, sup.value("name", "")) : nullptr;
-        const bool fixed = k != slot && sup.is_object() && (pinned(k) || (card && requiredSupportSlot(*card)));
-        after.push_back(fixed ? sup : nlohmann::json(nullptr));
-        if (k != slot && sup.is_object() && !fixed) moving.push_back(sup);
-    }
-    std::size_t next = 0;
-    for (int k = 0; k < kSupportSlots && next < moving.size(); ++k)
-        if (!after[k].is_object()) after[k] = moving[next++];
-    return hasSupportGap(after) ? nlohmann::json() : after;
+// The supports left after emptying a slot: only that slot is emptied, the others stay where they are (owner,
+// 2026-10-31).
+static nlohmann::json withoutSupport(const nlohmann::json& list, int slot) {
+    nlohmann::json after = list;
+    while (static_cast<int>(after.size()) < kSupportSlots) after.push_back(nullptr);
+    after[slot] = nullptr;
+    return after;
 }
 
 bool SkillsEditor::canRemoveSupport(int slot) {
@@ -802,13 +790,13 @@ bool SkillsEditor::canRemoveSupport(int slot) {
     if (!skill || slot < 0 || slot >= kSupportSlots || traitLocked(slot)) return false;
     const nlohmann::json& list = arrayAt(*skill, "supports");
     if (slot >= static_cast<int>(list.size()) || !list[slot].is_object()) return false;
-    return !withoutSupport(list, slot, skillData_, [this](int k) { return traitLocked(k); }).is_null();
+    return true;
 }
 
 bool SkillsEditor::removeSupport(int slot) {
     if (!canRemoveSupport(slot)) return false;
     nlohmann::json& list = arrayAt(*selectedSkill(), "supports");
-    list = withoutSupport(list, slot, skillData_, [this](int k) { return traitLocked(k); });
+    list = withoutSupport(list, slot);
     selSupport_ = slot;
     showSupports();
     emit changed();
@@ -1123,7 +1111,14 @@ void SkillsEditor::showSupports() {
         // Slots fill in order: an empty slot opens once the one before it is used, and emptying one moves the later
         // supports up (removeSupport).
         if (current == "(empty)" || k >= lastUsed || canRemoveSupport(k)) combo->addItem("(empty)");
-        combo->addItems(supportsForSlot(k, skillName));
+        // A support the skill already has in another slot is not offered again; emptying that slot brings it back.
+        QStringList offered = supportsForSlot(k, skillName);
+        if (skill) {
+            const nlohmann::json& list = arrayAt(*skill, "supports");
+            for (int j = 0; j < kSupportSlots && j < static_cast<int>(list.size()); ++j)
+                if (j != k && list[j].is_object()) offered.removeAll(qs(list[j].value("name", "")));
+        }
+        combo->addItems(offered);
         if (combo->findText(current) < 0) combo->addItem(current);   // kept from the build file even if unknown
         combo->setCurrentIndex(combo->findText(current));
         // A support placed by a hero trait cannot be changed here.
@@ -1211,7 +1206,7 @@ void SkillsEditor::rankSupports(int slot) {
                 nlohmann::json& afterList = arrayAt(arrayAt(after["skills"], selKind_.c_str())[selIndex_], "supports");
                 while (static_cast<int>(afterList.size()) <= slot) afterList.push_back(nullptr);
                 if (name == "(empty)") {
-                    afterList = withoutSupport(afterList, slot, skillData_, [this](int k) { return traitLocked(k); });
+                    afterList = withoutSupport(afterList, slot);
                 } else {
                     afterList[slot] = {{"name", name.toStdString()}};
                     initSupport(afterList[slot]);

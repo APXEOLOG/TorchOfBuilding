@@ -419,6 +419,9 @@ int main(int argc, char* argv[]) {
         check(slot4 && slot4->findText("Mass Effect") < 0 && slot4->findText("Control Spell") >= 0 &&
                   slot4->findText("Ailment Termination") >= 0,
               "support dropdowns leave out supports that cannot support the skill");
+        check(slot4 && slot4->findText("Multiple Projectiles") < 0 && skillTab.removeSupport(0) &&
+                  slot4->findText("Multiple Projectiles") >= 0,
+              "a support the skill has in another slot is not offered again until that slot is emptied");
 
         // Slates: each slate's search includes where it is now, at exactly the build's DPS (the copies and Nether
         // King worked out on a copy agree with the board), and the tooltip has its worth and best spot.
@@ -535,9 +538,11 @@ int main(int argc, char* argv[]) {
         const qint64 ms = timer.elapsed();
         if (!slot2) slot2 = rankTab.rankSupportsForTest(1);
         bool sorted = slot2->count() > 10, currentZero = false;
+        const int first = slot2->itemText(0) == "(empty)" ? 1 : 0;   // "(empty)" stays pinned at the top
         for (int i = 0; i < slot2->count(); ++i) {
             const QVariant v = slot2->itemData(i, Qt::UserRole + 7);
-            sorted = sorted && v.isValid() && (i == 0 || v.toDouble() <= slot2->itemData(i - 1, Qt::UserRole + 7).toDouble());
+            if (i < first) continue;
+            sorted = sorted && v.isValid() && (i == first || v.toDouble() <= slot2->itemData(i - 1, Qt::UserRole + 7).toDouble());
             if (i == slot2->currentIndex()) currentZero = std::abs(v.toDouble()) < 1e-12;
         }
         std::printf("    ranked %d supports in %lld ms\n", slot2->count(), static_cast<long long>(ms));
@@ -683,10 +688,20 @@ int main(int argc, char* argv[]) {
               "plain supports swap, but cannot leave a gap before a used slot");
         nlohmann::json& three = moved["skills"]["active"][3]["supports"];
         three = {{{"name", "Multiple Projectiles"}}, {{"name", "Multistrike"}}, {{"name", "Recuperation"}}, nullptr, nullptr};
-        check(!drag.canRemoveSupport(3) && drag.removeSupport(0) && three[0].value("name", "") == "Multistrike" &&
-                  three[1].value("name", "") == "Recuperation" && !three[2].is_object() && drag.removeSupport(1) &&
-                  three[0].value("name", "") == "Multistrike" && !three[1].is_object(),
-              "removing a support moves the later ones up");
+        check(!drag.canRemoveSupport(3) && drag.removeSupport(0) && !three[0].is_object() &&
+                  three[1].value("name", "") == "Multistrike" && three[2].value("name", "") == "Recuperation" &&
+                  drag.removeSupport(2) && three[1].value("name", "") == "Multistrike" && !three[2].is_object(),
+              "removing a support empties only its slot");
+        nlohmann::json gap = moved;
+        SkillsEditor::normalize(gap, game.skills);
+        check(!gap["skills"]["active"][3]["supports"][0].is_object() &&
+                  gap["skills"]["active"][3]["supports"][1].value("name", "") == "Multistrike",
+              "an emptied slot stays empty when the build loads again");
+        drag.selectSkillForTest("active", 0);
+        auto& mainSupports = moved["skills"]["active"][0]["supports"];
+        check(drag.removeSupport(3) && !mainSupports[3].is_object() &&
+                  mainSupports[4].value("name", "").ends_with("(Noble)"),
+              "a support before a Noble can be removed; the Noble stays in its slot");
         // A build listing supports without slots fills slots 1, 2, 3 in order.
         nlohmann::json loose = moved;
         loose["skills"]["active"][3]["supports"] = nlohmann::json::array(

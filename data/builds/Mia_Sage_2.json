@@ -1,0 +1,3278 @@
+{
+ "_comment": "Sample build: Mia's Scent Weaver Sage, her second setup (True Flame Immolation from Immolating World, no supports on it, Secret Origin Unleash prepared by Pungent Stimulant Salt, Ishtar Chant of Conquest follower, one Aura: the boots' Precise Spell Amplification). Made with the app's editors from the owner's in-game checks (2026-10-30/31): her sheet matches row for row, 2 Scattered Spore stacks, 36 Blessing stacks, True Flame Immolation level 51, Strength 196 and Intelligence 223. Her dummy read 3.86T, with hits of 61.3-67.2B and crits of 594.1-648.2B (Double Damage included); the engine gives 3.86T with the Module's Weakness Infiltration minion bug (Config 'weakness infiltration minion bug', 3.51T without it).",
+ "character_level": 97,
+ "config": {
+  "enemy": {
+   "armor_non_physical": 30,
+   "armor_physical": 50,
+   "resistance": 30
+  },
+  "flags": [
+   "dual wielding",
+   "cursed",
+   "elixir skill active"
+  ],
+  "flags_off": [
+   "selves of all realms active",
+   "sealed mana and life",
+   "standing still while attacking",
+   "damage cap per window",
+   "damage cap"
+  ],
+  "vars": {
+   "auras": 1.0,
+   "elixir skills cast recently": 7.0,
+   "follower max spell burst": 3.0
+  }
+ },
+ "dummy_tests": [
+  {
+   "average_dps": 3860000000000.0,
+   "label": "Mia's second setup (2026-10-30)"
+  }
+ ],
+ "equipped": {
+  "Amulet": 15,
+  "Belt": 18,
+  "Boots": 20,
+  "Chest": 14,
+  "Gloves": 19,
+  "Main Hand": 12,
+  "Off Hand": 13,
+  "Ring 1": 16,
+  "Ring 2": 17
+ },
+ "follower": {
+  "ailments": [],
+  "custom_lines": [],
+  "innate": {
+   "name": "Tartarus: Black Hole III",
+   "supports": [
+    "Catalyst",
+    "Reactive Intensification"
+   ]
+  },
+  "letter": {
+   "rarity": "ULT",
+   "slots": 2,
+   "title": "Ishtar Chant of Conquest"
+  },
+  "max_spell_burst": 2,
+  "name": "Ishtar Chant of Conquest",
+  "player_lines": [
+   "The Follower and allies have Spell Aggression",
+   "+50% effect for Spell Aggression applied by the Follower",
+   {
+    "text": "+8% additional Affliction Effect for allies for 4 s when this skill deals damage",
+    "uptime": 0.6666666666666666
+   },
+   {
+    "text": "+15% Life Regeneration Speed for this unit and nearby allies for 3s when this skill is used",
+    "uptime": 0.6666666666666666
+   },
+   "Grants 1 stack of Mystic Spread to allies when casting this skill. There is a 50% chance for allies within this skill's area to gain 1 additional stack of Mystic Spread for each stack of Spell Burst this unit consume",
+   "5% additional Spell Damage taken by enemies (multiplies) for each time this skill hits recently. Stacks up to 2 time(s)",
+   "Inflicts Paralysis on enemies within 10m of this unit when casting the supported skill"
+  ],
+  "skills": [
+   {
+    "name": "Origin Tartarus: Arcane Circle III",
+    "supports": [
+     "Burst Pressurization",
+     "Cooldown Reduction"
+    ]
+   },
+   {
+    "name": "Tartarus: Lightning Beam III",
+    "supports": [
+     "Coercion",
+     "Burst Pressurization"
+    ]
+   }
+  ]
+ },
+ "hero": "Scent Weaver|Sage",
+ "hero_memories": [
+  {
+   "lines": [
+    "+110 Strength",
+    "+10% Cooldown Recovery Speed",
+    "+40% damage",
+    "+40% Skill Area",
+    "+51% Fire Skill Critical Strike Damage",
+    "Base Traits now have Special Memory slots that can be installed with an Ultimate or lower Origin Memory. Reduces the Base Stats and the value of Random Affixes of Memories installed in this slot by 60%",
+    "Base Traits gain additional affixes upon reaching max level"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Cooldown Recovery Speed",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% damage",
+      "tier": "2",
+      "values": [
+       40.0
+      ]
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Skill Area",
+      "tier": "0",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Fire Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       51.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Origin",
+   "revival": {
+    "text": "[Artificial Moon: Origin] Base Traits now have Special Memory slots that can be installed with an Ultimate or lower Origin Memory. Reduces the Base Stats and the value of Random Affixes of Memories installed in this slot by 60% | Base Traits gain additional affixes upon reaching max level",
+    "values": []
+   },
+   "slot": "Origin",
+   "trait_level_bonus": 3
+  },
+  {
+   "lines": [
+    "+403 Max Life",
+    "+27% Affliction Effect",
+    "+10% Cast Speed",
+    "+47% Cold Skill Critical Strike Damage",
+    "+30% Affliction Effect"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Affliction Effect",
+      "tier": "1",
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": "+#% Cast Speed",
+      "tier": "2",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       47.0
+      ]
+     },
+     {
+      "family": "+#% Affliction Effect",
+      "tier": "1",
+      "values": [
+       30.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Discipline",
+   "slot": "Discipline",
+   "trait_level_bonus": 3
+  },
+  {
+   "lines": [
+    "+30% Movement Speed",
+    "+51% damage",
+    "+14% Affliction Effect",
+    "+104% Spell Critical Strike Rating",
+    "+63% Fire Skill Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% damage",
+      "tier": "1",
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": "+#% Affliction Effect",
+      "tier": "2",
+      "values": [
+       14.0
+      ]
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Spell Critical Strike Rating",
+      "tier": "0",
+      "values": []
+     },
+     {
+      "family": "+#% Fire Skill Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       63.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Progress",
+   "slot": "Progress",
+   "trait_level_bonus": 3
+  },
+  {
+   "lines": [
+    "+36 Intelligence",
+    "+2 to Hero Trait Level",
+    "+24% Affliction Effect",
+    "+32% Spell Critical Strike Rating",
+    "+19% Fire Skill Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+# to Hero Trait Level",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Affliction Effect",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Fire Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       47.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "slot": "Base",
+   "trait_level_bonus": 4
+  }
+ ],
+ "inventory": [
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        272.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        180.0,
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Malign Embrace"
+    }
+   },
+   "id": 1,
+   "lines": [
+    "+120 gear Energy Shield",
+    "+272 gear Energy Shield",
+    "+2 Max Tangle Quantity",
+    "+180 Spell Critical Strike Rating and +18% additional damage on Critical Strike for each activated Tangle",
+    "Nearby enemies are guaranteed to land Critical Strikes"
+   ],
+   "name": "Malign Embrace",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Sacrificer's Necklace",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       88.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1052002,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       433.0
+      ]
+     },
+     {
+      "family": 1302000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       2.0
+      ]
+     },
+     {
+      "family": 1402012,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302003,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       19.0
+      ]
+     },
+     {
+      "family": 1082002,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       25.0
+      ]
+     },
+     {
+      "family": 1402000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       42.0
+      ]
+     }
+    ],
+    "type": "Necklace"
+   },
+   "id": 2,
+   "lines": [
+    "+24 Intelligence",
+    "+88 Max Energy Shield",
+    "+433 Max Energy Shield",
+    "+2 Active Skill Level",
+    "Gains Spell Aggression when casting a Spell Skill",
+    "+26% Spell Aggression Effect",
+    "+19% Aura Effect",
+    "+25% Lightning Resistance",
+    "+42% Projectile Speed"
+   ],
+   "name": "Sacrificer's Necklace",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "base": "Magic Girdle",
+    "base_affixes": [],
+    "blending": {
+     "text": "[Bunch] +1 to Max Focus Blessing Stacks | +3% additional Spell Damage per stack of Focus Blessing owned",
+     "values": []
+    },
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1092302,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       52.0
+      ]
+     },
+     {
+      "family": 1152304,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": 1052302,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       349.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1082303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1082302,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1082300,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       21.0
+      ]
+     }
+    ],
+    "type": "Belt"
+   },
+   "id": 3,
+   "lines": [
+    "+80 Max Energy Shield",
+    "+52 Intelligence",
+    "+15% Defense",
+    "+349 Max Energy Shield",
+    "+27% Erosion Resistance",
+    "+27% Lightning Resistance",
+    "+21% Fire Resistance",
+    "[Bunch] +1 to Max Focus Blessing Stacks",
+    "+3% additional Spell Damage per stack of Focus Blessing owned"
+   ],
+   "name": "Magic Girdle",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "base": "Myriad Radiance Ward Ring",
+    "base_affixes": [
+     {
+      "text": "+(5–10)% Erosion Resistance",
+      "values": [
+       9.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1402109,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": 1052102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       419.0
+      ]
+     },
+     {
+      "family": 1042101,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402112,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     },
+     {
+      "family": 1409027,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1082101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 4,
+   "lines": [
+    "+4% Elemental Resistance",
+    "+9% Erosion Resistance",
+    "+15% Armor DMG Mitigation Penetration",
+    "+419 Max Energy Shield",
+    "+18% Attack and Spell Block Chance",
+    "+34 to Max Frostbite Rating",
+    "100% chance to gain a Barrier for every 5 m you move",
+    "+27% Cold Resistance"
+   ],
+   "name": "Myriad Radiance Ward Ring",
+   "slot": "Ring 1"
+  },
+  {
+   "craft": {
+    "base": "Eternal Gloom Darkness Ring",
+    "base_affixes": [
+     {
+      "text": "+(6–8)% Attack and Cast Speed",
+      "values": [
+       7.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1402104,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": 1042101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1052102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       351.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402106,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     },
+     {
+      "family": 1082100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       19.0
+      ]
+     },
+     {
+      "family": 1302103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       59.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 5,
+   "lines": [
+    "+12% Erosion Resistance",
+    "+7% Attack and Cast Speed",
+    "+20% Elemental and Erosion Resistance Penetration",
+    "+13% Attack and Spell Block Chance",
+    "+351 Max Energy Shield",
+    "+26% chance to deal Double Damage",
+    "+19% Fire Resistance",
+    "+59% Critical Strike Damage"
+   ],
+   "name": "Eternal Gloom Darkness Ring",
+   "slot": "Ring 2"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(5–7)% Armor DMG Mitigation Penetration",
+      "values": [
+       6.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1153212,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       21.0
+      ]
+     },
+     {
+      "family": 1093200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       101.0
+      ]
+     },
+     {
+      "family": 1073200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       137.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1403227,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       46.0
+      ]
+     },
+     {
+      "family": 1113205,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       84.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       47.0,
+       47.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+55 Spell Critical Strike Rating",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "id": 6,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+6% Armor DMG Mitigation Penetration",
+    "+21% Armor DMG Mitigation Penetration",
+    "+101 Intelligence",
+    "+137% Spell Damage",
+    "+46% Tangle Damage Enhancement",
+    "+84% Spell Critical Strike Damage",
+    "+47% Cast Speed",
+    "+47% Minion Cast Speed",
+    "+55 Spell Critical Strike Rating"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(5–7)% Armor DMG Mitigation Penetration",
+      "values": [
+       6.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1303200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1073200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       131.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1403227,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       47.0
+      ]
+     },
+     {
+      "family": 1113205,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       82.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       38.0,
+       38.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+6% Armor DMG Mitigation Penetration",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "id": 7,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+6% Armor DMG Mitigation Penetration",
+    "+3 Spell Skill Level",
+    "+3 Cold Skill Level",
+    "+131% Spell Damage",
+    "+47% Tangle Damage Enhancement",
+    "+82% Spell Critical Strike Damage",
+    "+38% Cast Speed",
+    "+38% Minion Cast Speed",
+    "+6% Armor DMG Mitigation Penetration"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "corrosion": "mutation",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<You have a random Lv. 20 Precise Bonus Damage Aura>",
+       "index": 0,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        16.0,
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "mutation": {
+      "text": "Has Hasten",
+      "values": []
+     },
+     "name": "Lone Walker's Boots"
+    }
+   },
+   "id": 8,
+   "lines": [
+    "+1615 gear Evasion",
+    "You have a Lv. 20 Precise Spell Amplification.",
+    "+50% Movement Speed",
+    "+16% Aura effect when affected by 5 or more Auras",
+    "+2% Aura Effect per +3% Sealed Mana Compensation",
+    "Has Hasten"
+   ],
+   "name": "Lone Walker's Boots",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        350.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        33.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        13.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": []
+      }
+     ],
+     "name": "Israfel's Laws"
+    }
+   },
+   "id": 9,
+   "lines": [
+    "+120 gear Energy Shield",
+    "+350 gear Energy Shield",
+    "+33% Blessing Duration",
+    "+13% additional Cold Damage for every stack of Focus Blessing",
+    "+4% Critical Strike Damage per stack of Focus Blessing owned"
+   ],
+   "name": "Israfel's Laws",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+20% Block Ratio",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Silent Avowal",
+     "lines": [
+      {
+       "corroded": false,
+       "text": "Absolve My Sin",
+       "values": []
+      },
+      {
+       "corroded": false,
+       "text": "Wield My Sword",
+       "values": []
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2513209,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521453,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       14.0
+      ]
+     },
+     {
+      "family": 2521405,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       10.0
+      ]
+     },
+     {
+      "family": 2521408,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Chest"
+   },
+   "id": 10,
+   "lines": [
+    "+20% Block Ratio",
+    "+2 Active Skill Level",
+    "Inflicts Cold Infiltration when dealing damage. Interval for each enemy: 1 s",
+    "When Minions deal damage, inflicts Cold Infiltration. Interval for each enemy: 1 s",
+    "+14% Cold Infiltration Effect",
+    "+10% Elemental Resistance",
+    "+13% Aura Effect",
+    "Absolve My Sin",
+    "Wield My Sword"
+   ],
+   "name": "Vorax Limb: Chest",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        195.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        2291.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        29.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        39.0
+       ]
+      }
+     ],
+     "name": "Magmaskull"
+    }
+   },
+   "energy": 61,
+   "id": 11,
+   "lines": [
+    "+1777 Gear Armor",
+    "+195 Max Life",
+    "+2291 Gear Armor",
+    "Changes the initially inflicted Affliction to 100",
+    "Affliction gains an additional effect: + 29% additional Hit Fire Damage taken, up to +160%",
+    "-6 Affliction Per Second for every +10% Affliction Effect",
+    "Main Skill is supported by Lv. 39 Cataclysm"
+   ],
+   "name": "Magmaskull",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(5–7)% Armor DMG Mitigation Penetration",
+      "values": [
+       5.0
+      ]
+     },
+     {
+      "text": "+1 to Max Tenacity Blessing Stacks",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1153212,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1153205,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1303204,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     },
+     {
+      "family": 1403202,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       128.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       43.0,
+       43.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "The Main Skill is supported by Lv. 25 Control Spell",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "energy": 61,
+   "id": 12,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+5% Armor DMG Mitigation Penetration",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+22% Armor DMG Mitigation Penetration",
+    "+3 Cold Skill Level",
+    "+3 Fire Skill Level",
+    "+36% chance to deal Double Damage",
+    "+128% Elemental Damage",
+    "+43% Cast Speed",
+    "+43% Minion Cast Speed",
+    "The Main Skill is supported by Lv. 25 Control Spell"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+1 to Max Tenacity Blessing Stacks",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1303201,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1153205,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1303204,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     },
+     {
+      "family": 1403202,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       129.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       44.0,
+       44.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+8% All Stats",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "energy": 47,
+   "id": 13,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+27% Elemental and Erosion Resistance Penetration",
+    "+3 Fire Skill Level",
+    "+3 Cold Skill Level",
+    "+36% chance to deal Double Damage",
+    "+129% Elemental Damage",
+    "+44% Cast Speed",
+    "+44% Minion Cast Speed",
+    "+8% All Stats"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "Ranger's Rag",
+    "base_affixes": [
+     {
+      "text": "+(3–5)% Max Elemental Resistance",
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1206000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1406010,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     },
+     {
+      "family": 1046000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       248.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1086004,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     },
+     {
+      "family": 1406007,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1086001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "type": "STR Chest Armor"
+   },
+   "energy": 122,
+   "id": 14,
+   "lines": [
+    "+2240 Gear Armor",
+    "+3% Max Elemental Resistance",
+    "You can cast 1 additional Curses",
+    "Converts 36% of Erosion Damage taken to Fire Damage",
+    "+248 Max Life",
+    "+8% Elemental Resistance",
+    "+16% Strength",
+    "+32% Cold Resistance"
+   ],
+   "name": "Ranger's Rag",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<A Random Blessing Buff Affix>",
+       "index": 0,
+       "values": [
+        7.0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "corroded": true,
+       "values": []
+      },
+      {
+       "corroded": true,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Immolating World"
+    }
+   },
+   "id": 15,
+   "lines": [
+    "+24 Intelligence",
+    "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)",
+    "Replaces the Main Skill with Lv. 23 True Flame Immolation",
+    "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
+    "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing"
+   ],
+   "name": "Immolating World",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "base": "Depicted Ward Ring",
+    "base_affixes": [
+     {
+      "text": "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1152108,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1092100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       48.0
+      ]
+     },
+     {
+      "family": 1042100,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       223.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302104,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       10.0,
+       10.0
+      ]
+     },
+     {
+      "family": 1082100,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     },
+     {
+      "family": 1082102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       35.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 16,
+   "lines": [
+    "+3% Elemental Resistance",
+    "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+48 Strength",
+    "+223 Max Life",
+    "+10% Elemental Resistance",
+    "+10% Erosion Resistance",
+    "+32% Fire Resistance",
+    "+35% Lightning Resistance"
+   ],
+   "name": "Depicted Ward Ring",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+1 to Max Tenacity Blessing Stacks",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Heart of Rock",
+     "lines": [
+      {
+       "corroded": false,
+       "text": "+1 to Max Tenacity Blessing Stacks",
+       "values": []
+      },
+      {
+       "corroded": false,
+       "text": "+(15–20)% Fire Damage per stack of Tenacity Blessing owned. Stacks up to 6 time(s)",
+       "values": [
+        20.0
+       ]
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2511815,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 2511810,
+      "tier": "0",
+      "upgrade": 0,
+      "values": []
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521821,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 2524306,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Digits"
+   },
+   "id": 17,
+   "lines": [
+    "+1 to Max Tenacity Blessing Stacks",
+    "+22% Evasion",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+5% additional damage",
+    "100% chance to gain a Barrier for every 5 m you move",
+    "+32% Cooldown Recovery Speed",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+20% Fire Damage per stack of Tenacity Blessing owned. Stacks up to 6 time(s)"
+   ],
+   "name": "Vorax Limb: Digits",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "blending": {
+     "text": "[Affliction] +30 Affliction inflicted per second | +30% additional Affliction effect",
+     "values": []
+    },
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        27.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        41.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        13.0
+       ]
+      }
+     ],
+     "name": "Omni-Elixir Notes"
+    }
+   },
+   "id": 18,
+   "lines": [
+    "+110 Max Life",
+    "+27% Max Life and Max Mana",
+    "+18% Defense",
+    "+41% Elixir Skill Effect",
+    "Elixir Skills gain 4 Charging Progress every second",
+    "+13% additional damage for you and your Minions for every Elixir Skill cast recently. Stacks up to 5 time(s)",
+    "[Affliction] +30 Affliction inflicted per second",
+    "+30% additional Affliction effect"
+   ],
+   "name": "Omni-Elixir Notes",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "aember",
+    "kind": "legendary",
+    "legendary": {
+     "aember": [
+      {
+       "text": "+(15–20)% chance to Mark the target on hit",
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "text": "+1 to Max Tenacity Blessing Stacks",
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": true,
+       "values": [
+        492.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": []
+      }
+     ],
+     "name": "Israfel's Laws"
+    }
+   },
+   "energy": 61,
+   "id": 19,
+   "lines": [
+    "+492 gear Energy Shield",
+    "+20% Blessing Duration",
+    "+18% additional Cold Damage for every stack of Focus Blessing",
+    "+4% Critical Strike Damage per stack of Focus Blessing owned",
+    "+20% chance to Mark the target on hit",
+    "+1 to Max Tenacity Blessing Stacks"
+   ],
+   "name": "Israfel's Laws",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "mutation",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<You have a random Lv. 20 Precise Bonus Damage Aura>",
+       "index": 0,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        23.0,
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "mutation": {
+      "text": "Has Hasten",
+      "values": []
+     },
+     "name": "Lone Walker's Boots"
+    }
+   },
+   "energy": 61,
+   "id": 20,
+   "lines": [
+    "+1615 gear Evasion",
+    "You have a Lv. 20 Precise Spell Amplification.",
+    "+50% Movement Speed",
+    "+23% Aura effect when affected by 5 or more Auras",
+    "+2% Aura Effect per +3% Sealed Mana Compensation",
+    "Has Hasten"
+   ],
+   "name": "Lone Walker's Boots",
+   "slot": "Boots"
+  }
+ ],
+ "items": [
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<A Random Blessing Buff Affix>",
+       "index": 0,
+       "values": [
+        7.0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "corroded": true,
+       "values": []
+      },
+      {
+       "corroded": true,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Immolating World"
+    }
+   },
+   "id": 15,
+   "lines": [
+    "+24 Intelligence",
+    "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)",
+    "Replaces the Main Skill with Lv. 23 True Flame Immolation",
+    "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
+    "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing"
+   ],
+   "name": "Immolating World",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "blending": {
+     "text": "[Affliction] +30 Affliction inflicted per second | +30% additional Affliction effect",
+     "values": []
+    },
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        27.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        41.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        13.0
+       ]
+      }
+     ],
+     "name": "Omni-Elixir Notes"
+    }
+   },
+   "id": 18,
+   "lines": [
+    "+110 Max Life",
+    "+27% Max Life and Max Mana",
+    "+18% Defense",
+    "+41% Elixir Skill Effect",
+    "Elixir Skills gain 4 Charging Progress every second",
+    "+13% additional damage for you and your Minions for every Elixir Skill cast recently. Stacks up to 5 time(s)",
+    "[Affliction] +30 Affliction inflicted per second",
+    "+30% additional Affliction effect"
+   ],
+   "name": "Omni-Elixir Notes",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "mutation",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<You have a random Lv. 20 Precise Bonus Damage Aura>",
+       "index": 0,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        23.0,
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "mutation": {
+      "text": "Has Hasten",
+      "values": []
+     },
+     "name": "Lone Walker's Boots"
+    }
+   },
+   "energy": 61,
+   "id": 20,
+   "lines": [
+    "+1615 gear Evasion",
+    "You have a Lv. 20 Precise Spell Amplification.",
+    "+50% Movement Speed",
+    "+23% Aura effect when affected by 5 or more Auras",
+    "+2% Aura Effect per +3% Sealed Mana Compensation",
+    "Has Hasten"
+   ],
+   "name": "Lone Walker's Boots",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "base": "Ranger's Rag",
+    "base_affixes": [
+     {
+      "text": "+(3–5)% Max Elemental Resistance",
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1206000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1406010,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     },
+     {
+      "family": 1046000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       248.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1086004,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     },
+     {
+      "family": 1406007,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1086001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "type": "STR Chest Armor"
+   },
+   "energy": 122,
+   "id": 14,
+   "lines": [
+    "+2240 Gear Armor",
+    "+3% Max Elemental Resistance",
+    "You can cast 1 additional Curses",
+    "Converts 36% of Erosion Damage taken to Fire Damage",
+    "+248 Max Life",
+    "+8% Elemental Resistance",
+    "+16% Strength",
+    "+32% Cold Resistance"
+   ],
+   "name": "Ranger's Rag",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "aember",
+    "kind": "legendary",
+    "legendary": {
+     "aember": [
+      {
+       "text": "+(15–20)% chance to Mark the target on hit",
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "text": "+1 to Max Tenacity Blessing Stacks",
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": true,
+       "values": [
+        492.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": []
+      }
+     ],
+     "name": "Israfel's Laws"
+    }
+   },
+   "energy": 61,
+   "id": 19,
+   "lines": [
+    "+492 gear Energy Shield",
+    "+20% Blessing Duration",
+    "+18% additional Cold Damage for every stack of Focus Blessing",
+    "+4% Critical Strike Damage per stack of Focus Blessing owned",
+    "+20% chance to Mark the target on hit",
+    "+1 to Max Tenacity Blessing Stacks"
+   ],
+   "name": "Israfel's Laws",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(5–7)% Armor DMG Mitigation Penetration",
+      "values": [
+       5.0
+      ]
+     },
+     {
+      "text": "+1 to Max Tenacity Blessing Stacks",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1153212,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1153205,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1303204,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     },
+     {
+      "family": 1403202,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       128.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       43.0,
+       43.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "The Main Skill is supported by Lv. 25 Control Spell",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "energy": 61,
+   "id": 12,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+5% Armor DMG Mitigation Penetration",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+22% Armor DMG Mitigation Penetration",
+    "+3 Cold Skill Level",
+    "+3 Fire Skill Level",
+    "+36% chance to deal Double Damage",
+    "+128% Elemental Damage",
+    "+43% Cast Speed",
+    "+43% Minion Cast Speed",
+    "The Main Skill is supported by Lv. 25 Control Spell"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+1 to Max Tenacity Blessing Stacks",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1303201,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1153205,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1303204,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     },
+     {
+      "family": 1403202,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       129.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       44.0,
+       44.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+8% All Stats",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "energy": 47,
+   "id": 13,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+27% Elemental and Erosion Resistance Penetration",
+    "+3 Fire Skill Level",
+    "+3 Cold Skill Level",
+    "+36% chance to deal Double Damage",
+    "+129% Elemental Damage",
+    "+44% Cast Speed",
+    "+44% Minion Cast Speed",
+    "+8% All Stats"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "Depicted Ward Ring",
+    "base_affixes": [
+     {
+      "text": "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1152108,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1092100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       48.0
+      ]
+     },
+     {
+      "family": 1042100,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       223.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302104,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       10.0,
+       10.0
+      ]
+     },
+     {
+      "family": 1082100,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     },
+     {
+      "family": 1082102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       35.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 16,
+   "lines": [
+    "+3% Elemental Resistance",
+    "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+48 Strength",
+    "+223 Max Life",
+    "+10% Elemental Resistance",
+    "+10% Erosion Resistance",
+    "+32% Fire Resistance",
+    "+35% Lightning Resistance"
+   ],
+   "name": "Depicted Ward Ring",
+   "slot": "Ring 1"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+1 to Max Tenacity Blessing Stacks",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Heart of Rock",
+     "lines": [
+      {
+       "corroded": false,
+       "text": "+1 to Max Tenacity Blessing Stacks",
+       "values": []
+      },
+      {
+       "corroded": false,
+       "text": "+(15–20)% Fire Damage per stack of Tenacity Blessing owned. Stacks up to 6 time(s)",
+       "values": [
+        20.0
+       ]
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2511815,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 2511810,
+      "tier": "0",
+      "upgrade": 0,
+      "values": []
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521821,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 2524306,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Digits"
+   },
+   "id": 17,
+   "lines": [
+    "+1 to Max Tenacity Blessing Stacks",
+    "+22% Evasion",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+5% additional damage",
+    "100% chance to gain a Barrier for every 5 m you move",
+    "+32% Cooldown Recovery Speed",
+    "+1 to Max Tenacity Blessing Stacks",
+    "+20% Fire Damage per stack of Tenacity Blessing owned. Stacks up to 6 time(s)"
+   ],
+   "name": "Vorax Limb: Digits",
+   "slot": "Ring 2"
+  }
+ ],
+ "pactspirits": [
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Slow Effect Mitigation",
+     "values": []
+    },
+    "1": {
+     "name": "Micro Fate: Slow Effect Mitigation",
+     "values": [
+      -52.0
+     ]
+    },
+    "2": {
+     "name": "Micro Fate: Intelligence",
+     "values": [
+      15.0
+     ]
+    },
+    "3": {
+     "name": "Micro Fate: Intelligence",
+     "values": [
+      15.0
+     ]
+    },
+    "6": {
+     "name": "Kismet: Deeproot",
+     "values": []
+    },
+    "7": {
+     "name": "Kismet: Longevity Tree",
+     "values": []
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+35% Elixir Skill Effect",
+    "+8% additional damage and Minion Damage while an Elixir Skill is active",
+    "+10% Movement Speed while an Elixir Skill is active",
+    "1.5% Elixir Skill Effect for every Elixir Skill cast recently. Stacks up to 12 time(s)",
+    "-45% Slow Effect received",
+    "-52% Slow Effect received",
+    "+15 Intelligence",
+    "+15 Intelligence",
+    "+2% Movement Speed",
+    "+2% Movement Speed",
+    "Obtain a Lv. 20 Precise: Rejuvenation buff",
+    "+3% Max Elemental Resistance",
+    "+4% Movement Speed",
+    "+6% damage"
+   ],
+   "name": "Elixir Fairies"
+  },
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30.0,
+      30.0
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+19% additional Elemental Damage dealt by Spell Skills",
+    "1.2% Elemental Resistance Penetration when hitting an enemy with Elemental Damage, stacking up to 4 times",
+    "+3% Elemental Resistance Penetration every time you hit an enemy with Elemental Damage recently. Stacks up to 4 times",
+    "+4% additional damage",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+12% Elemental Damage",
+    "Damage Penetrates 2% Elemental Resistance",
+    "Damage Penetrates 2% Elemental Resistance",
+    "+4% Cast Speed",
+    "+4% Cast Speed",
+    "+24% Elemental Damage",
+    "Damage Penetrates 4% Elemental Resistance",
+    "+8% Cast Speed",
+    "+6% damage"
+   ],
+   "name": "Dreamweaver"
+  },
+  {
+   "fates": {
+    "2": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30.0,
+      30.0
+     ]
+    },
+    "3": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": []
+    },
+    "4": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      30.0,
+      30.0
+     ]
+    },
+    "5": {
+     "name": "Micro Fate: Critical Strike Rating",
+     "values": [
+      29.0,
+      30.0
+     ]
+    },
+    "7": {
+     "name": "Dual Kismet: Fish in a Cage",
+     "values": []
+    },
+    "8": {
+     "name": "Dual Kismet: Fish in a Cage",
+     "values": []
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+40% Movement Speed if you haven't been hit recently",
+    "+8% Movement Speed",
+    "+20% Movement Speed",
+    "-4% additional damage taken",
+    "2.5% Elemental Resistance",
+    "2.5% Elemental Resistance",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+30% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+29% Critical Strike Rating",
+    "+30% Minion Critical Strike Rating",
+    "+5% Elemental Resistance",
+    "Immune to Elemental Ailments",
+    "-25% Erosion Resistance",
+    "+6% damage"
+   ],
+   "name": "Preserver of Eternity"
+  }
+ ],
+ "schema": 1,
+ "skills": {
+  "active": [
+   {
+    "granted_by": "Immolating World",
+    "level": 23,
+    "name": "True Flame Immolation",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "ingredients": [
+     "Scattered Spore",
+     "Resilient Moss",
+     "Husk"
+    ],
+    "name": "Scorpion Stinger Distillate",
+    "supports": [
+     {
+      "bonus": "duration",
+      "line_tiers": [
+       "1",
+       "1"
+      ],
+      "name": "Activation Medium: Perpetual Motion",
+      "values": [
+       14.0
+      ]
+     },
+     {
+      "level": 17,
+      "name": "Hyper Metabolism"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "name": "Tenacity Dew",
+    "supports": [
+     {
+      "bonus": "duration",
+      "line_tiers": [
+       "1",
+       "1"
+      ],
+      "name": "Activation Medium: Perpetual Motion",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "level": 17,
+      "name": "Hyper Metabolism"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "module_affixes": [
+     "Resistance Protocol",
+     "Haste Protocol"
+    ],
+    "name": "Module: Ratlin Stormer Captain",
+    "supports": [
+     {
+      "bonus": "cooldown",
+      "line_tiers": [
+       "2",
+       "1"
+      ],
+      "name": "Activation Medium: Minion",
+      "values": [
+       29.0
+      ]
+     },
+     {
+      "name": "Weakness Infiltration"
+     },
+     {
+      "lines": [
+       "When there is 1 or more Minions summoned by the supported skill, 4.3% of damage taken is transferred to a Minion summoned by the supported skill"
+      ],
+      "name": "Modularization: Shared Burden (Magnificent)",
+      "stars": 1,
+      "tier": "1",
+      "values": [
+       4.3
+      ]
+     },
+     {
+      "name": "Blind"
+     },
+     {
+      "lines": [
+       "Minions summoned by the supported skill are immune to damage",
+       "-99% additional damage for Minions summoned by the supported skill",
+       "+1.2% additional damage for the summoner when there is at least 1 Minion summoned by the supported skill"
+      ],
+      "name": "Modularization: Sever (Noble)",
+      "stars": 1,
+      "tier": "1",
+      "values": [
+       1.2
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Secret Origin Unleash",
+    "supports": [
+     {
+      "name": "Mass Effect"
+     },
+     {
+      "name": "Well-Fought Battle"
+     },
+     {
+      "name": "Extended Duration"
+     },
+     null,
+     null
+    ]
+   }
+  ],
+  "main": "True Flame Immolation",
+  "passive": [
+   {
+    "enabled": false,
+    "name": "Precise: Frigid Domain",
+    "supports": [
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Restrain"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": false,
+    "name": "Precise: Charged Flames",
+    "supports": [
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Restrain"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": false,
+    "name": "Precise: Domain Expansion",
+    "supports": [
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Restrain"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": false,
+    "name": "Precise: Swiftness",
+    "supports": [
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Restrain"
+     },
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ },
+ "slates": [
+  {
+   "cell": [
+    2,
+    3
+   ],
+   "core_count": 2,
+   "core_talents": [
+    "Fluke",
+    "Sacrifice"
+   ],
+   "flip": true,
+   "kind": "legendary",
+   "lines": [
+    "Gains Blur per 5 stacks of Wilt inflicted",
+    "+5% Dexterity"
+   ],
+   "mods": [
+    {
+     "god": "Shadowmaster",
+     "kind": "legendary",
+     "name": "",
+     "text": "Gains Blur per 5 stacks of Wilt inflicted"
+    },
+    {
+     "god": "Assassin",
+     "kind": "medium",
+     "name": "",
+     "text": "+5% Dexterity"
+    }
+   ],
+   "name": "Pedigree of Gods",
+   "rotation": 0,
+   "shape": "Pedigree of Gods",
+   "side": "",
+   "slate": "Pedigree of Gods"
+  },
+  {
+   "cell": [
+    2,
+    1
+   ],
+   "flip": false,
+   "kind": "sparks",
+   "lines": [
+    "+14% additional Cold Damage on Critical Strike",
+    "+1 Fire Skill Level",
+    "+1 Spell Skill Level",
+    "+20% Elixir Skill Effect(Max Active Divinity: 1)"
+   ],
+   "name": "When Sparks Set the Prairie Ablaze",
+   "rotation": 0,
+   "shape": "1x1",
+   "side": "All",
+   "slate": "When Sparks Set the Prairie Ablaze"
+  },
+  {
+   "branded": [
+    "When Judgment is active, +10% Effect Increase Multiplier for A Corner of Divinity and Fallen Starlight along the connecting line",
+    "+14% additional Cold Damage on Critical Strike",
+    "When Judgment is active, +10% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line"
+   ],
+   "cell": [
+    1,
+    4
+   ],
+   "divinity": "Judgment",
+   "fixed": [
+    "When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line"
+   ],
+   "inactive_lines": [],
+   "kind": "netherking",
+   "lines": [
+    "When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line",
+    "When Judgment is active, +7% Effect Increase Multiplier for A Corner of Divinity and Fallen Starlight along the connecting line",
+    "+9.8% additional Cold Damage on Critical Strike",
+    "When Judgment is active, +7% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line"
+   ],
+   "name": "Nether King's Divinity",
+   "rotation": 0,
+   "shape": "Nether King",
+   "slate": "Nether King's Divinity",
+   "status": "Judgment active. Slates on its lines: 5 (+52%), 6 (+52%), 7 (+52%)."
+  },
+  {
+   "cell": [
+    5,
+    3
+   ],
+   "flip": false,
+   "kind": "sparks",
+   "lines": [
+    "+1 Spell Skill Level"
+   ],
+   "name": "Sparks of Moth Fire",
+   "rotation": 0,
+   "shape": "1x1",
+   "side": "Up",
+   "slate": "Sparks of Moth Fire"
+  },
+  {
+   "branded": [
+    "+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)",
+    "+1 Spell Skill Level",
+    "+1 Fire Skill Level"
+   ],
+   "cell": [
+    0,
+    2
+   ],
+   "effective_lines": [
+    "+7.6% Spell Critical Strike Damage per stack of Focus Blessing owned(Max Active Divinity: 1)",
+    "+2 Cold Skill Level",
+    "+2 to Max Focus Blessing Stacks(Max Active Divinity: 1)",
+    "+2 Spell Skill Level",
+    "+2 Fire Skill Level"
+   ],
+   "fixed": [
+    "+5% Spell Critical Strike Damage per stack of Focus Blessing owned(Max Active Divinity: 1)",
+    "+1 Cold Skill Level"
+   ],
+   "flip": false,
+   "god": "Goddess of Knowledge",
+   "kind": "god",
+   "lines": [
+    "+5% Spell Critical Strike Damage per stack of Focus Blessing owned(Max Active Divinity: 1)",
+    "+1 Cold Skill Level",
+    "+1 to Max Focus Blessing Stacks(Max Active Divinity: 1)",
+    "+1 Spell Skill Level",
+    "+1 Fire Skill Level"
+   ],
+   "name": "Goddess of Knowledge's Divinity (L)",
+   "rotation": 3,
+   "shape": "L",
+   "status": "On Judgment's line: +52% effect"
+  },
+  {
+   "cell": [
+    0,
+    2
+   ],
+   "effective_lines": [
+    "+12.2% Minion Damage",
+    "+18.2% chance for Minions to inflict Damaging Ailments",
+    "+18.2% Sentry Damage",
+    "+2 to All Skills' Levels(Max Active Divinity: 1)",
+    "+2 to Max Tenacity Blessing Stacks(Max Active Divinity: 1)"
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+8% Minion Damage",
+    "+12% chance for Minions to inflict Damaging Ailments",
+    "+12% Sentry Damage",
+    "+1 to All Skills' Levels(Max Active Divinity: 1)",
+    "+1 to Max Tenacity Blessing Stacks(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Machinist",
+     "kind": "micro",
+     "name": "",
+     "text": "+8% Minion Damage | +12% chance for Minions to inflict Damaging Ailments"
+    },
+    {
+     "god": "God of Machines",
+     "kind": "micro",
+     "name": "",
+     "text": "+12% Sentry Damage"
+    },
+    {
+     "god": "Lich",
+     "kind": "legendary",
+     "name": "",
+     "text": "+1 to All Skills' Levels(Max Active Divinity: 1)"
+    },
+    {
+     "god": "God of Might",
+     "kind": "legendary",
+     "name": "",
+     "text": "+1 to Max Tenacity Blessing Stacks(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight",
+   "status": "On Judgment's line: +52% effect"
+  },
+  {
+   "branded": [
+    "+3% Movement Speed for each activated Tangle(Max Active Divinity: 1)",
+    "+1 Spell Skill Level"
+   ],
+   "cell": [
+    3,
+    1
+   ],
+   "effective_lines": [
+    "+2 Cold Skill Level",
+    "+2 to Max Focus Blessing Stacks",
+    "Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)",
+    "+4.6% Movement Speed for each activated Tangle(Max Active Divinity: 1)",
+    "+2 Spell Skill Level"
+   ],
+   "fixed": [
+    "+1 Cold Skill Level",
+    "+1 to Max Focus Blessing Stacks | Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)"
+   ],
+   "flip": true,
+   "god": "Goddess of Knowledge",
+   "kind": "god",
+   "lines": [
+    "+1 Cold Skill Level",
+    "+1 to Max Focus Blessing Stacks",
+    "Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)",
+    "+3% Movement Speed for each activated Tangle(Max Active Divinity: 1)",
+    "+1 Spell Skill Level"
+   ],
+   "name": "Goddess of Knowledge's Divinity (L)",
+   "rotation": 1,
+   "shape": "L",
+   "status": "On Judgment's line: +52% effect"
+  },
+  {
+   "cell": [
+    2,
+    0
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+9% Erosion Damage",
+    "+8 Dexterity",
+    "+9% Cold Damage",
+    "+9% Minion Cold Damage",
+    "+20% Elixir Skill Effect(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Shadowmaster",
+     "kind": "micro",
+     "name": "",
+     "text": "+9% Erosion Damage"
+    },
+    {
+     "god": "Assassin",
+     "kind": "micro",
+     "name": "",
+     "text": "+8 Dexterity"
+    },
+    {
+     "god": "Prophet",
+     "kind": "micro",
+     "name": "",
+     "text": "+9% Cold Damage | +9% Minion Cold Damage"
+    },
+    {
+     "god": "Steel Vanguard",
+     "kind": "legendary",
+     "name": "",
+     "text": "+20% Elixir Skill Effect(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  }
+ ],
+ "talents": [
+  {
+   "board": "Goddess_of_Knowledge",
+   "core": [
+    "Insight",
+    "Acquaintance"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     0,
+     3
+    ],
+    [
+     6,
+     1,
+     1
+    ],
+    [
+     6,
+     3,
+     1
+    ]
+   ],
+   "slot": "main"
+  },
+  {
+   "board": "Magister",
+   "core": [
+    "Bunch"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     3,
+     0,
+     1
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     5,
+     2,
+     1
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     3,
+     1
+    ],
+    [
+     1,
+     1,
+     2
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     6,
+     1,
+     1
+    ]
+   ],
+   "slot": "sub"
+  },
+  {
+   "board": "Warlord",
+   "core": [],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     3,
+     3,
+     3
+    ],
+    [
+     4,
+     1,
+     1
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     4,
+     3,
+     1
+    ],
+    [
+     4,
+     4,
+     3
+    ],
+    [
+     5,
+     2,
+     1
+    ],
+    [
+     5,
+     4,
+     3
+    ],
+    [
+     6,
+     1,
+     1
+    ],
+    [
+     6,
+     3,
+     1
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ]
+   ],
+   "prism": {
+    "amplify": true,
+    "area": "3x4",
+    "base_text": "+75% to the effects of Random Affixes on this Prism",
+    "base_values": [],
+    "lines": [],
+    "name": "Ethereal Prism",
+    "rarity": "legendary",
+    "slot": [
+     5,
+     1
+    ],
+    "slot2": "All Legendary Medium Talent within the area also gain: 10.5% Sealed Mana Compensation",
+    "slot2_text": "All Legendary Medium Talent within the area also gain: 10.5% Sealed Mana Compensation",
+    "slot2_values": [],
+    "slot3": "When activating 2 Legendary Medium Talent within the area, +2 to Max Tenacity Blessing Stacks",
+    "slot3_text": "When activating 2 Legendary Medium Talent within the area, +2 to Max Tenacity Blessing Stacks",
+    "slot3_values": []
+   },
+   "slot": "advanced"
+  },
+  {
+   "board": "Steel_Vanguard",
+   "core": [
+    "Tailored Remedy"
+   ],
+   "inverse": {
+    "legendary": -21.0,
+    "medium": 57.0,
+    "micro": -100.0,
+    "name": "Inverse Image",
+    "slot": [
+     5,
+     2
+    ]
+   },
+   "nodes": [
+    [
+     0,
+     4,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     1,
+     4,
+     3
+    ],
+    [
+     2,
+     4,
+     3
+    ],
+    [
+     3,
+     4,
+     1
+    ],
+    [
+     4,
+     3,
+     3
+    ],
+    [
+     4,
+     4,
+     3
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     5,
+     4,
+     1
+    ],
+    [
+     6,
+     3,
+     1
+    ],
+    [
+     0,
+     1,
+     1
+    ],
+    [
+     0,
+     3,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  }
+ ],
+ "traits": {
+  "nodes": [
+   {
+    "level": 4,
+    "name": "Licorice Note"
+   },
+   {
+    "level": 3,
+    "name": "Pungent Stimulant Salt"
+   },
+   {
+    "level": 3,
+    "name": "Scent of Ambition"
+   },
+   {
+    "level": 3,
+    "name": "Everlasting Nectar"
+   }
+  ],
+  "picks": [
+   "Pungent Stimulant Salt",
+   "Scent of Ambition",
+   "Everlasting Nectar"
+  ],
+  "picks_b": [
+   "",
+   "",
+   ""
+  ],
+  "tree": "Licorice_Note"
+ }
+}

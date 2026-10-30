@@ -24,6 +24,7 @@ struct LineOptions {
     std::string effectStat;     // e.g. AuraEffect, CurseEffect
     std::string effectScope;
     std::string condition;      // a flag every mod also needs (a skill triggered "while standing still")
+    int minions = 1;            // a Module's max minions, for Weakness Infiltration's per-minion debuff (game bug)
 };
 
 void addLine(BuildState& b, const std::string& text, const std::string& source, const LineOptions& o = {}) {
@@ -48,6 +49,16 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
         } else if (!o.effectStat.empty()) {
             m.effectStat = o.effectStat;
             m.effectScope = o.effectScope;
+        }
+        // Game bug (owner, 2026-10-31): Weakness Infiltration on a Module applies its Infiltration Effect once per
+        // minion, and the copies add up (Mia's 4 Ratlin Stormer Captains read her dummy's 3.86T). Config "weakness
+        // infiltration minion bug", on by default, switches the extra copies off.
+        if (o.minions > 1 && enemyDebuff && m.stat.ends_with("InfiltrationEffect")) {
+            Mod extra = m;
+            extra.value *= o.minions - 1;
+            extra.source += std::format(" ({} more minions, game bug)", o.minions - 1);
+            extra.conditions.push_back({"weakness infiltration minion bug"});
+            b.mods.add(std::move(extra));
         }
         b.mods.add(std::move(m));
     }
@@ -492,7 +503,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
 }
 
 
-void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill) {
+void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill,
+                  int minions = 1) {
     for (const auto& sup : supports) {
         if (!sup.is_object() || sup.value("name", "").empty()) continue;   // empty support slot
         const std::string name = sup.value("name", "");
@@ -526,7 +538,7 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
                 addLine(b, "+" + std::to_string(static_cast<int>(kCanvasStarDamage[stars])) +
                                "% additional damage for the supported skill",
                         source, {.scope = skill});
-            addLines(b, arr(sup, "lines"), source, {.scope = skill});
+            addLines(b, arr(sup, "lines"), source, {.scope = skill, .minions = minions});
             continue;
         }
         // Canvas supports (Noble, Magnificent) have tiers too, but keep their lines in the build ("stars" above).
@@ -546,7 +558,7 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
                 addLine(b, std::regex_replace(line, kLasts, "while " + skill + " is active"), source);
                 continue;
             }
-            addLine(b, line, source, {.scope = skill});
+            addLine(b, line, source, {.scope = skill, .minions = minions});
         }
     }
 }
@@ -811,7 +823,18 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                     if (const nlohmann::json* sup = data.skill(m.group))
                         supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)},
                                             {"fixed_level", true}});
-        loadSupports(b, data, supports, name);
+        // A Module's card: "This skill summons up to 4 Minions".
+        int minions = 1;
+        if (card && (tags & bit(SkillTag::Summon))) {
+            static const std::regex kUpTo(R"(summons up to (\d+) minions)", std::regex::icase);
+            std::smatch mm;
+            for (const auto& block : card->value("description", nlohmann::json::array()))
+                for (const auto& l : block) {
+                    const std::string text = l.is_string() ? l.get<std::string>() : "";
+                    if (std::regex_search(text, mm, kUpTo)) minions = std::max(minions, std::stoi(mm[1].str()));
+                }
+        }
+        loadSupports(b, data, supports, name, name.starts_with("Module:") ? minions : 1);
         // A Synthetic Troop Module's affixes (set in the Skills tab; tlidb hover text in module_affixes.json): what its
         // minions give you and their Infiltration on the enemy count for you; the minions' own stats have no effect on
         // your damage (their damage is not counted).
@@ -1096,6 +1119,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         b.config.flags.try_emplace("sentry skill cast recently", true);
     // Curses on the dummy (Clinging Curse's "for each Curse affecting them"): every Curse the build puts on it.
     b.config.vars.try_emplace("curses on enemy", static_cast<double>(b.curses.size()));
+    if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
+            return std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "weakness infiltration minion bug"; });
+        }))
+        b.config.flags.try_emplace("weakness infiltration minion bug", true);
     // Wind Stalker's Stalker is up at max stacks (owner, 2026-10-30): on unless switched off.
     if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
             return m.stat == "StalkerSource" ||
