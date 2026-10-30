@@ -40,6 +40,7 @@ bool isModelledStat(std::string_view stat) {
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
+        "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
@@ -315,6 +316,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
     // 2026-10-30); each line's own stack cap still applies. Config var "enemies affected by warcry" overrides it.
     if (!cfg.var("enemies affected by warcry")) cfg.vars["enemies affected by warcry"] = *cfg.var("enemy count") + base("WarcryMinEnemies");
+    // Ill Omen: the enemy can gain it when an Ominous curse ("Cursed enemies can gain Ill Omen", scoped to the curse) is
+    // on it. ASSUMED: the curse is always up. Non-Elites are eliminated at max stacks, which a dummy fight leaves out.
+    // The dummy's life is infinite, so its stack threshold is never reached (owner, 2026-10-30): its DPS leaves Ill Omen
+    // out and illOmenDps shows the prediction for an Elite with real life; Config "ill omen" counts it in the DPS.
+    const bool illOmen = !cfg.flag("not fighting an elite") &&
+                         std::ranges::any_of(db.mods(), [](const Mod& m) { return m.stat == "IllOmen"; });
+    const bool illOmenCounted = illOmen && cfg.flag("ill omen");
+    // Stacks held on average: a round climbs from the minimum ("at least N stacks") to 9, the 10th being consumed at
+    // once, an equal time at each (ASSUMED). Config var "ill omen stacks" overrides it.
+    if (illOmenCounted && !cfg.var("ill omen stacks"))
+        cfg.vars["ill omen stacks"] = (std::clamp(base("IllOmenMinStacks"), 0.0, kIllOmenMaxStacks - 1.0) + kIllOmenMaxStacks - 1.0) / 2.0;
     // "Halves Spell Burst Upper Limit" (ASSUMED: an odd Max Spell Burst rounds down).
     if (flagSet("HalveMaxSpellBurst"))
         if (const double most = std::floor(base("MaxSpellBurst")); most > 0.0)
@@ -1551,6 +1563,37 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                      erosionHitDps, stacksPerHit * capFactor, scale, r.deteriorationDps,
                                                      std::min(active, 99.0)));
     };
+    // Ill Omen (the game's Help, owner 2026-10-30): a stack each time the Damage Over Time the Elite takes adds up to 5%
+    // of its Max Life; at 10 stacks all are consumed for True Damage equal to 20% of its Max Life, so its Max Life
+    // cancels: True Damage = DoT x (1 + Cumulative Efficiency) x 20% / (5% x stacks per trigger). "At least N stacks"
+    // shortens each round to 10 - N stacks. Reap Purification instead deals X% of Max Life per stack gained.
+    // ASSUMED: Cumulative Efficiency scales the damage counted, True Damage takes no bonuses, and the converted effect
+    // still consumes the stacks at max so they keep coming.
+    auto addIllOmen = [&] {
+        if (!illOmen) return;
+        // tlidb's hover (every language) also counts Reaping, Spacetime Turbulence and "additionally settled" damage
+        // (额外结算: Approaching Nightfall's "Additionally settles 35% of the remaining total Damage Over Time"); of
+        // those only Reaping is modelled.
+        double dot = r.reapingDps;
+        for (const AilmentDps& a : r.ailments) dot += a.dps;
+        if (dot <= 0.0) return;
+        // The game's Help: Cumulative Efficiency makes stacks come more often, up to 100%.
+        const double counted =
+            dot * (1.0 + std::min(kIllOmenMaxEfficiency, db.sum(ModType::Increased, {"IllOmenEfficiency"}, ctx)) / 100.0);
+        const double stacksPerSecond = counted / (kIllOmenEliteThreshold / 100.0);   // in units of the enemy's Max Life
+        const double perStack = base("IllOmenPerStack");
+        const double round = kIllOmenMaxStacks - std::clamp(base("IllOmenMinStacks"), 0.0, kIllOmenMaxStacks - 1.0);
+        const double v = perStack > 0.0 ? stacksPerSecond * perStack / 100.0
+                                        : stacksPerSecond / round * kIllOmenTrueDamage / 100.0;
+        r.illOmenDps = v;
+        if (illOmenCounted) r.dps += v;
+        else r.breakdown.add("Ill Omen", "predicted only: the dummy's infinite life never gains a stack (Config \"ill omen\" counts it)");
+        r.breakdown.add("Ill Omen", perStack > 0.0
+            ? std::format("{:.4g} DoT DPS counted x{:.3f}: {:.0f}% of Max Life per stack -> {:.4g} True DPS", dot,
+                          counted / dot, perStack, v)
+            : std::format("{:.4g} DoT DPS counted x{:.3f}: {:g} stacks a round, {:.0f}% of Max Life -> {:.4g} True DPS", dot,
+                          counted / dot, round, kIllOmenTrueDamage, v));
+    };
 
     // --- Character sheet: the totals the in-game sheet shows, each with every source behind it -------------
     // Filled from the same sums the DPS uses (with the engine's buffs and debuffs), for the main skill. Called at
@@ -2255,6 +2298,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Every included part's hit rolls for ailments (a Slash-Strike form only when it is cast).
         addAilments(r.castsPerSecond * projectiles * r.tangles * includedHits * mirageHits, flat, r.hitsPerCast / projectiles);
 
+        addIllOmen();
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
         fillSheet();
         return r;
@@ -2546,6 +2590,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.breakdown.add("DPS", std::format("{:.0f} base x factors = {:.4g} per hit", baseAvg, r.averageHit));
     r.breakdown.add("DPS", std::format("{:.2f} hits/cast ({:.0f} projectiles), {:.2f} casts/s, {:.0f} Tangles, {:.0f} unfired bolts",
                                        r.hitsPerCast, projectiles, r.castsPerSecond, r.tangles, r.unfiredBolts));
+    addIllOmen();
     r.breakdown.add("DPS", std::format("DPS {:.4g}", r.dps));
     fillSheet();
     return r;
@@ -2601,11 +2646,17 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
     return total > 0.0 ? r.dps * kept / total : r.dps;
 }
 
+} // namespace
+
 // The game caps damage at 3T per player in every 6 frames, 15T a second (owner). Off by default, so builds past it
 // still compare. Config "damage cap" applies it to the average; with "damage cap per window" as well, window by window.
+// Ill Omen's True Damage, like elimination and other life removal, is not capped (owner, 2026-10-30): it is set aside
+// and added back after.
 SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
     r.uncappedDps = r.dps;
     if (!cfg.flag("damage cap")) return r;
+    const double uncapped = cfg.flag("ill omen") ? std::min(r.illOmenDps, r.dps) : 0.0;
+    r.dps -= uncapped;
     if (cfg.flag("damage cap per window")) {
         r.dps = std::min(r.dps, windowCappedDps(r, cfg, r.cappedWindows));
         r.breakdown.add("DPS", std::format("damage cap per 0.2 s window: {:.0f}% of windows over 3T, {:.4g} DPS lowered to {:.4g}",
@@ -2614,8 +2665,11 @@ SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
         r.dps = constants::kDamageCapPerSecond;
         r.breakdown.add("DPS", std::format("damage cap: {:.4g} DPS lowered to {:.4g} (3T per 6 frames)", r.uncappedDps, r.dps));
     }
+    r.dps += uncapped;
     return r;
 }
+
+namespace {
 
 SkillDpsResult calculateUncapped(const BuildState& build);
 

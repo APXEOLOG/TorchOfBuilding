@@ -1390,6 +1390,80 @@ TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max 
     }
 }
 
+TEST_CASE("Ill Omen: True Damage from the Damage Over Time an Ominous-cursed Elite takes") {
+    auto omen = [](std::initializer_list<const char*> lines, bool elite = true) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                               {"lines", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["flags"] = elite ? nlohmann::json::array({"ill omen"})
+                                         : nlohmann::json::array({"ill omen", "not fighting an elite"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = omen({});
+    CHECK(plain.illOmenDps == 0.0);
+    const double wilt = ailmentDps(plain, "wilt");
+    REQUIRE(wilt > 0.0);
+    const char* cursed = "Cursed enemies can gain Ill Omen";
+    // A stack per 5% of Max Life in DoT, 20% of Max Life at 10 stacks: 0.4 x the DoT.
+    const SkillDpsResult one = omen({cursed});
+    CHECK(one.illOmenDps == Approx(wilt * 0.4));
+    CHECK(one.dps == Approx(plain.dps + wilt * 0.4));
+    // Cumulative Efficiency scales the damage counted (ASSUMED).
+    CHECK(omen({cursed, "+50% Ill Omen Cumulative Efficiency"}).illOmenDps == Approx(wilt * 0.6));
+    // At least 4 stacks: 6 stacks a round.
+    CHECK(omen({cursed, "Elite enemies within 15m have at least 4 stack(s) of Ill Omen"}).illOmenDps == Approx(wilt * 20.0 / 30.0));
+    // Reap Purification: 2.5% of Max Life per stack, with its -50% efficiency.
+    CHECK(omen({cursed, "-50% Ill Omen Cumulative Efficiency",
+                "Ill Omen Effect is converted to: Enemies take True Damage equal to 2.5% of Max Life when gaining 1 stack of Ill Omen"})
+              .illOmenDps == Approx(wilt * 0.25));
+    // Efficiency stops at 100% (the game's Help).
+    CHECK(omen({cursed, "+150% Ill Omen Cumulative Efficiency"}).illOmenDps == Approx(wilt * 0.8));
+    // Its extra damage taken is per stack: 0-9 stacks a round, 4.5 on average -> +9% (ASSUMED: they add up). It raises
+    // the DoT, and Ill Omen with it. With at least 4 stacks: 4-9, 6.5 on average.
+    const SkillDpsResult taken = omen({cursed, "Ill Omen gains an additional effect: +2% additional damage taken"});
+    CHECK(ailmentDps(taken, "wilt") == Approx(wilt * 1.09));
+    CHECK(taken.illOmenDps == Approx(wilt * 1.09 * 0.4));
+    CHECK(ailmentDps(omen({cursed, "Ill Omen gains an additional effect: +2% additional damage taken",
+                           "Elite enemies within 15m have at least 4 stack(s) of Ill Omen"}), "wilt") == Approx(wilt * 1.13));
+    CHECK(omen({"Ill Omen gains an additional effect: +2% additional damage taken"}).dps == Approx(plain.dps));
+    // Reaping counts too (tlidb's hover).
+    const SkillDpsResult reap = omen({cursed, "Reaps 0.5 s of Damage Over Time when dealing Damage Over Time. The effect "
+                                              "has a 2 s Recovery Time against the same target"});
+    REQUIRE(reap.reapingDps > 0.0);
+    CHECK(reap.illOmenDps == Approx((wilt + reap.reapingDps) * 0.4));
+    // Non-Elites are eliminated at max stacks: nothing for a sustained DPS.
+    CHECK(omen({cursed}, false).illOmenDps == 0.0);
+    // The damage cap leaves Ill Omen's True Damage alone (owner): 30T with 10T of it Ill Omen -> 15T + 10T.
+    {
+        SkillDpsResult big;
+        big.dps = 30e12;
+        big.illOmenDps = 10e12;
+        Config cfg;
+        cfg.flags["damage cap"] = true;
+        CHECK(withDamageCap(big, cfg).dps == Approx(15e12));   // not counted: the 30T has no Ill Omen in it
+        cfg.flags["ill omen"] = true;
+        CHECK(withDamageCap(big, cfg).dps == Approx(25e12));
+        CHECK(withDamageCap(big, cfg).uncappedDps == Approx(30e12));
+    }
+    // Not counted by default: the dummy's life is infinite, so it never gains a stack (owner).
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", cursed,
+                                             "Ill Omen gains an additional effect: +2% additional damage taken"}}});
+        const SkillDpsResult dummy = calculateMainSkillDps(loadBuild(attackData(), build));
+        const double dummyWilt = ailmentDps(dummy, "wilt");
+        // Shown as a prediction, left out of the DPS, and no stacks for the per-stack damage taken.
+        CHECK(dummy.illOmenDps == Approx(dummyWilt * 0.4));
+        CHECK(dummy.dps == Approx(dummy.hitDps + dummyWilt));
+        CHECK(ailmentDps(dummy, "wilt") == Approx(ailmentDps(withLines({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}), "wilt")));
+    }
+}
+
 TEST_CASE("Multistrike: extra attacks with compounding increment and faster follow-ups") {
     const SkillDpsResult plain = withLines({});
     CHECK(plain.multistrikeAttacks == 1.0);
@@ -2173,10 +2247,9 @@ TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and line
         CHECK(r.ok);
         CHECK(r.inert);
     }
-    // Sentry, Warcry and Ill Omen are not modelled: they fail with a reason.
+    // Sentry and Warcry skill effects are not modelled: they fail with a reason.
     for (const char* line : {"[Sentry] Max Sentry Quantity +1", "+100% additional Cast Speed for Sentry Skills",
-                             "[Formless] Doubles Max Warcry Skill Effects", "+30% Ill Omen Cumulative Efficiency",
-                             }) {
+                             "[Formless] Doubles Max Warcry Skill Effects"}) {
         const ParseResult r = parseModLine(line, "test");
         CHECK_FALSE(r.ok);
         CHECK_FALSE(r.error.empty());

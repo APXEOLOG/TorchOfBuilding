@@ -215,7 +215,7 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     const tob::SkillDpsResult r = tob::calculateMainSkillDps(b);
     std::cout << "Main skill DPS: " << r.dps << " (hits " << r.hitDps << ", casts/s " << r.castsPerSecond << ", hits/cast "
               << r.hitsPerCast << ", Tangles " << r.tangles << ", crit " << r.critChance << " x" << r.critMultiplier
-              << ", reaping " << r.reapingDps << ", deterioration " << r.deteriorationDps << ")\n";
+              << ", reaping " << r.reapingDps << ", deterioration " << r.deteriorationDps << ", ill omen " << r.illOmenDps << ")\n";
     const tob::Defences& d = r.defences;
     std::cout << "Defences: Life " << d.maxLife << " (sealed " << d.sealedLifePercent << "%), Mana " << d.maxMana
               << " (sealed " << d.sealedManaPercent << "%), Energy Shield " << d.maxEnergyShield << "\n";

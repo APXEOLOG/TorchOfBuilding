@@ -1558,6 +1558,7 @@ void MainWindow::rebuildConfigPanel() {
     for (const Mod& m : base.mods.mods())
         if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
         else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
+        else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
     flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
     // Nearby (6 m) and Proximity (4 m): the player is assumed that close to the dummy unless one is ticked (owner).
     flagNames.insert("not nearby the enemy");
@@ -1646,6 +1647,9 @@ void MainWindow::recalculate() {
     if (r.explosionDps > 0) row("Explosion DPS", shortNumber(r.explosionDps));
     if (r.rippleDps > 0) row("Spell Ripple DPS", shortNumber(r.rippleDps));
     if (r.deteriorationDps > 0) row("Deterioration DPS", shortNumber(r.deteriorationDps));
+    // Not on the dummy (infinite life): a prediction for an Elite, in the DPS above only with Config "ill omen".
+    if (r.illOmenDps > 0)
+        row(state_.config.flag("ill omen") ? "Ill Omen DPS" : "Predicted Ill Omen DPS (not on dummy)", shortNumber(r.illOmenDps));
     row("Average hit", shortNumber(r.averageHit));
     row("Casts / attacks per second", QString::number(r.castsPerSecond, 'f', 3));
     row("Hits per cast", QString::number(r.hitsPerCast, 'f', 2));

@@ -162,6 +162,8 @@ constexpr StatWords kPercentStats[] = {
     // Focus Pts gained (tlidb manual): how often a Focus skill fires its own strike, which is not the main skill.
     // Parsed; the main skill's DPS does not read it.
     {"focus speed", "FocusSpeed", ModType::Increased},
+    // How much of the Damage Over Time counts toward Ill Omen's stacks (ASSUMED: the bonuses add up and scale it).
+    {"ill omen cumulative efficiency", "IllOmenEfficiency", ModType::Increased},
     // Read by lines like Endless Frenzy's "for every +1% Knockback distance".
     {"knockback distance", "KnockbackDistance", ModType::Increased},
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
@@ -280,6 +282,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
         {"can activate spell burst", "CanActivateSpellBurst"},
+        // Ominous: "Cursed enemies can gain Ill Omen" (SkillDps).
+        {"enemies can gain ill omen", "IllOmen"},
+        {"cursed enemies can gain ill omen", "IllOmen"},
         {"the supported skill can activate spell burst", "CanActivateSpellBurst"},
         {"inflicts fire infiltration on hit", "InflictFireInfiltration"},
         {"inflicts fire infiltration when this skill hits", "InflictFireInfiltration"},
@@ -2676,6 +2681,32 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Ill Omen (the game's Help, owner 2026-10-30): an enemy cursed by Ominous gains a stack each time the Damage
+        // Over Time it takes adds up to 5% of its Max Life (Elites); at 10 stacks all are consumed for True Damage equal
+        // to 20% of its Max Life (SkillDps).
+        // Evil Heart Armor's "Elite enemies within 15m have at least 4 stack(s) of Ill Omen".
+        r.push_back(Rule{re(R"(^elite enemies within [\d.]+ ?m have at least (\d+) stacks? of ill omen$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("IllOmenMinStacks", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Reap Purification: "Ill Omen Effect is converted to: Enemies take True Damage equal to 2.5% of Max Life when
+        // gaining 1 stack of Ill Omen".
+        r.push_back(Rule{re(R"(^ill omen effect is converted to: enemies take true damage equal to ([\d.]+)% of max life when gaining 1 stacks? of ill omen(?:\(max active divinity: \d+\))?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("IllOmenPerStack", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Ultimate Nether King: "Ill Omen gains an additional effect: +2% additional damage taken": for each stack the
+        // enemy has (the game's Help: "each stack of Ill Omen can gain additional Base Effects"). SkillDps sets the
+        // average stacks, a whole or half number, so the steps are half stacks at half the value.
+        r.push_back(Rule{re(R"(^ill omen gains an additional effect: ?\+?([\d.]+)% additional damage taken$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()) / 2.0);
+                             mod.per = PerStat{.var = "ill omen stacks", .per = 0.5};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // "Changes the initially inflicted Affliction to 100" (Magmaskull).
         r.push_back(Rule{re(R"(^changes the initially inflicted affliction to (\d+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -2722,6 +2753,14 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         // Depicted Ward Ring: "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s". The loader
         // loads a triggered curse like a slotted one (group = the skill), always up on a dummy taking damage.
+        // Evil Heart Armor: "Nearby enemies within 15 m are cursed by Lv. 20 Ominous": the same, the dummy always nearby.
+        r.push_back(Rule{re(R"(^nearby enemies within [\d.]+ ?m are cursed by lv\. (\d+) (.+?)(?: curse)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? upon dealing damage to enemies(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
@@ -2867,7 +2906,6 @@ const std::vector<Rule>& wholeLineRules() {
                            R"(if sentry skill is not used in the last|sentries' cast frequency$)",
                            "Sentry skills are not modelled yet"},
                  std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
-                 std::pair{R"(ill omen cumulative efficiency$)", "Ill Omen is not modelled yet"},
                  // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
                  std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
                            "enemy Damage Over Time taken is not modelled yet"},

@@ -51,6 +51,12 @@ inline constexpr double kDamageCapPerWindow = 3e12;
 inline constexpr double kDamageCapPerSecond = kDamageCapPerWindow * kFramesPerSecond / kDamageCapFrames;
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
+// Ill Omen (the game's Help): an Elite gains a stack per 5% of its Max Life in Damage Over Time taken; 10 stacks deal
+// True Damage equal to 20% of its Max Life.
+inline constexpr double kIllOmenEliteThreshold = 5.0;
+inline constexpr double kIllOmenMaxStacks = 10.0;
+inline constexpr double kIllOmenTrueDamage = 20.0;
+inline constexpr double kIllOmenMaxEfficiency = 100.0;   // Cumulative Efficiency's maximum (the game's Help)
 } // namespace constants
 
 struct DpsFactor {
@@ -89,11 +95,12 @@ struct SkillDpsResult {
     std::vector<ComponentDps> components;
     std::vector<SheetStat> sheet;   // character-sheet totals for the main skill, in display order
     std::vector<AilmentDps> ailments;
-    double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + explosionDps + deteriorationDps
+    double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + explosionDps + deteriorationDps (+ illOmenDps)
     double reapingDps = 0.0;
     double explosionDps = 0.0;  // Burning Shot's explosion: a share of the Ignite DPS, once per cooldown
     double rippleDps = 0.0;     // Spell Ripple's Pulses: a share of the hits' final damage
     double deteriorationDps = 0.0;
+    double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;
     double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)
     double averageHit = 0.0;        // one projectile, after every factor
@@ -122,6 +129,9 @@ struct SkillDpsResult {
 
 // Hit DPS of the build's main skill against the configured enemy.
 SkillDpsResult calculateMainSkillDps(const BuildState& build);
+
+// Config "damage cap": the game's 3T per 6 frames, on the average or per window; Ill Omen's True Damage is left uncapped.
+SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg);
 
 // Whether calculateMainSkillDps reads this stat. Parsed mods of other stats are recognised but not
 // modelled yet (e.g. weapon-local stats until attack DPS exists); the coverage report shows them.

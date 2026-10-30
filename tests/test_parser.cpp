@@ -415,6 +415,19 @@ TEST_CASE("Spell Burst wordings") {
     CHECK_FALSE(parseModLine("The Combo Finisher of the supported skill can burst").ok);
 }
 
+TEST_CASE("Ill Omen wordings") {
+    CHECK(parseModLine("Cursed enemies can gain Ill Omen").mods.at(0).stat == "IllOmen");
+    ParseResult eff = parseModLine("+30.5% Ill Omen Cumulative Efficiency while Blur is active");
+    REQUIRE(eff.ok);
+    CHECK(eff.mods[0].stat == "IllOmenEfficiency");
+    CHECK_FALSE(eff.mods[0].conditions.empty());
+    ParseResult ominous = parseModLine("Nearby enemies within 15 m are cursed by Lv. 20 Ominous");
+    REQUIRE(ominous.ok);
+    CHECK(ominous.mods[0].stat == "TriggeredSkill");
+    CHECK(ominous.mods[0].group == "ominous");
+    CHECK(ominous.mods[0].value == 20);
+}
+
 TEST_CASE("Multistrike wordings") {
     ParseResult support = parseModLine("+101% chance for the supported skill to trigger Multistrike");
     REQUIRE(support.ok);
