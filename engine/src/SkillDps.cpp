@@ -1181,11 +1181,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
     // docs/mechanics/homing_frost_bolt.md). ASSUMED (owner, 2026-10-27, to test further): a dummy test with 2
     // projectiles met Frost Barb's "at least 6 unfired Frost Bolts" (2T without Frost Barb, 2.8T with T1, 3.2T with
-    // T0), which counting later casts only (4 bolts) does not.
+    // T0), which counting later casts only (4 bolts) does not. Each Tangle's copies of the bolts count too (owner,
+    // 2026-10-30: a 1-projectile, 4-Tangle build's sheet loses additional damage when Frost Barb's 6-bolt line is taken
+    // off).
     if (s.condensationTime > 0 && !cfg.var("unfired bolts")) {
         const double condense = s.condensationTime / (1.0 + s.condensationCastSpeedEfficiency * castInc / 100.0);
         const double castsCondensing = std::floor(r.castsPerSecond * condense) + 1.0;
-        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * castsCondensing);
+        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * r.tangles * castsCondensing);
     }
     r.unfiredBolts = cfg.var("unfired bolts").value_or(0.0);
     // Later hits' coefficient: (100 - falloff)%, times "base damage coefficient for subsequent effects of Shotgun

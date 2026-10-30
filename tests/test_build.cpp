@@ -214,12 +214,23 @@ TEST_CASE("Youga build reproduces the verified hand calculation") {
 
     CHECK(b.main.level == 36);
     CHECK(r.castsPerSecond == Approx(5.515).epsilon(0.005));
-    CHECK(r.unfiredBolts == 9);   // 3 bolts x (2 later casts + its own), owner 2026-10-27; the +24% cap is at 6
+    CHECK(r.unfiredBolts == 10);   // 3 bolts x 4 Tangles x (2 later casts + its own) = 36, held at 10; the +24% cap is at 6
     CHECK(r.hitsPerCast == Approx(1.8));
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 115);
     CHECK(r.critChance == Approx(0.7641).epsilon(0.002));
     CHECK(r.dps == Approx(8.309e12).epsilon(0.005));
+
+    // The 4 Tangles' bolts count too (owner, 2026-10-30): without Multiple Projectiles, 2 x 4 x 3 = 24, held at 10
+    // (counting one cast's own bolts only would give 2 x 3 = 6).
+    nlohmann::json single = youga();
+    for (auto& skill : single["skills"]["active"])
+        if (skill["name"] == "Homing Frost Bolt")
+            for (auto& sup : skill["supports"])
+                if (sup.is_object() && sup.value("name", "") == "Multiple Projectiles") sup = nullptr;
+    const SkillDpsResult one = calculateMainSkillDps(loadBuild(gameData(), single));
+    CHECK(one.projectiles == 2);
+    CHECK(one.unfiredBolts == 10);
 }
 
 TEST_CASE("Youga 3 build: every line parses") {
