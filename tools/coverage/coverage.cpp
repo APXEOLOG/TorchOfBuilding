@@ -221,6 +221,17 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     for (const tob::DpsFactor& f : r.factors) std::cout << "  factor " << f.name << ": " << f.value << "\n";
     for (const auto& [section, lines] : r.breakdown.sections)
         for (const std::string& line : lines) std::cout << "  [" << section << "] " << line << "\n";
+    // --stat sheet: the Sheet tab's rows, each with the sources that add up to it (for comparing with the game's
+    // character sheet and its source tooltips).
+    if (stat == "sheet") {
+        std::string group;
+        for (const tob::SheetStat& s : r.sheet) {
+            if (s.group != group) std::cout << "  " << (group = s.group) << "\n";
+            std::cout << "    " << s.name << " = " << s.value << "\n";
+            for (const tob::SheetSource& src : s.sources) std::cout << "        " << src.value << "  " << src.source << "\n";
+        }
+        return 0;
+    }
     // --stat inert: the lines recognised as having no DPS effect.
     if (stat == "inert") {
         for (const tob::LineReport& l : b.lines)
@@ -302,7 +313,7 @@ int main(int argc, char** argv) {
         return reportBuild(argv[1], argv[3], argv[5]);
     if (argc < 3) {
         std::cerr << "usage: tob_coverage <data dir> <output.md>\n"
-                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert | --stat all]\n";
+                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert | --stat all | --stat sheet]\n";
         return 2;
     }
     const std::string dir = std::string(argv[1]) + "/json/";

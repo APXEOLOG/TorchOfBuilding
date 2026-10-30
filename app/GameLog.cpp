@@ -224,6 +224,9 @@ bool within(double v, const std::pair<double, double>& r) { return v >= r.first 
 // The log's rolls placed on a line's ranges. The log keeps one roll per distinct value, so a line that repeats a
 // range ("+(37–47)% Cast Speed | +(37–47)% Minion Cast Speed") reuses it; a roll outside its range is still taken
 // in order, and a range with no roll left gets its top (as the crafter and Skills tab start a roll).
+// Ranges given their top because the log had no roll for them, counted per item by importGear.
+int toppedRanges = 0;
+
 std::vector<double> fit(const std::vector<double>& rolls, const std::string& text) {
     std::vector<double> out;
     const auto rs = ranges(text);
@@ -233,6 +236,7 @@ std::vector<double> fit(const std::vector<double>& rolls, const std::string& tex
             continue;
         }
         auto in = std::find_if(rolls.begin(), rolls.end(), [&](double v) { return within(v, rs[i]); });
+        if (in == rolls.end() && i >= rolls.size()) ++toppedRanges;
         out.push_back(in != rolls.end() ? *in : i < rolls.size() ? rolls[i] : rs[i].second);
     }
     return out;
@@ -240,7 +244,9 @@ std::vector<double> fit(const std::vector<double>& rolls, const std::string& tex
 
 bool fits(const std::vector<double>& rolls, const std::string& text) {
     const auto rs = ranges(text);
+    const int topped = toppedRanges;
     const auto v = fit(rolls, text);
+    toppedRanges = topped;
     for (std::size_t i = 0; i < rs.size(); ++i)
         if (!within(v[i], rs[i])) return false;
     return true;
@@ -349,6 +355,7 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
     const auto& defs = leg->value("lines", nlohmann::json::array());
     nlohmann::json lines = nlohmann::json::array();
     for (const auto& d : defs) lines.push_back({{"corroded", false}, {"values", fit({}, d.value("text", ""))}});
+    toppedRanges = 0;  // the defaults above, replaced by the log's lines below
     nlohmann::json choices = nlohmann::json::array();
     int corrodedLines = 0;
     for (const auto* list : {&it.prefixes, &it.suffixes})
@@ -549,16 +556,19 @@ std::vector<Imported> importGear(const std::vector<Item>& items, const CraftData
             out.push_back({it.slot, nullptr, {slotNote(it) + ": unknown slot, left out"}});
             continue;
         }
-        if (it.legendary) {
-            out.push_back(legendaryItem(it, data, ids));
-            continue;
-        }
         const std::string key = std::to_string(it.base);
-        if (!ids.contains("bases") || !ids["bases"].contains(key)) {
+        if (!it.legendary && !ids["bases"].contains(key)) {
             out.push_back({it.slot, nullptr, {slotNote(it) + ": unknown base (game id " + key + ")"}});
             continue;
         }
-        out.push_back(craftedItem(it, ids["bases"][key], data, ids));
+        toppedRanges = 0;
+        Imported item = it.legendary ? legendaryItem(it, data, ids) : craftedItem(it, ids["bases"][key], data, ids);
+        // A rolled line the log wrote without its values (the owner's belt, 2026-10-30) was set to the top of its tier.
+        if (toppedRanges > 0 && item.craft.is_object())
+            item.notes.push_back(slotNote(it) + ": the game's log has no rolls for " + std::to_string(toppedRanges) +
+                                 (toppedRanges == 1 ? " value" : " values") +
+                                 ", set to the top of the tier; check the item, or re-import after opening it in game");
+        out.push_back(std::move(item));
     }
     for (std::size_t i = 0; i < out.size(); ++i) out[i].energy = items[i].energy;
     return out;

@@ -328,9 +328,9 @@ int main(int argc, char* argv[]) {
         const QStringList weights = page.weightRows(), parts = page.partRows();
         std::printf("    top weight: %s\n    top part: %s\n", qPrintable(weights.value(0)), qPrintable(parts.value(0)));
         bool witch = false;
-        for (const QString& p : parts) witch = witch || (p.startsWith("Witch of the Night | Pactspirit") && p.endsWith("x1.660"));
+        for (const QString& p : parts) witch = witch || (p.startsWith("Witch of the Night | Pactspirit") && p.endsWith("x1.661"));
         check(!weights.isEmpty() && weights.size() == static_cast<qsizetype>(tob::defaultUpgradeLines().size()) && witch,
-              "the Upgrades tab weighs the default lines and each part (Witch of the Night x1.660)");
+              "the Upgrades tab weighs the default lines and each part (Witch of the Night x1.661)");
 
         // Gear tooltips: a worn item shows the DPS without it; a spare copy shows the change in each slot it fits.
         nlohmann::json gearBuild = myth;
@@ -2079,6 +2079,23 @@ int main(int argc, char* argv[]) {
                   imported[0].craft["base_affixes"].size() == 1 && imported[1].craft["corrosion"] == "arrogance" &&
                   imported[1].craft["legendary"]["lines"][0].value("corroded", false),
               "the game log's items become crafter blocks (tier from the id, corroded legendary line)");
+        check(std::none_of(imported.begin(), imported.end(), [](const gamelog::Imported& i) {
+                  return std::any_of(i.notes.begin(), i.notes.end(), [](const std::string& n) { return n.find("no rolls") != std::string::npos; });
+              }),
+              "items with every roll logged get no missing-roll note");
+        const std::string rollless =
+            "|   +equip+1+PageId [-1]\n"
+            "|   |     | +Item+Level [100]\n"
+            "|   |     | |    +BaseId [999]\n"
+            "|   |     | |    +Prefix+1+Id [104700001]\n"
+            "|   |     | |    +Suffix+1+Id [104700101]\n"
+            "|   |     | |    |      | +DynArgs+1 [300.0]\n"
+            "|   |     | +Index [1]\n";
+        const auto topped = gamelog::importGear(gamelog::wornItems(rollless), data, ids);
+        for (const auto& n : topped.empty() ? std::vector<std::string>() : topped[0].notes) std::cout << "    rollless note: " << n << "\n";
+        check(topped.size() == 1 && topped[0].notes.size() == 1 &&
+                  topped[0].notes[0].find("no rolls for 1 value, set to the top of the tier") != std::string::npos,
+              "a log line without its roll is set to the top of its tier, with a note to check the item");
         nlohmann::json logBuild = nlohmann::json::object();
         GearEditor logTab(data);
         logTab.setBuild(&logBuild);
