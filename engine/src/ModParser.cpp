@@ -2690,6 +2690,13 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("IllOmenMinStacks", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Black Hole's Endless Malice: "Within Black Hole, inflicts 1 stack of Ill Omen when an enemy has 8 stacks of Ill
+        // Omen" (ASSUMED: the dummy stays in the Black Hole): a round skips that stack.
+        r.push_back(Rule{re(R"(^within black hole, inflicts 1 stack of ill omen when an enemy has (\d+) stacks of ill omen$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("IllOmenExtraStackAt", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Reap Purification: "Ill Omen Effect is converted to: Enemies take True Damage equal to 2.5% of Max Life when
         // gaining 1 stack of Ill Omen".
         r.push_back(Rule{re(R"(^ill omen effect is converted to: enemies take true damage equal to ([\d.]+)% of max life when gaining 1 stacks? of ill omen(?:\(max active divinity: \d+\))?$)"),
@@ -2699,11 +2706,11 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         // Ultimate Nether King: "Ill Omen gains an additional effect: +2% additional damage taken": for each stack the
         // enemy has (the game's Help: "each stack of Ill Omen can gain additional Base Effects"). SkillDps sets the
-        // average stacks, a whole or half number, so the steps are half stacks at half the value.
+        // average stacks, not a whole number, so the steps are thousandths of a stack.
         r.push_back(Rule{re(R"(^ill omen gains an additional effect: ?\+?([\d.]+)% additional damage taken$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()) / 2.0);
-                             mod.per = PerStat{.var = "ill omen stacks", .per = 0.5};
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()) / 1000.0);
+                             mod.per = PerStat{.var = "ill omen stacks", .per = 0.001};
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -2902,7 +2909,11 @@ const std::vector<Rule>& wholeLineRules() {
         // Blend and core talent lines for skill kinds or mechanics the engine does not model yet: they fail with a
         // reason, never silently.
         for (auto [pattern, reason] : {
-                 std::pair{R"(^max sentry quantity \+?\d+$|additional cast speed for sentry skills$|)"
+                 // Dual Kismet: Banshee: a buff after each Ill Omen trigger, whose uptime needs the enemy's Max Life (owner:
+             // left out until there is a way to model it).
+             std::pair{R"(after triggering ill omen)",
+                       "buffs after triggering Ill Omen depend on the enemy's Max Life, which is not modelled"},
+             std::pair{R"(^max sentry quantity \+?\d+$|additional cast speed for sentry skills$|)"
                            R"(if sentry skill is not used in the last|sentries' cast frequency$)",
                            "Sentry skills are not modelled yet"},
                  std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},

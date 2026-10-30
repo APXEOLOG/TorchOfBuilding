@@ -1430,11 +1430,25 @@ TEST_CASE("Ill Omen: True Damage from the Damage Over Time an Ominous-cursed Eli
     CHECK(ailmentDps(omen({cursed, "Ill Omen gains an additional effect: +2% additional damage taken",
                            "Elite enemies within 15m have at least 4 stack(s) of Ill Omen"}), "wilt") == Approx(wilt * 1.13));
     CHECK(omen({"Ill Omen gains an additional effect: +2% additional damage taken"}).dps == Approx(plain.dps));
+    // Black Hole's Endless Malice: the stack after 8 comes free, so 9 DoT stacks a round (20 / 45); with at least 4,
+    // 5 (20 / 25). Stacks held: 0-7 and 9, 37 / 9 on average.
+    const char* blackHole = "Within Black Hole, inflicts 1 stack of Ill Omen when an enemy has 8 stacks of Ill Omen";
+    CHECK(omen({cursed, blackHole}).illOmenDps == Approx(wilt * 20.0 / 45.0));
+    CHECK(omen({cursed, blackHole, "Elite enemies within 15m have at least 4 stack(s) of Ill Omen"}).illOmenDps ==
+          Approx(wilt * 20.0 / 25.0));
+    CHECK(ailmentDps(omen({cursed, blackHole, "Ill Omen gains an additional effect: +9% additional damage taken"}), "wilt") ==
+          Approx(wilt * (1.0 + 0.09 * 37.0 / 9.0)).epsilon(1e-4));
     // Reaping counts too (tlidb's hover).
     const SkillDpsResult reap = omen({cursed, "Reaps 0.5 s of Damage Over Time when dealing Damage Over Time. The effect "
                                               "has a 2 s Recovery Time against the same target"});
     REQUIRE(reap.reapingDps > 0.0);
     CHECK(reap.illOmenDps == Approx((wilt + reap.reapingDps) * 0.4));
+    // Dual Kismet: Banshee's buff after a trigger needs the enemy's Max Life: unsupported with a reason (owner).
+    {
+        const ParseResult banshee = parseModLine("+15% additional Reaping Duration after triggering Ill Omen, Lasts 2s");
+        CHECK_FALSE(banshee.ok);
+        CHECK(banshee.error.find("Max Life") != std::string::npos);
+    }
     // Non-Elites are eliminated at max stacks: nothing for a sustained DPS.
     CHECK(omen({cursed}, false).illOmenDps == 0.0);
     // The damage cap leaves Ill Omen's True Damage alone (owner): 30T with 10T of it Ill Omen -> 15T + 10T.

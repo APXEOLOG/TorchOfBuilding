@@ -40,7 +40,7 @@ bool isModelledStat(std::string_view stat) {
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
-        "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack",
+        "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
@@ -323,10 +323,30 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const bool illOmen = !cfg.flag("not fighting an elite") &&
                          std::ranges::any_of(db.mods(), [](const Mod& m) { return m.stat == "IllOmen"; });
     const bool illOmenCounted = illOmen && cfg.flag("ill omen");
-    // Stacks held on average: a round climbs from the minimum ("at least N stacks") to 9, the 10th being consumed at
-    // once, an equal time at each (ASSUMED). Config var "ill omen stacks" overrides it.
-    if (illOmenCounted && !cfg.var("ill omen stacks"))
-        cfg.vars["ill omen stacks"] = (std::clamp(base("IllOmenMinStacks"), 0.0, kIllOmenMaxStacks - 1.0) + kIllOmenMaxStacks - 1.0) / 2.0;
+    // One round of Ill Omen: it climbs from the minimum ("at least N stacks", ASSUMED: each round restarts there) to 9,
+    // one stack per share of DoT, and the 10th is consumed at once. Black Hole's Endless Malice adds the stack after 8
+    // at once (ASSUMED: also when a round starts on it). Each count held lasts one DoT stack (ASSUMED: evenly).
+    struct IllOmenRound {
+        double dotStacks = 0.0;   // stacks the DoT has to add per round
+        double extra = 0.0;       // stacks added for free per round
+        double held = 0.0;        // stacks the enemy holds on average
+    } omenRound;
+    {
+        const int start = static_cast<int>(std::clamp(base("IllOmenMinStacks"), 0.0, kIllOmenMaxStacks - 1.0));
+        const double extraAt = base("IllOmenExtraStackAt");
+        double sum = 0.0;
+        for (int n = start; n < static_cast<int>(kIllOmenMaxStacks); ++n) {
+            if (extraAt > 0.0 && n == static_cast<int>(extraAt)) {
+                omenRound.extra += 1.0;
+                continue;
+            }
+            omenRound.dotStacks += 1.0;
+            sum += n;
+        }
+        omenRound.held = omenRound.dotStacks > 0.0 ? sum / omenRound.dotStacks : 0.0;
+    }
+    // Config var "ill omen stacks" overrides the stacks held.
+    if (illOmenCounted && !cfg.var("ill omen stacks")) cfg.vars["ill omen stacks"] = omenRound.held;
     // "Halves Spell Burst Upper Limit" (ASSUMED: an odd Max Spell Burst rounds down).
     if (flagSet("HalveMaxSpellBurst"))
         if (const double most = std::floor(base("MaxSpellBurst")); most > 0.0)
@@ -1566,7 +1586,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Ill Omen (the game's Help, owner 2026-10-30): a stack each time the Damage Over Time the Elite takes adds up to 5%
     // of its Max Life; at 10 stacks all are consumed for True Damage equal to 20% of its Max Life, so its Max Life
     // cancels: True Damage = DoT x (1 + Cumulative Efficiency) x 20% / (5% x stacks per trigger). "At least N stacks"
-    // shortens each round to 10 - N stacks. Reap Purification instead deals X% of Max Life per stack gained.
+    // and Black Hole's free stack shorten each round (omenRound). Reap Purification instead deals X% of Max Life per
+    // stack gained.
     // ASSUMED: Cumulative Efficiency scales the damage counted, True Damage takes no bonuses, and the converted effect
     // still consumes the stacks at max so they keep coming.
     auto addIllOmen = [&] {
@@ -1582,9 +1603,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             dot * (1.0 + std::min(kIllOmenMaxEfficiency, db.sum(ModType::Increased, {"IllOmenEfficiency"}, ctx)) / 100.0);
         const double stacksPerSecond = counted / (kIllOmenEliteThreshold / 100.0);   // in units of the enemy's Max Life
         const double perStack = base("IllOmenPerStack");
-        const double round = kIllOmenMaxStacks - std::clamp(base("IllOmenMinStacks"), 0.0, kIllOmenMaxStacks - 1.0);
-        const double v = perStack > 0.0 ? stacksPerSecond * perStack / 100.0
-                                        : stacksPerSecond / round * kIllOmenTrueDamage / 100.0;
+        // Reap Purification: every stack gained deals its share, the free ones too (ASSUMED).
+        const double round = omenRound.dotStacks;
+        const double rounds = round > 0.0 ? stacksPerSecond / round : 0.0;
+        const double v = perStack > 0.0 ? rounds * (round + omenRound.extra) * perStack / 100.0
+                                        : rounds * kIllOmenTrueDamage / 100.0;
         r.illOmenDps = v;
         if (illOmenCounted) r.dps += v;
         else r.breakdown.add("Ill Omen", "predicted only: the dummy's infinite life never gains a stack (Config \"ill omen\" counts it)");
