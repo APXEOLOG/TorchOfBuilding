@@ -373,7 +373,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
            R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
-           R"(has dormant entanglement|automatically summons|prepares the supported skill|)"
+           R"(has dormant entanglement|automatically summons|)"
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
            R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
            R"(secondary icy blades|)"
@@ -2244,6 +2244,13 @@ const std::vector<Rule>& wholeLineRules() {
         r.push_back(Rule{re(R"(^for every \+?1% steep strike chance, \+?([\d.]+)% additional hit damage(?: for this skill)?'s steep strike form$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("SteepStrikeDamagePerChance", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Activation Medium: Preparation's trigger. It sets how often a curse it casts is renewed (curse uptime,
+        // SkillDps.cpp).
+        r.push_back(Rule{re(R"(^prepares the supported skill every ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("PrepareInterval", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
         // Broken Sun Ring's keyword (tlidb): "+48% Skill Area; enemies within the Solar Ring take +40% additional damage

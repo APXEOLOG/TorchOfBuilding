@@ -58,7 +58,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
-        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "MaxDamage", "MinDamage", "GainAs",
+        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
@@ -2545,6 +2545,44 @@ SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
 
 SkillDpsResult calculateUncapped(const BuildState& build);
 
+// The build with some curses gone from the enemy. A curse takes its own lines and its supports' with it (Deepened
+// Curse: "if affected by curses inflicted by the supported skill").
+BuildState withoutCurses(const BuildState& build, const std::vector<std::string>& dropped) {
+    auto droppedHere = [&](const Mod& m) {
+        if (m.effectStat == "CurseEffect" && std::ranges::find(dropped, m.effectScope) != dropped.end()) return true;
+        return m.source.starts_with("Support: ") && std::ranges::any_of(dropped, [&](const std::string& c) {
+                   return m.source.ends_with(" (" + c + ")");
+               });
+    };
+    BuildState trial = build;
+    ModDB mods;
+    for (const Mod& m : build.mods.mods())
+        if (!droppedHere(m)) mods.add(m);
+    trial.mods = std::move(mods);
+    auto isDropped = [&](const std::string& c) { return std::ranges::find(dropped, c) != dropped.end(); };
+    std::erase_if(trial.curses, isDropped);
+    std::erase_if(trial.installedCurses, isDropped);
+    return trial;
+}
+
+// r becomes (1 - share) x r + share x other, for every DPS figure the two passes can differ in.
+void blendResults(SkillDpsResult& r, const SkillDpsResult& other, double share) {
+    auto mix = [&](double& v, double b) { v = (1.0 - share) * v + share * b; };
+    mix(r.dps, other.dps);
+    mix(r.uncappedDps, other.uncappedDps);
+    mix(r.hitDps, other.hitDps);
+    mix(r.reapingDps, other.reapingDps);
+    mix(r.explosionDps, other.explosionDps);
+    mix(r.rippleDps, other.rippleDps);
+    mix(r.deteriorationDps, other.deteriorationDps);
+    mix(r.averageHit, other.averageHit);
+    mix(r.critChance, other.critChance);
+    if (r.ailments.size() == other.ailments.size())
+        for (std::size_t i = 0; i < r.ailments.size(); ++i) mix(r.ailments[i].dps, other.ailments[i].dps);
+    if (r.components.size() == other.components.size())
+        for (std::size_t i = 0; i < r.components.size(); ++i) mix(r.components[i].dps, other.components[i].dps);
+}
+
 } // namespace
 
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
@@ -2559,23 +2597,9 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         const std::size_t n = build.curses.size();
         for (unsigned mask = 0; mask < (1u << n); ++mask) {
             if (static_cast<std::size_t>(std::popcount(mask)) != limit) continue;
-            BuildState trial = build;
             std::vector<std::string> kept, dropped;
             for (std::size_t i = 0; i < n; ++i) (mask & (1u << i) ? kept : dropped).push_back(build.curses[i]);
-            // An overwritten curse takes its own lines and its supports' with it (Deepened Curse: "if affected by
-            // curses inflicted by the supported skill").
-            auto droppedHere = [&](const Mod& m) {
-                if (m.effectStat == "CurseEffect" && std::ranges::find(dropped, m.effectScope) != dropped.end()) return true;
-                return m.source.starts_with("Support: ") && std::ranges::any_of(dropped, [&](const std::string& c) {
-                           return m.source.ends_with(" (" + c + ")");
-                       });
-            };
-            ModDB mods;
-            for (const Mod& m : build.mods.mods())
-                if (!droppedHere(m)) mods.add(m);
-            trial.mods = std::move(mods);
-            trial.curses = kept;
-            std::erase_if(trial.installedCurses, [&](const std::string& c) { return std::ranges::find(dropped, c) != dropped.end(); });
+            const BuildState trial = withoutCurses(build, dropped);
             SkillDpsResult r = calculateMainSkillDps(trial);
             if (!best || r.dps > best->dps) {
                 best = std::move(r);
@@ -2589,6 +2613,36 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
                                                  keptText.substr(0, keptText.size() - 2),
                                                  droppedText.substr(0, droppedText.size() - 2)));
         return *best;
+    }
+    // Curse uptime: a slotted Curse cast by Activation Medium: Preparation is renewed every max(its "Prepares ...
+    // every N s", its cooldown after Cooldown Recovery Speed) and lasts its card duration after Skill Effect Duration;
+    // a shorter duration leaves the enemy uncursed in between (owner's runs, 2026-10-30: Biting Cold dropped off with
+    // less Duration). ASSUMED: Preparation waits for the cooldown. The passes with and without the curse are blended
+    // by its uptime. Curses with no Preparation (cast by hand or triggered otherwise) stay up.
+    for (const BuildState::CurseTiming& t : build.curseTimings) {
+        const std::string done = "curse uptime: " + t.name;
+        if (build.config.flags.contains(done) || std::ranges::find(build.curses, t.name) == build.curses.end()) continue;
+        const EvalContext curseCtx{t.tags, 0, &build.config, t.name, nullptr};
+        const double prepare = build.mods.sum(ModType::Base, {"PrepareInterval"}, curseCtx);
+        if (prepare <= 0.0 || t.duration <= 0.0) continue;
+        const double cooldown = t.cooldown / ((1.0 + build.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, curseCtx) / 100.0) *
+                                              build.mods.more({"CooldownRecoverySpeed"}, curseCtx));
+        const double renewed = std::max(prepare, cooldown);
+        const double lasts = t.duration *
+                             (1.0 + build.mods.sum(ModType::Increased, {"SkillEffectDuration", "CurseDuration"}, curseCtx) / 100.0) *
+                             build.mods.more({"SkillEffectDuration", "CurseDuration"}, curseCtx);
+        const double uptime = std::min(1.0, lasts / renewed);
+        BuildState on = build;
+        on.config.flags[done] = true;
+        SkillDpsResult r = calculateMainSkillDps(on);
+        if (uptime < 1.0) {
+            BuildState off = withoutCurses(on, {t.name});
+            if (off.curses.empty()) off.config.flags["cursed"] = false;
+            blendResults(r, calculateMainSkillDps(off), 1.0 - uptime);
+        }
+        r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, renewed every {:.2f} s (Preparation {:g} s, cooldown {:.2f} s), "
+                                             "up {:.0f}% of the time", t.name, lasts, renewed, prepare, cooldown, uptime * 100.0));
+        return r;
     }
     // Cohesion: "for the next Main Skill used every 1 s" boosts one use per interval (owner, 2026-10-28). Crit feeds
     // many things, so a plain and a boosted pass are blended by the share of uses that get it. The Config's "cohesion
@@ -2606,19 +2660,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     const SkillDpsResult boosted = calculateUncapped(boostedBuild);
     const double uses = r.castsPerSecond * interval;
     const double share = uses > 1.0 ? 1.0 / uses : 1.0;
-    auto mix = [&](double& v, double b) { v = (1.0 - share) * v + share * b; };
-    mix(r.dps, boosted.dps);
-    mix(r.hitDps, boosted.hitDps);
-    mix(r.reapingDps, boosted.reapingDps);
-    mix(r.explosionDps, boosted.explosionDps);
-    mix(r.rippleDps, boosted.rippleDps);
-    mix(r.deteriorationDps, boosted.deteriorationDps);
-    mix(r.averageHit, boosted.averageHit);
-    mix(r.critChance, boosted.critChance);
-    if (r.ailments.size() == boosted.ailments.size())
-        for (std::size_t i = 0; i < r.ailments.size(); ++i) mix(r.ailments[i].dps, boosted.ailments[i].dps);
-    if (r.components.size() == boosted.components.size())
-        for (std::size_t i = 0; i < r.components.size(); ++i) mix(r.components[i].dps, boosted.components[i].dps);
+    blendResults(r, boosted, share);
     r.breakdown.add("DPS", std::format("Cohesion: 1 use every {:g} s boosted, {:.0f}% of {:.2f} uses/s", interval,
                                        share * 100.0, r.castsPerSecond));
     return withDamageCap(std::move(r), build.config);

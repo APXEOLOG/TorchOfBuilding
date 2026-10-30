@@ -150,6 +150,13 @@ struct BuildState {
     std::vector<ElixirSkill> elixirs;
     std::vector<std::string> installedCurses;   // Curse skills in the Active Skill slots (Pungent Stimulant Salt)
     std::vector<std::string> curses;            // every Curse on the enemy: slotted and triggered (the curse limit)
+    // A slotted Curse's card timing ("Lasts 5s.", "Cooldown: 8 s"), for its uptime when an Activation Medium casts it.
+    struct CurseTiming {
+        std::string name;
+        TagMask tags = 0;
+        double duration = 0.0, cooldown = 0.0;
+    };
+    std::vector<CurseTiming> curseTimings;
     std::vector<std::string> externalAilments;
     // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
     struct BuffUptime {

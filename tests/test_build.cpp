@@ -250,7 +250,8 @@ TEST_CASE("Youga 3 build: every line parses") {
 // (x1.557; engine x1.556, counting Enhanced Mark), 4.78T without Aim (up 100% of the time, owner; engine x1.555) and
 // 4.48T without Witch of the Night (x1.596; engine x1.660) and 2.32T with the follower dismissed (x3.08; engine x3.16).
 // Against each run the engine reads 3.5-7.5% high (7.70T, 7.18T, 4.95T, 4.95T, 4.64T, 2.44T), about 5% on average with
-// no one piece standing out (every shared piece is confirmed). An open ~5% overestimate; a regression check for now.
+// no one piece standing out (every shared piece is confirmed). Since curse uptime (2026-10-30): its Preparation (every
+// 8 s) keeps Biting Cold up 80% of the time, so the engine reads 6.89T, about 6% under the mean. A regression check.
 TEST_CASE("Youga 3 build matches its dummy runs") {
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3()));
     describe(r);
@@ -259,7 +260,23 @@ TEST_CASE("Youga 3 build matches its dummy runs") {
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 120);
     CHECK(r.critChance == Approx(1.0));
-    CHECK(r.dps == Approx(7.699e12).epsilon(0.005));
+    CHECK(r.dps == Approx(6.885e12).epsilon(0.005));
+}
+
+TEST_CASE("A curse cast by Preparation is up for its duration out of each renewal") {
+    // Owner's runs (2026-10-30): with less Skill Effect Duration, Biting Cold dropped off between Preparation's casts.
+    // The Myth build's Biting Cold lasts 5 s x 1.28 = 6.4 s and is renewed every 8 s (Preparation; its cooldown after
+    // Cooldown Reduction is shorter), so it is up 80% of the time. ASSUMED: Preparation waits for the cooldown.
+    BuildState b = loadBuild(gameData(), youga3());
+    const double blended = calculateMainSkillDps(b).dps;
+    BuildState always = b;
+    always.config.flags["curse uptime: Biting Cold"] = true;   // skips the uptime: cursed all the time
+    nlohmann::json noCurse = youga3();
+    for (auto& s : noCurse["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Biting Cold") s = nullptr;
+    const double up = calculateMainSkillDps(always).dps, down = calculateMainSkillDps(loadBuild(gameData(), noCurse)).dps;
+    REQUIRE(down < up);
+    CHECK(blended == Approx(0.8 * up + 0.2 * down).epsilon(0.002));
 }
 
 TEST_CASE("Character sheet totals match the DPS calculation and list their sources") {
@@ -318,14 +335,14 @@ TEST_CASE("Lewis's Youga build: every line parses") {
 }
 
 // One 63 s run of this setup read 3.47T (owner, 2026-10-25). It matched (3.49T) until Enhanced Mark from Thunder Magus'
-// Target Projection reached the main skill; the engine now gives 4.02T, an open 16% overestimate.
+// Target Projection reached the main skill; the engine now gives 4.00T (Biting Cold up 99%), an open 15% overestimate.
 TEST_CASE("Lewis's Youga build against its dummy run") {
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3Lewis()));
     describe(r);
     CHECK(r.frostbiteRating == 100);   // exactly 100 is Frozen
     CHECK(r.tangles == 4);
     CHECK(r.hitsPerCast == Approx(1.8));
-    CHECK(r.dps == Approx(4.018e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.998e12).epsilon(0.005));
 }
 
 // Mia's Sage (True Flame Immolation): one 60 s run of this setup read 3.458T (owner, 2026-10-28); the engine gives

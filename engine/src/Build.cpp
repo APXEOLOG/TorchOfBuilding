@@ -809,6 +809,18 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                      {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
             b.config.flags["cursed"] = true;
             b.installedCurses.push_back(name);
+            {
+                static const std::regex kLasts(R"(lasts ([\d.]+) ?s)", std::regex::icase);
+                BuildState::CurseTiming timing{name, tags};
+                std::smatch m;
+                for (const auto& l : levelText(*card, level)) {
+                    const std::string line = l.get<std::string>();
+                    if (std::regex_search(line, m, kLasts)) timing.duration = std::stod(m[1].str());
+                }
+                if (card->contains("stats") && (*card)["stats"].contains("Cooldown"))
+                    timing.cooldown = std::atof((*card)["stats"]["Cooldown"].get<std::string>().c_str());
+                b.curseTimings.push_back(std::move(timing));
+            }
             if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
