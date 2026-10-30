@@ -383,6 +383,16 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.eruptionMoreCastSpeed = true;
     }
     if (std::regex_search(text, m, kEruptionHits)) s.eruptionHits = std::stod(m[1].str());
+    // Sentries: "Deals damage once every 1s" / "deals damage 1 time every 1s", "Base Sentry Cast Frequency is 100% of
+    // average Weapon Attack Speed", "Skill's max base Sentry quantity is 1".
+    if (s.tags & bit(SkillTag::Sentry)) {
+        static const std::regex kSentryInterval(R"(deals damage (?:once|1 time) every (\d+(?:\.\d+)?) ?s)");
+        static const std::regex kSentryWeapon(R"(base sentry cast frequency is (?:equal to )?100% of average weapon attack speed)");
+        static const std::regex kSentryQuantity(R"(max base sentry quantity is (\d+))");
+        if (std::regex_search(text, m, kSentryInterval)) s.sentryInterval = std::stod(m[1].str());
+        s.sentryWeaponSpeed = std::regex_search(text, kSentryWeapon);
+        if (std::regex_search(text, m, kSentryQuantity)) s.sentryBaseQuantity = std::stod(m[1].str());
+    }
     if (stats.contains("Cooldown")) {
         static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
         const std::string cd = stats["Cooldown"].get<std::string>();

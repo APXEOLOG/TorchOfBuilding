@@ -53,6 +53,7 @@ inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
 // Ill Omen (the game's Help): an Elite gains a stack per 5% of its Max Life in Damage Over Time taken; 10 stacks deal
 // True Damage equal to 20% of its Max Life.
+inline constexpr double kMaxSentries = 4.0;   // Sentries up at once in a map (tlidb Sentry manual)
 inline constexpr double kIllOmenEliteThreshold = 5.0;
 inline constexpr double kIllOmenMaxStacks = 10.0;
 inline constexpr double kIllOmenTrueDamage = 20.0;

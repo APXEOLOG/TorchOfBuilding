@@ -41,6 +41,8 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
+        "MaxSentryQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
@@ -313,6 +315,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
     auto base = [&](std::string_view stat) { return db.sum(ModType::Base, {stat}, ctx); };
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
+    // Sentries (tlidb Sentry manual, owner 2026-10-30): the main skill's Sentries cast on their own, all of them up on
+    // the dummy at once: the card's base quantity + Max Sentry Quantity, at most 4 (like Tangles). Each casts at Cast
+    // Frequency, worked out like Attack or Cast Speed, which do not count: only Co-resonance's "Cast Speed bonus and
+    // 50% of additional bonus are also applied to Spell Sentries' Cast Frequency" carries all of the increased bonus and
+    // that share of the additional one.
+    const bool sentry = (s.tags & bit(SkillTag::Sentry)) && (s.sentryInterval > 0.0 || s.sentryWeaponSpeed);
+    const double sentries =
+        sentry ? std::clamp(std::max(1.0, s.sentryBaseQuantity) + base("MaxSentryQuantity"), 1.0, kMaxSentries) : 0.0;
+    auto sentryFrequency = [&](const EvalContext& c, double speedInc, double speedMore) {
+        const char* carry = (s.tags & bit(SkillTag::Attack)) ? "AttackSpeedToSentryFrequency" : "CastSpeedToSentryFrequency";
+        const double share = db.sum(ModType::Base, {carry}, c) / 100.0;
+        const double incShare = share > 0.0 ? 1.0 : 0.0;
+        return (1.0 + (db.sum(ModType::Increased, {"SentryCastFrequency"}, c) + incShare * speedInc) / 100.0) *
+               db.more({"SentryCastFrequency"}, c) * (1.0 + share * (speedMore - 1.0));
+    };
     // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
     // 2026-10-30); each line's own stack cap still applies. Config var "enemies affected by warcry" overrides it.
     if (!cfg.var("enemies affected by warcry")) cfg.vars["enemies affected by warcry"] = *cfg.var("enemy count") + base("WarcryMinEnemies");
@@ -1191,6 +1208,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                              s.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
     }
 
+    // Spell Sentries: each casts every sentryInterval s, sped up by Cast Frequency.
+    if (sentry && !s.sentryWeaponSpeed) {
+        const double frequency = sentryFrequency(ctx, castInc, castMore);
+        r.castsPerSecond = sentries * std::min(kMaxActionsPerSecond, frequency / s.sentryInterval);
+        r.breakdown.add("Speed", std::format("{:g} Sentries, each casting every {:g} s at x{:.3f} Cast Frequency: {:.3g} casts per "
+                                             "second", sentries, s.sentryInterval, frequency, r.castsPerSecond));
+    }
+
     // Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
     // out; Homing Frost Bolt adds a bolt per 2 Quantity (its card). Of those, the dummy takes them all only with a
     // Shotgun Effect (the card's falloff, or a support's), later ones at (100 - falloff)% (confirmed); otherwise one.
@@ -1914,6 +1939,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         auto strike = [&](bool log) {
             Strike st;
             st.speedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
+            // A Sentry's Multistrike follow-ups speed up its Cast Frequency instead (ASSUMED).
+            if (sentry) st.speedInc = (sentryFrequency(ctx, st.speedInc, 1.0) - 1.0) * 100.0;
             double mainStat = 0.0;
             for (const std::string& name : s.mainStats) mainStat += attribute(name);
             const double common = skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0) *
@@ -1971,8 +1998,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 hit *= hitScale;
                 erosion *= hitScale;
 
+                // Attack Sentries (Einherjars): the weapons' attack speed is their base, sped up by Cast Frequency.
                 const double aps =
-                    std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + handSpeedInc / 100.0) * speedMore) * loopShare;
+                    sentry ? sentries * std::min(kMaxActionsPerSecond, weaponSpeed * sentryFrequency(hctx, handSpeedInc, speedMore))
+                           : std::min(kMaxActionsPerSecond, weaponSpeed * (1.0 + handSpeedInc / 100.0) * speedMore) * loopShare;
                 if (log) {
                     r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
                     if (&w == &weapons.front()) r.critChance = chance;
@@ -2028,8 +2057,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // rule). The increment does not apply to ailments (owner's best guess, untested).
         // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
-        const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) | bit(SkillTag::Sentry);
-        const double msChance = (s.tags & noMultistrike) || !cfg.flag("standing still while attacking")
+        // Sentries cannot Multistrike unless a line lets them (Ghost Blade Einherjar's card, "Sentries can perform
+        // Multistrike"); they never move.
+        const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) |
+                                      (flagSet("SentryMultistrike") ? TagMask{0} : bit(SkillTag::Sentry));
+        const double msChance = (s.tags & noMultistrike) || (!sentry && !cfg.flag("standing still while attacking"))
                                     ? 0.0
                                     : std::max(0.0, base("MultistrikeChance") / 100.0);
         const double increment = base("MultistrikeIncrement") / 100.0 * db.more({"MultistrikeIncrement"}, ctx);
@@ -2338,7 +2370,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Canvas supports can lift it too: Serpent Beam: Torrent (Noble)'s "The Combo Finisher of the supported skill can
     // burst" (owner, 2026-10-30). Only the Finisher bursts there, which is not modelled; that line stays unsupported.
     // Worked out before the hit, for lines that count charges consumed.
-    const TagMask noBurst = bit(SkillTag::Channeled) | bit(SkillTag::Summon) | bit(SkillTag::Sentry);
+    const TagMask noBurst = bit(SkillTag::Channeled) | bit(SkillTag::Summon) |
+                            (flagSet("SentrySpellBurst") ? TagMask{0} : bit(SkillTag::Sentry));   // "Sentries can activate Spell Burst"
     // Activation Medium: Burst Activation is the exception for triggered skills (owner, 2026-10-30; Activation Medium:
     // Spell Burst only triggers a skill when Spell Burst activates). Burst Activation's own rate (a trigger each time Spell Burst is full) is not modelled: the
     // skill keeps its cast rate.

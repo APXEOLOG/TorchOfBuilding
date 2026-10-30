@@ -1390,6 +1390,63 @@ TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max 
     }
 }
 
+TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
+    // Frost Core (tlidb): one hit every 1 s, base 1 Sentry. Cast Speed only places it.
+    auto core = [](std::initializer_list<const char*> lines, nlohmann::json supports = nlohmann::json::array()) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Frost Core";
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = "Frost Core";
+        skill["supports"] = supports;
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"] = nlohmann::json::array({ring});
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const SkillDpsResult one = core({});
+    CHECK(one.castsPerSecond == Approx(1.0));
+    CHECK(core({"Max Sentry Quantity +1"}).castsPerSecond == Approx(2.0));
+    CHECK(core({"Max Sentry Quantity +1"}).hitDps == Approx(one.hitDps * 2.0));
+    CHECK(core({"Max Sentry Quantity +5"}).castsPerSecond == Approx(4.0));   // the map's cap
+    CHECK(core({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(1.5));
+    CHECK(core({"+50% additional Sentry Skill Cast Frequency"}).castsPerSecond == Approx(1.5));
+    CHECK(core({"+100% Cast Speed"}).castsPerSecond == Approx(1.0));
+    // Co-resonance: all of the increased Cast Speed and half of the additional.
+    const char* coResonance = "Cast Speed bonus and 50% of additional bonus are also applied to Spell Sentries' Cast Frequency";
+    CHECK(core({"+100% Cast Speed", coResonance}).castsPerSecond == Approx(2.0));
+    CHECK(core({"+100% additional Cast Speed", coResonance}).castsPerSecond == Approx(1.5));
+    // Multifaceted Guard: +1 Sentry up at once (the Chinese: 数量上限) and +20% additional damage.
+    const SkillDpsResult guard = core({}, nlohmann::json::array({nlohmann::json{{"name", "Multifaceted Guard"}}}));
+    CHECK(guard.castsPerSecond == Approx(2.0));
+    CHECK(guard.hitDps == Approx(one.hitDps * 2.0 * 1.2));
+    // Sentry Modification: one more placed per cast does nothing once they are all up; +25% additional Cast Frequency.
+    CHECK(core({}, nlohmann::json::array({nlohmann::json{{"name", "Sentry Modification"}}})).castsPerSecond == Approx(1.25));
+    // No Spell Burst unless "Sentries can activate Spell Burst".
+    CHECK(core({"+3 Max Spell Burst"}).spellBurstsPerSecond == 0.0);
+    CHECK(core({"+3 Max Spell Burst", "Sentries can activate Spell Burst"}).spellBurstsPerSecond > 0.0);
+
+    // Attack Sentries (Ghost Blade Einherjar): the weapon's attack speed (1.5 x 1.2 gear = 1.8) is the base, Attack
+    // Speed does not count, Cast Frequency does. Its card lets it Multistrike (+100% chance: 2 attacks per chain).
+    auto blade = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Ghost Blade Einherjar";
+        build["skills"]["active"][0]["name"] = "Ghost Blade Einherjar";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const SkillDpsResult ghost = blade({});
+    CHECK(ghost.multistrikeAttacks == Approx(2.0));
+    CHECK(blade({"+100% Attack Speed"}).hitDps == Approx(ghost.hitDps));
+    // 1.8 a second, 2 attacks a chain, the follow-up at +20% speed: 3.6 / (1 + 1 / 1.2); with +50% Cast Frequency
+    // 2.7, the follow-up at 1.7 / 1.5 of it: 5.4 / (1 + 1.5 / 1.7).
+    CHECK(ghost.castsPerSecond == Approx(3.6 / (1.0 + 1.0 / 1.2)));
+    CHECK(blade({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(5.4 / (1.0 + 1.5 / 1.7)));
+    CHECK(blade({"Max Sentry Quantity +1"}).hitDps == Approx(ghost.hitDps * 2.0));
+}
+
 TEST_CASE("Ill Omen: True Damage from the Damage Over Time an Ominous-cursed Elite takes") {
     auto omen = [](std::initializer_list<const char*> lines, bool elite = true) {
         nlohmann::json build = attackBuild(false, false);
@@ -2261,9 +2318,11 @@ TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and line
         CHECK(r.ok);
         CHECK(r.inert);
     }
-    // Sentry and Warcry skill effects are not modelled: they fail with a reason.
-    for (const char* line : {"[Sentry] Max Sentry Quantity +1", "+100% additional Cast Speed for Sentry Skills",
-                             "[Formless] Doubles Max Warcry Skill Effects"}) {
+    // Sentry lines read now (owner, 2026-10-30): Max Sentry Quantity, and Cast Speed for Sentry skills only places them.
+    CHECK(stat("[Sentry] Max Sentry Quantity +1") == "MaxSentryQuantity");
+    CHECK(parseModLine("+100% additional Cast Speed for Sentry Skills", "test").inert);
+    // Warcry skill effects are not modelled: they fail with a reason.
+    for (const char* line : {"[Formless] Doubles Max Warcry Skill Effects"}) {
         const ParseResult r = parseModLine(line, "test");
         CHECK_FALSE(r.ok);
         CHECK_FALSE(r.error.empty());

@@ -89,6 +89,11 @@ struct MainSkill {
     bool eruptionMoreCastSpeed = false;
     bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
     double cardCooldown = 0.0;          // the card's "Cooldown", seconds before Cooldown Recovery Speed
+    // Sentry skills (tlidb Sentry manual): each Sentry casts every sentryInterval s ("Deals damage once every 1s"), or at
+    // the weapons' attack speed (Einherjars), sped up by Cast Frequency; the card's base Sentry quantity.
+    double sentryInterval = 0.0;
+    bool sentryWeaponSpeed = false;
+    double sentryBaseQuantity = 0.0;
     // Other hits landing with each hit of the skill, each taking added damage like it: Flame Jet's Fire Bombs, Storm
     // Field's Thunderstrike (only when Currents hit at least minTargets targets).
     struct ExtraHit {

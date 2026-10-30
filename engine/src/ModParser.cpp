@@ -162,6 +162,9 @@ constexpr StatWords kPercentStats[] = {
     // Focus Pts gained (tlidb manual): how often a Focus skill fires its own strike, which is not the main skill.
     // Parsed; the main skill's DPS does not read it.
     {"focus speed", "FocusSpeed", ModType::Increased},
+    // Sentries' attack rate (tlidb Sentry manual: worked out like Attack and Cast Speed). Only Sentries have it.
+    {"sentry skill cast frequency", "SentryCastFrequency", ModType::Increased},
+    {"cast frequency", "SentryCastFrequency", ModType::Increased},
     // How much of the Damage Over Time counts toward Ill Omen's stacks (ASSUMED: the bonuses add up and scale it).
     {"ill omen cumulative efficiency", "IllOmenEfficiency", ModType::Increased},
     // Read by lines like Endless Frenzy's "for every +1% Knockback distance".
@@ -232,6 +235,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"dexterity", "Dexterity", ModType::Additional},
     {"fervor duration", "FervorDuration", ModType::Additional},
     {"numbed effect", "NumbedEffect", ModType::Additional},
+    {"sentry skill cast frequency", "SentryCastFrequency", ModType::Additional},
+    {"cast frequency", "SentryCastFrequency", ModType::Additional},
     {"warcry skill effect", "WarcryEffect", ModType::Additional},
     {"warcry effect", "WarcryEffect", ModType::Additional},
     {"max life", "MaxLife", ModType::Additional},
@@ -281,6 +286,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when this skill deals hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
+        {"sentries can activate spell burst", "SentrySpellBurst"},
+        {"sentries can perform multistrike", "SentryMultistrike"},
+        {"sentries placed by this skill can multistrike", "SentryMultistrike"},
         {"can activate spell burst", "CanActivateSpellBurst"},
         // Ominous: "Cursed enemies can gain Ill Omen" (SkillDps).
         {"enemies can gain ill omen", "IllOmen"},
@@ -478,6 +486,17 @@ const std::vector<std::regex>& inertPatterns() {
            // hits), Blind's duration, and Warlord's Ignite chance against enemies not yet Ignited (ASSUMED: the dummy is
            // Ignited after the first hit, when the build ignites at all).
            R"(always attempts to trigger the supported skill.*|[+-]?[\d.]+% chance to be ignited when you are hit .*|)"
+           // Sentries on the dummy are all up all the time (owner, 2026-10-30), so their start time, duration and
+           // tracking do nothing; Sentry skills' Cast Speed only places them (ASSUMED: the manual has Cast Frequency,
+           // not Cast Speed, set how fast they cast). Card facts the loader reads.
+           R"([+-]?[\d.]+% (?:additional )?sentry start time.*|[+-]?[\d.]+% sentry duration|)"
+           R"([+-]?[\d.]+% tracking distance for sentries|[+-]?[\d.]+% sentry projectile speed|)"
+           R"([+-]?[\d.]+% (?:additional )?(?:attack and )?cast speed for sentry skills|)"
+           R"(the number of sentries that can be deployed at a time is equal to the max sentry quantity|)"
+           R"(the sentry lasts [\d.]+ ?s\.?|sentry lasts [\d.]+ ?s|sentries last [\d.]+ ?s|skill's max base sentry quantity is \d+|)"
+           R"(the skill can only place \d+ sentry\.?|)"
+           R"((?:\w+ )*deals damage (?:once|1 time) every [\d.]+ ?s\.?|)"
+           R"((?:the )?base sentry cast frequency is (?:equal to )?100% of average weapon attack speed\.?|)"
            // Burst Activation's trigger: the loader marks the skill and SkillDps times it.
            R"(when spell burst is fully charged, triggers the supported skill on the nearest enemy .*|)"
            R"([+-]?[\d.]+% blinding duration.*|[+-]?[\d.]+% ignite chance against enemies that haven't been ignited|)"
@@ -1684,6 +1703,23 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         s.erase(pos, 14);   // drop "the supported "
         result.supportScoped = true;
     }
+    // Sentry wordings (owner, 2026-10-30): "... deployed (at the same time) by the supported skill", "for Sentries
+    // deployed by the supported skill", "for the Sentry/Sentries placed by this skill", and a card's "If you are within
+    // 10m from the Sentry placed by the skill, the Sentry has/deals ..." (the player stands near the dummy and its
+    // Sentries). "... for deployed Sentries" is for Sentry skills.
+    {
+        if (strip(s, " for sentries deployed by the supported skill")) result.supportScoped = true;
+        if (s.find("deployed") != std::string::npos && strip(s, " by the supported skill")) result.supportScoped = true;
+        if (strip(s, " for the sentry/sentries placed by this skill")) result.selfScoped = true;
+        static const std::regex kNearSentry =
+            re(R"(^if (?:you are|the player is) within \d+ ?m from the sentry(?: placed by (?:the|this) skill)?, the sentry (?:has |deals )?)");
+        if (std::regex_search(s, kNearSentry)) {
+            s = std::regex_replace(s, kNearSentry, "");
+            result.selfScoped = true;
+        }
+        static const std::regex kDeployed = re(R"(([+-]?[\d.]+% (?:additional )?)([a-z ]+?) for deployed sentries)");
+        s = std::regex_replace(s, kDeployed, "$1sentry $2");
+    }
     if (strip(s, " for the supported skill")) result.supportScoped = true;
     if (strip(s, " of the supported skill")) result.supportScoped = true;
     if (strip(s, " to the supported skill")) result.supportScoped = true;
@@ -2681,6 +2717,29 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Sentries (tlidb Sentry manual, owner 2026-10-30). Max Sentry Quantity is how many are up at once (Multifaceted
+        // Guard's "+1 Max Sentries that can be deployed at the same time": the Chinese reads 数量上限); "Sentries that can
+        // be deployed at a time" is how many one cast places (一次能够放置), which only fills them faster.
+        r.push_back(Rule{re(R"(^(?:max sentry quantity \+?(\d+)|\+?(\d+) (?:to )?max sentries that can be deployed at the same time)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MaxSentryQuantity", ModType::Base, std::stod(m[m[1].matched ? 1 : 2].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?(\d+) sentries that can be deployed at a time$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SentriesPerCast", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Co-resonance: "Cast Speed bonus and 50% of additional bonus are also applied to Spell Sentries' Cast Frequency"
+        // (the attack version for Attack Sentries): like Play Safe, all the increased bonuses and that share of the
+        // additional ones.
+        r.push_back(Rule{re(R"(^(attack|cast) speed bonus and ([\d.]+)% of additional bonus are also applied to (?:attack|spell) sentries' cast frequency$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make(m[1].str() == "attack" ? "AttackSpeedToSentryFrequency" : "CastSpeedToSentryFrequency",
+                                            ModType::Base, std::stod(m[2].str()));
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Ill Omen (the game's Help, owner 2026-10-30): an enemy cursed by Ominous gains a stack each time the Damage
         // Over Time it takes adds up to 5% of its Max Life (Elites); at 10 stacks all are consumed for True Damage equal
         // to 20% of its Max Life (SkillDps).
@@ -2913,9 +2972,6 @@ const std::vector<Rule>& wholeLineRules() {
              // left out until there is a way to model it).
              std::pair{R"(after triggering ill omen)",
                        "buffs after triggering Ill Omen depend on the enemy's Max Life, which is not modelled"},
-             std::pair{R"(^max sentry quantity \+?\d+$|additional cast speed for sentry skills$|)"
-                           R"(if sentry skill is not used in the last|sentries' cast frequency$)",
-                           "Sentry skills are not modelled yet"},
                  std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
                  // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
                  std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
