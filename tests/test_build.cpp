@@ -1422,6 +1422,23 @@ TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
     CHECK(guard.hitDps == Approx(one.hitDps * 2.0 * 1.2));
     // Sentry Modification: one more placed per cast does nothing once they are all up; +25% additional Cast Frequency.
     CHECK(core({}, nlohmann::json::array({nlohmann::json{{"name", "Sentry Modification"}}})).castsPerSecond == Approx(1.25));
+    // "If Sentry Skill has been cast recently" is on by default, "not used in the last 1 s" off (Config, owner).
+    CHECK(core({"+30% additional Sentry Damage if Sentry Skill has been cast recently"}).hitDps == Approx(one.hitDps * 1.3));
+    CHECK(core({"+10% additional Sentry Damage if Sentry Skill is not used in the last 1 s"}).hitDps == Approx(one.hitDps));
+    {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Frost Core";
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = "Frost Core";
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                               {"lines", {"+30% additional Sentry Damage if Sentry Skill has been cast recently",
+                                          "+10% additional Sentry Damage if Sentry Skill is not used in the last 1 s"}}};
+        build["items"] = nlohmann::json::array({ring});
+        CHECK(calculateMainSkillDps(loadBuild(gameData(), build)).hitDps == Approx(one.hitDps * 1.3));
+        build["config"]["flags_off"] = nlohmann::json::array({"sentry skill cast recently"});
+        CHECK(calculateMainSkillDps(loadBuild(gameData(), build)).hitDps == Approx(one.hitDps * 1.1));
+    }
     // No Spell Burst unless "Sentries can activate Spell Burst".
     CHECK(core({"+3 Max Spell Burst"}).spellBurstsPerSecond == 0.0);
     CHECK(core({"+3 Max Spell Burst", "Sentries can activate Spell Burst"}).spellBurstsPerSecond > 0.0);
@@ -1444,7 +1461,15 @@ TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
     // 2.7, the follow-up at 1.7 / 1.5 of it: 5.4 / (1 + 1.5 / 1.7).
     CHECK(ghost.castsPerSecond == Approx(3.6 / (1.0 + 1.0 / 1.2)));
     CHECK(blade({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(5.4 / (1.0 + 1.5 / 1.7)));
-    CHECK(blade({"Max Sentry Quantity +1"}).hitDps == Approx(ghost.hitDps * 2.0));
+    // Its card: "Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed": a chain deals 1 + 1.15 with
+    // one Sentry, 1 + 1.30 with two.
+    CHECK(blade({"Max Sentry Quantity +1"}).hitDps == Approx(ghost.hitDps * 2.0 * 2.30 / 2.15));
+    // "Can only attack again 1 s after launching a Multistrike": a chain sped up to 0.88 s (follow-up at +70%) still
+    // waits 1 s, so 2 attacks a second.
+    CHECK(blade({"+50% Attack Speed when performing Multistrikes"}).castsPerSecond == Approx(2.0));
+    // "+60% additional damage for deployed Sentries when they Multistrike": the extra attack only (tlidb manual).
+    CHECK(blade({"+60% additional damage for deployed Sentries when they Multistrike"}).hitDps ==
+          Approx(ghost.hitDps * (1.0 + 1.15 * 1.6) / 2.15));
 }
 
 TEST_CASE("Ill Omen: True Damage from the Damage Over Time an Ominous-cursed Elite takes") {

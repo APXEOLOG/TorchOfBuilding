@@ -42,7 +42,7 @@ bool isModelledStat(std::string_view stat) {
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
         "MaxSentryQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
-        "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike",
+        "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
@@ -323,6 +323,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const bool sentry = (s.tags & bit(SkillTag::Sentry)) && (s.sentryInterval > 0.0 || s.sentryWeaponSpeed);
     const double sentries =
         sentry ? std::clamp(std::max(1.0, s.sentryBaseQuantity) + base("MaxSentryQuantity"), 1.0, kMaxSentries) : 0.0;
+    // Counts lines read: "for every 1 Sentry(ies) deployed by this skill" / "nearby Sentry" (the Sentries up), "for
+    // every +1 to Max Sentry Quantity" (the bonus), "for every 1 Deployable Sentry Quantity Each Time" (placed per cast).
+    // "Non-Sentry Active Skill damage" lines need the main skill not to be one.
+    if (!cfg.var("sentries")) cfg.vars["sentries"] = sentries;
+    if (!cfg.var("max sentry quantity bonus")) cfg.vars["max sentry quantity bonus"] = base("MaxSentryQuantity");
+    if (!cfg.var("sentries per cast")) cfg.vars["sentries per cast"] = 1.0 + base("SentriesPerCast");
+    if (!cfg.flags.contains("non-sentry main skill")) cfg.flags["non-sentry main skill"] = !(s.tags & bit(SkillTag::Sentry));
     auto sentryFrequency = [&](const EvalContext& c, double speedInc, double speedMore) {
         const char* carry = (s.tags & bit(SkillTag::Attack)) ? "AttackSpeedToSentryFrequency" : "CastSpeedToSentryFrequency";
         const double share = db.sum(ModType::Base, {carry}, c) / 100.0;
@@ -2074,12 +2081,24 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (msChance > 0.0) {
             for (double k = 1; k <= msFull + 1; ++k) {
                 const double weight = k <= msFull ? 1.0 : msExtraChance;
-                msDamage += weight * std::pow(1.0 + increment, k);
+                msDamage += weight * std::pow(1.0 + increment, k) * db.more({"MultistrikeExtraDamage"}, ctx);
                 msTime += weight * extraTime(plain.speedInc);
             }
             r.multistrikeAttacks = 1.0 + msChance;
             r.breakdown.add("Multistrike", std::format("{:.2f} attacks per chain, +{:.1f}% increment: x{:.3f} damage over x{:.3f} time",
                                                        r.multistrikeAttacks, increment * 100.0, msDamage, msTime));
+            // Ghost Blade Einherjar: "can only attack again 1 s after launching a Multistrike", the interval shortened by
+            // Cast Frequency (its card): each Sentry's chain takes at least that long (ASSUMED: counted from the chain's
+            // start).
+            if (const double lockout = base("SentryMultistrikeLockout"); sentry && lockout > 0.0 && r.castsPerSecond > 0.0) {
+                const double perSentry = r.castsPerSecond / sentries;   // attacks a second outside Multistrike
+                const double wait = lockout / sentryFrequency(ctx, db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx),
+                                                              db.more({"AttackSpeed", "Speed"}, ctx));
+                if (wait > msTime / perSentry) {
+                    msTime = wait * perSentry;
+                    r.breakdown.add("Multistrike", std::format("each Sentry waits {:.3f} s from one chain to the next", wait));
+                }
+            }
         }
 
         // Added flat damage for attacks' ailments is the weapon's damage plus flat added damage (tlidb); the

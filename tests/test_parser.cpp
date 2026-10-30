@@ -1295,3 +1295,32 @@ TEST_CASE("Passive Skill Level and guaranteed Critical Strikes") {
     REQUIRE(crit.ok);
     CHECK(crit.mods[0].stat == "GuaranteedCrit");
 }
+
+TEST_CASE("Sentry wordings") {
+    ParseResult penalty = parseModLine("-50% non-Sentry Active Skill damage");
+    REQUIRE(penalty.ok);
+    REQUIRE(penalty.mods.size() == 1);
+    CHECK(penalty.mods[0].stat == "Damage");
+    REQUIRE(penalty.mods[0].conditions.size() == 1);
+    CHECK(penalty.mods[0].conditions[0].flag == "non-sentry main skill");
+    ParseResult both = parseModLine("+30% additional Sentry Damage, -50% non-Sentry Active Skill damage");
+    REQUIRE(both.ok);
+    CHECK(both.mods.size() == 2);
+    ParseResult ms = parseModLine("Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed by this skill");
+    REQUIRE(ms.ok);
+    CHECK(ms.mods.at(0).stat == "MultistrikeIncrement");
+    REQUIRE(ms.mods[0].per.has_value());
+    CHECK(ms.mods[0].per->var == "sentries");
+    ParseResult curse = parseModLine("Enemies within 8m Nearby Sentries receive Lv. 20 Timid Curse");
+    REQUIRE(curse.ok);
+    CHECK(curse.mods.at(0).stat == "TriggeredSkill");
+    CHECK(curse.mods[0].group == "timid");
+    CHECK(parseModLine("+1 to Max Tangle Quantity for every +1 to Max Sentry Quantity").mods.at(0).per->var ==
+          "max sentry quantity bonus");
+    // Arrow Einherjar's buff: at max with every Sentry up; its shorter interval only fills it sooner.
+    CHECK(parseModLine("Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)").mods.at(0).stat ==
+          "SkillBuffMaxStacks");
+    CHECK(parseModLine("-10% interval for every 1 Sentry(ies) placed by this skill").inert);
+    CHECK(parseModLine("+60% additional damage for deployed Sentries when they Multistrike").mods.at(0).stat ==
+          "MultistrikeExtraDamage");
+}

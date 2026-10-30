@@ -1025,6 +1025,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Movement (owner, 2026-10-27): "standing still while attacking" is on by default; "moved recently" is on when the
     // build has lines that read it (players with on-move effects move). The Config turns either off.
     b.config.flags.try_emplace("standing still while attacking", true);
+    // Sentry builds keep casting their Sentry skill (owner, 2026-10-30): on unless switched off, shown when a line reads it.
+    if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
+            return std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "sentry skill cast recently"; });
+        }))
+        b.config.flags.try_emplace("sentry skill cast recently", true);
     const bool readsMoving = std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
         return (m.per && m.per->var == "metres moved recently") ||
                std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; });

@@ -495,6 +495,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(the number of sentries that can be deployed at a time is equal to the max sentry quantity|)"
            R"(the sentry lasts [\d.]+ ?s\.?|sentry lasts [\d.]+ ?s|sentries last [\d.]+ ?s|skill's max base sentry quantity is \d+|)"
            R"(the skill can only place \d+ sentry\.?|)"
+           R"(the interval is affected by sentry cast frequency bonus|triggers the sentry main skill when there are no sentries within .*|)"
            R"((?:\w+ )*deals damage (?:once|1 time) every [\d.]+ ?s\.?|)"
            R"((?:the )?base sentry cast frequency is (?:equal to )?100% of average weapon attack speed\.?|)"
            // Burst Activation's trigger: the loader marks the skill and SkillDps times it.
@@ -582,6 +583,34 @@ const std::vector<std::regex>& inertPatterns() {
 const std::vector<Rule>& rules() {
     static const std::vector<Rule> kRules = [] {
         std::vector<Rule> r;
+        // "+60% additional damage for deployed Sentries when they Multistrike" (read as "sentry damage when they
+        // multistrike"): the extra attacks of a chain only (tlidb Multistrike manual: Multistrike "automatically uses the
+        // skill N more times"; the increment starts at the second attack).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional sentry damage when they multistrike$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MultistrikeExtraDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Sentry);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Heat Up / Artisan: "+30% additional Sentry Damage if Sentry Skill has been cast recently", "+10% ... if Sentry
+        // Skill is not used in the last 1 s": Config "sentry skill cast recently" (on by default, owner 2026-10-30).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional sentry damage if sentry skill (has been cast recently|is not used in the last [\d.]+ ?s)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Sentry);
+                             mod.conditions.push_back(Condition{"sentry skill cast recently", m[2].str().starts_with("is not")});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Overly Modified: "-50% non-Sentry Active Skill damage" when the main skill is not a Sentry skill.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?non-sentry active skill damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             mod.conditions.push_back(Condition{"non-sentry main skill"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
 
         // Special multiplicative buckets, e.g. "+20% Tangle Damage Enhancement".
         r.push_back(Rule{re(std::string("^") + kNum + R"(% ((?:[a-z]+ )+)damage enhancement$)"),
@@ -1720,6 +1749,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         static const std::regex kDeployed = re(R"(([+-]?[\d.]+% (?:additional )?)([a-z ]+?) for deployed sentries)");
         s = std::regex_replace(s, kDeployed, "$1sentry $2");
     }
+    {
+        static const std::regex kToTangle = re(R"(^\+(\d+) to max tangle quantity)");
+        s = std::regex_replace(s, kToTangle, "+$1 max tangle quantity");
+    }
     if (strip(s, " for the supported skill")) result.supportScoped = true;
     if (strip(s, " of the supported skill")) result.supportScoped = true;
     if (strip(s, " to the supported skill")) result.supportScoped = true;
@@ -1907,6 +1940,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^this skill deals \+?([\d.]+)% additional hit damage to an enemy for every stack of slow that enemy has$)"),
          "slow stack hit damage boost $1%"},
         {re(R"(^gains 1 stack of buff when this skill hits\. lasts [\d.]+ ?s\. stacks up to (\d+) times?$)"),
+         "skill buff max stacks $1"},
+        // Arrow Einherjar: "Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)": at max,
+        // every Sentry being up all the time (owner, 2026-10-30).
+        {re(R"(^sentries placed by this skill gain 1 stack of buff every [\d.]+ ?s\. stacks up to (\d+) times?$)"),
          "skill buff max stacks $1"},
         {re(R"(^while stalker is active, marks all enemies within \+?[\d.]+ ?m\. \+?([\d.]+)% mark effect$)"),
          "stalker marks enemies with $1% mark effect"},
@@ -2725,6 +2762,21 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("MaxSentryQuantity", ModType::Base, std::stod(m[m[1].matched ? 1 : 2].str())));
                              return true;
                          }});
+        // Ghost Blade Einherjar: "Sentries placed by this skill can only attack again 1 s after launching a Multistrike".
+        r.push_back(Rule{re(R"(^sentries placed by this skill can only attack again ([\d.]+) ?s after launching a multistrike$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SentryMultistrikeLockout", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Iron Sentry: "Enemies within 8m Nearby Sentries receive Lv. 20 Timid Curse": a curse like a triggered one
+        // (ASSUMED: the dummy stands by the Sentries).
+        r.push_back(Rule{re(R"(^enemies within [\d.]+ ?m nearby sentries receive lv\. (\d+) (.+?)(?: curse)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^\+?(\d+) sentries that can be deployed at a time$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("SentriesPerCast", ModType::Base, std::stod(m[1].str())));
@@ -3096,6 +3148,12 @@ std::string canonicalVar(std::string v) {
     if (v == "enemy affected by warcry" || v == "enemies affected by warcry") return "enemies affected by warcry";
     // "For every stack of Max Spell Burst" (SkillDps reads Max Spell Burst).
     if (v == "stack of max spell burst" || v == "stacks of max spell burst") return "max spell burst";
+    // Sentries (SkillDps): the ones up, the Max Sentry Quantity bonus, and how many one cast places.
+    if (contains(v, "max sentry quantity")) return "max sentry quantity bonus";
+    if (contains(v, "deployable sentry quantity")) return "sentries per cast";
+    static const std::regex kSentries =
+        re(R"(^(?:\d+ )?(?:nearby )?sentr(?:y|ies|y\(ies\))(?: within [\d.]+ ?m| deployed by this skill| placed by this skill)?$)");
+    if (std::regex_match(v, kSentries)) return "sentries";
     if (v == "nearby" || v == "enemies nearby" || v == "enemy nearby") return "enemies nearby";
     // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
     if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
@@ -3186,7 +3244,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kInertWhole = re(R"(^(?:consumes half of current fervor rating when hit\b.*|)"
                                              R"(triggers lv\. [\d.]+ (?:brisk wind|stoneskin) (?:upon starting to move|when moving)\b.*|)"
                                              R"([\d.]+ damaged absorbed damage\b.*|gains a stack of buff for each evasion\b.*|)"
-                                             R"(mobility skills gain [\d.]+ charges? for every [\d.]+ times?(?:\(s\))? you channel\b.*)$)");
+                                             R"(mobility skills gain [\d.]+ charges? for every [\d.]+ times?(?:\(s\))? you channel\b.*|)"
+                                             // Arrow Einherjar: only fills its buff sooner; every Sentry is up with it at
+                                             // max (owner, 2026-10-30).
+                                             R"([+-]?[\d.]+% interval for every \d+ sentr(?:y|ies|y\(ies\)) placed by this skill)$)");
     if (std::regex_match(s, kInertWhole)) {
         result.ok = true;
         result.inert = true;
@@ -3380,6 +3441,17 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kMsMoreIncrement = re(R"(^\+?(-?\d+(?:\.\d+)?)% additional multistrike damage increment$)");
     static const std::regex kMsSpeedPerAttack = re(R"(^\+?(-?\d+(?:\.\d+)?)% attack speed for every attack made during multistrike$)");
     static const std::regex kMsSpeed = re(R"(^\+?(-?\d+(?:\.\d+)?)% attack speed when performing multistrikes$)");
+    // Ghost Blade Einherjar: "Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed by this skill".
+    static const std::regex kMsPerSentry = re(
+        R"(^multistrikes deal (-?\d+(?:\.\d+)?)% increasing damage for every (\d+) sentr(?:y|ies|y\(ies\)) deployed by this skill$)");
+    if (std::regex_match(s, m, kMsPerSentry)) {
+        Mod mod = make("MultistrikeIncrement", ModType::Base, std::stod(m[1].str()));
+        mod.source = source;
+        mod.per = PerStat{.var = "sentries", .per = std::stod(m[2].str())};
+        result.mods.push_back(std::move(mod));
+        result.ok = true;
+        return result;
+    }
     for (auto [pattern, stat, type] : {std::tuple{&kMsChance, "MultistrikeChance", ModType::Base},
                                        std::tuple{&kMsIncrement, "MultistrikeIncrement", ModType::Base},
                                        std::tuple{&kMsMoreIncrement, "MultistrikeIncrement", ModType::Additional},
