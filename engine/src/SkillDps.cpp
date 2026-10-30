@@ -41,7 +41,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -2145,7 +2145,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Ghost Blade Einherjar: "can only attack again 1 s after launching a Multistrike", the interval shortened by
             // Cast Frequency (its card): each Sentry's chain takes at least that long (ASSUMED: counted from the chain's
             // start).
-            if (const double lockout = base("SentryMultistrikeLockout"); sentry && lockout > 0.0 && r.castsPerSecond > 0.0) {
+            if (const double lockout = flagSet("SentryUnbroken") ? 0.0 : base("SentryMultistrikeLockout");
+                sentry && lockout > 0.0 && r.castsPerSecond > 0.0) {
                 const double perSentry = r.castsPerSecond / sentries;   // attacks a second outside Multistrike
                 const double wait = lockout / sentryFrequency(ctx, db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx),
                                                               db.more({"AttackSpeed", "Speed"}, ctx));
@@ -2384,7 +2385,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 return 1.0 / cycleAttacks;
             }
             // Ghost Blade's Explosion: on each attack at the chain's max Multistrike Count (msTime attacks' time).
-            if (name == s.chainEndComponent) return charged * msAtMax / msDamage;
+            // Unbroken: none.
+            if (name == s.chainEndComponent) return flagSet("SentryUnbroken") ? 0.0 : charged * msAtMax / msDamage;
             if (!slashStrike) return charged;
             if (name == "sweep slash") return sweepShare * charged;
             if (name == "steep strike" || name == "explosion") return steepShare * charged;
@@ -2397,7 +2399,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double steepScale = db.more({"SteepStrikeDamage"}, ctx) *
                                   (1.0 + base("SteepStrikeDamagePerChance") / 100.0 * std::max(0.0, base("SteepStrikeChance")));
         const double sweepScale = db.more({"SweepSlashDamage"}, ctx);
+        // Prestige: additional damage on the Explosion per 1% of the Sentry's Multistrike chance, up to its cap.
+        double detonation = 1.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "DetonationDamagePerChance" && db.applies(m, ctx))
+                detonation += m.value / 100.0 * std::min(msChance * 100.0, std::stod(m.group));
         auto partScale = [&](const std::string& name) {
+            if (name == s.chainEndComponent) return detonation;
             if (!slashStrike) return 1.0;
             if (name == "steep strike" || name == "explosion") return steepScale;
             if (name == "sweep slash") return sweepScale;

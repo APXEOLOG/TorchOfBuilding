@@ -704,7 +704,11 @@ TEST_CASE("Lewis's Youga lines: Double Damage, Focus Blessing over time, elite c
     CHECK(elite.mods[0].value == 18.0);
     CHECK(elite.mods[0].conditions.at(0).flag == "not fighting an elite");   // true on the dummy unless set
     CHECK(parseModLine("Triggers the supported skill upon reaching the max Multistrike Count. Interval: 0.1s").inert);
-    CHECK(parseModLine("+30% Empower Skill Effect for Harmonious Field").inert);
+    // Haze: Harmonious Field's Euphoria is modelled (owner, 2026-10-30).
+    ParseResult haze = parseModLine("+30% Empower Skill Effect for Harmonious Field");
+    REQUIRE(haze.ok);
+    CHECK(haze.mods.at(0).stat == "EmpowerEffect");
+    CHECK(haze.mods[0].skillScope == "Harmonious Field");
 }
 
 TEST_CASE("Skill-card and legendary wordings of Frostbite, Numbed and Paralysis") {

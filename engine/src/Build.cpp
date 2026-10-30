@@ -716,13 +716,20 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         double duration, cooldown;
         std::string condition;   // a gear trigger's ("while standing still")
         bool warcry = false;     // a Warcry's buff ("Casts the skill and lets out a Warcry:")
+        // Harmonious Field: "+33% additional Empower Effect for this skill for every 1 channeled stack" and "+3s
+        // duration" when channelled to max (owner, 2026-10-30: always to max, 5 + Max Channeled Stacks).
+        double effectPerStack = 0.0, durationAtMax = 0.0;
     };
     std::vector<EmpowerBuff> empowerBuffs;
     // Empower Skills (tlidb Empower manual): "Casts the skill and gains Euphoria:" and the lines up to the next label are
     // a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once the build's Cooldown Recovery
     // Speed and Skill Effect Duration are known.
     auto readEmpower = [&](const nlohmann::json& card, int level, const std::string& name, TagMask tags) {
-        static const std::regex kGains(R"(^casts (?:the|this) skill and (?:gains? [^:]+|lets out a warcry):$)", std::regex::icase);
+        static const std::regex kGains(
+            R"(^(?:casts (?:the|this) skill and (?:gains? [^:]+|lets out a warcry)|at the end of the skill channeling, .* gain euphoria):$)",
+            std::regex::icase);
+        static const std::regex kPerStack(R"(^\+?([\d.]+)% additional empower effect for this skill for every 1 channeled stack$)");
+        static const std::regex kAtMax(R"(stops at max channeled stacks, \+([\d.]+) ?s duration)");
         static const std::regex kLabel(R"(^[^:]+:$)");
         static const std::regex kLasts(R"(lasts (?:for )?(\d+(?:\.\d+)?) ?s)", std::regex::icase);
         EmpowerBuff buff{name, tags, nlohmann::json::array(), 0.0, 0.0, ""};
@@ -731,7 +738,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             const std::string line = l.get<std::string>();
             std::smatch m;
             if (std::regex_search(line, m, kLasts) && buff.duration == 0.0) buff.duration = std::stod(m[1].str());
-            if (std::regex_match(line, kGains)) inBuff = true;
+            const std::string lower = normalizeText(line);
+            if (std::regex_match(lower, m, kPerStack)) buff.effectPerStack = std::stod(m[1].str());
+            else if (std::regex_search(lower, m, kAtMax)) buff.durationAtMax = std::stod(m[1].str());
+            else if (std::regex_match(line, kGains)) inBuff = true;
             else if (std::regex_match(line, kLabel)) inBuff = false;
             else if (inBuff) buff.lines.push_back(line);
             // Fixate: "Casts the skill and Marks enemies within 10m" (a Mark source, owner: always up).
@@ -1031,7 +1041,13 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
     for (const EmpowerBuff& buff : empowerBuffs) {
         const EvalContext ctx{buff.tags, 0, &b.config, buff.name, nullptr};
-        const double duration = buff.duration * (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
+        if (buff.effectPerStack > 0.0) {
+            const double stacks = 5.0 + b.mods.sum(ModType::Base, {"MaxChanneledStacks"}, ctx);
+            addLines(b, nlohmann::json::array({std::format("+{:g}% additional Empower Effect", buff.effectPerStack * stacks)}),
+                     "Empower: " + buff.name, {.scope = buff.name});
+        }
+        const double duration = (buff.duration + buff.durationAtMax) *
+                                (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
                                 b.mods.more({"SkillEffectDuration"}, ctx);
         // A Warcry also takes Warcry Cooldown Recovery Speed (ASSUMED: in the same sum).
         const double recovery =

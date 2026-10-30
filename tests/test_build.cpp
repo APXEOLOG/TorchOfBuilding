@@ -1493,6 +1493,24 @@ TEST_CASE("Sentry supports: Lone Vanguard, Ghost Blade's Heroes, Arrow Einherjar
         build["items"].push_back(ring);
         return calculateMainSkillDps(loadBuild(gameData(), build));
     };
+    // Harmonious Field (owner, 2026-10-30): channelled to max (5 stacks) and recast before its 9 s end: Euphoria's +12%
+    // additional Sentry damage, x(1 + 5 x 33%) Empower Effect, up all the time; Haze's +30% Empower Skill Effect on top.
+    auto field = [](const char* mainSkill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = mainSkill;
+        build["skills"]["active"] = nlohmann::json::array({nlohmann::json{{"name", mainSkill}}, nlohmann::json{{"name", "Harmonious Field"}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"] = nlohmann::json::array({ring});
+        return calculateMainSkillDps(loadBuild(gameData(), build)).hitDps;
+    };
+    const double frost = with("Frost Core", false, {}).hitDps;
+    CHECK(field("Frost Core", {}) == Approx(frost * (1.0 + 0.12 * 2.65)));
+    CHECK(field("Frost Core", {"+30% Empower Skill Effect for Harmonious Field"}) == Approx(frost * (1.0 + 0.12 * 1.3 * 2.65)));
+    CHECK(field("Frost Core", {"+1 Max Channeled Stacks"}) == Approx(frost * (1.0 + 0.12 * 2.98)));
+    // Only Sentries take it.
+    CHECK(field("Split Firebolt", {}) == Approx(with("Split Firebolt", false, {}).hitDps));
+
     // Lone Vanguard: one Sentry whatever the Max Sentry Quantity; +75% additional hit damage for each Max Sentry Quantity
     // (the card's 1 and the bonuses), and its distance bonus in full (ASSUMED: the Sentry is placed at the dummy).
     constexpr const char* kOnlyOne = "The supported skill can only deploy 1 Sentry(ies)";
@@ -1522,6 +1540,17 @@ TEST_CASE("Sentry supports: Lone Vanguard, Ghost Blade's Heroes, Arrow Einherjar
     CHECK(with("Ghost Blade Einherjar", true,
                {kStalker, kVision, "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker"})
               .hitDps == Approx(stalkerOnly * (93.0 + 185.0) * 2.0 * atMax / (93.0 * (1.0 + atMax) + 185.0 * atMax)));
+    // Unbroken: no Explosion (and no wait after a chain, which this one does not reach: 1.02 s a chain).
+    const double ghostChain = 93.0 * 2.15 + 185.0 * 1.15;
+    CHECK(with("Ghost Blade Einherjar", true,
+               {"Sentries deployed by the supported skill no longer stop after performing a Multistrike and no longer "
+                "cause explosions"})
+              .hitDps == Approx(ghost.hitDps * 93.0 * 2.15 / ghostChain));
+    // Prestige: +0.3% additional Explosion damage per 1% of the Sentry's chance (the card's 100%): x1.3.
+    CHECK(with("Ghost Blade Einherjar", true,
+               {"0.3% additional Detonation Hit Damage for every 1% Multistrike chance of the Sentry deployed by the "
+                "supported skill. Stacks up to 200 time(s)"})
+              .hitDps == Approx(ghost.hitDps * (93.0 * 2.15 + 185.0 * 1.15 * 1.3) / ghostChain));
     // Its card converts the Physical Damage to Erosion: Erosion bonuses count.
     CHECK(with("Ghost Blade Einherjar", true, {"+50% Erosion Damage"}).hitDps == Approx(ghost.hitDps * 1.5));
 

@@ -238,6 +238,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"sentry skill cast frequency", "SentryCastFrequency", ModType::Additional},
     {"cast frequency", "SentryCastFrequency", ModType::Additional},
     {"warcry skill effect", "WarcryEffect", ModType::Additional},
+    {"empower effect", "EmpowerEffect", ModType::Additional},
+    {"empower skill effect", "EmpowerEffect", ModType::Additional},
     {"warcry effect", "WarcryEffect", ModType::Additional},
     {"max life", "MaxLife", ModType::Additional},
     {"max mana", "MaxMana", ModType::Additional},
@@ -287,6 +289,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
         {"sentries can activate spell burst", "SentrySpellBurst"},
+        // Ghost Blade Einherjar's Unbroken: no wait after a chain, no Explosion (SkillDps).
+        {"sentries deployed no longer stop after performing a multistrike and no longer cause explosions", "SentryUnbroken"},
         // Wind Stalker: "Gains 1 stack of Stalker for every 1 m of movement": Stalker at max stacks (owner, 2026-10-30).
         {"gains 1 stack of stalker", "StalkerSource"},
         {"gains 1 stack of stalker for every 1 m of movement", "StalkerSource"},
@@ -495,6 +499,9 @@ const std::vector<std::regex>& inertPatterns() {
            R"([+-]?[\d.]+% (?:additional )?sentry start time.*|[+-]?[\d.]+% sentry duration|)"
            R"([+-]?[\d.]+% tracking distance(?: for sentries)?|[+-]?[\d.]+% sentry projectile speed|)"
            // Wind Stalker: moving cannot break a chain (nothing on the dummy); Stalker already sits at max (owner).
+           // Unbroken's extra projectiles are extra targets (Ghost Blade's card); one dummy.
+           R"([+-]?\d+ projectile quantity for every [\d.]+% multistrike chance of the sentry deployed|)"
+           R"([\d.]+% additional detonation skill area for every 1% multistrike chance of the sentry deployed|)"
            R"(your multistrike count will not be interrupted during stalker|at max multistrike count, gains 1 stack of stalker|)"
            R"([+-]?[\d.]+ ?s to the interval to gain buffs|sentries deployed will now follow the character|)"
            R"(projectiles fired by sentries deployed will prioritize tracking the same target.*|)"
@@ -609,6 +616,22 @@ const std::vector<Rule>& rules() {
                              Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
                              mod.requiredTags = bit(SkillTag::Sentry);
                              mod.conditions.push_back(Condition{"sentry skill cast recently", m[2].str().starts_with("is not")});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^detonation hit damage ([\d.]+)% by chance cap (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DetonationDamagePerChance", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Haze (a prism): "+30% Empower Skill Effect for Harmonious Field".
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?empower (?:skill )?effect for harmonious field$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("EmpowerEffect", m[2].matched ? ModType::Additional : ModType::Increased,
+                                            std::stod(m[1].str()));
+                             mod.skillScope = "Harmonious Field";
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -1977,6 +2000,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // reached" (always: chains end within 4 s); Cat Dive: "a 0.36% chance for this attack to deal damage equal to
         // the Max Multistrike Count for every +1% Movement Speed"; Interest: "36% of the increase/decrease on Movement
         // Speed is also applied to additional Attack Damage, up to +54%" (the sheet's total Movement Speed, owner).
+        // Harmonious Field's Euphoria (owner, 2026-10-30): "+12% additional damage for Sentries in the area while the skill
+        // lasts" (the area follows the caster: every Sentry is in it).
+        {re(R"(^([+-]?[\d.]+% additional) damage for sentries in the area(?: while the skill lasts)?$)"), "$1 sentry damage"},
+        // Ghost Blade's Prestige: "+0.3% additional Detonation Hit Damage for every 1% Multistrike chance of the Sentry
+        // deployed by the supported skill. Stacks up to 200 time(s)": its Explosion (ASSUMED: the Chinese 引爆,
+        // "detonation", is the card's 爆炸), the Sentry's chance with the card's +100%, counted up to 200%.
+        {re(R"(^([\d.]+)% additional detonation hit damage for every 1% multistrike chance of the sentry deployed\. stacks up to (\d+) times?$)"),
+         "detonation hit damage $1% by chance cap $2"},
         {re(R"(^at max multistrike count, \+1 to max stalker stacks, up to \+(\d+) ?, until stalker ends$)"), "+$1 max stalker stacks"},
         {re(R"(^(\+[\d.]+% additional multistrike damage increment) for [\d.]+ ?s when the max multistrike count is reached$)"), "$1"},
         {re(R"(^during multistrike, there is a ([\d.]+)% chance for this attack to deal damage equal to the max multistrike count for every \+1% movement speed you have$)"),
@@ -3322,7 +3353,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed" (the dummy never hits you).
     // Brisk Wind and Stoneskin are Defensive skills (tlidb: Evasion and Movement Speed; absorbing damage taken) triggered
     // by moving, which the dummy test never does; mobility skill charges only change how often one can be used.
-    static const std::regex kInertWhole = re(R"(^(?:consumes half of current fervor rating when hit\b.*|)"
+    static const std::regex kInertWhole = re(
+        // Harmonious Field facts the loader reads (Build.cpp: Empower buffs).
+        R"(^(?:[+-]?[\d.]+% additional empower effect(?: for this skill)? for every 1 channeled stack|)"
+        R"(if the channeling of this skill stops at max channeled stacks, \+[\d.]+ ?s duration for sentries in this area\.?|consumes half of current fervor rating when hit\b.*|)"
                                              R"(triggers lv\. [\d.]+ (?:brisk wind|stoneskin) (?:upon starting to move|when moving)\b.*|)"
                                              R"([\d.]+ damaged absorbed damage\b.*|gains a stack of buff for each evasion\b.*|)"
                                              R"(mobility skills gain [\d.]+ charges? for every [\d.]+ times?(?:\(s\))? you channel\b.*|)"
