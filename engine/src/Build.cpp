@@ -475,6 +475,9 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         if (skill == b.main.name && name.starts_with("Activation Medium:") && name != "Activation Medium: Still Attack" &&
             name != "Activation Medium: Motionless")
             b.main.autoCast = true;
+        // Triggered skills cannot activate Spell Burst, except through Burst Activation, which "attempts to trigger the
+        // supported skill's Spell Burst" (owner, 2026-10-30).
+        if (skill == b.main.name && name == "Activation Medium: Burst Activation") b.main.triggerCanBurst = true;
         if (name == "Clockwork Core") {
             if (skill == b.main.name) {
                 b.main.clockworkCore = true;

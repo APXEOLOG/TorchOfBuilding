@@ -402,6 +402,17 @@ TEST_CASE("Spell Burst wordings") {
                                     "Burst(s) activated after casting the supported skill");
     REQUIRE(next.ok);
     CHECK(next.mods[0].conditions.at(0).flag == "cast by spell burst");
+
+    // Moon Strike: Wax and Wane (Noble): lets the supported skill burst, and adds burst hit damage.
+    ParseResult canvas = parseModLine("The supported skill can activate Spell Burst. +20% additional Hit Damage for "
+                                      "skills cast by Spell Burst when Spell Burst is activated by the supported skill");
+    REQUIRE(canvas.ok);
+    REQUIRE(canvas.mods.size() == 2);
+    CHECK(canvas.mods[0].stat == "CanActivateSpellBurst");
+    CHECK(canvas.mods[1].stat == "HitDamage");
+    CHECK(canvas.mods[1].conditions.at(0).flag == "cast by spell burst");
+    // Serpent Beam: Torrent (Noble) lets only the Combo Finisher burst, which is not modelled (owner, 2026-10-30).
+    CHECK_FALSE(parseModLine("The Combo Finisher of the supported skill can burst").ok);
 }
 
 TEST_CASE("Multistrike wordings") {

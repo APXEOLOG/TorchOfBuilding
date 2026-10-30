@@ -1323,6 +1323,71 @@ TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max 
     // Burst casts roll ailments too: 3 casts/s x 1.5 s Wilt = 4.5 stacks.
     CHECK(ailmentDps(burst({"+3 Max Spell Burst", "Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}), "wilt") ==
           Approx(20 * 4.5 * 0.7));
+
+    // Owner, 2026-10-30. Lucky for casts by Spell Burst once a burst consumes at least 4 charges (the game's Chinese
+    // text): with 0-300 added, a roll averages 250, Lucky 300. At +4: 1.5 normal + 2 burst casts a second.
+    const char* lucky = "Damage becomes Lucky and at least 4 stack(s) of Spell Burst Charge is consumed when Spell Burst is activated";
+    const double four = burst({"+4 Max Spell Burst", "Adds 0 - 300 Cold Damage"}).hitDps;
+    CHECK(burst({"+4 Max Spell Burst", "Adds 0 - 300 Cold Damage", lucky}).hitDps == Approx(four * (1.5 + 2 * 1.2) / 3.5));
+    CHECK(burst({"+3 Max Spell Burst", "Adds 0 - 300 Cold Damage", lucky}).hitDps ==
+          Approx(burst({"+3 Max Spell Burst", "Adds 0 - 300 Cold Damage"}).hitDps));
+    // Charge on each cast adds to the recharge: 3 / (3 / 2 s + 0.5 x 2 casts/s) = 1.2 s, so every 3rd cast bursts.
+    CHECK(burst({"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill. Interval: 0.03s"})
+              .spellBurstsPerSecond == Approx(2.0 / 3.0));
+    // Halves the upper limit (ASSUMED: rounding down): 5 -> 2 casts a burst.
+    CHECK(burst({"+5 Max Spell Burst", "Halves Spell Burst Upper Limit"}).hitDps == Approx(plain.hitDps * 2.5 / 2));
+    // One crit stack per charge consumed, for 10 s, up to 10: 0.5 bursts/s x 3 charges x 10 s = 15 -> 10 (+400%);
+    // 1 charge a burst: 5 stacks (+200%). Spells start at 5%.
+    const char* crit = "When activating Spell Burst, +40% Spell Critical Strike Rating for every 1 Spell Burst Charge stack "
+                       "consumed. Lasts 10s. Stacks up to 10 times";
+    CHECK(burst({"+3 Max Spell Burst", crit}).critChance == Approx(0.05 * 5));
+    CHECK(burst({"+1 Max Spell Burst", crit}).critChance == Approx(0.05 * 3));
+    // "For every stack of Max Spell Burst" and "For every +40% Spell Burst Charge Speed" in front of the bonus.
+    CHECK(burst({"+3 Max Spell Burst", "For every stack of Max Spell Burst, +4% additional Spell Damage, up to +16% additional Spell Damage"})
+              .hitDps == Approx(three.hitDps * 1.12));
+
+    // tlidb's Chinese manual: skills with a cooldown, triggered skills and Combo skills cannot activate Spell Burst,
+    // unless a line lets them.
+    auto blocked = [](std::initializer_list<const char*> lines, void (*change)(BuildState&)) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        BuildState st = loadBuild(attackData(), build);
+        change(st);
+        return calculateMainSkillDps(st);
+    };
+    for (auto change : {+[](BuildState& st) { st.main.tags |= bit(SkillTag::Combo); },
+                        +[](BuildState& st) { st.main.autoCast = true; },
+                        +[](BuildState& st) { st.main.cardCooldown = 4.0; }}) {
+        CHECK(blocked({"+3 Max Spell Burst"}, change).spellBurstsPerSecond == 0.0);
+        CHECK(blocked({"+3 Max Spell Burst", "The supported skill can activate Spell Burst"}, change).spellBurstsPerSecond > 0.0);
+    }
+    // Triggered by Activation Medium: Burst Activation, it still bursts; Activation Medium: Spell Burst only triggers
+    // the skill when Spell Burst activates (owner).
+    // Burst Activation casts only when Spell Burst is full, and every cast bursts: 3 casts per 2 s recharge = 1.5 burst
+    // casts a second against 2 hand casts; Cast Speed does not count, Spell Burst Charge Speed does.
+    auto medium = +[](BuildState& st) { st.main.autoCast = st.main.triggerCanBurst = true; };
+    const SkillDpsResult triggered = blocked({"+3 Max Spell Burst"}, medium);
+    CHECK(triggered.spellBurstsPerSecond == Approx(0.5));
+    CHECK(triggered.castsPerSecond == Approx(0.5));
+    CHECK(triggered.hitDps == Approx(plain.hitDps * 0.75));
+    CHECK(blocked({"+3 Max Spell Burst", "+100% Cast Speed"}, medium).hitDps == Approx(triggered.hitDps));
+    CHECK(blocked({"+3 Max Spell Burst", "+100% Spell Burst Charge Speed"}, medium).hitDps == Approx(triggered.hitDps * 2));
+    CHECK(blocked({"+3 Max Spell Burst", "+50% additional Hit Damage for skills cast by Spell Burst"}, medium).hitDps ==
+          Approx(triggered.hitDps * 1.5));
+    // Charge on cast, once per trigger (ASSUMED): 3 x t = 3 / 2 s + 0.5 x t -> t = 0.6 triggers a second.
+    CHECK(blocked({"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill. Interval: 0.03s"},
+                  medium).spellBurstsPerSecond == Approx(0.6));
+    for (const char* medium : {"Activation Medium: Burst Activation", "Activation Medium: Spell Burst"}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["active"][0]["supports"] = {{{"name", medium}}};
+        const BuildState st = loadBuild(attackData(), build);
+        CHECK(st.main.autoCast);
+        CHECK(st.main.triggerCanBurst == (std::string_view(medium) == "Activation Medium: Burst Activation"));
+    }
 }
 
 TEST_CASE("Multistrike: extra attacks with compounding increment and faster follow-ups") {
@@ -2069,6 +2134,22 @@ TEST_CASE("Blends and core talents: Very Lucky, Transition, Impermanence, two-ha
     CHECK(burstsPerSecond({"+3 Max Spell Burst", "+100% Cast Speed"}) == Approx(0.5));
     CHECK(burstsPerSecond({"+3 Max Spell Burst", "+100% Cast Speed", playSafe}) == Approx(1.0));
     CHECK(burstsPerSecond({"+3 Max Spell Burst", "+100% additional Cast Speed", playSafe}) == Approx(1.0));
+    // Cast Speed for the main skill only (Quick Decision) does not count (owner's in-game test): 4 casts/s, 2 s
+    // recharge -> every 8th cast.
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+3 Max Spell Burst", playSafe}}});
+        BuildState st = loadBuild(attackData(), build);
+        for (Mod m : parseModLine("+100% Cast Speed for the supported skill").mods) {
+            m.skillScope = "Test Bolt";
+            st.mods.add(m);
+        }
+        const SkillDpsResult quick = calculateMainSkillDps(st);
+        CHECK(quick.castsPerSecond == Approx(4.0));
+        CHECK(quick.spellBurstsPerSecond == Approx(0.5));
+    }
 }
 
 TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and lines that need a model") {

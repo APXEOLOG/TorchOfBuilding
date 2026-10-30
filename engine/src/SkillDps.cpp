@@ -39,7 +39,7 @@ bool isModelledStat(std::string_view stat) {
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
-        "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect",
+        "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
@@ -285,6 +285,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (name == "spell block chance") return db.sum(ModType::Base, {"SpellBlock"}, ctx);
         if (name == "cooldown recovery speed") return db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
         if (name == "skill effect duration") return db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx);
+        if (name == "spell burst charge speed") return db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx);
+        if (name == "max spell burst") return std::floor(db.sum(ModType::Base, {"MaxSpellBurst"}, ctx));
         if (name == "sealed mana compensation") {
             // Lone Walker's "+2% Aura Effect per +3% Sealed Mana Compensation" is asked as the aura (its effect scope):
             // that aura's own compensation, with its Restrain, tag and named lines (owner).
@@ -313,6 +315,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
     // 2026-10-30); each line's own stack cap still applies. Config var "enemies affected by warcry" overrides it.
     if (!cfg.var("enemies affected by warcry")) cfg.vars["enemies affected by warcry"] = *cfg.var("enemy count") + base("WarcryMinEnemies");
+    // "Halves Spell Burst Upper Limit" (ASSUMED: an odd Max Spell Burst rounds down).
+    if (flagSet("HalveMaxSpellBurst"))
+        if (const double most = std::floor(base("MaxSpellBurst")); most > 0.0)
+            db.add(builtin("MaxSpellBurst", ModType::Base, std::floor(most / 2.0) - base("MaxSpellBurst"), "Halves Spell Burst Upper Limit"));
     // Lucky rolls the crit check twice and keeps the better, Unlucky the worse; both together cancel (owner).
     auto luckyCrit = [&](double chance) {
         const bool lucky = flagSet("LuckyCrit"), unlucky = flagSet("UnluckyCrit");
@@ -328,11 +334,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // twice (2/3), Very Lucky three times (tlidb hover: "Roll damage three times and take the most favorable result",
     // 3/4, and it replaces Lucky), Unlucky keeps the lower of two (1/3). ASSUMED: Unlucky cancels Lucky, as it does
     // for crits (owner), and cancels Very Lucky the same way.
-    auto rollShare = [&] {
-        const bool lucky = flagSet("LuckyDamage") || flagSet("VeryLuckyDamage"), unlucky = flagSet("UnluckyDamage");
+    // Asked in the hit's context, so a line Lucky only for casts by Spell Burst counts there.
+    auto rollShare = [&](const EvalContext& c) {
+        const bool veryLucky = db.flag("VeryLuckyDamage", c);
+        const bool lucky = db.flag("LuckyDamage", c) || veryLucky, unlucky = db.flag("UnluckyDamage", c);
         if (lucky == unlucky) return 0.5;
         if (unlucky) return 1.0 / 3.0;
-        return flagSet("VeryLuckyDamage") ? 3.0 / 4.0 : 2.0 / 3.0;
+        return veryLucky ? 3.0 / 4.0 : 2.0 / 3.0;
     };
     // Average of one damage roll. "additional Min/Max Damage" scale that end of the range; Lucky damage
     // rolls twice and keeps the higher, which averages min + 2/3 of the range (tlidb, confirmed). Applied to
@@ -340,7 +348,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto rollAverage = [&](double min, double max, const EvalContext& c) {
         const double lo = min * db.more({"MinDamage"}, c);
         const double hi = std::max(lo, max * db.more({"MaxDamage"}, c));
-        return lo + (hi - lo) * rollShare();
+        return lo + (hi - lo) * rollShare(c);
     };
     // "Adds X% of <from> Damage as <to> Damage" (or "to <to> Damage"): extra damage of the new type on top,
     // counting as both types for additional AND increased mods, like converted damage (owner's character-sheet
@@ -1415,7 +1423,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double v = s.dotPerSecond * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                        afflictionFactor;
             // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
-            if (s.dotRandomRoll) v *= 0.5 + rollShare();
+            if (s.dotRandomRoll) v *= 0.5 + rollShare(ctx);
             if (s.damageType != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
             r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
@@ -2252,6 +2260,71 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         return r;
     }
 
+    // --- Spell Burst timing ----------------------------------------------------------------------------
+    // tlidb: when fully charged, the next cast consumes every stack and casts the spell that many times.
+    // Owner (confirmed): a full recharge is 2 s at base speed whatever Max Spell Burst is; burst casts are
+    // instant; charging starts again after the burst, so a cast rate faster than the recharge waits for
+    // the next cast after it. The activating cast is one of the burst casts: 3 Spell Burst stacks cast the skill
+    // exactly 3 times (owner's Chain Lightning test). Tangled, channelled, summon and sentry skills cannot burst.
+    // tlidb's Chinese manual: skills with a cooldown, triggered skills (cast by an Activation Medium here) and Combo
+    // skills cannot activate it either, unless a line lets them ("The supported skill can activate Spell Burst").
+    // Canvas supports can lift it too: Serpent Beam: Torrent (Noble)'s "The Combo Finisher of the supported skill can
+    // burst" (owner, 2026-10-30). Only the Finisher bursts there, which is not modelled; that line stays unsupported.
+    // Worked out before the hit, for lines that count charges consumed.
+    const TagMask noBurst = bit(SkillTag::Channeled) | bit(SkillTag::Summon) | bit(SkillTag::Sentry);
+    // Activation Medium: Burst Activation is the exception for triggered skills (owner, 2026-10-30; Activation Medium:
+    // Spell Burst only triggers a skill when Spell Burst activates). Burst Activation's own rate (a trigger each time Spell Burst is full) is not modelled: the
+    // skill keeps its cast rate.
+    const bool burstBlocked = (s.cardCooldown > 0.0 || (s.autoCast && !s.triggerCanBurst) ||
+                               (s.tags & bit(SkillTag::Combo))) &&
+                              !flagSet("CanActivateSpellBurst");
+    const bool bursts = (s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !s.clockworkCore && !burstBlocked &&
+                        base("MaxSpellBurst") >= 1.0 && r.castsPerSecond > 0.0;
+    double burstRecharge = 0.0, castsPerBurst = 0.0;
+    if (bursts) {
+        r.spellBurstCasts = std::floor(base("MaxSpellBurst"));
+        // Play Safe: a share of the Cast Speed bonuses (increased) and additional bonuses also count for the charge
+        // speed, as their own entries in those buckets. Only the character's Cast Speed: Quick Decision (Cast Speed for
+        // the supported skill) did not speed up the charge with Play Safe (owner's in-game test, 2026-10-30).
+        const double castShare = base("CastSpeedToBurstCharge") / 100.0;
+        double characterCastInc = 0.0;
+        for (const auto& c : db.contributions(ModType::Increased, {"CastSpeed", "Speed"}, ctx))
+            if (characterOnly(*c.mod)) characterCastInc += c.value;
+        burstRecharge =
+            kSpellBurstRechargeSeconds /
+            ((1.0 + (db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) + castShare * characterCastInc) / 100.0) *
+             db.more({"SpellBurstChargeSpeed"}, ctx) *
+             (1.0 + castShare * (db.more({"CastSpeed", "Speed"}, ctx, characterOnly) - 1.0)));
+        // "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill" adds charge on top of
+        // the recharge (owner, 2026-10-30). ASSUMED: every cast rolls it, and charge comes in evenly: the stacks fill
+        // at max / recharge + chance x stacks x casts a second.
+        const double perCast = base("SpellBurstChargeOnCast");
+        if (s.triggerCanBurst) {
+            // Activation Medium: Burst Activation (owner, 2026-10-30): the skill is only cast when Spell Burst is full,
+            // and that cast bursts, so it casts Max Spell Burst times per recharge and Cast Speed does not count.
+            // ASSUMED: the triggered cast is one of the burst casts (as by hand), the attempt always bursts on a dummy,
+            // and charge on cast rolls once per trigger: N charges a trigger = N / recharge + chance x stacks x triggers.
+            // When that alone would refill it, the rate is unknown and the plain recharge stands.
+            const double n = r.spellBurstCasts;
+            const double triggers = perCast < n ? (n / burstRecharge) / (n - perCast) : 1.0 / burstRecharge;
+            burstRecharge = 1.0 / triggers;
+            r.castsPerSecond = triggers;
+        } else if (perCast > 0.0) {
+            burstRecharge = r.spellBurstCasts / (r.spellBurstCasts / burstRecharge + perCast * r.castsPerSecond);
+        }
+        // The burst fires on the first cast after the recharge completes; a cast landing exactly as it completes bursts
+        // (owner, 2026-10-30).
+        castsPerBurst = std::max(1.0, std::ceil(burstRecharge * r.castsPerSecond - 1e-9));
+        r.spellBurstsPerSecond = r.castsPerSecond / castsPerBurst;
+    }
+    // "When activating Spell Burst, +40% Spell Critical Strike Rating for every 1 Spell Burst Charge stack consumed.
+    // Lasts 10s. Stacks up to 10 times": one stack per charge consumed (owner, 2026-10-30). ASSUMED: each stack lasts
+    // its own 10 s, so the stacks held are the charges consumed in that time, up to the cap.
+    for (const Mod& m : db.mods())
+        if (m.per && m.per->var.starts_with("spell burst charges consumed in "))
+            cfg.vars[m.per->var] = r.spellBurstsPerSecond * r.spellBurstCasts *
+                                   std::atof(m.per->var.substr(std::string("spell burst charges consumed in ").size()).c_str());
+
     // --- One hit -------------------------------------------------------------------------------------
     EvalContext hitCtx = ctx;
     hitCtx.damageTypes = bit(s.damageType);
@@ -2262,12 +2335,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double addedMax = db.sum(ModType::Base, {"AddedDamageMax"}, hitCtx) * s.addedDamageEffectiveness;
     // True Flame Immolation: its base damage per stack consumed. ASSUMED: flat added damage counts once per hit.
     const double perHitBase = s.damagePerBlessingConsumed ? blessingsConsumed : 1.0;
-    double baseAvg = rollAverage(s.baseMin * perHitBase + addedMin, s.baseMax * perHitBase + addedMax, hitCtx);
-    for (const MainSkill::ExtraHit& e : s.extraHits) {
-        if (e.minTargets > 0.0 && cfg.var("currents targets").value_or(0.0) < e.minTargets) continue;
-        baseAvg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, hitCtx);
-        r.breakdown.add("Hit", std::format("{} x{:g} lands with each hit", e.name, e.count));
-    }
+    auto baseAverage = [&](const EvalContext& c) {
+        double avg = rollAverage(s.baseMin * perHitBase + addedMin, s.baseMax * perHitBase + addedMax, c);
+        for (const MainSkill::ExtraHit& e : s.extraHits)
+            if (e.minTargets <= 0.0 || cfg.var("currents targets").value_or(0.0) >= e.minTargets)
+                avg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, c);
+        return avg;
+    };
+    double baseAvg = baseAverage(hitCtx);
+    for (const MainSkill::ExtraHit& e : s.extraHits)
+        if (e.minTargets <= 0.0 || cfg.var("currents targets").value_or(0.0) >= e.minTargets)
+            r.breakdown.add("Hit", std::format("{} x{:g} lands with each hit", e.name, e.count));
     factor(std::format("Skill level {}", s.level), skillLevelDamageMultiplier(s.level));
     double mainStat = 0.0;
     for (const std::string& st : s.mainStats) mainStat += attribute(st);
@@ -2353,42 +2431,24 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.averageHit = baseAvg;
     for (const DpsFactor& f : r.factors) r.averageHit *= f.value;
     // --- Spell Burst ---------------------------------------------------------------------------------
-    // tlidb: when fully charged, the next cast consumes every stack and casts the spell that many times.
-    // Owner (confirmed): a full recharge is 2 s at base speed whatever Max Spell Burst is; burst casts are
-    // instant; charging starts again after the burst, so a cast rate faster than the recharge waits for
-    // the next cast after it. The activating cast is one of the burst casts: 3 Spell Burst stacks cast the skill
-    // exactly 3 times (owner's Chain Lightning test). Tangled, channelled, summon and sentry skills cannot burst.
     double castsLanding = r.castsPerSecond;   // casts per second including those cast by Spell Burst
     double castDamage = r.castsPerSecond;     // the same, weighted by burst-only hit damage
-    const TagMask noBurst = bit(SkillTag::Channeled) | bit(SkillTag::Summon) | bit(SkillTag::Sentry);
-    if ((s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !s.clockworkCore && base("MaxSpellBurst") >= 1.0 &&
-        r.castsPerSecond > 0.0) {
-        r.spellBurstCasts = std::floor(base("MaxSpellBurst"));
-        // Play Safe: a share of the Cast Speed bonuses (increased) and additional bonuses also count for the charge
-        // speed, as their own entries in those buckets.
-        const double castShare = base("CastSpeedToBurstCharge") / 100.0;
-        const double recharge =
-            kSpellBurstRechargeSeconds /
-            ((1.0 + (db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) +
-                     castShare * db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx)) / 100.0) *
-             db.more({"SpellBurstChargeSpeed"}, ctx) * (1.0 + castShare * (db.more({"CastSpeed", "Speed"}, ctx) - 1.0)));
-        // The burst fires on the first cast after the recharge completes.
-        const double castsPerBurst = std::max(1.0, std::ceil(recharge * r.castsPerSecond - 1e-9));
-        r.spellBurstsPerSecond = r.castsPerSecond / castsPerBurst;
-
+    if (bursts) {
         Config burstCfg = cfg;
         burstCfg.flags["cast by spell burst"] = true;
         EvalContext burstCtx = hitCtx;
         burstCtx.config = &burstCfg;
+        // A burst cast's own damage lines, and its own roll ("Damage becomes Lucky" when enough charges are consumed).
         const double burstScale = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, burstCtx) / 100.0) /
                                   (1.0 + inc / 100.0) * db.more({"Damage", "HitDamage"}, burstCtx) /
-                                  db.more({"Damage", "HitDamage"}, hitCtx);
+                                  db.more({"Damage", "HitDamage"}, hitCtx) *
+                                  (baseAverage(hitCtx) > 0.0 ? baseAverage(burstCtx) / baseAverage(hitCtx) : 1.0);
         const double normalCasts = r.castsPerSecond - r.spellBurstsPerSecond;
         castsLanding = normalCasts + r.spellBurstsPerSecond * r.spellBurstCasts;
         castDamage = normalCasts + r.spellBurstsPerSecond * r.spellBurstCasts * burstScale;
         r.breakdown.add("Spell Burst", std::format("{:.3f} s recharge, every {:.0f} casts: {:.3f} bursts/s x {:.0f} casts, "
                                                    "burst hits x{:.3f}",
-                                                   recharge, castsPerBurst, r.spellBurstsPerSecond, r.spellBurstCasts,
+                                                   burstRecharge, castsPerBurst, r.spellBurstsPerSecond, r.spellBurstCasts,
                                                    burstScale));
     }
 

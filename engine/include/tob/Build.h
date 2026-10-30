@@ -33,6 +33,7 @@ struct MainSkill {
     std::vector<std::string> mainStats;
     bool clockworkCore = false;     // supported by Clockwork Core: hits are multiplied by Tangle count
     bool autoCast = false;          // cast by an Activation Medium (not Still Attack / Motionless), not by hand
+    bool triggerCanBurst = false;   // its medium (Burst Activation) still lets it activate Spell Burst
 
     // Attacks: one entry per hit component ("Icy Lances: Deals 407% Weapon Attack Damage"). Conversions are mods
     // ("ConvertDamage"), from the card like any other line.

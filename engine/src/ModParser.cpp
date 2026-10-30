@@ -278,6 +278,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
         {"inflicts frostbite when this skill deals hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
+        // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
+        {"can activate spell burst", "CanActivateSpellBurst"},
+        {"the supported skill can activate spell burst", "CanActivateSpellBurst"},
         {"inflicts fire infiltration on hit", "InflictFireInfiltration"},
         {"inflicts fire infiltration when this skill hits", "InflictFireInfiltration"},
         {"inflicts lightning infiltration on hit", "InflictLightningInfiltration"},
@@ -470,6 +473,8 @@ const std::vector<std::regex>& inertPatterns() {
            // hits), Blind's duration, and Warlord's Ignite chance against enemies not yet Ignited (ASSUMED: the dummy is
            // Ignited after the first hit, when the build ignites at all).
            R"(always attempts to trigger the supported skill.*|[+-]?[\d.]+% chance to be ignited when you are hit .*|)"
+           // Burst Activation's trigger: the loader marks the skill and SkillDps times it.
+           R"(when spell burst is fully charged, triggers the supported skill on the nearest enemy .*|)"
            R"([+-]?[\d.]+% blinding duration.*|[+-]?[\d.]+% ignite chance against enemies that haven't been ignited|)"
            // Taunt: no line in the data reads Taunted enemies.
            R"([+-]?[\d.]+% chance for attacks to inflict taunt on enemies on hit|)"
@@ -1805,6 +1810,16 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     s = std::regex_replace(s, kToElites, "$1 against elites");
     static const std::regex kInfiltrationOnHit = re(R"(^inflicts (\w+) infiltration on hit$)");
     s = std::regex_replace(s, kInfiltrationOnHit, "inflicts $1 infiltration when dealing damage");
+    // "+30% additionalSpell Burst Charge Speed": a missing space in the game's text.
+    static const std::regex kAdditionalJoined = re(R"(% additional(?=[a-z]))");
+    s = std::regex_replace(s, kAdditionalJoined, "% additional ");
+    // "-20% additional Spell Burst Hit Damage": hit damage for skills cast by Spell Burst.
+    static const std::regex kBurstHit = re(R"(^([+-]?[\d.]+% additional) spell burst hit damage$)");
+    s = std::regex_replace(s, kBurstHit, "$1 hit damage for skills cast by spell burst");
+    // A canvas's "... for skills cast by Spell Burst when Spell Burst is activated by the supported skill": the main
+    // skill is the only one that activates Spell Burst here, so its bursts are the ones meant.
+    static const std::regex kActivatedBySupported = re(R"( when spell burst is activated by the supported skill$)");
+    s = std::regex_replace(s, kActivatedBySupported, "");
     // A per clause after it stays: "5.9% additional damage dealt by Slash-Strike skills for each enemy affected, ...".
     static const std::regex kDealtBy =
         re(R"(^(.*?% (?:additional )?)(.*?)damage dealt by (\w+?)s?(?: skills)?((?: for each | for every | per |, ).*)?$)");
@@ -2575,6 +2590,38 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("FixedFervorRating", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
+        // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
+        r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("LuckyDamage", ModType::Flag, 1.0);
+                             mod.conditions.push_back({"cast by spell burst"});
+                             mod.conditions.push_back({{}, false, "max spell burst", std::stod(m[1].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Charge on each cast, on top of the recharge: chance x stacks (SkillDps).
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to immediately gain (\d+) stacks? of spell burst charge when using a skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SpellBurstChargeOnCast", ModType::Base,
+                                                std::stod(m[1].str()) / 100.0 * std::stod(m[2].str())));
+                             return true;
+                         }});
+        // ASSUMED: an odd Max Spell Burst rounds down (owner unsure, 2026-10-30).
+        r.push_back(Rule{re(R"(^halves spell burst upper limit$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("HalveMaxSpellBurst", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // One stack per charge consumed (owner, 2026-10-30); SkillDps counts the charges consumed in the stacks' duration.
+        r.push_back(Rule{re(R"(^when activating spell burst, \+?([\d.]+)% spell critical strike rating for every 1 spell burst charge stacks? consumed\.? lasts ([\d.]+) ?s\.? stacks up to (\d+) times?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("CritRating", ModType::Increased, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Spell);
+                             mod.per = PerStat{.var = "spell burst charges consumed in " + m[2].str() + " s", .maxSteps = std::stod(m[3].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Warcry's enemy count: the dummy's 5 plus this (owner, 2026-10-30); read in SkillDps.
         r.push_back(Rule{re(R"(^\+?([\d.]+) to the minimum number of enemies affected by warcry$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -2942,6 +2989,8 @@ std::string canonicalVar(std::string v) {
         R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
     // Warcry counts the dummy (5) plus "+N to the minimum number of enemies affected by Warcry" (owner, 2026-10-30).
     if (v == "enemy affected by warcry" || v == "enemies affected by warcry") return "enemies affected by warcry";
+    // "For every stack of Max Spell Burst" (SkillDps reads Max Spell Burst).
+    if (v == "stack of max spell burst" || v == "stacks of max spell burst") return "max spell burst";
     if (v == "nearby" || v == "enemies nearby" || v == "enemy nearby") return "enemies nearby";
     // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
     if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
@@ -3357,7 +3406,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // Spell Burst during the next 2 Spell Burst(s) activated after casting the supported skill".
     static const std::regex kCastByBurst = re(
         R"(^(.*) (?:for|to|dealt by) skills cast by (?:your )?spell burst)"
-        R"((?: during the next \d+ spell burst activated after casting the supported skill)?$)");
+        R"((?: during the next \d+ spell burst activated after casting the supported skill)?((?: for every| for each| per) .+)?$)");
     // "+45% additional damage for 5 s after using Mobility Skills": a config switch, like Periodic Burst's buff.
     static const std::regex kAfterUsing = re(R"(^(.*) for [\d.]+ ?s after using (?:an? )?(\w+) skills?$)");
     // "+(110–150)% Attack Damage when Attack Block Chance is greater than 60%": a threshold on a computed value.
@@ -3411,7 +3460,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kCastByBurst)) {
             conditions.push_back({"cast by spell burst"});
-            s = m[1].str();
+            s = m[1].str() + m[2].str();   // a per clause after it stays
             changed = true;
         } else if (std::regex_match(s, m, kAtLeast) || std::regex_match(s, m, kOrMore)) {
             conditions.push_back({{}, false, canonicalVar(m[3].str()), std::stod(m[2].str())});
@@ -3664,6 +3713,18 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
     }
     if (!cached) {   // parsed outside the lock, so threads ranking builds do not wait on each other's lines
         result = parseUncached(line, {});
+        // The per clause in front, when nothing reads the line as written: "For every +40% Spell Burst Charge Speed,
+        // +30% additional Hit Damage for skills cast by Spell Burst, up to +180%" is read as "+30% additional ... for
+        // every +40% spell burst charge speed, up to +180%"; a cap that repeats the stat ("up to +16% additional Spell
+        // Damage") keeps its number.
+        static const std::regex kForEveryFirst =
+            re(R"(^for every ([^,]+?) ?, ([+-]?[\d.]+% [^,]+?)(?: ?, up to ([+-]?[\d.]+%)(?: [a-z ]+)?)?\.?$)");
+        const std::string text = normalizeText(key);
+        if (std::smatch fm; !result.ok && std::regex_match(text, fm, kForEveryFirst)) {
+            ParseResult moved = parseUncached(fm[2].str() + " for every " + fm[1].str() +
+                                                  (fm[3].matched ? ", up to " + fm[3].str() : ""), {});
+            if (moved.ok) result = moved;
+        }
         std::lock_guard lock(mutex);
         cache.emplace(key, result);
     }
