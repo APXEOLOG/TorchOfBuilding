@@ -169,7 +169,7 @@ int main(int argc, char* argv[]) {
             if (!undo || !redo || !box) return QApplication::quit();
             check(!undo->isEnabled() && !w.windowTitle().contains('*'), "a freshly opened build has nothing to undo");
             const QStringList recent = QSettings().value("recentBuilds").toStringList();
-            check(!recent.isEmpty() && recent.first().endsWith("youga_ultimate_one.json"), "the opened build is first in Recent");
+            check(!recent.isEmpty() && recent.first().endsWith("Mia_Sage_2.json"), "the opened build is first in Recent");
 
             box->setPlainText("+10% Spell Damage");
             wait(700);   // past the recalculation pause: one undo step

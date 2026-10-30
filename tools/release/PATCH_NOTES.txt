@@ -14,7 +14,8 @@ Synthetic Troop Modules
   default, turns it off for when the game fixes it.
 
 Checked against a player's dummy
-- Mia's second Sage setup now reads 3.86T, the same as her dummy run.
+- Mia's second Sage setup now reads 3.86T, the same as her dummy run. It is the build the app opens with
+  (data\builds\Mia_Sage_2.json).
 
 0.1.0-alpha.13
 --------------

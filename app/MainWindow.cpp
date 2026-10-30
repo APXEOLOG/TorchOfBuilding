@@ -879,8 +879,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         autosave = nlohmann::json::parse(in.readAll().toStdString(), nullptr, false);
     // Dev: TOB_OPEN=<build.json> opens that build instead of the example (for TOB_SHOT screenshots).
     const QString openPath = qEnvironmentVariable("TOB_OPEN");
+    // The example build: Mia's second Sage setup (owner, 2026-10-31), else the owner's Youga.
+    const QString example = QDir(dataDir_).filePath("builds/Mia_Sage_2.json");
     const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
     if (!openPath.isEmpty() && QFileInfo::exists(openPath)) loadBuildPath(openPath);
+    else if (QFileInfo::exists(example)) loadBuildPath(example);
     else if (QFileInfo::exists(youga)) loadBuildPath(youga);
     else newBuild();
 
