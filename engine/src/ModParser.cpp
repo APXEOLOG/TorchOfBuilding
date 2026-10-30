@@ -804,6 +804,17 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
 
+        // "8% additional damage applied to Life": the dummy and enemies take hits to Life (owner, 2026-10-31: counts on
+        // every hit; her sheet shows it as "Increases additional damage against Life"). Unlike other additional damage,
+        // these lines add together first and multiply once (owner).
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage applied to life$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.group = "damage applied to life";
+                             out.push_back(mod);
+                             return true;
+                         }});
+
         // "+18% additional damage on Critical Strike": multiplies crit hits only. Slates' "+14% additional Cold Damage
         // on Critical Strike": the same for that type's hits (and what is converted from it).
         r.push_back(Rule{re(std::string("^") + kNum + R"(% additional (?:([a-z]+) )?damage on critical strike$)"),

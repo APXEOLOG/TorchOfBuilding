@@ -755,7 +755,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         return buff;
     };
     // Gear-triggered curses ("Triggers Lv. 20 Timid Curse upon dealing damage to enemies"): the curse at that level
-    // (ASSUMED: Skill Level mods do not raise it), scaled by Curse Effect. Gear-triggered Empower skills ("Triggers
+    // (owner, 2026-10-31: Skill Level mods such as +2 to All Skills' Levels do not raise gear-given skills), scaled
+    // by Curse Effect. Gear-triggered Empower skills ("Triggers
     // Lv. 20 Aim while standing still. Interval: 1 s"): the skill's own cooldown still holds the buff back, shortened by
     // Cooldown Recovery Speed and lengthened by Skill Effect Duration like a slotted one (owner, 2026-10-29), and only
     // while the trigger's condition holds. Other triggered skills are not modelled yet.

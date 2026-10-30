@@ -4682,3 +4682,27 @@ TEST_CASE("Elixir skills take +Skill Level lines") {
         if (skill.is_object() && skill.value("name", "") == "Scorpion Stinger Distillate") skill["level"] = 18;
     CHECK(speed(build) == Approx(20.0));
 }
+
+TEST_CASE("Additional damage applied to Life: the lines add together and multiply every hit") {
+    // Owner (2026-10-31): the dummy takes hits to Life, so it counts; Mia's sheet shows it as "additional damage
+    // against Life" (6% from an 8% talent that her Inverse Image reduces).
+    const ParseResult life = parseModLine("8% additional damage applied to Life");
+    REQUIRE(life.ok);
+    REQUIRE(life.mods.size() == 1);
+    CHECK(life.mods[0].stat == "Damage");
+    CHECK(life.mods[0].type == ModType::Additional);
+    CHECK(life.mods[0].value == Approx(8.0));
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    CHECK(run({"8% additional damage applied to Life"}).hitDps == Approx(run({}).hitDps * 1.08));
+    // Owner: these lines add together, then multiply once.
+    CHECK(run({"8% additional damage applied to Life", "10% additional damage applied to Life"}).hitDps ==
+          Approx(run({}).hitDps * 1.18));
+}
