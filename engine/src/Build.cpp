@@ -268,6 +268,7 @@ void loadTraits(BuildState& b, const GameData& data, const nlohmann::json& trait
             addLines(b, lv["affix"], "Trait: " + name);
             addLines(b, lv["server_affix"], "Trait: " + name);
         }
+        if (name == "I Am the Ultimate One") b.tanglesAlwaysAttach = true;
     }
 }
 

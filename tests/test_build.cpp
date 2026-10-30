@@ -1721,6 +1721,17 @@ TEST_CASE("Fervor: +2% crit rating per point at 100; Fervor Effect scales its ba
     // Without Fervor the buff line does nothing.
     CHECK(skillWith("Test Bolt", {"Fervor gains an additional base effect: +1% additional damage for every 4 Fervor Rating"})
               .hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
+    // Fixed Fervor Rating holds the rating at its value, with no other source and whatever the Config says (owner).
+    CHECK(skillWith("Test Bolt", {"Has 80 point(s) of fixed Fervor Rating"}).critChance == Approx(0.13));
+    CHECK(skillWith("Test Bolt", {"Has 80 point(s) of fixed Fervor Rating"}, {{"fervor rating", 50}}).critChance == Approx(0.13));
+}
+
+TEST_CASE("Warcry counts the dummy plus its minimum number of enemies, up to each line's cap (owner)") {
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const char* perEnemy = "+1% additional damage for each enemy affected by Warcry, up to +8%";
+    CHECK(skillWith("Test Bolt", {perEnemy}).hitDps == Approx(plain * 1.05));
+    CHECK(skillWith("Test Bolt", {perEnemy, "+2 to the minimum number of enemies affected by Warcry"}).hitDps == Approx(plain * 1.07));
+    CHECK(skillWith("Test Bolt", {perEnemy, "+6 to the minimum number of enemies affected by Warcry"}).hitDps == Approx(plain * 1.08));
 }
 
 TEST_CASE("Agility Blessing: +4% increased speed and +2% additional damage per stack") {
@@ -3245,6 +3256,22 @@ TEST_CASE("Spell Ripple: a hit's Tangle copies roll once between them (owner's d
     CHECK(two.rippleDps == Approx(0.75 / 2 * two.hitDps));
     // Halving the Tangles doubles Ripple's share (the owner measured x1.8).
     CHECK(two.rippleDps / two.hitDps == Approx(2.0 * four.rippleDps / four.hitDps));
+}
+
+TEST_CASE("Tangles attach to a target once; additional Tangles attach more; I Am the Ultimate One attaches all (owner)") {
+    auto tangles = [](bool ultimate, int additional) {
+        nlohmann::json build = youga3();
+        if (!ultimate) build["traits"]["nodes"][0]["name"] = "Kept Out";
+        BuildState b = loadBuild(gameData(), build);
+        for (int i = 0; i < additional; ++i)
+            for (Mod m : parseModLine("You can apply 1 additional Tangle(s) to enemies").mods) b.mods.add(m);
+        return calculateMainSkillDps(b).tangles;
+    };
+    REQUIRE(tangles(true, 0) == 4);
+    CHECK(tangles(true, 1) == 4);
+    CHECK(tangles(false, 0) == 1);
+    CHECK(tangles(false, 1) == 2);
+    CHECK(tangles(false, 5) == 4);
 }
 
 

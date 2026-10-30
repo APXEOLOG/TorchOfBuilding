@@ -160,6 +160,8 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     CHECK(level.mods[0].requiredTags == bit(SkillTag::Focus));
     CHECK(parseModLine("+8% Elixir Skill Effect").mods.at(0).stat == "ElixirEffect");
     CHECK(parseModLine("+1% additional Terra Skill Damage").mods.at(0).requiredTags == bit(SkillTag::Terra));
+    // Focus Speed (tlidb manual: Focus Pts gained) is parsed; it times a Focus skill's own strike, not the main skill.
+    CHECK(parseModLine("+40% Focus Speed").mods.at(0).stat == "FocusSpeed");
     // A Defensive skill's level stays a line with no DPS effect.
     CHECK(parseModLine("+15 Defensive Skill Level").inert);
     // Hero Trait Level is already in the trait levels the build has (the game shows them raised, owner).
@@ -181,6 +183,17 @@ TEST_CASE("Infiltration on damage in either word order; farming lines have no DP
                              "Fluorescent Memories dropped have a 10% chance to be replicated 1 time(s)",
                              "When returning from a trade, there is a 5% chance to bring back 1 laborer",
                              "Upgrades 1 pre-fixes/suffixes by 1 tier during Arrogant Corrosion"})
+        CHECK(parseModLine(line).inert);
+    // Taunt, Defensive skills triggered by moving, kills, self damage and mobility charges do nothing on the dummy.
+    for (const char* line : {"+35% chance for Attacks to inflict Taunt on enemies on hit",
+                             "Triggers Lv. 21 Brisk Wind upon starting to move. Interval: 1 s",
+                             "Triggers Lv. 20 Stoneskin when moving. Interval: 1 s", "1500 damaged absorbed damage.",
+                             "Gains a stack of buff for each Evasion while the skill lasts",
+                             "75% chance to eliminate Non-Elite enemies within 10m when defeating Elite enemies",
+                             "When defeating a Frostbitten enemy, - 25% current cooldown of potion and Mobility skills",
+                             "Takes 15 True Damage every 0.1s if you haven't used a Main Skill recently",
+                             "+3 Max Mobility Skill Charges", "Mobility Skills gain 1 Charge for every 4 time(s) you channel",
+                             "27% chance to double the effect of the Seal Whisper revealed when defeating Void Pirates"})
         CHECK(parseModLine(line).inert);
     // Gear wordings of lines read in another form.
     CHECK(parseModLine("Nearby enemies within 15 m have Frail").mods.at(0).stat == "InflictFrail");

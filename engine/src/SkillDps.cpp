@@ -39,7 +39,7 @@ bool isModelledStat(std::string_view stat) {
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
-        "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle",
+        "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
@@ -310,6 +310,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
     auto base = [&](std::string_view stat) { return db.sum(ModType::Base, {stat}, ctx); };
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
+    // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
+    // 2026-10-30); each line's own stack cap still applies. Config var "enemies affected by warcry" overrides it.
+    if (!cfg.var("enemies affected by warcry")) cfg.vars["enemies affected by warcry"] = *cfg.var("enemy count") + base("WarcryMinEnemies");
     // Lucky rolls the crit check twice and keeps the better, Unlucky the worse; both together cancel (owner).
     auto luckyCrit = [&](double chance) {
         const bool lucky = flagSet("LuckyCrit"), unlucky = flagSet("UnluckyCrit");
@@ -392,6 +395,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
 
     r.tangles = s.clockworkCore ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
+    // Each Tangle attaches to a target once and only one becomes active there; "You can apply 1 additional Tangle(s) to
+    // enemies" lets one more attach. I Am the Ultimate One lets every Tangle attach, so the line does nothing for it
+    // (owner, 2026-10-30).
+    if (s.clockworkCore && !build.tanglesAlwaysAttach) r.tangles = std::min(r.tangles, 1.0 + base("TangleAttach"));
     if (s.clockworkCore) cfg.vars["activated tangles"] = r.tangles;
 
     // Blessings (tlidb manual): base max 4 stacks, 10 s, every stack refreshed on gaining one. With a source the dummy
@@ -645,7 +652,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Fervor (owner, confirmed): +2% Critical Strike Rating per point of Fervor Rating, max 100 and no decay
     // by default, so a dummy sits at max. Fervor Effect scales this and every "Fervor gains an additional
     // base effect" line, but not lines that only count Fervor Rating.
-    if (flagSet("FervorSource") || cfg.flag("fervor")) {
+    // "Has 80 point(s) of fixed Fervor Rating": the rating stays at that value (owner, 2026-10-30), whatever the
+    // Config says. ASSUMED: with two such lines the highest holds.
+    std::optional<double> fixedFervor;
+    for (const Mod& m : db.mods())
+        if (m.stat == "FixedFervorRating" && db.applies(m, ctx)) fixedFervor = std::max(fixedFervor.value_or(0.0), m.value);
+    if (fixedFervor) cfg.vars["fervor rating"] = *fixedFervor;
+    if (fixedFervor || flagSet("FervorSource") || cfg.flag("fervor")) {
         const double rating = std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
         cfg.vars["fervor rating"] = rating;
         cfg.flags["fervor"] = rating > 0;

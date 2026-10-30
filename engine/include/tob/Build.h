@@ -157,6 +157,8 @@ struct BuildState {
         double duration = 0.0, cooldown = 0.0;
     };
     std::vector<CurseTiming> curseTimings;
+    // Tangles attach to a target once each by default; I Am the Ultimate One lets every Tangle attach (owner).
+    bool tanglesAlwaysAttach = false;
     std::vector<std::string> externalAilments;
     // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
     struct BuffUptime {

@@ -159,6 +159,9 @@ constexpr StatWords kPercentStats[] = {
     {"projectile speed", "ProjectileSpeed", ModType::Increased},
     // The player's Movement Speed (tlidb: 6.5 m/s base). Parsed for lines that read it; nothing does yet.
     {"movement speed", "MovementSpeed", ModType::Increased},
+    // Focus Pts gained (tlidb manual): how often a Focus skill fires its own strike, which is not the main skill.
+    // Parsed; the main skill's DPS does not read it.
+    {"focus speed", "FocusSpeed", ModType::Increased},
     // Read by lines like Endless Frenzy's "for every +1% Knockback distance".
     {"knockback distance", "KnockbackDistance", ModType::Increased},
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
@@ -441,7 +444,7 @@ const std::vector<std::regex>& inertPatterns() {
         re(R"(^(?!.*damage).*\b(drop quantity|drop rarity|drop rate|items dropped|dropped (?:have|has)|drops? an additional|)"
            R"(to drop|replicated|rewards?|laborers?|chests? of (?:destiny|folklores)|splendor eggs?|dream (?:bubbles|omens?)|)"
            R"(nightmare roots|member services|cogwheel|carjack|central vault|star of calamity|gladiators?|mistville|)"
-           R"(whispering mist|clock tower|candelabrum|twinightmare|warden's cache|antidote vial|)"
+           R"(whispering mist|clock tower|candelabrum|twinightmare|warden's cache|antidote vial|seal whisper|void pirates|)"
            R"(during (?:\w+ )?corrosion|when already corroded|without rendering this gear bound)\b)"),
         // Blend / core talent lines with no DPS effect on the dummy: Joined Force's first line (its second carries the
         // merge), Blunt's enemy Injury Buffer (tlidb hover: "Delays a portion of Hit Damage taken in the next 4s", so
@@ -455,7 +458,16 @@ const std::vector<std::regex>& inertPatterns() {
            // hits), Blind's duration, and Warlord's Ignite chance against enemies not yet Ignited (ASSUMED: the dummy is
            // Ignited after the first hit, when the build ignites at all).
            R"(always attempts to trigger the supported skill.*|[+-]?[\d.]+% chance to be ignited when you are hit .*|)"
-           R"([+-]?[\d.]+% blinding duration.*|[+-]?[\d.]+% ignite chance against enemies that haven't been ignited)$)"),
+           R"([+-]?[\d.]+% blinding duration.*|[+-]?[\d.]+% ignite chance against enemies that haven't been ignited|)"
+           // Taunt: no line in the data reads Taunted enemies.
+           R"([+-]?[\d.]+% chance for attacks to inflict taunt on enemies on hit|)"
+           // Kills and self damage: the dummy never dies, and the main skill is always in use.
+           R"([\d.]+% chance to eliminate non-elite enemies within [\d.]+ ?m when defeating elite enemies|)"
+           R"(when defeating a frostbitten enemy, - ?[\d.]+% current cooldown of potion and mobility skills|)"
+           R"(you remove negative effects and damage over time from self upon defeating a crowd-controll?ed enemy.*|)"
+           R"(takes [\d.]+ true damage every [\d.]+ ?s if you haven't used a main skill recently|)"
+           // Mobility skill charges: how often a mobility skill can be used, not what the main skill deals.
+           R"([+-]?[\d.]+ max mobility skill charges)$)"),
         // Projectile spread: it matters for shotgunning, which a "projectiles hitting the dummy" setting will cover later
         // (owner, 2026-10-27); until then no DPS effect. Feline Figure Area (Swift Claw): area only.
         re(R"(projectile max deviation angle|feline figure area)"),
@@ -2530,6 +2542,24 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         // Ambition: "+100% chance to gain 10 Fervor rating on hit" and "Gains Fervor when there are enemies Nearby"
         // (the dummy is Nearby): Fervor sources; the dummy sits at max Fervor Rating (confirmed).
+        // "Has 80 point(s) of fixed Fervor Rating": Fervor held at that rating (owner, 2026-10-30).
+        r.push_back(Rule{re(R"(^has ([\d.]+) points?(?:\(s\))? of fixed fervor rating$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FixedFervorRating", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Warcry's enemy count: the dummy's 5 plus this (owner, 2026-10-30); read in SkillDps.
+        r.push_back(Rule{re(R"(^\+?([\d.]+) to the minimum number of enemies affected by warcry$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("WarcryMinEnemies", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "You can apply 1 additional Tangle(s) to enemies": one more Tangle attaches to a target (owner, 2026-10-30).
+        r.push_back(Rule{re(R"(^you can apply ([\d.]+) additional tangles?(?:\(s\))? to enemies$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TangleAttach", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^(?:\+?[\d.]+% chance to gain \d+ fervor rating on hit|gains fervor when there are enemies nearby)$)"),
                          [](const std::smatch&, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("FervorSource", ModType::Flag, 1.0));
@@ -2883,6 +2913,8 @@ std::string canonicalVar(std::string v) {
         R"(^enem(?:y|ies) (?:affected(?: by (?:warcry|this skill|the skill))?|the skill affects|affected by this skill|)"
         R"(within [\d.]+ ?m(?: nearby)?|in the area of effect|hit(?: with this skill| by .+)?|in the holy domain|)"
         R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
+    // Warcry counts the dummy (5) plus "+N to the minimum number of enemies affected by Warcry" (owner, 2026-10-30).
+    if (v == "enemy affected by warcry" || v == "enemies affected by warcry") return "enemies affected by warcry";
     if (v == "nearby" || v == "enemies nearby" || v == "enemy nearby") return "enemies nearby";
     // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
     if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
@@ -2968,7 +3000,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     if (tryFixed(s, result, source)) return result;
     // Whole lines with no DPS effect whose later sentence would otherwise parse on its own. Centralize: "Consumes half
     // of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed" (the dummy never hits you).
-    static const std::regex kInertWhole = re(R"(^consumes half of current fervor rating when hit\b.*$)");
+    // Brisk Wind and Stoneskin are Defensive skills (tlidb: Evasion and Movement Speed; absorbing damage taken) triggered
+    // by moving, which the dummy test never does; mobility skill charges only change how often one can be used.
+    static const std::regex kInertWhole = re(R"(^(?:consumes half of current fervor rating when hit\b.*|)"
+                                             R"(triggers lv\. [\d.]+ (?:brisk wind|stoneskin) (?:upon starting to move|when moving)\b.*|)"
+                                             R"([\d.]+ damaged absorbed damage\b.*|gains a stack of buff for each evasion\b.*|)"
+                                             R"(mobility skills gain [\d.]+ charges? for every [\d.]+ times?(?:\(s\))? you channel\b.*)$)");
     if (std::regex_match(s, kInertWhole)) {
         result.ok = true;
         result.inert = true;
