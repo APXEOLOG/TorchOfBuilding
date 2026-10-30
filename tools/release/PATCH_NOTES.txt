@@ -1,6 +1,65 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.13
+--------------
+Skills tab
+- Supports can be removed: right-click a support's hex, or pick "(empty)" at the top of its list. The
+  supports after it move up; those that need a set slot stay put.
+
+Sage, Elixirs and True Flame (checked against a player's sheet, row for row)
+- Elixir skills gain +Skill Level lines ("+2 to All Skills' Levels" raises Scorpion Stinger Distillate).
+  Skills given by gear keep their stated level.
+- Pungent Stimulant Salt's share multiplies each installed Empower skill's effect (x2 for Secret Origin
+  Unleash at its +100% cap).
+- Mystic Spread's stacks multiply, as its tooltip says.
+- Mark is Critical Strike Damage taken by the enemy: it multiplies crits only, and the Sheet tab lists it
+  under Enemy damage taken.
+- "X% additional damage applied to Life" multiplies every hit; these lines add together, then multiply
+  once.
+- Hyper Metabolism's Charging Progress, and a Follower's Paralysis and Affliction Effect lines, count.
+- Hero tab: in the base trait slot, the random affixes show their reduced value.
+
+Crits
+- Crit Damage and "additional <type> Damage on Critical Strike" lines reach the types each part of the
+  damage has been, so Cold lines reach Cold converted to Fire.
+
+Youga
+- Spacetime Illusion: each Illusion casts your main Spell, with its own damage lines (Make it Quick,
+  Eeeendless Mana, Me and Myself, I'm an Illusion).
+- Spacetime Elapse: Twisted Spacetime's Turbulence (a share of Damage Over Time and Reaping as True
+  Damage) and Torment.
+- Curses cast by Activation Medium: Preparation are up only part of the time; DPS counts that uptime.
+
+Sentries (new)
+- Every Sentry is up on the dummy; Cast Frequency sets their speed, up to 4 Sentries.
+- Ghost Blade, Arrow and the other Einherjars, Flame/Frost/Thunder Core (with Thunder Core's Jumps),
+  Harmonious Field's Euphoria, Lone Vanguard, Formation Breaker, Wind Stalker, and Origin Tartarus's
+  Sentry lines.
+- Multistrike: Multistrike Count, initial count and Multistrike-only damage lines.
+
+Spell Burst
+- Lucky bursts, charges gained on cast, crit per charge consumed, Burst Activation, Play Safe, and which
+  skills can burst (not cooldown, triggered or Combo skills, unless a line says so).
+
+Ill Omen (new)
+- The app shows a predicted Ill Omen DPS for Ominous builds. The dummy never takes it (its life is
+  infinite), so it stays out of the dummy DPS unless Config "ill omen" is on.
+
+Attacks
+- Slash-Strike: Sweep Slash and Steep Strike forms, each with its own damage lines, Steep Strike chance
+  and attempts.
+- Broken Sun Ring's Solar Ring and Corona: the dummy takes their additional damage and counts as within
+  3m.
+- Forking Thunder's forks; Gale counts only increased Projectile Speed.
+- Warcry buffs, Fixed Fervor Rating, additional Tangles, and Reap on hit.
+
+Other
+- Lone Walker's Aura Effect reads each aura's own Sealed Mana Compensation.
+- Homing Frost Bolt counts every Tangle's bolts as unfired bolts.
+- Imported gear lines the game's log wrote without values get a note on the item.
+- Many more lines are recognised, or recognised as having no effect on DPS.
+
 0.1.0-alpha.12
 --------------
 Immolating World
