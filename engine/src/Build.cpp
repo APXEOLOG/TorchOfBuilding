@@ -394,7 +394,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         if (std::regex_search(text, m, kSentryQuantity)) s.sentryBaseQuantity = std::stod(m[1].str());
     }
     // Ghost Blade Einherjar: "Upon reaching the max Multistrike Count, this attack causes an explosion": its Explosion
-    // part comes on a chain's last attack (owner, 2026-10-30: the max count is wherever the chain ends).
+    // part comes on each attack at the max count (owner, 2026-10-30: the max count is wherever the chain ends, so the
+    // last attack, and with an initial count every attack that starts there).
     // (The card's summary, not its level rows.)
     if (card.contains("description") && !card["description"].empty() && card["description"][0].is_array()) {
         static const std::regex kChainEnd(R"(upon reaching the max multistrike count, this attack causes an? (\w+))");

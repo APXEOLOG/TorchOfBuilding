@@ -2091,7 +2091,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // rule). The increment does not apply to ailments (owner's best guess, untested).
         // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
-        double msLast = 1.0;   // a chain's last attack's damage multiplier, on average
+        // The damage multipliers of a chain's attacks at its max Multistrike Count, summed (on average): Ghost Blade
+        // explodes on each (owner, 2026-10-30; one, the last, without an initial count).
+        double msAtMax = 1.0;
         // Sentries cannot Multistrike unless a line lets them (Ghost Blade Einherjar's card, "Sentries can perform
         // Multistrike"); they never move.
         const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) |
@@ -2122,14 +2124,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 return (1.0 - dive) * at + dive * std::pow(1.0 + increment, last) * during;
             };
             auto chain = [&](double length) {
-                double total = 0.0;
-                for (double k = 0; k < length; ++k) total += attack(std::min(k + initial, length - 1.0), length - 1.0);
-                return std::pair{total, attack(length - 1.0, length - 1.0)};
+                double total = 0.0, atMax = 0.0;
+                for (double k = 0; k < length; ++k) {
+                    const double count = std::min(k + initial, length - 1.0);
+                    total += attack(count, length - 1.0);
+                    if (count == length - 1.0) atMax += attack(count, length - 1.0);
+                }
+                return std::pair{total, atMax};
             };
-            const auto [shortTotal, shortLast] = chain(msFull + 1.0);
-            const auto [longTotal, longLast] = chain(msFull + 2.0);
+            const auto [shortTotal, shortAtMax] = chain(msFull + 1.0);
+            const auto [longTotal, longAtMax] = chain(msFull + 2.0);
             msDamage = (1.0 - msExtraChance) * shortTotal + msExtraChance * longTotal;
-            msLast = (1.0 - msExtraChance) * shortLast + msExtraChance * longLast;
+            msAtMax = (1.0 - msExtraChance) * shortAtMax + msExtraChance * longAtMax;
             if (initial > 0.0 || dive > 0.0)
                 r.breakdown.add("Multistrike", std::format("counts start at {:g}, {:.0f}% chance of a max-count attack",
                                                            initial, dive * 100.0));
@@ -2377,8 +2383,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                            kElectricFieldTick / cycleAttacks;
                 return 1.0 / cycleAttacks;
             }
-            // Ghost Blade's Explosion: once per chain (msTime attacks' time), on its last attack.
-            if (name == s.chainEndComponent) return charged * msLast / msDamage;
+            // Ghost Blade's Explosion: on each attack at the chain's max Multistrike Count (msTime attacks' time).
+            if (name == s.chainEndComponent) return charged * msAtMax / msDamage;
             if (!slashStrike) return charged;
             if (name == "sweep slash") return sweepShare * charged;
             if (name == "steep strike" || name == "explosion") return steepShare * charged;
