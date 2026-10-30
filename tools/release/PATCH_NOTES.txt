@@ -1,6 +1,21 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.1.0-alpha.14
+--------------
+Skills tab
+- Supports can be removed from any skill, not only the main one. Removing a support now empties just its slot; the
+  other supports stay where they are.
+- A support already on the skill is no longer offered in its other slots. It comes back once its slot is emptied.
+
+Synthetic Troop Modules
+- Weakness Infiltration on a Module: each of the Module's minions applies its +30% Infiltration Effect, and the copies
+  add up (a game bug; Ratlin Stormer Captain's 4 minions give +120%). Config "weakness infiltration minion bug", on by
+  default, turns it off for when the game fixes it.
+
+Checked against a player's dummy
+- Mia's second Sage setup now reads 3.86T, the same as her dummy run.
+
 0.1.0-alpha.13
 --------------
 Skills tab
