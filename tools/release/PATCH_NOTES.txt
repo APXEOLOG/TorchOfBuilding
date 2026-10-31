@@ -1,6 +1,43 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.3.0-alpha
+-----------
+Hero tab
+- Looks like the game's Hero Trait screen: the hero's portrait and name, a Change Hero button with every hero's
+  portrait, and the trait board in the colours of the hero's base trait.
+- The board has the game's layouts: columns of traits above and below each memory slot; a tree for The Ultimate
+  One, Dance of the Deep and Wisdom of the Gods (traits you can't reach yet are padlocked); and Bing's Creative
+  Genius, whose trait groups open as orbs. Click a trait to pick it; Reset All clears them.
+- Hovering a trait or a memory shows its card as in game. Memory slots take the colour of the memory's rarity
+  (grey, teal, purple, yellow, red), and a revived memory shows the half moon.
+- Memories are kept like gear: click a slot for its inventory (Wear, Take off, New memory, Delete).
+- Memory Enhancing window: the memory card with its affixes, Memory Upgrade (rarity from five memory tiles, the
+  Enhancement Level with - and +) and Memory Reconstruction (every possible affix with its best tier, a search,
+  tier buttons and the roll). Memory Revival opens below the card, with the +60% base affix boost.
+- Any number of memories can be revived and kept, but only one revived memory can be worn at a time.
+- Custom affix memories are gone from Memory Upgrade (older builds' memories still load).
+
+Scent Bottles (Sage)
+- Ingredients moved from the Skills tab to a Scent Bottle tab on the Hero page, with the game's pictures.
+- Each slot offers only its own three: a Damage, a Defense and a Functional Ingredient. The Special Scent Bottle
+  has its own slots.
+- Ingredients are saved but not yet counted in DPS; the page says so.
+
+Follower tab
+- Looks like the game's: the follower's picture and name plate in its rarity's colour, its letter's affixes, and
+  the Initial Skill and Skill Slot hexes with hover cards.
+- Click a hex for the Tartarus panel: categories, a search and a grid of skills. Skills that can't go there are
+  greyed with the reason. The skill's supports, tempered mod and Projectile Amplification stacks are there too.
+- Change Follower opens your letters with their pictures; pick the Initial Skill there.
+- The affixes that reach you have their own window. The follower level is gone (it changed nothing).
+
+Gear tab
+- Drag a worn item onto the inventory to take it off.
+- New item is a big gold button; Details sits under the weapon slots.
+
+DPS is unchanged.
+
 0.2.0-alpha
 -----------
 Versions are now numbered X.Y.Z-alpha: Y goes up for big changes, Z for small ones. This is the first one; the
