@@ -279,6 +279,41 @@ void ItemTile::dropEvent(QDropEvent* e) {
     emit dropped(id);
 }
 
+void TileGrid::setDropHandler(std::function<bool(long long)> accepts, std::function<void(long long)> dropped) {
+    accepts_ = std::move(accepts);
+    dropped_ = std::move(dropped);
+    setAcceptDrops(true);
+}
+
+void TileGrid::paintEvent(QPaintEvent*) {
+    if (!dropHover_) return;
+    // A worn item over the inventory: a gold frame where it will land.
+    QPainter p(this);
+    p.setPen(QPen(QColor("#f2d070"), 2, Qt::DashLine));
+    p.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1));
+}
+
+void TileGrid::dragEnterEvent(QDragEnterEvent* e) {
+    if (!accepts_ || !e->mimeData()->hasFormat(kMime) || !accepts_(e->mimeData()->data(kMime).toLongLong())) return;
+    dropHover_ = true;
+    update();
+    e->acceptProposedAction();
+}
+
+void TileGrid::dragLeaveEvent(QDragLeaveEvent*) {
+    dropHover_ = false;
+    update();
+}
+
+void TileGrid::dropEvent(QDropEvent* e) {
+    dropHover_ = false;
+    update();
+    const long long id = e->mimeData()->data(kMime).toLongLong();
+    if (id <= 0 || !dropped_) return;
+    e->acceptProposedAction();
+    dropped_(id);
+}
+
 void TileGrid::setTiles(const std::vector<ItemTile*>& tiles) {
     for (ItemTile* t : tiles_) {   // hidden now: deleted later (one may be the tile whose click led here)
         t->hide();

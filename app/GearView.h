@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -58,7 +59,7 @@ QPixmap blendingPot(bool ultimate, int size = 18);
 void stylePrimaryButton(QPushButton* button);
 
 // One card in the slot or inventory grid. An empty tile shows its slot's name. Inventory tiles can be dragged onto
-// slot tiles.
+// slot tiles, and worn ones back to the inventory.
 class ItemTile : public QWidget {
     Q_OBJECT
 
@@ -117,16 +118,26 @@ public:
     explicit TileGrid(QWidget* parent = nullptr) : QWidget(parent) {}
     void setTiles(const std::vector<ItemTile*>& tiles);   // takes ownership; deletes the previous ones
     const std::vector<ItemTile*>& tiles() const { return tiles_; }
+    // Items dragged onto the grid: `accepts(id)` says whether item `id` may land here (a worn item, taken off);
+    // `dropped(id)` when it does.
+    void setDropHandler(std::function<bool(long long)> accepts, std::function<void(long long)> dropped);
     QSize sizeHint() const override;
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int w) const override;
 
 protected:
     void resizeEvent(QResizeEvent*) override;
+    void paintEvent(QPaintEvent*) override;
+    void dragEnterEvent(QDragEnterEvent* e) override;
+    void dragLeaveEvent(QDragLeaveEvent* e) override;
+    void dropEvent(QDropEvent* e) override;
 
 private:
     void place();
     std::vector<ItemTile*> tiles_;
+    std::function<bool(long long)> accepts_;
+    std::function<void(long long)> dropped_;
+    bool dropHover_ = false;
 };
 
 // The hover card, a borderless tool window beside the tile it describes.

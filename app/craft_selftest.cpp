@@ -40,6 +40,7 @@
 #include <QListWidget>
 #include <QSpinBox>
 #include <QSlider>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QCheckBox>
@@ -762,6 +763,34 @@ int main(int argc, char* argv[]) {
                     it = saved;
                 }
             const long long ring1 = mia["equipped"]["Ring 1"].get<long long>(), ring2 = mia["equipped"]["Ring 2"].get<long long>();
+            // A worn item dragged onto the inventory is taken off; an inventory item dropped there stays where it is.
+            {
+                TileGrid* bag = nullptr;
+                for (QWidget* w : cardTab.findChildren<QWidget*>())
+                    if (auto* g = dynamic_cast<TileGrid*>(w)) bag = g;
+                auto dropOnBag = [&](long long id) {
+                    QMimeData mime;
+                    mime.setData("application/x-tob-item", QByteArray::number(id));
+                    QDragEnterEvent enter(QPoint(5, 5), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(bag, &enter);
+                    if (!enter.isAccepted()) return false;
+                    QDropEvent drop(QPointF(5, 5), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(bag, &drop);
+                    return true;
+                };
+                long long loose = 0;
+                for (const auto& it : mia["inventory"]) {
+                    const long long id = it.value("id", 0LL);
+                    bool worn = false;
+                    for (const auto& [slot, wornId] : mia["equipped"].items()) worn = worn || wornId.get<long long>() == id;
+                    if (!worn) loose = id;
+                }
+                const bool tookOff = bag && dropOnBag(ring1) && !mia["equipped"].contains("Ring 1");
+                const bool looseRefused = bag && loose && !dropOnBag(loose);
+                cardTab.wear("Ring 1", ring1);
+                check(tookOff && looseRefused && mia["equipped"].value("Ring 1", 0LL) == ring1,
+                      "dragging a worn item to the inventory takes it off");
+            }
             const bool moved = cardTab.wear("Ring 2", ring1);   // a drop from one ring slot onto the other
             const bool helmetOnRing = cardTab.wear("Ring 1", 1);
             const bool off = cardTab.wear("Ring 2", 0);

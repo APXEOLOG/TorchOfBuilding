@@ -1554,7 +1554,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     });
     left->addWidget(details_);
     auto* help = new QLabel("Hover an item for its card. Double-click an item or drag it onto a slot to wear it; "
-                            "double-click a worn item to take it off; right-click for more.");
+                            "double-click a worn item or drag it to the inventory to take it off; right-click for more.");
     help->setWordWrap(true);
     help->setStyleSheet("color: palette(placeholder-text)");
     help->setMaximumWidth(2 * 92 + 6);
@@ -1580,6 +1580,11 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     connect(bagSearch_, &QLineEdit::textChanged, this, [this] { refresh(); });
     right->addWidget(bagSearch_);
     bag_ = new TileGrid;
+    // A worn item dragged back to the inventory is taken off (owner, 2026-10-31).
+    bag_->setDropHandler([this](long long id) { return !wornSlot(id).isEmpty(); },
+                         [this](long long id) {
+                             if (const QString slot = wornSlot(id); !slot.isEmpty()) wear(slot, 0);
+                         });
     auto* scroll = new QScrollArea;
     scroll->setWidget(bag_);
     scroll->setWidgetResizable(true);
