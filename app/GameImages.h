@@ -28,5 +28,8 @@ QPixmap followerSkillImage(const std::string& name);   // a Tartarus skill: "Ori
 QPixmap heroImage(const std::string& treeSlug);        // the hero's portrait for a trait tree: "The_Ultimate_One"
 QPixmap heroTraitImage(const std::string& treeSlug, const std::string& name);   // a trait's icon in its tree
 QPixmap memoryImage(const std::string& name);          // "Memory of Origin"
+// A Scent Bottle Ingredient ("Razor Leaf"): icons/ingredients/<name>.png, cut from the owner's game screenshots (tlidb
+// has none).
+QPixmap ingredientImage(const std::string& name);
 // One of the six Ultimate Blending Rituals (tlidb's Aromatic Talent ones, "Thrice Lucky"): its item card mark is red.
 bool isUltimateRitual(const std::string& ritual);

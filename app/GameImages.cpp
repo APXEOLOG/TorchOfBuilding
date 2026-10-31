@@ -184,4 +184,6 @@ QPixmap memoryImage(const std::string& name) {
     return it == index().memories.end() ? QPixmap() : load(it->second);
 }
 
+QPixmap ingredientImage(const std::string& name) { return load("ingredients/" + name + ".png"); }
+
 bool isUltimateRitual(const std::string& ritual) { return index().ultimateRituals.contains(ritual); }

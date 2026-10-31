@@ -53,6 +53,31 @@ void drawPill(QPainter& p, QPointF top, const QString& text, double height) {
     p.drawText(r, Qt::AlignCenter, text);
 }
 
+// A picture at its own shape, as large as fits w x h, centred on c (the memory pictures are 112 x 160).
+void drawFitted(QPainter& p, QPointF c, double w, double h, const QPixmap& pm) {
+    const QSizeF size = QSizeF(pm.size()).scaled(w, h, Qt::KeepAspectRatio);
+    p.drawPixmap(QRectF(c.x() - size.width() / 2, c.y() - size.height() / 2, size.width(), size.height()), pm, pm.rect());
+}
+
+// The game's Memory Revival mark: a white half moon in a blue disc.
+void drawMoon(QPainter& p, QPointF c, double r) {
+    p.save();
+    QRadialGradient disc(c, r);
+    disc.setColorAt(0.0, QColor("#7ab8ff"));
+    disc.setColorAt(1.0, QColor("#2a64d8"));
+    p.setPen(QPen(QColor("#cfe4ff"), 1.6));
+    p.setBrush(disc);
+    p.drawEllipse(c, r, r);
+    QPainterPath moon;
+    moon.addEllipse(c, r * 0.62, r * 0.62);
+    QPainterPath bite;
+    bite.addEllipse(c + QPointF(r * 0.34, -r * 0.22), r * 0.52, r * 0.52);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(255, 255, 255));
+    p.drawPath(moon.subtracted(bite));
+    p.restore();
+}
+
 } // namespace
 
 TraitBoard::TraitBoard(QWidget* parent) : QWidget(parent) {
@@ -147,18 +172,28 @@ void TraitBoard::paintEvent(QPaintEvent*) {
             p.setPen(Qt::NoPen);
             p.setBrush(glow);
             p.drawEllipse(n.at, r * 1.35, r * 1.35);
-            p.setBrush(QColor(14, 14, 18));
+            if (n.fill.isValid()) {
+                // The installed memory's rarity, deeper in the middle as in the game.
+                QRadialGradient inside(n.at, r);
+                inside.setColorAt(0.0, n.fill.darker(260));
+                inside.setColorAt(0.75, n.fill.darker(150));
+                inside.setColorAt(1.0, n.fill);
+                p.setBrush(inside);
+            } else {
+                p.setBrush(QColor(14, 14, 18));
+            }
             p.setPen(QPen(hot ? QColor("#f2d070") : QColor(n.icon.isNull() ? "#3a3a44" : "#d88a2c"), hot ? 3 : 2.5));
             p.drawEllipse(n.at, r, r);
             if (!n.icon.isNull()) {
-                const QRectF box(n.at.x() - r * 0.8, n.at.y() - r * 0.8, r * 1.6, r * 1.6);
-                p.drawPixmap(box, n.icon, n.icon.rect());
+                // As in the game: the memory fills the ring, a little taller than it.
+                drawFitted(p, QPointF(n.at.x(), n.at.y() - r * 0.08), r * 2.0, r * 2.1, n.icon);
             } else {
                 p.setPen(QPen(QColor("#f0b030"), r * 0.16, Qt::SolidLine, Qt::RoundCap));
                 p.drawLine(QPointF(n.at.x() - r * 0.42, n.at.y()), QPointF(n.at.x() + r * 0.42, n.at.y()));
                 p.drawLine(QPointF(n.at.x(), n.at.y() - r * 0.42), QPointF(n.at.x(), n.at.y() + r * 0.42));
             }
             if (!n.below.isEmpty()) drawPill(p, QPointF(n.at.x(), n.at.y() + r * 0.72), n.below, 20);
+            if (n.revived) drawMoon(p, QPointF(n.at.x() - r * 0.72, n.at.y() - r * 0.72), r * 0.36);
             continue;
         }
 
@@ -213,7 +248,7 @@ void TraitBoard::paintEvent(QPaintEvent*) {
             p.setPen(QPen(QColor("#c03a30"), 2));
             p.setBrush(QColor(60, 16, 14));
             p.drawEllipse(b, br, br);
-            p.drawPixmap(QRectF(b.x() - br * 0.8, b.y() - br * 0.8, br * 1.6, br * 1.6), n.badge, n.badge.rect());
+            drawFitted(p, b, br * 1.7, br * 1.7, n.badge);
         }
     }
 

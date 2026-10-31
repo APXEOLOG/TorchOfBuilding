@@ -286,6 +286,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
             if (updating_ || !build_) return;
             (*build_)["traits"]["picks_b"][i] = picksB_[i]->currentData().toString().toStdString();
             writeTraits();
+            refreshBoard();   // the group's hex shows the trait picked from its orbs (owner, 2026-10-31)
             emit changed();
         });
 
@@ -366,7 +367,9 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
     layout->addWidget(page_);
 
     // The hover card for traits and memories.
-    auto* cardFrame = new QFrame(this, Qt::ToolTip | Qt::FramelessWindowHint);
+    // Transparent to the mouse: a card under the pointer would take the hover off the slot it shows, hide itself,
+    // give the hover back and show again (owner, 2026-10-31: the Progress slot flickered).
+    auto* cardFrame = new QFrame(this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowTransparentForInput);
     cardFrame->setObjectName("heroCard");
     cardFrame->setFixedWidth(400);
     auto* cardLayout = new QVBoxLayout(cardFrame);
@@ -389,8 +392,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         p.revivalNote->setWordWrap(true);
         p.kind = new QComboBox;
         p.kind->addItems({"Built from its pools", "Custom affixes"});
-        p.poolPage = new QWidget;
-        auto* form = new QFormLayout(p.poolPage);
+        p.poolPage = new QWidget;   // Memory Upgrade's rarity tiles, level and base stat (laid out by buildEnhancing)
         p.rarity = new QComboBox;
         for (const char* r : kRarities) p.rarity->addItem(r);
         p.rarity->setCurrentIndex(4);
@@ -398,12 +400,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         p.level->setRange(1, 50);
         p.baseStat = new QComboBox;
         p.baseValue = new QLabel;
-        p.baseBoost = new QCheckBox("Memory Revival: base affix +60%");
-        form->addRow("Rarity", p.rarity);
-        form->addRow("Enhancement Level", p.level);
-        form->addRow("Base stat", p.baseStat);
-        form->addRow("", p.baseValue);
-        form->addRow("", p.baseBoost);
+        p.baseBoost = new QCheckBox("Base affix +60% (Memory Revival)");
         fillBaseStats(i);
         for (int f = 0; f < 2; ++f) {
             p.fixed[f] = {new QComboBox, new QComboBox, new RollEditor};
@@ -503,8 +500,8 @@ void HeroEditor::buildEnhancing(int i) {
     auto* cardFrame = new QFrame;
     cardFrame->setObjectName("enhanceCard");
     cardFrame->setFixedWidth(440);
-    cardFrame->setStyleSheet("#enhanceCard { background: #ece9e4; border: 1px solid #bdb6aa; }"
-                             "#enhanceCard QLabel { color: #26221e; }");
+    cardFrame->setStyleSheet("#enhanceCard { background: #24221f; border: 1px solid #4a453d; }"
+                             "#enhanceCard QLabel { color: #ece6da; }");
     auto* cardLayout = new QVBoxLayout(cardFrame);
     cardLayout->setContentsMargins(0, 0, 0, 10);
     cardLayout->setSpacing(4);
@@ -520,6 +517,7 @@ void HeroEditor::buildEnhancing(int i) {
     revivalLayout->addLayout(revivalRow);
     revivalLayout->addWidget(p.revivalRoll);
     revivalLayout->addWidget(p.revivalNote);
+    revivalLayout->addWidget(p.baseBoost);   // Revival's base affix boost (owner, 2026-10-31)
     auto* revivalButton = new QPushButton("Memory Revival");
     revivalButton->setCheckable(true);
     revivalButton->setStyleSheet("QPushButton { background: #1d3f8a; color: #eef2ff; border: 1px solid #6a8ee8; border-radius: 4px;"
@@ -542,13 +540,84 @@ void HeroEditor::buildEnhancing(int i) {
                         "QTabBar::tab:selected { background: #f6d21e; color: #141414; }");
     right->addWidget(tabs);
     enhanceTabs_[i] = new QStackedWidget;
+    // Memory Upgrade (owner, 2026-10-31): the rarity as five memory tiles in their colours, the Enhancement Level as a
+    // big box with - and +, the base stat. The trait level and base value are on the card; custom affixes are not
+    // offered (an older build's typed memory can be turned into a crafted one).
     auto* upgrade = new QWidget;
     auto* upgradeLayout = new QVBoxLayout(upgrade);
-    upgradeLayout->addWidget(p.kind);
+    auto* pool = new QVBoxLayout(p.poolPage);
+    pool->setContentsMargins(0, 0, 0, 0);
+    pool->addWidget(new QLabel("<b>Rarity</b>"));
+    auto* rarityRow = new QHBoxLayout;
+    for (int r = 0; r < 5; ++r) {
+        auto* tile = new ItemTile;
+        tile->setDraggable(false);
+        tile->setToolTip(kRarities[r]);
+        rarityTiles_[i][r] = tile;
+        connect(tile, &ItemTile::clicked, this, [this, i, r] {
+            if (i == 3 && r > baseSlot().maxRarity) return;   // above the Special slot's rarity
+            if (panels_[i].rarity->currentIndex() != r) panels_[i].rarity->setCurrentIndex(r);
+        });
+        rarityRow->addWidget(tile);
+    }
+    rarityRow->addStretch();
+    pool->addLayout(rarityRow);
+    pool->addSpacing(10);
+    pool->addWidget(new QLabel("<b>Enhancement Level</b>"));
+    auto* levelRow = new QHBoxLayout;
+    auto* minus = new QPushButton(QString::fromUtf8("−"));
+    auto* plus = new QPushButton("+");
+    for (QPushButton* b : {minus, plus}) {
+        b->setFixedSize(48, 48);
+        QFont f = b->font();
+        f.setPointSizeF(f.pointSizeF() * 2.0);
+        f.setBold(true);
+        b->setFont(f);
+    }
+    p.level->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    p.level->setAlignment(Qt::AlignCenter);
+    p.level->setFixedSize(96, 48);
+    QFont levelFont = p.level->font();
+    levelFont.setPointSizeF(levelFont.pointSizeF() * 2.2);
+    levelFont.setBold(true);
+    p.level->setFont(levelFont);
+    p.level->setToolTip("Type a level, or use - and +");
+    connect(minus, &QPushButton::clicked, p.level, [level = p.level] { level->stepBy(-1); });
+    connect(plus, &QPushButton::clicked, p.level, [level = p.level] { level->stepBy(1); });
+    levelCap_[i] = new QLabel;
+    QFont capFont = levelCap_[i]->font();
+    capFont.setPointSizeF(capFont.pointSizeF() * 1.4);
+    levelCap_[i]->setFont(capFont);
+    levelRow->addWidget(minus);
+    levelRow->addWidget(p.level);
+    levelRow->addWidget(plus);
+    levelRow->addWidget(levelCap_[i]);
+    levelRow->addStretch();
+    pool->addLayout(levelRow);
+    pool->addSpacing(10);
+    pool->addWidget(new QLabel("<b>Base Stat</b>"));
+    pool->addWidget(p.baseStat);
     upgradeLayout->addWidget(p.poolPage);
-    upgradeLayout->addWidget(p.customPage);
-    upgradeLayout->addWidget(p.summary);
+    // An older build's memory kept as typed affixes: shown on the card, and can become a crafted one.
+    customNote_[i] = new QWidget;
+    auto* customLayout = new QVBoxLayout(customNote_[i]);
+    customLayout->setContentsMargins(0, 0, 0, 0);
+    auto* customText = new QLabel("This memory was kept as typed affixes (an older build file). Craft it from its pools to "
+                                  "pick its rarity, level and affixes.");
+    customText->setWordWrap(true);
+    customLayout->addWidget(customText);
+    auto* craft = new QPushButton("Craft it from its pools");
+    connect(craft, &QPushButton::clicked, this, [this, i] { panels_[i].kind->setCurrentIndex(0); });
+    customLayout->addWidget(craft, 0, Qt::AlignLeft);
+    upgradeLayout->addWidget(customNote_[i]);
     upgradeLayout->addStretch();
+    // The pickers behind it: kind, rarity box, the typed affixes, the summary and base value lines.
+    auto* hiddenUpgrade = new QWidget(d);
+    hiddenUpgrade->hide();
+    auto* hiddenLayout = new QVBoxLayout(hiddenUpgrade);
+    for (QWidget* w : {static_cast<QWidget*>(p.kind), static_cast<QWidget*>(p.rarity), p.customPage,
+                       static_cast<QWidget*>(p.summary), static_cast<QWidget*>(p.baseValue)})
+        hiddenLayout->addWidget(w);
     enhanceTabs_[i]->addWidget(upgrade);
     auto* rebuild = new QWidget;
     auto* rebuildLayout = new QVBoxLayout(rebuild);
@@ -710,9 +779,6 @@ void HeroEditor::fillRevivalTiers(int i, const QString& current) {
 void HeroEditor::refreshRevival(bool lists) {
     const bool wasUpdating = updating_;
     updating_ = true;
-    int revived = -1;
-    for (int i = 0; i < 3 && revived < 0; ++i)
-        if (memory(i).contains("revival")) revived = i;
     const std::vector<RevivalFamily> families = lists ? revivalFamilies() : std::vector<RevivalFamily>{};
     const char* groups[] = {"Opens a base trait slot", "For this trait tree only", "Other revival affixes"};
     for (int i = 0; i < 3; ++i) {
@@ -747,12 +813,25 @@ void HeroEditor::refreshRevival(bool lists) {
             p.revivalRoll->setText(current, m.contains("revival") ? valuesOf(m["revival"]) : std::vector<double>{});
         }
         p.revivalRoll->setVisible(!current.isEmpty());
-        const bool allowed = revived < 0 || revived == i;
-        p.revival->setEnabled(allowed);
-        p.revivalTier->setEnabled(allowed);
-        p.revivalNote->setText(allowed ? QString()
-                                       : QString("Only one memory can be revived; the %1 memory is.").arg(kMemorySlots[revived]));
-        p.revivalNote->setVisible(!allowed);
+        // Any memory can be revived (owner, 2026-10-31: several can be crafted and kept); only one revived memory can
+        // be worn, which wearing a memory checks. Two worn ones are flagged here.
+        int other = -1;
+        for (int s = 0; s < 3 && other < 0; ++s)
+            if (s != i && memory(s).contains("revival")) other = s;
+        QString note;
+        if (other >= 0 && !current.isEmpty())
+            note = QString("The %1 memory is revived too. Only one revived memory can be worn: take one of them off "
+                           "(it stays in the inventory).")
+                       .arg(kMemorySlots[other]);
+        else if (other >= 0)
+            note = QString("The worn %1 memory is revived. You can revive this one as well, then take one of them off: only "
+                           "one revived memory can be worn.")
+                       .arg(kMemorySlots[other]);
+        p.revival->setEnabled(true);
+        p.revivalTier->setEnabled(true);
+        p.revivalNote->setText(note);
+        p.revivalNote->setStyleSheet(other >= 0 && !current.isEmpty() ? "color: #e05555;" : "");
+        p.revivalNote->setVisible(!note.isEmpty());
     }
     updating_ = wasUpdating;
 }
@@ -1278,26 +1357,38 @@ QColor treeAccent(const QPixmap& icon) {
     return bestScore <= 0 ? QColor("#b07ae8") : QColor::fromHsvF((best + 0.5f) / 36.0f, 0.62f, 0.95f);
 }
 
-// A memory's rarity as an item tile's colour (ASSUMED, not seen in game except Ultimate's red).
+// Memory colours by rarity (owner, 2026-10-31): Normal grey, Magic teal, Rare purple, Epic yellow, Ultimate red.
 const char* tileRarity(int rarity) {
     switch (rarity) {
     case 0: return "base";
     case 1: return "magic";
     case 2: return "rare";
-    case 3: return "legendary";
+    case 3: return "epic";
     case 4: return "ultimate";
     default: return "base";
     }
 }
 
-// The memory card's header colour by rarity: Ultimate red as in the game; the others ASSUMED.
+// The memory card's header colour by rarity.
 const char* rarityHeader(int rarity) {
     switch (rarity) {
-    case 0: return "#4a4a4a";
-    case 1: return "#244e78";
-    case 2: return "#7a6418";
-    case 3: return "#5a2a7a";
+    case 0: return "#4e4e4e";
+    case 1: return "#1f6670";
+    case 2: return "#5c3c8c";
+    case 3: return "#8a6e14";
     default: return "#7a2622";
+    }
+}
+
+// The memory slot's fill on the board, as the game colours the slot of an installed memory.
+QColor slotFill(int rarity) {
+    switch (rarity) {
+    case 0: return QColor("#5a5a5a");
+    case 1: return QColor("#1f7480");
+    case 2: return QColor("#64409a");
+    case 3: return QColor("#a68418");
+    case 4: return QColor("#8e2a22");
+    default: return QColor();   // custom affixes: no rarity
     }
 }
 
@@ -1357,10 +1448,13 @@ const nlohmann::json* nodeNamed(const nlohmann::json& tree, const std::string& n
 
 // Scent Bottles (Sage): the Active Skill slot each takes and one entry per Ingredient slot the build's traits give,
 // listing the Ingredients of the trait that gives it. "Any Scent Bottle" slots go to every bottle the build has.
+// A trait whose Ingredients come in as many kinds as the slots it gives fills one slot per kind (owner, 2026-10-31:
+// three options a slot; Licorice Note's two slots are its Damage and its Defense Ingredients).
 struct Bottle {
     QString kind;   // "basic", "special"
     int slot = 0;   // 1-based Active Skill slot
     std::vector<QStringList> pickers;
+    QStringList pickerKinds;   // "Damage Ingredient", one per picker
 };
 
 std::vector<Bottle> scentBottles(const nlohmann::json& build, const nlohmann::json& traitData) {
@@ -1369,7 +1463,12 @@ std::vector<Bottle> scentBottles(const nlohmann::json& build, const nlohmann::js
     static const std::regex kSlot(R"(the (second|third) active skill slot is treated as the (basic|special) scent bottle)", std::regex::icase);
     static const std::regex kCount(R"(elixir skills from (basic|special|any) scent bottle can be equipped with (\d+) (?:additional )?ingredients?)",
                                    std::regex::icase);
-    std::vector<std::pair<std::string, QStringList>> counts;   // bottle kind (or "any") and names, one per slot
+    struct Count {
+        std::string bottle;   // "basic", "special", "any"
+        QString kind;         // the Ingredients' kind, or empty for several
+        QStringList names;
+    };
+    std::vector<Count> counts;   // one per Ingredient slot
     for (const auto& tree : traitData) {
         if (!tree.is_object() || tree.value("slug", "") != traits.value("tree", "")) continue;
         for (const auto& want : traits.value("nodes", nlohmann::json::array())) {
@@ -1377,8 +1476,14 @@ std::vector<Bottle> scentBottles(const nlohmann::json& build, const nlohmann::js
             if (!node) continue;
             for (const auto& lv : node->value("levels", nlohmann::json::array())) {
                 if (lv.value("level", 0) != want.value("level", 1)) continue;
-                QStringList names;
-                for (const auto& ing : lv.value("ingredients", nlohmann::json::array())) names << qs(ing.value("name", ""));
+                QStringList names, kinds;
+                std::map<QString, QStringList> byKind;
+                for (const auto& ing : lv.value("ingredients", nlohmann::json::array())) {
+                    names << qs(ing.value("name", ""));
+                    const QString kind = qs(ing.value("kind", ""));
+                    if (!kinds.contains(kind)) kinds << kind;
+                    byKind[kind] << qs(ing.value("name", ""));
+                }
                 for (const auto& a : lv.value("affix", nlohmann::json::array())) {
                     const std::string text = a.is_string() ? a.get<std::string>() : std::string();
                     std::smatch m;
@@ -1390,15 +1495,21 @@ std::vector<Bottle> scentBottles(const nlohmann::json& build, const nlohmann::js
                     if (std::regex_search(text, m, kCount)) {
                         std::string kind = m[1].str();
                         std::transform(kind.begin(), kind.end(), kind.begin(), ::tolower);
-                        for (int k = 0; k < std::stoi(m[2].str()); ++k) counts.emplace_back(kind, names);
+                        const int n = std::stoi(m[2].str());
+                        for (int k = 0; k < n; ++k)
+                            if (kinds.size() == n) counts.push_back({kind, kinds[k], byKind[kinds[k]]});
+                            else counts.push_back({kind, kinds.size() == 1 ? kinds[0] : QString(), names});
                     }
                 }
             }
         }
     }
     for (Bottle& b : out)
-        for (const auto& [kind, names] : counts)
-            if (kind == "any" || qs(kind) == b.kind) b.pickers.push_back(names);
+        for (const Count& c : counts)
+            if (c.bottle == "any" || qs(c.bottle) == b.kind) {
+                b.pickers.push_back(c.names);
+                b.pickerKinds << c.kind;
+            }
     return out;
 }
 
@@ -1759,7 +1870,8 @@ void HeroEditor::fillMemoryCard(const MemoryView& v, int slot) {
                              .arg(header));
     auto* head = new QHBoxLayout;
     auto* titles = new QVBoxLayout;
-    titles->addWidget(cardText(v.name, "color: #ff8a78;", 1.5));
+    static const char* kTitle[] = {"#e2e2e2", "#9fe4ee", "#cdb6f4", "#f6dc6a", "#ff8a78"};
+    titles->addWidget(cardText(v.name, QString("color: %1;").arg(v.rarity >= 0 ? kTitle[v.rarity] : "#e2e2e2"), 1.5));
     titles->addWidget(cardText(v.rarity >= 0 ? QString("%1  |  Hero Memories").arg(kRarities[v.rarity]) : "Hero Memories (custom affixes)",
                                "color: #b8aea6;"));
     if (!v.revival.isEmpty())
@@ -1785,17 +1897,19 @@ void HeroEditor::fillMemoryCard(const MemoryView& v, int slot) {
     layout->addWidget(cardRule());
     auto addRow = [&](const QString& text, const QColor& mark, const QString& note) {
         auto* row = new QHBoxLayout;
-        if (mark.isValid()) {
-            auto* d = new QLabel;
-            d->setPixmap(diamond(mark));
-            d->setStyleSheet("background: transparent;");
-            row->addWidget(d, 0, Qt::AlignTop);
-        }
         QString html = text.toHtmlEscaped();
         if (!note.isEmpty()) html += QString(" <span style='color:#5ec8e8;'><u>%1</u></span>").arg(note);
         auto* label = cardText(html, "color: #ece6de;", 1.05);
         label->setTextFormat(Qt::RichText);
-        row->addWidget(label, 1);
+        if (mark.isValid()) {
+            // The diamond centred on the affix's first line (owner, 2026-10-31: it sat above the text).
+            auto* d = new QLabel;
+            d->setPixmap(diamond(mark));
+            d->setStyleSheet("background: transparent;");
+            d->setContentsMargins(0, std::max(0, (QFontMetrics(label->font()).height() - 14) / 2), 0, 0);
+            row->addWidget(d, 0, Qt::AlignTop);
+        }
+        row->addWidget(label, 1, Qt::AlignTop);
         layout->addLayout(row);
     };
     if (!v.base.isEmpty()) {
@@ -1907,8 +2021,10 @@ void HeroEditor::showTraitCard(const QString& name) {
 }
 
 void HeroEditor::showCardAt(const QRect& anchor) {
+    // Its real size (the fixed width, the height of the new content), so a card to the left of the anchor stays clear of it.
+    card_->layout()->activate();
     card_->adjustSize();
-    const QSize size = card_->sizeHint();
+    const QSize size = card_->size();
     QRect screen = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1920, 1080);
     if (QScreen* s = QGuiApplication::screenAt(anchor.center())) screen = s->availableGeometry();
     QPoint at(anchor.right() + 12, anchor.top());
@@ -2047,7 +2163,8 @@ QDialog* HeroEditor::changeHeroDialog() {
     grid->setTiles(tiles);
     for (const auto& t : traitData_)
         if (t.value("slug", "") == current) chosen->setText(heroTitle(t.value("hero", "")) + "  |  " + qs(current).replace('_', ' '));
-    d->resize(900, 620);
+    // Tall enough for every tree's tile, so it needs no scrollbar (owner, 2026-10-31).
+    d->resize(900, 720);
     return d;
 }
 
@@ -2122,6 +2239,8 @@ void HeroEditor::refreshBoard() {
         m.tier = slot;
         if (slot < static_cast<int>(memories.size()) && !emptyMemory(memories[slot])) {
             m.icon = memoryImage(memories[slot].value("name", ""));
+            if (memories[slot].contains("memory")) m.fill = slotFill(std::clamp(memories[slot]["memory"].value("rarity", 4), 0, 4));
+            m.revived = memories[slot].contains("revival");
             m.below = memories[slot].contains("memory") ? QString("Lv %1").arg(memories[slot]["memory"].value("level", 1)) : "Custom";
         }
         return m;
@@ -2261,6 +2380,10 @@ void HeroEditor::refreshBoard() {
             }
         }
     }
+    int revivedWorn = 0;
+    for (int s = 0; s < 3 && s < static_cast<int>(memories.size()); ++s) revivedWorn += memories[s].contains("revival") ? 1 : 0;
+    if (revivedWorn > 1)
+        footer = (footer.isEmpty() ? QString() : footer + "    ") + "Only one revived memory can be worn: take one off";
     board_->setScene(nodes, links, footer, !linked, QPointF(190, 300));
 }
 
@@ -2342,18 +2465,18 @@ void HeroEditor::refreshEnhancing(int i) {
     headRow->addLayout(titles, 1);
     layout->addWidget(header);
     auto section = [&](const QString& text) {
-        auto* l = cardText(text, "color: #8a8478; font-weight: bold; padding: 4px 10px 0 10px;", 1.2);
+        auto* l = cardText(text, "color: #c9b98f; font-weight: bold; padding: 4px 10px 0 10px;", 1.2);
         layout->addWidget(l);
     };
     if (!built) {
         section("Custom affixes");
-        for (const QString& l : v.custom) layout->addWidget(cardText(l, "color: #26221e; padding: 0 12px;"));
+        for (const QString& l : v.custom) layout->addWidget(cardText(l, "color: #ece6da; padding: 0 12px;"));
         layout->addWidget(cardText("Kept as typed. Switch Memory Upgrade to \"Built from its pools\" to craft it.",
-                                   "color: #6a6458; padding: 4px 12px;"));
+                                   "color: #9a9284; padding: 4px 12px;"));
     } else {
         section("Base Stats");
         layout->addWidget(cardText(v.base + (v.baseNote.isEmpty() ? QString() : "  " + v.baseNote),
-                                   "color: #26221e; font-weight: bold; padding: 0 12px;", 1.05));
+                                   "color: #f4eee2; font-weight: bold; padding: 0 12px;", 1.05));
         AffixRow* rows[] = {&p.fixed[0], &p.fixed[1], &p.random[0], &p.random[1]};
         auto addRow = [&](int r, bool open) {
             AffixRow& row = *rows[r];
@@ -2366,9 +2489,9 @@ void HeroEditor::refreshEnhancing(int i) {
             button->setCursor(Qt::PointingHandCursor);
             const bool selected = affixRow_[i] == r;
             button->setStyleSheet(QString("QPushButton { text-align: left; padding: 8px 10px; border: %1; background: %2; color: %3; }"
-                                          "QPushButton:hover { background: #d6d0c4; }")
-                                      .arg(selected ? "2px solid #2c8a3a" : "1px solid #c8c2b6", selected ? "#dcefdc" : "#e2ded6",
-                                           open ? "#26221e" : "#8a8478"));
+                                          "QPushButton:hover { background: #3c3832; }")
+                                      .arg(selected ? "2px solid #4cc060" : "1px solid #4a453d", selected ? "#1f3a22" : "#302d28",
+                                           open ? "#f0eadf" : "#7a7366"));
             auto* inner = new QHBoxLayout(button);
             inner->setContentsMargins(8, 4, 8, 4);
             if (open && !tierText.isEmpty() && !row.roll->text().isEmpty()) {
@@ -2379,7 +2502,7 @@ void HeroEditor::refreshEnhancing(int i) {
             }
             auto* label = new QLabel(text);
             label->setWordWrap(true);
-            label->setStyleSheet(QString("background: transparent; border: none; color: %1; font-weight: bold;").arg(open ? "#26221e" : "#8a8478"));
+            label->setStyleSheet(QString("background: transparent; border: none; color: %1; font-weight: bold;").arg(open ? "#f0eadf" : "#7a7366"));
             label->setAttribute(Qt::WA_TransparentForMouseEvents);
             inner->addWidget(label, 1);
             button->setMinimumHeight(label->sizeHint().height() + 18);
@@ -2450,6 +2573,18 @@ void HeroEditor::refreshEnhancing(int i) {
         }
     static_cast<QHBoxLayout*>(tierRow_[i]->layout())->addStretch();
     for (int r = 0; r < 4; ++r) rollBoxes_[i][r]->setVisible(canRebuild && r == affixRow_[i]);
+
+    // Memory Upgrade: the rarity tiles (the Special slot's above its limit greyed) and the level's cap.
+    customNote_[i]->setVisible(!built);
+    const int maxRarity = i == 3 ? baseSlot().maxRarity : 4;
+    const std::string type = kMemoryNames[memoryType(i)];
+    for (int r = 0; r < 5; ++r) {
+        ItemTile* tile = rarityTiles_[i][r];
+        tile->setItem(r + 1, tileRarity(r), memoryImage(type), kRarities[r]);
+        tile->setSelected(r == rarity);
+        tile->setDisabledText(r > maxRarity ? QString("Above the Special slot's %1").arg(kRarities[maxRarity]) : QString());
+    }
+    levelCap_[i]->setText(QString("/ %1").arg(kCap[rarity]));
     revivalBoxes_[i]->setEnabled(i < 3);
 }
 
@@ -2561,9 +2696,14 @@ void HeroEditor::refreshScent() {
         const nlohmann::json current = hasSkill ? active[b.slot - 1].value("ingredients", nlohmann::json::array()) : nlohmann::json::array();
         for (int k = 0; k < static_cast<int>(b.pickers.size()); ++k) {
             const QString have = k < static_cast<int>(current.size()) && current[k].is_string() ? qs(current[k].get<std::string>()) : QString();
-            auto* button = new QPushButton(have.isEmpty() ? QString("+\nSelect\nIngredients") : have);
+            const QPixmap haveImage = have.isEmpty() ? QPixmap() : ingredientImage(have.toStdString());
+            auto* button = new QPushButton(have.isEmpty() ? QString("+\nSelect\nIngredients") : haveImage.isNull() ? have : QString());
             button->setObjectName(QString("ingredient_%1_%2").arg(b.kind).arg(k));
             button->setFixedSize(116, 116);
+            if (!haveImage.isNull()) {
+                button->setIcon(QIcon(haveImage));
+                button->setIconSize(QSize(106, 106));
+            }
             button->setEnabled(hasSkill);
             button->setStyleSheet(QString("QPushButton { border: 3px solid %1; border-radius: 58px; background: qradialgradient(cx:0.5, "
                                           "cy:0.5, radius:0.6, fx:0.5, fy:0.5, stop:0 #2c4a24, stop:1 #142010); color: #eef6e4; "
@@ -2578,6 +2718,7 @@ void HeroEditor::refreshScent() {
                 QAction* none = menu.addAction("(none)");
                 for (const QString& option : b.pickers[k]) {
                     QAction* a = menu.addAction(option);
+                    if (const QPixmap pm = ingredientImage(option.toStdString()); !pm.isNull()) a->setIcon(QIcon(pm));
                     a->setData(option);
                     a->setToolTip(ingredientText(option));
                 }
@@ -2589,7 +2730,15 @@ void HeroEditor::refreshScent() {
                 QTimer::singleShot(0, this, [this, kind, k, value] { pickIngredient(kind, k, value); });
             });
             auto* cell = new QVBoxLayout;
+            auto* kindLabel = cardText(b.pickerKinds.value(k), "color: #e8f0d8; font-weight: bold;");
+            kindLabel->setAlignment(Qt::AlignHCenter);
+            cell->addWidget(kindLabel, 0, Qt::AlignHCenter);
             cell->addWidget(button, 0, Qt::AlignHCenter);
+            if (!haveImage.isNull()) {
+                auto* haveName = cardText(have, "color: #f0f0e8; font-weight: bold;");
+                haveName->setAlignment(Qt::AlignHCenter);
+                cell->addWidget(haveName, 0, Qt::AlignHCenter);
+            }
             auto* effect = cardText(have.isEmpty() ? QString() : ingredientText(have), "color: #c8d8b8;");
             effect->setFixedWidth(190);
             effect->setAlignment(Qt::AlignHCenter | Qt::AlignTop);

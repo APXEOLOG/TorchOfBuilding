@@ -4,6 +4,7 @@
 #include "Editors.h"
 #include "NewItemWizard.h"
 #include "HeroEditor.h"
+#include "HeroBoard.h"
 #include "PrismDialog.h"
 #include "TalentEditor.h"
 #include "SlateEditor.h"
@@ -1175,9 +1176,13 @@ int main(int argc, char* argv[]) {
         sageHero.setSkills(game.skills);
         sageHero.setBuild(&sage);
         const auto bottleSlots = sageHero.ingredientSlots("basic");
-        check(bottleSlots.size() == 3 && bottleSlots[0].contains("Scattered Spore") && bottleSlots[2].contains("Husk") &&
-                  !bottleSlots[2].contains("Scattered Spore") && sageHero.ingredientSlots("special").empty(),
-              "the Scent Bottle shows two Licorice Note Ingredient slots and one Pungent Stimulant Salt slot");
+        // Three options a slot, one kind each (owner, 2026-10-31): Licorice Note's Damage and Defense Ingredients, then
+        // Pungent Stimulant Salt's Functional ones.
+        check(bottleSlots.size() == 3 && bottleSlots[0] == QStringList({"Razor Leaf", "Twinspine Flower", "Scattered Spore"}) &&
+                  bottleSlots[1] == QStringList({"Resilient Moss", "Spectral Stamen", "Prismatic Vine"}) &&
+                  bottleSlots[2] == QStringList({"Husk", "Sword Lily Leaf", "Tumbleweed Seed"}) &&
+                  sageHero.ingredientSlots("special").empty(),
+              "the Basic Scent Bottle's slots: Damage, Defense, then Functional Ingredients, three each");
         sageHero.pickIngredient("basic", 0, "Scattered Spore");
         sageHero.pickIngredient("basic", 2, "Husk");
         const nlohmann::json ingredients = sage["skills"]["active"][1].value("ingredients", nlohmann::json::array());
@@ -1410,7 +1415,8 @@ int main(int argc, char* argv[]) {
             check(std::find(memories[0]["lines"].begin(), memories[0]["lines"].end(),
                             "Base Traits gain additional affixes upon reaching max level") != memories[0]["lines"].end(),
                   "the revival line is part of the revived memory's lines");
-            check(!revivals[1]->isEnabled() && !revivals[2]->isEnabled(), "only one memory can be revived");
+            // Another memory can be revived too (owner, 2026-10-31: kept in the inventory); wearing two is what is blocked.
+            check(revivals[1]->isEnabled() && revivals[2]->isEnabled(), "other memories can be revived as well");
             check(heroBuild["traits"]["nodes"][0].value("level", 0) == 1, "level 1 memory: base trait level 1");
 
             // An Ultimate level 50 memory with +2 Hero Trait Level takes the base trait to level 5, which
@@ -1533,6 +1539,51 @@ int main(int argc, char* argv[]) {
               "Mia's Sage keeps her DPS on the Hero page, her Special slot memory in the inventory");
         check(page.boardTraits().contains("Scent of Ambition|picked|3") && page.boardTraits().contains("Elixir of Immortality|open"),
               "Sage's columns: the picked trait lit, the other in its column open");
+        // A memory slot's card never sits under the pointer, the Progress slot by the right edge too (owner, 2026-10-31:
+        // the card covered it and flickered).
+        if (auto* board = page.findChild<TraitBoard*>()) {
+            page.show();
+            QApplication::processEvents();
+            bool clear = true;
+            int cards = 0;
+            for (int k = 0; k < static_cast<int>(board->nodes().size()); ++k) {
+                if (board->nodes()[k].kind != BoardNode::Memory) continue;
+                const QPoint at = board->nodeRect(k).center();
+                QMouseEvent move(QEvent::MouseMove, QPointF(at), QPointF(board->mapToGlobal(at)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(board, &move);
+                if (page.hoverCard()->isVisible()) {
+                    ++cards;
+                    clear = clear && !page.hoverCard()->frameGeometry().contains(board->mapToGlobal(at));
+                }
+                QMouseEvent away(QEvent::MouseMove, QPointF(0, 0), QPointF(board->mapToGlobal(QPoint(0, 0))), Qt::NoButton, Qt::NoButton,
+                                 Qt::NoModifier);
+                QApplication::sendEvent(board, &away);
+            }
+            check(cards == 4 && clear && page.hoverCard()->windowFlags().testFlag(Qt::WindowTransparentForInput),
+                  "a memory slot's card opens beside the slot, never under the pointer");
+            // The slots take their memory's rarity colour (Mia's three are Ultimate: red; her Special one is Epic: yellow);
+            // her revived Origin has the half moon.
+            bool red = true, moon = false, otherMoon = false;
+            for (const BoardNode& n : board->nodes()) {
+                if (n.kind != BoardNode::Memory) continue;
+                red = red && n.fill.isValid() &&
+                      (n.tier < 3 ? n.fill.red() > n.fill.green() * 2 : n.fill.green() > n.fill.blue() * 2);
+                (n.tier == 0 ? moon : otherMoon) |= n.revived;
+            }
+            check(red && moon && !otherMoon, "memory slots in their rarity's colour, the revived one with its half moon");
+            page.hide();
+        }
+        // A second revived memory can be kept, but not worn while her revived Origin is (owner, 2026-10-31).
+        {
+            nlohmann::json spare = mia["hero_memories"][1];
+            spare.erase("slot");
+            spare["id"] = 900;
+            spare["revival"] = mia["hero_memories"][0]["revival"];
+            mia["memory_inventory"].push_back(spare);
+            const nlohmann::json worn = mia["hero_memories"][1];
+            check(!page.wearMemory(1, 900) && mia["hero_memories"][1] == worn, "a revived memory cannot be worn beside another revived one");
+            page.deleteMemory(900);
+        }
         page.clickTrait("Elixir of Immortality");
         check(mia["traits"]["picks"][1] == "Elixir of Immortality", "picking a column's other trait swaps it");
         page.clickTrait("Scent of Ambition");
@@ -1567,6 +1618,10 @@ int main(int argc, char* argv[]) {
         QDialog* change = page.changeHeroDialog();
         check(static_cast<int>(change->findChildren<ItemTile*>().size()) == static_cast<int>(game.traits.size()),
               "Change Hero offers every trait tree");
+        change->show();
+        QApplication::processEvents();
+        const QScrollArea* heroScroll = change->findChild<QScrollArea*>();
+        check(heroScroll && !heroScroll->verticalScrollBar()->isVisible(), "Change Hero shows every hero without a scrollbar");
         shot(change, "hero_change.png");
         delete change;
         nlohmann::json bing = mia;
@@ -1577,6 +1632,31 @@ int main(int argc, char* argv[]) {
         check(page.clickTrait("Super Sonic Protocol") && bing["traits"]["picks_b"][0] == "Super Sonic Protocol" &&
                   page.clickTrait("Inspiration Overflow") && bing["traits"]["picks"][0] == "Inspiration Overflow",
               "a Creative Genius column takes one trait from each group");
+        // On the board: the 60 column's lower hex opens its three orbs; the one clicked shows on the hex (owner,
+        // 2026-10-31: picking an orb left the hex as it was).
+        if (auto* board = page.findChild<TraitBoard*>()) {
+            auto clickNode = [&](auto match) {
+                for (int k = 0; k < static_cast<int>(board->nodes().size()); ++k)
+                    if (match(board->nodes()[k])) {
+                        const QPointF at = board->nodeRect(k).center();
+                        QMouseEvent press(QEvent::MouseButtonPress, at, board->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                        QApplication::sendEvent(board, &press);
+                        return true;
+                    }
+                return false;
+            };
+            const bool opened = clickNode([](const BoardNode& n) { return n.kind == BoardNode::Group && n.tier == 1 && n.group == 1; });
+            int orbs = 0;
+            for (const BoardNode& n : board->nodes()) orbs += n.kind == BoardNode::Option ? 1 : 0;
+            const bool picked = clickNode([](const BoardNode& n) { return n.kind == BoardNode::Option && n.name == "Ingenious Chaos Principle"; });
+            bool shown = false;
+            for (const BoardNode& n : board->nodes())
+                shown = shown || (n.kind == BoardNode::Group && n.tier == 1 && n.group == 1 && n.picked && n.name == "Ingenious Chaos Principle");
+            const bool closed = std::none_of(board->nodes().begin(), board->nodes().end(),
+                                             [](const BoardNode& n) { return n.kind == BoardNode::Option; });
+            check(opened && orbs == 3 && picked && shown && closed && bing["traits"]["picks_b"][1] == "Ingenious Chaos Principle",
+                  "an orb picked on the board shows on its hex, and the orbs close");
+        }
         shot(&page, "hero_bing.png");
         page.chooseTree("Dance_of_the_Deep");
         shot(&page, "hero_selena.png");

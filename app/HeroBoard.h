@@ -24,6 +24,8 @@ struct BoardNode {
     int level = 0;         // "LV.n" under a picked trait
     QPixmap badge;         // the memory that levels it (tree layout), top right
     QString below;         // text under a memory slot ("Lv 50"); empty with no memory: a "+"
+    QColor fill;           // a memory slot's colour: its memory's rarity (none: dark)
+    bool revived = false;  // a memory slot's memory carries a revival: the game's half moon, top left
     int tier = -1;         // trait column (0-2) or memory slot (0-3)
     int group = 0;         // 0 the first trait group of its column, 1 the second
 };

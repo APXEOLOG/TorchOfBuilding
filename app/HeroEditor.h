@@ -27,6 +27,7 @@ class QTabBar;
 class QVBoxLayout;
 class TraitBoard;
 class TileGrid;
+class ItemTile;
 
 // Hero, trait tree, the three trait picks and the three Hero Memories that activate them (Origin ->
 // Discipline -> Progress, unlocked at 45/60/75). Each pick's trait level comes from its memory:
@@ -238,6 +239,9 @@ private:
     QWidget* rollBoxes_[4][4] = {};
     QStackedWidget* enhanceTabs_[4] = {};
     QWidget* revivalBoxes_[4] = {};
+    ItemTile* rarityTiles_[4][5] = {};   // Memory Upgrade's rarity choice
+    QLabel* levelCap_[4] = {};
+    QWidget* customNote_[4] = {};
     QWidget* scentPage_;
     QWidget* scentBody_;
 

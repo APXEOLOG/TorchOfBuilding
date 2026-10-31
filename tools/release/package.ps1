@@ -27,7 +27,10 @@ Copy-Item "$root\data\icons\*.png" "$out\data\icons"
 # data\json\images.json, and the sharper slate pictures cut from in-game screenshots (tools\art\slates_from_screenshot.py).
 # The Gear tab shows the legendary, base and Vorax limb pictures in gear\.
 # The Follower tab shows the Tartarus skill pictures in skills\ and the followers' head icons in followers\.
-foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates", "pactnodes", "prisms", "gear", "skills", "followers") {
+# The Hero page shows the hero portraits in heroes\, trait icons in traits\, memories in memories\ and the Scent Bottle
+# Ingredients in ingredients\ (cut from the owner's game screenshots).
+foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates", "pactnodes", "prisms", "gear", "skills", "followers",
+         "heroes", "traits", "memories", "ingredients") {
     if (Test-Path "$root\data\icons\$sub") { Copy-Item "$root\data\icons\$sub" "$out\data\icons\$sub" -Recurse }
 }
 Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"

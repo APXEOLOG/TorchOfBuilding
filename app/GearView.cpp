@@ -39,6 +39,7 @@ Palette colours(const QString& rarity) {
     if (rarity == "magic") return {"#2f8f9c", "#123c44", "#9fe4ee", "#1d3c42", "#0f2024"};
     if (rarity == "rare") return {"#7a55b4", "#33224e", "#cdb6f4", "#33284a", "#1a1426"};
     if (rarity == "base") return {"#6c6c6c", "#2c2c2c", "#e2e2e2", "#363636", "#1c1c1c"};   // uncrafted (New item wizard)
+    if (rarity == "epic") return {"#b8961e", "#54420c", "#f6dc6a", "#4a3e14", "#262008"};   // Epic Hero Memories (owner)
     return {"#445468", "#1e2834", "#dfe5ec", "#2c3542", "#181e26"};
 }
 
