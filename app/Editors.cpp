@@ -2,6 +2,7 @@
 #include "Searchable.h"
 #include "SkillBoard.h"
 #include "GameImages.h"
+#include "NewItemWizard.h"
 
 #include "tob/Build.h"
 #include "tob/Upgrades.h"
@@ -1571,6 +1572,11 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     bagHead->addWidget(details_);
     QPushButton* add = button("New item...", bagHead);
     right->addLayout(bagHead);
+    bagSearch_ = new QLineEdit;
+    bagSearch_->setPlaceholderText("Search the inventory by name or line");
+    bagSearch_->setClearButtonEnabled(true);
+    connect(bagSearch_, &QLineEdit::textChanged, this, [this] { refresh(); });
+    right->addWidget(bagSearch_);
     bag_ = new TileGrid;
     auto* scroll = new QScrollArea;
     scroll->setWidget(bag_);
@@ -1812,6 +1818,16 @@ QPixmap GearEditor::pictureOf(const nlohmann::json& item) const {
 ItemCard GearEditor::cardFor(long long id) const {
     const nlohmann::json* item = findItem(id);
     if (!item) return {};
+    ItemCard card = cardForItem(*item);
+    const QString worn = wornSlot(id);
+    for (const SlotPlace& place : kSlotGrid)
+        if (worn == place.slot) card.wornIn = *place.corner ? QString(place.corner) : QString(place.label);
+    if (!worn.isEmpty() && card.wornIn.isEmpty()) card.wornIn = worn;
+    return card;
+}
+
+ItemCard GearEditor::cardForItem(const nlohmann::json& itemJson) const {
+    const nlohmann::json* item = &itemJson;
     ItemCard card;
     const std::string key = item->value("craft", nlohmann::json::object()).dump();
     if (item->contains("craft")) {
@@ -1916,10 +1932,6 @@ ItemCard GearEditor::cardFor(long long id) const {
     card.picture = pictureOf(*item);
     card.energy = item->value("energy", 0);
     card.energyMax = slotCategory(qs(item->value("slot", ""))) == "chest" || isTwoHanded(*item) ? 122 : 61;
-    const QString worn = wornSlot(id);
-    for (const SlotPlace& place : kSlotGrid)
-        if (worn == place.slot) card.wornIn = *place.corner ? QString(place.corner) : QString(place.label);
-    if (!worn.isEmpty() && card.wornIn.isEmpty()) card.wornIn = worn;
     return card;
 }
 
@@ -2193,10 +2205,17 @@ void GearEditor::refresh() {
     }
 
     // The inventory grid holds what is not worn, as the game's bag does.
+    // The search box keeps the items whose name or lines hold every word typed.
     std::vector<ItemTile*> tiles;
+    const QStringList words = bagSearch_->text().split(' ', Qt::SkipEmptyParts);
+    int notWorn = 0;
     for (const auto& item : inventory()) {
         const long long id = item.value("id", 0LL);
         if (!wornSlot(id).isEmpty()) continue;
+        ++notWorn;
+        const QString text = qs(item.value("name", "") + " " + item.value("lines", nlohmann::json::array()).dump());
+        if (std::any_of(words.begin(), words.end(), [&](const QString& w) { return !text.contains(w, Qt::CaseInsensitive); }))
+            continue;
         auto* tile = new ItemTile;
         tile->setItem(id, rarityOf(item), pictureOf(item), itemLabel(item));
         tile->setSelected(id == selectedId_);
@@ -2208,7 +2227,8 @@ void GearEditor::refresh() {
         tiles.push_back(tile);
     }
     bag_->setTiles(tiles);
-    bagTitle_->setText(QString("Inventory (%1 not worn)").arg(tiles.size()));
+    bagTitle_->setText(words.isEmpty() ? QString("Inventory (%1 not worn)").arg(notWorn)
+                                       : QString("Inventory (%1 of %2 not worn)").arg(tiles.size()).arg(notWorn));
 
     // Items worn in slots the grid has no place for (from older build files) still count; say so.
     QStringList extra;
@@ -2247,12 +2267,12 @@ void GearEditor::showItem() {
 
 void GearEditor::newItem() {
     if (!build_) return;
-    bool ok = false;
-    // Free modifier lines that are not gear go in the Config tab's Extra modifiers box.
-    const QStringList kinds = {"Helmet", "Chest", "Gloves", "Boots", "Belt", "Amulet", "Ring", "Main Hand", "Off Hand"};
-    const QString kind = QInputDialog::getItem(this, "New item", "Slot:", kinds, 0, false, &ok);
-    if (!ok) return;
-    CraftDialog dialog(data_, kind, {{"slot", kind.toStdString()}}, this);
+    // The wizard picks the slot, base type, rarity and item; the Crafter then makes it. (Free modifier lines that are
+    // not gear go in the Config tab's Extra modifiers box.)
+    popup_->hide();
+    NewItemWizard wizard(data_, [this](const nlohmann::json& item) { return cardForItem(item); }, this);
+    if (wizard.exec() != QDialog::Accepted || wizard.item().is_null()) return;
+    CraftDialog dialog(data_, wizard.craftSlot(), wizard.item(), this);
     if (dialog.exec() != QDialog::Accepted) return;
     nlohmann::json item = dialog.item();
     item["id"] = nextId();
@@ -2391,3 +2411,7 @@ std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup) {
             if (std::find(text.begin(), text.end(), l.get<std::string>()) != text.end()) return t.value("tier", "");
     return tiers.back().value("tier", "");
 }
+
+void GearEditor::searchInventory(const QString& text) { bagSearch_->setText(text); }
+
+int GearEditor::inventoryShown() const { return static_cast<int>(bag_->tiles().size()); }

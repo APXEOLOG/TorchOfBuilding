@@ -1,4 +1,5 @@
 #include "Editors.h"
+#include "NewItemWizard.h"
 #include "MainWindow.h"
 
 #include <QApplication>
@@ -67,6 +68,30 @@ int main(int argc, char* argv[]) {
                         if (shot >= 12) break;
                     }
                     if (popup) popup->setDetails(details);
+                    // The New item wizard: its slots (wizard_1), INT Helmet's rare bases (wizard_2) and a base's card
+                    // (wizard_card).
+                    NewItemWizard wizard(gear->craftData(), [gear](const nlohmann::json& item) { return gear->cardForItem(item); });
+                    wizard.show();
+                    QApplication::processEvents();
+                    wizard.grab().save(QDir(dir).filePath("wizard_1.png"));
+                    wizard.chooseSlot("Helmet");
+                    wizard.chooseType("INT Helmet");
+                    wizard.chooseRarity("Rare");
+                    QApplication::processEvents();
+                    wizard.grab().save(QDir(dir).filePath("wizard_2.png"));
+                    for (ItemTile* tile : wizard.findChildren<ItemTile*>())
+                        if (tile->isVisible() && tile->toolTip() == wizard.itemNames().value(0)) {
+                            emit tile->hovered();
+                            QApplication::processEvents();
+                            if (auto* card = wizard.findChild<ItemCardPopup*>(); card && card->isVisible())
+                                card->grab().save(QDir(dir).filePath("wizard_card.png"));
+                        }
+                    wizard.chooseSlot("Weapon");
+                    wizard.chooseHand("One-Handed");
+                    wizard.chooseType("Wand");
+                    wizard.chooseRarity("Legendary");
+                    QApplication::processEvents();
+                    wizard.grab().save(QDir(dir).filePath("wizard_3.png"));
                 }
             // On the Talents tab, also each Talent Page on its own.
             if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Talents") {

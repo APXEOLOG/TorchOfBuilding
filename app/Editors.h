@@ -173,6 +173,7 @@ class GearEditor : public QWidget {
 
 public:
     GearEditor(const CraftData& data, QWidget* parent = nullptr);
+    const CraftData& craftData() const { return data_; }
     void setBuild(nlohmann::json* build);
     // Main-skill DPS of a build; when set, hovering an item shows the DPS change of wearing or removing it.
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
@@ -183,6 +184,9 @@ public:
     QStringList slotChoices(const QString& slot) const;   // what a slot's menu offers, "(empty)" first (self-test)
     QStringList inventoryLabels() const;                  // every inventory item, with where it is worn (self-test)
     ItemCard cardFor(long long id) const;                 // item `id`'s card as the game shows it (self-test)
+    ItemCard cardForItem(const nlohmann::json& item) const;   // any item's card (the New item wizard's bases)
+    void searchInventory(const QString& text);   // as typing in the inventory's search box
+    int inventoryShown() const;                    // tiles the inventory grid shows
     // Wears item `id` in `slot` (0 empties it); an item worn elsewhere moves. False when it does not fit.
     bool wear(const QString& slot, long long id);
     void select(long long id);
@@ -228,6 +232,7 @@ private:
     const CraftData& data_;
     std::vector<std::pair<QString, ItemTile*>> slots_;   // slot name -> its tile
     TileGrid* bag_;
+    QLineEdit* bagSearch_;   // filters the inventory grid by name or line
     QLabel* bagTitle_;
     QCheckBox* details_;   // the cards' Details view (tiers, section counts, roll ranges)
     long long selectedId_ = 0;

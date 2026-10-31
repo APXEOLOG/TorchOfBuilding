@@ -2,6 +2,7 @@
 // modifier lines it produces. Run with QT_QPA_PLATFORM=offscreen; exits non-zero on a failed check.
 #include "CraftDialog.h"
 #include "Editors.h"
+#include "NewItemWizard.h"
 #include "HeroEditor.h"
 #include "PrismDialog.h"
 #include "TalentEditor.h"
@@ -513,6 +514,74 @@ int main(int argc, char* argv[]) {
                 check(tierBox("T0+", tierColor(0)).size() == tierBox("T0", tierColor(0)).size() &&
                           tierBox("T1", tierColor(1)).size() == tierBox("T0", tierColor(0)).size(),
                       "tier boxes are all one size");
+                // The New item wizard (owner, 2026-10-31): ten slots, Helmet to Weapon (Shield and Spirit Ring too, no
+                // hands); base types by slot (STR/DEX/INT and a Vorax Limb; weapons one- or two-handed, no Vorax);
+                // Rare shows the type's bases, Legendary its legendaries; the chosen item opens in the Crafter.
+                {
+                    NewItemWizard wizard(data, [&](const nlohmann::json& item) { return cardTab.cardForItem(item); });
+                    const QStringList slotList = wizard.slotNames();
+                    wizard.chooseSlot("Helmet");
+                    const QStringList helmets = wizard.typeNames();
+                    wizard.chooseType("INT Helmet");
+                    wizard.chooseRarity("Legendary");
+                    const bool malign = wizard.itemNames().contains("Malign Embrace");
+                    // The search box keeps items whose name or lines hold every word (Malign Embrace: Tangle lines).
+                    wizard.searchItems("malign");
+                    const QStringList byName = wizard.itemNames();
+                    wizard.searchItems("tangle quantity");
+                    const bool byLine = wizard.itemNames().contains("Malign Embrace");
+                    wizard.searchItems("");
+                    // The Aberrant Digits limb is a minion ring: under Spirit Ring, not Ring (owner, 2026-10-31).
+                    wizard.chooseSlot("Ring");
+                    wizard.chooseType("Vorax Limb");
+                    const QStringList rings = wizard.itemNames();
+                    wizard.chooseSlot("Spirit Ring");
+                    wizard.chooseType("Vorax Limb");
+                    const QStringList spiritRings = wizard.itemNames();
+                    std::printf("    wizard search: %s; rings %s; spirit rings %s\n", qPrintable(byName.join(", ")),
+                                qPrintable(rings.join(", ")), qPrintable(spiritRings.join(", ")));
+                    check(byName == QStringList{"Malign Embrace"} && byLine && rings == QStringList{"Vorax Limb: Digits"} &&
+                              spiritRings == QStringList{"Vorax Aberrant Limb: Digits"},
+                          "the wizard's item search, and the Aberrant Digits limb under Spirit Ring");
+                    // The Gear tab's inventory has a search box too: name or line words.
+                    const int all = cardTab.inventoryShown();
+                    cardTab.searchInventory("vorax");
+                    const int vorax = cardTab.inventoryShown();
+                    cardTab.searchInventory("block ratio");
+                    const int block = cardTab.inventoryShown();
+                    cardTab.searchInventory("");
+                    std::printf("    inventory search: %d shown, vorax %d, block ratio %d\n", all, vorax, block);
+                    check(vorax > 0 && vorax < all && block > 0 && block < all && cardTab.inventoryShown() == all,
+                          "the inventory's search box filters by name or line");
+                    wizard.chooseSlot("Boots");
+                    wizard.chooseType("Vorax Limb");
+                    const QStringList legs = wizard.itemNames();
+                    wizard.chooseSlot("Shield");
+                    const bool shieldVorax = wizard.typeNames().contains("Vorax Limb");
+                    wizard.chooseSlot("Weapon");
+                    wizard.chooseHand("Two-Handed");
+                    const QStringList twoHanded = wizard.typeNames();
+                    wizard.chooseHand("One-Handed");
+                    wizard.chooseType("Wand");
+                    wizard.chooseRarity("Rare");
+                    const bool picked = wizard.chooseItem("Headless Cleric Wand");
+                    const nlohmann::json chosen = wizard.item();
+                    CraftDialog craft(data, wizard.craftSlot(), chosen);
+                    const std::string crafted = craft.item()["lines"].dump();
+                    const ItemCard hover = cardTab.cardForItem(chosen);
+                    std::printf("    wizard: %d slots, helmets %s, legs %s, two-handed %d types, %s\n", int(slotList.size()),
+                                qPrintable(helmets.join(", ")), qPrintable(legs.join(", ")), int(twoHanded.size()),
+                                qPrintable(hover.typeLine));
+                    check(slotList == QStringList{"Helmet", "Chest", "Gloves", "Boots", "Belt", "Necklace", "Ring", "Spirit Ring",
+                                               "Shield", "Weapon"} &&
+                              helmets == QStringList{"STR Helmet", "DEX Helmet", "INT Helmet", "Vorax Limb"} && malign &&
+                              legs == QStringList{"Vorax Limb: Legs", "Vorax Aberrant Limb: Legs"} && !shieldVorax &&
+                              twoHanded.contains("Two-Handed Sword") && !twoHanded.contains("Wand") &&
+                              !twoHanded.contains("Vorax Limb") && picked && wizard.craftSlot() == "Main Hand" &&
+                              chosen["craft"].value("base", "") == "Headless Cleric Wand" &&
+                              crafted.find("+40% Spell Damage") != std::string::npos && hover.typeLine == "Wand(One-Handed)",
+                          "the New item wizard: slots, base types, rarity, items and their Crafter");
+                }
                 // A legendary takes 1 base affix, its Mutation's Corrosion Base; only gloves made from First Aember take
                 // up to 4 (owner, 2026-10-31).
                 for (auto& it : mia["inventory"])

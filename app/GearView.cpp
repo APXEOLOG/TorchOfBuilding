@@ -31,6 +31,7 @@ Palette colours(const QString& rarity) {
     if (rarity == "legendary") return {"#b0702e", "#5a3014", "#f2893b", "#4e3322", "#2b1b10"};
     if (rarity == "vorax" || rarity == "ultimate") return {"#a8302a", "#4e1410", "#ff6a4c", "#4e1c18", "#2a0e0c"};
     if (rarity == "crafted") return {"#b24890", "#521a40", "#f4b6dc", "#4c1e3e", "#26101f"};
+    if (rarity == "base") return {"#6c6c6c", "#2c2c2c", "#e2e2e2", "#363636", "#1c1c1c"};   // uncrafted (New item wizard)
     return {"#445468", "#1e2834", "#dfe5ec", "#2c3542", "#181e26"};
 }
 
@@ -255,7 +256,10 @@ void ItemTile::dropEvent(QDropEvent* e) {
 }
 
 void TileGrid::setTiles(const std::vector<ItemTile*>& tiles) {
-    for (ItemTile* t : tiles_) t->deleteLater();
+    for (ItemTile* t : tiles_) {   // hidden now: deleted later (one may be the tile whose click led here)
+        t->hide();
+        t->deleteLater();
+    }
     tiles_ = tiles;
     for (ItemTile* t : tiles_) {
         t->setParent(this);

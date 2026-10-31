@@ -15,7 +15,8 @@
 // What an item's card shows.
 struct ItemCard {
     QString name;
-    QString rarity;       // the card's colours: "crafted", "legendary", "ultimate" (as "vorax"), "vorax" or "custom"
+    QString rarity;       // the card's colours: "crafted", "legendary", "ultimate" (as "vorax"), "vorax", "base" (grey,
+                          // uncrafted) or "custom"
     QString typeLine;     // "INT Helmet(Helmet)"
     int requiredLevel = 0;
     int energy = 0;
