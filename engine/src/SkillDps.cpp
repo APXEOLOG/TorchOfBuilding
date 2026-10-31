@@ -60,7 +60,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
@@ -1177,13 +1177,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double mysticSeconds = aps > 0.0 ? attacksToFill / aps : 0.0;
         const double drain = base("RealmDrain") - 2.0 * base("BaptismPts");
         const double realmSeconds = drain > 0.0 ? maxPts / drain : 1e9;
-        double realm = mysticSeconds + realmSeconds > 0.0 ? realmSeconds / (mysticSeconds + realmSeconds) : 0.0;
-        if (const auto set = cfg.var("realm of mercury uptime")) realm = std::clamp(*set / 100.0, 0.0, 1.0);
-        r.realmUptime = realm;
+        double realmShare = mysticSeconds + realmSeconds > 0.0 ? realmSeconds / (mysticSeconds + realmSeconds) : 0.0;
+        if (const auto set = cfg.var("realm of mercury uptime")) realmShare = std::clamp(*set / 100.0, 0.0, 1.0);
+        r.realmUptime = realmShare;
         // Mystic Mercury's effects: full while it is up, the retained share inside Realm.
-        const double mystic = (1.0 - realm) + realm * base("MysticRetain") / 100.0;
-        cfg.vars["realm of mercury uptime"] = realm * 100.0;
-        Mod realmScale = builtin("RealmOfMercuryEffect", ModType::Increased, (realm - 1.0) * 100.0, "Realm of Mercury uptime");
+        const double mystic = (1.0 - realmShare) + realmShare * base("MysticRetain") / 100.0;
+        cfg.vars["realm of mercury uptime"] = realmShare * 100.0;
+        Mod realmScale = builtin("RealmOfMercuryEffect", ModType::Increased, (realmShare - 1.0) * 100.0, "Realm of Mercury uptime");
         db.add(realmScale);
         db.add(builtin("MysticMercuryEffect", ModType::Increased, (mystic - 1.0) * 100.0, "Mystic Mercury uptime"));
         const double unsealedSteps = std::max(0.0, 100.0 - r.defences.sealedManaPercent) / 10.0;
@@ -1197,15 +1197,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Realm of Mercury",
                         std::format("{:.2f} s to fill {:g} Pts at {:.2f} attacks/s, {:.2f} s draining {:g} Pts/s: Realm up {:.0f}% of "
                                     "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% Unsealed Max Mana",
-                                    mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realm * 100.0, mystic * 100.0,
+                                    mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realmShare * 100.0, mystic * 100.0,
                                     unsealedSteps * 10.0));
         // Mercury Baptism inflicts the Infiltration of the highest recorded type: Lightning when the main skill deals
         // Lightning, else Cold, else Fire (ASSUMED from the skill's own type), while Realm is up.
-        if (flagSet("BaptismInfiltration") && realm > 0.0) {
+        if (flagSet("BaptismInfiltration") && realmShare > 0.0) {
             const DamageType t = s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType
                                                                                                          : DamageType::Lightning;
             const char* name = t == DamageType::Cold ? "Cold" : t == DamageType::Fire ? "Fire" : "Lightning";
-            Mod m = builtin("DamageTaken", ModType::Additional, 13.0 * realm, std::format("{} Infiltration (Mercury Baptism)", name));
+            Mod m = builtin("DamageTaken", ModType::Additional, 13.0 * realmShare, std::format("{} Infiltration (Mercury Baptism)", name));
             m.damageTypes = bit(t);
             m.effectStat = std::format("{}InfiltrationEffect", name);
             db.add(m);
@@ -2853,8 +2853,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // ones, not the spear, over the last 4 s (Spell Burst casts included).
     if (s.forks > 0 && s.forkProjectiles > 0.0) {
         const double perFork = s.forkProjectiles + std::clamp(std::floor(base("ProjectileQuantity")), 0.0, s.forkQuantityCap);
-        double generated = 0.0, generation = 1.0;
-        for (int i = 0; i < s.forks; ++i) generated += (generation *= perFork);
+        double generated = 0.0, forkGeneration = 1.0;
+        for (int i = 0; i < s.forks; ++i) generated += (forkGeneration *= perFork);
         const double casts = r.castsPerSecond + r.spellBurstsPerSecond * (r.spellBurstCasts - 1.0);
         if (!cfg.var("remaining forks")) cfg.vars["remaining forks"] = s.forks;
         if (!cfg.var("projectiles generated recently"))
