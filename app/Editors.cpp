@@ -1853,11 +1853,12 @@ ItemCard GearEditor::cardFor(long long id) const {
                     row.marker = tierColor(r.tier);
                 else if (!plain) row.marker = tierColor(r.corroded ? 0 : 1);
                 if (r.kind == "blending") {
-                    // A Blending Ritual shows its name only: "[Affliction] +30 Affliction ..." -> "Affliction".
+                    // Every blend shows the pot (gold; red for an Aromatic Talent). A named ritual shows its name only:
+                    // "[Affliction] +30 Affliction ..." -> "Affliction"; a plain one ("Inflicts Frail ...") its line.
                     static const QRegularExpression named(QStringLiteral("^\\[([^\\]]+)\\]"));
+                    row.ritual = true;
                     if (const auto m = named.match(r.text); m.hasMatch()) {
                         row.text = m.captured(1);
-                        row.ritual = true;
                         row.ultimate = isUltimateRitual(row.text.toStdString());
                     }
                 }

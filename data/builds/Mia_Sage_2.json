@@ -1525,7 +1525,7 @@
   {
    "craft": {
     "blending": {
-     "text": "[Affliction] +30 Affliction inflicted per second | +30% additional Affliction effect",
+     "text": "Inflicts Frail when dealing Spell Damage",
      "values": []
     },
     "corrosion": "none",
@@ -1574,8 +1574,7 @@
     "+41% Elixir Skill Effect",
     "Elixir Skills gain 4 Charging Progress every second",
     "+13% additional damage for you and your Minions for every Elixir Skill cast recently. Stacks up to 5 time(s)",
-    "[Affliction] +30 Affliction inflicted per second",
-    "+30% additional Affliction effect"
+    "Inflicts Frail when dealing Spell Damage"
    ],
    "name": "Omni-Elixir Notes",
    "slot": "Belt"
@@ -1735,7 +1734,7 @@
   {
    "craft": {
     "blending": {
-     "text": "[Affliction] +30 Affliction inflicted per second | +30% additional Affliction effect",
+     "text": "Inflicts Frail when dealing Spell Damage",
      "values": []
     },
     "corrosion": "none",
@@ -1784,8 +1783,7 @@
     "+41% Elixir Skill Effect",
     "Elixir Skills gain 4 Charging Progress every second",
     "+13% additional damage for you and your Minions for every Elixir Skill cast recently. Stacks up to 5 time(s)",
-    "[Affliction] +30 Affliction inflicted per second",
-    "+30% additional Affliction effect"
+    "Inflicts Frail when dealing Spell Damage"
    ],
    "name": "Omni-Elixir Notes",
    "slot": "Belt"

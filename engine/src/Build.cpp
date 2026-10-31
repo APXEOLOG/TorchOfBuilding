@@ -170,6 +170,15 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 //   "lines": extra lines as written in older build files (e.g. an uncrafted prism).
 // An Inverse Image replaces the talent in its slot; talents in the mirror of its 3x3 show the mirrored
 // source talent, at (1 + Tempered effect / 100) of its value.
+// Core talents do not stack (owner, 2026-10-31): a second source of one already in effect (Bunch on the Magister page
+// and again from a belt's Blending Ritual) is listed as inactive. ASSUMED: the first source loaded counts (talent
+// pages, then gear, then slates); this matters only where two sources give different values.
+bool firstCore(BuildState& b, const std::string& name, const std::string& source, bool report = true) {
+    if (b.coreTalents.insert(looseKey(name)).second) return true;
+    if (report) b.lines.push_back({source, name, true, true, "inactive: core talent already in effect (core talents do not stack)"});
+    return false;
+}
+
 void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& talents) {
     static const std::regex kWithinArea(R"(^All (Micro|Medium|Legendary Medium) Talent within the area also gain: (.*)$)");
     static const std::regex kActivating(R"(^When activating (\d+) Legendary Medium Talent within the area, (.*)$)");
@@ -221,6 +230,7 @@ void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& tale
         for (const auto& core : panel.value("core", nlohmann::json::array())) {
             const std::string name = core.get<std::string>();
             if (replaced) continue;   // the prism's core talent takes its place
+            if (!firstCore(b, name, "Core talent: " + name)) continue;
             if (const nlohmann::json* c = data.coreTalent(name)) addLines(b, (*c)["mods"], "Core talent: " + name);
             else b.lines.push_back({"Core talent", name, false, false, "unknown core talent"});
         }
@@ -604,8 +614,34 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const std::string slot = item.value("slot", "");
         const std::string source = "Gear: " + slot + ": " + item.value("name", "");   // "Gear: Main Hand: Headless Cleric Wand"
         // A line that is just a named effect (a Vorax graft's "Wield My Sword") stands for that effect's lines.
+        // A belt's Blending Ritual named after a core talent ("[Bunch] +1 to Max Focus Blessing Stacks | +3% ...") is
+        // that core talent: its lines (the labelled one and the parts after it) drop out when it is already in effect.
+        std::size_t skipFrom = 0, skipCount = 0;
+        const std::string blend = item.value("craft", nlohmann::json::object())
+                                      .value("blending", nlohmann::json::object())
+                                      .value("text", "");
+        if (blend.starts_with("[") && blend.find(']') != std::string::npos) {
+            const std::string core = blend.substr(1, blend.find(']') - 1);
+            const auto& all = arr(item, "lines");
+            for (std::size_t i = 0; i < all.size(); ++i)
+                if (all[i].get<std::string>().starts_with("[" + core + "]") && data.coreTalent(core) &&
+                    !firstCore(b, core, source, false)) {
+                    skipFrom = i;
+                    skipCount = 1;
+                    for (std::size_t at = blend.find(" | "); at != std::string::npos; at = blend.find(" | ", at + 3)) ++skipCount;
+                    for (std::size_t k = i; k < i + skipCount && k < all.size(); ++k)
+                        b.lines.push_back({source, all[k].get<std::string>(), true, true,
+                                           "inactive: core talent " + core + " already in effect (core talents do not stack)"});
+                }
+        }
         nlohmann::json lines = nlohmann::json::array();
+        std::size_t index = 0;
         for (const auto& l : arr(item, "lines")) {
+            if (skipCount > 0 && index >= skipFrom && index < skipFrom + skipCount) {
+                ++index;
+                continue;
+            }
+            ++index;
             if (const nlohmann::json* k = data.keystone(l.get<std::string>()))
                 for (const auto& kl : *k) lines.push_back(kl);
             else
@@ -631,6 +667,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             }
         }
         for (const auto& core : arr(item, "blend_core")) {
+            if (!firstCore(b, core.get<std::string>(), source)) continue;
             if (const nlohmann::json* c = data.coreTalent(core.get<std::string>())) addLines(b, (*c)["mods"], source);
             else b.lines.push_back({source, core.get<std::string>(), false, false, "unknown core talent"});
         }
@@ -664,6 +701,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         addLines(b, lines, source);
         const double coreEffect = slate.value("core_talent_effect", 1.0);
         for (const auto& core : arr(slate, "core_talents")) {
+            if (!firstCore(b, core.get<std::string>(), source)) continue;
             if (const nlohmann::json* c = data.coreTalent(core.get<std::string>()))
                 addLines(b, (*c)["mods"], source, {.multiplier = coreEffect});
             else b.lines.push_back({source, core.get<std::string>(), false, false, "unknown core talent"});

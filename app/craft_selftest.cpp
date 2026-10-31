@@ -441,6 +441,35 @@ int main(int argc, char* argv[]) {
                       at(wand, "+5% Armor DMG") < at(wand, "The Main Skill is supported") &&
                       at(wand, "The Main Skill is supported") < at(wand, "+22% Armor DMG"),
                   "item cards follow the game's sections: defence total, base affixes, Sequence, Blending, then the rest");
+            // Changing a worn belt's Blending Ritual in the Crafter changes its lines (owner, 2026-10-31: the DPS did
+            // not move).
+            {
+                const nlohmann::json* belt = nullptr;
+                for (const auto& it : mia["inventory"])
+                    if (it.value("id", 0LL) == mia["equipped"]["Belt"].get<long long>()) belt = &it;
+                CraftDialog reblend(data, "Belt", *belt);
+                QComboBox* blend = nullptr;
+                for (QComboBox* c : reblend.findChildren<QComboBox*>())
+                    if (c->findText("[Bunch]", Qt::MatchStartsWith) >= 0) blend = c;
+                if (blend) blend->setCurrentIndex(blend->findText("[Bunch]", Qt::MatchStartsWith));
+                const nlohmann::json after = reblend.item();
+                std::printf("    reblended belt: %s\n", after["lines"].dump().c_str());
+                const std::string lines = after["lines"].dump();
+                check(blend && lines.find("[Bunch]") != std::string::npos && lines.find("[Affliction]") == std::string::npos &&
+                          after["craft"]["blending"].value("text", "").starts_with("[Bunch]"),
+                      "a legendary belt's Blending Ritual can be changed in the Crafter");
+            }
+            // Every blend shows the pot, a plain one with no ritual name too (owner, 2026-10-31: Frail had a diamond).
+            for (auto& it : mia["inventory"])
+                if (it.value("id", 0LL) == 18) {
+                    const nlohmann::json saved = it;
+                    it["craft"]["blending"]["text"] = "Inflicts Frail when dealing Spell Damage";
+                    const ItemCard frail = cardTab.cardFor(18);
+                    const int row = at(frail, "Inflicts Frail");
+                    check(row >= 0 && frail.rows[row].ritual && !frail.rows[row].ultimate && at(frail, "Inflicts Frail") < at(frail, "+27% Max Life"),
+                          "a blend with no ritual name shows its line with the gold pot");
+                    it = saved;
+                }
             const long long ring1 = mia["equipped"]["Ring 1"].get<long long>(), ring2 = mia["equipped"]["Ring 2"].get<long long>();
             const bool moved = cardTab.wear("Ring 2", ring1);   // a drop from one ring slot onto the other
             const bool helmetOnRing = cardTab.wear("Ring 1", 1);

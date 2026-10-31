@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -143,6 +144,9 @@ struct BuildState {
     MainSkill main;
     std::vector<WeaponStats> weapons;        // main hand first
     std::vector<std::string> activeSkills;   // names, including the main skill
+    // Core talents in effect (looseKey names). The same core talent from a second source does not stack (owner,
+    // 2026-10-31): a talent page's, a slate's and a belt's Blending Ritual count once.
+    std::set<std::string> coreTalents;
     // The equipped Mobility Skill other than the main skill (an Attack one first), cast to keep "used a Mobility Skill
     // recently" effects up (owner, 2026-10-28).
     struct MobilitySkill {

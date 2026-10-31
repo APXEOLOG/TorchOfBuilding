@@ -47,8 +47,8 @@ QColor tierColor(int tier) {
 }
 
 QPixmap blendingPot(bool ultimate, int size) {
-    const QColor light = ultimate ? QColor("#e0504a") : QColor("#f0a85c");
-    const QColor dark = ultimate ? QColor("#8c1e1e") : QColor("#b8662c");
+    const QColor light = ultimate ? QColor("#e0504a") : QColor("#f5c75a");   // gold; red for an Aromatic Talent
+    const QColor dark = ultimate ? QColor("#8c1e1e") : QColor("#a8741e");
     QPixmap pot(size * 2, size * 2);   // drawn at twice the size, then scaled down smoothly
     pot.fill(Qt::transparent);
     QPainter p(&pot);

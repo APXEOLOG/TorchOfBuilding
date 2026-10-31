@@ -366,6 +366,29 @@ TEST_CASE("Mia's second Sage setup against its dummy run") {
     CHECK(r.dps == Approx(3.868e12).epsilon(0.005));
 }
 
+// Core talents do not stack (owner, 2026-10-31): Mia's Magister page already has Bunch, so a belt reblended to Bunch
+// adds nothing (it read 7.29T before the rule) and its two lines are listed as inactive. Her Affliction blend only
+// reaches her Ignite, so the DPS stays at the pinned 3.868T.
+TEST_CASE("A belt's Blending Ritual does not stack with the same core talent") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    const std::string bunch =
+        "[Bunch] +1 to Max Focus Blessing Stacks | +3% additional Spell Damage per stack of Focus Blessing owned";
+    for (auto& item : build["items"]) {
+        if (item["slot"] != "Belt") continue;
+        item["craft"]["blending"]["text"] = bunch;
+        auto& lines = item["lines"];
+        lines[lines.size() - 2] = "[Bunch] +1 to Max Focus Blessing Stacks";
+        lines[lines.size() - 1] = "+3% additional Spell Damage per stack of Focus Blessing owned";
+    }
+    const BuildState b = loadBuild(gameData(), build);
+    int inactive = 0;
+    for (const LineReport& l : b.lines)
+        if (l.source.starts_with("Gear: Belt") && l.error.find("core talents do not stack") != std::string::npos) ++inactive;
+    CHECK(inactive == 2);
+    CHECK(calculateMainSkillDps(b).dps == Approx(3.868e12).epsilon(0.005));
+}
+
 // A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
 // line, which tlidb keeps in another block ("+24 Intelligence" on Immolating World). Phantom's page also shows other
 // items (Frantic Shadow), whose weapon stats are not Phantom's.
