@@ -321,8 +321,8 @@ TEST_CASE("Character sheet totals match the DPS calculation and list their sourc
     for (const auto& [name, bucketSum] : buckets) product *= 1.0 + bucketSum / 100.0;
     CHECK(tangle);
     CHECK(product == Approx(1.0 + std::stod(row("Additional Damage Bonus").value) / 100.0).epsilon(0.001));
-    // A Fire bonus does nothing for a Cold skill, so it is not listed.
-    for (const SheetStat& s : r.sheet) CHECK(s.name != "Fire Damage Bonus");
+    // Every damage type's rows are listed when they are not 0 (owner, 2026-10-31), not only the skill's own type.
+    for (const SheetStat& s : r.sheet) CHECK(s.value != "0%");
 }
 
 TEST_CASE("Lewis's Youga build: every line parses") {
@@ -2253,6 +2253,14 @@ TEST_CASE("Fervor: +2% crit rating per point at 100; Fervor Effect scales its ba
     CHECK(skillWith("Test Bolt", {"Have Fervor", "Has 80 point(s) of fixed Fervor Rating"}).critChance == Approx(0.13));
     CHECK(skillWith("Test Bolt", {"Have Fervor", "Has 80 point(s) of fixed Fervor Rating"}, {{"fervor rating", 50}}).critChance ==
           Approx(0.13));
+    // Past the usual max of 100 (owner, 2026-10-31: Unmatched Valor's 130), still whatever the Config says.
+    const double at130 = skillWith("Test Bolt", {"Have Fervor", "Has 130 point(s) of fixed Fervor Rating"}).hitDps;
+    CHECK(at130 > skillWith("Test Bolt", {"Have Fervor", "Has 100 point(s) of fixed Fervor Rating"}).hitDps);   // crit
+    for (double configured : {50.0, 100.0})
+        CHECK(skillWith("Test Bolt", {"Have Fervor", "Has 130 point(s) of fixed Fervor Rating",
+                                      "+1% additional damage for every 4 Fervor Rating"},
+                        {{"fervor rating", configured}})
+                  .hitDps == Approx(at130 * 1.32));   // 32 whole steps of 4
 }
 
 TEST_CASE("Focused Slash with Behead gains Fervor from its card; a fixed Fervor Rating then holds it there (owner)") {
@@ -4821,6 +4829,18 @@ TEST_CASE("Law of Trinity: one Elemental type per hit at 5x, weighted against it
     CHECK(skillWith("Test Strike", {"Adds 50 - 50 Fire Damage", "Adds 50 - 50 Cold Damage", "Adds 50 - 50 Lightning Damage",
                                     "Law of Trinity"})
               .dps == Approx(elemental * 5.0 / 3.0).epsilon(0.01));
+    // The Sheet shows each element's rows, Trinity's 5x in its Additional row, and leaves out types at 0 (owner, 2026-10-31).
+    const SkillDpsResult trinitySheet = skillWith("Test Strike", {"Adds 50 - 50 Fire Damage", "Adds 50 - 50 Cold Damage",
+                                                                  "Adds 50 - 50 Lightning Damage", "Law of Trinity"});
+    auto sheetValue = [&](const std::string& name) {
+        for (const SheetStat& row : trinitySheet.sheet)
+            if (row.name == name) return row.value;
+        return std::string("(none)");
+    };
+    CHECK(sheetValue("Additional Cold Damage") == "400%");
+    CHECK(sheetValue("Fire Damage") != "(none)");
+    CHECK(sheetValue("Erosion Damage Bonus") == "(none)");
+    CHECK(sheetValue("Additional Erosion Damage") == "(none)");
     // One type alone is never picked (owner): nothing.
     CHECK(skillWith("Test Strike", {"Adds 50 - 50 Fire Damage", "Law of Trinity"}).dps == Approx(0.0).margin(1e-6));
     CHECK(skillWith("Test Strike", {"Law of Trinity"}).dps == Approx(0.0).margin(1e-6));
@@ -4842,4 +4862,35 @@ TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mer
     const SkillDpsResult cycle = skillWith("Test Strike", rosa);
     const double mystic = 10.0 / cycle.castsPerSecond;
     CHECK(cycle.realmUptime == Approx(5.0 / (5.0 + mystic)).epsilon(0.05));
+}
+
+TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and Frostbite reach the worked-out skill") {
+    nlohmann::json build = attackBuild(true, false);
+    build["items"][0]["craft"] = {{"type", "One-Handed Axe"}};
+    build["items"][1]["craft"] = {{"type", "STR Shield"}};
+    const BuildState held = loadBuild(attackData(), build);
+    CHECK(held.config.flag("holding a one-handed weapon"));
+    CHECK(held.config.flag("holding a shield"));
+    CHECK_FALSE(held.config.flag("holding a two-handed weapon"));
+
+    // Owner, 2026-10-31: Thunder Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade.
+    GameData data = attackData();
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    data.skills["Test Spike"] = {{"name", "Test Spike"}, {"tags", {"Attack", "Lightning"}},
+                                 {"levels", table({"Inflicts Numbed when this skill deals Hit Lightning Damage"})}};
+    data.skills["Test Freeze"] = {{"name", "Test Freeze"}, {"tags", {"Support", "Cold"}},
+                                  {"levels", table({"Inflicts Frostbite when the supported skill deals Hit Cold Damage"})}};
+    nlohmann::json both = attackBuild(false, false);
+    const double alone = calculateMainSkillDps(loadBuild(data, both)).dps;
+    both["skills"]["active"].push_back({{"name", "Test Spike"}, {"supports", {{{"name", "Test Freeze"}}}}});
+    const BuildState b = loadBuild(data, both);
+    CHECK(std::ranges::find(b.externalAilments, "Numbed") != b.externalAilments.end());
+    CHECK(std::ranges::find(b.externalAilments, "Frostbite") != b.externalAilments.end());
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    CHECK(r.frostbiteRating > 0.0);
+    CHECK(r.dps == Approx(alone));   // Physical hits: Numbed's Lightning Damage taken does nothing here
 }

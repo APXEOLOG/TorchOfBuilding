@@ -600,8 +600,7 @@ TEST_CASE("Combo wordings: stage conditions, Finisher Amplification, Combo Point
                              "Deals an additional hit of damage for every Combo Point consumed, up to 4 additional hit(s)",
                              "When the Combo Starter of this skill hits, gains 1 stacks of Moon Halo",
                              "After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter",
-                             "+5% movement distance for this skill's Starter for each current Combo Point. Stacks up to 4 time(s)",
-                             "+3% Skill Area for this skill's Combo Starter per 1 Combo Point(s)"}) {
+                             "+5% movement distance for this skill's Starter for each current Combo Point. Stacks up to 4 time(s)"}) {
         ParseResult r = parseModLine(line);
         INFO(line);
         CHECK(r.ok);
@@ -1134,9 +1133,10 @@ TEST_CASE("Buffs gained when casting, Fervor Effect sentences, Tide switch") {
     CHECK(fervor.mods[0].conditions.at(0).flag == "fervor");
     const ParseResult tide = parseModLine("+10% Skill Area and +15% Skill Effect Duration when on the Tide");
     REQUIRE(tide.ok);
-    REQUIRE(tide.mods.size() == 1);
-    CHECK(tide.mods[0].stat == "SkillEffectDuration");
-    CHECK(tide.mods[0].conditions.at(0).flag == "on the tide");
+    REQUIRE(tide.mods.size() == 2);   // Skill Area is read too (Berserking Blade: Rampage)
+    CHECK(tide.mods[0].stat == "SkillArea");
+    CHECK(tide.mods[1].stat == "SkillEffectDuration");
+    CHECK(tide.mods[1].conditions.at(0).flag == "on the tide");
 }
 
 TEST_CASE("Ice Cage reads with its cooldown line joined on") {
@@ -1397,9 +1397,38 @@ TEST_CASE("Rosa's build lines (owner, 2026-10-31)") {
     CHECK(parseModLine("Mystic Mercury still exists when it becomes Realm of Mercury and retains 40% effect").mods.at(0).value == 40.0);
     CHECK(parseModLine("While Mystic Mercury is active, using non-Channeled Attack Skills grants Mercury Pts").inert);
     CHECK(parseModLine("Gains 4 Mercury Pts upon defeating an enemy within Realm of Mercury").inert);
+    ParseResult sanctuary = parseModLine("For every enemy inside Realm of Mercury, +6% additional Elemental Damage, up to +60% additional damage");
+    REQUIRE(sanctuary.ok);
+    CHECK(sanctuary.effectStat == "RealmOfMercuryEffect");
     CHECK(parseModLine("When inflicting Numbed, gains Baptism: Indolent for 8s").mods.at(0).stat == "MaxDamage");
     CHECK(parseModLine("When inflicting Ignite, gains Baptism: Rage for 8s").mods.at(0).stat == "CritHitDamage");
     CHECK(parseModLine("2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)")
               .mods.at(0).value == 100.0);
     CHECK(parseModLine("Triggers the supported skill upon starting to move. Interval: 0.1s").inert);
+}
+
+TEST_CASE("Berserking Blade's lines: Desperation, Rampage, Skill Area, Ghost Slaughter, proximity debuff (owner, 2026-10-31)") {
+    ParseResult desperation =
+        parseModLine("For every 5% Life lost, +3.2% additional damage for the supported skill, up to 45% additional damage");
+    REQUIRE(desperation.ok);
+    REQUIRE_FALSE(desperation.inert);
+    CHECK(desperation.mods.at(0).stat == "Damage");
+    CHECK(desperation.mods[0].per->var == "life lost");
+    CHECK(desperation.mods[0].per->limit == 45.0);
+    CHECK(parseModLine("+12% Skill Area").mods.at(0).stat == "SkillArea");
+    CHECK(parseModLine("+12% additional Skill Area").mods.at(0).type == ModType::Additional);
+    CHECK(parseModLine("29% of the bonuses and additional bonuses to Skill Area is also applied to the skill's additional "
+                       "Steep Strike Damage")
+              .mods.at(0)
+              .stat == "SkillAreaToSteepStrike");
+    ParseResult ghost = parseModLine("Fervor gains an additional base effect: +1% additional Attack and Ailment Damage for every 1 "
+                                     "Fervor Rating");
+    REQUIRE(ghost.ok);
+    REQUIRE(ghost.mods.size() == 2);
+    CHECK(ghost.mods[0].stat == "Damage");
+    CHECK(ghost.mods[1].stat == "AilmentDamage");
+    for (const Mod& m : ghost.mods) CHECK(m.per->var == "fervor rating");
+    ParseResult ranger = parseModLine("+15% additional damage taken by enemies in Proximity");
+    REQUIRE(ranger.ok);
+    CHECK(ranger.mods.at(0).stat == "DamageTaken");
 }

@@ -1773,6 +1773,12 @@
      "values": [
       6.0
      ]
+    },
+    "6": {
+     "name": "Kismet: Longevity Tree",
+     "values": [
+      3.0
+     ]
     }
    },
    "kind": "pact",
@@ -1784,6 +1790,7 @@
     "Has Attack Aggression when reaching Max Feline Stimulant stacks",
     "+12% Attack Damage",
     "+6% Fire Resistance",
+    "+3% Max Elemental Resistance",
     "+22% Attack Critical Strike Rating",
     "+22% Attack Critical Strike Rating",
     "+4% Attack Speed",

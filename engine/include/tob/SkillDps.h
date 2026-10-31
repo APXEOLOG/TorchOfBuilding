@@ -105,6 +105,7 @@ struct SheetStat {
 struct SkillDpsResult {
     std::vector<ComponentDps> components;
     std::vector<SheetStat> sheet;   // character-sheet totals for the main skill, in display order
+    DamageByType sheetRanges{};     // attacks: the main hand's hit per type at 100% weapon damage, before crit and the enemy
     std::vector<AilmentDps> ailments;
     double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + explosionDps + deteriorationDps (+ illOmenDps)
     double reapingDps = 0.0;
@@ -152,6 +153,7 @@ struct FullDpsPart {
     std::string skill;
     double dps = 0.0;
     bool main = false;
+    SkillDpsResult result;   // the skill's whole calculation (sheet, breakdown) as the main skill
 };
 struct FullDpsResult {
     double dps = 0.0;

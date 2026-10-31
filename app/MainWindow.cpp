@@ -21,6 +21,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QSignalBlocker>
 #include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -650,10 +651,18 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         QSettings().setValue("darkMode", on);
         applyTheme(on);
     });
-    // Help: the patch notes (also shown once when a new version first opens) and the read-me.
+    // Help: the patch notes (also shown once when a new version first opens), the read-me and About (the fan-made notice).
     QMenu* help = dropDown("Help");
     connect(help->addAction("Patch notes"), &QAction::triggered, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
     connect(help->addAction("Read me"), &QAction::triggered, this, [this] { showTextFile("README.txt", "Read me"); });
+    connect(help->addAction("About TorchOfBuilding"), &QAction::triggered, this, [this] {
+        QMessageBox::about(this, "About TorchOfBuilding",
+                           "<h3>TorchOfBuilding " TOB_VERSION "</h3>"
+                           "<p>An offline build planner and DPS calculator for Torchlight Infinite.</p>"
+                           "<p>TorchOfBuilding is a free, fan-made tool. It is not made, endorsed or supported by XD Inc., "
+                           "the developer and publisher of Torchlight Infinite. Torchlight Infinite, its names and its art "
+                           "belong to XD Inc.</p>");
+    });
     toolbar->addSeparator();
     buildLabel_ = new QLabel("No build loaded");
     toolbar->addWidget(buildLabel_);
@@ -771,8 +780,31 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     defenceLayout->addWidget(defenceStats_, 1);
     mainLayout->addWidget(defencePage, 1);
     resultTabs->addTab(mainPage, "Main");
-    resultTabs->addTab(withSearch(sheet_, "Search stats and sources (e.g. Spell Damage, Helmet)"), "Sheet");
-    resultTabs->addTab(withSearch(calcs_, "Search the calculation"), "Calcs");
+    // The Sheet and Calcs show one skill: the main skill, or one ticked "Full DPS" on the Skills tab.
+    auto withSkillPicker = [this](QWidget* page, QComboBox*& picker, const QString& name) {
+        auto* wrap = new QWidget;
+        auto* v = new QVBoxLayout(wrap);
+        v->setContentsMargins(0, 4, 0, 0);
+        picker = new QComboBox;
+        picker->setObjectName(name);
+        picker->setToolTip("The skill this shows: the main skill or a skill ticked \"Full DPS\" on the Skills tab");
+        picker->hide();
+        v->addWidget(picker);
+        v->addWidget(page, 1);
+        return wrap;
+    };
+    resultTabs->addTab(withSkillPicker(withSearch(sheet_, "Search stats and sources (e.g. Spell Damage, Helmet)"), sheetSkill_,
+                                       "sheetSkill"),
+                       "Sheet");
+    resultTabs->addTab(withSkillPicker(withSearch(calcs_, "Search the calculation"), calcsSkill_, "calcsSkill"), "Calcs");
+    for (QComboBox* picker : {sheetSkill_, calcsSkill_})
+        connect(picker, &QComboBox::currentIndexChanged, this, [this, picker](int index) {
+            if (updating_ || index < 0) return;
+            QComboBox* other = picker == sheetSkill_ ? calcsSkill_ : sheetSkill_;
+            const QSignalBlocker block(other);
+            other->setCurrentIndex(index);
+            showSkillDetails();
+        });
     resultTabs->addTab(linesPage, "Affixes");
     upgrades_ = new UpgradesPage(data_);
     resultTabs->addTab(upgrades_, "Upgrades");
@@ -1772,6 +1804,37 @@ void MainWindow::recalculate() {
     def += "</table>";
     defenceStats_->setHtml(def);
 
+    // The skills the Sheet and Calcs can show; the picked one stays picked when it is still there.
+    const QString picked = sheetSkill_->currentText();
+    detailResults_.clear();
+    if (withOthers)
+        for (const FullDpsPart& part : full.parts)
+            detailResults_.emplace_back(QString::fromStdString(part.skill) + (part.main ? " (main skill)" : ""), part.result);
+    else
+        detailResults_.emplace_back(QString::fromStdString(state_.main.name), r);
+    {
+        const QSignalBlocker a(sheetSkill_), b(calcsSkill_);
+        sheetSkill_->clear();
+        calcsSkill_->clear();
+        for (const auto& [name, result] : detailResults_) {
+            sheetSkill_->addItem(name);
+            calcsSkill_->addItem(name);
+        }
+        const int at = std::max(0, sheetSkill_->findText(picked));
+        sheetSkill_->setCurrentIndex(at);
+        calcsSkill_->setCurrentIndex(at);
+        sheetSkill_->setVisible(detailResults_.size() > 1);
+        calcsSkill_->setVisible(detailResults_.size() > 1);
+    }
+    showSkillDetails();
+    linesStale_ = true;
+    if (lines_->isVisible()) showLines();
+}
+
+void MainWindow::showSkillDetails() {
+    const int at = sheetSkill_->currentIndex();
+    if (at < 0 || at >= static_cast<int>(detailResults_.size())) return;
+    const SkillDpsResult& r = detailResults_[at].second;
     // Sheet: group > stat > source kind > source. Calcs: section > line. Rows the user opened stay open.
     std::vector<TreeNode> calcSections;
     for (const auto& [section, lines] : r.breakdown.sections) {
@@ -1800,8 +1863,6 @@ void MainWindow::recalculate() {
     }
     fillTree(sheet_, groups, {});
     filterTree(sheet_);
-    linesStale_ = true;
-    if (lines_->isVisible()) showLines();
 }
 
 void MainWindow::showLines() {

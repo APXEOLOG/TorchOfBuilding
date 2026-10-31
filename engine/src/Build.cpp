@@ -604,6 +604,19 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     for (const auto& f : arr(cfg, "flags")) b.config.flags[f.get<std::string>()] = true;
     const nlohmann::json vars = cfg.value("vars", nlohmann::json::object());
     for (auto it = vars.begin(); it != vars.end(); ++it) b.config.vars[it.key()] = it.value().get<double>();
+    // "When holding a one-handed weapon / a two-handed weapon / a shield" from the worn weapons' types (a crafted item's
+    // "craft.type", e.g. "One-Handed Sword", "STR Shield"); without a type the Config switches stay as set.
+    for (const auto& item : build.value("items", nlohmann::json::array())) {
+        const std::string slot = item.value("slot", "");
+        if (slot != "Main Hand" && slot != "Off Hand") continue;
+        std::string type = item.value("type", "");
+        if (type.empty() && item.contains("craft") && item["craft"].is_object()) type = item["craft"].value("type", "");
+        static const std::set<std::string> kOneHanded = {"Claw", "Dagger", "Wand", "Rod", "Scepter", "Cane", "Pistol"};
+        static const std::set<std::string> kTwoHanded = {"Tin Staff", "Bow", "Crossbow", "Musket", "Fire Cannon"};
+        if (type.starts_with("One-Handed") || kOneHanded.contains(type)) b.config.flags["holding a one-handed weapon"] = true;
+        else if (type.starts_with("Two-Handed") || kTwoHanded.contains(type)) b.config.flags["holding a two-handed weapon"] = true;
+        else if (type.ends_with("Shield")) b.config.flags["holding a shield"] = true;
+    }
     if (cfg.contains("enemy")) {
         b.enemyResistance = cfg["enemy"].value("resistance", 30.0);
         b.enemyArmorPhysical = cfg["enemy"].value("armor_physical", 50.0);
@@ -910,6 +923,23 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
         if (!card) continue;
         const std::string source = "Skill: " + name;
+        // Another active skill's ailments stay on the dummy for the skill being worked out (owner, 2026-10-31: Thunder
+        // Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade), from its card and its supports.
+        // As for a main skill, Numbed needs Lightning hits (a Lightning card) and Frostbite is taken as inflicted.
+        if (name != b.main.name && !(tags & bit(SkillTag::Curse))) {
+            bool numbs = false, frosts = false, noElemental = false;
+            auto note = [&](const Mod& m) {
+                numbs = numbs || m.stat == "InflictNumbedOnLightningHit";
+                frosts = frosts || m.stat == "InflictFrostbite";
+                noElemental = noElemental || m.stat == "CannotInflictElementalAilments" || m.stat == "CannotInflictFrostbite";
+            };
+            for (const auto& l : levelText(*card, level))
+                for (const Mod& m : parseModLine(l.get<std::string>(), source).mods) note(m);
+            for (const Mod& m : b.mods.mods())
+                if (m.skillScope == name) note(m);
+            if (!noElemental && numbs && (tags & bit(SkillTag::Lightning))) b.externalAilments.push_back("Numbed");
+            if (!noElemental && frosts) b.externalAilments.push_back("Frostbite");
+        }
         if (name == b.main.name) {
             // "Gains a buff when casting this skill:" heads the next line (the buff): read them as one. Wilting Beam's
             // "Cooldown: 1.25s." belongs to its "Reaps ..." line above it.

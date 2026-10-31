@@ -4,6 +4,9 @@ TorchOfBuilding - internal alpha
 An offline build planner and DPS calculator for Torchlight Infinite, in the spirit of Path of Building.
 This is an early test build for a few friends. Expect rough edges.
 
+TorchOfBuilding is a free, fan-made tool. It is not made, endorsed or supported by XD Inc., the developer and
+publisher of Torchlight Infinite. Torchlight Infinite, its names and its art belong to XD Inc.
+
 Running it
 ----------
 1. Unzip the whole folder anywhere (keep the "data" folder next to TorchOfBuilding.exe).

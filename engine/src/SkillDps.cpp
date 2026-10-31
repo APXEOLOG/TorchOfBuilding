@@ -60,7 +60,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
@@ -327,6 +327,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                      {"life sealed", r.defences.sealedLifePercent},
                                      {"mana sealed", r.defences.sealedManaPercent}})
         if (!cfg.var(var)) cfg.vars[var] = value;
+    // Desperation's "for every 5% Life lost": sealed Life counts as lost (owner, 2026-10-31), the rest assumed full;
+    // Config "life lost" (%) sets it.
+    if (!cfg.var("life lost")) cfg.vars["life lost"] = r.defences.sealedLifePercent;
     // Storm Field's Currents: the dummy and you (owner); minions add more. Tidewell: the dummy sits at 5 Slow stacks.
     if (!cfg.var("currents targets")) cfg.vars["currents targets"] = 2.0;
     if (!cfg.var("slow stacks")) cfg.vars["slow stacks"] = 5.0;
@@ -819,8 +822,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     for (const Mod& m : db.mods())
         if (m.stat == "FixedFervorRating" && db.applies(m, ctx)) fixedFervor = std::max(fixedFervor.value_or(0.0), m.value);
     if (flagSet("FervorSource") || cfg.flag("fervor")) {
-        if (fixedFervor) cfg.vars["fervor rating"] = *fixedFervor;
-        const double rating = std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
+        // A fixed rating holds whatever the Config says, past the usual max of 100 (owner, 2026-10-31: Unmatched Valor's 130).
+        const double rating = fixedFervor ? *fixedFervor : std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
         cfg.vars["fervor rating"] = rating;
         cfg.flags["fervor"] = rating > 0;
         Mod m = builtin("CritRating", ModType::Increased, 2.0, "Fervor");
@@ -1045,6 +1048,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
+    }
+    // Another active skill's Frostbite (Build.cpp): the same rating, from the build's Frostbite Rating lines that reach
+    // this skill (ASSUMED: that skill's own Frostbite Rating lines are not counted).
+    if (!cfg.flags.contains("frostbitten") && std::ranges::find(build.externalAilments, "Frostbite") != build.externalAilments.end()) {
+        r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
+        cfg.flags["frostbitten"] = true;
+        cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
+        r.breakdown.add("Ailments", std::format("Frostbite from another skill: rating {:g}", r.frostbiteRating));
     }
     // "When this skill hits an enemy with at least N Frostbite Rating" (Frost Spike); Config "frostbite rating" sets it.
     if (!cfg.var("frostbite rating")) cfg.vars["frostbite rating"] = r.frostbiteRating;
@@ -1956,6 +1967,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         auto num = [](double v, int decimals) { return std::format("{:.{}f}", v, decimals); };
         // Like the sheet: "534%", "119883%", "17.5%".
         auto pct = [](double v) { return std::abs(v) >= 1000.0 ? std::format("{:.0f}%", v) : std::format("{:.4g}%", v); };
+        // Like the sheet's damage ranges: "20.3M".
+        auto compact = [](double v) {
+            static const std::pair<double, const char*> kUnits[] = {{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}};
+            for (const auto& [unit, suffix] : kUnits)
+                if (std::abs(v) >= unit) return std::format("{:.1f}{}", v / unit, suffix);
+            return std::format("{:.0f}", v);
+        };
         auto add = [&](const std::string& group, const std::string& name, const std::string& value) -> SheetStat& {
             r.sheet.push_back({group, name, value, {}});
             return r.sheet.back();
@@ -2005,12 +2023,29 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
         // Damage.
         bonusRow("Damage", "Damage Bonus", ModType::Increased, {"Damage", "HitDamage"}, typed, generic);
-        for (DamageType t : types)
+        // Every damage type, not only the skill's own (Law of Trinity hits with each element); rows at 0 are left out below.
+        for (DamageType t : kAllDamageTypeList)
             bonusRow("Damage", std::format("{} Damage Bonus", toString(t)), ModType::Increased, {"Damage", "HitDamage"},
                      typedCtx(t), ofType(t));
         additionalRow("Damage", "Additional Damage Bonus", {"Damage", "HitDamage"}, typed, generic);
-        for (DamageType t : types)
+        for (DamageType t : kAllDamageTypeList) {
             additionalRow("Damage", std::format("Additional {} Damage", toString(t)), {"Damage", "HitDamage"}, typedCtx(t), ofType(t));
+            // Law of Trinity's 5x is on the sheet's Elemental rows (owner's sheet, 2026-10-31: Trinity's +20% and Mystic
+            // Mercury's +25% read +650%).
+            if (trinity > 0.0 && t != DamageType::Physical && t != DamageType::Erosion) {
+                SheetStat& row = r.sheet.back();
+                row.value = pct((db.more({"Damage", "HitDamage"}, typedCtx(t), ofType(t)) * trinity - 1.0) * 100.0);
+                row.sources.push_back({"Law of Trinity", std::format("x{:g}", trinity)});
+            }
+        }
+        if (s.tags & bit(SkillTag::Attack))
+            for (DamageType t : kAllDamageTypeList) {
+                const DamageRange& d = r.sheetRanges[index(t)];
+                if (d.max <= 0.0) continue;
+                SheetStat& row = add("Damage", std::format("{} Damage", toString(t)),
+                                     std::format("{} - {}", compact(d.min), compact(d.max)));
+                row.sources.push_back({"Main hand, at 100% weapon damage, with bonuses and additional bonuses", "before crit and the enemy"});
+            }
         {
             SheetStat& row = add("Damage", "Projectile Quantity Bonus", "");
             row.value = num(sources(row, ModType::Base, {"ProjectileQuantity"}, ctx, false), 0);
@@ -2045,11 +2080,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             sources(row, ModType::Base, {"CritDamage"}, ctx, true);
             sources(row, ModType::Additional, {"CritHitDamage"}, ctx, true);
         }
-        for (DamageType t : types)
+        for (DamageType t : kAllDamageTypeList)
             if (t != DamageType::Physical)
                 bonusRow("Damage", std::format("{} Penetration", toString(t)), ModType::Base, {"Penetration"}, typedCtx(t));
         bonusRow("Damage", "Armor DMG Mitigation Penetration", ModType::Base, {"ArmorPenetration"}, typed);
         bonusRow("Damage", "Double Damage Chance", ModType::Base, {"DoubleDamageChance"}, ctx);
+        if (s.tags & bit(SkillTag::SlashStrike))
+            bonusRow("Damage", "Steep Strike Chance", ModType::Base, {"SteepStrikeChance"}, ctx);
         {
             // Effects of the build's auras and curses, whichever skill they are on.
             EvalContext any = ctx;
@@ -2158,7 +2195,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const SheetStat& row = r.sheet[i];
             const bool always = row.name.ends_with("Critical Strike Chance") || row.name.ends_with("Critical Strike Damage") ||
                                 row.name.ends_with("per second");
-            if (always || std::any_of(row.sources.begin(), row.sources.end(), [](const SheetSource& x) { return x.source != "Base"; }))
+            // A percentage that sums to 0 is left out too (owner, 2026-10-31: no clutter for types a build does not use).
+            const bool zero = row.value == "0%" || row.value == "-0%";
+            if (always || (!zero && std::any_of(row.sources.begin(), row.sources.end(), [](const SheetSource& x) { return x.source != "Base"; })))
                 kept.push_back(row);
         }
         r.sheet = std::move(kept);
@@ -2253,6 +2292,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     // Weapon attacks: added damage effectiveness equals the hit component % (confirmed).
                     raw[index(t)] = {w.damage[index(t)].min * pct / 100.0 + addMin * pct / 100.0,
                                      w.damage[index(t)].max * pct / 100.0 + addMax * pct / 100.0};
+                    // The Sheet's damage ranges: the main hand's flat damage of each type with its bonuses and
+                    // additional bonuses, at 100% weapon damage (no conversion, crit or enemy).
+                    if (log && &w == &weapons.front()) {
+                        const double scale = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, tctx) / 100.0) *
+                                             db.more({"Damage", "HitDamage"}, tctx);
+                        r.sheetRanges[index(t)] = {(w.damage[index(t)].min + addMin) * scale, (w.damage[index(t)].max + addMax) * scale};
+                    }
                 }
                 // Crit damage of the types each portion has been ("+21% Fire Critical Strike Damage").
                 double hit = 0.0, erosion = 0.0, critHit = 0.0, critErosion = 0.0;
@@ -2669,7 +2715,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add("Channelling", std::format("released every {:g} attacks at {:g} stacks", cycleAttacks, releaseStacks));
         // Each form's own additional damage (owner): "+X% additional Steep Strike Damage" on the Steep Strike and its
         // explosions, "Sweep Slash Damage" on the Sweep Slash; Hidden Edge adds per 1% of Steep Strike chance, uncapped.
-        const double steepScale = db.more({"SteepStrikeDamage"}, ctx) *
+        // Rampage: N% of the Skill Area bonuses as additional Steep Strike Damage. ASSUMED: N% of the summed increased
+        // Skill Area is one additional bonus and N% of each additional Skill Area line is another (they multiply).
+        double rampage = 1.0;
+        if (const double share = base("SkillAreaToSteepStrike") / 100.0; share > 0.0) {
+            rampage = 1.0 + share * db.sum(ModType::Increased, {"SkillArea"}, ctx) / 100.0;
+            for (const auto& c : db.contributions(ModType::Additional, {"SkillArea"}, ctx)) rampage *= 1.0 + share * c.value / 100.0;
+            r.breakdown.add("Rampage", std::format("{:g}% of Skill Area: x{:.3f} Steep Strike damage", share * 100.0, rampage));
+        }
+        const double steepScale = db.more({"SteepStrikeDamage"}, ctx) * rampage *
                                   (1.0 + base("SteepStrikeDamagePerChance") / 100.0 * std::max(0.0, base("SteepStrikeChance")));
         const double sweepScale = db.more({"SweepSlashDamage"}, ctx);
         // Prestige: additional damage on the Explosion per 1% of the Sentry's Multistrike chance, up to its cap.
@@ -3304,9 +3358,9 @@ FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build
     const nlohmann::json skills = build.value("skills", nlohmann::json::object());
     const std::string main = skills.value("main", "");
     if (!main.empty()) {
-        const double dps = mainResult ? mainResult->dps : calculateMainSkillDps(loadBuild(data, build)).dps;
-        out.parts.push_back({main, dps, true});
-        out.dps += dps;
+        SkillDpsResult result = mainResult ? *mainResult : calculateMainSkillDps(loadBuild(data, build));
+        out.dps += result.dps;
+        out.parts.push_back({main, result.dps, true, std::move(result)});
     }
     const nlohmann::json active = skills.value("active", nlohmann::json::array());
     for (const auto& skill : active) {
@@ -3315,9 +3369,9 @@ FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build
         if (name.empty() || name == main) continue;
         nlohmann::json other = build;
         other["skills"]["main"] = name;
-        const double dps = calculateMainSkillDps(loadBuild(data, other)).dps;
-        out.parts.push_back({name, dps, false});
-        out.dps += dps;
+        SkillDpsResult result = calculateMainSkillDps(loadBuild(data, other));
+        out.dps += result.dps;
+        out.parts.push_back({name, result.dps, false, std::move(result)});
     }
     return out;
 }

@@ -3,6 +3,7 @@
 #include "CraftDialog.h"
 #include "tob/Build.h"
 #include "tob/GameData.h"
+#include "tob/SkillDps.h"
 
 #include <QMainWindow>
 #include <QString>
@@ -95,6 +96,8 @@ private:
     void setEnemy();
     void recalculate();
     void showLines();
+    // The Sheet and Calcs of the skill picked above them: the main skill, or a skill ticked "Full DPS".
+    void showSkillDetails();
 
     tob::GameData data_;
     CraftData craftData_;
@@ -134,6 +137,10 @@ private:
     QTextBrowser* defenceStats_ = nullptr;   // Armor, Evasion, resistances and Block under the orbs
     QTreeWidget* sheet_;    // character sheet: totals by group, each expanding to its sources
     QTreeWidget* calcs_;    // the calculation breakdown, one collapsible section per part
+    // Above the Sheet and Calcs: which Full DPS skill they show (hidden with the main skill alone); kept in step.
+    QComboBox* sheetSkill_ = nullptr;
+    QComboBox* calcsSkill_ = nullptr;
+    std::vector<std::pair<QString, tob::SkillDpsResult>> detailResults_;
     QTableWidget* lines_;
     QComboBox* lineFilter_;
     QLineEdit* lineSearch_;

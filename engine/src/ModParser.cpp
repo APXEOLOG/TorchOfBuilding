@@ -766,6 +766,38 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("SentryDemolisherInterval", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Berserking Blade: Desperation: "For every 5% Life lost, +3.2% additional damage for the supported skill, up to 45%
+        // additional damage". Sealed Life counts as lost (owner, 2026-10-31); % steps count their fractions.
+        r.push_back(Rule{re(R"(^for every ([\d.]+)% life lost, \+?([\d.]+)% additional damage(?: for the supported skill)?(?:, up to \+?([\d.]+)% additional damage)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             mod.per = PerStat{.var = "life lost", .per = std::stod(m[1].str()), .exact = true};
+                             if (m[3].matched) mod.per->limit = std::stod(m[3].str());
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Skill Area: only read by Berserking Blade: Rampage, "29% of the bonuses and additional bonuses to Skill Area is
+        // also applied to the skill's additional Steep Strike Damage" (SkillDps).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?skill area$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SkillArea", m[2].matched ? ModType::Additional : ModType::Increased,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([\d.]+)% of the bonuses and additional bonuses to skill area is also applied to the skill's additional steep strike damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SkillAreaToSteepStrike", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Ranger, Nether King: "+15% additional damage taken by enemies in Proximity": a debuff on the dummy, which is in
+        // Proximity unless Config says the player stands further away.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional damage taken by enemies in proximity$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({kNotInProximity, true});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Formation Breaker: "+30% additional damage taken by enemies in proximity to Sentries": the dummy, when the
         // main skill places them.
         r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional damage taken by enemies in proximity to sentries$)"),
@@ -2054,6 +2086,11 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         s = std::string(mm[1].matched ? mm[1].str() : mm[2].str());
         result.effectStat = "MysticMercuryEffect";
     }
+    // Boundless Sanctuary: "For every enemy inside Realm of Mercury, +6% additional Elemental Damage, up to +60%": only
+    // while Realm is up, so scaled by its share of the time (SkillDps: RealmOfMercuryEffect).
+    if (s.find("inside realm of mercury, ") != std::string::npos && s.find("additional") != std::string::npos &&
+        s.find("records") == std::string::npos)
+        result.effectStat = "RealmOfMercuryEffect";
     // A Spirit Magus summon's Origin, a buff on the summoner, scaled by "Origin of Spirit Magus effect".
     static const std::regex kOrigin = re(R"(^gains origin of [a-z ]+?: (.+?)(?: to the summoner)?$)");
     if (std::smatch om; std::regex_match(s, om, kOrigin)) {
@@ -2188,7 +2225,7 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^when inflicting numbed, gains baptism: indolent for [\d.]+ ?s$)"), "+30% additional max damage against numbed enemies"},
         {re(R"(^when inflicting ignite, gains baptism: rage for [\d.]+ ?s$)"),
          "+30% additional damage on critical strike against ignited enemies"},
-        {re(R"(^when inflicting frostbite, gains baptism: impassive for [\d.]+ ?s$)"), "+60% skill area"},
+        {re(R"(^when inflicting frostbite, gains baptism: impassive for [\d.]+ ?s$)"), "+60% skill area against frostbitten enemies"},
         // Willpower: "While standing still, gains 1 stack of buff when using the supported skill. Stacks up to 6 time(s)": at
         // max, the player keeping it up on the dummy (owner, 2026-10-31); its damage line needs standing still.
         {re(R"(^while standing still, gains 1 stack of buff when using the supported skill\. stacks up to (\d+) times?$)"),
@@ -3904,6 +3941,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         effectStat = m[2].str() == "fervor" ? "FervorEffect" : "BlurEffect";
         s = m[1].str();
     }
+    // Ghost Slaughter: "+1% additional Attack and Ailment Damage for every 1 Fervor Rating" is two lines, attack damage and
+    // ailment damage, each with the per clause.
+    static const std::regex kAttackAndAilment = re(R"(^([+-]?[\d.]+%) (additional )?attack and ailment damage\b)");
+    s = std::regex_replace(s, kAttackAndAilment, "$1 $2attack damage and $1 $2ailment damage");
 
     // Multistrike. Matched before the condition and per clauses, which would misread "for every attack
     // made during Multistrike" and "when performing Multistrikes". Attack speed during Multistrike does not
