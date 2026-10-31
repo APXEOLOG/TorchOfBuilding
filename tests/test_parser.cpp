@@ -1328,3 +1328,33 @@ TEST_CASE("Sentry wordings") {
     CHECK(parseModLine("+60% additional damage for deployed Sentries when they Multistrike").mods.at(0).stat ==
           "MultistrikeExtraDamage");
 }
+
+TEST_CASE("Speeds and Double Damage for a kind of skill, Frail Effect, Defensive Skill Effect") {
+    // Elementalist: both speeds, each only for Channeled skills.
+    for (const char* line : {"+3% Attack and Cast Speed for Channeled Skills", "+3% channeled attack and cast speed"}) {
+        ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        REQUIRE(r.mods.size() == 2);
+        CHECK(r.mods[0].stat == "AttackSpeed");
+        CHECK(r.mods[1].stat == "CastSpeed");
+        CHECK(r.mods[0].requiredTags == bit(SkillTag::Channeled));
+        CHECK(r.mods[1].requiredTags == bit(SkillTag::Channeled));
+    }
+    ParseResult melee = parseModLine("+5% Attack Speed for Melee Skills");
+    REQUIRE(melee.ok);
+    CHECK(melee.mods.at(0).stat == "AttackSpeed");
+    CHECK(melee.mods[0].requiredTags == bit(SkillTag::Melee));
+    // Crimson King and Fog Scorpion: Double Damage for Attack Skills.
+    for (const char* line : {"+2% chance for Attack Skills to deal Double Damage", "Attack Skills: a +2% chance to deal Double Damage"}) {
+        ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        CHECK(r.mods.at(0).stat == "DoubleDamageChance");
+        CHECK(r.mods[0].value == 2.0);
+        CHECK(r.mods[0].requiredTags == bit(SkillTag::Attack));
+    }
+    ParseResult frail = parseModLine("+40% Frail Effect");
+    REQUIRE(frail.ok);
+    CHECK(frail.mods.at(0).stat == "FrailEffect");
+    CHECK(frail.mods[0].type == ModType::Increased);
+    CHECK(parseModLine("+20% Defensive Skill Effect").inert);
+}

@@ -2509,6 +2509,15 @@ TEST_CASE("Intimidated: +12% additional damage taken, scaled by Intimidating Eff
           Approx(plain * 1.18));
 }
 
+TEST_CASE("Frail: +15% Spell Damage taken, scaled by Frail Effect") {
+    const char* frail = "Inflicts Frail when dealing Spell Damage";
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    // Test Bolt's other enemy debuffs (if any) add to Frail in one damage-taken bucket, so compare the two.
+    const double base = skillWith("Test Bolt", {frail}).hitDps / plain;
+    CHECK(base == Approx(1.15));
+    CHECK(skillWith("Test Bolt", {frail, "+40% Frail Effect"}).hitDps == Approx(plain * 1.21));
+}
+
 TEST_CASE("Paralysis: +15% damage taken as its own multiplier, scaled by Paralysis and Crowd Control Effects") {
     const double plain = skillWith("Test Bolt", {}).hitDps;
     const char* paralyze = "Upon inflicting damage, there is a 100% chance to paralyze it";

@@ -74,7 +74,7 @@ bool isModelledStat(std::string_view stat) {
         "EnergyShieldBypass", "CritDamageMitigation", "AvoidDamage", "NoSpellEvasionPenalty", "SpellEvasion",
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
-        "WarcryCooldownRecoverySpeed", "NumbedEffect", "NumbedBase", "InflictNumbedOnCrit",
+        "WarcryCooldownRecoverySpeed", "NumbedEffect", "FrailEffect", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
         "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion", "RippleChance", "RipplePercent",
         "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase", "AllBlessingBase", "BlessingMaxFixed",
@@ -1028,6 +1028,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (flagSet("InflictFrail")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
         m.requiredTags = bit(SkillTag::Spell);
+        m.effectStat = "FrailEffect";
         db.add(m);
     }
     auto groupSum = [&](std::string_view stat, const std::string& group) {

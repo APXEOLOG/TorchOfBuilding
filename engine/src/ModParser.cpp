@@ -225,6 +225,8 @@ constexpr StatWords kPercentStats[] = {
     {"mark effect", "MarkEffect", ModType::Increased},
     // Scales Numbed's per-stack value (owner).
     {"numbed effect", "NumbedEffect", ModType::Increased},
+    // Scales Frail's +15% Spell Damage taken, as Mark Effect scales Mark.
+    {"frail effect", "FrailEffect", ModType::Increased},
 };
 
 // "+X% additional <words>": each its own multiplier on the stat.
@@ -476,7 +478,7 @@ const std::vector<std::regex>& inertPatterns() {
         // taunts, Restoration (potion) skills, Defensive skill levels, Stealth, Pactspirit Bond, and projectile size,
         // range and flight time.
         re(R"(^(?!.*(?:damage|inflict))(?!enemies ).*\b(injury buffer|regain interval|deflection|evade|fortify|knocks? back|knocking back|)"
-           R"(taunts?|defensive skill level|restoration skills?|restoration effect|restoration duration|stealth|)"
+           R"(taunts?|defensive skill (?:level|effect)|restoration skills?|restoration effect|restoration duration|stealth|)"
            R"(bond gaining speed|can obtain bond|projectile size|projectile range|projectile flight duration|)"
            // Fortitude is defensive (owner, 2026-10-27; modelled with defence later).
            R"(cannot block|fortitude)\b)"),
@@ -968,13 +970,17 @@ const std::vector<Rule>& rules() {
         // in game; if one appears it falls through as unsupported so it gets looked at.
         r.push_back(qualifiedRule("critical strike damage", "CritDamage", ModType::Base));
 
-        // "+3% Attack and Cast Speed" (also "Attack Speed and Cast Speed") raises both.
+        // "+3% Attack and Cast Speed" (also "Attack Speed and Cast Speed") raises both; qualifiers ("channeled") apply
+        // to both.
         for (ModType t : {ModType::Additional, ModType::Increased}) {
-            r.push_back(Rule{re(std::string("^") + kNum + (t == ModType::Additional ? "% additional " : "% ") +
+            r.push_back(Rule{re(std::string("^") + kNum + (t == ModType::Additional ? "% additional " : "% ") + kQual +
                                 "attack (?:speed )?and cast speed$"),
-                             [t](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                                 out.push_back(make("AttackSpeed", t, std::stod(m[1].str())));
-                                 out.push_back(make("CastSpeed", t, std::stod(m[1].str())));
+                             [t](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                                 for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                                     Mod mod = make(stat, t, std::stod(m[1].str()));
+                                     if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                                     out.push_back(std::move(mod));
+                                 }
                                  return true;
                              }});
         }
@@ -1824,9 +1830,12 @@ const std::vector<Rule>& rules() {
                          alliesDouble(1, 2)});
         r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for allies' (spell|attack) skills to deal double damage$)"),
                          alliesDouble(2, 1)});
-        // Starcatcher: "+2% chance for Spells to deal Double Damage".
-        r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for (spell|attack)s to deal double damage$)"),
+        // Starcatcher: "+2% chance for Spells to deal Double Damage"; Crimson King's "for Attack Skills"; Fog Scorpion's
+        // "Attack Skills: a +2% chance to deal Double Damage".
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for (spell|attack)(?:s| skills) to deal double damage$)"),
                          alliesDouble(2, 1)});
+        r.push_back(Rule{re(std::string(R"(^(spell|attack) skills: an? )") + kNum + "% chance to deal double damage$"),
+                         alliesDouble(1, 2)});
         // Tidewell's Water Area: "Spell Skills of the allies within the Water Area have a +20% chance to deal Double
         // Damage". The player stands in it (owner, for Lewis's dummy run; it is cast at the target and lasts 6 s).
         r.push_back(Rule{re(std::string(R"(^(?:casts this skill to create a water area at the target location\. )?)"
@@ -3616,10 +3625,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     }
     // "+8% additional damage for Channeled Skills" -> "+8% additional channeled damage";
     // "+14% Elemental Resistance Penetration for Spell Skills" -> "+14% spell elemental resistance penetration";
-    // "+80% Critical Strike Rating for Melee Skills" -> "+80% melee critical strike rating".
+    // "+80% Critical Strike Rating for Melee Skills" -> "+80% melee critical strike rating";
+    // "+3% Attack and Cast Speed for Channeled Skills" -> "+3% channeled attack and cast speed".
     static const std::regex kForKind = re(
-        R"(^(.*?% (?:additional )?)(.*?)(damage|resistance penetration|penetration|critical strike rating) for (\w+) skills$)");
-    if (std::regex_match(s, m, kForKind)) s = m[1].str() + m[4].str() + " " + m[2].str() + m[3].str();
+        R"(^(.*?% (?:additional )?)(.*?)(damage|resistance penetration|penetration|critical strike rating|attack and cast speed|)"
+        R"(attack speed|cast speed) for (\w+) skills$)");
+    // Cast Speed for Sentry Skills only places Sentries (owner, 2026-10-30): left for its inert rule.
+    if (std::regex_match(s, m, kForKind) && !(m[4].str() == "sentry" && m[3].str().ends_with("speed")))
+        s = m[1].str() + m[4].str() + " " + m[2].str() + m[3].str();
     // "Damage penetrates 35% Elemental Resistance of Frostbitten enemies": a condition on the target.
     static const std::regex kPenOf = re(R"(^(damage penetrates .*resistance) of (\w+) enemies$)");
     if (std::regex_match(s, m, kPenOf)) s = m[1].str() + " against " + m[2].str() + " enemies";
