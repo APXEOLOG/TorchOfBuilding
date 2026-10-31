@@ -1337,10 +1337,10 @@
    "id": 15,
    "lines": [
     "+24 Intelligence",
-    "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)",
     "Replaces the Main Skill with Lv. 23 True Flame Immolation",
     "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
-    "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing"
+    "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing",
+    "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)"
    ],
    "name": "Immolating World",
    "slot": "Amulet"
@@ -1702,10 +1702,10 @@
    "id": 15,
    "lines": [
     "+24 Intelligence",
-    "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)",
     "Replaces the Main Skill with Lv. 23 True Flame Immolation",
     "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is affected by Cast Speed",
-    "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing"
+    "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing",
+    "+7% additional Cold Damage for each stack of Tenacity Blessing. Stacks up to 8 time(s)"
    ],
    "name": "Immolating World",
    "slot": "Amulet"

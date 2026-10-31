@@ -229,6 +229,7 @@ private:
     std::vector<std::pair<QString, ItemTile*>> slots_;   // slot name -> its tile
     TileGrid* bag_;
     QLabel* bagTitle_;
+    QCheckBox* details_;   // the cards' Details view (tiers, section counts, roll ranges)
     long long selectedId_ = 0;
     QLabel* selectedTitle_;
     QLineEdit* name_;

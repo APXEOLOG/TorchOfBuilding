@@ -408,7 +408,7 @@ int main(int argc, char* argv[]) {
                                   [](const ItemCard::Row& r) { return r.text.contains('\n'); }) &&
                       chest.rarity == "vorax" && chest.wornIn.isEmpty() && chest.typeLine == "Vorax Gear(Chest)" &&
                       marker(chest, "+20% Block Ratio") == tierColor(0) && marker(chest, "+13% Aura Effect") == tierColor(2) &&
-                      marker(chest, "Silent Avowal: Absolve My Sin").isValid() &&
+                      marker(chest, "Silent Avowal:Absolve My Sin").isValid() &&
                       cardTab.cardFor(20).rarity == "ultimate" &&   // Lone Walker's Boots
                       helm.rarity == "legendary" && helm.typeLine == "INT Helmet(Helmet)" && helm.wornIn.isEmpty() &&
                       marker(helm, "+2 Max Tangle Quantity") == tierColor(1) && cardTab.cardFor(16).wornIn == "L",
@@ -458,6 +458,84 @@ int main(int argc, char* argv[]) {
                 check(blend && lines.find("[Bunch]") != std::string::npos && lines.find("[Affliction]") == std::string::npos &&
                           after["craft"]["blending"].value("text", "").starts_with("[Bunch]"),
                       "a legendary belt's Blending Ritual can be changed in the Crafter");
+            }
+            // A legendary's random line sits where the game shows it (tlidb's card, legendaries.json random_at): last
+            // on Immolating World, first on Lone Walker's Boots (owner, 2026-10-31: the order was wrong).
+            {
+                const ItemCard world = cardTab.cardFor(15);
+                check(at(world, "+7% additional Cold Damage") > at(world, "Bonuses to Max Stacks") &&
+                          at(world, "Replaces the Main Skill") < at(world, "Triggers a Main Skill") &&
+                          at(boots, "You have a Lv. 20") < at(boots, "+50% Movement Speed"),
+                      "a legendary's random line sits among its lines where the game shows it");
+            }
+            // The Details view (owner, 2026-10-31, from the game's): tier boxes, sections with their counts and limits,
+            // and each roll's range after its value. A Vorax limb's grafts head its Pre-fix section and count in it.
+            {
+                const auto row = [&](const ItemCard& card, const QString& start) -> const ItemCard::Row* {
+                    const int i = at(card, start);
+                    return i >= 0 ? &card.rows[i] : nullptr;
+                };
+                const ItemCard::Row* armorPen = row(wand, "+22% Armor DMG");
+                const ItemCard::Row* graft = row(chest, "Silent Avowal:Absolve My Sin");
+                const ItemCard::Row* block = row(chest, "+20% Block Ratio");
+                const ItemCard::Row* baseAffix = row(wand, "+5% Armor DMG");
+                std::printf("    details: %s | %s | %s\n", armorPen ? qPrintable(armorPen->detailText) : "-",
+                            graft ? qPrintable(graft->tierLabel) : "-", qPrintable(chest.headings.at(5)));
+                check(armorPen && armorPen->detailText.contains(QRegularExpression("^\\+22\\(\\d+-\\d+\\)% Armor DMG")) &&
+                          armorPen->tierLabel.startsWith("T") && baseAffix && baseAffix->tierLabel.isEmpty() && graft &&
+                          graft->tierLabel == "T1" && block && block->tierLabel.isEmpty() &&
+                          at(chest, "Silent Avowal:Absolve My Sin") < at(chest, "+2 Active Skill Level") &&
+                          graft->section == chest.rows[at(chest, "+2 Active Skill Level")].section &&
+                          chest.headings.at(5) == "Pre-fix (3/3)" && chest.headings.at(6) == "Suffix (3/3)" &&
+                          notes.headings.at(4) == "Blending Affix (1/1)" && laws.headings.at(7) == "Legendary affix" &&
+                          chest.headings.at(2) == "Base Affix" &&
+                          row(laws, "+33% Blessing Duration")->tierLabel == "T0",
+                      "Details: tier boxes, section counts, roll ranges; Vorax grafts lead the Pre-fix section");
+                // A graft sits in the slot it rolled on (owner, 2026-10-31): Wield My Sword moved to the second suffix.
+                for (auto& it : mia["inventory"])
+                    if (it.value("id", 0LL) == 10) {
+                        const nlohmann::json saved = it;
+                        it["craft"]["organ"]["lines"][1]["side"] = "suffix";
+                        it["craft"]["organ"]["lines"][1]["at"] = 1;
+                        const ItemCard moved = cardTab.cardFor(10);
+                        const int sword = at(moved, "Silent Avowal:Wield My Sword");
+                        check(sword > 0 && moved.rows[sword].section == 6 && moved.rows[sword - 1].section == 6 &&
+                                  moved.rows[sword + 1].section == 6 && moved.headings.at(5) == "Pre-fix (2/3)" &&
+                                  moved.headings.at(6) == "Suffix (4/3)",
+                              "a Vorax graft sits in the affix slot it rolled on");
+                        CraftDialog reread(data, "Chest", it);
+                        check(reread.item()["craft"]["organ"]["lines"][1].value("side", "") == "suffix" &&
+                                  reread.item()["craft"]["organ"]["lines"][1].value("at", -1) == 1,
+                              "the Crafter keeps a graft's slot");
+                        it = saved;
+                    }
+                // Every tier box is one size, T0+ too (owner, 2026-10-31: a wider T0+ box looked silly).
+                check(tierBox("T0+", tierColor(0)).size() == tierBox("T0", tierColor(0)).size() &&
+                          tierBox("T1", tierColor(1)).size() == tierBox("T0", tierColor(0)).size(),
+                      "tier boxes are all one size");
+                // A legendary takes 1 base affix, its Mutation's Corrosion Base; only gloves made from First Aember take
+                // up to 4 (owner, 2026-10-31).
+                for (auto& it : mia["inventory"])
+                    if (it.value("id", 0LL) == 9) {   // Israfel's Laws, not made from First Aember
+                        const nlohmann::json saved = it;
+                        it["craft"]["corrosion"] = "mutation";
+                        it["craft"]["legendary"]["mutation"] = {{"text", ""}, {"values", nlohmann::json::array()}};
+                        CraftDialog mutate(data, "Gloves", it);
+                        QComboBox* pick = nullptr;
+                        for (QComboBox* c : mutate.findChildren<QComboBox*>())
+                            if (c->itemText(0) == "(none)" && c->count() > 1 && c->isVisibleTo(&mutate)) pick = c;
+                        if (pick) pick->setCurrentIndex(1);
+                        it = mutate.item();
+                        const ItemCard mutated = cardTab.cardFor(9);
+                        std::printf("    mutated laws: %s\n", mutated.headings.count(2) ? qPrintable(mutated.headings.at(2)) : "-");
+                        check(pick && mutated.headings.at(2) == "Base Affix (1/1)", "a legendary's Mutation is 1 of 1 base affix");
+                        it = saved;
+                    }
+                // With no slot saved, grafts fill the free prefix slots, then the suffixes: Mia's Digits (2 prefixes,
+                // 2 suffixes, 2 grafts) is 3/3 and 3/3.
+                const ItemCard digits = cardTab.cardFor(17);
+                check(digits.headings.at(5) == "Pre-fix (3/3)" && digits.headings.at(6) == "Suffix (3/3)",
+                      "a graft with no saved slot takes a free one");
             }
             // Every blend shows the pot, a plain one with no ritual name too (owner, 2026-10-31: Frail had a diamond).
             for (auto& it : mia["inventory"])

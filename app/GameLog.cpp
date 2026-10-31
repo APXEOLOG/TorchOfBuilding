@@ -485,8 +485,11 @@ Imported craftedItem(const Item& it, const nlohmann::json& base, const CraftData
                 const bool corroded = a.id % 10 == 0;
                 const auto& def = (*leg)["lines"][index];
                 if (organ.is_null()) organ = {{"legendary", leg->value("name", "")}, {"lines", nlohmann::json::array()}};
+                // The slot it rolled on: its side and place in that list, as the game's card shows it (owner).
                 organ["lines"].push_back({{"text", def.value("text", "")}, {"corroded", corroded},
-                                          {"values", fit(a.values, def.value(corroded ? "corroded" : "text", ""))}});
+                                          {"values", fit(a.values, def.value(corroded ? "corroded" : "text", ""))},
+                                          {"side", std::string(key) == "prefixes" ? "prefix" : "suffix"},
+                                          {"at", static_cast<int>(&a - list->data())}});
                 continue;
             }
             const std::string text = idText(ids["affixes"], a.id);

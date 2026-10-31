@@ -40,6 +40,7 @@ public:
     QString text() const { return text_; }
     std::vector<double> values() const { return values_; }
     QString resolved() const;   // the text with each range replaced by its value
+    QString ranged() const;     // each range as the game's Details view shows it: "+52(43-60) Intelligence"
     // What the line under the sliders shows, when it is not the resolved text (the Hero tab's base trait slot shows
     // its reduced value); refreshPreview() redraws it when what it depends on changes.
     void setPreviewFormat(std::function<QString(const QString& text, const std::vector<double>& values)> format) {
@@ -74,12 +75,14 @@ public:
     // The item's lines as its in-game card groups them, in the order of item()["lines"]: one row per modifier (a
     // "a | b" modifier is one row of two lines). kind: "base" (the base type's own lines), "implicit" (a legendary's),
     // "base_affix", "affix" (a prefix or suffix, with its tier after corrosion upgrades: -1 is "0+"), "blending",
-    // "tower", "organ", "legendary", "choice", "mutation", "aember".
+    // "tower", "organ" (a Vorax limb's graft, "Silent Avowal:Absolve My Sin"), "legendary", "choice", "mutation", "aember".
     struct CardRow {
         QString text;
         QString kind;
         int tier = 0;
         bool corroded = false;
+        QString ranged;        // the text with each roll's range after its value (the card's Details view)
+        bool suffix = false;   // an "affix" row that is a suffix (else a prefix)
     };
     std::vector<CardRow> cardRows() const;
     QString gearTypeName() const;   // "INT Helmet", "Necklace", "Vorax Limb: Chest"
@@ -149,6 +152,8 @@ private:
     QComboBox* organLine_[2];
     QCheckBox* organCorroded_[2];
     RollEditor* organRoll_[2];
+    // The affix slot each graft rolled on ("prefix:0" ... "suffix:2"); the card shows it there (owner, 2026-10-31).
+    QComboBox* organSlot_[2];
     QLabel* summary_;
     std::vector<AffixRow> prefixes_;
     std::vector<AffixRow> suffixes_;
@@ -164,8 +169,12 @@ private:
         RollEditor* roll;
         QCheckBox* corroded;
         bool canCorrode;   // the group has a Corroded list
+        int at = 0;        // fixed lines above it (legendaries.json random_at, the game's order)
     };
     std::vector<ChoiceRow> legendaryChoices_;
+    // The legendary's lines in the game's order: each fixed line (its index) and random line (its ChoiceRow).
+    void forEachLegendaryLine(const std::function<void(std::size_t)>& fixed,
+                              const std::function<void(const ChoiceRow&)>& random) const;
     RollEditor* blendingRoll_;
     RollEditor* towerRoll_;
 };

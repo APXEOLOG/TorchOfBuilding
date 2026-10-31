@@ -31,6 +31,7 @@
 #include <QHelpEvent>
 #include <QToolTip>
 #include <QSet>
+#include <QSettings>
 #include <regex>
 #include <functional>
 #include <future>
@@ -1558,6 +1559,16 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     bagTitle_->setFont(titleFont);
     bagHead->addWidget(bagTitle_);
     bagHead->addStretch();
+    // The game's Details toggle: the hover cards show tier boxes, section headings with counts and roll ranges.
+    details_ = new QCheckBox("Details");
+    details_->setToolTip("Item cards show each line's tier, the sections with their counts, and each roll's range");
+    details_->setChecked(QSettings().value("gearDetails", false).toBool());
+    popup_->setDetails(details_->isChecked());
+    connect(details_, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue("gearDetails", on);
+        popup_->setDetails(on);
+    });
+    bagHead->addWidget(details_);
     QPushButton* add = button("New item...", bagHead);
     right->addLayout(bagHead);
     bag_ = new TileGrid;
@@ -1841,29 +1852,51 @@ ItemCard GearEditor::cardFor(long long id) const {
                 if (plain && flatDefence.match(r.text).hasMatch()) continue;   // in the total instead
                 ItemCard::Row row;
                 row.text = r.text;
+                row.detailText = r.ranged;
                 row.circle = r.kind == "tower";
                 if (r.corroded) row.textColor = QColor("#a68cf0");
+                const bool baseAffix = r.kind == "base_affix" || r.kind == "mutation" || r.kind == "aember";
                 if (plain) row.section = 1;
-                else if (r.kind == "base_affix" || r.kind == "mutation" || r.kind == "aember") row.section = 2;
+                else if (baseAffix) row.section = 2;
                 else if (r.kind == "tower") row.section = 3;
                 else if (r.kind == "blending") row.section = 4;
-                else if (r.kind == "organ") row.section = 5;
-                else row.section = 6;
-                if (r.kind == "affix" || r.kind == "base_affix" || r.kind == "mutation" || r.kind == "aember")
-                    row.marker = tierColor(r.tier);
+                else if ((r.kind == "affix" || r.kind == "organ") && !r.suffix) row.section = 5;   // grafts count in their side
+                else if (r.kind == "affix" || r.kind == "organ") row.section = 6;
+                else row.section = 7;   // legendary lines
+                if (r.kind == "affix" || baseAffix) row.marker = tierColor(r.tier);
                 else if (!plain) row.marker = tierColor(r.corroded ? 0 : 1);
+                // The Details view's tier box; base affixes keep their diamond and a Sequence its ring (as in game).
+                if (r.kind == "affix") row.tierLabel = r.tier < 0 ? QString("T0+") : QString("T%1").arg(r.tier);
+                else if (r.kind == "organ" || r.kind == "legendary" || r.kind == "choice")
+                    row.tierLabel = r.corroded ? "T0" : "T1";
                 if (r.kind == "blending") {
                     // Every blend shows the pot (gold; red for an Aromatic Talent). A named ritual shows its name only:
                     // "[Affliction] +30 Affliction ..." -> "Affliction"; a plain one ("Inflicts Frail ...") its line.
                     static const QRegularExpression named(QStringLiteral("^\\[([^\\]]+)\\]"));
                     row.ritual = true;
                     if (const auto m = named.match(r.text); m.hasMatch()) {
-                        row.text = m.captured(1);
+                        row.text = row.detailText = m.captured(1);
                         row.ultimate = isUltimateRitual(row.text.toStdString());
                     }
                 }
                 rows.push_back(row);
             }
+            // The Details view's headings, with each section's count and limit (owner, 2026-10-31; game's wording
+            // from the owner's screenshots). Limits: 3 prefixes (a Vorax graft counts as one) and 3 suffixes, one
+            // Blending, one Sequence; base affixes 2 on crafted gear (Priceless), 1 after a Mutation. A legendary has
+            // 1 (its Mutation's Corrosion Base), gloves made from First Aember up to 4 Aember Bases (owner). A Vorax
+            // limb's base affix comes with the limb: no count, as the game's card.
+            const std::string corrosion = (*item)["craft"].value("corrosion", "none");
+            std::map<int, int> count;
+            for (const ItemCard::Row& r : rows) ++count[r.section];
+            const int baseMax = craftKind == "legendary" ? (corrosion == "aember" ? 4 : 1) : corrosion == "mutation" ? 1 : 2;
+            base.headings = {{2, craftKind == "vorax" ? QString("Base Affix")
+                                                      : QString("Base Affix (%1/%2)").arg(count[2]).arg(baseMax)},
+                             {3, QString("Sequence (%1/1)").arg(count[3])},
+                             {4, QString("Blending Affix (%1/1)").arg(count[4])},
+                             {5, QString("Pre-fix (%1/3)").arg(count[5])},
+                             {6, QString("Suffix (%1/3)").arg(count[6])},
+                             {7, QString("Legendary affix")}};
             static const std::map<QString, const char*> kDefenceName = {
                 {"energy shield", "Max Energy Shield"}, {"evasion", "Evasion"}, {"armor", "Armor"}};
             for (const auto& [what, total] : defence)

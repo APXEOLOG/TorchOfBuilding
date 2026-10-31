@@ -50,15 +50,23 @@ int main(int argc, char* argv[]) {
             // On the Gear tab, also the hover cards of the first worn and the first inventory items.
             if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Gear")
                 if (auto* gear = w.findChild<GearEditor*>()) {
+                    // Each card twice: as usual (gear_card_N) and in the Details view (gear_details_N).
                     int shot = 0;
+                    auto* popup = gear->findChild<ItemCardPopup*>();
+                    const bool details = popup && popup->details();
                     for (ItemTile* tile : gear->findChildren<ItemTile*>()) {
-                        if (tile->id() <= 0) continue;
-                        emit tile->hovered();
-                        QApplication::processEvents();
-                        if (auto* card = gear->findChild<ItemCardPopup*>(); card && card->isVisible())
-                            card->grab().save(QDir(dir).filePath(QString("gear_card_%1.png").arg(++shot)));
-                        if (shot >= 10) break;
+                        if (tile->id() <= 0 || !popup) continue;
+                        ++shot;
+                        for (const bool on : {false, true}) {
+                            popup->setDetails(on);
+                            emit tile->hovered();
+                            QApplication::processEvents();
+                            if (popup->isVisible())
+                                popup->grab().save(QDir(dir).filePath(QString(on ? "gear_details_%1.png" : "gear_card_%1.png").arg(shot)));
+                        }
+                        if (shot >= 12) break;
                     }
+                    if (popup) popup->setDetails(details);
                 }
             // On the Talents tab, also each Talent Page on its own.
             if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Talents") {

@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <map>
 #include <vector>
 
 // The Gear tab's game-style pieces: item tiles (the worn slots and the inventory grid) and the item card shown on
@@ -28,8 +29,12 @@ struct ItemCard {
         QColor textColor;     // invalid: the card's usual text colour (corroded lines are purple)
         bool ritual = false;  // a Blending Ritual: its name as a link, beside the ritual's mark
         bool ultimate = false;   // an Ultimate ritual: its pot is red, not orange
+        QString detailText;   // the Details view's text: each rolled value with its range, "+52(43-60) Intelligence"
+        QString tierLabel;    // the Details view's tier box ("T1", "T0+"); empty keeps the diamond (base affixes)
     };
     std::vector<Row> rows;
+    // The Details view's section headings, by section: "Base Affix (1/2)", "Pre-fix (3/3)", "Legendary affix".
+    std::map<int, QString> headings;
     QString wornIn;       // "M", "S", "L", "R" or the slot name, when worn
     QStringList notes;    // rich text under the card (DPS changes)
     QPixmap picture;
@@ -37,6 +42,9 @@ struct ItemCard {
 
 // A modifier's diamond colour for a tier: T0 (and 0+) red, T1 orange, T2 purple, T3 blue, lower grey.
 QColor tierColor(int tier);
+
+// The Details view's tier box: the tier ("T1") in its colour, framed in it, on a dark ground.
+QPixmap tierBox(const QString& label, const QColor& color);
 
 // The small flat pot the game draws beside a Blending Ritual's name, `size` pixels square: orange, or red for an
 // Ultimate ritual (owner's in-game screenshots, 2026-10-31; not on tlidb, so drawn here).
@@ -119,7 +127,11 @@ class ItemCardPopup : public QFrame {
 public:
     explicit ItemCardPopup(QWidget* parent = nullptr);
     void showCard(const ItemCard& card, const QRect& tileGlobal);
+    // The game's Details view: tier boxes, section headings with their counts and each roll's range.
+    void setDetails(bool on) { details_ = on; }
+    bool details() const { return details_; }
 
 private:
     QWidget* content_ = nullptr;
+    bool details_ = false;
 };

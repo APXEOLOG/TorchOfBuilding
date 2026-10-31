@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import requests
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 BASE_URL = "https://tlidb.com"
 LANG = "en"
@@ -479,8 +479,28 @@ def parse_legendary(slug: str, html: str) -> dict:
             entry = paired.setdefault(mod_id // 10, {"id": mod_id // 10})
             entry["corroded" if header == "Corroded" else "text"] = " | ".join(text_lines(s))
     lines = [e for e in paired.values() if "text" in e]
-    return {"slug": slug, "name": h1.get_text(strip=True) if h1 else slug, "variants": variants,
-            "implicit": implicit, "lines": lines}
+    # Where each random line ("<A Random Blessing Buff Affix>") sits among the fixed lines on the Normal card: the
+    # number of fixed lines above it (first on Lone Walker's Boots, last on Immolating World), as the game orders them.
+    random_at: dict[str, int] = {}
+    for card in soup.select("div.card"):
+        if (card_header(card) or "Normal") != "Normal":
+            continue
+        above = 0
+        for el in card.descendants:
+            if isinstance(el, NavigableString):
+                text = el.strip()
+                if (text.startswith("<") and text.endswith(">") and text in variants
+                        and not el.find_parent("span", attrs={"data-modifier-id": True})):
+                    random_at.setdefault(text, above)
+            elif (el.name == "span" and el.has_attr("data-modifier-id") and el.find_parent(class_="tierParent")
+                  and not el.find_parent("span", attrs={"data-modifier-id": True})):
+                above += 1
+        break
+    entry = {"slug": slug, "name": h1.get_text(strip=True) if h1 else slug, "variants": variants,
+             "implicit": implicit, "lines": lines}
+    if random_at:
+        entry["random_at"] = random_at
+    return entry
 
 
 def cmd_bulk(f: Fetcher, kind: str, dry_run: bool) -> None:

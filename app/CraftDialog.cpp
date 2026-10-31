@@ -128,6 +128,25 @@ QString RollEditor::resolved() const {
     return out + text_.mid(last);
 }
 
+QString RollEditor::ranged() const {
+    QString out;
+    qsizetype last = 0;
+    std::size_t i = 0;
+    auto it = rangePattern().globalMatch(text_);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const int decimals = std::max(decimalsOf(m.captured(1)), decimalsOf(m.captured(2)));
+        double lo = m.captured(1).toDouble(), hi = m.captured(2).toDouble();
+        if (lo > hi) std::swap(lo, hi);
+        out += text_.mid(last, m.capturedStart() - last);
+        out += QString("%1(%2-%3)").arg(formatValue(i < values_.size() ? values_[i] : hi, decimals), formatValue(lo, decimals),
+                                        formatValue(hi, decimals));
+        last = m.capturedEnd();
+        ++i;
+    }
+    return out + text_.mid(last);
+}
+
 // One slider per range, defaulting to the top of the range.
 void RollEditor::setText(const QString& text, const std::vector<double>& values) {
     // The same lines again (an editor refreshing after this one's own change): move the sliders, keep the widgets. A
@@ -286,7 +305,13 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
         makeSearchable(organLine_[i]);
         organRoll_[i] = new RollEditor;
         organCorroded_[i] = new QCheckBox("Corroded by the limb's corrosion");
+        organSlot_[i] = new QComboBox;
+        for (int s = 0; s < 3; ++s) organSlot_[i]->addItem(QString("Prefix %1").arg(s + 1), QString("prefix:%1").arg(s));
+        for (int s = 0; s < 3; ++s) organSlot_[i]->addItem(QString("Suffix %1").arg(s + 1), QString("suffix:%1").arg(s));
+        organSlot_[i]->setCurrentIndex(i);
+        organSlot_[i]->setToolTip("The affix slot this line rolled on: the item card shows it there");
         organForm->addRow(QString("Line %1").arg(i + 1), organLine_[i]);
+        organForm->addRow("Rolled on", organSlot_[i]);
         organForm->addRow("", organCorroded_[i]);
         organForm->addRow("", organRoll_[i]);
     }
@@ -783,6 +808,17 @@ QString CraftDialog::legendaryGearType(const std::string& name) const {
     return {};
 }
 
+void CraftDialog::forEachLegendaryLine(const std::function<void(std::size_t)>& fixed,
+                                       const std::function<void(const ChoiceRow&)>& random) const {
+    std::size_t next = 0;   // legendaryChoices_ is sorted by its place
+    for (std::size_t i = 0; i <= legendaryRolls_.size(); ++i) {
+        for (; next < legendaryChoices_.size() && legendaryChoices_[next].at <= static_cast<int>(i); ++next)
+            random(legendaryChoices_[next]);
+        if (i < legendaryRolls_.size()) fixed(i);
+    }
+    for (; next < legendaryChoices_.size(); ++next) random(legendaryChoices_[next]);
+}
+
 // A legendary's implicit lines stay as they are; each other line has exactly one corroded counterpart,
 // which Arrogance (1 line) or Desecration (2 lines) switches to. Mutation adds a Corrosion Base affix of
 // the legendary's gear type (owner).
@@ -819,7 +855,8 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
             auto* row = new QHBoxLayout(holder);
             row->setContentsMargins(0, 0, 0, 0);
             const nlohmann::json corrodedList = variants.value(group + " Corroded", nlohmann::json::array());
-            ChoiceRow choice{group, new QComboBox, new RollEditor, new QCheckBox("Corroded"), !corrodedList.empty()};
+            ChoiceRow choice{group, new QComboBox, new RollEditor, new QCheckBox("Corroded"), !corrodedList.empty(),
+                             l->value("random_at", nlohmann::json::object()).value(group, 0)};
             for (const auto& option : it.value()) choice.pick->addItem(qs(option.get<std::string>()));
             choice.pick->setCurrentIndex(std::clamp(pickSaved.value("index", 0), 0, std::max(0, choice.pick->count() - 1)));
             choice.corroded->setChecked(pickSaved.value("corroded", false));
@@ -876,6 +913,13 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
             });
             ++i;
         }
+        // Random lines go where the game shows them among the fixed lines (Immolating World's last).
+        std::stable_sort(legendaryChoices_.begin(), legendaryChoices_.end(),
+                         [](const ChoiceRow& a, const ChoiceRow& b) { return a.at < b.at; });
+        for (const ChoiceRow& c : legendaryChoices_) legendaryLines_->removeWidget(c.roll->parentWidget());
+        int placed = 0;
+        for (const ChoiceRow& c : legendaryChoices_)
+            legendaryLines_->insertWidget(static_cast<int>(legendaryImplicit_.size()) + c.at + placed++, c.roll->parentWidget());
     }
     // Mutation choices: the Corrosion Base affixes of the legendary's gear type.
     legendaryMutation_->clear();
@@ -978,8 +1022,8 @@ QStringList CraftDialog::resolvedLines() const {
         // added Aember Bases (Mia's Israfel's Laws has no "+120 gear Energy Shield").
         if (!(corrosion_->currentData().toString() == "aember" && hasAemberBase()))
             for (const RollEditor* r : legendaryImplicit_) add(r->resolved());
-        for (const ChoiceRow& c : legendaryChoices_) add(c.roll->resolved());
-        for (const RollEditor* r : legendaryRolls_) add(r->resolved());
+        forEachLegendaryLine([&](std::size_t i) { add(legendaryRolls_[i]->resolved()); },
+                             [&](const ChoiceRow& c) { add(c.roll->resolved()); });
         if (corrosion_->currentData().toString() == "mutation" && !legendaryMutationRoll_->text().isEmpty())
             add(legendaryMutationRoll_->resolved());
         if (corrosion_->currentData().toString() == "aember")
@@ -1024,51 +1068,74 @@ std::vector<CraftDialog::CardRow> CraftDialog::cardRows() const {
             }
         return 2;
     };
-    auto add = [&out](const QString& s, const QString& kind, int tier = 0, bool corroded = false) {
+    auto lines = [](const QString& s) {
         QStringList parts;
         for (const QString& part : s.split(" | "))
             if (!part.trimmed().isEmpty()) parts << part.trimmed();
-        if (!parts.isEmpty()) out.push_back({parts.join('\n'), kind, tier, corroded});
+        return parts.join('\n');
+    };
+    auto addText = [&](const QString& s, const QString& ranged, const QString& kind, int tier = 0, bool corroded = false) {
+        if (!lines(s).isEmpty()) out.push_back({lines(s), kind, tier, corroded, lines(ranged)});
+    };
+    auto add = [&](const RollEditor* r, const QString& kind, int tier = 0, bool corroded = false) {
+        addText(r->resolved(), r->ranged(), kind, tier, corroded);
     };
     if (kind_->currentIndex() == 2) {
         if (!(corrosion_->currentData().toString() == "aember" && hasAemberBase()))
-            for (const RollEditor* r : legendaryImplicit_) add(r->resolved(), "implicit");
-        for (const ChoiceRow& c : legendaryChoices_) add(c.roll->resolved(), "choice", 0, c.corroded->isChecked());
-        for (std::size_t i = 0; i < legendaryRolls_.size(); ++i)
-            add(legendaryRolls_[i]->resolved(), "legendary", 0, legendaryCorroded_[i]->isChecked());
+            for (const RollEditor* r : legendaryImplicit_) add(r, "implicit");
+        forEachLegendaryLine([&](std::size_t i) { add(legendaryRolls_[i], "legendary", 0, legendaryCorroded_[i]->isChecked()); },
+                             [&](const ChoiceRow& c) { add(c.roll, "choice", 0, c.corroded->isChecked()); });
         // A Mutation adds a Corrosion Base affix (all T0 on tlidb); ASSUMED: Aember Bases show the same way.
         if (corrosion_->currentData().toString() == "mutation" && !legendaryMutationRoll_->text().isEmpty())
-            add(legendaryMutationRoll_->resolved(), "mutation", 0, true);
+            add(legendaryMutationRoll_, "mutation", 0, true);
         if (corrosion_->currentData().toString() == "aember")
             for (const RollEditor* r : aemberRoll_)
-                if (!r->text().isEmpty()) add(r->resolved(), "aember", 0, true);
-        if (!blendingRoll_->text().isEmpty()) add(blendingRoll_->resolved(), "blending");
+                if (!r->text().isEmpty()) add(r, "aember", 0, true);
+        if (!blendingRoll_->text().isEmpty()) add(blendingRoll_, "blending");
         return out;
     }
     if (const nlohmann::json* t = typeData()) {
         const QString base = base_->currentData().toString();
         for (const auto& b : t->value("bases", nlohmann::json::array()))
             if (qs(b.value("name", "")) == base)
-                for (const auto& l : b["lines"]) add(qs(l.get<std::string>()), "base");
+                for (const auto& l : b["lines"]) addText(qs(l.get<std::string>()), qs(l.get<std::string>()), "base");
     }
     for (const RollEditor* r : baseAffixes_) {
         bool corroded = false;
         const int tier = baseTier(r->text(), corroded);
-        add(r->resolved(), "base_affix", tier, corroded);
+        add(r, "base_affix", tier, corroded);
     }
-    // A corrosion upgrade raises the affix's tier and marks it corroded.
-    for (const std::vector<AffixRow>* rows : {&prefixes_, &suffixes_})
-        for (const AffixRow& row : *rows)
-            if (row.family->currentIndex() > 0)
-                add(row.roll->resolved(), "affix", tierRank(ss(row.tier->currentData().toString())) - row.upgrade->currentIndex(),
-                    row.upgrade->currentIndex() > 0);
-    if (!blendingRoll_->text().isEmpty()) add(blendingRoll_->resolved(), "blending");
-    if (!towerRoll_->text().isEmpty()) add(towerRoll_->resolved(), "tower");
-    if (kind_->currentIndex() == 1)
-        for (int i = 0; i < 2; ++i)
-            if (!organRoll_[i]->text().isEmpty())
-                add(organLegendary_->currentData().toString() + ": " + organRoll_[i]->resolved(), "organ", 0,
-                    organCorroded_[i]->isChecked());
+    // A corrosion upgrade raises the affix's tier and marks it corroded. A Vorax limb's grafts sit in the affix slot
+    // they rolled on, named after their legendary ("Silent Avowal:Absolve My Sin"; owner, 2026-10-31).
+    for (const std::vector<AffixRow>* rows : {&prefixes_, &suffixes_}) {
+        const bool suffix = rows == &suffixes_;
+        std::vector<std::pair<int, int>> grafts;   // (slot, organ line)
+        if (kind_->currentIndex() == 1)
+            for (int i = 0; i < 2; ++i) {
+                const QStringList slot = organSlot_[i]->currentData().toString().split(':');
+                if (!organRoll_[i]->text().isEmpty() && (slot.value(0) == "suffix") == suffix)
+                    grafts.emplace_back(slot.value(1).toInt(), i);
+            }
+        std::stable_sort(grafts.begin(), grafts.end());
+        auto graft = [&](int i) {
+            const QString from = organLegendary_->currentData().toString() + ":";
+            addText(from + organRoll_[i]->resolved(), from + organRoll_[i]->ranged(), "organ", 0, organCorroded_[i]->isChecked());
+            out.back().suffix = suffix;
+        };
+        std::size_t next = 0;
+        int placed = 0;   // lines in this list so far: a graft goes in once the slots above it are filled
+        for (const AffixRow& row : *rows) {
+            if (row.family->currentIndex() <= 0) continue;
+            for (; next < grafts.size() && grafts[next].first <= placed; ++next, ++placed) graft(grafts[next].second);
+            add(row.roll, "affix", tierRank(ss(row.tier->currentData().toString())) - row.upgrade->currentIndex(),
+                row.upgrade->currentIndex() > 0);
+            out.back().suffix = suffix;
+            ++placed;
+        }
+        for (; next < grafts.size(); ++next) graft(grafts[next].second);
+    }
+    if (!blendingRoll_->text().isEmpty()) add(blendingRoll_, "blending");
+    if (!towerRoll_->text().isEmpty()) add(towerRoll_, "tower");
     return out;
 }
 
@@ -1134,6 +1201,9 @@ nlohmann::json CraftDialog::craftJson() const {
             nlohmann::json line = rollJson(organRoll_[i]);
             line["text"] = ss(organLine_[i]->currentData().toString());   // the non-corroded line
             line["corroded"] = organCorroded_[i]->isChecked();
+            const QStringList slot = organSlot_[i]->currentData().toString().split(':');
+            line["side"] = ss(slot.value(0));
+            line["at"] = slot.value(1).toInt();
             c["organ"]["lines"].push_back(line);
         }
     }
@@ -1212,6 +1282,19 @@ void CraftDialog::loadCraft(const nlohmann::json& c) {
         for (std::size_t i = 0; i < 2 && i < lines.size(); ++i) {
             loading_ = true;
             organCorroded_[i]->setChecked(lines[i].value("corroded", false));
+            // Older items have no slot: the first free prefix slots (the owner's Vorax chest has them so), then the
+            // suffixes. Set it in the Crafter where the game shows otherwise.
+            QString slot;
+            if (lines[i].contains("side")) {
+                slot = QString("%1:%2").arg(qs(lines[i].value("side", "prefix"))).arg(lines[i].value("at", 0));
+            } else {
+                int prefixes = 0;
+                for (const AffixRow& row : prefixes_) prefixes += row.family->currentIndex() > 0;
+                const int earlierPrefixGrafts = i > 0 && organSlot_[0]->currentData().toString().startsWith("prefix") ? 1 : 0;
+                slot = prefixes + earlierPrefixGrafts < 3 ? QString("prefix:%1").arg(earlierPrefixGrafts)
+                                                          : QString("suffix:%1").arg(i > 0 && !earlierPrefixGrafts ? 1 : 0);
+            }
+            organSlot_[i]->setCurrentIndex(std::max(0, organSlot_[i]->findData(slot)));
             loading_ = false;
             organLine_[i]->setCurrentIndex(std::max(0, organLine_[i]->findData(qs(lines[i].value("text", "")))));
             organRoll_[i]->setText(organRoll_[i]->text(), toValues(lines[i]["values"]));

@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QDrag>
 #include <QDragEnterEvent>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -67,6 +68,28 @@ QPixmap blendingPot(bool ultimate, int size) {
     p.drawRoundedRect(QRectF(8.5, 4.5, 15, 4), 2, 2);
     p.end();
     return pot.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+}
+
+QPixmap tierBox(const QString& label, const QColor& color) {
+    QFont font;
+    font.setPixelSize(11);
+    // One size for every box, "T0"'s (owner, 2026-10-31); a longer label ("T0+") gets a smaller font to fit, so the
+    // column stays even.
+    const int w = std::max(QFontMetrics(font).horizontalAdvance("T0"), QFontMetrics(font).horizontalAdvance("T1")) + 8, h = 15;
+    while (font.pixelSize() > 7 && QFontMetrics(font).horizontalAdvance(label) > w - 4) font.setPixelSize(font.pixelSize() - 1);
+    const qreal dpr = 2.0;   // drawn at twice the size for a sharp frame and text
+    QPixmap box(static_cast<int>(w * dpr), static_cast<int>(h * dpr));
+    box.setDevicePixelRatio(dpr);
+    box.fill(Qt::transparent);
+    QPainter p(&box);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, 1));
+    p.setBrush(QColor(30, 20, 18, 220));
+    p.drawRect(QRectF(0.5, 0.5, w - 1, h - 1));
+    p.setFont(font);
+    p.drawText(QRectF(0, 0, w, h), Qt::AlignCenter, label);
+    p.end();
+    return box;
 }
 
 ItemTile::ItemTile(QWidget* parent) : QWidget(parent) {
@@ -355,10 +378,24 @@ void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
     }
     for (std::size_t i = 0; i < card.rows.size(); ++i) {
         const ItemCard::Row& row = card.rows[i];
-        if (i > 0 && row.section != card.rows[i - 1].section) v->addWidget(rule());
+        const bool newSection = i > 0 && row.section != card.rows[i - 1].section;
+        const auto heading = card.headings.find(row.section);
+        if (details_ && heading != card.headings.end() && (i == 0 || newSection)) {
+            // The game's grey band over each section: "Pre-fix (3/3)".
+            QLabel* band = label(heading->second, kDim, 1.05);
+            band->setContentsMargins(8, 3, 8, 3);
+            band->setAutoFillBackground(true);
+            QPalette pal = band->palette();
+            pal.setColor(QPalette::Window, QColor(255, 255, 255, 28));
+            band->setPalette(pal);
+            v->addWidget(band);
+        } else if (newSection) {
+            v->addWidget(rule());
+        }
         const QColor text = row.textColor.isValid() ? row.textColor : kText;
+        const QString shown = details_ && !row.detailText.isEmpty() ? row.detailText : row.text;
         if (!row.marker.isValid() && !row.ritual) {
-            v->addWidget(label(row.text, text));
+            v->addWidget(label(shown, text));
             continue;
         }
         auto* line = new QHBoxLayout;
@@ -369,14 +406,22 @@ void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
             mark->setWordWrap(false);   // a word-wrapped label sizes to its (empty) text and hides the picture
             // The diamonds' size and column: as wide as a diamond, as tall as a line of text, centred in it.
             mark->setPixmap(blendingPot(row.ultimate, 13));
-            mark->setFixedSize(12, mark->fontMetrics().height());
+            mark->setFixedSize(details_ ? 26 : 12, mark->fontMetrics().height());
             mark->setAlignment(Qt::AlignCenter);
+        } else if (details_ && !row.tierLabel.isEmpty()) {
+            mark->setWordWrap(false);
+            mark->setPixmap(tierBox(row.tierLabel, row.marker));
+            mark->setFixedSize(26, std::max(mark->fontMetrics().height(), 16));   // the whole box, however small the font
+            mark->setAlignment(Qt::AlignCenter);
+        } else if (details_) {
+            mark->setFixedWidth(26);
+            mark->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
         } else {
             mark->setFixedWidth(12);
             mark->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
         }
         line->addWidget(mark, 0, Qt::AlignTop);
-        QLabel* body = label(row.text, row.ritual ? QColor("#4fc8e0") : text);
+        QLabel* body = label(shown, row.ritual ? QColor("#4fc8e0") : text);
         if (row.ritual) {
             QFont f = body->font();
             f.setUnderline(true);

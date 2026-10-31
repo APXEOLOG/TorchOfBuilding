@@ -375,7 +375,10 @@
     "text": "(-3–-2) Main Skill Level",
     "corroded": "-1 Main Skill Level"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random skill slot-related affix>": 1
+  }
  },
  "Rock Lizard's Skull": {
   "slug": "Rock_Lizards_Skull",
@@ -1356,7 +1359,14 @@
   "implicit": [
    "+5 Dexterity"
   ],
-  "lines": []
+  "lines": [],
+  "random_at": {
+   "<Random Physical Attack or Spell Damage>": 0,
+   "<Random Fire Attack or Spell Damage>": 0,
+   "<Random Cold Attack or Spell Damage>": 0,
+   "<Random Lightning Attack or Spell Damage>": 0,
+   "<Random Attack or Spell Erosion Damage>": 0
+  }
  },
  "Desire of Survival": {
   "slug": "Desire_of_Survival",
@@ -4642,7 +4652,10 @@
     "text": "+(8–10)% additional damage if the max stacks of Focus Blessing is not lower than the stacks of other Blessings",
     "corroded": "+(11–15)% additional damage if the max stacks of Focus Blessing is not lower than the stacks of other Blessings"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Max Blessing Stacks Affix>": 1
+  }
  },
  "Hand of Malice": {
   "slug": "Hand_of_Malice",
@@ -4809,7 +4822,10 @@
     "text": "+25% Gear Physical Damage",
     "corroded": "+(30–35)% Gear Physical Damage"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Critical Strike or Regain Affix>": 2
+  }
  },
  "On the Sublime": {
   "slug": "On_the_Sublime",
@@ -6639,7 +6655,10 @@
     "text": "Gains 1 Throne at max channeled stacks, up to 10 stacks",
     "corroded": "Gains 2 stacks of Throne every 0.5 s when channeling, up to 10 stacks"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random Max/Min Channeled Stacks affix>": 1
+  }
  },
  "Fiery Oath": {
   "slug": "Fiery_Oath",
@@ -6866,7 +6885,11 @@
     "text": "-40% additional Damage Over Time taken",
     "corroded": "-60% additional Damage Over Time taken"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Curse Affix>": 2,
+   "<A Random Ailment Base Damage Affix>": 2
+  }
  },
  "Shattered Moonlight": {
   "slug": "Shattered_Moonlight",
@@ -8352,7 +8375,10 @@
     "text": "When the sum of All Stats is (165–240) or less, -20% additional Elemental Damage taken",
     "corroded": "When the sum of All Stats is (280–300) or less, -20% additional Elemental Damage taken"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random stat affix>": 3
+  }
  },
  "Silent Avowal": {
   "slug": "Silent_Avowal",
@@ -9066,7 +9092,10 @@
     "text": "Enemies within 8m Nearby Sentries receive Lv. 20 Timid Curse",
     "corroded": "Enemies within 8m Nearby Sentries receive Lv. 40 Timid Curse | +(30–50)% Sentry Duration"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Attack Sentry or Spell Sentry Affix>": 1
+  }
  },
  "Tide of the Styx": {
   "slug": "Tide_of_the_Styx",
@@ -10788,7 +10817,10 @@
     "text": "Intimidated gains an additional base effect: +(13–17)% additional Spell and Ailment Damage taken for each type of crowd control effect the target is under. Stacks up to 6 times",
     "corroded": "Intimidated gains an additional base effect: +(25–30)% additional Spell and Ailment Damage taken for each type of crowd control effect the target is under. Stacks up to 6 times"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random Control Immunity Affix>": 2
+  }
  },
  "Clenched Spring": {
   "slug": "Clenched_Spring",
@@ -11206,7 +11238,10 @@
     "text": "+(13–16)% Main-Hand Weapon Attack Speed",
     "corroded": "+(18–23)% Main-Hand Weapon Attack Speed"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Critical Strike or Weapon Damage Affix>": 4
+  }
  },
  "Blade-Dancer's Edges": {
   "slug": "Blade-Dancers_Edges",
@@ -11605,7 +11640,10 @@
     "text": "+2% Aura Effect per +3% Sealed Mana Compensation",
     "corroded": "+1% Aura Effect per +1% Sealed Mana Compensation"
    }
-  ]
+  ],
+  "random_at": {
+   "<You have a random Lv. 20 Precise Bonus Damage Aura>": 0
+  }
  },
  "Resolution Steps": {
   "slug": "Resolution_Steps",
@@ -12476,7 +12514,10 @@
     "text": "For every Origin of Spirit Magus that affects you, +(10–12)% Movement Speed",
     "corroded": "For every Origin of Spirit Magus that affects you, +(12–15)% Movement Speed"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Origin of Spirit Magus Affix>": 0
+  }
  },
  "Frozen Ripples": {
   "slug": "Frozen_Ripples",
@@ -12781,7 +12822,10 @@
     "text": "+(40–50)% Movement Speed",
     "corroded": "+(51–60)% Movement Speed"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Legendary Affix>": 3
+  }
  },
  "Arcane Shield": {
   "slug": "Arcane_Shield",
@@ -13311,7 +13355,10 @@
     "text": "+9% Max Energy Shield",
     "corroded": "+22% Max Energy Shield"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random Six Gods' blessings affix>": 3
+  }
  },
  "Exemption Thunderhell": {
   "slug": "Exemption_Thunderhell",
@@ -14136,7 +14183,11 @@
     "text": "+(4–5) to All Skills' Levels",
     "corroded": "+(7–8) to All Skills' Levels"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random stat affix>": 1,
+   "<Cooldown Recovery Speed or Duration Bonus>": 1
+  }
  },
  "Warden's Breastpin": {
   "slug": "Wardens_Breastpin",
@@ -14186,7 +14237,10 @@
     "text": "(50–75)% of Critical Strike Rating and Critical Strike Damage are also applied to Minions",
     "corroded": "(75–100)% of Critical Strike Rating and Critical Strike Damage are also applied to Minions"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Minion Damage Affix>": 2
+  }
  },
  "Ocean of Rock": {
   "slug": "Ocean_of_Rock",
@@ -14378,7 +14432,10 @@
     "id": 5128097,
     "text": "50% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random Aura affix>": 2
+  }
  },
  "Illusory Ocean Silk - Iron Rain": {
   "slug": "Illusory_Ocean_Silk_-_Iron_Rain",
@@ -14717,7 +14774,10 @@
     "text": "Solar Ring",
     "corroded": "Corona"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Steep Strike, Demolisher, Shadow Strike Affix>": 2
+  }
  },
  "Crimson Gash": {
   "slug": "Crimson_Gash",
@@ -14939,7 +14999,10 @@
     "text": "+(6–10)% All Stats",
     "corroded": "+(12–15)% All Stats"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random stat buff affix>": 1
+  }
  },
  "Rat King's Megagon Dice": {
   "slug": "Rat_Kings_Megagon_Dice",
@@ -15518,7 +15581,10 @@
     "text": "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing",
     "corroded": "Bonuses to Max Stacks of Tenacity Blessing also apply to Focus Blessing | +1 to Max Tenacity Blessing Stacks"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Blessing Buff Affix>": 3
+  }
  },
  "Realm Beyond Reach": {
   "slug": "Realm_Beyond_Reach",
@@ -15572,7 +15638,11 @@
     "text": "-1 to All Skills' Levels",
     "corroded": "+1 to All Skills' Levels"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Necklace Aember Base Affix>": 1,
+   "<A Random Constellation Affix>": 1
+  }
  },
  "Eternal Sun": {
   "slug": "Eternal_Sun",
@@ -16400,7 +16470,10 @@
     "text": "+1% additional damage per (2–3) Fervor Rating",
     "corroded": "+2% additional damage per 3 Fervor Rating"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random stat affix>": 1
+  }
  },
  "Bodhi Girdle": {
   "slug": "Bodhi_Girdle",
@@ -16438,7 +16511,10 @@
     "text": "+(3.0–4.0)% additional damage for every 1 Combo Point consumed on Critical Strike from Combo Finishers",
     "corroded": "+(4.0–5.0)% additional damage for every 1 Combo Point consumed on Critical Strike from Combo Finishers"
    }
-  ]
+  ],
+  "random_at": {
+   "<A Random Combo Starter or Finisher Affix>": 1
+  }
  },
  "Silent Observer": {
   "slug": "Silent_Observer",
@@ -16771,6 +16847,10 @@
     "text": "+6 to All Stats",
     "corroded": "+16 to All Stats"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random Dirge of the Six Gods>": 3,
+   "<Random Dirge of the Six Gods and Lesser Deities>": 3
+  }
  }
 }
