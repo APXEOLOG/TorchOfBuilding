@@ -242,6 +242,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"cast frequency", "SentryCastFrequency", ModType::Additional},
     {"warcry skill effect", "WarcryEffect", ModType::Additional},
     {"empower effect", "EmpowerEffect", ModType::Additional},
+    // Precise: Disciplined's "The supported skill -17.9% additional Aura Effect": its own multiplier, as for Warcry.
+    {"aura effect", "AuraEffect", ModType::Additional},
     {"empower skill effect", "EmpowerEffect", ModType::Additional},
     {"warcry effect", "WarcryEffect", ModType::Additional},
     {"max life", "MaxLife", ModType::Additional},
@@ -420,7 +422,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
            R"(secondary icy blades|)"
            R"(cannot be supported|energy shield charge|\+?\d+ penetrations?$|\+?\d+ to parabolic|)"
-           R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|deals .* damage equal to |lasts for |)"
+           R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|^[\d.]+% weapon attack damage$|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
            R"(defeating enemies can increase|)"
            // Spirit Magus summons: the minion's own skills and survival; its buff to the player is Origin.
@@ -482,6 +484,9 @@ const std::vector<std::regex>& inertPatterns() {
            R"(bond gaining speed|can obtain bond|projectile size|projectile range|projectile flight duration|)"
            // Fortitude is defensive (owner, 2026-10-27; modelled with defence later).
            R"(cannot block|fortitude)\b)"),
+        // Resurrection Warcry: Weaken lowers the damage you take ("-2% additional damage taken by you for each enemy
+        // affected"), and its restoration ignores Warcry effects; neither touches damage dealt.
+        re(R"(^(weakens nearby enemies|the effect is not affected by warcry effects)\.?$)"),
         // Blocking: the dummy never attacks, so nothing triggered by a block happens (owner, 2026-10-27). Lines that
         // read Block Chance are modelled.
         re(R"(\b(when blocking|on block|triggered on block)\b)"),
@@ -1871,6 +1876,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // Keyword labels some items put in front of a line: "[Beacon] +2 Max Spell Burst".
     static const std::regex kLabel = re(R"(^\[[^\]]+\] )");
     s = std::regex_replace(s, kLabel, "");
+    // Attack Focus: "For every 10 Fervor Rating, the supported skill +3% Critical Strike Rating" -> "the supported skill
+    // +3% Critical Strike Rating for every 10 Fervor Rating", as its additional damage line reads.
+    static const std::regex kForEveryFirst = re(R"(^(for every [\d.]+ fervor rating), (the supported skill .+)$)");
+    s = std::regex_replace(s, kForEveryFirst, "$2 $1");
     static const std::regex kDivinity = re(R"(\(max active divinity: \d+\))");
     static const std::regex kPlusSpace = re(R"(\+ (\d))");
     static const std::regex kSpacePercent = re(R"((\d) %)");

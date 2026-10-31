@@ -343,8 +343,9 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
                 if (*mask == bit(t)) s.damageType = t;
         }
     }
-    // Attack hit components: a "Name:" line names the component whose "Deals X% Weapon Attack Damage" follows.
-    static const std::regex kWeaponPct(R"(deals (\d+(?:\.\d+)?)% weapon attack damage)");
+    // Attack hit components: a "Name:" line names the component whose "Deals X% Weapon Attack Damage" follows; some
+    // cards leave out "Deals" (Berserking Blade's "Sweep Slash:" / "Steep Strike:" then "421% Weapon Attack Damage").
+    static const std::regex kWeaponPct(R"((?:^|deals )(\d+(?:\.\d+)?)% weapon attack damage)");
     // Combo stages (owner): "Deals 6 hit(s) of damage in total"; the Finisher deals one more hit per Combo Point
     // consumed, up to a cap (Crescent Slash), or one more Clone per point with its own falloff (Spectral Slash).
     static const std::regex kHits(R"(deals (\d+) hit(?:\(s\)|s)? of damage in total)");

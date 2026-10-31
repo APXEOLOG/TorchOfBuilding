@@ -100,7 +100,8 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
 }
 
 double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
-    if (mod.effectStat.empty()) return 1.0;
+    // A line of the effect stat itself (an aura's own "additional Aura Effect") is not scaled by it.
+    if (mod.effectStat.empty() || mod.stat == mod.effectStat) return 1.0;
     EvalContext ectx = ctx;
     if (!mod.effectScope.empty()) ectx.skillName = mod.effectScope;
     ectx.damageTypes = 0;
@@ -110,10 +111,11 @@ double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
     // +X%" (Long Shot), which does not reach the basic effect.
     if (mod.effectStat == "FervorBaseEffect") return 1.0 + sum(ModType::Increased, {"FervorEffect"}, ectx) / 100.0;
     // Warcry Effect (tlidb Warcry manual): x (1 + non-additional bonuses) x (1 + each additional bonus); Empower Effect
-    // the same (Harmonious Field's "+33% additional Empower Effect for every 1 channeled stack").
+    // the same (Harmonious Field's "+33% additional Empower Effect for every 1 channeled stack"), and Aura Effect.
     const double extra = mod.effectStat == "FervorEffect"    ? more({"FervorExtraEffect"}, ectx)
                          : mod.effectStat == "WarcryEffect"  ? more({"WarcryEffect"}, ectx)
                          : mod.effectStat == "EmpowerEffect" ? more({"EmpowerEffect"}, ectx)
+                         : mod.effectStat == "AuraEffect"    ? more({"AuraEffect"}, ectx)
                                                              : 1.0;
     return (1.0 + (sum(ModType::Increased, {mod.effectStat}, ectx) + crowdControl) / 100.0) * extra;
 }

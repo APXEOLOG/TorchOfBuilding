@@ -1358,3 +1358,19 @@ TEST_CASE("Speeds and Double Damage for a kind of skill, Frail Effect, Defensive
     CHECK(frail.mods[0].type == ModType::Increased);
     CHECK(parseModLine("+20% Defensive Skill Effect").inert);
 }
+
+TEST_CASE("Attack Focus's crit line and additional Aura Effect") {
+    ParseResult focus = parseModLine("For every 10 Fervor Rating, the supported skill +3% Critical Strike Rating");
+    REQUIRE(focus.ok);
+    CHECK(focus.mods.at(0).stat == "CritRating");
+    REQUIRE(focus.mods[0].per.has_value());
+    CHECK(focus.mods[0].per->per == 10.0);
+    ParseResult aura = parseModLine("The supported skill -17.9% additional Aura Effect");
+    REQUIRE(aura.ok);
+    CHECK(aura.mods.at(0).stat == "AuraEffect");
+    CHECK(aura.mods[0].type == ModType::Additional);
+    CHECK(parseModLine("421% Weapon Attack Damage").inert);
+    // Resurrection Warcry's Weaken only lowers the damage you take.
+    CHECK(parseModLine("Weakens Nearby enemies.").inert);
+    CHECK(parseModLine("The effect is not affected by Warcry effects.").inert);
+}

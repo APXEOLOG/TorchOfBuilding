@@ -4781,3 +4781,14 @@ TEST_CASE("Full DPS: the main skill plus the active skills marked to be included
     CHECK(both.dps == Approx(main + other));
     CHECK(buildDps(gameData(), b) == Approx(main + other));
 }
+
+TEST_CASE("Weapon damage lines without \"Deals\": Berserking Blade's Sweep Slash and Steep Strike") {
+    nlohmann::json b = youga();
+    b["skills"]["active"][2] = {{"name", "Berserking Blade"}, {"supports", nlohmann::json::array()}, {"level", 20}};
+    b["skills"]["main"] = "Berserking Blade";
+    const BuildState s = loadBuild(gameData(), b);
+    REQUIRE(s.main.attackComponents.size() == 2);
+    CHECK(s.main.attackComponents[0].name == "sweep slash");
+    CHECK(s.main.attackComponents[1].name == "steep strike");
+    CHECK(s.main.attackComponents[1].weaponDamagePct == Approx(2.0 * s.main.attackComponents[0].weaponDamagePct).epsilon(0.01));
+}
