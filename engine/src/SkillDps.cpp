@@ -60,7 +60,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ProjectileSpeedToDamage", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
@@ -983,6 +983,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                               share / 100.0 * speed));
         break;
     }
+    // Blind Vision: "(80–95)% of the Projectile Speed bonus is also applied to Projectile Damage": that share of the
+    // increased Projectile Speed as increased damage for Projectile skills (owner, 2026-11-01).
+    if (const double share = base("ProjectileSpeedToDamage"); share > 0.0) {
+        Mod m = builtin("Damage", ModType::Increased, share / 100.0 * db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx),
+                        "Projectile Speed bonus as Projectile Damage");
+        m.requiredTags = bit(SkillTag::Projectile);
+        db.add(m);
+    }
     // Mobility Skills (owner, 2026-10-28). With Config "used mobility skill recently" the player casts the equipped
     // Mobility Skill just often enough to keep its effects up: once per 4 s ("recently"; the "for 4-5 s after using a
     // Mobility Skill" buffs stay up too). Each cast takes its cast time from the main skill; its own damage is not
@@ -1113,6 +1121,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.flags["ignited"] = true;
     for (const std::string& a : build.externalAilments)
         if ((a == "ignite" || a == "Ignite") && !cfg.flags.contains("ignited")) cfg.flags["ignited"] = true;
+    // "for every +1% Ignite Chance above 100%": all of that ailment's chance past 100% (owner, 2026-11-01).
+    for (const char* ailment : {"ignite", "wilt", "trauma"})
+        cfg.vars[std::string(ailment) + " chance above 100"] = std::max(0.0, groupSum("AilmentChance", ailment) - 100.0);
     // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
     // reduction does nothing here).
     if (flagSet("InflictFireInfiltration")) {

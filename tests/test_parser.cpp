@@ -1432,3 +1432,59 @@ TEST_CASE("Berserking Blade's lines: Desperation, Rampage, Skill Area, Ghost Sla
     REQUIRE(ranger.ok);
     CHECK(ranger.mods.at(0).stat == "DamageTaken");
 }
+
+TEST_CASE("Wordings of stats the engine has: Warcry duration, Projectile crits, Proximity, Max type damage, off-hand slot") {
+    const ParseResult warcry = parseModLine("7.5% Warcry Skill Effect Duration");
+    REQUIRE(warcry.ok);
+    CHECK(warcry.mods.at(0).stat == "SkillEffectDuration");
+    CHECK(warcry.mods[0].requiredTags == bit(SkillTag::Warcry));
+    CHECK(parseModLine("+4 to Projectile Quantity for this skill").mods.at(0).stat == "ProjectileQuantity");
+    const ParseResult critDamage = parseModLine("+21% additional Projectile Skill Critical Strike Damage against Distant enemies");
+    REQUIRE(critDamage.ok);
+    CHECK(critDamage.mods.at(0).stat == "CritHitDamage");
+    CHECK(critDamage.mods[0].requiredTags == bit(SkillTag::Projectile));
+    const ParseResult onCrit = parseModLine("+16% additional damage on Projectile Critical Strike");
+    REQUIRE(onCrit.ok);
+    CHECK(onCrit.mods.at(0).stat == "CritHitDamage");
+    CHECK(onCrit.mods[0].requiredTags == bit(SkillTag::Projectile));
+    const ParseResult proximity = parseModLine("+15% additional Physical Damage against enemies in Proximity");
+    REQUIRE(proximity.ok);
+    CHECK(proximity.mods.at(0).damageTypes == bit(DamageType::Physical));
+    CHECK(proximity.mods[0].conditions.at(0).negate);
+    const ParseResult maxLightning = parseModLine("+14% additional Max Lightning Damage");
+    REQUIRE(maxLightning.ok);
+    CHECK(maxLightning.mods.at(0).stat == "MaxDamage");
+    CHECK(maxLightning.mods[0].damageTypes == bit(DamageType::Lightning));
+    const ParseResult offHand = parseModLine("+120% Lightning Damage when your off-hand weapon slot is empty");
+    REQUIRE(offHand.ok);
+    CHECK(offHand.mods.at(0).conditions.at(0).flag == "off-hand slot empty");
+    // The dummy is never defeated.
+    const ParseResult undefeated = parseModLine("+72% Area Damage if no enemies are defeated recently");
+    REQUIRE(undefeated.ok);
+    CHECK(undefeated.mods.at(0).conditions.empty());
+}
+
+TEST_CASE("Owner's answers, 2026-11-01: Triggered Skills, area center, Proximity falloff, ailment chance above 100%, slots") {
+    const ParseResult triggered = parseModLine("+9% damage for Triggered Skills");
+    REQUIRE(triggered.ok);
+    CHECK(triggered.mods.at(0).conditions.at(0).flag == "skill triggered");
+    const ParseResult center = parseModLine("Area Skills deal up to +32% additional damage to enemies at the center");
+    REQUIRE(center.ok);
+    CHECK(center.mods.at(0).type == ModType::Additional);
+    CHECK(center.mods[0].requiredTags == bit(SkillTag::Area));
+    const ParseResult falloff = parseModLine(
+        "Deals up to +40% additional Attack Damage to enemies in proximity, and this damage reduces as the distance from the enemy grows");
+    REQUIRE(falloff.ok);
+    CHECK(falloff.mods.at(0).value == 40.0);
+    CHECK(falloff.mods[0].conditions.at(0).negate);
+    const ParseResult ignite = parseModLine("+3% additional Ignite Damage, up to +150% , for every +1% Ignite Chance above 100%");
+    REQUIRE(ignite.ok);
+    CHECK(ignite.mods.at(0).stat == "IgniteDamage");
+    CHECK(ignite.mods[0].per->var == "ignite chance above 100");
+    CHECK(ignite.mods[0].per->limit == 150.0);
+    CHECK(parseModLine("85% of the Projectile Speed bonus is also applied to Projectile Damage").mods.at(0).stat ==
+          "ProjectileSpeedToDamage");
+    const ParseResult slot = parseModLine("When an Attack Skill is equipped in the second slot, +10% damage");
+    REQUIRE(slot.ok);
+    CHECK(slot.mods.at(0).conditions.at(0).flag == "attack skill in second slot");
+}

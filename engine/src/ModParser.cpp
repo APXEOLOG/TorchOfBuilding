@@ -776,6 +776,70 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // "7.5% Warcry Skill Effect Duration" (Pactspirits): Skill Effect Duration for Warcry skills (their buffs' uptime).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?warcry skill effect duration$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SkillEffectDuration", m[2].matched ? ModType::Additional : ModType::Increased,
+                                            std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Warcry);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "+4 to Projectile Quantity for this skill" (follower mods): the same as "+4 Projectile Quantity".
+        r.push_back(Rule{re(R"(^([+-]?\d+) to projectile quantity$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ProjectileQuantity", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^ailment chance step (ignite|wilt|trauma) ([+-]?[\d.]+) ([\d.]+) ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string ailment = m[1].str();
+                             const std::string stat = ailment == "ignite" ? "IgniteDamage" : ailment == "wilt" ? "WiltDamage" : "TraumaDamage";
+                             Mod mod = make(stat, ModType::Additional, std::stod(m[2].str()));
+                             mod.per = PerStat{.var = ailment + " chance above 100", .per = std::stod(m[4].str()),
+                                               .limit = std::stod(m[3].str()), .exact = true};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^projectile speed to damage ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ProjectileSpeedToDamage", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Nether King: "+16% additional damage on Projectile Critical Strike": on crits of Projectile skills.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional damage on ((?:[a-z-]+ )+)critical strike$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("CritHitDamage", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Nether King: "+15% additional Physical Damage against enemies in Proximity": the dummy is in Proximity unless
+        // the Config says the player stands further away (as "damage taken by enemies in Proximity").
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional ((?:[a-z-]+ )*)damage against enemies in proximity$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             mod.conditions.push_back({kNotInProximity, true});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Nether King: "+14% additional Max Lightning Damage": the top of that type's damage range.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional max ((?:[a-z-]+ )+)damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("MaxDamage", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "+21% additional Projectile Skill Critical Strike Damage": additional crit damage for that kind of skill.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional ((?:[a-z-]+ )+)critical strike damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("CritHitDamage", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Skill Area: only read by Berserking Blade: Rampage, "29% of the bonuses and additional bonuses to Skill Area is
         // also applied to the skill's additional Steep Strike Damage" (SkillDps).
         r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?skill area$)"),
@@ -2349,6 +2413,21 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^([+-]?[\d.]+% additional (?:[a-z]+ )*?damage (?:over time )?taken) by cursed enemies\.?$)"), "cursed enemies $1"},
         // Fire Explosion: "+25 Affliction Per Second if the supported skill has dealt damage recently": always, on the dummy.
         {re(R"(^(.+) if the supported skill has dealt damage recently$)"), "$1"},
+        // "+(72–86)% Area Damage if no enemies are defeated recently": the dummy is never defeated.
+        {re(R"(^(.+) if no enemies are defeated recently$)"), "$1"},
+        // "+9% damage for Triggered Skills": a skill something triggers (owner, 2026-11-01: anything that mentions trigger).
+        {re(R"(^(.+) for triggered skills$)"), "$1 when this skill is triggered"},
+        // The dummy stands at the center of an area and in Proximity (owner, 2026-11-01): the full bonus.
+        {re(R"(^area skills deal up to ([+-]?[\d.]+)% additional damage to enemies at the center$)"), "$1% additional area damage"},
+        {re(R"(^deals up to ([+-]?[\d.]+)% additional (\w+) damage to enemies in proximity, and this damage reduces as the distance from the enemy grows$)"),
+         "$1% additional $2 damage against enemies in proximity"},
+        // "+3% additional Ignite Damage, up to +150% , for every +1% Ignite Chance above 100%" (owner, 2026-11-01: all of
+        // that ailment's chance above 100% counts).
+        {re(R"(^([+-]?[\d.]+)% additional (ignite|wilt|trauma) damage, up to \+?([\d.]+)% ?, for every \+?([\d.]+)% \2 chance above 100%$)"),
+         "ailment chance step $2 $1 $3 $4"},
+        // Blind Vision: "(80–95)% of the Projectile Speed bonus is also applied to Projectile Damage": an increased bonus
+        // (owner, 2026-11-01).
+        {re(R"(^([\d.]+)% of the projectile speed bonus is also applied to projectile damage$)"), "projectile speed to damage $1%"},
         // Warlord: "+8 Affliction inflicted per second by Minions" is a minion line, like its "+15% Minion Affliction
         // Effect": it counts only for Affliction the minions inflict, not yours (owner, 2026-10-29).
         {re(R"(^([+-]?[\d.]+) (affliction inflicted per second) by minions$)"), "$1 minion $2"},
@@ -4090,6 +4169,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // one. "when no enemies are nearby": a Config switch, off against the dummy. "for manually used supported skill":
     // not a triggered cast (Config "skill triggered" off).
     static const std::regex kUnarmed = re(R"(^(.*) when unarmed$)");
+    // "+(120–150)% Lightning Damage when your off-hand weapon slot is empty" (Thunder Branch): set from the worn gear.
+    static const std::regex kOffHandEmpty = re(R"(^(.*) when your off-hand weapon slot is empty$)");
+    // "When an Attack Skill is equipped in the second slot, +10% damage": the active skill slots in order (owner,
+    // 2026-11-01); set from the build's skills. ASSUMED: the bonus is for every skill, not only that one.
+    static const std::regex kSlotEquipped =
+        re(R"(^when an? (attack|spell|empower) skill is equipped in the (second|third|fourth|fifth) slot, (.+)$)");
     static const std::regex kElementalAilments = re(R"(^(.*) to enemies with elemental ailments$)");
     static const std::regex kNoEnemiesNearby = re(R"(^(.*) when no enemies are (nearby|in proximity)$)");
     static const std::regex kWhenElite = re(R"(^(.*) when (?:there is )?an elite is (nearby|in proximity)$)");
@@ -4210,6 +4295,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kUnarmed)) {
             conditions.push_back({"unarmed"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kSlotEquipped)) {
+            conditions.push_back({m[1].str() + " skill in " + m[2].str() + " slot"});
+            s = m[3].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kOffHandEmpty)) {
+            conditions.push_back({"off-hand slot empty"});
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kElementalAilments)) {

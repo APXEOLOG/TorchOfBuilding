@@ -536,6 +536,13 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         // Triggered skills cannot activate Spell Burst, except through Burst Activation, which "attempts to trigger the
         // supported skill's Spell Burst" (owner, 2026-10-30).
         if (skill == b.main.name && name == "Activation Medium: Burst Activation") b.main.triggerCanBurst = true;
+        // A main skill a support triggers counts as a Triggered Skill (owner, 2026-11-01: anything that mentions
+        // trigger), for "when this skill is triggered" and "for Triggered Skills".
+        if (skill == b.main.name && card && card->contains("description")) {
+            std::string text = (*card)["description"].dump();
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (text.find("trigger") != std::string::npos) b.config.flags["skill triggered"] = true;
+        }
         if (name == "Clockwork Core") {
             if (skill == b.main.name) {
                 b.main.clockworkCore = true;
@@ -606,9 +613,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     for (auto it = vars.begin(); it != vars.end(); ++it) b.config.vars[it.key()] = it.value().get<double>();
     // "When holding a one-handed weapon / a two-handed weapon / a shield" from the worn weapons' types (a crafted item's
     // "craft.type", e.g. "One-Handed Sword", "STR Shield"); without a type the Config switches stay as set.
+    bool offHandWorn = false;
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         const std::string slot = item.value("slot", "");
         if (slot != "Main Hand" && slot != "Off Hand") continue;
+        offHandWorn = offHandWorn || slot == "Off Hand";
         std::string type = item.value("type", "");
         if (type.empty() && item.contains("craft") && item["craft"].is_object()) type = item["craft"].value("type", "");
         static const std::set<std::string> kOneHanded = {"Claw", "Dagger", "Wand", "Rod", "Scepter", "Cane", "Pistol"};
@@ -617,6 +626,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         else if (type.starts_with("Two-Handed") || kTwoHanded.contains(type)) b.config.flags["holding a two-handed weapon"] = true;
         else if (type.ends_with("Shield")) b.config.flags["holding a shield"] = true;
     }
+    if (!offHandWorn) b.config.flags["off-hand slot empty"] = true;   // "when your off-hand weapon slot is empty"
     if (cfg.contains("enemy")) {
         b.enemyResistance = cfg["enemy"].value("resistance", 30.0);
         b.enemyArmorPhysical = cfg["enemy"].value("armor_physical", 50.0);
@@ -853,6 +863,19 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
         b.config.flags["cursed"] = true;
         if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
+    }
+    // "When an Attack Skill is equipped in the second slot": the active skill slots in order (owner, 2026-11-01).
+    {
+        static const char* kOrdinals[] = {"first", "second", "third", "fourth", "fifth"};
+        const nlohmann::json active = skills.value("active", nlohmann::json::array());
+        for (std::size_t i = 0; i < active.size() && i < std::size(kOrdinals); ++i) {
+            if (!active[i].is_object()) continue;
+            const nlohmann::json* card = data.skill(active[i].value("name", ""));
+            const TagMask tags = card ? cardTags(*card) : 0;
+            for (const auto& [tag, kind] : {std::pair{SkillTag::Attack, "attack"}, std::pair{SkillTag::Spell, "spell"},
+                                            std::pair{SkillTag::Empower, "empower"}})
+                if (tags & bit(tag)) b.config.flags[std::string(kind) + " skill in " + kOrdinals[i] + " slot"] = true;
+        }
     }
     for (const auto& s : skills.value("active", nlohmann::json::array())) {
         if (!s.is_object() || s.value("name", "").empty()) continue;   // empty skill slot

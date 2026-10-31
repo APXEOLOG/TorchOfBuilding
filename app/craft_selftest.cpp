@@ -394,9 +394,9 @@ int main(int argc, char* argv[]) {
         // base affix purple, T0 lines red and T1 orange; a Vorax limb's base affix red, its T2 line purple, its graft
         // named after the legendary. Wearing moves an item between slots and back to the inventory.
         {
-            nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
+            nlohmann::json mia2 = readJson(dataDir / "builds" / "Mia_Sage_2.json");
             GearEditor cardTab(data);
-            cardTab.setBuild(&mia);
+            cardTab.setBuild(&mia2);
             auto marker = [](const ItemCard& card, const QString& start) -> QColor {
                 for (const ItemCard::Row& r : card.rows)
                     if (r.text.startsWith(start)) return r.marker.isValid() ? r.marker : QColor(Qt::transparent);
@@ -456,23 +456,23 @@ int main(int argc, char* argv[]) {
             // not move).
             {
                 const nlohmann::json* belt = nullptr;
-                for (const auto& it : mia["inventory"])
-                    if (it.value("id", 0LL) == mia["equipped"]["Belt"].get<long long>()) belt = &it;
+                for (const auto& it : mia2["inventory"])
+                    if (it.value("id", 0LL) == mia2["equipped"]["Belt"].get<long long>()) belt = &it;
                 CraftDialog reblend(data, "Belt", *belt);
                 QComboBox* blend = nullptr;
                 for (QComboBox* c : reblend.findChildren<QComboBox*>())
                     if (c->findText("[Bunch]", Qt::MatchStartsWith) >= 0) blend = c;
                 if (blend) blend->setCurrentIndex(blend->findText("[Bunch]", Qt::MatchStartsWith));
-                const nlohmann::json after = reblend.item();
-                std::printf("    reblended belt: %s\n", after["lines"].dump().c_str());
-                const std::string lines = after["lines"].dump();
+                const nlohmann::json reblended = reblend.item();
+                std::printf("    reblended belt: %s\n", reblended["lines"].dump().c_str());
+                const std::string lines = reblended["lines"].dump();
                 check(blend && lines.find("[Bunch]") != std::string::npos && lines.find("[Affliction]") == std::string::npos &&
-                          after["craft"]["blending"].value("text", "").starts_with("[Bunch]"),
+                          reblended["craft"]["blending"].value("text", "").starts_with("[Bunch]"),
                       "a legendary belt's Blending Ritual can be changed in the Crafter");
             }
             // A legendary's board (owner, 2026-10-31: the same style as crafting): its lines in the game's order, the base
             // line plain, the rest T1 (T0 corroded); picking a line shows its editor alone.
-            for (const auto& it : mia["inventory"])
+            for (const auto& it : mia2["inventory"])
                 if (it.value("id", 0LL) == 15) {   // Immolating World
                     CraftDialog world(data, "Amulet", it);
                     const QStringList lines = world.legendaryBoardLines();
@@ -521,7 +521,7 @@ int main(int argc, char* argv[]) {
                           row(laws, "+33% Blessing Duration")->tierLabel == "T0",
                       "Details: tier boxes, section counts, roll ranges; Vorax grafts lead the Pre-fix section");
                 // A graft sits in the slot it rolled on (owner, 2026-10-31): Wield My Sword moved to the second suffix.
-                for (auto& it : mia["inventory"])
+                for (auto& it : mia2["inventory"])
                     if (it.value("id", 0LL) == 10) {
                         const nlohmann::json saved = it;
                         it["craft"]["organ"]["lines"][1]["side"] = "suffix";
@@ -602,12 +602,12 @@ int main(int argc, char* argv[]) {
                     // The Gear tab's inventory has a search box too: name or line words.
                     const int all = cardTab.inventoryShown();
                     cardTab.searchInventory("vorax");
-                    const int vorax = cardTab.inventoryShown();
+                    const int voraxShown = cardTab.inventoryShown();
                     cardTab.searchInventory("block ratio");
-                    const int block = cardTab.inventoryShown();
+                    const int blockShown = cardTab.inventoryShown();
                     cardTab.searchInventory("");
-                    std::printf("    inventory search: %d shown, vorax %d, block ratio %d\n", all, vorax, block);
-                    check(vorax > 0 && vorax < all && block > 0 && block < all && cardTab.inventoryShown() == all,
+                    std::printf("    inventory search: %d shown, vorax %d, block ratio %d\n", all, voraxShown, blockShown);
+                    check(voraxShown > 0 && voraxShown < all && blockShown > 0 && blockShown < all && cardTab.inventoryShown() == all,
                           "the inventory's search box filters by name or affix");
                     wizard.chooseSlot("Boots");
                     wizard.chooseType("Vorax Limb");
@@ -623,7 +623,7 @@ int main(int argc, char* argv[]) {
                     const bool picked = wizard.chooseItem("Headless Cleric Wand");
                     const nlohmann::json chosen = wizard.item();
                     CraftDialog craft(data, wizard.craftSlot(), chosen);
-                    const std::string crafted = craft.item()["lines"].dump();
+                    const std::string craftedLines = craft.item()["lines"].dump();
                     const ItemCard hover = cardTab.cardForItem(chosen);
                     // The crafting board, as the game's (owner's screenshots, 2026-10-31): a slot's possible affixes with
                     // their range up to T1 ("+(28-180) Max Mana"), greyed with the game's reasons; at most 2 Advanced;
@@ -726,12 +726,12 @@ int main(int argc, char* argv[]) {
                               twoHanded.contains("Two-Handed Sword") && !twoHanded.contains("Wand") &&
                               !twoHanded.contains("Vorax Limb") && picked && wizard.craftSlot() == "Main Hand" &&
                               chosen["craft"].value("base", "") == "Headless Cleric Wand" &&
-                              crafted.find("+40% Spell Damage") != std::string::npos && hover.typeLine == "Wand(One-Handed)",
+                              craftedLines.find("+40% Spell Damage") != std::string::npos && hover.typeLine == "Wand(One-Handed)",
                           "the New item wizard: slots, base types, rarity, items and their Crafter");
                 }
                 // A legendary takes 1 base affix, its Mutation's Corrosion Base; only gloves made from First Aember take
                 // up to 4 (owner, 2026-10-31).
-                for (auto& it : mia["inventory"])
+                for (auto& it : mia2["inventory"])
                     if (it.value("id", 0LL) == 9) {   // Israfel's Laws, not made from First Aember
                         const nlohmann::json saved = it;
                         it["craft"]["corrosion"] = "mutation";
@@ -754,7 +754,7 @@ int main(int argc, char* argv[]) {
                       "a graft with no saved slot takes a free one");
             }
             // Every blend shows the pot, a plain one with no ritual name too (owner, 2026-10-31: Frail had a diamond).
-            for (auto& it : mia["inventory"])
+            for (auto& it : mia2["inventory"])
                 if (it.value("id", 0LL) == 18) {
                     const nlohmann::json saved = it;
                     it["craft"]["blending"]["text"] = "Inflicts Frail when dealing Spell Damage";
@@ -764,7 +764,7 @@ int main(int argc, char* argv[]) {
                           "a blend with no ritual name shows its line with the gold pot");
                     it = saved;
                 }
-            const long long ring1 = mia["equipped"]["Ring 1"].get<long long>(), ring2 = mia["equipped"]["Ring 2"].get<long long>();
+            const long long ring1 = mia2["equipped"]["Ring 1"].get<long long>(), ring2 = mia2["equipped"]["Ring 2"].get<long long>();
             // A worn item dragged onto the inventory is taken off; an inventory item dropped there stays where it is.
             {
                 TileGrid* bag = nullptr;
@@ -781,23 +781,23 @@ int main(int argc, char* argv[]) {
                     return true;
                 };
                 long long loose = 0;
-                for (const auto& it : mia["inventory"]) {
+                for (const auto& it : mia2["inventory"]) {
                     const long long id = it.value("id", 0LL);
-                    bool worn = false;
-                    for (const auto& [slot, wornId] : mia["equipped"].items()) worn = worn || wornId.get<long long>() == id;
-                    if (!worn) loose = id;
+                    bool isWorn = false;
+                    for (const auto& [slot, wornId] : mia2["equipped"].items()) isWorn = isWorn || wornId.get<long long>() == id;
+                    if (!isWorn) loose = id;
                 }
-                const bool tookOff = bag && dropOnBag(ring1) && !mia["equipped"].contains("Ring 1");
+                const bool tookOff = bag && dropOnBag(ring1) && !mia2["equipped"].contains("Ring 1");
                 const bool looseRefused = bag && loose && !dropOnBag(loose);
                 cardTab.wear("Ring 1", ring1);
-                check(tookOff && looseRefused && mia["equipped"].value("Ring 1", 0LL) == ring1,
+                check(tookOff && looseRefused && mia2["equipped"].value("Ring 1", 0LL) == ring1,
                       "dragging a worn item to the inventory takes it off");
             }
             const bool moved = cardTab.wear("Ring 2", ring1);   // a drop from one ring slot onto the other
             const bool helmetOnRing = cardTab.wear("Ring 1", 1);
             const bool off = cardTab.wear("Ring 2", 0);
-            check(moved && !helmetOnRing && off && !mia["equipped"].contains("Ring 1") && !mia["equipped"].contains("Ring 2") &&
-                      std::none_of(mia["items"].begin(), mia["items"].end(),
+            check(moved && !helmetOnRing && off && !mia2["equipped"].contains("Ring 1") && !mia2["equipped"].contains("Ring 2") &&
+                      std::none_of(mia2["items"].begin(), mia2["items"].end(),
                                    [&](const nlohmann::json& i) { return i.value("id", 0LL) == ring2; }),
                   "wearing an item moves it out of its old slot; a helmet does not go on a finger");
             // The game's pictures (scraper `images`) are not in git; with them, a Vorax limb has its own (tlidb's hover).
@@ -842,11 +842,11 @@ int main(int argc, char* argv[]) {
             const bool mainLocked = mainFull && mainFull->isChecked() && !mainFull->isEnabled();
             if (curseFull) curseFull->setChecked(true);
             const bool flagged = skillBuild["skills"]["active"][4].value("full_dps", false);
-            const tob::FullDpsResult full = tob::calculateFullDps(game, skillBuild);
+            const tob::FullDpsResult fullDps = tob::calculateFullDps(game, skillBuild);
             if (curseFull) curseFull->setChecked(false);
-            std::printf("    full DPS: %.4g alone, %.4g with Biting Cold (%zu parts)\n", alone, full.dps, full.parts.size());
-            check(mainLocked && flagged && full.parts.size() == 2 && full.parts[1].skill == "Biting Cold" &&
-                      std::abs(full.dps - (alone + full.parts[1].dps)) <= full.dps * 1e-9 &&
+            std::printf("    full DPS: %.4g alone, %.4g with Biting Cold (%zu parts)\n", alone, fullDps.dps, fullDps.parts.size());
+            check(mainLocked && flagged && fullDps.parts.size() == 2 && fullDps.parts[1].skill == "Biting Cold" &&
+                      std::abs(fullDps.dps - (alone + fullDps.parts[1].dps)) <= fullDps.dps * 1e-9 &&
                       !skillBuild["skills"]["active"][4].contains("full_dps") &&
                       std::abs(tob::buildDps(game, skillBuild) - alone) <= alone * 1e-9,
                   "Skills tab: Full DPS ticks add a skill's DPS, the main skill always counted");
@@ -1548,10 +1548,10 @@ int main(int argc, char* argv[]) {
         check(youga["traits"]["nodes"].size() == 1 && page.boardTraits().filter("|picked").size() == 1, "Reset All leaves the base trait");
 
         // Columns: Mia's Sage, with her Special slot and her Scent Bottle; her DPS stays pinned.
-        nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
-        const double miaDps = dpsOf(mia);
-        page.setBuild(&mia);
-        check(std::abs(dpsOf(mia) - miaDps) <= miaDps * 1e-9 && page.memoryInventoryLabels().size() == 4 &&
+        nlohmann::json mia2 = readJson(dataDir / "builds" / "Mia_Sage_2.json");
+        const double miaDps = dpsOf(mia2);
+        page.setBuild(&mia2);
+        check(std::abs(dpsOf(mia2) - miaDps) <= miaDps * 1e-9 && page.memoryInventoryLabels().size() == 4 &&
                   page.memoryInventoryLabels()[3].endsWith("(worn: Special)"),
               "Mia's Sage keeps her DPS on the Hero page, her Special slot memory in the inventory");
         check(page.boardTraits().contains("Scent of Ambition|picked|3") && page.boardTraits().contains("Elixir of Immortality|open"),
@@ -1592,19 +1592,19 @@ int main(int argc, char* argv[]) {
         }
         // A second revived memory can be kept, but not worn while her revived Origin is (owner, 2026-10-31).
         {
-            nlohmann::json spare = mia["hero_memories"][1];
+            nlohmann::json spare = mia2["hero_memories"][1];
             spare.erase("slot");
             spare["id"] = 900;
-            spare["revival"] = mia["hero_memories"][0]["revival"];
-            mia["memory_inventory"].push_back(spare);
-            const nlohmann::json worn = mia["hero_memories"][1];
-            check(!page.wearMemory(1, 900) && mia["hero_memories"][1] == worn, "a revived memory cannot be worn beside another revived one");
+            spare["revival"] = mia2["hero_memories"][0]["revival"];
+            mia2["memory_inventory"].push_back(spare);
+            const nlohmann::json worn = mia2["hero_memories"][1];
+            check(!page.wearMemory(1, 900) && mia2["hero_memories"][1] == worn, "a revived memory cannot be worn beside another revived one");
             page.deleteMemory(900);
         }
         page.clickTrait("Elixir of Immortality");
-        check(mia["traits"]["picks"][1] == "Elixir of Immortality", "picking a column's other trait swaps it");
+        check(mia2["traits"]["picks"][1] == "Elixir of Immortality", "picking a column's other trait swaps it");
         page.clickTrait("Scent of Ambition");
-        check(std::abs(dpsOf(mia) - miaDps) <= miaDps * 1e-9, "and swapping back gives the same DPS");
+        check(std::abs(dpsOf(mia2) - miaDps) <= miaDps * 1e-9, "and swapping back gives the same DPS");
         shot(&page, "hero_sage.png");
         page.showScentPage(true);
         check(page.ingredientSlots("basic").size() == 3, "Mia's Basic Scent Bottle has three Ingredient slots");
@@ -1626,7 +1626,7 @@ int main(int argc, char* argv[]) {
             for (int k = 0; k < 5; ++k) QApplication::processEvents();
         }
         const QString firstOption = page.ingredientSlots("basic")[0].value(0);
-        check(QString::fromStdString(mia["skills"]["active"][1]["ingredients"][0].get<std::string>()) == firstOption &&
+        check(QString::fromStdString(mia2["skills"]["active"][1]["ingredients"][0].get<std::string>()) == firstOption &&
                   page.scentPage()->findChild<QPushButton*>("ingredient_basic_0") != nullptr,
               "an Ingredient picked from a slot's menu is saved and the page rebuilt");
         page.showScentPage(false);
@@ -1641,7 +1641,7 @@ int main(int argc, char* argv[]) {
         check(heroScroll && !heroScroll->verticalScrollBar()->isVisible(), "Change Hero shows every hero without a scrollbar");
         shot(change, "hero_change.png");
         delete change;
-        nlohmann::json bing = mia;
+        nlohmann::json bing = mia2;
         page.setBuild(&bing);
         page.chooseTree("Creative_Genius");
         check(bing["traits"]["tree"] == "Creative_Genius" && page.boardTraits().filter("|group").size() >= 4,
@@ -2573,10 +2573,10 @@ int main(int argc, char* argv[]) {
               "the Dual Kismet pairing header is not passed to the engine");
         check(PactEditor::problems(page, data.fates).isEmpty(), "a paired Dual Kismet is not reported");
         {   // A pair gives its effect once (owner): Mia's Preserver of Eternity has two Fish in a Cage.
-            nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage.json");
-            PactEditor::writeLines(mia, data.pactspirits, data.fates);
+            nlohmann::json miaFirst = readJson(dataDir / "builds" / "Mia_Sage.json");
+            PactEditor::writeLines(miaFirst, data.pactspirits, data.fates);
             int immune = 0;
-            for (const auto& p : mia["pactspirits"])
+            for (const auto& p : miaFirst["pactspirits"])
                 for (const auto& l : p["lines"]) immune += l == "Immune to Elemental Ailments";
             check(immune == 1, "a Dual Kismet pair gives its effect once");
         }
@@ -2974,8 +2974,8 @@ int main(int argc, char* argv[]) {
                   omniBuild["inventory"][0].value("energy", 0) == 37,
               "an imported item keeps the log's Energy, worn and in the inventory");
         bool graceLines = false, fixedLine = false;
-        for (const auto& item : omniBuild["items"])
-            for (const auto& l : item["lines"]) {
+        for (const auto& omniItem : omniBuild["items"])
+            for (const auto& l : omniItem["lines"]) {
                 graceLines |= l.get<std::string>().starts_with("[Divine Grace] Changes the base effect of all Blessings");
                 fixedLine |= l == "Max stacks of each Blessing: 4";
             }
@@ -2983,7 +2983,7 @@ int main(int argc, char* argv[]) {
 
         // Talents (Goddess of Knowledge: x 3, y 1 is column 0, row 2; core 1200 is the second 12-point core), the
         // trait tree from its node ids, and a level 50 Origin memory (trait level 3).
-        // Skills come from the per-item login lines; a support's level from its record in a dump.
+        // Skills come from the per-omniItem login lines; a support's level from its record in a dump.
         const std::string charLog =
             "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=7349_aa BagNum=1 in PageId=-6 SlotId=1\n"
             "[2026.10.26] TLLua: Display: [Game] ItemChange@ Add Id=7416_bb BagNum=1 in PageId=-6 SlotId=101\n"
@@ -3301,7 +3301,7 @@ int main(int argc, char* argv[]) {
                       preserver["fates"].contains("8") && preserver["fates"]["8"].value("name", "") == "Kismet: Stone Bear",
                   "the game log's Pact page fills the battle Pactspirits and their Fates by area and point");
 
-            // The owner's newer page (2026-10-28 log): point 11 holds an Undetermined Fate (item 350900) whose
+            // The owner's newer page (2026-10-28 log): point 11 holds an Undetermined Fate (omniItem 350900) whose
             // ExtraContractPoints name its extra slots, and points 12-16 (tlidb's Destiny Slots) the Fates in them.
             // Dreamweaver (area 1): 2 Medium, Dual Kismets on 112 and 113. Preserver (area 3): 3 Micro, Seal
             // Compensation on 313 and 314; 315 is not listed (the log's cut), so the build's Fate there stays.
@@ -3661,7 +3661,7 @@ int main(int argc, char* argv[]) {
         check(sameTree["traits"]["picks"][0] == "Pungent Stimulant Salt", "the build's picks stay when it has the same trait tree");
         {
             // A re-import keeps the Scent Bottle's Ingredients (the log has none), but a Module's affixes come from the log.
-            nlohmann::json before = {{"skills", {{"active", {{{"name", "Scorpion Stinger Distillate"}, {"ingredients", {"Husk"}}},
+            nlohmann::json elixirBefore = {{"skills", {{"active", {{{"name", "Scorpion Stinger Distillate"}, {"ingredients", {"Husk"}}},
                                                              {{"name", "Module: Ratlin Stormer Captain"},
                                                               {"module_affixes", {"Agile Protocol", "Cold Protocol", "Fire Protocol"}},
                                                               {"module_ultimate", true}}}}}}};
@@ -3669,8 +3669,8 @@ int main(int argc, char* argv[]) {
             again.skills = {{"active", {{{"name", "Scorpion Stinger Distillate"}},
                                         {{"name", "Module: Ratlin Stormer Captain"}, {"module_affix_ids", {772000021, 772000018}}}}},
                             {"passive", nlohmann::json::array()}};
-            gamelog::applyCharacter(before, again);
-            const nlohmann::json& active = before["skills"]["active"];
+            gamelog::applyCharacter(elixirBefore, again);
+            const nlohmann::json& active = elixirBefore["skills"]["active"];
             check(active[0]["ingredients"] == nlohmann::json::array({"Husk"}) && !active[1].contains("module_affixes") &&
                       !active[1].contains("module_ultimate") && active[1].contains("module_affix_ids"),
                   "a re-import keeps the Ingredients and takes a Module's affixes from the log, not the old names");

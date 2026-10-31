@@ -1411,12 +1411,12 @@ TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max 
     // Charge on cast, once per trigger (ASSUMED): 3 x t = 3 / 2 s + 0.5 x t -> t = 0.6 triggers a second.
     CHECK(blocked({"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill. Interval: 0.03s"},
                   medium).spellBurstsPerSecond == Approx(0.6));
-    for (const char* medium : {"Activation Medium: Burst Activation", "Activation Medium: Spell Burst"}) {
+    for (const char* mediumName : {"Activation Medium: Burst Activation", "Activation Medium: Spell Burst"}) {
         nlohmann::json build = attackBuild(false, false);
-        build["skills"]["active"][0]["supports"] = {{{"name", medium}}};
+        build["skills"]["active"][0]["supports"] = {{{"name", mediumName}}};
         const BuildState st = loadBuild(attackData(), build);
         CHECK(st.main.autoCast);
-        CHECK(st.main.triggerCanBurst == (std::string_view(medium) == "Activation Medium: Burst Activation"));
+        CHECK(st.main.triggerCanBurst == (std::string_view(mediumName) == "Activation Medium: Burst Activation"));
     }
 }
 
@@ -4872,6 +4872,8 @@ TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and 
     CHECK(held.config.flag("holding a one-handed weapon"));
     CHECK(held.config.flag("holding a shield"));
     CHECK_FALSE(held.config.flag("holding a two-handed weapon"));
+    CHECK_FALSE(held.config.flag("off-hand slot empty"));
+    CHECK(loadBuild(attackData(), attackBuild(false, false)).config.flag("off-hand slot empty"));
 
     // Owner, 2026-10-31: Thunder Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade.
     GameData data = attackData();
@@ -4893,4 +4895,26 @@ TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and 
     const SkillDpsResult r = calculateMainSkillDps(b);
     CHECK(r.frostbiteRating > 0.0);
     CHECK(r.dps == Approx(alone));   // Physical hits: Numbed's Lightning Damage taken does nothing here
+}
+
+TEST_CASE("Owner's answers, 2026-11-01: triggered main skill, skill slots, Projectile Speed as Projectile Damage") {
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    GameData data = attackData();
+    data.skills["Test Medium"] = {{"name", "Test Medium"}, {"tags", {"Support"}},
+                                  {"description", {{"Triggers the supported skill when you attack."}}}, {"levels", table({})}};
+    nlohmann::json build = attackBuild(false, false);
+    CHECK_FALSE(loadBuild(data, build).config.flag("skill triggered"));
+    CHECK(loadBuild(data, build).config.flag("attack skill in first slot"));
+    build["skills"]["active"][0]["supports"] = {{{"name", "Test Medium"}}};
+    CHECK(loadBuild(data, build).config.flag("skill triggered"));
+
+    // Blind Vision: the share of increased Projectile Speed is increased damage for Projectile skills.
+    CHECK(skillWith("Test Shot", {"+100% Projectile Speed", "50% of the Projectile Speed bonus is also applied to Projectile Damage"}).dps ==
+          Approx(skillWith("Test Shot", {"+100% Projectile Speed", "+50% Projectile Damage"}).dps));
+    CHECK(skillWith("Test Strike", {"+100% Projectile Speed", "50% of the Projectile Speed bonus is also applied to Projectile Damage"}).dps ==
+          Approx(skillWith("Test Strike", {}).dps));
 }
