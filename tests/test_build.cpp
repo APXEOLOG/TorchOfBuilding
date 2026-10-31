@@ -2655,12 +2655,8 @@ TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and line
     // Sentry lines read now (owner, 2026-10-30): Max Sentry Quantity, and Cast Speed for Sentry skills only places them.
     CHECK(stat("[Sentry] Max Sentry Quantity +1") == "MaxSentryQuantity");
     CHECK(parseModLine("+100% additional Cast Speed for Sentry Skills", "test").inert);
-    // Warcry skill effects are not modelled: they fail with a reason.
-    for (const char* line : {"[Formless] Doubles Max Warcry Skill Effects"}) {
-        const ParseResult r = parseModLine(line, "test");
-        CHECK_FALSE(r.ok);
-        CHECK_FALSE(r.error.empty());
-    }
+    // "Doubles Max Warcry Skill Effects" doubles the per-enemy stack cap (owner, 2026-11-01).
+    CHECK(stat("[Formless] Doubles Max Warcry Skill Effects") == "DoubleMaxWarcryStacks");
     // Lines that already parsed are untouched by the Sentry ones.
     CHECK(stat("+25% additional Sentry Damage") == "Damage");
 }
@@ -4917,4 +4913,89 @@ TEST_CASE("Owner's answers, 2026-11-01: triggered main skill, skill slots, Proje
           Approx(skillWith("Test Shot", {"+100% Projectile Speed", "+50% Projectile Damage"}).dps));
     CHECK(skillWith("Test Strike", {"+100% Projectile Speed", "50% of the Projectile Speed bonus is also applied to Projectile Damage"}).dps ==
           Approx(skillWith("Test Strike", {}).dps));
+}
+
+TEST_CASE("Rumbling Thunder: increased Movement Speed as additional Attack Speed, capped; Focus Speed into Movement Speed") {
+    const char* rumbling = "75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed";
+    const double plain = skillWith("Test Strike", {}).castsPerSecond;
+    REQUIRE(plain > 0.0);
+    CHECK(skillWith("Test Strike", {rumbling, "+40% Movement Speed"}).castsPerSecond == Approx(plain * 1.30));
+    CHECK(skillWith("Test Strike", {rumbling, "+200% Movement Speed"}).castsPerSecond == Approx(plain * 1.60));   // the cap
+    CHECK(skillWith("Test Strike", {rumbling, "+40% additional Movement Speed"}).castsPerSecond == Approx(plain));   // bonuses only
+    CHECK(skillWith("Test Strike", {rumbling, "+100% Focus Speed",
+                                    "30% of the bonuses to Focus Speed is also applied to Movement Speed, up to +50% Movement Speed"})
+              .castsPerSecond == Approx(plain * (1.0 + 0.75 * 0.30)));
+}
+
+TEST_CASE("Owner's answers, 2026-11-01: one aura's effect, Max Damage to DoT, Blur gain and fixed Blur, Warcry stacks") {
+    // Aura Effect for one aura (and its Precise version): only that aura's lines grow.
+    const ParseResult named = parseModLine("+150% Erosion Amplification Aura Effect");
+    REQUIRE(named.ok);
+    CHECK(named.mods.at(0).stat == "AuraEffectFor:erosion amplification");
+    CHECK(parseModLine("+120% Precise Projectiles Aura effect").mods.at(0).stat == "AuraEffectFor:precise projectiles");
+    CHECK(parseModLine("-20% additional Fearless Sealed Mana Compensation").mods.at(0).stat == "SealedManaCompensationFor:fearless");
+    ModDB db;
+    Config cfg;
+    Mod line = Mod{};
+    line.stat = "Damage";
+    line.type = ModType::Additional;
+    line.value = 10.0;
+    line.effectStat = "AuraEffect";
+    line.effectScope = "Precise: Erosion Amplification";
+    db.add(line);
+    db.add(named.mods[0]);
+    const EvalContext ctx{0, 0, &cfg, "", nullptr};
+    CHECK(db.more({"Damage"}, ctx) == Approx(1.25));   // 10% x 2.5
+    line.effectScope = "Spell Amplification";
+    ModDB other;
+    other.add(line);
+    other.add(named.mods[0]);
+    CHECK(other.more({"Damage"}, ctx) == Approx(1.10));
+
+    // Blur: 20 Rating a second outlasts the 10 a second it loses, so it sits at 100; a fixed rating holds past it.
+    CHECK(skillWith("Test Strike", {"Has Blur"}).blurRating == Approx(50.0));
+    CHECK(skillWith("Test Strike", {"Has Blur", "Gain 20 Blur Rating per second"}).blurRating == Approx(100.0));
+    CHECK(skillWith("Test Strike", {"Has Blur", "Has 150 point(s) of fixed Blur Rating"}).blurRating == Approx(150.0));
+
+    // No effect on the dummy.
+    for (const char* inert : {"+3 Max Warcry Skill Charges", "100% chance to spread Ignite to Nearby enemies upon inflicting Ignite",
+                              "#！S10赛季玩法-宠物大点"})
+        CHECK(parseModLine(inert).inert);
+    CHECK(parseModLine("+82% additional damage when consuming ammo").mods.at(0).conditions.empty());
+    CHECK(parseModLine("+60% Projectile Damage against enemies in proximity").mods.at(0).type == ModType::Increased);
+    const ParseResult distant = parseModLine("Projectile Damage increases with the distance traveled, dealing up to +48% damage to Distant enemies");
+    REQUIRE(distant.ok);
+    CHECK(distant.mods.at(0).conditions.at(0).flag == "distant");
+    CHECK(parseModLine("90% of the bonuses and additional bonuses for Max Damage is also applied to Damage Over Time").mods.at(0).stat ==
+          "MaxDamageToDot");
+    CHECK(parseModLine("15% of the bonus to Erosion Damage also applied to Deterioration Damage, up to +30%").mods.at(0).stat ==
+          "ErosionToDeterioration");
+}
+
+TEST_CASE("tlidb lookups, 2026-11-01: Torment sources and effect, Meditate, Crowd Control count, Bond and Growth inert") {
+    // Torment: +5% additional DoT per stack, 3 stacks; from Reaping only while the build reaps; Torment Effect scales it.
+    const ParseResult reap = parseModLine("Gains a stack of Torment when Reaping");
+    REQUIRE(reap.ok);
+    CHECK(reap.mods.at(0).stat == "TormentOnReap");
+    CHECK(parseModLine("+40% Torment Effect").mods.at(0).stat == "TormentEffect");
+    const ParseResult extra = parseModLine("Torment gains an additional effect: +4% additional Reaping Recovery Speed");
+    REQUIRE(extra.ok);
+    CHECK(extra.mods.at(0).effectStat == "TormentEffect");
+    CHECK(extra.mods[0].conditions.at(0).flag == "torment");
+    // Meditate: 5 stacks of +10% Multistrike increment while standing still.
+    const ParseResult meditate = parseModLine("Gains 2 stacks of Meditate per second while standing still");
+    REQUIRE(meditate.ok);
+    CHECK(meditate.mods.at(0).stat == "MultistrikeIncrement");
+    CHECK(meditate.mods[0].value == 50.0);
+    CHECK(meditate.mods[0].conditions.at(0).flag == "standing still while attacking");
+    // Crowd Control: one step per type on the enemy.
+    const ParseResult cc = parseModLine("+12% additional Erosion Damage to an enemy for each type of Crowd Control Effect they are under");
+    REQUIRE(cc.ok);
+    CHECK(cc.mods.at(0).per->var == "crowd control types");
+    CHECK(cc.mods[0].damageTypes == bit(DamageType::Erosion));
+    // Minion mechanics: no effect on the player's damage.
+    for (const char* inert : {"+1 Max Bond Stacks", "Can obtain Bond",
+                              "For every 20 Growth a Spirit Magus has, it deals +1% additional damage",
+                              "Upon reaching the cap of Meditate, Critical Strikes can lose no more than 10 Fervor Rating, with an interval of 3 s"})
+        CHECK(parseModLine(inert).inert);
 }

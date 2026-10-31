@@ -35,6 +35,7 @@ PerStat perVar(std::string var, bool multiplies = false) {
 
 bool isModelledStat(std::string_view stat) {
     if (stat.starts_with("SealedManaCompensationFor:")) return true;   // Defence.cpp, per named skill
+    if (stat.starts_with("AuraEffectFor:")) return true;               // ModDB::effectScale, per named aura
     static const std::set<std::string, std::less<>> kUsed = {
         "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CritDamageTaken", "CastSpeed", "Speed",
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
@@ -42,7 +43,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -403,6 +404,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const bool stalker = flagSet("StalkerSource") && cfg.flag("stalker active");
     const double stalkerStacks = stalker ? kStalkerBaseStacks + base("MaxStalkerStacks") : 0.0;
     if (!cfg.var("stalker stacks")) cfg.vars["stalker stacks"] = stalkerStacks;
+    // "30% of the bonuses to Focus Speed is also applied to Movement Speed, up to +50%": increased Movement Speed.
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "FocusSpeedMovementSpeedShare" || !db.applies(m, ctx)) continue;
+        db.add(builtin("MovementSpeed", ModType::Increased,
+                       std::min(std::stod(m.group), m.value / 100.0 * db.sum(ModType::Increased, {"FocusSpeed"}, ctx)),
+                       "Focus Speed"));
+    }
     // The sheet's Movement Speed bonus, increased and additional together (Interest, Cat Dive; owner, 2026-10-30).
     const double movementSpeed =
         ((1.0 + db.sum(ModType::Increased, {"MovementSpeed"}, ctx) / 100.0) * db.more({"MovementSpeed"}, ctx) - 1.0) * 100.0;
@@ -437,6 +445,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
     // 2026-10-30); each line's own stack cap still applies. Config var "enemies affected by warcry" overrides it.
     if (!cfg.var("enemies affected by warcry")) cfg.vars["enemies affected by warcry"] = *cfg.var("enemy count") + base("WarcryMinEnemies");
+    // "Doubles Max Warcry Skill Effects" (The Brave: Formless): each per-enemy Warcry line's stack cap doubles (owner,
+    // 2026-11-01: 8 -> 16, reached on the dummy through the minimum number of enemies affected).
+    if (flagSet("DoubleMaxWarcryStacks"))
+        for (Mod& m : db.mutableMods()) {
+            if (!m.per || m.per->var != "enemies affected by warcry") continue;
+            if (m.per->maxStacks) *m.per->maxStacks *= 2.0;
+            if (m.per->maxSteps) *m.per->maxSteps *= 2.0;
+            if (m.per->limit) *m.per->limit *= 2.0;
+        }
     // Ill Omen: the enemy can gain it when an Ominous curse ("Cursed enemies can gain Ill Omen", scoped to the curse) is
     // on it. ASSUMED: the curse is always up. Non-Elites are eliminated at max stacks, which a dummy fight leaves out.
     // The dummy's life is infinite, so its stack threshold is never reached (owner, 2026-10-30): its DPS leaves Ill Omen
@@ -885,18 +902,32 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double refresh = std::numeric_limits<double>::infinity();
         for (const Mod& m : db.mods())
             if (m.stat == "BlurRefreshInterval" && db.applies(m, ctx)) refresh = std::min(refresh, m.value);
-        const double lasts = kMaxBlurRating / kBlurDecayPerSecond;
+        // Rating gained every second offsets the decay; at the decay rate or more Blur never ends (owner, 2026-11-01).
+        const double decay = std::max(0.0, kBlurDecayPerSecond - base("BlurRatingPerSecond"));
+        const double lasts = decay > 0.0 ? kMaxBlurRating / decay : std::numeric_limits<double>::infinity();
         double average = 0.0, cycle = 0.0;   // cycle: seconds between Blur ending (or being refreshed)
         bool refreshed = false;
-        if (source && std::isfinite(refresh)) {
+        if (source && !std::isfinite(lasts)) {
+            average = kMaxBlurRating;   // never ends
+        } else if (source && std::isfinite(refresh)) {
             refreshed = true;
             cycle = std::min(refresh, lasts);
-            average = kMaxBlurRating - kBlurDecayPerSecond * cycle / 2.0;
+            average = kMaxBlurRating - decay * cycle / 2.0;
+        } else if (!std::isfinite(lasts)) {
+            average = 0.0;   // nothing gives Blur
         } else if (source || std::isfinite(regainAfter)) {
             cycle = lasts + (source ? 0.0 : regainAfter);
             average = kMaxBlurRating / 2.0 * lasts / cycle;
         }
-        const double rating = std::clamp(cfg.var("blur rating").value_or(average), 0.0, kMaxBlurRating);
+        double rating = std::clamp(cfg.var("blur rating").value_or(average), 0.0, kMaxBlurRating);
+        // "Has 100 point(s) of fixed Blur Rating": that rating whatever the Config says, past the max, with a Blur source.
+        double fixedBlur = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "FixedBlurRating" && db.applies(m, ctx)) fixedBlur = std::max(fixedBlur, m.value);
+        if (source && fixedBlur > 0.0) {
+            rating = fixedBlur;
+            cycle = 0.0;
+        }
         cfg.vars["blur rating"] = rating;
         cfg.flags["blur"] = rating > 0;
         r.blurRating = rating;
@@ -954,8 +985,34 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (stalker)
         db.add(builtin("MultistrikeExtraDamage", ModType::Additional, kStalkerDamagePerStack * stalkerStacks, "Stalker"));
     // Torment (Spacetime Cutting, owner 2026-10-30): a stack each time Damage Over Time is dealt, so at max.
-    if (flagSet("TormentSource"))
-        db.add(builtin("DotDamage", ModType::Additional, kTormentPerStack * kTormentMaxStacks, "Torment"));
+    // Also gained when Reaping, while the build reaps; Torment Effect scales it and its "gains an additional effect"
+    // lines (tlidb, owner 2026-11-01).
+    if (flagSet("TormentSource") || (flagSet("TormentOnReap") && base("ReapSource") > 0.0)) {
+        cfg.flags["torment"] = true;
+        Mod torment = builtin("DotDamage", ModType::Additional, kTormentPerStack * kTormentMaxStacks, "Torment");
+        torment.effectStat = "TormentEffect";
+        db.add(torment);
+    }
+    // "90% of the bonuses and additional bonuses for Max Damage is also applied to Damage Over Time": each Max Damage
+    // line at that share for DoT (owner, 2026-11-01).
+    if (const double share = base("MaxDamageToDot") / 100.0; share > 0.0) {
+        if (const double inc = db.sum(ModType::Increased, {"MaxDamage"}, ctx); inc != 0.0)
+            db.add(builtin("DotDamage", ModType::Increased, share * inc, "Max Damage bonuses"));
+        for (const auto& c : db.contributions(ModType::Additional, {"MaxDamage"}, ctx))
+            db.add(builtin("DotDamage", ModType::Additional, share * c.value, "Max Damage: " + c.mod->source));
+    }
+    // "15% of the bonus to Erosion Damage also applied to Deterioration Damage, up to +30%" (owner, 2026-11-01).
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "ErosionToDeterioration" || !db.applies(m, ctx)) continue;
+        EvalContext erosionCtx = ctx;
+        erosionCtx.damageTypes = bit(DamageType::Erosion);
+        double erosion = 0.0;
+        for (const auto& c : db.contributions(ModType::Increased, {"Damage"}, erosionCtx))
+            if (c.mod->damageTypes & bit(DamageType::Erosion)) erosion += c.value;
+        db.add(builtin("DeteriorationDamage", ModType::Increased, std::min(std::stod(m.group), m.value / 100.0 * erosion),
+                       "Erosion Damage bonus"));
+        break;
+    }
     // Interest: "36% of the increase/decrease on Movement Speed is also applied to additional Attack Damage, up to +54%".
     for (const Mod& m : db.mods()) {
         if (m.stat != "MovementSpeedAttackDamageShare" || !db.applies(m, ctx)) continue;
@@ -963,6 +1020,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                           "Movement Speed");
         dmg.requiredTags = bit(SkillTag::Attack);
         db.add(dmg);
+        break;
+    }
+    // Rumbling Thunder: N% of the increased Movement Speed as additional Attack Speed for the skill, up to its cap.
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "MovementSpeedAttackSpeedShare" || !db.applies(m, ctx)) continue;
+        db.add(builtin("AttackSpeed", ModType::Additional,
+                       std::min(std::stod(m.group), m.value / 100.0 * db.sum(ModType::Increased, {"MovementSpeed"}, ctx)),
+                       "Movement Speed (Rumbling Thunder)"));
         break;
     }
     // Hasten (tlidb "Quickness"): additionally +8% attack and cast speed.
@@ -1243,6 +1308,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Paralysis");
         m.effectStat = "ParalysisEffect";
         db.add(m);
+    }
+    // Crowd Control types on the enemy (tlidb: Frostbite, Freeze, Paralysis, Knockback, Weaken, Slow, Taunt, Blinding):
+    // those the build inflicts, and the rest from the Config.
+    if (!cfg.var("crowd control types")) {
+        double types = 0.0;
+        for (const char* f : {"frostbitten", "frozen", "paralyzed", "knocked back", "weakened", "slowed", "taunted", "blinded"})
+            types += cfg.flag(f) ? 1.0 : 0.0;
+        cfg.vars["crowd control types"] = types;
     }
 
     // Dance Step: Eternal Sleep (tlidb): +66% additional damage taken. Crimson Endless Dance picks a random Dance Step,

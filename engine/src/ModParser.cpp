@@ -193,6 +193,7 @@ constexpr StatWords kPercentStats[] = {
     {"night feather entanglement effect", "NightFeatherEffect", ModType::Increased},
     {"effect for selves of all realms", "SelvesEffect", ModType::Increased},
     {"fervor effect", "FervorEffect", ModType::Increased},
+    {"torment effect", "TormentEffect", ModType::Increased},
     {"blur effect", "BlurEffect", ModType::Increased},
     {"intimidating effect", "IntimidatingEffect", ModType::Increased},
     {"crowd control effects", "CrowdControlEffect", ModType::Increased},
@@ -306,6 +307,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"unable to cast the main skill", "CannotCastMainSkill"},
         {"clicking the trait skill or dealing damage over time to an enemy casts twisted spacetime", "TwistedSpacetime"},
         {"gains a stack of torment when dealing damage over time", "TormentSource"},
+        // Torment (tlidb hover: +5% additional Damage Over Time per stack, 3 stacks, 4 s) also from Reaping, while the
+        // build reaps (SkillDps).
+        {"gains a stack of torment when reaping", "TormentOnReap"},
         // Ghost Blade Einherjar's Unbroken: no wait after a chain, no Explosion (SkillDps).
         {"sentries deployed no longer stop after performing a multistrike and no longer cause explosions", "SentryUnbroken"},
         // Wind Stalker: "Gains 1 stack of Stalker for every 1 m of movement": Stalker at max stacks (owner, 2026-10-30).
@@ -428,6 +432,11 @@ const std::vector<std::regex>& inertPatterns() {
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
            R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
            R"(secondary icy blades|)"
+           R"([+-]?\d+ max warcry skill charges|)"
+           R"(.*\bbond stacks?\b.*|can obtain bond|.*while having bond|upon reaching the cap of meditate.*|)"
+           R"(.*growth a spirit magus has.*|gains growth equal to .*|.*command return speed.*|)"
+           // One dummy: spreading an ailment does nothing (owner, 2026-11-01); tlidb's season placeholders are not lines.
+           R"([\d.]+% chance to spread \w+ to nearby enemies|.*赛季.*|)"
            R"(cannot be supported|energy shield charge|\+?\d+ penetrations?$|\+?\d+ to parabolic|)"
            R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|^[\d.]+% weapon attack damage$|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
@@ -801,6 +810,51 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        for (const char* stat : {"MovementSpeedAttackSpeedShare", "FocusSpeedMovementSpeedShare"}) {
+            const std::string words = std::string(stat) == "MovementSpeedAttackSpeedShare" ? "movement speed to attack speed"
+                                                                                           : "focus speed to movement speed";
+            r.push_back(Rule{re("^" + words + R"( share ([\d.]+)% cap ([\d.]+)%$)"),
+                             [stat](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                                 Mod mod = make(stat, ModType::Base, std::stod(m[1].str()));
+                                 mod.group = m[2].str();
+                                 out.push_back(std::move(mod));
+                                 return true;
+                             }});
+        }
+        // One aura's Aura Effect (owner, 2026-11-01: from gear too; an aura's name covers its Precise version).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?(spell amplification|steadfast|energy fortress|stand as one|selfless|selfishness|disciplined|concentrated|malleable|safety in numbers|fearless|weapon amplification|rejuvenation|electric conversion|frigid domain|nimbleness|magical source|precise projectiles|elemental resistance|swiftness|deep pain|erosion amplification|charged flames|radical order|cruelty|domain expansion|ailment amplification) aura(?: effect)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AuraEffectFor:" + m[3].str(),
+                                                m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^meditate at max stacks$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MultistrikeIncrement", ModType::Base, 50.0);   // 10% x 5 stacks
+                             mod.conditions.push_back({"standing still while attacking"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^crowd control step (\w+) ([+-]?[\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             if (!applyQualifiers(m[1].str(), mod, err)) return false;
+                             mod.per = PerStat{.var = "crowd control types", .per = 1.0};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^max damage to dot share ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MaxDamageToDot", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^erosion to deterioration share ([\d.]+)% cap ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("ErosionToDeterioration", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^projectile speed to damage ([\d.]+)%$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("ProjectileSpeedToDamage", ModType::Base, std::stod(m[1].str())));
@@ -816,10 +870,10 @@ const std::vector<Rule>& rules() {
                          }});
         // Nether King: "+15% additional Physical Damage against enemies in Proximity": the dummy is in Proximity unless
         // the Config says the player stands further away (as "damage taken by enemies in Proximity").
-        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional ((?:[a-z-]+ )*)damage against enemies in proximity$)"),
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?((?:[a-z-]+ )*)damage against enemies in proximity$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
-                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
-                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             Mod mod = make("Damage", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[3].str(), mod, err)) return false;
                              mod.conditions.push_back({kNotInProximity, true});
                              out.push_back(std::move(mod));
                              return true;
@@ -2370,6 +2424,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "multistrike max count chance $1% per speed"},
         {re(R"(^([\d.]+)% of the increase/decrease on movement speed is also applied to additional attack damage, up to \+([\d.]+)% additional attack damage$)"),
          "speed to attack damage share $1% cap $2%"},
+        // Thunder Spike: Rumbling Thunder: "75% of the bonuses for Movement Speed is also applied to the additional Attack
+        // Speed of the skill, up to +60% additional Attack Speed": the increased Movement Speed only, as "bonuses to
+        // Projectile Speed" (owner, 2026-10-28).
+        {re(R"(^([\d.]+)% of the bonuses for movement speed is also applied to the additional attack speed of the skill, up to \+([\d.]+)% additional attack speed$)"),
+         "movement speed to attack speed share $1% cap $2%"},
+        // "30% of the bonuses to Focus Speed is also applied to Movement Speed, up to +50% Movement Speed".
+        {re(R"(^([\d.]+)% of the bonuses to focus speed is also applied to movement speed, up to \+([\d.]+)% movement speed$)"),
+         "focus speed to movement speed share $1% cap $2%"},
         {re(R"(^damage dealt by sentries deployed is additionally increased based on the distance between them and the enemy, up to \+?([\d.]+)% additional damage to enemies in proximity$)"),
          "+$1% additional damage"},
         {re(R"(^while stalker is active, marks all enemies within \+?[\d.]+ ?m\. \+?([\d.]+)% mark effect$)"),
@@ -2415,6 +2477,32 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^(.+) if the supported skill has dealt damage recently$)"), "$1"},
         // "+(72–86)% Area Damage if no enemies are defeated recently": the dummy is never defeated.
         {re(R"(^(.+) if no enemies are defeated recently$)"), "$1"},
+        // Owner's answers, 2026-11-01 (docs/mechanics/open-questions.md). Every shot consumes ammo (11).
+        {re(R"(^(.+) when consuming ammo$)"), "$1"},
+        // Distant enemies are a Config switch (22); Proximity is on against the dummy (23).
+        {re(R"(^projectile damage increases with the distance traveled, dealing up to \+?([\d.]+)% (additional )?damage to distant enemies$)"),
+         "+$1% $2projectile damage against distant enemies"},
+        {re(R"(^projectile damage increases with the distance traveled, increasing the critical strike rating by up to \+?([\d.]+)% against distant enemies$)"),
+         "+$1% projectile critical strike rating against distant enemies"},
+        {re(R"(^projectiles deal up to \+?([\d.]+)% additional damage to enemies in proximity, and this damage reduces with the distance traveled by the projectiles$)"),
+         "+$1% additional projectile damage against enemies in proximity"},
+        // One aura's Sealed Mana Compensation (21), as "for Steadfast" (its Precise version too).
+        {re(R"(^([+-]?[\d.]+)% (additional )?(spell amplification|steadfast|energy fortress|stand as one|selfless|selfishness|disciplined|concentrated|malleable|safety in numbers|fearless|weapon amplification|rejuvenation|electric conversion|frigid domain|nimbleness|magical source|precise projectiles|elemental resistance|swiftness|deep pain|erosion amplification|charged flames|radical order|cruelty|domain expansion|ailment amplification) sealed mana compensation$)"), "$1% $2sealed mana compensation for $3"},
+        // "90% of the bonuses and additional bonuses for Max Damage is also applied to Damage Over Time" (16), "15% of the
+        // bonus to Erosion Damage also applied to Deterioration Damage, up to +30%" (17).
+        {re(R"(^([\d.]+)% of the bonuses and additional bonuses for max damage is also applied to damage over time$)"),
+         "max damage to dot share $1%"},
+        {re(R"(^([\d.]+)% of the bonus to erosion damage also applied to deterioration damage, up to \+?([\d.]+)%$)"),
+         "erosion to deterioration share $1% cap $2%"},
+        // Meditate (tlidb hover): "Multistrikes deal 10% increasing damage" per stack, 5 stacks, gained while standing still:
+        // at max while the player stands still on the dummy. "Upon reaching the cap of Meditate, Critical Strikes can lose
+        // no more than 10 Fervor Rating" does nothing there (Fervor does not drop).
+        {re(R"(^gains [\d.]+ stacks? of meditate per second while standing still$)"),
+         "meditate at max stacks"},
+        // "+12% additional Erosion Damage to an enemy for each type of Crowd Control Effect they are under" (owner,
+        // 2026-11-01; tlidb: Frostbite, Freeze, Paralysis, Knockback, Weaken, Slow, Taunt, Blinding).
+        {re(R"(^([+-]?[\d.]+)% additional (\w+) damage to an enemy for each type of crowd control effect they are under$)"),
+         "crowd control step $2 $1"},
         // "+9% damage for Triggered Skills": a skill something triggers (owner, 2026-11-01: anything that mentions trigger).
         {re(R"(^(.+) for triggered skills$)"), "$1 when this skill is triggered"},
         // The dummy stands at the center of an area and in Proximity (owner, 2026-11-01): the full bonus.
@@ -2916,6 +3004,25 @@ const std::vector<Rule>& wholeLineRules() {
         r.push_back(Rule{re(R"(^gains blur for ([\d.]+) ?s after losing blur$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("BlurRegainAfterLoss", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Blur Rating gained every second offsets its decay (owner, 2026-11-01); a fixed Blur Rating holds at its value,
+        // past the max, as a fixed Fervor Rating does.
+        r.push_back(Rule{re(R"(^gains? ([\d.]+) blur rating per second$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BlurRatingPerSecond", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^has ([\d.]+) points?(?:\(s\))? of fixed blur rating$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FixedBlurRating", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Warcry (owner, 2026-11-01): Max Warcry Skill Charges do nothing on the dummy (it is recast on cooldown);
+        // "Doubles Max Warcry Skill Effects" doubles the per-enemy stack cap.
+        r.push_back(Rule{re(R"(^doubles max warcry skill effects$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("DoubleMaxWarcryStacks", ModType::Flag, 1.0));
                              return true;
                          }});
         // "+25% additional damage for 3 s after Blur ends". Value = %, group = duration (s).
@@ -4007,10 +4114,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // "Fervor gains an additional base effect: +3% additional Attack Damage for every 4 Fervor Rating":
     // a player buff while Fervor (Blur) is active, scaled by Fervor (Blur) Effect (confirmed).
     std::string effectStat, effectFlag;
-    static const std::regex kGainsEffect = re(R"(^(fervor|blur) gains an additional (?:base )?effect: (.+)$)");
+    static const std::regex kGainsEffect = re(R"(^(fervor|blur|torment) gains an additional (?:base )?effect: (.+)$)");
     if (std::regex_match(s, m, kGainsEffect)) {
         effectFlag = m[1].str();
-        effectStat = effectFlag == "fervor" ? "FervorEffect" : "BlurEffect";
+        effectStat = effectFlag == "fervor" ? "FervorEffect" : effectFlag == "blur" ? "BlurEffect" : "TormentEffect";
         s = m[2].str();
         result.playerBuff = true;
     }

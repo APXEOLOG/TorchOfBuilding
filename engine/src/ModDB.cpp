@@ -112,12 +112,22 @@ double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
     if (mod.effectStat == "FervorBaseEffect") return 1.0 + sum(ModType::Increased, {"FervorEffect"}, ectx) / 100.0;
     // Warcry Effect (tlidb Warcry manual): x (1 + non-additional bonuses) x (1 + each additional bonus); Empower Effect
     // the same (Harmonious Field's "+33% additional Empower Effect for every 1 channeled stack"), and Aura Effect.
+    // "+150% Erosion Amplification Aura Effect": that aura only, and its Precise version (owner, 2026-11-01).
+    double named = 0.0, namedMore = 1.0;
+    if (mod.effectStat == "AuraEffect" && !ectx.skillName.empty()) {
+        std::string lower = ectx.skillName;
+        std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower.starts_with("precise: ")) lower.erase(0, 9);
+        const std::string stat = "AuraEffectFor:" + lower;
+        named = sum(ModType::Increased, {stat}, ectx);
+        namedMore = more({stat}, ectx);
+    }
     const double extra = mod.effectStat == "FervorEffect"    ? more({"FervorExtraEffect"}, ectx)
                          : mod.effectStat == "WarcryEffect"  ? more({"WarcryEffect"}, ectx)
                          : mod.effectStat == "EmpowerEffect" ? more({"EmpowerEffect"}, ectx)
                          : mod.effectStat == "AuraEffect"    ? more({"AuraEffect"}, ectx)
                                                              : 1.0;
-    return (1.0 + (sum(ModType::Increased, {mod.effectStat}, ectx) + crowdControl) / 100.0) * extra;
+    return (1.0 + (sum(ModType::Increased, {mod.effectStat}, ectx) + crowdControl + named) / 100.0) * extra * namedMore;
 }
 
 double ModDB::sum(ModType type, std::initializer_list<std::string_view> stats, const EvalContext& ctx) const {
