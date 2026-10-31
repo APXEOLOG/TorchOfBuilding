@@ -261,7 +261,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
     head->setRowWrapPolicy(QFormLayout::WrapLongRows);
     letter_ = new QComboBox;
     makeSearchable(letter_);
-    letter_->addItem("(none: custom lines)", -1);
+    letter_->addItem("(none: custom affixes)", -1);
     for (const char* type : {"Lone Wolf", "Mammoth", "Witch Rat", "Lion Queen"})
         for (std::size_t i = 0; i < followers_["letters"].size(); ++i) {
             const auto& f = followers_["letters"][i];
@@ -277,7 +277,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
     connect(letter_, &QComboBox::currentIndexChanged, this, [this] {
         if (!updating_) edited();
     });
-    head->addRow("Letter lines", letterLines_);
+    head->addRow("Letter affixes", letterLines_);
     left->addLayout(head);
 
     for (int k = 0; k < kSkills; ++k) {
@@ -323,7 +323,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
     columns->addLayout(left, 1);
 
     auto* right = new QVBoxLayout;
-    right->addWidget(new QLabel("<b>Lines that reach you</b> (ticked: mentions allies or debuffs enemies)"));
+    right->addWidget(new QLabel("<b>Affixes that reach you</b> (ticked: mentions allies or debuffs enemies)"));
     lines_ = new QListWidget;
     lines_->setWordWrap(true);
     right->addWidget(lines_, 2);
@@ -333,7 +333,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
         finish();
         emit changed();
     });
-    right->addWidget(new QLabel("Extra lines on you, one per line, as shown in game"));
+    right->addWidget(new QLabel("Extra affixes on you, one per row, as shown in game"));
     custom_ = new QPlainTextEdit;
     right->addWidget(custom_, 1);
     connect(custom_, &QPlainTextEdit::textChanged, this, [this] {

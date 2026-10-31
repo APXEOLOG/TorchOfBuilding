@@ -16,13 +16,15 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
 const char* kMime = "application/x-tob-item";
 
-// Card colours by rarity, from the owner's screenshots: crafted (Priceless) pink, legendary orange-brown, Vorax gear
-// and Ultimate legendaries red.
+// Card colours by rarity, from the owner's screenshots: crafted gear pink with 6 affixes ("crafted"), purple with 3-5
+// ("rare"), teal with 1-2 ("magic"), grey with none ("base"); legendary orange-brown, Vorax gear and Ultimate
+// legendaries red.
 struct Palette {
     QColor top, bottom, name, cardTop, cardBottom;
 };
@@ -31,6 +33,10 @@ Palette colours(const QString& rarity) {
     if (rarity == "legendary") return {"#b0702e", "#5a3014", "#f2893b", "#4e3322", "#2b1b10"};
     if (rarity == "vorax" || rarity == "ultimate") return {"#a8302a", "#4e1410", "#ff6a4c", "#4e1c18", "#2a0e0c"};
     if (rarity == "crafted") return {"#b24890", "#521a40", "#f4b6dc", "#4c1e3e", "#26101f"};
+    // Crafted gear with fewer affixes (owner's screenshot, 2026-10-31): 1-2 teal, 3-5 purple; 6 is the pink above, none
+    // the grey "base" below.
+    if (rarity == "magic") return {"#2f8f9c", "#123c44", "#9fe4ee", "#1d3c42", "#0f2024"};
+    if (rarity == "rare") return {"#7a55b4", "#33224e", "#cdb6f4", "#33284a", "#1a1426"};
     if (rarity == "base") return {"#6c6c6c", "#2c2c2c", "#e2e2e2", "#363636", "#1c1c1c"};   // uncrafted (New item wizard)
     return {"#445468", "#1e2834", "#dfe5ec", "#2c3542", "#181e26"};
 }
@@ -43,9 +49,8 @@ const QColor kDim("#aaa298");
 QColor tierColor(int tier) {
     if (tier <= 0) return QColor("#e8473c");
     if (tier == 1) return QColor("#eb963c");
-    if (tier == 2) return QColor("#b566e8");
-    if (tier == 3) return QColor("#4f8fe8");
-    return QColor("#9aa0a6");
+    if (tier <= 4) return QColor("#bb8df7");   // T2-T4 purple, T5-T7 teal (owner's in-game screenshot, 2026-10-31)
+    return QColor("#72c4ed");
 }
 
 QPixmap blendingPot(bool ultimate, int size) {
@@ -71,22 +76,28 @@ QPixmap blendingPot(bool ultimate, int size) {
     return pot.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 
-QPixmap tierBox(const QString& label, const QColor& color) {
+QPixmap tierBox(const QString& label, const QColor& color, double scale) {
     QFont font;
-    font.setPixelSize(11);
+    font.setPixelSize(static_cast<int>(std::lround(11 * scale)));
+    font.setWeight(QFont::DemiBold);
     // One size for every box, "T0"'s (owner, 2026-10-31); a longer label ("T0+") gets a smaller font to fit, so the
     // column stays even.
-    const int w = std::max(QFontMetrics(font).horizontalAdvance("T0"), QFontMetrics(font).horizontalAdvance("T1")) + 8, h = 15;
+    const int w = std::max(QFontMetrics(font).horizontalAdvance("T0"), QFontMetrics(font).horizontalAdvance("T1")) +
+                  static_cast<int>(std::lround(8 * scale)),
+              h = static_cast<int>(std::lround(15 * scale));
     while (font.pixelSize() > 7 && QFontMetrics(font).horizontalAdvance(label) > w - 4) font.setPixelSize(font.pixelSize() - 1);
-    const qreal dpr = 2.0;   // drawn at twice the size for a sharp frame and text
-    QPixmap box(static_cast<int>(w * dpr), static_cast<int>(h * dpr));
+    // Drawn at the screen's own scale, so it is shown pixel for pixel (a 2x box shrunk to a 125% or 150% screen blurs).
+    const qreal dpr = std::max<qreal>(1.0, qApp ? qApp->devicePixelRatio() : 1.0);
+    QPixmap box(static_cast<int>(std::ceil(w * dpr)), static_cast<int>(std::ceil(h * dpr)));
     box.setDevicePixelRatio(dpr);
     box.fill(Qt::transparent);
     QPainter p(&box);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(color, 1));
+    p.setRenderHint(QPainter::TextAntialiasing);
+    const qreal pen = std::max<qreal>(1.0, scale);
+    p.setPen(QPen(color, pen));
     p.setBrush(QColor(30, 20, 18, 220));
-    p.drawRect(QRectF(0.5, 0.5, w - 1, h - 1));
+    p.drawRect(QRectF(pen / 2, pen / 2, w - pen, h - pen));
     p.setFont(font);
     p.drawText(QRectF(0, 0, w, h), Qt::AlignCenter, label);
     p.end();

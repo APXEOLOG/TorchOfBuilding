@@ -404,6 +404,10 @@ int main(int argc, char* argv[]) {
             const ItemCard helm = cardTab.cardFor(1);   // Malign Embrace, in the inventory
             std::printf("    necklace: %s, %s, %d rows\n    chest: %s, %s\n", qPrintable(neck.name), qPrintable(neck.typeLine),
                         int(neck.rows.size()), qPrintable(chest.name), qPrintable(chest.typeLine));
+            // Crafted gear's colour by its affixes (owner, 2026-10-31): 6 pink ("crafted"), 3-5 purple, 0-2 teal.
+            const ItemCard bare = cardTab.cardForItem(
+                {{"slot", "Helmet"}, {"craft", {{"kind", "crafted"}, {"type", "INT Helmet"}, {"ilvl", 100}}}});
+            check(bare.rarity == "base", "a crafted item with no affixes is grey, as in the New item wizard");
             check(neck.rarity == "crafted" && neck.typeLine == "Necklace(Neck)" && neck.requiredLevel == 86 &&
                       marker(neck, "+24 Intelligence") == QColor(Qt::transparent) &&
                       marker(neck, "+88 Max Energy Shield") == tierColor(2) && marker(neck, "+433 Max") == tierColor(0) &&
@@ -529,6 +533,34 @@ int main(int argc, char* argv[]) {
                         check(reread.item()["craft"]["organ"]["lines"][1].value("side", "") == "suffix" &&
                                   reread.item()["craft"]["organ"]["lines"][1].value("at", -1) == 1,
                               "the Crafter keeps a graft's slot");
+                        // The Organ Grafts tab (owner, 2026-10-31): the limb's graftable legendaries, searchable; a
+                        // chosen one's lines; once one line is grafted, other slots offer only that legendary's lines.
+                        CraftDialog fresh(data, "Chest", {{"slot", "Chest"}, {"craft", {{"kind", "vorax"}, {"type", "Vorax Limb: Chest"},
+                                                                                        {"ilvl", 100}}}});
+                        fresh.selectSlot(0);
+                        fresh.setPickerTab(3);
+                        const QStringList allOrgans = fresh.organNames();
+                        fresh.searchOrgans("silent");
+                        QCoreApplication::processEvents();
+                        const QStringList found = fresh.organNames();
+                        fresh.chooseOrgan("Silent Avowal");
+                        const QStringList organLines = fresh.pickerLines();
+                        if (!organLines.isEmpty()) fresh.pickLine(organLines.first().left(16));
+                        const QString grafted = fresh.slotText(0);
+                        fresh.selectSlot(1);
+                        fresh.setPickerTab(3);
+                        const QStringList lockedNames = fresh.organNames();
+                        const QStringList secondLines = fresh.pickerLines();
+                        if (organLines.size() > 1) fresh.pickLine(organLines.at(1).left(16));
+                        const auto organJson = fresh.item()["craft"].value("organ", nlohmann::json::object());
+                        std::printf("    organ grafts: %d legendaries, 'silent' %s | %s | lines %d/%d\n", int(allOrgans.size()),
+                                    qPrintable(found.join(", ")), qPrintable(grafted), int(organLines.size()),
+                                    int(secondLines.size()));
+                        check(allOrgans.size() > 3 && found.contains("Silent Avowal") && found.size() < allOrgans.size() &&
+                                  grafted.startsWith("Silent Avowal: ") && lockedNames.isEmpty() && secondLines == organLines &&
+                                  fresh.slotText(1).startsWith("Silent Avowal: ") && organJson.value("lines", nlohmann::json::array()).size() == 2 &&
+                                  organJson["lines"][1].value("at", -1) == 1,
+                              "the Organ Grafts tab: legendaries, search, lines; one legendary per limb");
                         it = saved;
                     }
                 // Every tier box is one size, T0+ too (owner, 2026-10-31: a wider T0+ box looked silly).
@@ -573,7 +605,7 @@ int main(int argc, char* argv[]) {
                     cardTab.searchInventory("");
                     std::printf("    inventory search: %d shown, vorax %d, block ratio %d\n", all, vorax, block);
                     check(vorax > 0 && vorax < all && block > 0 && block < all && cardTab.inventoryShown() == all,
-                          "the inventory's search box filters by name or line");
+                          "the inventory's search box filters by name or affix");
                     wizard.chooseSlot("Boots");
                     wizard.chooseType("Vorax Limb");
                     const QStringList legs = wizard.itemNames();
@@ -642,6 +674,22 @@ int main(int argc, char* argv[]) {
                         const QStringList intermediate = board.pickerLines();
                         if (!intermediate.isEmpty()) board.pickLine(intermediate.first().left(20));
                         const QString sequence = board.slotText(6);
+                        int sequenceTier = -1;
+                        for (const auto& r : board.cardRows())
+                            if (r.kind == "tower") sequenceTier = r.tier;
+                        // Base affixes are slots too (owner, 2026-10-31): two on Priceless gear, picked from the list.
+                        board.selectSlot(9);   // the second while the first is empty: fills the first
+                        const QStringList bases = board.pickerLines();
+                        if (bases.size() > 1) board.pickLine(bases.at(1).left(20));
+                        const QString base1 = board.slotText(8), base2 = board.slotText(9);
+                        board.selectSlot(8);
+                        if (!bases.isEmpty()) board.pickLine(bases.at(0).left(20));
+                        const QString base1b = board.slotText(8);
+                        std::printf("    sequence tier %d | bases %d: %s / %s -> %s\n", sequenceTier, int(bases.size()),
+                                    qPrintable(base1), qPrintable(base2), qPrintable(base1b));
+                        check(sequenceTier == 1 && bases.size() > 1 && base1 != "Empty affix" && base2 == "Empty affix" &&
+                                  base1b != base1 && board.slotText(9) == "Empty affix",
+                              "base affix slots; an Intermediate Sequence takes T1's colour");
                         CraftDialog belt(data, "Belt", {{"slot", "Belt"}, {"craft", {{"kind", "crafted"}, {"type", "Belt"},
                                                                                      {"base", "Elder Sage Girdle"}, {"ilvl", 100}}}});
                         belt.selectSlot(7);

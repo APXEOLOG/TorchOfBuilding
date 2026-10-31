@@ -819,7 +819,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     kind_ = new QComboBox;
     kind_->addItem("God slate", "god");
     for (const NamedSlate& n : kNamed) kind_->addItem(n.name, n.name);
-    kind_->addItem("Custom lines", "custom");
+    kind_->addItem("Custom affixes", "custom");
     shape_ = new QComboBox;
     shape_->addItem("(not placed)", QString());
     // God slates are Tetris shapes; 1x1 is only for Sparks of Moth Fire and Prairie (owner).
@@ -927,7 +927,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     sparksCopy_ = new QLabel;
     sparksCopy_->setWordWrap(true);
     sparksForm->addRow(sideLabel_, side_);
-    sparksForm->addRow("Copied lines", sparksCopy_);
+    sparksForm->addRow("Copied affixes", sparksCopy_);
     side->addWidget(sparksPage_);
 
     netherPage_ = new QWidget;
@@ -964,7 +964,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     customPage_ = new QWidget;
     auto* customLayout = new QVBoxLayout(customPage_);
     customLayout->setContentsMargins(0, 0, 0, 0);
-    customLayout->addWidget(new QLabel("Lines, one per line, as shown in game"));
+    customLayout->addWidget(new QLabel("Affixes, one per row, as shown in game"));
     lines_ = new QPlainTextEdit;
     customLayout->addWidget(lines_);
     side->addWidget(customPage_);

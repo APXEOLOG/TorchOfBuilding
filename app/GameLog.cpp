@@ -386,7 +386,7 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
                     placed = true;
                     break;
                 }
-            if (!placed) out.notes.push_back(slotNote(it) + ": " + leg->value("name", "") + " line " + std::to_string(a.id) +
+            if (!placed) out.notes.push_back(slotNote(it) + ": " + leg->value("name", "") + " affix " + std::to_string(a.id) +
                                              (text.empty() ? "" : " (" + text + ")") + " left out");
             else if (corroded) ++corrodedLines;
         }
@@ -397,7 +397,7 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
     for (const Affix& a : it.baseAffixes) {
         const std::string text = idText(ids["affixes"], a.id);
         if (text.empty()) {
-            out.notes.push_back(slotNote(it) + ": unknown base line " + std::to_string(a.id) + " left out");
+            out.notes.push_back(slotNote(it) + ": unknown base affix " + std::to_string(a.id) + " left out");
             continue;
         }
         // A legendary's only base line is its corrosion mutation ("Has Hasten"), one of its gear type's Corrosion
@@ -433,7 +433,7 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
         corrosion = corrodedLines == 1 ? "arrogance" : corrodedLines == 2 ? "desecration" : "void";
         if (corrodedLines > 2)
             out.notes.push_back(slotNote(it) + ": " + std::to_string(corrodedLines) +
-                                " corroded lines, more than any corrosion gives; the editor keeps none of them corroded");
+                                " corroded affixes, more than any corrosion gives; the editor keeps none of them corroded");
     } else if (corrosion == "none" && it.corroded) {
         corrosion = "void";
     }
@@ -533,8 +533,8 @@ Imported craftedItem(const Item& it, const nlohmann::json& base, const CraftData
             craft[key] = {{"text", line}, {"values", fit(a.values, line)}};
         }
     };
-    extra(it.tower, data.crafting.value("tower_sequence", nlohmann::json::array()), "tower", "tower line");
-    extra(it.blending, data.crafting.value("blending", nlohmann::json::array()), "blending", "blending line");
+    extra(it.tower, data.crafting.value("tower_sequence", nlohmann::json::array()), "tower", "TOWER Sequence affix");
+    extra(it.blending, data.crafting.value("blending", nlohmann::json::array()), "blending", "Blending affix");
     // Any other corrosion's effect already shows in the tiers and values read above, so the item is marked corroded
     // only: Void for crafted gear, Festered for a Vorax limb. A corroded organ line needs a limb outcome that picks
     // random lines: Hyperplastic for one, Limb-Stitched for two (owner).
@@ -1014,7 +1014,7 @@ nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann:
         nlohmann::json entry = skillEntry(s, name, skillData[name]);
         if (entry.value("_cooldown_assumed", false)) {
             entry.erase("_cooldown_assumed");
-            notes.push_back(name + ": its bonus was read as Cooldown Recovery Speed (line 1 of its affix id; only line 2, "
+            notes.push_back(name + ": its bonus was read as Cooldown Recovery Speed (the first part of its affix id; only the second, "
                                    "Duration, has been checked in game), check it");
         }
         if (support == 0) {

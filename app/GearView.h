@@ -41,11 +41,11 @@ struct ItemCard {
     QPixmap picture;
 };
 
-// A modifier's diamond colour for a tier: T0 (and 0+) red, T1 orange, T2 purple, T3 blue, lower grey.
+// A modifier's diamond colour for a tier: T0 (and 0+) red, T1 orange, T2-T4 purple, T5-T7 teal.
 QColor tierColor(int tier);
 
 // The Details view's tier box: the tier ("T1") in its colour, framed in it, on a dark ground.
-QPixmap tierBox(const QString& label, const QColor& color);
+QPixmap tierBox(const QString& label, const QColor& color, double scale = 1.0);   // scale: a bigger box
 
 // The small flat pot the game draws beside a Blending Ritual's name, `size` pixels square: orange, or red for an
 // Ultimate ritual (owner's in-game screenshots, 2026-10-31; not on tlidb, so drawn here).

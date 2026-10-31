@@ -117,7 +117,7 @@ NewItemWizard::NewItemWizard(const CraftData& data, CardFor cardFor, QWidget* pa
     itemsTitle_ = heading("");
     right->addWidget(itemsTitle_);
     itemSearch_ = new QLineEdit;
-    itemSearch_->setPlaceholderText("Search items by name or line");
+    itemSearch_->setPlaceholderText("Search items by name or affix");
     itemSearch_->setClearButtonEnabled(true);
     right->addWidget(itemSearch_);
     items_ = new TileGrid;

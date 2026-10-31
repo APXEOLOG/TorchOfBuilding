@@ -8,6 +8,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "GearView.h"
+
 class BoardSlot;
 class PickRow;
 class TierBar;
@@ -21,6 +23,7 @@ class QFormLayout;
 class QGroupBox;
 class QGridLayout;
 class QLabel;
+class QLineEdit;
 class QVBoxLayout;
 
 // Game data the crafter draws from (data/json): gear_types.json, vorax.json, crafting.json, legendaries.json.
@@ -109,7 +112,7 @@ public:
     std::vector<Possible> possibleAffixes(int slot, const std::string& tier = {}) const;
     // As picking it in the list (0 empties the slot), at `tier` when it has it, else the best craftable one.
     bool setAffix(int slot, long long family, const std::string& tier = {});
-    void selectSlot(int slot);                   // 0-5 affixes, 6 the TOWER Sequence, 7 the Blending
+    void selectSlot(int slot);                   // 0-5 affixes, 6 the TOWER Sequence, 7 the Blending, 8-9 base affixes
     QString slotText(int slot) const;            // the slot's line, or "Empty affix"
     QStringList pickerLines() const;             // the picker's rows as shown now
     void pickLine(const QString& start);         // as clicking the picker row that starts so
@@ -117,6 +120,17 @@ public:
     // A legendary's board: its lines in the game's order (the buttons' text), and picking one to edit.
     QStringList legendaryBoardLines() const;
     void selectLegendaryLine(int index);
+    // A Vorax limb's Organ Grafts tab: its graftable legendaries (the search applied), and choosing one to see its lines.
+    QStringList organNames() const;
+    void chooseOrgan(const QString& legendary);
+    void searchOrgans(const QString& text);
+    // Hovering the item's picture shows its card in the Details view, made by this (the Gear tab's cardForItem).
+    void setCardMaker(std::function<ItemCard(const nlohmann::json&)> maker) { cardMaker_ = std::move(maker); }
+    void showPreview();   // as hovering the picture
+    ItemCardPopup* preview() const { return previewPopup_; }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     struct AffixRow {
@@ -176,7 +190,6 @@ private:
     QFormLayout* extraForm_;
     QWidget* legendaryPage_;
     QVBoxLayout* legendaryLines_;
-    QVBoxLayout* baseAffixBox_;
     QWidget* organPage_;
     QComboBox* organLegendary_;   // both grafted lines come from this one legendary
     QComboBox* organLine_[2];
@@ -209,7 +222,15 @@ private:
     void refreshHeader();
     void placeExtraRolls();
     std::vector<std::string> boardTiers(int slot) const;
-    BoardSlot* slotButtons_[8] = {};   // 0-5 the affixes, 6 the TOWER Sequence, 7 the Blending
+    BoardSlot* slotButtons_[10] = {};   // 0-5 the affixes, 6 the TOWER Sequence, 7 the Blending, 8-9 the base affixes
+    QVBoxLayout* baseRollPage_[2] = {};   // the base affixes' rolls, on detail pages 8 and 9
+    void placeBaseRolls();
+    int baseAffixTier(const QString& text, bool* corroded = nullptr) const;   // tlidb's tier; a Corrosion Base is corroded
+    int maxBaseAffixes() const;
+    QLabel* baseHead_ = nullptr;
+    QWidget* detailBox_ = nullptr;
+    std::function<ItemCard(const nlohmann::json&)> cardMaker_;
+    ItemCardPopup* previewPopup_ = nullptr;
     QLabel* sideHead_[2] = {};
     QLabel* sequenceHead_ = nullptr;
     QLabel* blendHead_ = nullptr;
@@ -229,7 +250,18 @@ private:
     QLabel* itemName_ = nullptr;
     QLabel* itemInfo_ = nullptr;
     int boardSlot_ = 0;
-    int boardMode_ = -1;    // the picker's tabs: 0 affixes, 1 Sequences, 2 blends
+    int boardMode_ = -1;    // the picker's tabs: 0 affixes (4 with Organ Grafts), 1 Sequences, 2 blends, 3 base affixes
+    // Organ grafts on the board.
+    int graftAt(int slot) const;   // the graft (0, 1) on affix slot 0-5, or -1
+    void graftLine(int slot, const QString& legendary, const QString& line);
+    void refreshOrganGrid();
+    void reflowGrafts();
+    QWidget* organChooser_ = nullptr;
+    QLineEdit* organSearch_ = nullptr;
+    TileGrid* organGrid_ = nullptr;
+    QLabel* organNote_ = nullptr;
+    QString organChoice_;     // the legendary shown in the Organ Grafts tab before a line is grafted
+    QString organGridKey_;    // what the grid shows now (rebuilt only when it changes)
     int pendingTab_ = -1;   // the tab a newly selected slot opens on
     bool tabsUpdating_ = false;
     std::string tierChoice_;   // "Tier:" ("1")

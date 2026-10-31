@@ -65,7 +65,7 @@ QStringList rowsOf(const QTableWidget* t) {
 
 UpgradesPage::UpgradesPage(const tob::GameData& data, QWidget* parent) : QWidget(parent), data_(data) {
     auto* layout = new QVBoxLayout(this);
-    auto* intro = new QLabel("What each modifier line would add to DPS, and what each part of the build is worth "
+    auto* intro = new QLabel("What each affix would add to DPS, and what each part of the build is worth "
                              "(DPS with it against DPS without it). Both re-run the normal calculation.");
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -79,14 +79,14 @@ UpgradesPage::UpgradesPage(const tob::GameData& data, QWidget* parent) : QWidget
     auto* weightsBox = new QWidget;
     auto* weightsLayout = new QVBoxLayout(weightsBox);
     weightsLayout->setContentsMargins(0, 0, 0, 0);
-    weightsLayout->addWidget(new QLabel("<b>Stat weights</b>: lines to try, one per line (edit freely)"));
+    weightsLayout->addWidget(new QLabel("<b>Stat weights</b>: affixes to try, one per row (edit freely)"));
     lines_ = new QPlainTextEdit;
     QStringList defaults;
     for (const std::string& l : tob::defaultUpgradeLines()) defaults << QString::fromStdString(l);
     lines_->setPlainText(defaults.join('\n'));
     lines_->setMaximumHeight(110);
     weightsLayout->addWidget(lines_);
-    weights_ = table({"Line", "DPS", "Change"});
+    weights_ = table({"Affix", "DPS", "Change"});
     weightsLayout->addWidget(weights_);
     splitter->addWidget(weightsBox);
 
@@ -141,7 +141,7 @@ void UpgradesPage::calculate() {
         auto* change = cell(w.used ? percent(w.gain) : "not used", true);
         if (!w.used) {
             change->setForeground(QColor(200, 50, 50));
-            change->setToolTip("The calculator does not read this line (unsupported or no DPS effect).");
+            change->setToolTip("The calculator does not read this affix (unsupported or no DPS effect).");
         }
         weights_->setItem(r, 2, change);
     }

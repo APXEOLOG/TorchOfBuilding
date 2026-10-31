@@ -1562,7 +1562,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     bagHead->addStretch();
     // The game's Details toggle: the hover cards show tier boxes, section headings with counts and roll ranges.
     details_ = new QCheckBox("Details");
-    details_->setToolTip("Item cards show each line's tier, the sections with their counts, and each roll's range");
+    details_->setToolTip("Item cards show each affix's tier, the sections with their counts, and each roll's range");
     details_->setChecked(QSettings().value("gearDetails", false).toBool());
     popup_->setDetails(details_->isChecked());
     connect(details_, &QCheckBox::toggled, this, [this](bool on) {
@@ -1573,7 +1573,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     QPushButton* add = button("New item...", bagHead);
     right->addLayout(bagHead);
     bagSearch_ = new QLineEdit;
-    bagSearch_->setPlaceholderText("Search the inventory by name or line");
+    bagSearch_->setPlaceholderText("Search the inventory by name or affix");
     bagSearch_->setClearButtonEnabled(true);
     connect(bagSearch_, &QLineEdit::textChanged, this, [this] { refresh(); });
     right->addWidget(bagSearch_);
@@ -1603,8 +1603,8 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     linesBox_ = new QWidget;
     auto* linesLayout = new QVBoxLayout(linesBox_);
     linesLayout->setContentsMargins(0, 0, 0, 0);
-    auto* hint = new QLabel("This item has no crafter record (an older build file): type its lines, one modifier per "
-                            "line, as shown in game. Modifiers that are not gear go in the Config tab's Extra modifiers.");
+    auto* hint = new QLabel("This item has no crafter record (an older build file): type its affixes, one per "
+                            "row, as shown in game. Affixes that are not gear go in the Config tab's Extra modifiers.");
     hint->setWordWrap(true);
     linesLayout->addWidget(hint);
     lines_ = new QPlainTextEdit;
@@ -1803,7 +1803,11 @@ QString GearEditor::rarityOf(const nlohmann::json& item) const {
         return ultimate.contains(item["craft"].value("legendary", nlohmann::json::object()).value("name", "")) ? "ultimate"
                                                                                                              : "legendary";
     }
-    return qs(kind == "vorax" ? "vorax" : "crafted");
+    if (kind == "vorax") return "vorax";
+    // By its prefixes and suffixes (owner, 2026-10-31): 6 pink, 3-5 purple, 1-2 teal, none grey.
+    const auto& craft = item["craft"];
+    const std::size_t affixes = craft.value("prefixes", nlohmann::json::array()).size() + craft.value("suffixes", nlohmann::json::array()).size();
+    return affixes >= 6 ? "crafted" : affixes >= 3 ? "rare" : affixes >= 1 ? "magic" : "base";
 }
 
 QPixmap GearEditor::pictureOf(const nlohmann::json& item) const {
@@ -1854,7 +1858,8 @@ ItemCard GearEditor::cardForItem(const nlohmann::json& itemJson) const {
             // The card as the game lays it out (owner's screenshots, 2026-10-31): the item's defence total, the base's
             // own lines, then one section each for the base affixes (a legendary's Mutation or Aember Bases), the TOWER
             // Sequence, the Blending Ritual, the grafted organs, and last the affixes or legendary lines. Diamonds
-            // take the line's tier colour (T0 red, T1 orange, T2 purple; base affix tiers from tlidb); legendary and
+            // take the line's tier colour (T0 red, T1 orange, T2-T4 purple, T5-T7 teal; base affix tiers from tlidb; a
+            // Sequence T1's, an Advanced one T0's); legendary and
             // grafted lines are orange, red when corroded. Corroded lines (and corrosion-upgraded affixes) have purple
             // text.
             static const QRegularExpression flatDefence(QStringLiteral("^\\+?(\\d+) gear (energy shield|evasion|armor)$"),
@@ -1879,7 +1884,7 @@ ItemCard GearEditor::cardForItem(const nlohmann::json& itemJson) const {
                 else if ((r.kind == "affix" || r.kind == "organ") && !r.suffix) row.section = 5;   // grafts count in their side
                 else if (r.kind == "affix" || r.kind == "organ") row.section = 6;
                 else row.section = 7;   // legendary lines
-                if (r.kind == "affix" || baseAffix) row.marker = tierColor(r.tier);
+                if (r.kind == "affix" || baseAffix || r.kind == "tower") row.marker = tierColor(r.tier);
                 else if (!plain) row.marker = tierColor(r.corroded ? 0 : 1);
                 // The Details view's tier box; base affixes keep their diamond and a Sequence its ring (as in game).
                 if (r.kind == "affix") row.tierLabel = r.tier < 0 ? QString("T0+") : QString("T%1").arg(r.tier);
@@ -1923,7 +1928,7 @@ ItemCard GearEditor::cardForItem(const nlohmann::json& itemJson) const {
         }
         card = it->second;
     } else {
-        card.typeLine = "Custom lines(" + qs(item->value("slot", "")) + ")";
+        card.typeLine = "Custom affixes(" + qs(item->value("slot", "")) + ")";
         for (const auto& l : item->value("lines", nlohmann::json::array()))
             card.rows.push_back({qs(l.get<std::string>()), QColor("#9aa0a6"), false});
     }
@@ -2273,6 +2278,7 @@ void GearEditor::newItem() {
     NewItemWizard wizard(data_, [this](const nlohmann::json& item) { return cardForItem(item); }, this);
     if (wizard.exec() != QDialog::Accepted || wizard.item().is_null()) return;
     CraftDialog dialog(data_, wizard.craftSlot(), wizard.item(), this);
+    dialog.setCardMaker([this](const nlohmann::json& item) { return cardForItem(item); });
     if (dialog.exec() != QDialog::Accepted) return;
     nlohmann::json item = dialog.item();
     item["id"] = nextId();
@@ -2323,6 +2329,7 @@ void GearEditor::editItem() {
         return;
     }
     CraftDialog dialog(data_, qs(item->value("slot", "")), *item, this);
+    dialog.setCardMaker([this](const nlohmann::json& item) { return cardForItem(item); });
     if (dialog.exec() != QDialog::Accepted) return;
     const nlohmann::json id = (*item)["id"];
     *item = dialog.item();

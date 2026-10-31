@@ -84,7 +84,7 @@ PrismDialog::PrismDialog(const nlohmann::json& prisms, const nlohmann::json& pri
 
     extra_ = new QPlainTextEdit;
     extra_->setMaximumHeight(70);
-    form->addRow("Other lines (uncrafted prisms)", extra_);
+    form->addRow("Other affixes (uncrafted prisms)", extra_);
     // Rows keep their own height (wrapped roll texts would share out a tall window's spare height as gaps).
     for (QWidget* roll : {static_cast<QWidget*>(baseRoll_), static_cast<QWidget*>(slot2Roll_), static_cast<QWidget*>(slot3Roll_)})
         roll->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -405,7 +405,7 @@ InverseDialog::InverseDialog(const nlohmann::json& inverse, QWidget* parent)
     setWindowTitle("Inverse Image affixes");
     resize(560, 260);
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(new QLabel("Reflected talents' effect: -100% (nothing) unless the line is Tempered."));
+    layout->addWidget(new QLabel("Reflected talents' effect: -100% (nothing) unless the affix is Tempered."));
     auto* form = new QFormLayout;
     for (int i = 0; i < 3; ++i) {
         auto* row = new QHBoxLayout;

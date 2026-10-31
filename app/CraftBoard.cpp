@@ -77,7 +77,7 @@ void BoardSlot::paintEvent(QPaintEvent*) {
         const QPixmap pic = icon_.scaled(22, 22, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         p.drawPixmap(QPointF(strip.center().x() - pic.width() / 2.0, strip.center().y() - pic.height() / 2.0), pic);
     } else if (!tier_.isEmpty()) {
-        const QPixmap box = tierBox(tier_, colour_);
+        const QPixmap box = tierBox(tier_, colour_, 1.2);
         const QSizeF size = box.deviceIndependentSize();
         p.drawPixmap(QPointF(strip.center().x() - size.width() / 2.0, strip.center().y() - size.height() / 2.0), box);
     } else if (empty_) {
@@ -173,7 +173,7 @@ void PickRow::paintEvent(QPaintEvent*) {
     p.drawText(QRectF(r.left() + 12, r.top(), r.width() - 12 - 56, r.height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap,
                shown());
     if (!tier_.isEmpty()) {
-        QPixmap box = tierBox(tier_, enabled_ ? colour_ : colour_.darker(200));
+        QPixmap box = tierBox(tier_, enabled_ ? colour_ : colour_.darker(200), 1.2);
         const QSizeF size = box.deviceIndependentSize();
         p.drawPixmap(QPointF(r.right() - 16 - size.width(), r.center().y() - size.height() / 2.0), box);
     }
@@ -224,9 +224,9 @@ void TierBar::setTiers(const std::vector<std::string>& tiers, const std::string&
         button->setAutoRaise(true);
         button->setCheckable(true);
         button->setChecked(tier == chosen);
-        const QPixmap box = tierBox("T" + QString::fromStdString(tier), tierColor(rank));
+        const QPixmap box = tierBox("T" + QString::fromStdString(tier), tierColor(rank), 1.35);   // drawn at its size: sharp
         button->setIcon(QIcon(box));
-        button->setIconSize(box.deviceIndependentSize().toSize() * 1.35);
+        button->setIconSize(box.deviceIndependentSize().toSize());
         button->setToolTip("T" + QString::fromStdString(tier));
         button->setStyleSheet("QToolButton { border: 1px solid transparent; padding: 2px; }"
                               "QToolButton:checked { border: 2px solid #f2efe9; background: rgba(255,255,255,30); }");

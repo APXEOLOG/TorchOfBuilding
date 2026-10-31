@@ -290,7 +290,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         revivalBox->setVisible(i < 3);
         v->addWidget(revivalBox);
         p.kind = new QComboBox;
-        p.kind->addItems({"Built from its pools", "Custom lines"});
+        p.kind->addItems({"Built from its pools", "Custom affixes"});
         v->addWidget(p.kind);
 
         p.poolPage = new QWidget;
@@ -340,7 +340,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         p.customLines = new QPlainTextEdit;
         p.customLevel = new QSpinBox;
         p.customLevel->setRange(1, 5);
-        custom->addRow("Lines", p.customLines);
+        custom->addRow("Affixes", p.customLines);
         custom->addRow("Trait level it gives", p.customLevel);
         v->addWidget(p.customPage);
         p.summary = new QLabel;

@@ -692,7 +692,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Modifier lines no editor produces yet (a buff from an unmodelled mechanic, a line to try out).
     auto* extraBox = new QGroupBox("Extra modifiers");
     auto* extraLayout = new QVBoxLayout(extraBox);
-    auto* extraHint = new QLabel("One modifier per line, as shown in game. They count like any other source.");
+    auto* extraHint = new QLabel("One affix per row, as shown in game. They count like any other source.");
     extraHint->setWordWrap(true);
     extraLayout->addWidget(extraHint);
     extraLines_ = new QPlainTextEdit;
@@ -725,14 +725,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     lineFilter_ = new QComboBox;
     lineFilter_->addItems({"Unsupported", "All", "Used", "No DPS effect"});
     lineSearch_ = new QLineEdit;
-    lineSearch_->setPlaceholderText("Search lines, sources and reasons");
+    lineSearch_->setPlaceholderText("Search affixes, sources and reasons");
     lineSearch_->setClearButtonEnabled(true);
     auto* lineBar = new QHBoxLayout;
     lineBar->addWidget(lineFilter_);
     lineBar->addWidget(lineSearch_, 1);
     linesLayout->addLayout(lineBar);
     lines_ = new QTableWidget(0, 4);
-    lines_->setHorizontalHeaderLabels({"Status", "Source", "Line", "Reason"});
+    lines_->setHorizontalHeaderLabels({"Status", "Source", "Affix", "Reason"});
     lines_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     lines_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     lines_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -773,7 +773,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     resultTabs->addTab(mainPage, "Main");
     resultTabs->addTab(withSearch(sheet_, "Search stats and sources (e.g. Spell Damage, Helmet)"), "Sheet");
     resultTabs->addTab(withSearch(calcs_, "Search the calculation"), "Calcs");
-    resultTabs->addTab(linesPage, "Modifier lines");
+    resultTabs->addTab(linesPage, "Affixes");
     upgrades_ = new UpgradesPage(data_);
     resultTabs->addTab(upgrades_, "Upgrades");
     // The line table is slow to fill, so it is refreshed only while it is shown.
@@ -1636,8 +1636,8 @@ void MainWindow::recalculate() {
     out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
                    "font-size:large'>DPS</span></p>").arg(shortNumber(r.dps), muted);
     if (unsupported > 0)
-        out += QString("<p style='color:#e05555'>%1 modifier lines are not supported yet and were left out; see the "
-                       "<i>Modifier lines</i> tab.</p>").arg(unsupported);
+        out += QString("<p style='color:#e05555'>%1 affixes are not supported yet and were left out; see the "
+                       "<i>Affixes</i> tab.</p>").arg(unsupported);
 
     out += "<table width='100%' cellspacing='3' cellpadding='6'>";
     auto row = [&out, &card](const QString& name, const QString& value) {

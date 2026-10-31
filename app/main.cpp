@@ -112,7 +112,7 @@ int main(int argc, char* argv[]) {
                     wizard.chooseRarity("Rare");
                     wizard.chooseItem("Headless Cleric Wand");
                     CraftDialog craft(gear->craftData(), wizard.craftSlot(), wizard.item());
-                    craft.resize(1100, 900);
+                    craft.resize(1280, 860);
                     craft.show();
                     for (const auto& [slot, start] : {std::pair{0, "+(28-180) Max Mana"}, std::pair{3, "+("}})
                         for (const auto& p : craft.possibleAffixes(slot))
@@ -123,6 +123,26 @@ int main(int argc, char* argv[]) {
                     craft.selectSlot(1);
                     QApplication::processEvents();
                     craft.grab().save(QDir(dir).filePath("crafter_1.png"));
+                    craft.selectSlot(0);   // a filled slot: its roll under the tabs (crafter_3)
+                    QApplication::processEvents();
+                    craft.grab().save(QDir(dir).filePath("crafter_3.png"));
+                    // A Vorax chest's Organ Grafts tab, Silent Avowal chosen (crafter_4).
+                    CraftDialog limb(gear->craftData(), "Chest",
+                                     {{"slot", "Chest"}, {"craft", {{"kind", "vorax"}, {"type", "Vorax Limb: Chest"}, {"ilvl", 100}}}});
+                    limb.resize(1280, 860);
+                    limb.show();
+                    limb.selectSlot(0);
+                    limb.setPickerTab(3);
+                    limb.chooseOrgan("Silent Avowal");
+                    QApplication::processEvents();
+                    limb.grab().save(QDir(dir).filePath("crafter_4.png"));
+                    limb.hide();
+                    // The picture's hover card (crafter_card).
+                    craft.setCardMaker([gear](const nlohmann::json& item) { return gear->cardForItem(item); });
+                    craft.showPreview();
+                    QApplication::processEvents();
+                    if (craft.preview()->isVisible()) craft.preview()->grab().save(QDir(dir).filePath("crafter_card.png"));
+                    craft.preview()->hide();
                     // A legendary's board (crafter_2): Malign Embrace, its third line chosen.
                     wizard.chooseSlot("Helmet");
                     wizard.chooseType("INT Helmet");
@@ -308,7 +328,7 @@ int main(int argc, char* argv[]) {
                 sheetSearch->clear();
                 check(visibleLeaves().second == 0, "clearing the Sheet search shows every row again");
             }
-            QLineEdit* lineSearch = searchBox("Search lines");
+            QLineEdit* lineSearch = searchBox("Search affixes");
             QTableWidget* table = lineSearch ? lineSearch->parentWidget()->findChild<QTableWidget*>() : nullptr;
             if (lineSearch && table) {
                 for (QComboBox* c : lineSearch->parentWidget()->findChildren<QComboBox*>()) c->setCurrentText("All");
@@ -320,9 +340,9 @@ int main(int argc, char* argv[]) {
                                       table->item(r, 2)->text().contains("Spell Damage", Qt::CaseInsensitive) ||
                                       table->item(r, 3)->text().contains("Spell Damage", Qt::CaseInsensitive));
                 check(every && table->rowCount() < all,
-                      QString("Modifier lines search keeps %1 of %2 lines, all matching").arg(table->rowCount()).arg(all));
+                      QString("Affixes search keeps %1 of %2 affixes, all matching").arg(table->rowCount()).arg(all));
             } else {
-                check(false, "the Modifier lines tab has a search box");
+                check(false, "the Affixes tab has a search box");
             }
             QFile out(report);
             if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines->join('\n').toUtf8() + '\n');

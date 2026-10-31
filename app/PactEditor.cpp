@@ -312,7 +312,7 @@ std::vector<NodeView> PactBoard::views() const {
         const bool chosen = p.value("kind", "") == "pact" && editor_->pacts_.contains(name);
         const bool custom = !chosen && (!name.empty() || !p.value("lines", nlohmann::json::array()).empty());
         NodeView portrait{{i, PactEditor::Part::Portrait, 0}, turned(kPortrait, i), 62, QColor(44, 48, 62), QColor(214, 150, 70)};
-        portrait.label = chosen ? qs(name) : custom ? (name.empty() ? QString("Custom lines") : qs(name) + " (custom)")
+        portrait.label = chosen ? qs(name) : custom ? (name.empty() ? QString("Custom affixes") : qs(name) + " (custom)")
                                                     : QString("Choose a Pactspirit");
         portrait.badge = chosen ? QString::number(std::clamp(p.value("level", 6), 1, 6)) : custom ? QString() : QString("+");
         portrait.tip = tipLines(QString("Pactspirit %1").arg(i + 1), {portrait.label});
@@ -527,7 +527,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     pact_->setObjectName("pactChoice");
     makeSearchable(pact_);
     pact_->addItem("(none)", QString());
-    pact_->addItem("(custom lines)", "custom");
+    pact_->addItem("(custom affixes)", "custom");
     pact_->setIconSize(QSize(24, 24));
     for (const QString& b : battle) pact_->addItem(QIcon(pactspiritImage(b.toStdString())), b, b);
     level_ = new QSpinBox;
@@ -542,7 +542,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     customPage_ = new QWidget;
     auto* customLayout = new QVBoxLayout(customPage_);
     customLayout->setContentsMargins(0, 0, 0, 0);
-    customLayout->addWidget(new QLabel("Lines, one per line, as shown in game"));
+    customLayout->addWidget(new QLabel("Affixes, one per row, as shown in game"));
     customLines_ = new QPlainTextEdit;
     customLayout->addWidget(customLines_);
     side->addWidget(customPage_);
@@ -716,7 +716,7 @@ void PactEditor::showDetails() {
     title_->setText(where);
     const QStringList lines = jsonLines(p.value("lines", nlohmann::json::array()));
     lines_->setText(lines.isEmpty() ? QString()
-                                    : "<b>Lines from this Pactspirit</b><br>" + lines.join("\n").toHtmlEscaped().replace("\n", "<br>"));
+                                    : "<b>Affixes from this Pactspirit</b><br>" + lines.join("\n").toHtmlEscaped().replace("\n", "<br>"));
     updating_ = wasUpdating;
 }
 
