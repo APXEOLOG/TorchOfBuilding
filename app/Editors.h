@@ -3,6 +3,7 @@
 #include <map>
 
 #include "CraftDialog.h"
+#include "GearView.h"
 
 #include <QStringList>
 #include <QWidget>
@@ -30,6 +31,7 @@ class QComboBox;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
+class QPushButton;
 
 // The editors change the build JSON in place and emit changed(); the window recalculates from it,
 // so saving writes back exactly what is shown.
@@ -161,10 +163,11 @@ private:
     bool updating_ = false;
 };
 
-// Gear: an inventory of items (crafted, Vorax, legendary or custom lines) and a dropdown per equipment
-// slot choosing which inventory item is worn, so gear can be swapped on the fly. The build keeps
-// "inventory" (items with an "id") and "equipped" (slot -> id); the worn items are also written to
-// "items", which is what the engine reads.
+// Gear, laid out as the game's: the worn slots in two columns (Helmet and Chest, Necklace and Gloves, Belt and Boots,
+// the rings L and R, the weapons M and S) and the inventory beside them as a grid of item cards. Hovering a card
+// shows the item as the game's tooltip shows it, with the DPS change of wearing or removing it. Double-click or drag
+// an item onto a slot to wear it; right-click for the other actions. The build keeps "inventory" (items with an "id")
+// and "equipped" (slot -> id); the worn items are also written to "items", which is what the engine reads.
 class GearEditor : public QWidget {
     Q_OBJECT
 
@@ -173,21 +176,22 @@ public:
     void setBuild(nlohmann::json* build);
     // Main-skill DPS of a build; when set, hovering an item shows the DPS change of wearing or removing it.
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
-    // The tooltip text for inventory item `id` (also used by the self-test).
+    // The DPS rows of inventory item `id`'s card (also used by the self-test).
     QString dpsTooltip(long long id) const;
-    // The tooltip text for wearing item `id` (0 = nothing) in `slot`.
+    // The DPS change of wearing item `id` (0 = nothing) in `slot`.
     QString slotTooltip(const QString& slot, long long id) const;
-    QStringList slotChoices(const QString& slot) const;   // an Equipped dropdown's entries (self-test)
-    QStringList inventoryLabels() const;                  // the inventory list's rows (self-test)
+    QStringList slotChoices(const QString& slot) const;   // what a slot's menu offers, "(empty)" first (self-test)
+    QStringList inventoryLabels() const;                  // every inventory item, with where it is worn (self-test)
+    ItemCard cardFor(long long id) const;                 // item `id`'s card as the game shows it (self-test)
+    // Wears item `id` in `slot` (0 empties it); an item worn elsewhere moves. False when it does not fit.
+    bool wear(const QString& slot, long long id);
+    void select(long long id);
     // Adds items read from the game log (gamelog::importGear: slot + craft block) to the inventory and wears each in
     // its slot, with `energy[i]` (when given) as item i's Energy. Returns how many were added.
     int importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items, const std::vector<int>& energy = {});
 
 signals:
     void changed();
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     // A copy of the build with `id` worn in `slot` (0 = slot emptied), its worn items rewritten for the engine.
@@ -211,15 +215,34 @@ private:
     void deleteItem();
     bool fits(const QString& slot, const nlohmann::json& item) const;
     bool isTwoHanded(const nlohmann::json& item) const;
+    bool slotOpen(const QString& slot) const;   // false for the off hand under a two-handed weapon
+    QString wornSlot(long long id) const;
+    QString rarityOf(const nlohmann::json& item) const;
+    QPixmap pictureOf(const nlohmann::json& item) const;
+    void hoverTile(ItemTile* tile);
+    void slotMenu(const QString& slot, const QPoint& at);
+    void itemMenu(long long id, const QPoint& at);
+    void wearBest(long long id);
 
     nlohmann::json* build_ = nullptr;
     const CraftData& data_;
-    std::vector<std::pair<QString, QComboBox*>> equip_;   // slot name -> its dropdown
-    QListWidget* items_;
+    std::vector<std::pair<QString, ItemTile*>> slots_;   // slot name -> its tile
+    TileGrid* bag_;
+    QLabel* bagTitle_;
+    long long selectedId_ = 0;
+    QLabel* selectedTitle_;
     QLineEdit* name_;
     QSpinBox* energy_;
     QPlainTextEdit* lines_;
+    QWidget* linesBox_;
+    QPushButton* editButton_;
+    QPushButton* duplicateButton_;
+    QPushButton* deleteButton_;
+    QPushButton* wearButton_;
     QLabel* warning_;
+    ItemCardPopup* popup_;
     bool updating_ = false;
     std::function<double(const nlohmann::json&)> dpsOf_;
+    // Cards of crafted items by their saved form: reading one goes through the crafter, so it is done once.
+    mutable std::map<std::string, ItemCard> cards_;
 };

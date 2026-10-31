@@ -1,0 +1,125 @@
+#pragma once
+
+#include <QColor>
+#include <QFrame>
+#include <QPixmap>
+#include <QStringList>
+#include <QWidget>
+
+#include <vector>
+
+// The Gear tab's game-style pieces: item tiles (the worn slots and the inventory grid) and the item card shown on
+// hover, laid out as the game's (owner's screenshots, 2026-10-31).
+
+// What an item's card shows.
+struct ItemCard {
+    QString name;
+    QString rarity;       // the card's colours: "crafted", "legendary", "ultimate" (as "vorax"), "vorax" or "custom"
+    QString typeLine;     // "INT Helmet(Helmet)"
+    int requiredLevel = 0;
+    int energy = 0;
+    int energyMax = 0;
+    bool corroded = false;
+    struct Row {
+        QString text;
+        QColor marker;        // the diamond's colour; invalid for a plain line (a base's or legendary's implicit)
+        bool circle = false;  // TOWER Sequence lines have a ring, not a diamond
+        int section = 0;      // rows of one section sit together; a rule separates sections
+        QColor textColor;     // invalid: the card's usual text colour (corroded lines are purple)
+        bool ritual = false;  // a Blending Ritual: its name as a link, beside the ritual's mark
+        bool ultimate = false;   // an Ultimate ritual: its pot is red, not orange
+    };
+    std::vector<Row> rows;
+    QString wornIn;       // "M", "S", "L", "R" or the slot name, when worn
+    QStringList notes;    // rich text under the card (DPS changes)
+    QPixmap picture;
+};
+
+// A modifier's diamond colour for a tier: T0 (and 0+) red, T1 orange, T2 purple, T3 blue, lower grey.
+QColor tierColor(int tier);
+
+// The small flat pot the game draws beside a Blending Ritual's name, `size` pixels square: orange, or red for an
+// Ultimate ritual (owner's in-game screenshots, 2026-10-31; not on tlidb, so drawn here).
+QPixmap blendingPot(bool ultimate, int size = 18);
+
+// One card in the slot or inventory grid. An empty tile shows its slot's name. Inventory tiles can be dragged onto
+// slot tiles.
+class ItemTile : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit ItemTile(QWidget* parent = nullptr);
+    void setItem(long long id, const QString& rarity, const QPixmap& picture, const QString& title);
+    void setEmpty(const QString& label);
+    void setCorner(const QString& letter);   // "L", "R", "M", "S"
+    void setSelected(bool selected);
+    void setDisabledText(const QString& text);   // greyed with a reason (the off hand under a two-handed weapon)
+    void setAcceptsDrops(bool accepts) { setAcceptDrops(accepts); }
+    long long id() const { return id_; }
+    QSize sizeHint() const override { return {92, 126}; }
+
+signals:
+    void clicked();
+    void doubleClicked();
+    void menuRequested(const QPoint& global);
+    void hovered();
+    void left();
+    void dropped(long long id);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent* e) override;
+    void mouseMoveEvent(QMouseEvent* e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
+    void mouseDoubleClickEvent(QMouseEvent* e) override;
+    void contextMenuEvent(QContextMenuEvent* e) override;
+    void enterEvent(QEnterEvent* e) override;
+    void leaveEvent(QEvent* e) override;
+    void dragEnterEvent(QDragEnterEvent* e) override;
+    void dragLeaveEvent(QDragLeaveEvent* e) override;
+    void dropEvent(QDropEvent* e) override;
+
+private:
+    long long id_ = 0;
+    QString rarity_;
+    QPixmap picture_;
+    QString title_;
+    QString emptyLabel_;
+    QString corner_;
+    QString disabledText_;
+    bool selected_ = false;
+    bool hover_ = false;
+    bool dropHover_ = false;
+    QPoint pressPos_;
+    bool pressed_ = false;
+};
+
+// The inventory: tiles in as many columns as fit, reflowed on resize.
+class TileGrid : public QWidget {
+public:
+    explicit TileGrid(QWidget* parent = nullptr) : QWidget(parent) {}
+    void setTiles(const std::vector<ItemTile*>& tiles);   // takes ownership; deletes the previous ones
+    const std::vector<ItemTile*>& tiles() const { return tiles_; }
+    QSize sizeHint() const override;
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int w) const override;
+
+protected:
+    void resizeEvent(QResizeEvent*) override;
+
+private:
+    void place();
+    std::vector<ItemTile*> tiles_;
+};
+
+// The hover card, a borderless tool window beside the tile it describes.
+class ItemCardPopup : public QFrame {
+    Q_OBJECT
+
+public:
+    explicit ItemCardPopup(QWidget* parent = nullptr);
+    void showCard(const ItemCard& card, const QRect& tileGlobal);
+
+private:
+    QWidget* content_ = nullptr;
+};

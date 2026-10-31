@@ -22,10 +22,10 @@ if (-not (Test-Path "$root\data\icons\*.png")) {
 }
 New-Item -ItemType Directory -Force "$out\data\icons" | Out-Null
 Copy-Item "$root\data\icons\*.png" "$out\data\icons"
-# Slate, talent, prism, Pactspirit, Pactspirit node and Fate pictures (scraper "images"; not in git), indexed by data\json\images.json, and the sharper
-# slate pictures cut from in-game screenshots (tools\art\slates_from_screenshot.py). Gear pictures are
-# indexed too but not shown, so they stay out of the package.
-foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates", "pactnodes", "prisms") {
+# Slate, talent, prism, Pactspirit, Pactspirit node, Fate and gear pictures (scraper "images"; not in git), indexed by
+# data\json\images.json, and the sharper slate pictures cut from in-game screenshots (tools\art\slates_from_screenshot.py).
+# The Gear tab shows the legendary, base and Vorax limb pictures in gear\.
+foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates", "pactnodes", "prisms", "gear") {
     if (Test-Path "$root\data\icons\$sub") { Copy-Item "$root\data\icons\$sub" "$out\data\icons\$sub" -Recurse }
 }
 Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"

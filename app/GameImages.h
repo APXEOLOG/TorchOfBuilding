@@ -6,9 +6,8 @@
 #include <string>
 
 // Game pictures from the scraper's "images" command: data/json/images.json says which file under data/icons/
-// belongs to which slate, talent page, core talent, talent, Pactspirit and Fate (legendary gear pictures are
-// indexed too, but the Gear tab does not show them). They are the game's art and kept out of git, so every
-// lookup returns a null pixmap when a picture is missing.
+// belongs to which slate, talent page, core talent, talent, Pactspirit, Fate and piece of gear. They are the game's
+// art and kept out of git, so every lookup returns a null pixmap when a picture is missing.
 
 void loadGameImages(const QString& dataDir);
 
@@ -23,3 +22,6 @@ QPixmap prismImage(const std::string& name);        // "Ethereal Prism: Haze", "
 // A Pactspirit's wheel node by its "order": 1-9 the branch, 10 the Major node, 11 the Undetermined slot, 12+ the
 // Destiny slots it opens.
 QPixmap pactNodeImage(const std::string& pactspirit, int order);
+QPixmap gearImage(const std::string& name);         // a legendary, a base or a Vorax limb ("Vorax Limb: Chest")
+// One of the six Ultimate Blending Rituals (tlidb's Aromatic Talent ones, "Thrice Lucky"): its item card mark is red.
+bool isUltimateRitual(const std::string& ritual);

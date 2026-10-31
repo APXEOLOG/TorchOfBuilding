@@ -71,6 +71,20 @@ public:
     CraftDialog(const CraftData& data, const QString& slot, nlohmann::json item, QWidget* parent = nullptr);
     nlohmann::json item() const;
 
+    // The item's lines as its in-game card groups them, in the order of item()["lines"]: one row per modifier (a
+    // "a | b" modifier is one row of two lines). kind: "base" (the base type's own lines), "implicit" (a legendary's),
+    // "base_affix", "affix" (a prefix or suffix, with its tier after corrosion upgrades: -1 is "0+"), "blending",
+    // "tower", "organ", "legendary", "choice", "mutation", "aember".
+    struct CardRow {
+        QString text;
+        QString kind;
+        int tier = 0;
+        bool corroded = false;
+    };
+    std::vector<CardRow> cardRows() const;
+    QString gearTypeName() const;   // "INT Helmet", "Necklace", "Vorax Limb: Chest"
+    int requiredLevel() const;      // the base's level requirement; 0 when tlidb has none (legendaries, Vorax)
+
 private:
     struct AffixRow {
         QComboBox* family;

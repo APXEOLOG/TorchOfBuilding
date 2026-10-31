@@ -1006,6 +1006,85 @@ QStringList CraftDialog::resolvedLines() const {
     return out;
 }
 
+// The same lines as resolvedLines, grouped and labelled for the Gear tab's item card.
+std::vector<CraftDialog::CardRow> CraftDialog::cardRows() const {
+    std::vector<CardRow> out;
+    // A base affix's tier as tlidb marks it (scraper `gear`); a Corrosion Base affix (Mutation) is corroded.
+    auto baseTier = [this](const QString& text, bool& corroded) {
+        corroded = false;
+        if (const nlohmann::json* t = typeData())
+            for (const std::string key : {"base_affixes", "corrosion_base"}) {
+                const auto& list = t->value(key, nlohmann::json::array());
+                const auto& tiers = t->value(key + "_tiers", nlohmann::json::array());
+                for (std::size_t i = 0; i < list.size(); ++i)
+                    if (qs(list[i].get<std::string>()) == text) {
+                        corroded = key == "corrosion_base";
+                        return i < tiers.size() && tiers[i].is_number_integer() ? tiers[i].get<int>() : 2;
+                    }
+            }
+        return 2;
+    };
+    auto add = [&out](const QString& s, const QString& kind, int tier = 0, bool corroded = false) {
+        QStringList parts;
+        for (const QString& part : s.split(" | "))
+            if (!part.trimmed().isEmpty()) parts << part.trimmed();
+        if (!parts.isEmpty()) out.push_back({parts.join('\n'), kind, tier, corroded});
+    };
+    if (kind_->currentIndex() == 2) {
+        if (!(corrosion_->currentData().toString() == "aember" && hasAemberBase()))
+            for (const RollEditor* r : legendaryImplicit_) add(r->resolved(), "implicit");
+        for (const ChoiceRow& c : legendaryChoices_) add(c.roll->resolved(), "choice", 0, c.corroded->isChecked());
+        for (std::size_t i = 0; i < legendaryRolls_.size(); ++i)
+            add(legendaryRolls_[i]->resolved(), "legendary", 0, legendaryCorroded_[i]->isChecked());
+        // A Mutation adds a Corrosion Base affix (all T0 on tlidb); ASSUMED: Aember Bases show the same way.
+        if (corrosion_->currentData().toString() == "mutation" && !legendaryMutationRoll_->text().isEmpty())
+            add(legendaryMutationRoll_->resolved(), "mutation", 0, true);
+        if (corrosion_->currentData().toString() == "aember")
+            for (const RollEditor* r : aemberRoll_)
+                if (!r->text().isEmpty()) add(r->resolved(), "aember", 0, true);
+        if (!blendingRoll_->text().isEmpty()) add(blendingRoll_->resolved(), "blending");
+        return out;
+    }
+    if (const nlohmann::json* t = typeData()) {
+        const QString base = base_->currentData().toString();
+        for (const auto& b : t->value("bases", nlohmann::json::array()))
+            if (qs(b.value("name", "")) == base)
+                for (const auto& l : b["lines"]) add(qs(l.get<std::string>()), "base");
+    }
+    for (const RollEditor* r : baseAffixes_) {
+        bool corroded = false;
+        const int tier = baseTier(r->text(), corroded);
+        add(r->resolved(), "base_affix", tier, corroded);
+    }
+    // A corrosion upgrade raises the affix's tier and marks it corroded.
+    for (const std::vector<AffixRow>* rows : {&prefixes_, &suffixes_})
+        for (const AffixRow& row : *rows)
+            if (row.family->currentIndex() > 0)
+                add(row.roll->resolved(), "affix", tierRank(ss(row.tier->currentData().toString())) - row.upgrade->currentIndex(),
+                    row.upgrade->currentIndex() > 0);
+    if (!blendingRoll_->text().isEmpty()) add(blendingRoll_->resolved(), "blending");
+    if (!towerRoll_->text().isEmpty()) add(towerRoll_->resolved(), "tower");
+    if (kind_->currentIndex() == 1)
+        for (int i = 0; i < 2; ++i)
+            if (!organRoll_[i]->text().isEmpty())
+                add(organLegendary_->currentData().toString() + ": " + organRoll_[i]->resolved(), "organ", 0,
+                    organCorroded_[i]->isChecked());
+    return out;
+}
+
+QString CraftDialog::gearTypeName() const {
+    if (kind_->currentIndex() == 2) return legendaryGearType(ss(legendary_->itemText(legendary_->currentIndex())));
+    return type_->currentText();
+}
+
+int CraftDialog::requiredLevel() const {
+    if (kind_->currentIndex() != 0) return 0;
+    if (const nlohmann::json* t = typeData())
+        for (const auto& b : t->value("bases", nlohmann::json::array()))
+            if (qs(b.value("name", "")) == base_->currentData().toString()) return b.value("level", 0);
+    return 0;
+}
+
 nlohmann::json CraftDialog::craftJson() const {
     nlohmann::json c = {{"kind", kind_->currentIndex() == 0 ? "crafted" : kind_->currentIndex() == 1 ? "vorax" : "legendary"}};
     if (kind_->currentIndex() == 2) {

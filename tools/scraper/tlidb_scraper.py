@@ -584,10 +584,16 @@ def parse_gear_type(name: str, html: str) -> dict:
                 "weight": int(weight),
                 "library": library.strip().replace(" Affix", ""),
             })
+    # Base and Corrosion Base affixes, each with its tier (the "tier tier1" mark before its text; the item card's
+    # diamond colour), in "<key>_tiers" beside the texts.
     base_html, _, corrosion_html = tail.partition('card-title">Corrosion Base')
     for part, key in ((base_html, "base_affixes"), (corrosion_html, "corrosion_base")):
+        out[key + "_tiers"] = []
         for span in BeautifulSoup(part, "html.parser").select("span[data-modifier-id]"):
+            mark = span.select_one("span.tier")   # read before _modifier_text, which drops it
+            tier = next((c[4:] for c in (mark.get("class", []) if mark else []) if re.fullmatch(r"tier\d+", c)), "")
             out[key].append(_modifier_text(span))
+            out[key + "_tiers"].append(int(tier) if tier else None)
     return out
 
 
@@ -1236,6 +1242,33 @@ def cmd_images(f: Fetcher) -> None:
                     if key == "gear_bases":
                         entry["type"] = page.replace("_", " ")
                     entries.append(entry)
+    # The Blending materials' pictures, kept for later use, and which rituals are Ultimate (tlidb's "Aromatic Talent"
+    # ones): the item card draws a red pot beside those and an orange one beside the rest (the app draws the pot; the
+    # game's flat pot is not on tlidb). The "marks" entries pair the two cauldron materials with the two kinds.
+    belt = f.get("Belt")
+    index["blending_materials"] = []
+    for url, name in dict.fromkeys(re.findall(
+            r'<img src="(https://cdn\.tlidb\.com/[^"]+/UI_Money_S10EquipEnchantMaterial_\d+_128\.webp)"[^>]*/>([^<]+?) Lv\.', belt)):
+        index["blending_materials"].append({"name": name.strip(), "image": keep("marks", url)})
+    aromatic = []
+    for block, kind in re.findall(r'<div class="fw-bold pb-2">(.*?)</div><div>([^<]*Talent)[^<]*</div>', belt, re.S):
+        name = re.match(r"\[([^\]]+)\]", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", block)).strip())
+        if kind.startswith("Aromatic") and name:
+            aromatic.append(name.group(1).strip())
+    index["marks"] = []
+    for number, entry in (("07", {"name": "Blending"}), ("08", {"name": "Ultimate Blending", "rituals": aromatic})):
+        url = re.search(rf'src="(https://cdn\.tlidb\.com/[^"]+/UI_Money_S10EquipEnchantMaterial_{number}_128\.webp)"', belt)
+        if url:
+            index["marks"].append({**entry, "image": keep("marks", url.group(1))})
+    # Vorax limbs have no index cards: each one's picture is in its hover card, linked from the Craft page
+    # (data-hover="?s=ItemBase%2F380004" on the "Vorax_Limb_Chest" link). Listed with the gear bases by limb name.
+    vorax_by_slug = {n.replace(": ", "_").replace(" ", "_"): n for n in VORAX_TYPES}
+    hovers = dict(re.findall(r'data-hover="(\?s=ItemBase%2F\d+)" href="([^"]+)"', f.get("Craft")))
+    for hover, slug in sorted({(h, s) for h, s in hovers.items() if s in vorax_by_slug}, key=lambda p: p[1]):
+        img = re.search(r'<img src="([^"]+)"', f.get("hover" + hover))
+        if img:
+            index["gear_bases"].append({"slug": slug, "name": vorax_by_slug[slug], "image": keep("gear", img.group(1)),
+                                        "type": vorax_by_slug[slug]})
     # Pactspirit wheel nodes: each Pactspirit's page numbers its node pictures with data-level, matching "order" in
     # pactspirits.json (1-9 the branch, 10 the Major node, then the Undetermined and Destiny slots).
     index["pact_nodes"] = []

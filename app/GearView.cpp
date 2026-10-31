@@ -1,0 +1,417 @@
+#include "GearView.h"
+
+#include <QApplication>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLinearGradient>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QScreen>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace {
+
+const char* kMime = "application/x-tob-item";
+
+// Card colours by rarity, from the owner's screenshots: crafted (Priceless) pink, legendary orange-brown, Vorax gear
+// and Ultimate legendaries red.
+struct Palette {
+    QColor top, bottom, name, cardTop, cardBottom;
+};
+
+Palette colours(const QString& rarity) {
+    if (rarity == "legendary") return {"#b0702e", "#5a3014", "#f2893b", "#4e3322", "#2b1b10"};
+    if (rarity == "vorax" || rarity == "ultimate") return {"#a8302a", "#4e1410", "#ff6a4c", "#4e1c18", "#2a0e0c"};
+    if (rarity == "crafted") return {"#b24890", "#521a40", "#f4b6dc", "#4c1e3e", "#26101f"};
+    return {"#445468", "#1e2834", "#dfe5ec", "#2c3542", "#181e26"};
+}
+
+const QColor kText("#ece5dc");
+const QColor kDim("#aaa298");
+
+} // namespace
+
+QColor tierColor(int tier) {
+    if (tier <= 0) return QColor("#e8473c");
+    if (tier == 1) return QColor("#eb963c");
+    if (tier == 2) return QColor("#b566e8");
+    if (tier == 3) return QColor("#4f8fe8");
+    return QColor("#9aa0a6");
+}
+
+QPixmap blendingPot(bool ultimate, int size) {
+    const QColor light = ultimate ? QColor("#e0504a") : QColor("#f0a85c");
+    const QColor dark = ultimate ? QColor("#8c1e1e") : QColor("#b8662c");
+    QPixmap pot(size * 2, size * 2);   // drawn at twice the size, then scaled down smoothly
+    pot.fill(Qt::transparent);
+    QPainter p(&pot);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(size * 2 / 32.0, size * 2 / 32.0);
+    p.setPen(Qt::NoPen);
+    // A squat round body, a short neck and a wider lip, lit from the top left.
+    QRadialGradient body(QPointF(12, 15), 16);
+    body.setColorAt(0, light);
+    body.setColorAt(1, dark);
+    p.setBrush(body);
+    p.drawEllipse(QRectF(4, 10, 24, 19));
+    p.setBrush(dark);
+    p.drawRect(QRectF(11, 7, 10, 5));
+    p.setBrush(light);
+    p.drawRoundedRect(QRectF(8.5, 4.5, 15, 4), 2, 2);
+    p.end();
+    return pot.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+}
+
+ItemTile::ItemTile(QWidget* parent) : QWidget(parent) {
+    setFixedSize(sizeHint());
+    setMouseTracking(true);
+    setCursor(Qt::PointingHandCursor);
+}
+
+void ItemTile::setItem(long long id, const QString& rarity, const QPixmap& picture, const QString& title) {
+    id_ = id;
+    rarity_ = rarity;
+    picture_ = picture;
+    title_ = title;
+    emptyLabel_.clear();
+    update();
+}
+
+void ItemTile::setEmpty(const QString& label) {
+    id_ = 0;
+    rarity_.clear();
+    picture_ = {};
+    title_.clear();
+    emptyLabel_ = label;
+    update();
+}
+
+void ItemTile::setCorner(const QString& letter) {
+    corner_ = letter;
+    update();
+}
+
+void ItemTile::setSelected(bool selected) {
+    selected_ = selected;
+    update();
+}
+
+void ItemTile::setDisabledText(const QString& text) {
+    disabledText_ = text;
+    setToolTip(text);
+    update();
+}
+
+void ItemTile::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    const QRectF r = QRectF(rect()).adjusted(2, 2, -2, -2);
+    QPainterPath shape;
+    shape.addRoundedRect(r, 3, 3);
+
+    if (id_ == 0) {
+        p.fillPath(shape, QColor("#18212c"));
+        p.setPen(QPen(QColor(dropHover_ ? "#e8c050" : hover_ ? "#4d6175" : "#2c3a4a"), dropHover_ ? 2 : 1));
+        p.drawPath(shape);
+        p.setPen(QColor(disabledText_.isEmpty() ? "#5d6e80" : "#4a5562"));
+        QFont f = font();
+        f.setPointSizeF(f.pointSizeF() * 0.9);
+        p.setFont(f);
+        p.drawText(r.adjusted(4, 4, -4, -22), Qt::AlignCenter | Qt::TextWordWrap,
+                   disabledText_.isEmpty() ? emptyLabel_ : disabledText_);
+    } else {
+        const Palette c = colours(rarity_);
+        QLinearGradient g(r.topLeft(), r.bottomLeft());
+        g.setColorAt(0, c.top.darker(150));
+        g.setColorAt(0.55, c.top);
+        g.setColorAt(1, c.bottom);
+        p.fillPath(shape, g);
+        // The bright strip along the bottom edge.
+        p.fillRect(QRectF(r.left() + 1, r.bottom() - 4, r.width() - 2, 3), c.name);
+        if (!picture_.isNull()) {
+            const QRectF art = r.adjusted(8, 10, -8, -22);
+            const QPixmap scaled = picture_.scaled(art.size().toSize(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            p.drawPixmap(QPointF(art.center().x() - scaled.width() / 2.0, art.center().y() - scaled.height() / 2.0), scaled);
+        } else {
+            // No picture (custom items, or the game art not downloaded): the name instead.
+            p.setPen(kText);
+            p.drawText(r.adjusted(6, 6, -6, -22), Qt::AlignCenter | Qt::TextWordWrap, title_);
+        }
+        p.setPen(QPen(QColor(selected_ ? "#f2d070" : hover_ ? "#e6dccb" : "#0e141b"), selected_ || hover_ ? 2 : 1.5));
+        p.drawPath(shape);
+    }
+    if (!corner_.isEmpty()) {
+        const QRectF badge(r.center().x() - 9, r.bottom() - 22, 18, 18);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 120));
+        p.drawEllipse(badge);
+        p.setPen(QColor("#e6e2dc"));
+        p.drawText(badge, Qt::AlignCenter, corner_);
+    }
+}
+
+void ItemTile::mousePressEvent(QMouseEvent* e) {
+    if (e->button() == Qt::LeftButton) {
+        pressed_ = true;
+        pressPos_ = e->pos();
+    }
+    QWidget::mousePressEvent(e);
+}
+
+void ItemTile::mouseMoveEvent(QMouseEvent* e) {
+    if (pressed_ && id_ != 0 && (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance()) {
+        pressed_ = false;
+        emit left();
+        auto* drag = new QDrag(this);
+        auto* mime = new QMimeData;
+        mime->setData(kMime, QByteArray::number(id_));
+        drag->setMimeData(mime);
+        drag->setPixmap(grab().scaled(width() * 3 / 4, height() * 3 / 4, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        drag->setHotSpot(QPoint(width() * 3 / 8, height() * 3 / 8));
+        drag->exec(Qt::MoveAction);
+        return;
+    }
+    QWidget::mouseMoveEvent(e);
+}
+
+void ItemTile::mouseReleaseEvent(QMouseEvent* e) {
+    if (pressed_ && e->button() == Qt::LeftButton && rect().contains(e->pos())) emit clicked();
+    pressed_ = false;
+    QWidget::mouseReleaseEvent(e);
+}
+
+void ItemTile::mouseDoubleClickEvent(QMouseEvent* e) {
+    if (e->button() == Qt::LeftButton) emit doubleClicked();
+    pressed_ = false;
+}
+
+void ItemTile::contextMenuEvent(QContextMenuEvent* e) {
+    emit left();
+    emit menuRequested(e->globalPos());
+}
+
+void ItemTile::enterEvent(QEnterEvent*) {
+    hover_ = true;
+    update();
+    emit hovered();
+}
+
+void ItemTile::leaveEvent(QEvent*) {
+    hover_ = false;
+    update();
+    emit left();
+}
+
+void ItemTile::dragEnterEvent(QDragEnterEvent* e) {
+    if (!e->mimeData()->hasFormat(kMime) || !disabledText_.isEmpty()) return;
+    dropHover_ = true;
+    update();
+    e->acceptProposedAction();
+}
+
+void ItemTile::dragLeaveEvent(QDragLeaveEvent*) {
+    dropHover_ = false;
+    update();
+}
+
+void ItemTile::dropEvent(QDropEvent* e) {
+    dropHover_ = false;
+    update();
+    const long long id = e->mimeData()->data(kMime).toLongLong();
+    if (id <= 0) return;
+    e->acceptProposedAction();
+    emit dropped(id);
+}
+
+void TileGrid::setTiles(const std::vector<ItemTile*>& tiles) {
+    for (ItemTile* t : tiles_) t->deleteLater();
+    tiles_ = tiles;
+    for (ItemTile* t : tiles_) {
+        t->setParent(this);
+        t->show();
+    }
+    place();
+    updateGeometry();
+}
+
+namespace {
+constexpr int kGap = 6;
+}
+
+QSize TileGrid::sizeHint() const { return {4 * (92 + kGap), heightForWidth(4 * (92 + kGap))}; }
+
+int TileGrid::heightForWidth(int w) const {
+    const int cols = std::max(1, (w + kGap) / (92 + kGap));
+    const int rows = (static_cast<int>(tiles_.size()) + cols - 1) / cols;
+    return std::max(126, rows * (126 + kGap));
+}
+
+void TileGrid::resizeEvent(QResizeEvent*) { place(); }
+
+void TileGrid::place() {
+    const int cols = std::max(1, (width() + kGap) / (92 + kGap));
+    for (std::size_t i = 0; i < tiles_.size(); ++i)
+        tiles_[i]->move(static_cast<int>(i % cols) * (92 + kGap), static_cast<int>(i / cols) * (126 + kGap));
+    setMinimumHeight(heightForWidth(width()));
+}
+
+ItemCardPopup::ItemCardPopup(QWidget* parent) : QFrame(parent, Qt::ToolTip | Qt::FramelessWindowHint) {
+    setAttribute(Qt::WA_ShowWithoutActivating);
+    setFixedWidth(310);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+}
+
+namespace {
+
+QLabel* label(const QString& text, const QColor& color, double scale = 1.0, bool bold = false) {
+    auto* l = new QLabel(text);
+    l->setWordWrap(true);
+    l->setTextFormat(Qt::PlainText);
+    QFont f = l->font();
+    f.setPointSizeF(f.pointSizeF() * scale);
+    f.setBold(bold);
+    l->setFont(f);
+    QPalette pal = l->palette();
+    pal.setColor(QPalette::WindowText, color);
+    l->setPalette(pal);
+    return l;
+}
+
+QFrame* rule() {
+    auto* line = new QFrame;
+    line->setFixedHeight(1);
+    line->setStyleSheet("background: rgba(255,255,255,40);");
+    return line;
+}
+
+// The Energy bar under the Energy number, gold over dark.
+class EnergyBar : public QWidget {
+public:
+    EnergyBar(double share) : share_(share) { setFixedSize(180, 4); }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.fillRect(rect(), QColor(0, 0, 0, 120));
+        p.fillRect(QRect(0, 0, static_cast<int>(width() * std::clamp(share_, 0.0, 1.0)), height()), QColor("#e8c050"));
+    }
+
+private:
+    double share_;
+};
+
+} // namespace
+
+void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
+    // Rebuilt for each item (the rows differ in number and kind), in a new inner widget so nothing of the last card
+    // is left showing.
+    delete content_;
+    content_ = new QWidget;
+    content_->setAttribute(Qt::WA_TranslucentBackground);
+    layout()->addWidget(content_);
+    auto* v = new QVBoxLayout(content_);
+    v->setContentsMargins(14, 12, 14, 12);
+    v->setSpacing(6);
+    const Palette c = colours(card.rarity);
+    setStyleSheet(QString("ItemCardPopup { border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+                          "stop:0 %2, stop:1 %3); }")
+                      .arg(c.top.name(), c.cardTop.name(), c.cardBottom.name()));
+
+    auto* head = new QHBoxLayout;
+    auto* titles = new QVBoxLayout;
+    titles->setSpacing(2);
+    titles->addWidget(label(card.name, c.name, 1.35, true));
+    if (!card.typeLine.isEmpty()) titles->addWidget(label(card.typeLine, kDim));
+    if (card.requiredLevel > 0) titles->addWidget(label(QString("Require lv %1").arg(card.requiredLevel), kDim));
+    if (card.energy > 0) {
+        titles->addWidget(label(QString("Energy %1").arg(card.energy), kText));
+        titles->addWidget(new EnergyBar(card.energyMax > 0 ? double(card.energy) / card.energyMax : 1.0));
+    }
+    head->addLayout(titles, 1);
+    if (!card.picture.isNull()) {
+        auto* art = new QLabel;
+        art->setPixmap(card.picture.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        art->setAlignment(Qt::AlignTop | Qt::AlignRight);
+        head->addWidget(art, 0, Qt::AlignTop);
+    }
+    v->addLayout(head);
+    v->addWidget(rule());
+    if (card.corroded) {
+        QLabel* corroded = label("Corroded", QColor("#a678f0"));
+        QFont f = corroded->font();
+        f.setUnderline(true);
+        corroded->setFont(f);
+        v->addWidget(corroded);
+        v->addWidget(rule());
+    }
+    for (std::size_t i = 0; i < card.rows.size(); ++i) {
+        const ItemCard::Row& row = card.rows[i];
+        if (i > 0 && row.section != card.rows[i - 1].section) v->addWidget(rule());
+        const QColor text = row.textColor.isValid() ? row.textColor : kText;
+        if (!row.marker.isValid() && !row.ritual) {
+            v->addWidget(label(row.text, text));
+            continue;
+        }
+        auto* line = new QHBoxLayout;
+        line->setSpacing(8);
+        // A Blending Ritual has the game's pot and its name as a link; other lines a diamond or a ring.
+        QLabel* mark = label(row.circle ? QString::fromUtf8("○") : QString::fromUtf8("◆"), row.marker);
+        if (row.ritual) {
+            mark->setWordWrap(false);   // a word-wrapped label sizes to its (empty) text and hides the picture
+            // The diamonds' size and column: as wide as a diamond, as tall as a line of text, centred in it.
+            mark->setPixmap(blendingPot(row.ultimate, 13));
+            mark->setFixedSize(12, mark->fontMetrics().height());
+            mark->setAlignment(Qt::AlignCenter);
+        } else {
+            mark->setFixedWidth(12);
+            mark->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
+        }
+        line->addWidget(mark, 0, Qt::AlignTop);
+        QLabel* body = label(row.text, row.ritual ? QColor("#4fc8e0") : text);
+        if (row.ritual) {
+            QFont f = body->font();
+            f.setUnderline(true);
+            body->setFont(f);
+        }
+        line->addWidget(body, 1);
+        v->addLayout(line);
+    }
+    if (!card.wornIn.isEmpty()) {
+        v->addWidget(rule());
+        auto* foot = new QHBoxLayout;
+        foot->addWidget(label(card.wornIn, kDim));
+        foot->addStretch();
+        foot->addWidget(label("Equipped", kDim));
+        foot->addStretch();
+        v->addLayout(foot);
+    }
+    if (!card.notes.isEmpty()) {
+        v->addWidget(rule());
+        auto* notes = new QLabel(card.notes.join("<br>"));
+        notes->setWordWrap(true);
+        notes->setTextFormat(Qt::RichText);
+        notes->setStyleSheet("color: #d8d2c8;");
+        v->addWidget(notes);
+    }
+
+    adjustSize();
+    // Beside the tile, on whichever side has room.
+    const QRect screen = (QGuiApplication::screenAt(tileGlobal.center()) ? QGuiApplication::screenAt(tileGlobal.center())
+                                                                         : QGuiApplication::primaryScreen())
+                             ->availableGeometry();
+    QPoint at(tileGlobal.right() + 8, tileGlobal.top());
+    if (at.x() + width() > screen.right()) at.setX(tileGlobal.left() - 8 - width());
+    at.setY(std::clamp(at.y(), screen.top(), std::max(screen.top(), screen.bottom() - height())));
+    move(at);
+    show();
+    raise();
+}

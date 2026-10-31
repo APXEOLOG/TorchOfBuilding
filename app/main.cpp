@@ -1,3 +1,4 @@
+#include "Editors.h"
 #include "MainWindow.h"
 
 #include <QApplication>
@@ -46,6 +47,19 @@ int main(int argc, char* argv[]) {
                     if (tabs->count() > 0 && tabs->tabText(0) == "Hero")
                         for (int i = 0; i < tabs->count(); ++i)
                             if (tabs->tabText(i) == edit) tabs->setCurrentIndex(i);
+            // On the Gear tab, also the hover cards of the first worn and the first inventory items.
+            if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Gear")
+                if (auto* gear = w.findChild<GearEditor*>()) {
+                    int shot = 0;
+                    for (ItemTile* tile : gear->findChildren<ItemTile*>()) {
+                        if (tile->id() <= 0) continue;
+                        emit tile->hovered();
+                        QApplication::processEvents();
+                        if (auto* card = gear->findChild<ItemCardPopup*>(); card && card->isVisible())
+                            card->grab().save(QDir(dir).filePath(QString("gear_card_%1.png").arg(++shot)));
+                        if (shot >= 10) break;
+                    }
+                }
             // On the Talents tab, also each Talent Page on its own.
             if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Talents") {
                 // The page list's buttons: checkable, one at a time, 230 x 58 (TalentEditor), top to bottom.

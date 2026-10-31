@@ -329,9 +329,9 @@ int main(int argc, char* argv[]) {
         const QStringList weights = page.weightRows(), parts = page.partRows();
         std::printf("    top weight: %s\n    top part: %s\n", qPrintable(weights.value(0)), qPrintable(parts.value(0)));
         bool witch = false;
-        for (const QString& p : parts) witch = witch || (p.startsWith("Witch of the Night | Pactspirit") && p.endsWith("x1.661"));
+        for (const QString& p : parts) witch = witch || (p.startsWith("Witch of the Night | Pactspirit") && p.endsWith("x1.635"));
         check(!weights.isEmpty() && weights.size() == static_cast<qsizetype>(tob::defaultUpgradeLines().size()) && witch,
-              "the Upgrades tab weighs the default lines and each part (Witch of the Night x1.661)");
+              "the Upgrades tab weighs the default lines and each part (Witch of the Night x1.635)");
 
         // Gear tooltips: a worn item shows the DPS without it; a spare copy shows the change in each slot it fits.
         nlohmann::json gearBuild = myth;
@@ -382,6 +382,80 @@ int main(int argc, char* argv[]) {
         check(worn.contains("Worn in Ring 1. Without it:") && worn.contains("-") && swap.contains("In Ring 1") &&
                   swap.contains("In Ring 2") && swap.contains("+0.00%") && empty.contains("Empty</b> in Ring 2"),
               "gear tooltips show the DPS change of wearing or removing an item");
+
+        // The Gear tab's item cards, as the game's (owner's screenshots, 2026-10-31): the base's own line plain, a
+        // base affix purple, T0 lines red and T1 orange; a Vorax limb's base affix red, its T2 line purple, its graft
+        // named after the legendary. Wearing moves an item between slots and back to the inventory.
+        {
+            nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
+            GearEditor cardTab(data);
+            cardTab.setBuild(&mia);
+            auto marker = [](const ItemCard& card, const QString& start) -> QColor {
+                for (const ItemCard::Row& r : card.rows)
+                    if (r.text.startsWith(start)) return r.marker.isValid() ? r.marker : QColor(Qt::transparent);
+                return {};
+            };
+            const ItemCard neck = cardTab.cardFor(2);    // Sacrificer's Necklace, in the inventory
+            const ItemCard chest = cardTab.cardFor(10);  // Vorax Limb: Chest, in the inventory
+            const ItemCard helm = cardTab.cardFor(1);   // Malign Embrace, in the inventory
+            std::printf("    necklace: %s, %s, %d rows\n    chest: %s, %s\n", qPrintable(neck.name), qPrintable(neck.typeLine),
+                        int(neck.rows.size()), qPrintable(chest.name), qPrintable(chest.typeLine));
+            check(neck.rarity == "crafted" && neck.typeLine == "Necklace(Neck)" && neck.requiredLevel == 86 &&
+                      marker(neck, "+24 Intelligence") == QColor(Qt::transparent) &&
+                      marker(neck, "+88 Max Energy Shield") == tierColor(2) && marker(neck, "+433 Max") == tierColor(0) &&
+                      marker(neck, "+19% Aura Effect") == tierColor(1) && marker(neck, "Gains Spell Aggression") == tierColor(1) &&
+                      std::any_of(neck.rows.begin(), neck.rows.end(),
+                                  [](const ItemCard::Row& r) { return r.text.contains('\n'); }) &&
+                      chest.rarity == "vorax" && chest.wornIn.isEmpty() && chest.typeLine == "Vorax Gear(Chest)" &&
+                      marker(chest, "+20% Block Ratio") == tierColor(0) && marker(chest, "+13% Aura Effect") == tierColor(2) &&
+                      marker(chest, "Silent Avowal: Absolve My Sin").isValid() &&
+                      cardTab.cardFor(20).rarity == "ultimate" &&   // Lone Walker's Boots
+                      helm.rarity == "legendary" && helm.typeLine == "INT Helmet(Helmet)" && helm.wornIn.isEmpty() &&
+                      marker(helm, "+2 Max Tangle Quantity") == tierColor(1) && cardTab.cardFor(16).wornIn == "L",
+                  "item cards show the base line plain and each modifier with its tier's colour");
+            // The game's sections (owner's screenshots): the defence total first ("392 Max Energy Shield" for 120 + 272,
+            // the implicit not shown on its own); a Mutation and the base affixes, then the TOWER Sequence, then the
+            // Blending Ritual by name, each before the rest. Corroded legendary lines are red with purple text.
+            auto at = [](const ItemCard& card, const QString& start) {
+                for (std::size_t i = 0; i < card.rows.size(); ++i)
+                    if (card.rows[i].text.startsWith(start)) return static_cast<int>(i);
+                return -1;
+            };
+            const ItemCard laws = cardTab.cardFor(9), boots = cardTab.cardFor(8), notes = cardTab.cardFor(18),
+                           wand = cardTab.cardFor(12);
+            const auto purple = [&](const ItemCard& card, const QString& start) {
+                const int i = at(card, start);
+                return i >= 0 && card.rows[i].textColor.isValid();
+            };
+            check(helm.rows.at(0).text == "392 Max Energy Shield" && at(helm, "+120 gear") < 0 &&
+                      laws.rows.at(0).text == "470 Max Energy Shield" && marker(laws, "+33% Blessing Duration") == tierColor(0) &&
+                      purple(laws, "+33% Blessing Duration") && purple(laws, "+4% Critical Strike Damage") &&
+                      !purple(laws, "+350 gear Energy Shield") && marker(laws, "+350 gear") == tierColor(1) &&
+                      boots.typeLine == "DEX Boots(Feet)" && boots.rows.at(0).text == "1615 Evasion" &&
+                      at(boots, "Has Hasten") >= 0 && at(boots, "Has Hasten") < at(boots, "You have a Lv. 20") &&
+                      marker(boots, "Has Hasten") == tierColor(0) && purple(boots, "Has Hasten") &&
+                      notes.typeLine == "Belt(Waist)" && at(notes, "Affliction") >= 0 && notes.rows[at(notes, "Affliction")].ritual &&
+                      at(notes, "Affliction") < at(notes, "+27% Max Life") && at(notes, "[Affliction]") < 0 &&
+                      wand.typeLine == "Wand(One-Handed)" && marker(wand, "+1 to Max Tenacity") == tierColor(0) &&
+                      marker(wand, "+5% Armor DMG") == tierColor(1) &&
+                      at(wand, "+5% Armor DMG") < at(wand, "The Main Skill is supported") &&
+                      at(wand, "The Main Skill is supported") < at(wand, "+22% Armor DMG"),
+                  "item cards follow the game's sections: defence total, base affixes, Sequence, Blending, then the rest");
+            const long long ring1 = mia["equipped"]["Ring 1"].get<long long>(), ring2 = mia["equipped"]["Ring 2"].get<long long>();
+            const bool moved = cardTab.wear("Ring 2", ring1);   // a drop from one ring slot onto the other
+            const bool helmetOnRing = cardTab.wear("Ring 1", 1);
+            const bool off = cardTab.wear("Ring 2", 0);
+            check(moved && !helmetOnRing && off && !mia["equipped"].contains("Ring 1") && !mia["equipped"].contains("Ring 2") &&
+                      std::none_of(mia["items"].begin(), mia["items"].end(),
+                                   [&](const nlohmann::json& i) { return i.value("id", 0LL) == ring2; }),
+                  "wearing an item moves it out of its old slot; a helmet does not go on a finger");
+            // The game's pictures (scraper `images`) are not in git; with them, a Vorax limb has its own (tlidb's hover).
+            if (!gearImage("Malign Embrace").isNull())
+                check(!chest.picture.isNull() && !helm.picture.isNull() && !neck.picture.isNull() &&
+                          !notes.rows[at(notes, "Affliction")].ultimate && isUltimateRitual("Thrice Lucky"),
+                      "Vorax limbs, legendaries and crafted bases have their pictures; Thrice Lucky is an Ultimate "
+                      "ritual (red pot), Affliction not");
+        }
 
         // Talent tooltips: Lich's "+10% additional damage when having both Sealed Mana and Life" (page 4, 6,3) is
         // worth x1.10, so emptying it costs 1 - 1/1.1 = 9.09%; an empty +9% damage micro talent offers Fill.

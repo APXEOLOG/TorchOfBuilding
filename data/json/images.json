@@ -20123,6 +20123,122 @@
    "name": "Pantheon's Elegy",
    "image": "gear/Icon_Equip_Belt_Epic_227_112.png",
    "type": "Belt"
+  },
+  {
+   "slug": "Vorax_Aberrant_Limb_Digits",
+   "name": "Vorax Aberrant Limb: Digits",
+   "image": "gear/UI_S13_Equipment_06.png",
+   "type": "Vorax Aberrant Limb: Digits"
+  },
+  {
+   "slug": "Vorax_Aberrant_Limb_Legs",
+   "name": "Vorax Aberrant Limb: Legs",
+   "image": "gear/UI_S13_Equipment_04.png",
+   "type": "Vorax Aberrant Limb: Legs"
+  },
+  {
+   "slug": "Vorax_Aberrant_Limb_Waist",
+   "name": "Vorax Aberrant Limb: Waist",
+   "image": "gear/UI_S13_Equipment_07.png",
+   "type": "Vorax Aberrant Limb: Waist"
+  },
+  {
+   "slug": "Vorax_Limb_Chest",
+   "name": "Vorax Limb: Chest",
+   "image": "gear/UI_S13_Equipment_01.png",
+   "type": "Vorax Limb: Chest"
+  },
+  {
+   "slug": "Vorax_Limb_Digits",
+   "name": "Vorax Limb: Digits",
+   "image": "gear/UI_S13_Equipment_06.png",
+   "type": "Vorax Limb: Digits"
+  },
+  {
+   "slug": "Vorax_Limb_Hands",
+   "name": "Vorax Limb: Hands",
+   "image": "gear/UI_S13_Equipment_03.png",
+   "type": "Vorax Limb: Hands"
+  },
+  {
+   "slug": "Vorax_Limb_Head",
+   "name": "Vorax Limb: Head",
+   "image": "gear/UI_S13_Equipment_02.png",
+   "type": "Vorax Limb: Head"
+  },
+  {
+   "slug": "Vorax_Limb_Legs",
+   "name": "Vorax Limb: Legs",
+   "image": "gear/UI_S13_Equipment_04.png",
+   "type": "Vorax Limb: Legs"
+  },
+  {
+   "slug": "Vorax_Limb_Neck",
+   "name": "Vorax Limb: Neck",
+   "image": "gear/UI_S13_Equipment_05.png",
+   "type": "Vorax Limb: Neck"
+  },
+  {
+   "slug": "Vorax_Limb_Waist",
+   "name": "Vorax Limb: Waist",
+   "image": "gear/UI_S13_Equipment_07.png",
+   "type": "Vorax Limb: Waist"
+  }
+ ],
+ "blending_materials": [
+  {
+   "name": "Sage",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_01_128.png"
+  },
+  {
+   "name": "Silver Mound",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_02_128.png"
+  },
+  {
+   "name": "Gloomy Daffodil",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_05_128.png"
+  },
+  {
+   "name": "Night-Blooming Cereus",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_04_128.png"
+  },
+  {
+   "name": "Soft Rush",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_03_128.png"
+  },
+  {
+   "name": "Golden Iris",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_06_128.png"
+  },
+  {
+   "name": "Giant Civet Musk",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_07_128.png"
+  },
+  {
+   "name": "Sandalwood Incense",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_08_128.png"
+  },
+  {
+   "name": "Stygian Benzoin",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_09_128.png"
+  }
+ ],
+ "marks": [
+  {
+   "name": "Blending",
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_07_128.png"
+  },
+  {
+   "name": "Ultimate Blending",
+   "rituals": [
+    "Divine Grace",
+    "Caged Fury",
+    "Rotted Taboo",
+    "Comradeship",
+    "Hallowed Journey",
+    "Thrice Lucky"
+   ],
+   "image": "marks/UI_Money_S10EquipEnchantMaterial_08_128.png"
   }
  ],
  "pact_nodes": [

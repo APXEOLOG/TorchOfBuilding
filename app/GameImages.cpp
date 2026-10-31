@@ -5,6 +5,7 @@
 #include <QHash>
 
 #include <map>
+#include <set>
 #include <tuple>
 
 #include <nlohmann/json.hpp>
@@ -18,6 +19,8 @@ struct Index {
     std::map<std::pair<std::string, std::string>, std::string> cores;     // (board, name) -> file
     std::map<std::tuple<std::string, int, int>, std::string> nodes;       // (board, col, row) -> file
     std::map<std::string, std::string> pactspirits, fates, prisms;        // name -> file
+    std::map<std::string, std::string> gear, gearBases;                   // legendary / base name -> file
+    std::set<std::string> ultimateRituals;                                // the Ultimate (Aromatic) Blending Rituals
     std::map<std::pair<std::string, int>, std::string> pactNodes;          // (Pactspirit, order) -> file
 };
 
@@ -73,6 +76,13 @@ void loadGameImages(const QString& dataDir) {
     for (const auto& e : j.value("pactspirits", nlohmann::json::array())) k.pactspirits[e.value("name", "")] = e.value("image", "");
     for (const auto& e : j.value("fates", nlohmann::json::array())) k.fates[e.value("name", "")] = e.value("image", "");
     for (const auto& e : j.value("prisms", nlohmann::json::array())) k.prisms[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("gear", nlohmann::json::array())) k.gear[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("gear_bases", nlohmann::json::array())) k.gearBases[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("marks", nlohmann::json::array())) {
+        if (e.value("name", "") == "Ultimate Blending") {
+            for (const auto& r : e.value("rituals", nlohmann::json::array())) k.ultimateRituals.insert(r.get<std::string>());
+        }
+    }
     for (const auto& e : j.value("pact_nodes", nlohmann::json::array()))
         k.pactNodes[{e.value("pactspirit", ""), e.value("order", 0)}] = e.value("image", "");
 }
@@ -131,3 +141,12 @@ QPixmap pactNodeImage(const std::string& pactspirit, int order) {
     const auto it = index().pactNodes.find({pactspirit, order});
     return it == index().pactNodes.end() ? QPixmap() : load(it->second);
 }
+
+QPixmap gearImage(const std::string& name) {
+    const Index& k = index();
+    if (const auto it = k.gear.find(name); it != k.gear.end()) return load(it->second);
+    if (const auto it = k.gearBases.find(name); it != k.gearBases.end()) return load(it->second);
+    return {};
+}
+
+bool isUltimateRitual(const std::string& ritual) { return index().ultimateRituals.contains(ritual); }
