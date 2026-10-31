@@ -206,7 +206,8 @@ TEST_CASE("Activation Medium lines take their own tiers") {
 
 // Regression check. tools/verify/youga_handcalc.py (no blinking) gave 7.941T without Deep Chill's nova, which was in
 // the four 60 s dummy runs (7.64-8.37T, 2026-10-22). With the nova firing only on a Frost-Sealed target the engine
-// gives 8.31T, inside that range. That setup no longer exists; the dummy-verified build is Lewis's below.
+// gives 8.36T, inside that range (8.31T until per-% steps counted their fractions, 2026-10-31: the boots' Aura
+// Effect). That setup no longer exists; the dummy-verified build is Lewis's below.
 TEST_CASE("Youga build reproduces the verified hand calculation") {
     BuildState b = loadBuild(gameData(), youga());
     SkillDpsResult r = calculateMainSkillDps(b);
@@ -219,7 +220,7 @@ TEST_CASE("Youga build reproduces the verified hand calculation") {
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 115);
     CHECK(r.critChance == Approx(0.7641).epsilon(0.002));
-    CHECK(r.dps == Approx(8.309e12).epsilon(0.005));
+    CHECK(r.dps == Approx(8.356e12).epsilon(0.005));
 
     // The 4 Tangles' bolts count too (owner, 2026-10-30): without Multiple Projectiles, 2 x 4 x 3 = 24, held at 10
     // (counting one cast's own bolts only would give 2 x 3 = 6).
@@ -248,7 +249,7 @@ TEST_CASE("Youga 3 build: every line parses") {
 // and the character sheet matched crit, Frostbite Effect, cast speed and penetration. With Deepened Curse the run reads
 // 7.16T, 7.46T and 7.36T (mean 7.32T), 6.83T without Precise: Superpower on Thunder Magus (x1.048; engine x1.072) and 4.60T with Thunder Magus off
 // (x1.557; engine x1.556, counting Enhanced Mark), 4.78T without Aim (up 100% of the time, owner; engine x1.555) and
-// 4.48T without Witch of the Night (x1.596; engine x1.660) and 2.32T with the follower dismissed (x3.08; engine x3.16).
+// 4.48T without Witch of the Night (x1.596; engine x1.635) and 2.32T with the follower dismissed (x3.08; engine x3.16).
 // Against each run the engine reads 3.5-7.5% high (7.70T, 7.18T, 4.95T, 4.95T, 4.64T, 2.44T), about 5% on average with
 // no one piece standing out (every shared piece is confirmed). Since curse uptime (2026-10-30): its Preparation (every
 // 8 s) keeps Biting Cold up 80% of the time, so the engine reads 6.89T, about 6% under the mean. A regression check.
@@ -335,18 +336,19 @@ TEST_CASE("Lewis's Youga build: every line parses") {
 }
 
 // One 63 s run of this setup read 3.47T (owner, 2026-10-25). It matched (3.49T) until Enhanced Mark from Thunder Magus'
-// Target Projection reached the main skill; the engine now gives 4.00T (Biting Cold up 99%), an open 15% overestimate.
+// Target Projection reached the main skill; the engine now gives 4.06T (Biting Cold up 99%; 4.00T until Selves effect counted 6.25 steps of
+// +2% Cooldown Recovery Speed, 2026-10-31), an open 17% overestimate.
 TEST_CASE("Lewis's Youga build against its dummy run") {
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3Lewis()));
     describe(r);
     CHECK(r.frostbiteRating == 100);   // exactly 100 is Frozen
     CHECK(r.tangles == 4);
     CHECK(r.hitsPerCast == Approx(1.8));
-    CHECK(r.dps == Approx(3.998e12).epsilon(0.005));
+    CHECK(r.dps == Approx(4.060e12).epsilon(0.005));
 }
 
 // Mia's Sage, second setup (True Flame Immolation with no supports, Secret Origin Unleash, Ishtar): her sheet matches
-// row for row and her dummy read 3.86T; the engine gives 3.86T at 15 casts a second with the Module's Weakness
+// row for row and her dummy read 3.86T; the engine gives 3.87T (35% Aura Effect, as her sheet) at 15 casts a second with the Module's Weakness
 // Infiltration minion bug (3.51T without it). Her hits were 61.3-67.2B and 594.1-648.2B, the engine's 62.3B and 599B.
 // A regression check: the DPS should not change unasked. (Her first setup, Mia_Sage.json, is no longer pinned.)
 TEST_CASE("Mia's second Sage setup against its dummy run") {
@@ -361,7 +363,7 @@ TEST_CASE("Mia's second Sage setup against its dummy run") {
     CHECK(failures == 0);
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
-    CHECK(r.dps == Approx(3.858e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.868e12).epsilon(0.005));
 }
 
 // A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
@@ -1843,7 +1845,7 @@ TEST_CASE("Selena: The Cycle I Resist reaps on each recast; Drenched Hem; Eterna
     const double withMedium = skillWith("Test Terra", {medium, perSealed}).dps;
     CHECK(withMedium == Approx(plain.dps * 1.3));
     CHECK(skillWith("Test Terra", {medium, perSealed, "Activation Medium: Terra seals Life instead"}).dps ==
-          Approx(withMedium * 1.108));
+          Approx(withMedium * 1.12));   // 20 / 3 = 6.67 steps: % steps count their fractions
 
     // Eternal Sleep: a Config toggle, off by default.
     const char* dance = "Enters a random Dance Step state when casting a Main Terra Skill. Interval: 4 s";
@@ -2936,7 +2938,7 @@ TEST_CASE("Youga build without Biting Cold matches the curse-off prediction") {
     }
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), build));
     describe(r);
-    CHECK(r.dps == Approx(3.799e12).epsilon(0.005));   // hand calculation 3.631T, plus Deep Chill's nova while Frost-Sealed
+    CHECK(r.dps == Approx(3.821e12).epsilon(0.005));   // hand calculation 3.631T, plus Deep Chill's nova while Frost-Sealed
 }
 
 TEST_CASE("Extra modifier lines count like any other source") {

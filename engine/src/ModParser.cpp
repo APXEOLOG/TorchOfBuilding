@@ -4069,11 +4069,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     }
 
     std::optional<PerStat> per;
-    static const std::regex kPer = re(R"(^(.*) (?:for every|for each|per) \+?(\d+(?:\.\d+)?)?%? ?(.+)$)");
-    if (std::regex_match(s, m, kPer) && m[3].str() != "second") {   // "per second" is a rate, not a scaling clause
+    static const std::regex kPer = re(R"(^(.*) (?:for every|for each|per) \+?(\d+(?:\.\d+)?)?(%?) ?(.+)$)");
+    if (std::regex_match(s, m, kPer) && m[4].str() != "second") {   // "per second" is a rate, not a scaling clause
         PerStat p;
         p.per = m[2].matched ? std::stod(m[2].str()) : 1.0;
-        p.var = canonicalVar(m[3].str());
+        p.exact = !m[3].str().empty();
+        p.var = canonicalVar(m[4].str());
         p.limit = limit;
         p.multiplies = result.multiplies;
         if (p.var == "metres moved recently" && !maxStacks && !limit) {   // fully on when moved recently: needs a cap

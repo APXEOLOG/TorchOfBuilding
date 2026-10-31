@@ -72,7 +72,7 @@ bool ModDB::applies(const Mod& mod, const EvalContext& ctx) const {
 double ModDB::perSteps(const Mod& mod, const EvalContext& ctx) const {
     const PerStat& p = *mod.per;
     double var = varValue(p.var, ctx, &p);
-    const double steps = p.per > 0 ? std::floor(var / p.per + 1e-9) : 0.0;
+    const double steps = p.per <= 0 ? 0.0 : p.exact ? var / p.per : std::floor(var / p.per + 1e-9);
     return p.maxSteps ? std::min(steps, *p.maxSteps) : steps;
 }
 

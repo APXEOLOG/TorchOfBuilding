@@ -38,6 +38,9 @@ struct PerStat {
     std::optional<double> maxStacks;
     // "For every 8 m moved recently ... Stacks up to 4 times": the steps stop at 4.
     std::optional<double> maxSteps;
+    // "Per +3% Sealed Mana Compensation": a % step counts its fractions (owner, 2026-10-31: 52.5% gives 17.5 steps,
+    // the sheet's 35% Aura Effect). Other steps count whole.
+    bool exact = false;
 };
 
 // A mod only applies while its conditions hold. Either a named flag (set or, when negated, not

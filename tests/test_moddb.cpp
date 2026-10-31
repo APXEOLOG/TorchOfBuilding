@@ -1,4 +1,5 @@
 #include "tob/ModDB.h"
+#include "tob/ModParser.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -103,4 +104,28 @@ TEST_CASE("Conditions and per-stat scaling use the config") {
 
     cfg.vars["rage"] = 200;                                      // 20 steps -> 40, capped at 15
     CHECK(db.sum(ModType::Increased, {"Damage"}, ctx) == Approx(15));
+}
+
+TEST_CASE("Per-% steps count their fractions, other steps whole") {
+    // Owner, 2026-10-31: 52.5% Sealed Mana Compensation with "+2% Aura Effect per +3% Sealed Mana Compensation" is
+    // 35% Aura Effect on the sheet (17.5 steps), not 34%.
+    const ParseResult aura = parseModLine("+2% Aura Effect per +3% Sealed Mana Compensation");
+    REQUIRE(aura.ok);
+    REQUIRE(aura.mods.at(0).per);
+    CHECK(aura.mods.at(0).per->exact);
+    CHECK_FALSE(parseModLine("+3% additional Damage for every 4 Fervor Rating").mods.at(0).per->exact);
+
+    Config cfg;
+    ModDB db;
+    db.add(aura.mods.at(0));
+    cfg.vars[aura.mods.at(0).per->var] = 52.5;
+    EvalContext ctx{0, 0, &cfg};
+    CHECK(db.sum(ModType::Increased, {"AuraEffect"}, ctx) == Approx(35));
+
+    Mod whole = mod(ModType::Increased, 2);
+    whole.per = PerStat{"rage", 10};
+    ModDB rage;
+    rage.add(whole);
+    cfg.vars["rage"] = 55;                                       // still 5 steps
+    CHECK(rage.sum(ModType::Increased, {"Damage"}, ctx) == Approx(10));
 }
