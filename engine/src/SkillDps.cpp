@@ -1,6 +1,7 @@
 #include "tob/SkillDps.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <format>
@@ -46,7 +47,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
-        "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "Hasten",
+        "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "GainAttackAggression", "AttackAggressionEffect", "Hasten",
         "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
         "WeaponBaseMin", "WeaponBaseMax", "WeaponAddedMin", "WeaponAddedMax", "WeaponDamage", "WeaponAttackSpeed",
@@ -74,7 +75,7 @@ bool isModelledStat(std::string_view stat) {
         "EnergyShieldBypass", "CritDamageMitigation", "AvoidDamage", "NoSpellEvasionPenalty", "SpellEvasion",
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
-        "WarcryCooldownRecoverySpeed", "NumbedEffect", "FrailEffect", "NumbedBase", "InflictNumbedOnCrit",
+        "WarcryCooldownRecoverySpeed", "NumbedEffect", "FrailEffect", "FelineStimulantSource", "MaxFelineStimulant", "PenFromMinElementalResistance", "SpellDamageAlsoAttack", "TrinityMultiplier", "MysticMercurySource", "RealmDrain", "MysticRetain", "BaptismRecord", "BaptismPts", "BaptismInfiltration", "MysticMercuryEffect", "RealmOfMercuryEffect", "PureHeartSource", "MaxPureHeart", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
         "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion", "RippleChance", "RipplePercent",
         "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase", "AllBlessingBase", "BlessingMaxFixed",
@@ -252,6 +253,26 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
     return out;
 }
 
+// Law of Trinity (Trinity chest; tlidb hover, owner 2026-10-31): a hit with Elemental Damage deals only one Elemental type,
+// picked at random, at `mult` (5x; Edict of Trinity 6x); no other type deals damage and nothing converts. Fire, Cold and
+// Lightning are always the candidates, even a type the hit does not have (owner: one type alone deals next to nothing),
+// weighted against their share of the flat damage: chance (1 - share) / 2, a third each at equal shares. ASSUMED: that
+// weighting, which fits both of the owner's examples.
+std::pair<double, double> trinityHit(const DamageByType& raw, const std::array<double, kDamageTypeCount>& typeHit,
+                                     const std::array<double, kDamageTypeCount>& typeCrit, double mult) {
+    constexpr DamageType kElements[] = {DamageType::Fire, DamageType::Cold, DamageType::Lightning};
+    double flat = 0.0;
+    for (DamageType t : kElements) flat += (raw[index(t)].min + raw[index(t)].max) / 2.0;
+    if (flat <= 0.0) return {0.0, 0.0};
+    double hit = 0.0, crit = 0.0;
+    for (DamageType t : kElements) {
+        const double chance = (1.0 - (raw[index(t)].min + raw[index(t)].max) / 2.0 / flat) / 2.0;
+        hit += chance * typeHit[index(t)];
+        crit += chance * typeCrit[index(t)];
+    }
+    return {mult * hit, mult * crit};
+}
+
 SkillDpsResult calculateOnce(const BuildState& build) {
     using namespace constants;
     SkillDpsResult r;
@@ -260,6 +281,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     Config cfg = build.config;
     const std::vector<Mod> elixirs = elixirEffects(build, cfg, r.breakdown);
     for (const Mod& m : elixirs) db.add(m);
+    // Unsullied Blade: "Bonus and additional bonus to Spell Damage also apply to Attack Damage": every Spell Damage line,
+    // increased and additional, counts for attacks too (owner, 2026-10-31).
+    if (std::any_of(db.mods().begin(), db.mods().end(), [](const Mod& m) { return m.stat == "SpellDamageAlsoAttack"; })) {
+        std::vector<Mod> copies;
+        for (const Mod& m : db.mods())
+            if ((m.stat == "Damage" || m.stat == "HitDamage") && (m.requiredTags & bit(SkillTag::Spell)) &&
+                !(m.requiredTags & bit(SkillTag::Attack))) {
+                Mod c = m;
+                c.requiredTags = (m.requiredTags & ~bit(SkillTag::Spell)) | bit(SkillTag::Attack);
+                c.source += " (Unsullied Blade: also Attack Damage)";
+                copies.push_back(std::move(c));
+            }
+        for (Mod& c : copies) db.add(std::move(c));
+    }
 
     // Enemy counts ("for each enemy affected / within 8 m / in Proximity"): the dummy alone, an Elite counting as 5
     // (owner), or 1 with Config "not fighting an elite". ASSUMED: the dummy is in range of every such area. Config var
@@ -492,6 +527,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // supports, gear and talents. Converted damage takes increased and additional mods of every type it has been
     // (owner's sheet tests, physical->lightning and lightning->cold); over-conversion is scaled down to 100%.
     std::vector<Conversion> conversions;
+    // Law of Trinity / Edict of Trinity: one Elemental type per hit at 5x / 6x (trinityHit).
+    const double trinity = base("TrinityMultiplier");
     for (const Mod& m : db.mods()) {
         if (m.stat != "ConvertDamage" || !db.applies(m, ctx)) continue;
         const auto sep = m.group.find('>');
@@ -900,6 +937,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         dmg.effectStat = "SpellAggressionEffect";
         db.add(dmg);
     }
+    // Attack Aggression (tlidb hover): additionally +5% Attack Speed and Attack Damage, scaled by its effect.
+    if (flagSet("GainAttackAggression") || cfg.flag("attack aggression")) {
+        cfg.flags["attack aggression"] = true;
+        Mod speed = builtin("AttackSpeed", ModType::Additional, 5.0, "Attack Aggression");
+        speed.effectStat = "AttackAggressionEffect";
+        db.add(speed);
+        Mod dmg = builtin("Damage", ModType::Additional, 5.0, "Attack Aggression");
+        dmg.requiredTags = bit(SkillTag::Attack);
+        dmg.effectStat = "AttackAggressionEffect";
+        db.add(dmg);
+    }
     if (stalker)
         db.add(builtin("MultistrikeExtraDamage", ModType::Additional, kStalkerDamagePerStack * stalkerStacks, "Stalker"));
     // Torment (Spacetime Cutting, owner 2026-10-30): a stack each time Damage Over Time is dealt, so at max.
@@ -1024,6 +1072,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                         stacks, m.value, debuff, cooldown, uptime * 100.0));
         }
     }
+    // Trinity: "Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance": the lowest of
+    // the player's Fire, Cold and Lightning Resistance (owner, 2026-10-31).
+    if (flagSet("PenFromMinElementalResistance")) {
+        const double lowest = std::min({r.defences.fire.effective, r.defences.cold.effective, r.defences.lightning.effective});
+        Mod m = builtin("Penetration", ModType::Base, lowest, "Trinity: lowest Elemental Resistance");
+        m.damageTypes = bit(DamageType::Fire) | bit(DamageType::Cold) | bit(DamageType::Lightning);
+        db.add(m);
+    }
     // Enemy debuffs.
     if (flagSet("InflictFrail")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
@@ -1076,6 +1132,74 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.effectStat = "IntimidatingEffect";
         db.add(m);
     }
+    // Feline Stimulant (Kitty Express) and Pure Heart (Azure Gunslinger), tlidb: "+5% additional Attack Damage for each
+    // stack (multiplies)", Feline up to 3 stacks and Pure Heart up to 5, plus "+N Max ... stacks". At max on the dummy
+    // (owner, 2026-10-31: the player keeps everything up). "when having Feline Stimulant" lines hold with it.
+    struct StackBuff {
+        const char* source;
+        const char* maxStat;
+        double baseMax;
+        const char* name;
+    };
+    for (const StackBuff& buff : {StackBuff{"FelineStimulantSource", "MaxFelineStimulant", 3.0, "Feline Stimulant"},
+                                  StackBuff{"PureHeartSource", "MaxPureHeart", 5.0, "Pure Heart"}}) {
+        if (!flagSet(buff.source)) continue;
+        const double stacks = buff.baseMax + base(buff.maxStat);
+        const std::string name = buff.name;
+        if (name == "Feline Stimulant") cfg.flags["feline stimulant"] = true;
+        Mod m = builtin("Damage", ModType::Additional, (std::pow(1.05, stacks) - 1.0) * 100.0,
+                        std::format("{} ({:g} stacks, multiplying)", name, stacks));
+        m.requiredTags = bit(SkillTag::Attack);
+        db.add(m);
+    }
+    // Rosa's Unsullied Blade (tlidb hovers, owner 2026-10-31). Mystic Mercury: each non-Channeled attack takes 10% of
+    // Unsealed Max Mana for 10 Mercury Pts (1% for 5 when Mana runs short); at max Pts it becomes Realm of Mercury, which
+    // drains 30 Pts a second (Mercury Baptism adds its Pts every 0.5 s), restores 15% Unsealed Max Mana per attack, and
+    // gives +2% additional Attack Speed and +2% additional Elemental Damage per 10% Unsealed Max Mana. Realm's share of
+    // the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
+    // ASSUMED: each Mystic phase starts at full Mana (Realm restores 15% per attack), the base Max Mercury Pts is Config
+    // "max mercury pts" (default 100, not yet known), and buffs on part of the time count by their share of it.
+    if (flagSet("MysticMercurySource")) {
+        const double aps = cfg.var("casts per second").value_or(1.0);
+        const double maxPts = cfg.var("max mercury pts").value_or(kDefaultMaxMercuryPts);
+        const double attacksToFill = maxPts <= 100.0 ? maxPts / 10.0 : 10.0 + (maxPts - 100.0) / 5.0;
+        const double mysticSeconds = aps > 0.0 ? attacksToFill / aps : 0.0;
+        const double drain = base("RealmDrain") - 2.0 * base("BaptismPts");
+        const double realmSeconds = drain > 0.0 ? maxPts / drain : 1e9;
+        double realm = mysticSeconds + realmSeconds > 0.0 ? realmSeconds / (mysticSeconds + realmSeconds) : 0.0;
+        if (const auto set = cfg.var("realm of mercury uptime")) realm = std::clamp(*set / 100.0, 0.0, 1.0);
+        r.realmUptime = realm;
+        // Mystic Mercury's effects: full while it is up, the retained share inside Realm.
+        const double mystic = (1.0 - realm) + realm * base("MysticRetain") / 100.0;
+        cfg.vars["realm of mercury uptime"] = realm * 100.0;
+        Mod realmScale = builtin("RealmOfMercuryEffect", ModType::Increased, (realm - 1.0) * 100.0, "Realm of Mercury uptime");
+        db.add(realmScale);
+        db.add(builtin("MysticMercuryEffect", ModType::Increased, (mystic - 1.0) * 100.0, "Mystic Mercury uptime"));
+        const double unsealedSteps = std::max(0.0, 100.0 - r.defences.sealedManaPercent) / 10.0;
+        Mod speed = builtin("AttackSpeed", ModType::Additional, 2.0 * unsealedSteps, "Realm of Mercury");
+        speed.effectStat = "RealmOfMercuryEffect";
+        db.add(speed);
+        Mod elemental = builtin("Damage", ModType::Additional, 2.0 * unsealedSteps, "Realm of Mercury");
+        elemental.damageTypes = bit(DamageType::Fire) | bit(DamageType::Cold) | bit(DamageType::Lightning);
+        elemental.effectStat = "RealmOfMercuryEffect";
+        db.add(elemental);
+        r.breakdown.add("Realm of Mercury",
+                        std::format("{:.2f} s to fill {:g} Pts at {:.2f} attacks/s, {:.2f} s draining {:g} Pts/s: Realm up {:.0f}% of "
+                                    "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% Unsealed Max Mana",
+                                    mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realm * 100.0, mystic * 100.0,
+                                    unsealedSteps * 10.0));
+        // Mercury Baptism inflicts the Infiltration of the highest recorded type: Lightning when the main skill deals
+        // Lightning, else Cold, else Fire (ASSUMED from the skill's own type), while Realm is up.
+        if (flagSet("BaptismInfiltration") && realm > 0.0) {
+            const DamageType t = s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType
+                                                                                                         : DamageType::Lightning;
+            const char* name = t == DamageType::Cold ? "Cold" : t == DamageType::Fire ? "Fire" : "Lightning";
+            Mod m = builtin("DamageTaken", ModType::Additional, 13.0 * realm, std::format("{} Infiltration (Mercury Baptism)", name));
+            m.damageTypes = bit(t);
+            m.effectStat = std::format("{}InfiltrationEffect", name);
+            db.add(m);
+        }
+    }
     // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)", each stack timed on its own;
     // the stacks multiply (owner, 2026-10-31: the buff's tooltip says "(multiplies)"): 1.14^stacks. Ishtar's Arcane Circle (Origin Tartarus) grants 1 per cast, plus a 50% chance
     // of 1 more per Spell Burst stack the follower consumes: the follower's Max Spell Burst decides the stacks held
@@ -1092,6 +1216,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Paralysis (owner, confirmed): +15% damage taken as its own multiplier, scaled by Paralysis Effect and Crowd
     // Control Effects (ModDB::effectScale adds the latter).
     if (flagSet("InflictParalysis")) {
+        // "against Paralyzed enemies" lines hold while the build Paralyzes (Config "paralyzed" can switch them off).
+        if (!cfg.flags.contains("paralyzed")) cfg.flags["paralyzed"] = true;
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Paralysis");
         m.effectStat = "ParalysisEffect";
         db.add(m);
@@ -2089,6 +2215,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // the current config: a combo stage sets its own flags first, so stage-only mods take part.
         struct Strike {
             double damage = 0.0, erosion = 0.0, time = 0.0;   // per attack
+            double elemental = 0.0;   // the Fire, Cold and Lightning part (Mercury Baptism records it)
             double speedInc = 0.0;
         };
         auto strike = [&](bool log) {
@@ -2129,7 +2256,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 }
                 // Crit damage of the types each portion has been ("+21% Fire Critical Strike Damage").
                 double hit = 0.0, erosion = 0.0, critHit = 0.0, critErosion = 0.0;
-                for (const DamagePortion& p : withGained(applyConversions(raw, conversions))) {
+                // Law of Trinity: no conversion, and each type's hit and crit hit kept apart to weigh them below.
+                std::array<double, kDamageTypeCount> typeHit{}, typeCrit{};
+                for (const DamagePortion& p : withGained(applyConversions(raw, trinity > 0.0 ? std::vector<Conversion>{} : conversions))) {
                     EvalContext finalCtx = hctx, historyCtx = hctx;
                     finalCtx.damageTypes = bit(p.type);
                     historyCtx.damageTypes = p.history;
@@ -2146,18 +2275,33 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                            db.more({"CritHitDamage", "CritDamageTaken"}, historyCtx);
                     hit += v;
                     critHit += onCritV;
+                    typeHit[index(p.type)] += v;
+                    typeCrit[index(p.type)] += onCritV;
                     if (p.type == DamageType::Erosion) {
                         erosion += v;
                         critErosion += onCritV;
                     }
+                }
+                if (trinity > 0.0) {
+                    const auto [hitT, critT] = trinityHit(raw, typeHit, typeCrit, trinity);
+                    hit = hitT;
+                    critHit = critT;
+                    erosion = critErosion = 0.0;
                 }
                 // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
                 double chance = std::clamp((w.critRating + db.sum(ModType::Base, {"CritRating"}, hctx)) * critInc * critMore * constants::kCritChancePerRating,
                                            0.0, constants::kMaxCritChance);
                 chance = luckyCrit(chance);
                 if (flagSet("GuaranteedCrit")) chance = 1.0;
+                const double elemental =
+                    trinity > 0.0 ? hit
+                                  : typeHit[index(DamageType::Fire)] + typeHit[index(DamageType::Cold)] + typeHit[index(DamageType::Lightning)];
+                const double elementalCrit =
+                    trinity > 0.0 ? critHit
+                                  : typeCrit[index(DamageType::Fire)] + typeCrit[index(DamageType::Cold)] + typeCrit[index(DamageType::Lightning)];
                 hit = common * ((1.0 - chance) * hit + chance * critHit);
                 erosion = common * ((1.0 - chance) * erosion + chance * critErosion);
+                st.elemental += common * ((1.0 - chance) * elemental + chance * elementalCrit) / static_cast<double>(weapons.size());
 
                 // Attack Sentries (Einherjars): the weapons' attack speed is their base, sped up by Cast Frequency.
                 const double aps =
@@ -2560,6 +2704,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         r.averageHit = plain.damage * includedPct / 100.0;
         r.hitDps = r.dps;
+        // Mercury Baptism (tlidb hover): inside Realm of Mercury it records X% of the non-Channeled Attack Elemental Hit
+        // Damage dealt and deals it as True Damage every 0.5 s, so X% of that damage while Realm is up.
+        if (const double record = base("BaptismRecord"); record > 0.0 && r.realmUptime > 0.0 && plain.damage > 0.0 &&
+                                                         !(s.tags & bit(SkillTag::Channeled))) {
+            const double elementalDps = r.hitDps * plain.elemental / plain.damage;
+            r.baptismDps = elementalDps * record / 100.0 * r.realmUptime;
+            r.dps += r.baptismDps;
+            r.breakdown.add("Mercury Baptism", std::format("{:g}% of {:.4g} Elemental hit DPS, Realm up {:.0f}%: {:.4g} True DPS",
+                                                           record, elementalDps, r.realmUptime * 100.0, r.baptismDps));
+        }
         addDeterioration(plain.damage > 0 ? r.hitDps * plain.erosion / plain.damage : 0.0,
                          r.castsPerSecond * projectiles * r.tangles);
 
@@ -2734,6 +2888,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         unit[index(s.damageType)] = {1.0, 1.0};
         const auto portions = withGained(applyConversions(unit, conversions));
         double total = 0.0;
+        if (trinity > 0.0) {
+            // Law of Trinity on a spell: its damage is one type, so its own type is never picked (chance 0) and the other two
+            // have nothing to deal (trinityHit; owner: one type alone deals next to nothing).
+            hitShares.emplace_back(0.0, bit(s.damageType));
+        } else
         for (const DamagePortion& p : portions) {
             const double part = p.damage.min * typeFactor(p.type, p.history);
             total += part;
@@ -3119,7 +3278,7 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
         numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
-                     m.stat == "BanquetLoss";
+                     m.stat == "BanquetLoss" || m.stat == "MysticMercurySource";   // Rosa's Mercury cycle counts attacks
     }
     // Husk gives Elixirs Charging Progress on Critical Strike.
     const bool husk = std::any_of(build.elixirs.begin(), build.elixirs.end(), [](const auto& e) { return e.huskProgress > 0.0; });

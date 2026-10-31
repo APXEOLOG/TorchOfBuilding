@@ -1,0 +1,2626 @@
+{
+ "character_level": 96,
+ "config": {
+  "flags": [],
+  "vars": {}
+ },
+ "equipped": {
+  "Amulet": 5,
+  "Belt": 8,
+  "Boots": 10,
+  "Chest": 4,
+  "Gloves": 9,
+  "Helmet": 1,
+  "Main Hand": 2,
+  "Off Hand": 3,
+  "Ring 1": 6,
+  "Ring 2": 7
+ },
+ "follower": {
+  "custom_lines": [],
+  "player_lines": []
+ },
+ "hero": "Lightbringer|Rosa",
+ "hero_memories": [
+  {
+   "lines": [
+    "+90 Strength",
+    "+24% damage",
+    "+32% Skill Area",
+    "+32% Skill Area",
+    "+22% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% damage",
+      "tier": "3",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Skill Area",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Skill Area",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       22.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "slot": "Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+5280 Armor",
+    "+32% Skill Area",
+    "+7% Spell Block Chance",
+    "+58% Physical Skill Critical Strike Damage",
+    "+56% attack Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% Skill Area",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "3",
+      "values": [
+       7.0
+      ]
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Physical Skill Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       58.0
+      ]
+     },
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       56.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Discipline",
+   "slot": "Discipline",
+   "trait_level_bonus": 3
+  },
+  {
+   "lines": [
+    "+44% Attack Speed",
+    "+30% Spell Block Chance",
+    "+60% Critical Strike Rating",
+    "+104% Attack Critical Strike Rating",
+    "+39% Skill Area",
+    "When inflicting Frostbite, gains Baptism: Impassive for 8s",
+    "When inflicting Ignite, gains Baptism: Rage for 8s",
+    "When inflicting Numbed, gains Baptism: Indolent for 8s"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "text": "+(30–33)% Spell Block Chance",
+      "tier": "0",
+      "upgraded": true,
+      "values": [
+       30.0
+      ]
+     },
+     {
+      "family": "+#% Critical Strike Rating",
+      "tier": "2",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "0",
+      "values": []
+     },
+     {
+      "family": "+#% Skill Area",
+      "tier": "0",
+      "values": [
+       39.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Progress",
+   "revival": {
+    "text": "[Mercury Purged] When inflicting Frostbite, gains Baptism: Impassive for 8s | When inflicting Ignite, gains Baptism: Rage for 8s | When inflicting Numbed, gains Baptism: Indolent for 8s | Hero Trait Exclusive: Lightbringer Rosa | Unsullied Blade",
+    "values": []
+   },
+   "slot": "Progress",
+   "trait_level_bonus": 3
+  }
+ ],
+ "inventory": [
+  {
+   "craft": {
+    "base": "Long Night Sorcerer's Mask",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Skill Area",
+      "values": [
+       23.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1307200,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": 1057200,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       273.0
+      ]
+     },
+     {
+      "family": 1057201,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       45.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1107201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       77.0
+      ]
+     },
+     {
+      "family": 1087202,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       23.0
+      ]
+     },
+     {
+      "family": 1307201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       11.0
+      ]
+     }
+    ],
+    "type": "INT Helmet"
+   },
+   "energy": 58,
+   "id": 1,
+   "lines": [
+    "+146 gear Energy Shield",
+    "+23% Skill Area",
+    "+20% Sealed Mana Compensation",
+    "+273 gear Energy Shield",
+    "+45% gear Energy Shield",
+    "+77% Critical Strike Damage",
+    "+23% Lightning Resistance",
+    "+11 Support Skill Level"
+   ],
+   "name": "Long Night Sorcerer's Mask",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Shadowless Swordsman's Blade",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Melee Damage",
+      "values": [
+       24.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1400615,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       64.0,
+       358.0
+      ]
+     },
+     {
+      "family": 1090600,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       88.0
+      ]
+     },
+     {
+      "family": 1400604,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       94.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1100602,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       44.0
+      ]
+     },
+     {
+      "family": 1400612,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     },
+     {
+      "family": 1100600,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+6% Armor DMG Mitigation Penetration",
+     "values": []
+    },
+    "type": "One-Handed Sword"
+   },
+   "energy": 56,
+   "id": 2,
+   "lines": [
+    "178 - 178 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+24% Melee Damage",
+    "Adds 64 - 358 Elemental Damage to the gear",
+    "-100% Gear Physical Damage",
+    "+88 Strength",
+    "+94% Melee Damage",
+    "+44% Attack Critical Strike Rating for this gear",
+    "+30% Steep Strike chance.",
+    "+26% additional Steep Strike Damage",
+    "+40% gear Attack Speed",
+    "+6% Armor DMG Mitigation Penetration"
+   ],
+   "name": "Shadowless Swordsman's Blade",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Future Warrior's Kite Shield",
+    "base_affixes": [
+     {
+      "text": "+(8–10)% Attack and Spell Block Chance",
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1308001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       4.0
+      ]
+     },
+     {
+      "family": 1408001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       28.0,
+       28.0
+      ]
+     },
+     {
+      "family": 1098000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       75.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1108000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       28.0,
+       28.0
+      ]
+     },
+     {
+      "family": 1088003,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       35.0
+      ]
+     },
+     {
+      "family": 1088001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       39.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+15% Armor Effective Rate for Non-Physical Damage | +2400 Gear Armor",
+     "values": []
+    },
+    "type": "STR Shield"
+   },
+   "energy": 61,
+   "id": 3,
+   "lines": [
+    "+1920 Gear Armor",
+    "+8% Attack and Spell Block Chance",
+    "+4 Active Skill Level",
+    "+28% Armor DMG Mitigation Penetration",
+    "+28% Armor DMG Mitigation Penetration for Minions",
+    "+75 Strength",
+    "+28% Attack and Cast Speed",
+    "+28% Minion Attack and Cast Speed",
+    "+35% Erosion Resistance",
+    "+39% Cold Resistance",
+    "+15% Armor Effective Rate for Non-Physical Damage",
+    "+2400 Gear Armor"
+   ],
+   "name": "Future Warrior's Kite Shield",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        3.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Trinity"
+    }
+   },
+   "energy": 118,
+   "id": 4,
+   "lines": [
+    "+2073 gear Evasion",
+    "3% Max Elemental Resistance",
+    "+11% Elemental Resistance",
+    "Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance",
+    "+20% additional Elemental Damage",
+    "Law of Trinity"
+   ],
+   "name": "Trinity",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<A Random Steep Strike, Demolisher, Shadow Strike Affix>",
+       "index": 0,
+       "values": [
+        23.0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        225.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        15.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": []
+      }
+     ],
+     "name": "Broken Sun Ring"
+    }
+   },
+   "id": 5,
+   "lines": [
+    "+8 Dexterity",
+    "+225 Max Life",
+    "+15% Elemental Resistance",
+    "+23% additional Steep Strike Damage",
+    "Corona"
+   ],
+   "name": "Broken Sun Ring",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "base": "Myriad Radiance Ward Ring",
+    "base_affixes": [
+     {
+      "text": "+(54–74) Max Life",
+      "values": [
+       62.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1402103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       60.0
+      ]
+     },
+     {
+      "family": 1092100,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     },
+     {
+      "family": 1052102,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       255.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402106,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 1402107,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       30.0
+      ]
+     },
+     {
+      "family": 1082100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 6,
+   "lines": [
+    "+4% Elemental Resistance",
+    "+62 Max Life",
+    "+60% damage",
+    "+34 Strength",
+    "+255 Max Energy Shield",
+    "+22% chance to deal Double Damage",
+    "+30% additional damage for Main-Hand Weapons",
+    "+26% Fire Resistance"
+   ],
+   "name": "Myriad Radiance Ward Ring",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "Adds 10 - 10 Base Ailment Damage",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Dawn Break",
+     "lines": [
+      {
+       "at": 0,
+       "corroded": false,
+       "side": "suffix",
+       "text": "Have Fervor",
+       "values": []
+      },
+      {
+       "at": 2,
+       "corroded": false,
+       "side": "suffix",
+       "text": "+1% additional damage per (2–3) Fervor Rating",
+       "values": [
+        2.0
+       ]
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2511820,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       85.0
+      ]
+     },
+     {
+      "family": 2511819,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       11.0
+      ]
+     },
+     {
+      "family": 2511801,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       11.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521812,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       42.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Digits"
+   },
+   "id": 7,
+   "lines": [
+    "Adds 10 - 10 Base Ailment Damage",
+    "+85 Max Mana",
+    "+11% Armor DMG Mitigation Penetration",
+    "+11% Attack and Spell Block Chance",
+    "+42% Critical Strike Damage",
+    "Have Fervor",
+    "+1% additional damage per 2 Fervor Rating"
+   ],
+   "name": "Vorax Limb: Digits",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "blending": {
+     "text": "[Dirty Tricks] Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has | When Minions deal damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has",
+     "values": []
+    },
+    "corrosion": "void",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        252.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        33.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        -30.0
+       ]
+      }
+     ],
+     "name": "Light Hunter Belt"
+    }
+   },
+   "id": 8,
+   "lines": [
+    "+50 Max Energy Shield",
+    "+252 Max Energy Shield",
+    "+33% Max Energy Shield",
+    "Energy Shield charge cannot be interrupted",
+    "-6% additional Energy Shield Charge Speed for every 5% Energy Shield currently owned",
+    "-30% additional damage taken while Energy Shield is active",
+    "[Dirty Tricks] Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has",
+    "When Minions deal damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has"
+   ],
+   "name": "Light Hunter Belt",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        163.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": true,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        12.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ghost Slaughter"
+    }
+   },
+   "energy": 61,
+   "id": 9,
+   "lines": [
+    "+1777 Gear Armor",
+    "+163 Max Life",
+    "Fervor gains an additional base effect: +1% Skill Area for every 3 Fervor Rating",
+    "Fervor gains an additional base effect: +1% additional Attack and Ailment Damage for every 1 Fervor Rating",
+    "Consumes 12% of current Life and Energy Shield per second while Fervor is active",
+    "Loses Fervor at Low Life"
+   ],
+   "name": "Ghost Slaughter",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "void",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<You have a random Lv. 20 Precise Bonus Damage Aura>",
+       "index": 1,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        17.0,
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Lone Walker's Boots"
+    }
+   },
+   "energy": 52,
+   "id": 10,
+   "lines": [
+    "+1615 gear Evasion",
+    "You have a Lv. 20 Precise Cruelty.",
+    "+50% Movement Speed",
+    "+17% Aura effect when affected by 5 or more Auras",
+    "+2% Aura Effect per +3% Sealed Mana Compensation"
+   ],
+   "name": "Lone Walker's Boots",
+   "slot": "Boots"
+  }
+ ],
+ "items": [
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<A Random Steep Strike, Demolisher, Shadow Strike Affix>",
+       "index": 0,
+       "values": [
+        23.0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        225.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        15.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": []
+      }
+     ],
+     "name": "Broken Sun Ring"
+    }
+   },
+   "id": 5,
+   "lines": [
+    "+8 Dexterity",
+    "+225 Max Life",
+    "+15% Elemental Resistance",
+    "+23% additional Steep Strike Damage",
+    "Corona"
+   ],
+   "name": "Broken Sun Ring",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "blending": {
+     "text": "[Dirty Tricks] Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has | When Minions deal damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has",
+     "values": []
+    },
+    "corrosion": "void",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        252.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        33.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        -30.0
+       ]
+      }
+     ],
+     "name": "Light Hunter Belt"
+    }
+   },
+   "id": 8,
+   "lines": [
+    "+50 Max Energy Shield",
+    "+252 Max Energy Shield",
+    "+33% Max Energy Shield",
+    "Energy Shield charge cannot be interrupted",
+    "-6% additional Energy Shield Charge Speed for every 5% Energy Shield currently owned",
+    "-30% additional damage taken while Energy Shield is active",
+    "[Dirty Tricks] Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has",
+    "When Minions deal damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has"
+   ],
+   "name": "Light Hunter Belt",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "void",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<You have a random Lv. 20 Precise Bonus Damage Aura>",
+       "index": 1,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        17.0,
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Lone Walker's Boots"
+    }
+   },
+   "energy": 52,
+   "id": 10,
+   "lines": [
+    "+1615 gear Evasion",
+    "You have a Lv. 20 Precise Cruelty.",
+    "+50% Movement Speed",
+    "+17% Aura effect when affected by 5 or more Auras",
+    "+2% Aura Effect per +3% Sealed Mana Compensation"
+   ],
+   "name": "Lone Walker's Boots",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        3.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        20.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Trinity"
+    }
+   },
+   "energy": 118,
+   "id": 4,
+   "lines": [
+    "+2073 gear Evasion",
+    "3% Max Elemental Resistance",
+    "+11% Elemental Resistance",
+    "Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance",
+    "+20% additional Elemental Damage",
+    "Law of Trinity"
+   ],
+   "name": "Trinity",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        163.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": true,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        12.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ghost Slaughter"
+    }
+   },
+   "energy": 61,
+   "id": 9,
+   "lines": [
+    "+1777 Gear Armor",
+    "+163 Max Life",
+    "Fervor gains an additional base effect: +1% Skill Area for every 3 Fervor Rating",
+    "Fervor gains an additional base effect: +1% additional Attack and Ailment Damage for every 1 Fervor Rating",
+    "Consumes 12% of current Life and Energy Shield per second while Fervor is active",
+    "Loses Fervor at Low Life"
+   ],
+   "name": "Ghost Slaughter",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "base": "Long Night Sorcerer's Mask",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Skill Area",
+      "values": [
+       23.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1307200,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": 1057200,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       273.0
+      ]
+     },
+     {
+      "family": 1057201,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       45.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1107201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       77.0
+      ]
+     },
+     {
+      "family": 1087202,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       23.0
+      ]
+     },
+     {
+      "family": 1307201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       11.0
+      ]
+     }
+    ],
+    "type": "INT Helmet"
+   },
+   "energy": 58,
+   "id": 1,
+   "lines": [
+    "+146 gear Energy Shield",
+    "+23% Skill Area",
+    "+20% Sealed Mana Compensation",
+    "+273 gear Energy Shield",
+    "+45% gear Energy Shield",
+    "+77% Critical Strike Damage",
+    "+23% Lightning Resistance",
+    "+11 Support Skill Level"
+   ],
+   "name": "Long Night Sorcerer's Mask",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Shadowless Swordsman's Blade",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Melee Damage",
+      "values": [
+       24.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1400615,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       64.0,
+       358.0
+      ]
+     },
+     {
+      "family": 1090600,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       88.0
+      ]
+     },
+     {
+      "family": 1400604,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       94.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1100602,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       44.0
+      ]
+     },
+     {
+      "family": 1400612,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     },
+     {
+      "family": 1100600,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+6% Armor DMG Mitigation Penetration",
+     "values": []
+    },
+    "type": "One-Handed Sword"
+   },
+   "energy": 56,
+   "id": 2,
+   "lines": [
+    "178 - 178 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+24% Melee Damage",
+    "Adds 64 - 358 Elemental Damage to the gear",
+    "-100% Gear Physical Damage",
+    "+88 Strength",
+    "+94% Melee Damage",
+    "+44% Attack Critical Strike Rating for this gear",
+    "+30% Steep Strike chance.",
+    "+26% additional Steep Strike Damage",
+    "+40% gear Attack Speed",
+    "+6% Armor DMG Mitigation Penetration"
+   ],
+   "name": "Shadowless Swordsman's Blade",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Future Warrior's Kite Shield",
+    "base_affixes": [
+     {
+      "text": "+(8–10)% Attack and Spell Block Chance",
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1308001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       4.0
+      ]
+     },
+     {
+      "family": 1408001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       28.0,
+       28.0
+      ]
+     },
+     {
+      "family": 1098000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       75.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1108000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       28.0,
+       28.0
+      ]
+     },
+     {
+      "family": 1088003,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       35.0
+      ]
+     },
+     {
+      "family": 1088001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       39.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+15% Armor Effective Rate for Non-Physical Damage | +2400 Gear Armor",
+     "values": []
+    },
+    "type": "STR Shield"
+   },
+   "energy": 61,
+   "id": 3,
+   "lines": [
+    "+1920 Gear Armor",
+    "+8% Attack and Spell Block Chance",
+    "+4 Active Skill Level",
+    "+28% Armor DMG Mitigation Penetration",
+    "+28% Armor DMG Mitigation Penetration for Minions",
+    "+75 Strength",
+    "+28% Attack and Cast Speed",
+    "+28% Minion Attack and Cast Speed",
+    "+35% Erosion Resistance",
+    "+39% Cold Resistance",
+    "+15% Armor Effective Rate for Non-Physical Damage",
+    "+2400 Gear Armor"
+   ],
+   "name": "Future Warrior's Kite Shield",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "Myriad Radiance Ward Ring",
+    "base_affixes": [
+     {
+      "text": "+(54–74) Max Life",
+      "values": [
+       62.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1402103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       60.0
+      ]
+     },
+     {
+      "family": 1092100,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     },
+     {
+      "family": 1052102,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       255.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402106,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 1402107,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       30.0
+      ]
+     },
+     {
+      "family": 1082100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 6,
+   "lines": [
+    "+4% Elemental Resistance",
+    "+62 Max Life",
+    "+60% damage",
+    "+34 Strength",
+    "+255 Max Energy Shield",
+    "+22% chance to deal Double Damage",
+    "+30% additional damage for Main-Hand Weapons",
+    "+26% Fire Resistance"
+   ],
+   "name": "Myriad Radiance Ward Ring",
+   "slot": "Ring 1"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "Adds 10 - 10 Base Ailment Damage",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Dawn Break",
+     "lines": [
+      {
+       "at": 0,
+       "corroded": false,
+       "side": "suffix",
+       "text": "Have Fervor",
+       "values": []
+      },
+      {
+       "at": 2,
+       "corroded": false,
+       "side": "suffix",
+       "text": "+1% additional damage per (2–3) Fervor Rating",
+       "values": [
+        2.0
+       ]
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2511820,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       85.0
+      ]
+     },
+     {
+      "family": 2511819,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       11.0
+      ]
+     },
+     {
+      "family": 2511801,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       11.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521812,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       42.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Digits"
+   },
+   "id": 7,
+   "lines": [
+    "Adds 10 - 10 Base Ailment Damage",
+    "+85 Max Mana",
+    "+11% Armor DMG Mitigation Penetration",
+    "+11% Attack and Spell Block Chance",
+    "+42% Critical Strike Damage",
+    "Have Fervor",
+    "+1% additional damage per 2 Fervor Rating"
+   ],
+   "name": "Vorax Limb: Digits",
+   "slot": "Ring 2"
+  }
+ ],
+ "memory_equipped": {
+  "Discipline": 2,
+  "Origin": 1,
+  "Progress": 3
+ },
+ "memory_inventory": [
+  {
+   "id": 1,
+   "lines": [
+    "+90 Strength",
+    "+24% damage",
+    "+32% Skill Area",
+    "+32% Skill Area",
+    "+22% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% damage",
+      "tier": "3",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Skill Area",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Skill Area",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       22.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 2,
+   "lines": [
+    "+5280 Armor",
+    "+32% Skill Area",
+    "+7% Spell Block Chance",
+    "+58% Physical Skill Critical Strike Damage",
+    "+56% attack Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% Skill Area",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "3",
+      "values": [
+       7.0
+      ]
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Physical Skill Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       58.0
+      ]
+     },
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       56.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Discipline",
+   "trait_level_bonus": 3
+  },
+  {
+   "id": 3,
+   "lines": [
+    "+44% Attack Speed",
+    "+30% Spell Block Chance",
+    "+60% Critical Strike Rating",
+    "+104% Attack Critical Strike Rating",
+    "+39% Skill Area",
+    "When inflicting Frostbite, gains Baptism: Impassive for 8s",
+    "When inflicting Ignite, gains Baptism: Rage for 8s",
+    "When inflicting Numbed, gains Baptism: Indolent for 8s"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "text": "+(30–33)% Spell Block Chance",
+      "tier": "0",
+      "upgraded": true,
+      "values": [
+       30.0
+      ]
+     },
+     {
+      "family": "+#% Critical Strike Rating",
+      "tier": "2",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "0",
+      "values": []
+     },
+     {
+      "family": "+#% Skill Area",
+      "tier": "0",
+      "values": [
+       39.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Progress",
+   "revival": {
+    "text": "[Mercury Purged] When inflicting Frostbite, gains Baptism: Impassive for 8s | When inflicting Ignite, gains Baptism: Rage for 8s | When inflicting Numbed, gains Baptism: Indolent for 8s | Hero Trait Exclusive: Lightbringer Rosa | Unsullied Blade",
+    "values": []
+   },
+   "trait_level_bonus": 3
+  }
+ ],
+ "pactspirits": [
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Lightning Resistance",
+     "values": [
+      7.0
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Lightning Resistance",
+     "values": [
+      7.0
+     ]
+    },
+    "4": {
+     "name": "Micro Fate: Spell Block Chance",
+     "values": [
+      6.0
+     ]
+    },
+    "8": {
+     "name": "Kismet: Longevity Tree",
+     "values": [
+      3.0
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "Gains 1 stack of Pure Heart when using an Attack Mobility Skill",
+    "When gaining Pure Heart, there is a 100% chance to gain 1 additional stack of Pure Heart",
+    "-8% additional damage taken when Pure Heart is active",
+    "+1 Max Pure Heart Stacks",
+    "+100% Pure Heart Duration",
+    "+7% Lightning Resistance",
+    "+7% Lightning Resistance",
+    "+22% Attack Critical Strike Rating",
+    "+22% Attack Critical Strike Rating",
+    "+6% Spell Block Chance",
+    "+4% Attack Speed",
+    "+24% Attack Damage",
+    "+44% Attack Critical Strike Rating",
+    "+3% Max Elemental Resistance",
+    "+6% damage"
+   ],
+   "name": "Azure Gunslinger"
+  },
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Lightning Resistance",
+     "values": [
+      5.0
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Spell Block Chance",
+     "values": [
+      8.0
+     ]
+    },
+    "4": {
+     "name": "Micro Fate: Fire Resistance",
+     "values": [
+      7.0
+     ]
+    },
+    "5": {
+     "name": "Micro Fate: Attack Block Chance",
+     "values": [
+      7.0
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 1,
+   "lines": [
+    "+19% chance for Attacks to inflict Paralysis on hit",
+    "+10% additional Attack Damage dealt to Nearby enemies",
+    "+5% Lightning Resistance",
+    "+8% Spell Block Chance",
+    "+22% Attack Critical Strike Rating",
+    "+22% Attack Critical Strike Rating",
+    "+7% Fire Resistance",
+    "+7% Attack Block Chance",
+    "+24% Attack Damage",
+    "+45% Attack Critical Strike Rating",
+    "+8% Attack Speed",
+    "+6% damage"
+   ],
+   "name": "Red Umbrella"
+  },
+  {
+   "fates": {
+    "1": {
+     "name": "Micro Fate: Fire Resistance",
+     "values": [
+      6.0
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "Gains 1 stack of Feline Stimulant when triggering a Main Skill",
+    "+2 to Max Feline Stimulant stacks",
+    "+8% additional Attack Damage when having Feline Stimulant",
+    "Has Attack Aggression when reaching Max Feline Stimulant stacks",
+    "+12% Attack Damage",
+    "+6% Fire Resistance",
+    "+22% Attack Critical Strike Rating",
+    "+22% Attack Critical Strike Rating",
+    "+4% Attack Speed",
+    "+4% Attack Speed",
+    "+24% Attack Damage",
+    "+44% Attack Critical Strike Rating",
+    "+8% Attack Speed",
+    "+6% damage"
+   ],
+   "name": "Kitty Express"
+  }
+ ],
+ "schema": 1,
+ "skills": {
+  "active": [
+   {
+    "name": "Timid",
+    "supports": [
+     {
+      "bonus": "duration",
+      "line_tiers": [
+       "2",
+       "1"
+      ],
+      "name": "Activation Medium: Start",
+      "values": [
+       7.0
+      ]
+     },
+     {
+      "name": "Deepened Curse"
+     },
+     {
+      "name": "Increased Area"
+     },
+     null,
+     null
+    ]
+   },
+   {
+    "name": "Thunder Spike",
+    "supports": [
+     {
+      "name": "Quick Mobility"
+     },
+     {
+      "name": "Haunt"
+     },
+     {
+      "name": "Weakness Infiltration"
+     },
+     {
+      "name": "Glacial Freeze"
+     },
+     {
+      "lines": [
+       "This skill gains the Mobility tag. Charges forward when casting this skill",
+       "75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed",
+       "When the supported skill's Shadow Strike True Body hits an enemy, +46% additional Lightning Damage dealt by the skill to the enemy for 2 s"
+      ],
+      "name": "Thunder Spike: Rumbling Thunder (Noble)",
+      "stars": 1,
+      "tier": "1",
+      "values": [
+       46.0
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Resurrection Warcry",
+    "supports": [
+     {
+      "bonus": "duration",
+      "line_tiers": [
+       "1",
+       "1"
+      ],
+      "name": "Activation Medium: Life",
+      "values": [
+       16.0,
+       76.0
+      ]
+     },
+     {
+      "name": "Extended Duration"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "name": "Fearless Warcry",
+    "supports": [
+     {
+      "bonus": "cooldown",
+      "line_tiers": [
+       "0",
+       "1"
+      ],
+      "name": "Activation Medium: Elite",
+      "values": [
+       25.0,
+       8.0
+      ]
+     },
+     {
+      "name": "Extended Duration"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "full_dps": true,
+    "name": "Berserking Blade",
+    "supports": [
+     {
+      "name": "Willpower"
+     },
+     {
+      "name": "Raging Slash"
+     },
+     {
+      "lines": [
+       "For every 5% Life lost, +3.2% additional damage for the supported skill, up to 45% additional damage"
+      ],
+      "name": "Berserking Blade: Desperation (Magnificent)",
+      "stars": 3,
+      "tier": "0",
+      "values": [
+       3.2
+      ]
+     },
+     {
+      "name": "Attack Focus"
+     },
+     {
+      "lines": [
+       "29% of the bonuses and additional bonuses to Skill Area is also applied to the skill's additional Steep Strike Damage"
+      ],
+      "name": "Berserking Blade: Rampage (Noble)",
+      "stars": 2,
+      "tier": "0",
+      "values": [
+       29.0
+      ]
+     }
+    ]
+   }
+  ],
+  "main": "Timid",
+  "passive": [
+   {
+    "enabled": true,
+    "name": "Precise: Steadfast",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Precise: Disciplined"
+     },
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Precise: Fearless",
+    "supports": [
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Restrain"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Precise: Domain Expansion",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Aura Amplification"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Spell Amplification",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Seal Conversion"
+     },
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ },
+ "slates": [
+  {
+   "branded": [
+    "+15% Critical Strike Damage",
+    "Gains Ferocity when dealing Physical Damage",
+    "+8% additional Physical Damage while having Fervor"
+   ],
+   "cell": [
+    3,
+    1
+   ],
+   "effective_lines": [
+    "0.7% Critical Strike Damage per Fervor Rating",
+    "+28% Fervor effect",
+    "+21% Critical Strike Damage",
+    "Gains Ferocity when dealing Physical Damage",
+    "+11.2% additional Physical Damage while having Fervor"
+   ],
+   "fixed": [
+    "0.5% Critical Strike Damage per Fervor Rating",
+    "+20% Fervor effect"
+   ],
+   "flip": true,
+   "god": "God of War",
+   "kind": "god",
+   "lines": [
+    "0.5% Critical Strike Damage per Fervor Rating",
+    "+20% Fervor effect",
+    "+15% Critical Strike Damage",
+    "Gains Ferocity when dealing Physical Damage",
+    "+8% additional Physical Damage while having Fervor"
+   ],
+   "name": "God of War's Divinity (L)",
+   "rotation": 1,
+   "shape": "L",
+   "status": "On Judgment's line: +40% effect"
+  },
+  {
+   "cell": [
+    4,
+    3
+   ],
+   "effective_lines": [
+    "+4.2% Max Life",
+    "+12.6% Trauma Damage",
+    "Adds 11 - 11 Base Trauma Damage",
+    "+5.6% Attack Block Chance",
+    "+6 to the minimum number of enemies affected by Warcry(Max Active Divinity: 1)"
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+3% Max Life",
+    "+9% Trauma Damage",
+    "Adds 8 - 8 Base Trauma Damage",
+    "+4% Attack Block Chance",
+    "+4 to the minimum number of enemies affected by Warcry(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Goddess of Deception",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Max Life"
+    },
+    {
+     "god": "Shadowdancer",
+     "kind": "micro",
+     "name": "",
+     "text": "+9% Trauma Damage | Adds 8 - 8 Base Trauma Damage"
+    },
+    {
+     "god": "The Brave",
+     "kind": "micro",
+     "name": "",
+     "text": "+4% Attack Block Chance"
+    },
+    {
+     "god": "The Brave",
+     "kind": "legendary",
+     "name": "",
+     "text": "+4 to the minimum number of enemies affected by Warcry(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv89)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight",
+   "status": "On Judgment's line: +40% effect"
+  },
+  {
+   "branded": [
+    "+4% Attack Block Chance | +4% Spell Block Chance",
+    "Immune to Trauma | Minions are immune to Physical Damage(Max Active Divinity: 1)",
+    "+25% chance to Mark the enemy on Critical Strike | +20% Mark effect(Max Active Divinity: 1)"
+   ],
+   "cell": [
+    2,
+    3
+   ],
+   "effective_lines": [
+    "0.7% Critical Strike Damage per Fervor Rating",
+    "+11.2% Armor DMG Mitigation Penetration",
+    "+11.2% Armor DMG Mitigation Penetration for Minions",
+    "+5.6% Attack Block Chance",
+    "+5.6% Spell Block Chance",
+    "Immune to Trauma",
+    "Minions are immune to Physical Damage(Max Active Divinity: 1)",
+    "+35% chance to Mark the enemy on Critical Strike",
+    "+28% Mark effect(Max Active Divinity: 1)"
+   ],
+   "fixed": [
+    "0.5% Critical Strike Damage per Fervor Rating",
+    "+8% Armor DMG Mitigation Penetration | +8% Armor DMG Mitigation Penetration for Minions"
+   ],
+   "flip": false,
+   "god": "God of War",
+   "kind": "god",
+   "lines": [
+    "0.5% Critical Strike Damage per Fervor Rating",
+    "+8% Armor DMG Mitigation Penetration",
+    "+8% Armor DMG Mitigation Penetration for Minions",
+    "+4% Attack Block Chance",
+    "+4% Spell Block Chance",
+    "Immune to Trauma",
+    "Minions are immune to Physical Damage(Max Active Divinity: 1)",
+    "+25% chance to Mark the enemy on Critical Strike",
+    "+20% Mark effect(Max Active Divinity: 1)"
+   ],
+   "name": "God of War's Divinity (L)",
+   "rotation": 2,
+   "shape": "L",
+   "status": "On Judgment's line: +40% effect"
+  },
+  {
+   "cell": [
+    2,
+    4
+   ],
+   "effective_lines": [
+    "+8.4% Ill Omen Cumulative Efficiency",
+    "1.8% Life Regain",
+    "1.8% Energy Shield Regain",
+    "+4.2% Max Life",
+    "+4.2% Max Energy Shield",
+    "+11.2% Sealed Mana Compensation(Max Active Divinity: 1)"
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+6% Ill Omen Cumulative Efficiency",
+    "1.25% Life Regain",
+    "1.25% Energy Shield Regain",
+    "+3% Max Life",
+    "+3% Max Energy Shield",
+    "+8% Sealed Mana Compensation(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Goddess of Deception",
+     "kind": "micro",
+     "name": "",
+     "text": "+6% Ill Omen Cumulative Efficiency"
+    },
+    {
+     "god": "Steel Vanguard",
+     "kind": "micro",
+     "name": "",
+     "text": "1.25% Life Regain | 1.25% Energy Shield Regain"
+    },
+    {
+     "god": "Sentinel",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Max Life | +3% Max Energy Shield"
+    },
+    {
+     "god": "Lich",
+     "kind": "legendary",
+     "name": "",
+     "text": "+8% Sealed Mana Compensation(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 0,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight",
+   "status": "On Judgment's line: +40% effect"
+  },
+  {
+   "cell": [
+    0,
+    1
+   ],
+   "core_count": 1,
+   "core_talents": [
+    "Last Stand"
+   ],
+   "flip": true,
+   "kind": "legendary",
+   "lines": [
+    "+12% Minion Damage if a Synthetic Troop Skill has been cast recently",
+    "1.25% Life Regain",
+    "1.25% Energy Shield Regain",
+    "+18% Attack Damage while Dual Wielding"
+   ],
+   "mods": [
+    {
+     "god": "Machinist",
+     "kind": "micro",
+     "name": "",
+     "text": "+12% Minion Damage if a Synthetic Troop Skill has been cast recently"
+    },
+    {
+     "god": "Warlord",
+     "kind": "micro",
+     "name": "",
+     "text": "1.25% Life Regain | 1.25% Energy Shield Regain"
+    },
+    {
+     "god": "Bladerunner",
+     "kind": "medium",
+     "name": "",
+     "text": "+18% Attack Damage while Dual Wielding"
+    }
+   ],
+   "name": "Pedigree of Gods",
+   "rotation": 0,
+   "shape": "Pedigree of Gods",
+   "side": "",
+   "slate": "Pedigree of Gods"
+  },
+  {
+   "cell": [
+    2,
+    0
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+3% Max Energy Shield",
+    "+3% Max Life",
+    "+3% Max Energy Shield",
+    "+4% Max Mana",
+    "+100% chance to gain a stack of Focus Blessing upon inflicting damage to a Frostbitten enemy. Interval: 0.1s(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Arcanist",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Max Energy Shield"
+    },
+    {
+     "god": "Warlord",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Max Life | +3% Max Energy Shield"
+    },
+    {
+     "god": "Arcanist",
+     "kind": "micro",
+     "name": "",
+     "text": "+4% Max Mana"
+    },
+    {
+     "god": "Prophet",
+     "kind": "legendary",
+     "name": "",
+     "text": "+100% chance to gain a stack of Focus Blessing upon inflicting damage to a Frostbitten enemy. Interval: 0.1s(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  },
+  {
+   "branded": [
+    "+8% additional Physical Damage while having Fervor",
+    "+8% chance to inflict Trauma | +16% Trauma Reaping Duration",
+    "+15% additional damage taken by enemies in Proximity(Max Active Divinity: 1)"
+   ],
+   "cell": [
+    4,
+    1
+   ],
+   "divinity": "Judgment",
+   "fixed": [
+    "+30% chance to inflict Damaging Ailments"
+   ],
+   "inactive_lines": [],
+   "kind": "netherking",
+   "lines": [
+    "+30% chance to inflict Damaging Ailments",
+    "+5.6% additional Physical Damage while having Fervor",
+    "+5.6% chance to inflict Trauma",
+    "+11.2% Trauma Reaping Duration",
+    "+10.5% additional damage taken by enemies in Proximity(Max Active Divinity: 1)"
+   ],
+   "name": "Nether King's Divinity",
+   "rotation": 2,
+   "shape": "Nether King",
+   "slate": "Nether King's Divinity",
+   "status": "Judgment active. Slates on its lines: 1 (+40%), 2 (+40%), 3 (+40%), 4 (+40%)."
+  }
+ ],
+ "talents": [
+  {
+   "board": "God_of_Might",
+   "core": [
+    "Tenacity",
+    "Judgment"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     4,
+     3
+    ],
+    [
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     4,
+     3
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     3,
+     2
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ]
+   ],
+   "slot": "main"
+  },
+  {
+   "board": "The_Brave",
+   "core": [
+    "Static"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     5,
+     2,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     6,
+     2,
+     1
+    ]
+   ],
+   "slot": "sub"
+  },
+  {
+   "board": "Ronin",
+   "core": [
+    "Centralize"
+   ],
+   "nodes": [
+    [
+     0,
+     4,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     2,
+     2,
+     1
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     4,
+     3,
+     3
+    ],
+    [
+     4,
+     4,
+     3
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     5,
+     4,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     6,
+     4,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  },
+  {
+   "board": "Ranger",
+   "core": [
+    "Unmatched Valor"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     2,
+     3,
+     3
+    ],
+    [
+     3,
+     1,
+     1
+    ],
+    [
+     3,
+     2,
+     2
+    ],
+    [
+     3,
+     3,
+     1
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     5,
+     0,
+     1
+    ],
+    [
+     5,
+     2,
+     1
+    ],
+    [
+     6,
+     3,
+     1
+    ]
+   ],
+   "prism": {
+    "base_text": "Replaces the Core Talent on the God of Might/Goddess of Hunting/Goddess of Knowledge/God of War/Goddess of Deception/God of Machines Advanced Talent Panel with Unmatched Valor",
+    "base_values": [],
+    "core": "Unmatched Valor",
+    "core_replace": [
+     "Has 130 point(s) of fixed Fervor Rating"
+    ],
+    "lines": [],
+    "name": "Ethereal Prism: Unmatched Valor",
+    "rarity": "rare",
+    "slot": [
+     5,
+     3
+    ]
+   },
+   "slot": "advanced"
+  }
+ ],
+ "traits": {
+  "nodes": [
+   {
+    "level": 1,
+    "name": "Unsullied Blade"
+   },
+   {
+    "level": 2,
+    "name": "Baptism of Purity"
+   },
+   {
+    "level": 3,
+    "name": "Boundless Sanctuary"
+   },
+   {
+    "level": 3,
+    "name": "Born to Cleanse"
+   }
+  ],
+  "picks": [
+   "Baptism of Purity",
+   "Boundless Sanctuary",
+   "Born to Cleanse"
+  ],
+  "picks_b": [
+   "",
+   "",
+   ""
+  ],
+  "tree": "Unsullied_Blade"
+ }
+}

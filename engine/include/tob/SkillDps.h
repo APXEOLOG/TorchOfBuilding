@@ -19,6 +19,8 @@ inline constexpr double kFrostbiteRatingCap = 120.0;
 inline constexpr double kFrozenAt = 100.0;   // Frozen at a Frostbite Rating of 100 or more (owner, 2026-10-25)
 // Frozen non-boss enemies are Frost-Sealed for 1 s every 3 s (in-game tooltip; seen on the dummy, 2026-10-25).
 inline constexpr double kFrostSealDuration = 1.0;
+// Rosa's base Max Mercury Pts: not on tlidb; ASSUMED until the owner gives it (Config "max mercury pts").
+inline constexpr double kDefaultMaxMercuryPts = 100.0;
 inline constexpr double kFrostSealInterval = 3.0;
 inline constexpr double kBaseMaxBlessings = 4.0;
 inline constexpr double kBaseMovementSpeed = 6.5;   // metres a second (tlidb Movement Speed manual)
@@ -109,6 +111,8 @@ struct SkillDpsResult {
     double explosionDps = 0.0;  // Burning Shot's explosion: a share of the Ignite DPS, once per cooldown
     double rippleDps = 0.0;     // Spell Ripple's Pulses: a share of the hits' final damage
     double deteriorationDps = 0.0;
+    double baptismDps = 0.0;    // Rosa's Mercury Baptism: the recorded share of Elemental attack hits, as True Damage
+    double realmUptime = 0.0;   // Rosa's Realm of Mercury: share of the time it is up
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;

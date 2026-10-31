@@ -1569,6 +1569,12 @@ void MainWindow::rebuildConfigPanel() {
         if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
         else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
         else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
+        else if (m.stat == "MysticMercurySource") {
+            // Rosa | Unsullied Blade (owner, 2026-10-31): Realm of Mercury's share of the time (%), worked out unless set,
+            // and the base Max Mercury Pts it is worked out from.
+            varNames.insert("realm of mercury uptime");
+            varNames.insert("max mercury pts");
+        }
     flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
     // Nearby (6 m) and Proximity (4 m): the player is assumed that close to the dummy unless one is ticked (owner).
     flagNames.insert("not nearby the enemy");
@@ -1678,6 +1684,8 @@ void MainWindow::recalculate() {
     if (r.reapingDps > 0) row("Reaping DPS", shortNumber(r.reapingDps));
     if (r.explosionDps > 0) row("Explosion DPS", shortNumber(r.explosionDps));
     if (r.rippleDps > 0) row("Spell Ripple DPS", shortNumber(r.rippleDps));
+    if (r.realmUptime > 0) row("Realm of Mercury uptime", QString::number(r.realmUptime * 100.0, 'f', 0) + " %");
+    if (r.baptismDps > 0) row("Mercury Baptism DPS", shortNumber(r.baptismDps));
     if (r.deteriorationDps > 0) row("Deterioration DPS", shortNumber(r.deteriorationDps));
     // Not on the dummy (infinite life): a prediction for an Elite, in the DPS above only with Config "ill omen".
     if (r.illOmenDps > 0)

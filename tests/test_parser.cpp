@@ -85,8 +85,13 @@ TEST_CASE("Penetration with and without 'resistance'") {
     CHECK(b.mods[0].damageTypes == bit(DamageType::Erosion));
 }
 
-TEST_CASE("Additional crit damage is not a real stat and stays unsupported") {
-    CHECK_FALSE(parseModLine("+20% additional Critical Strike Damage").ok);
+TEST_CASE("Additional crit damage multiplies the whole crit multiplier") {
+    // Judgment (owner, 2026-10-31): x1.25 on the crit multiplier, as additional damage on Critical Strike.
+    ParseResult r = parseModLine("+25% additional Critical Strike Damage against Paralyzed enemies");
+    REQUIRE(r.ok);
+    CHECK(r.mods.at(0).stat == "CritHitDamage");
+    CHECK(r.mods[0].type == ModType::Additional);
+    REQUIRE(r.mods[0].conditions.size() == 1);
 }
 
 TEST_CASE("Per-stat scaling with a cap") {
@@ -677,7 +682,9 @@ TEST_CASE("Penetration lines are never passed over as defence") {
     REQUIRE(frostbitten.ok);
     CHECK(frostbitten.mods.at(0).conditions.at(0).flag == "frostbitten");
     // Wordings not modelled yet are reported, not dropped; a minion's own penetration has no effect on the player.
-    CHECK_FALSE(parseModLine("Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance").ok);
+    // Trinity's (owner, 2026-10-31): the lowest of the player's Fire, Cold and Lightning Resistance, worked out in SkillDps.
+    CHECK(parseModLine("Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance").mods.at(0).stat ==
+          "PenFromMinElementalResistance");
     CHECK(parseModLine("Minion Damage penetrates 15% Elemental Resistance").inert);
 }
 
@@ -1373,4 +1380,26 @@ TEST_CASE("Attack Focus's crit line and additional Aura Effect") {
     // Resurrection Warcry's Weaken only lowers the damage you take.
     CHECK(parseModLine("Weakens Nearby enemies.").inert);
     CHECK(parseModLine("The effect is not affected by Warcry effects.").inert);
+}
+
+TEST_CASE("Rosa's build lines (owner, 2026-10-31)") {
+    // Base Ailment Damage: Ignite, Wilt and Trauma.
+    ParseResult ailment = parseModLine("Adds 10 - 10 Base Ailment Damage");
+    REQUIRE(ailment.ok);
+    CHECK(ailment.mods.size() == 6);
+    CHECK(parseModLine("Law of Trinity").mods.at(0).stat == "TrinityMultiplier");
+    CHECK(parseModLine("Law of Trinity").mods[0].value == 5.0);
+    CHECK(parseModLine("Edict of Trinity").mods.at(0).value == 6.0);
+    ParseResult mystic = parseModLine("Mystic Mercury gains an additional effect: +25% additional Elemental Damage");
+    REQUIRE(mystic.ok);
+    CHECK(mystic.mods.at(0).stat == "Damage");
+    CHECK(mystic.effectStat == "MysticMercuryEffect");
+    CHECK(parseModLine("Mystic Mercury still exists when it becomes Realm of Mercury and retains 40% effect").mods.at(0).value == 40.0);
+    CHECK(parseModLine("While Mystic Mercury is active, using non-Channeled Attack Skills grants Mercury Pts").inert);
+    CHECK(parseModLine("Gains 4 Mercury Pts upon defeating an enemy within Realm of Mercury").inert);
+    CHECK(parseModLine("When inflicting Numbed, gains Baptism: Indolent for 8s").mods.at(0).stat == "MaxDamage");
+    CHECK(parseModLine("When inflicting Ignite, gains Baptism: Rage for 8s").mods.at(0).stat == "CritHitDamage");
+    CHECK(parseModLine("2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)")
+              .mods.at(0).value == 100.0);
+    CHECK(parseModLine("Triggers the supported skill upon starting to move. Interval: 0.1s").inert);
 }

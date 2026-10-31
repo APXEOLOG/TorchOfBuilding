@@ -4792,3 +4792,54 @@ TEST_CASE("Weapon damage lines without \"Deals\": Berserking Blade's Sweep Slash
     CHECK(s.main.attackComponents[1].name == "steep strike");
     CHECK(s.main.attackComponents[1].weaponDamagePct == Approx(2.0 * s.main.attackComponents[0].weaponDamagePct).epsilon(0.01));
 }
+
+TEST_CASE("Rosa's build (owner, 2026-10-31): Spell Damage for attacks, Feline Stimulant, Attack Aggression") {
+    const double plain = skillWith("Test Strike", {}).dps;
+    REQUIRE(plain > 0.0);
+    CHECK(skillWith("Test Strike", {"+50% additional Spell Damage"}).dps == Approx(plain));
+    CHECK(skillWith("Test Strike", {"+50% additional Spell Damage", "Bonus and additional bonus to Spell Damage and also apply to Attack Damage"})
+              .dps == Approx(plain * 1.5));
+    // Feline Stimulant at max: +5% additional Attack Damage per stack (multiplies), 3 stacks plus "+2 to Max".
+    const char* feline = "Gains 1 stack of Feline Stimulant when triggering a Main Skill";
+    CHECK(skillWith("Test Strike", {feline}).dps == Approx(plain * std::pow(1.05, 3)));
+    CHECK(skillWith("Test Strike", {feline, "+2 to Max Feline Stimulant stacks"}).dps == Approx(plain * std::pow(1.05, 5)));
+    // Pure Heart: 5 stacks.
+    CHECK(skillWith("Test Strike", {"Gains 1 stack of Pure Heart when using an Attack Mobility Skill"}).dps ==
+          Approx(plain * std::pow(1.05, 5)));
+    // Attack Aggression: +5% additional Attack Speed and Attack Damage.
+    CHECK(skillWith("Test Strike", {"Has Attack Aggression when reaching Max Feline Stimulant stacks"}).dps ==
+          Approx(plain * 1.05 * 1.05));
+}
+
+TEST_CASE("Law of Trinity: one Elemental type per hit at 5x, weighted against its flat share") {
+    const double plain = skillWith("Test Strike", {}).dps;
+    // The weapon's Physical does not deal damage; equal Fire, Cold and Lightning: a third each, 5x.
+    std::initializer_list<const char*> three = {"Adds 50 - 50 Fire Damage", "Adds 50 - 50 Cold Damage", "Adds 50 - 50 Lightning Damage"};
+    const double withThree = skillWith("Test Strike", three).dps;
+    const double elemental = withThree - plain;
+    REQUIRE(elemental > 0.0);
+    CHECK(skillWith("Test Strike", {"Adds 50 - 50 Fire Damage", "Adds 50 - 50 Cold Damage", "Adds 50 - 50 Lightning Damage",
+                                    "Law of Trinity"})
+              .dps == Approx(elemental * 5.0 / 3.0).epsilon(0.01));
+    // One type alone is never picked (owner): nothing.
+    CHECK(skillWith("Test Strike", {"Adds 50 - 50 Fire Damage", "Law of Trinity"}).dps == Approx(0.0).margin(1e-6));
+    CHECK(skillWith("Test Strike", {"Law of Trinity"}).dps == Approx(0.0).margin(1e-6));
+}
+
+TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mercury Baptism") {
+    std::initializer_list<const char*> rosa = {
+        "Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury",
+        "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes 30 Mercury Pts every "
+        "second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again",
+        "Inside Realm of Mercury, selects the enemy with the highest rarity that took damage from you recently and records 20% of "
+        "the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every 0.5 s, it casts Mercury Baptism on all enemies "
+        "within it and gains 5 Mercury Pts"};
+    // Config override.
+    const SkillDpsResult half = skillWith("Test Strike", rosa, {{"realm of mercury uptime", 50.0}});
+    CHECK(half.realmUptime == Approx(0.5));
+    CHECK(half.baptismDps > 0.0);
+    // Worked out: 100 Pts take 10 attacks; Realm drains 30 - 2 x 5 = 20 Pts/s, so lasts 5 s.
+    const SkillDpsResult cycle = skillWith("Test Strike", rosa);
+    const double mystic = 10.0 / cycle.castsPerSecond;
+    CHECK(cycle.realmUptime == Approx(5.0 / (5.0 + mystic)).epsilon(0.05));
+}

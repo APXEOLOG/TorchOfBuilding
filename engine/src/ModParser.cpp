@@ -189,6 +189,7 @@ constexpr StatWords kPercentStats[] = {
     {"fire infiltration effect", "FireInfiltrationEffect", ModType::Increased},
     {"lightning infiltration effect", "LightningInfiltrationEffect", ModType::Increased},
     {"spell aggression effect", "SpellAggressionEffect", ModType::Increased},
+    {"attack aggression effect", "AttackAggressionEffect", ModType::Increased},
     {"night feather entanglement effect", "NightFeatherEffect", ModType::Increased},
     {"effect for selves of all realms", "SelvesEffect", ModType::Increased},
     {"fervor effect", "FervorEffect", ModType::Increased},
@@ -244,6 +245,9 @@ constexpr StatWords kAdditionalStats[] = {
     {"empower effect", "EmpowerEffect", ModType::Additional},
     // Precise: Disciplined's "The supported skill -17.9% additional Aura Effect": its own multiplier, as for Warcry.
     {"aura effect", "AuraEffect", ModType::Additional},
+    // Judgment: "+25% additional Critical Strike Damage against Paralyzed enemies": a multiplier on the whole crit
+    // multiplier (owner, 2026-10-31), the same as additional damage on Critical Strike.
+    {"critical strike damage", "CritHitDamage", ModType::Additional},
     {"empower skill effect", "EmpowerEffect", ModType::Additional},
     {"warcry effect", "WarcryEffect", ModType::Additional},
     {"max life", "MaxLife", ModType::Additional},
@@ -378,6 +382,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"gains focus blessing over time", "FocusBlessingSource"},
         {"inflicts frail when dealing spell damage", "InflictFrail"},
         {"gains spell aggression when casting a spell skill", "GainSpellAggression"},
+        {"gains attack aggression when casting an attack skill", "GainAttackAggression"},
+        // Kitty Express: its Feline Stimulant is at max on the dummy (owner, 2026-10-31).
+        {"has attack aggression when reaching max feline stimulant stacks", "GainAttackAggression"},
         {"has hasten", "Hasten"},
         // Ishtar's Chant of Conquest (follower): Spell Aggression for you too.
         {"the follower and allies have spell aggression", "GainSpellAggression"},
@@ -487,6 +494,21 @@ const std::vector<std::regex>& inertPatterns() {
         // Resurrection Warcry: Weaken lowers the damage you take ("-2% additional damage taken by you for each enemy
         // affected"), and its restoration ignores Warcry effects; neither touches damage dealt.
         re(R"(^(weakens nearby enemies|the effect is not affected by warcry effects)\.?$)"),
+        // Precise: Cruelty's stack gains: its stacks are counted at max (owner, 2026-10-31).
+        re(R"(^gains \d+ stacks? of buffs upon defeating an enemy(?:\. \+?[\d.]+% chance to gain \d+ stacks? of buffs when hitting an elite)?$)"),
+        re(R"(^\+?[\d.]+% chance to gain \d+ stacks? of buffs when hitting an elite$)"),
+        // Mercury Pts sources and Realm of Mercury's area: the cycle in SkillDps counts attacks and Baptisms; the dummy is
+        // never defeated, and area does nothing on one target.
+        re(R"(^((?:while mystic mercury is active, )?using non-channeled attack skills grants mercury pts|)"
+           R"([+-]?[\d.]+% area for realm of mercury.*|gains \d+ mercury pts upon defeating an enemy within realm of mercury)$)"),
+        // Berserking Blade's buff (Skill Area, nothing on one target) and how it stacks; Activation Medium: Start's trigger on
+        // starting to move, kept up the whole fight (owner, 2026-10-27).
+        re(R"(^(grant a stack of buff when this skill defeats an enemy or hits an elite|stacks up to \d+ times?\.?|)"
+           R"(the skill has a [\d.]+% chance to obtain an additional stack of buff upon hitting an elite with steep strikes|)"
+           R"(triggers the supported skill upon starting to move(?:\. interval: [\d.]+ ?s)?)$)"),
+        // Pure Heart is counted at max (owner, 2026-10-31), so faster stacking and a longer duration add nothing.
+        re(R"(^(when gaining pure heart, there is a [\d.]+% chance to gain \d+ additional stacks? of pure heart|)"
+           R"([+-]?[\d.]+% pure heart duration)$)"),
         // Blocking: the dummy never attacks, so nothing triggered by a block happens (owner, 2026-10-27). Lines that
         // read Block Chance are modelled.
         re(R"(\b(when blocking|on block|triggered on block)\b)"),
@@ -971,8 +993,8 @@ const std::vector<Rule>& rules() {
         r.push_back(qualifiedRule("critical strike rating", "CritRating", ModType::Additional));
         r.push_back(qualifiedRule("critical strike rating", "CritRating", ModType::Increased));
         r.push_back(qualifiedRule("critical strike rating", "CritRating", ModType::Base, /*percent=*/false));
-        // Points added onto the base 150% crit damage. There is no "additional" crit damage stat
-        // in game; if one appears it falls through as unsupported so it gets looked at.
+        // Points added onto the base 150% crit damage. "Additional" crit damage (Judgment) is CritHitDamage
+        // (kAdditionalStats).
         r.push_back(qualifiedRule("critical strike damage", "CritDamage", ModType::Base));
 
         // "+3% Attack and Cast Speed" (also "Attack Speed and Cast Speed") raises both; qualifiers ("channeled") apply
@@ -1317,13 +1339,18 @@ const std::vector<Rule>& rules() {
 
         // --- Ailments and damage over time --------------------------------------------------------
         // "Adds 10 - 20 Base Wilt Damage": the ailment's own base damage (group = ailment).
-        r.push_back(Rule{re(std::string("^adds ") + kNum + " ?- ?" + kNum + R"( base (ignite|wilt|trauma) damage$)"),
+        // "Adds 10 - 10 Base Ailment Damage" (Digits): every damaging ailment, Ignite, Wilt and Trauma (owner, 2026-10-31).
+        r.push_back(Rule{re(std::string("^adds ") + kNum + " ?- ?" + kNum + R"( base (ignite|wilt|trauma|ailment) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             Mod lo = make("AilmentBaseMin", ModType::Base, std::stod(m[1].str()));
-                             Mod hi = make("AilmentBaseMax", ModType::Base, std::stod(m[2].str()));
-                             lo.group = hi.group = m[3].str();
-                             out.push_back(std::move(lo));
-                             out.push_back(std::move(hi));
+                             const std::string kind = m[3].str();
+                             for (const char* ailment : {"ignite", "wilt", "trauma"}) {
+                                 if (kind != "ailment" && kind != ailment) continue;
+                                 Mod lo = make("AilmentBaseMin", ModType::Base, std::stod(m[1].str()));
+                                 Mod hi = make("AilmentBaseMax", ModType::Base, std::stod(m[2].str()));
+                                 lo.group = hi.group = ailment;
+                                 out.push_back(std::move(lo));
+                                 out.push_back(std::move(hi));
+                             }
                              return true;
                          }});
         // "Gains 10% - 20% of the added Flat Damage's value as Base Ignite Damage".
@@ -2019,6 +2046,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (strip(s, ". this effect is not affected by the effects of empower skills")) result.fixedEffect = true;
     // Well-Fought Battle: "The supported skill +10% Effect every time it is cast, stacking up to 3 time(s)".
     strip(s, " every time it is cast");
+    // Rosa's Mystic Mercury (Unsullied Blade): "Mystic Mercury gains an additional effect: +25% additional Elemental Damage"
+    // and "While Mystic Mercury is active, +34% additional damage for Main-Hand Weapon": scaled by its share of the time
+    // (SkillDps: MysticMercuryEffect).
+    static const std::regex kMystic = re(R"(^(?:mystic mercury gains an additional effect: (.+)|while mystic mercury is active, (.+))$)");
+    if (std::smatch mm; std::regex_match(s, mm, kMystic) && s.find("grants mercury pts") == std::string::npos) {
+        s = std::string(mm[1].matched ? mm[1].str() : mm[2].str());
+        result.effectStat = "MysticMercuryEffect";
+    }
     // A Spirit Magus summon's Origin, a buff on the summoner, scaled by "Origin of Spirit Magus effect".
     static const std::regex kOrigin = re(R"(^gains origin of [a-z ]+?: (.+?)(?: to the summoner)?$)");
     if (std::smatch om; std::regex_match(s, om, kOrigin)) {
@@ -2140,6 +2175,23 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^this skill deals \+?([\d.]+)% additional hit damage to an enemy for every stack of slow that enemy has$)"),
          "slow stack hit damage boost $1%"},
         {re(R"(^gains 1 stack of buff when this skill hits\. lasts [\d.]+ ?s\. stacks up to (\d+) times?$)"),
+         "skill buff max stacks $1"},
+        // Precise: Cruelty: "2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected
+        // by Aura Effects)": at its 40 stacks on the dummy (owner, 2026-10-31), added up into one multiplier; Build.cpp scopes
+        // it to Cruelty itself. Its stacking line adds nothing at max.
+        {re(R"(^\+?([\d.]+)% additional aura effect per stack of the buff for [\d.]+ ?s\. stacks up to (\d+) times?(?: \(not affected by aura effects\))?$)"),
+         "aura buff stacks $1 $2"},
+        // Memory of Progress (Mercury Purged revival, tlidb hovers): "When inflicting Numbed, gains Baptism: Indolent for 8s"
+        // (+30% additional Max Damage), "... Ignite ... Baptism: Rage" (+30% additional damage on Critical Strike); up
+        // while the build inflicts that ailment. Their "-30% additional <type> Damage taken" and Impassive's Skill Area
+        // do nothing for damage.
+        {re(R"(^when inflicting numbed, gains baptism: indolent for [\d.]+ ?s$)"), "+30% additional max damage against numbed enemies"},
+        {re(R"(^when inflicting ignite, gains baptism: rage for [\d.]+ ?s$)"),
+         "+30% additional damage on critical strike against ignited enemies"},
+        {re(R"(^when inflicting frostbite, gains baptism: impassive for [\d.]+ ?s$)"), "+60% skill area"},
+        // Willpower: "While standing still, gains 1 stack of buff when using the supported skill. Stacks up to 6 time(s)": at
+        // max, the player keeping it up on the dummy (owner, 2026-10-31); its damage line needs standing still.
+        {re(R"(^while standing still, gains 1 stack of buff when using the supported skill\. stacks up to (\d+) times?$)"),
          "skill buff max stacks $1"},
         // Arrow Einherjar: "Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)": at max,
         // every Sentry being up all the time (owner, 2026-10-30).
@@ -3239,7 +3291,74 @@ const std::vector<Rule>& wholeLineRules() {
         // Ishtar's Arcane Circle (follower): "Grants 1 stack of Mystic Spread to allies when casting this skill. ...".
         // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)"; the engine counts the
         // stacks held (Config "mystic spread stacks").
-        r.push_back(Rule{re(R"(^grants 1 stack of mystic spread to allies when casting this skill(?:\..*)?$)"),
+                // Trinity: "Law of Trinity" (5x) / "Edict of Trinity" (6x), tlidb hovers; SkillDps (trinityHit).
+        r.push_back(Rule{re(R"(^(law|edict) of trinity$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TrinityMultiplier", ModType::Base, m[1].str() == "law" ? 5.0 : 6.0));
+                             return true;
+                         }});
+        // Unsullied Blade's Mystic Mercury and Realm of Mercury (SkillDps works out the cycle).
+        r.push_back(Rule{re(R"(^gains mystic mercury$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MysticMercurySource", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^upon reaching max mercury pts, mystic mercury becomes realm of mercury\. realm of mercury consumes ([\d.]+) mercury pts every second\..*$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("RealmDrain", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^mystic mercury still exists when it becomes realm of mercury and retains ([\d.]+)% effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MysticRetain", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Baptism of Purity: "... records 20% of the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every
+        // 0.5 s, it casts Mercury Baptism on all enemies within it and gains 5 Mercury Pts".
+        r.push_back(Rule{re(R"(^inside realm of mercury, selects the enemy .*records ([\d.]+)% of the non-channeled attack elemental hit damage .*gains ([\d.]+) mercury pts$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BaptismRecord", ModType::Base, std::stod(m[1].str())));
+                             out.push_back(make("BaptismPts", ModType::Base, std::stod(m[2].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^mercury baptism inflicts an infiltration effect of the same type as the highest recorded damage\..*$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BaptismInfiltration", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Unsullied Blade: "Bonus and additional bonus to Spell Damage and also apply to Attack Damage" (SkillDps copies them).
+        r.push_back(Rule{re(R"(^bonus and additional bonus to spell damage (?:and )?also apply to attack damage$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("SpellDamageAlsoAttack", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Trinity: "Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance" (SkillDps).
+        r.push_back(Rule{re(R"(^gains elemental resistance penetration equal to your minimum effective elemental resistance$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("PenFromMinElementalResistance", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Precise: Cruelty's stacks at max (rewritten in preprocess): one additional Aura Effect multiplier.
+        r.push_back(Rule{re(R"(^aura buff stacks ([\d.]+) (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("AuraEffect", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str())));
+                             return true;
+                         }});
+        // Kitty Express: "Gains 1 stack of Feline Stimulant when triggering a Main Skill"; Azure Gunslinger: "Gains 1 stack of
+        // Pure Heart when using an Attack Mobility Skill". Both at max on the dummy (owner, 2026-10-31); the buffs are in
+        // SkillDps. Their max stacks: "+2 to Max Feline Stimulant stacks", "+1 Max Pure Heart Stacks".
+        r.push_back(Rule{re(R"(^gains 1 stack of (feline stimulant|pure heart) when (?:triggering a main skill|using an attack mobility skill)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[1].str() == "pure heart" ? "PureHeartSource" : "FelineStimulantSource", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?(\d+) (?:to )?max (feline stimulant|pure heart) stacks$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(m[2].str() == "pure heart" ? "MaxPureHeart" : "MaxFelineStimulant", ModType::Base,
+                                                std::stod(m[1].str())));
+                             return true;
+                         }});
+r.push_back(Rule{re(R"(^grants 1 stack of mystic spread to allies when casting this skill(?:\..*)?$)"),
                          [](const std::smatch&, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("MysticSpread", ModType::Flag, 1.0));
                              return true;
