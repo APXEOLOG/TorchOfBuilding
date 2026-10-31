@@ -2,6 +2,8 @@
 
 #include "CraftDialog.h"
 
+#include <QColor>
+#include <QRect>
 #include <QWidget>
 
 #include <nlohmann/json.hpp>
@@ -12,12 +14,19 @@ QString familyKey(const QString& text);
 
 class QCheckBox;
 class QComboBox;
+class QDialog;
 class QGroupBox;
 class QLabel;
+class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
+class QPushButton;
 class QSpinBox;
-class QTabWidget;
+class QStackedWidget;
+class QTabBar;
 class QVBoxLayout;
+class TraitBoard;
+class TileGrid;
 
 // Hero, trait tree, the three trait picks and the three Hero Memories that activate them (Origin ->
 // Discipline -> Progress, unlocked at 45/60/75). Each pick's trait level comes from its memory:
@@ -33,7 +42,14 @@ class QVBoxLayout;
 //
 // Build file: "hero", "traits" {"tree", "picks", "nodes"}, "hero_memories" [{slot, name, lines,
 // trait_level_bonus, "memory": {...}, "revival": {text, values}}], with slot "Base" 4th when open.
-// "nodes" (name + level) is what the engine reads.
+// "nodes" (name + level) is what the engine reads. The memories kept like gear (owner, 2026-10-31):
+// "memory_inventory" [{id, and a hero_memories entry's fields}] and "memory_equipped" {slot: id}; the worn ones are
+// mirrored to "hero_memories", which stays what the engine and the game log import read and write.
+//
+// The page is the game's Hero Trait screen: the hero's portrait, Change Hero, and the trait board in one of two
+// layouts the data gives (columns of two traits per level with the memory between them, or a tree for trees with
+// "tree_links"), the memory slots, hover cards for traits and memories, a memory inventory per slot and the Memory
+// Enhancing window. Sage gets a Scent Bottle page for the Ingredients of her Scent Bottles.
 class HeroEditor : public QWidget {
     Q_OBJECT
 
@@ -62,9 +78,40 @@ public:
     // A memory affix with its rolls (or, without ranges, its first number) times `scale`, rounded to whole
     // numbers when reduced (the base trait slot's memory).
     static QString scaledAffix(const QString& text, const std::vector<double>& values, double scale);
+    // The game's skill data, for the Scent Bottle page's Elixir pictures.
+    void setSkills(const nlohmann::json& skills) { skills_ = &skills; }
+
+    // The page's pieces, for the self-test and screenshots.
+    // The board's traits: "name|picked|LV" or "name|open" / "name|dim" / "name|locked", in board order.
+    QStringList boardTraits() const;
+    bool clickTrait(const QString& name);   // as clicking it on the board (picks or unpicks); false when it cannot
+    void resetTraits();                     // Reset All
+    void chooseTree(const QString& slug);   // as Change Hero
+    QDialog* changeHeroDialog();            // built, not shown
+    void showTraitCard(const QString& name);
+    void showMemoryCard(int slot);
+    QWidget* hoverCard() const { return card_; }
+    // The memory inventory: every memory, "Memory of Origin #3 (worn: Origin)".
+    QStringList memoryInventoryLabels() const;
+    long long newMemory(int slot);          // a new memory for the slot, worn there
+    bool wearMemory(int slot, long long id);   // 0 takes the slot's memory off; false when it does not fit
+    void deleteMemory(long long id);
+    QDialog* memoryInventoryDialog(int slot);   // built, not shown
+    QDialog* enhancingDialog(int slot);         // built, not shown; edits the slot's worn memory
+    void selectAffix(int slot, int row);        // the Enhancing window's selected affix: 0-1 fixed, 2-3 random
+    QStringList possibleAffixes(int slot) const;   // the Reconstruction list for the selected affix
+    void reconstruct(int slot, const QString& family);   // puts that affix (its best tier) on the selected row
+    // The Scent Bottle page: one row per Ingredient slot of the bottle ("basic" or "special"), its options.
+    std::vector<QStringList> ingredientSlots(const QString& bottle) const;
+    void pickIngredient(const QString& bottle, int k, const QString& ingredient);
+    QWidget* scentPage() const { return scentPage_; }
+    void showScentPage(bool on);
 
 signals:
     void changed();
+
+protected:
+    void showEvent(QShowEvent* e) override;
 
 private:
     struct AffixRow {
@@ -125,10 +172,74 @@ private:
     QString summary(int i);
     QStringList memoryLines(int i) const;
 
+    // The game-style page.
+    void refreshBoard();
+    void boardClicked(int index);
+    void boardHovered(int index);
+    void applyTheme();
+    void showCardAt(const QRect& globalAnchor);
+    void clearCard();
+    void buildEnhancing(int i);
+    void refreshEnhancing(int i);
+    void refreshInventory(int i);
+    void syncInventory();   // the worn memories into the inventory (after a load or an import)
+    void storeWorn();       // the worn memories' edits back into their inventory entries
+    void reloadMemories();  // after the worn memories changed: panels, revival, base slot, picks, board
+    nlohmann::json& inventory();
+    nlohmann::json* inventoryItem(long long id);
+    long long equippedId(int slot) const;
+    QString slotKey(int slot) const;
+    void refreshScent();
+    struct MemoryView {   // what a memory's card shows
+        QString name;
+        int rarity = -1;   // -1: custom affixes
+        int level = 0;
+        int traitLevel = 1;
+        QString base;
+        QString baseNote;   // "(+60%)", "(-60%)"
+        std::vector<std::pair<int, QString>> fixed, random;   // tier, text
+        QString randomNote;
+        QStringList revival;
+        QString revivalName;
+        QStringList custom;
+    };
+    MemoryView viewOf(const nlohmann::json& entry, int slot) const;
+    void fillMemoryCard(const MemoryView& view, int slot);
+
     const nlohmann::json& traitData_;
     const nlohmann::json& crafting_;
+    const nlohmann::json* skills_ = nullptr;
     nlohmann::json* build_ = nullptr;
     bool updating_ = false;
+
+    // The page: Hero Trait / Scent Bottle, the portrait, the board.
+    QWidget* page_;
+    QTabBar* pageTabs_;
+    QStackedWidget* pages_;
+    QLabel* portrait_;
+    QLabel* heroName_;
+    QLabel* treeName_;
+    TraitBoard* board_;
+    QPushButton* reset_;
+    QWidget* card_;
+    QRect anchor_;   // the hovered node or tile, in screen coordinates
+    QColor accent_;
+    int openGroup_ = -1;   // Creative Genius: the column * 2 + group whose orbs are open, -1 none
+    QDialog* inventoryDialogs_[4] = {};
+    TileGrid* inventoryGrids_[4] = {};
+    QLabel* inventoryInfo_[4] = {};
+    long long inventorySelected_[4] = {};
+    QDialog* enhancing_[4] = {};
+    QWidget* enhanceCard_[4] = {};
+    int affixRow_[4] = {2, 2, 2, 2};   // the Enhancing window's selected affix
+    QListWidget* possible_[4] = {};
+    QLineEdit* possibleSearch_[4] = {};
+    QWidget* tierRow_[4] = {};
+    QWidget* rollBoxes_[4][4] = {};
+    QStackedWidget* enhanceTabs_[4] = {};
+    QWidget* revivalBoxes_[4] = {};
+    QWidget* scentPage_;
+    QWidget* scentBody_;
 
     QComboBox* hero_;
     QComboBox* tree_;
@@ -136,7 +247,6 @@ private:
     QComboBox* picks_[3];
     QComboBox* picksB_[3];
     QLabel* pickLevels_[3];
-    MemoryPanel panels_[4];   // Origin, Discipline, Progress, Base Trait slot
-    QTabWidget* memoryTabs_;
+    MemoryPanel panels_[4];   // Origin, Discipline, Progress, Base Trait slot (each in its Enhancing window)
     int baseType_ = -1;       // memory type the base slot panel's pools were filled for
 };

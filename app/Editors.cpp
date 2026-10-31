@@ -482,14 +482,6 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     });
     layout->addWidget(activeBox);
 
-    // The Basic Scent Bottle's Ingredients (Sage): the game log does not record them, so they are set here.
-    ingredientBox_ = new QGroupBox("Basic Scent Bottle Ingredients");
-    ingredientBox_->setObjectName("ingredients");
-    ingredientBox_->setToolTip("The game log does not record Ingredients: set them here. Re-importing keeps them.");
-    ingredientForm_ = new QFormLayout(ingredientBox_);
-    ingredientBox_->hide();
-    layout->addWidget(ingredientBox_);
-
     // A Synthetic Troop Module's random affixes (2, or 3 on an Ultimate Module): the game log does not give them.
     moduleBox_ = new QGroupBox("Module affixes");
     moduleBox_->setObjectName("moduleAffixes");
@@ -918,7 +910,6 @@ void SkillsEditor::refresh() {
         const int id = selKind_ == "active" ? selIndex_ : kActiveSlots + selIndex_;
         if (QAbstractButton* b = skillGroup_->button(id)) b->setChecked(true);
     }
-    showIngredients();
     showModuleAffixes();
     updating_ = wasUpdating;
     showSupports();
@@ -973,91 +964,6 @@ void SkillsEditor::showModuleAffixes() {
     for (std::size_t k = 0; k < moduleBoxes_.size(); ++k) {
         const QString have = k < current.size() && current[k].is_string() ? qs(current[k].get<std::string>()) : QString();
         moduleBoxes_[k]->setCurrentIndex(std::max(0, have.isEmpty() ? 0 : moduleBoxes_[k]->findText(have)));
-    }
-    updating_ = wasUpdating;
-}
-
-namespace {
-
-// The Basic Scent Bottle (Licorice Note): the Active Skill slot it takes (1-based, 0 = none) and one entry per
-// Ingredient slot the build's traits give, listing the Ingredients of the trait that gives it.
-struct ScentBottle {
-    int slot = 0;
-    std::vector<QStringList> pickers;
-};
-
-ScentBottle scentBottle(const nlohmann::json& build, const nlohmann::json& traitData) {
-    ScentBottle out;
-    const nlohmann::json traits = build.value("traits", nlohmann::json::object());
-    static const std::regex kSlot(R"(the (second|third) active skill slot is treated as the basic scent bottle)", std::regex::icase);
-    static const std::regex kCount(R"(can be equipped with (\d+) (?:additional )?ingredients?)", std::regex::icase);
-    for (const auto& tree : traitData) {
-        if (!tree.is_object() || tree.value("slug", "") != traits.value("tree", "")) continue;
-        for (const auto& want : traits.value("nodes", nlohmann::json::array()))
-            for (const auto& node : tree.value("nodes", nlohmann::json::array())) {
-                if (node.value("name", "") != want.value("name", "")) continue;
-                for (const auto& lv : node.value("levels", nlohmann::json::array())) {
-                    if (lv.value("level", 0) != want.value("level", 1)) continue;
-                    QStringList names;
-                    for (const auto& ing : lv.value("ingredients", nlohmann::json::array())) names << qs(ing.value("name", ""));
-                    for (const auto& a : lv.value("affix", nlohmann::json::array())) {
-                        const std::string text = a.is_string() ? a.get<std::string>() : std::string();
-                        std::smatch m;
-                        if (std::regex_search(text, m, kSlot)) out.slot = m[1].str() == "second" ? 2 : 3;
-                        if (std::regex_search(text, m, kCount))
-                            for (int k = 0; k < std::stoi(m[1].str()); ++k) out.pickers.push_back(names);
-                    }
-                }
-            }
-    }
-    return out;
-}
-
-} // namespace
-
-void SkillsEditor::showIngredients() {
-    const ScentBottle bottle = build_ ? scentBottle(*build_, traitData_) : ScentBottle{};
-    nlohmann::json* skill = nullptr;
-    if (build_ && bottle.slot > 0) {
-        nlohmann::json& active = arrayAt((*build_)["skills"], "active");
-        if (bottle.slot - 1 < static_cast<int>(active.size()) && active[bottle.slot - 1].is_object()) skill = &active[bottle.slot - 1];
-    }
-    ingredientBox_->setVisible(bottle.slot > 0);
-    std::string layoutKey = skill ? skill->value("name", "") : std::string();
-    for (const QStringList& names : bottle.pickers) layoutKey += "|" + names.join(",").toStdString();
-    if (layoutKey != ingredientLayout_) {
-        ingredientLayout_ = layoutKey;
-        while (ingredientForm_->rowCount() > 0) ingredientForm_->removeRow(0);
-        ingredientBoxes_.clear();
-        if (bottle.slot > 0 && !skill)
-            ingredientForm_->addRow(new QLabel(QString("Put an Elixir Skill in active slot %1 (the Basic Scent Bottle).").arg(bottle.slot)));
-        if (skill)
-            for (std::size_t k = 0; k < bottle.pickers.size(); ++k) {
-                auto* combo = new QComboBox;
-                combo->addItem("(none)");
-                combo->addItems(bottle.pickers[k]);
-                connect(combo, &QComboBox::currentIndexChanged, this, [this, slot = bottle.slot] {
-                    if (updating_ || !build_) return;
-                    nlohmann::json& active = arrayAt((*build_)["skills"], "active");
-                    if (slot - 1 >= static_cast<int>(active.size()) || !active[slot - 1].is_object()) return;
-                    nlohmann::json list = nlohmann::json::array();
-                    for (QComboBox* b : ingredientBoxes_)
-                        list.push_back(b->currentIndex() > 0 ? b->currentText().toStdString() : std::string());
-                    active[slot - 1]["ingredients"] = list;
-                    emit changed();
-                });
-                ingredientForm_->addRow(QString("Ingredient %1").arg(k + 1), combo);
-                ingredientBoxes_.push_back(combo);
-            }
-    }
-    if (!skill) return;
-    ingredientBox_->setTitle(QString("Basic Scent Bottle Ingredients (%1)").arg(qs(skill->value("name", ""))));
-    const nlohmann::json current = skill->value("ingredients", nlohmann::json::array());
-    const bool wasUpdating = updating_;
-    updating_ = true;
-    for (std::size_t k = 0; k < ingredientBoxes_.size(); ++k) {
-        const QString have = k < current.size() && current[k].is_string() ? qs(current[k].get<std::string>()) : QString();
-        ingredientBoxes_[k]->setCurrentIndex(std::max(0, have.isEmpty() ? 0 : ingredientBoxes_[k]->findText(have)));
     }
     updating_ = wasUpdating;
 }

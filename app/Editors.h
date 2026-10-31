@@ -105,7 +105,6 @@ private:
     void storeCanvasLines(nlohmann::json& sup);
     void showMedium();
     void mediumEdited();
-    void showIngredients();
     void showModuleAffixes();
     void rankSupports(int slot);
 
@@ -156,10 +155,6 @@ private:
     QCheckBox* moduleUltimate_;
     std::vector<QComboBox*> moduleBoxes_;
     std::string moduleLayout_;
-    QGroupBox* ingredientBox_;
-    QFormLayout* ingredientForm_;
-    std::vector<QComboBox*> ingredientBoxes_;
-    std::string ingredientLayout_;   // the Ingredient slots shown, rebuilt only when they change
     bool updating_ = false;
 };
 

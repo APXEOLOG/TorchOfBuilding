@@ -40,6 +40,7 @@
 #include <QListWidget>
 #include <QSpinBox>
 #include <QSlider>
+#include <QKeyEvent>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -1159,31 +1160,39 @@ int main(int argc, char* argv[]) {
         check(card && card->contains("granted_by") && card->value("id", 0) == 7352,
               "True Flame Immolation is in the skill data (game id 7352), marked as granted by an item");
     }
-    // The Basic Scent Bottle's Ingredients (Sage): two from Licorice Note and one from Pungent Stimulant Salt, set in
-    // the Skills tab on the second active slot's Elixir; the engine reads their effects at the trait levels.
+    // The Scent Bottles' Ingredients (Sage), on the Hero page's Scent Bottle tab (owner, 2026-10-31): two from Licorice
+    // Note and one from Pungent Stimulant Salt on the Basic Scent Bottle (the second active slot's Elixir); the engine
+    // reads their effects at the trait levels.
     {
         nlohmann::json sage = {{"traits", {{"tree", "Licorice_Note"},
                                            {"nodes", {{{"name", "Licorice Note"}, {"level", 1}},
                                                       {{"name", "Pungent Stimulant Salt"}, {"level", 3}}}}}},
+                               {"hero_memories", {{{"slot", "Origin"}, {"name", "Memory of Origin"}, {"lines", nlohmann::json::array()},
+                                                   {"trait_level_bonus", 3}}}},
                                {"skills", {{"main", "Homing Frost Bolt"},
                                            {"active", {{{"name", "Homing Frost Bolt"}}, {{"name", "Scorpion Stinger Distillate"}}}}}}};
-        SkillsEditor sageTab(game.skills, game.traits);
-        sageTab.setBuild(&sage);
-        auto* box = sageTab.findChild<QGroupBox*>("ingredients");
-        const auto picks = box ? box->findChildren<QComboBox*>() : QList<QComboBox*>();
-        check(box && !box->isHidden() && picks.size() == 3 && picks[0]->findText("Scattered Spore") > 0 &&
-                  picks[2]->findText("Husk") > 0 && picks[2]->findText("Scattered Spore") < 0,
+        HeroEditor sageHero(game.traits, data.crafting);
+        sageHero.setSkills(game.skills);
+        sageHero.setBuild(&sage);
+        const auto bottleSlots = sageHero.ingredientSlots("basic");
+        check(bottleSlots.size() == 3 && bottleSlots[0].contains("Scattered Spore") && bottleSlots[2].contains("Husk") &&
+                  !bottleSlots[2].contains("Scattered Spore") && sageHero.ingredientSlots("special").empty(),
               "the Scent Bottle shows two Licorice Note Ingredient slots and one Pungent Stimulant Salt slot");
-        if (picks.size() == 3) {
-            picks[0]->setCurrentIndex(picks[0]->findText("Scattered Spore"));
-            picks[2]->setCurrentIndex(picks[2]->findText("Husk"));
-        }
+        sageHero.pickIngredient("basic", 0, "Scattered Spore");
+        sageHero.pickIngredient("basic", 2, "Husk");
         const nlohmann::json ingredients = sage["skills"]["active"][1].value("ingredients", nlohmann::json::array());
         check(ingredients == nlohmann::json::array({"Scattered Spore", "", "Husk"}), "picked Ingredients are saved on the Elixir");
         const tob::BuildState state = tob::loadBuild(game, sage);
         check(state.elixirs.size() == 1 && state.elixirs[0].scentBottle && state.elixirs[0].sporeValue == 5.0 &&
                   state.elixirs[0].huskProgress == 5.0,
               "the engine reads Scattered Spore (+5%) and Husk (5 progress) at the trait levels");
+        // Licorice Tincture Blend's Special Scent Bottle: its own Ingredient and Pungent Stimulant Salt's ("any Scent
+        // Bottle"); the Basic one keeps its three.
+        sage["traits"]["nodes"].push_back({{"name", "Licorice Tincture Blend"}, {"level", 3}});
+        const auto special = sageHero.ingredientSlots("special");
+        check(special.size() == 2 && special[0].contains("Husk") && special[1].contains("Pixie Tear") &&
+                  sageHero.ingredientSlots("basic").size() == 3,
+              "the Special Scent Bottle has its own Ingredient slot and Pungent Stimulant Salt's");
     }
     // A Synthetic Troop Module's affixes: two pickers (three on an Ultimate Module); a game import's ids are named.
     {
@@ -1438,6 +1447,140 @@ int main(int argc, char* argv[]) {
                   "removing the revival closes the base slot");
             check(heroBuild["traits"]["nodes"] == nodesBefore, "trait nodes back to the original");
         }
+    }
+
+    // The Hero page as the game's Hero Trait screen (owner, 2026-10-31): the board in both layouts, picking, the hover
+    // cards, the memory inventory and the Memory Enhancing window. Screenshots: TOB_HERO_PAGE_SHOT=<folder>.
+    {
+        const char* shots = env("TOB_HERO_PAGE_SHOT");
+        auto shot = [&](QWidget* w, const char* name) {
+            if (!shots) return;
+            w->show();
+            QApplication::processEvents();
+            w->grab().save(QDir(shots).filePath(name));
+        };
+        nlohmann::json youga = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        const double yougaDps = tob::calculateMainSkillDps(tob::loadBuild(game, youga)).dps;
+        HeroEditor page(game.traits, data.crafting);
+        page.setSkills(game.skills);
+        page.resize(1500, 860);
+        page.setBuild(&youga);
+        auto dpsOf = [&](const nlohmann::json& b) { return tob::calculateMainSkillDps(tob::loadBuild(game, b)).dps; };
+        check(std::abs(dpsOf(youga) - yougaDps) <= yougaDps * 1e-9, "same DPS after the Hero page loads Youga");
+        const QStringList traits = page.boardTraits();
+        check(traits.contains("I Meet the Selves|picked|3") && traits.contains("I Need Not Lift a Finger|picked|3") &&
+                  traits.contains("I Hold All in My Grasp|open") && traits.contains("I Will Hunt You Down|locked"),
+              "The Ultimate One's tree: picks lit at level 3, the base's other branches open, deeper ones locked");
+        const QStringList inventory = page.memoryInventoryLabels();
+        check(inventory.size() == 3 && inventory[0].endsWith("(worn: Origin)") && inventory[2].endsWith("(worn: Progress)"),
+              "an older build's worn memories go into the memory inventory");
+        shot(&page, "hero_youga.png");
+        page.showTraitCard("I Need Not Lift a Finger");
+        bool matched = false;
+        for (QLabel* l : page.hoverCard()->findChildren<QLabel*>()) matched = matched || l->text() == "Memory of Progress Level50";
+        check(page.hoverCard()->isVisible() && matched, "a trait's card names the memory that levels it");
+        shot(page.hoverCard(), "hero_trait_card.png");
+        page.showMemoryCard(0);
+        bool slotLine = false;
+        for (QLabel* l : page.hoverCard()->findChildren<QLabel*>()) slotLine = slotLine || l->text() == "Installable Slot No. 1";
+        check(slotLine, "a memory's card shows its slot");
+        shot(page.hoverCard(), "hero_memory_card.png");
+        page.hoverCard()->hide();
+        // Unpicking a trait takes off the ones that hang on it; picking them again gives the same build.
+        const nlohmann::json nodes = youga["traits"]["nodes"];
+        page.clickTrait("I Meet the Selves");
+        bool hanging = false;
+        for (const auto& n : youga["traits"]["nodes"]) hanging = hanging || n.value("name", "") == "I Need Not Lift a Finger";
+        const bool locked = page.boardTraits().contains("I Need Not Lift a Finger|locked");
+        page.clickTrait("I Meet the Selves");
+        page.clickTrait("I Am the Measure of All Time");
+        page.clickTrait("I Need Not Lift a Finger");
+        check(!hanging && locked && youga["traits"]["nodes"] == nodes, "a tree trait's branch comes off with it and goes back on");
+        // A new memory is an Ultimate one at level 50, worn at once; the old one goes back on.
+        const long long old = youga["memory_equipped"].value("Origin", 0LL);
+        const long long made = page.newMemory(0);
+        check(made && youga["memory_equipped"].value("Origin", 0LL) == made && youga["hero_memories"][0]["memory"].value("rarity", 0) == 4 &&
+                  youga["hero_memories"][0]["memory"].value("level", 0) == 50 && page.memoryInventoryLabels().size() == 4,
+              "New memory makes an Ultimate level 50 memory and wears it");
+        page.selectAffix(0, 2);
+        const QStringList possible = page.possibleAffixes(0);
+        check(possible.size() > 3 && possible[0] == "(empty: no affix)", "Memory Reconstruction lists the affixes a random affix can be");
+        if (possible.size() > 1) page.reconstruct(0, QString(possible[1]).replace("X", "#"));
+        const auto& random = youga["hero_memories"][0]["memory"]["random"];
+        check(random.size() == 1 && random[0].value("tier", "") == "0" &&
+                  QString::fromStdString(random[0].value("family", "")) == QString(possible.value(1)).replace("X", "#"),
+              "Reconstruct puts the affix on at its best tier (T0 on an Ultimate memory)");
+        QDialog* inventoryWindow = page.memoryInventoryDialog(0);
+        shot(inventoryWindow, "hero_inventory.png");
+        inventoryWindow->hide();
+        QDialog* enhance = page.enhancingDialog(0);
+        shot(enhance, "hero_enhancing.png");
+        enhance->hide();
+        check(page.wearMemory(0, old) && youga["memory_equipped"].value("Origin", 0LL) == old &&
+                  std::abs(dpsOf(youga) - yougaDps) <= yougaDps * 1e-9,
+              "wearing the old memory again gives the same DPS");
+        page.deleteMemory(made);
+        check(page.memoryInventoryLabels().size() == 3, "Delete removes a memory from the inventory");
+        page.resetTraits();
+        check(youga["traits"]["nodes"].size() == 1 && page.boardTraits().filter("|picked").size() == 1, "Reset All leaves the base trait");
+
+        // Columns: Mia's Sage, with her Special slot and her Scent Bottle; her DPS stays pinned.
+        nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
+        const double miaDps = dpsOf(mia);
+        page.setBuild(&mia);
+        check(std::abs(dpsOf(mia) - miaDps) <= miaDps * 1e-9 && page.memoryInventoryLabels().size() == 4 &&
+                  page.memoryInventoryLabels()[3].endsWith("(worn: Special)"),
+              "Mia's Sage keeps her DPS on the Hero page, her Special slot memory in the inventory");
+        check(page.boardTraits().contains("Scent of Ambition|picked|3") && page.boardTraits().contains("Elixir of Immortality|open"),
+              "Sage's columns: the picked trait lit, the other in its column open");
+        page.clickTrait("Elixir of Immortality");
+        check(mia["traits"]["picks"][1] == "Elixir of Immortality", "picking a column's other trait swaps it");
+        page.clickTrait("Scent of Ambition");
+        check(std::abs(dpsOf(mia) - miaDps) <= miaDps * 1e-9, "and swapping back gives the same DPS");
+        shot(&page, "hero_sage.png");
+        page.showScentPage(true);
+        check(page.ingredientSlots("basic").size() == 3, "Mia's Basic Scent Bottle has three Ingredient slots");
+        shot(&page, "hero_scent.png");
+        // Picking an Ingredient from a slot's menu, as a click does (owner, 2026-10-31: the app crashed, the page was
+        // rebuilt while the menu was still open).
+        if (auto* first = page.scentPage()->findChild<QPushButton*>("ingredient_basic_0")) {
+            QTimer::singleShot(200, [] {
+                if (QWidget* popup = QApplication::activePopupWidget())
+                    for (int key : {Qt::Key_Down, Qt::Key_Down, Qt::Key_Return}) {   // past "(none)" to the first Ingredient
+                        QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+                        QApplication::sendEvent(popup, &press);
+                    }
+            });
+            QTimer::singleShot(3000, [] {
+                if (QWidget* popup = QApplication::activePopupWidget()) popup->close();
+            });
+            first->click();
+            for (int k = 0; k < 5; ++k) QApplication::processEvents();
+        }
+        const QString firstOption = page.ingredientSlots("basic")[0].value(0);
+        check(QString::fromStdString(mia["skills"]["active"][1]["ingredients"][0].get<std::string>()) == firstOption &&
+                  page.scentPage()->findChild<QPushButton*>("ingredient_basic_0") != nullptr,
+              "an Ingredient picked from a slot's menu is saved and the page rebuilt");
+        page.showScentPage(false);
+
+        // Change Hero: every trait tree; Bing's Creative Genius has two trait groups per column.
+        QDialog* change = page.changeHeroDialog();
+        check(static_cast<int>(change->findChildren<ItemTile*>().size()) == static_cast<int>(game.traits.size()),
+              "Change Hero offers every trait tree");
+        shot(change, "hero_change.png");
+        delete change;
+        nlohmann::json bing = mia;
+        page.setBuild(&bing);
+        page.chooseTree("Creative_Genius");
+        check(bing["traits"]["tree"] == "Creative_Genius" && page.boardTraits().filter("|group").size() >= 4,
+              "Change Hero to Creative Genius: groups to choose from");
+        check(page.clickTrait("Super Sonic Protocol") && bing["traits"]["picks_b"][0] == "Super Sonic Protocol" &&
+                  page.clickTrait("Inspiration Overflow") && bing["traits"]["picks"][0] == "Inspiration Overflow",
+              "a Creative Genius column takes one trait from each group");
+        shot(&page, "hero_bing.png");
+        page.chooseTree("Dance_of_the_Deep");
+        shot(&page, "hero_selena.png");
+        page.hide();
     }
 
     // Talent panels: the Youga talents follow every rule and keep their DPS in the Talents tab.

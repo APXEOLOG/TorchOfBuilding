@@ -21,6 +21,8 @@ struct Index {
     std::map<std::string, std::string> pactspirits, fates, prisms;        // name -> file
     std::map<std::string, std::string> gear, gearBases;                   // legendary / base name -> file
     std::map<std::string, std::string> followers, followerSkills;         // letter / Tartarus skill name -> file
+    std::map<std::string, std::string> heroes, memories;                  // trait tree slug / memory name -> file
+    std::map<std::pair<std::string, std::string>, std::string> heroTraits;   // (trait tree slug, trait) -> file
     std::set<std::string> ultimateRituals;                                // the Ultimate (Aromatic) Blending Rituals
     std::map<std::pair<std::string, int>, std::string> pactNodes;          // (Pactspirit, order) -> file
 };
@@ -82,6 +84,10 @@ void loadGameImages(const QString& dataDir) {
     for (const auto& e : j.value("followers", nlohmann::json::array())) k.followers[e.value("name", "")] = e.value("image", "");
     for (const auto& e : j.value("follower_skills", nlohmann::json::array()))
         k.followerSkills[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("heroes", nlohmann::json::array())) k.heroes[e.value("slug", "")] = e.value("image", "");
+    for (const auto& e : j.value("memories", nlohmann::json::array())) k.memories[e.value("name", "")] = e.value("image", "");
+    for (const auto& e : j.value("hero_traits", nlohmann::json::array()))
+        k.heroTraits[{e.value("hero", ""), e.value("name", "")}] = e.value("image", "");
     for (const auto& e : j.value("marks", nlohmann::json::array())) {
         if (e.value("name", "") == "Ultimate Blending") {
             for (const auto& r : e.value("rituals", nlohmann::json::array())) k.ultimateRituals.insert(r.get<std::string>());
@@ -161,6 +167,21 @@ QPixmap followerImage(const std::string& type) {
 QPixmap followerSkillImage(const std::string& name) {
     const auto it = index().followerSkills.find(name);
     return it == index().followerSkills.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap heroImage(const std::string& treeSlug) {
+    const auto it = index().heroes.find(treeSlug);
+    return it == index().heroes.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap heroTraitImage(const std::string& treeSlug, const std::string& name) {
+    const auto it = index().heroTraits.find({treeSlug, name});
+    return it == index().heroTraits.end() ? QPixmap() : load(it->second);
+}
+
+QPixmap memoryImage(const std::string& name) {
+    const auto it = index().memories.find(name);
+    return it == index().memories.end() ? QPixmap() : load(it->second);
 }
 
 bool isUltimateRitual(const std::string& ritual) { return index().ultimateRituals.contains(ritual); }
