@@ -159,7 +159,8 @@ SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill
 double buildDps(const GameData& data, const nlohmann::json& build) {
     const BuildState state = loadBuild(data, build);
     if (state.main.name.empty()) return 0.0;
-    return calculateMainSkillDps(state).dps;
+    const SkillDpsResult main = calculateMainSkillDps(state);
+    return calculateFullDps(data, build, &main).dps;
 }
 
 std::vector<std::string> defaultUpgradeLines() {

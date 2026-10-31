@@ -2,6 +2,7 @@
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
 #include "tob/Talents.h"
+#include "tob/Upgrades.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -4753,4 +4754,30 @@ TEST_CASE("Additional damage applied to Life: the lines add together and multipl
     // Owner: these lines add together, then multiply once.
     CHECK(run({"8% additional damage applied to Life", "10% additional damage applied to Life"}).hitDps ==
           Approx(run({}).hitDps * 1.18));
+}
+
+TEST_CASE("Full DPS: the main skill plus the active skills marked to be included") {
+    nlohmann::json b = youga();
+    const double main = calculateMainSkillDps(loadBuild(gameData(), b)).dps;
+    // Nothing marked: the main skill alone (a flag on the main skill itself changes nothing).
+    b["skills"]["active"][0]["full_dps"] = true;
+    FullDpsResult alone = calculateFullDps(gameData(), b);
+    REQUIRE(alone.parts.size() == 1);
+    CHECK(alone.parts[0].main);
+    CHECK(alone.dps == Approx(main));
+    // Ice Lances in Blink's slot, included: worked out as if it were the main skill, and added.
+    b["skills"]["active"][2] = {{"name", "Ice Lances"}, {"supports", nlohmann::json::array()}, {"full_dps", true}};
+    const double mainNow = calculateMainSkillDps(loadBuild(gameData(), b)).dps;
+    CHECK(mainNow == Approx(main));
+    nlohmann::json asMain = b;
+    asMain["skills"]["main"] = "Ice Lances";
+    const double other = calculateMainSkillDps(loadBuild(gameData(), asMain)).dps;
+    FullDpsResult both = calculateFullDps(gameData(), b);
+    REQUIRE(both.parts.size() == 2);
+    CHECK(both.parts[1].skill == "Ice Lances");
+    CHECK(other > 0.0);
+    CHECK_FALSE(both.parts[1].main);
+    CHECK(both.parts[1].dps == Approx(other));
+    CHECK(both.dps == Approx(main + other));
+    CHECK(buildDps(gameData(), b) == Approx(main + other));
 }

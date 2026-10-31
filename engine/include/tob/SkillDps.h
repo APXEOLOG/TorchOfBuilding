@@ -140,6 +140,22 @@ struct SkillDpsResult {
 // Hit DPS of the build's main skill against the configured enemy.
 SkillDpsResult calculateMainSkillDps(const BuildState& build);
 
+// Full DPS (owner, 2026-10-31): the main skill plus every other active skill marked "full_dps" on the Skills tab, for
+// builds whose damage comes from skills that are not the main skill (a main skill kept to trigger a Pactspirit like
+// Kitty Express). ASSUMED: each included skill is worked out as if it were the main skill, with the rest of the build
+// as it is, and the skills' DPS add up.
+struct FullDpsPart {
+    std::string skill;
+    double dps = 0.0;
+    bool main = false;
+};
+struct FullDpsResult {
+    double dps = 0.0;
+    std::vector<FullDpsPart> parts;   // the main skill first, then the included skills in slot order
+};
+// `mainResult` is the main skill's result when the caller already has it.
+FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build, const SkillDpsResult* mainResult = nullptr);
+
 // Config "damage cap": the game's 3T per 6 frames, on the average or per window; Ill Omen's True Damage is left uncapped.
 SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg);
 

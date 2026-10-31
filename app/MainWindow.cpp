@@ -1633,9 +1633,23 @@ void MainWindow::recalculate() {
                                 a.blueF() + (b.blueF() - a.blueF()) * t).name();
     };
     const QString card = mixed(0.07), muted = mixed(0.55);
-    out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>%2</p>").arg(muted, html(state_.main.name));
-    out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
-                   "font-size:large'>DPS</span></p>").arg(shortNumber(r.dps), muted);
+    // Full DPS: the main skill and the skills ticked "Full DPS" on the Skills tab.
+    FullDpsResult full;
+    try {
+        full = calculateFullDps(data_, build_, &r);
+    } catch (const std::exception&) {
+        full = {};
+    }
+    const bool withOthers = full.parts.size() > 1;
+    if (withOthers) {
+        out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>Full DPS (%2 skills)</p>").arg(muted).arg(full.parts.size());
+        out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
+                       "font-size:large'>DPS</span></p>").arg(shortNumber(full.dps), muted);
+    } else {
+        out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>%2</p>").arg(muted, html(state_.main.name));
+        out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
+                       "font-size:large'>DPS</span></p>").arg(shortNumber(r.dps), muted);
+    }
     if (unsupported > 0)
         out += QString("<p style='color:#e05555'>%1 affixes are not supported yet and were left out; see the "
                        "<i>Affixes</i> tab.</p>").arg(unsupported);
@@ -1646,6 +1660,14 @@ void MainWindow::recalculate() {
         out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
                "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
     };
+    if (withOthers) {
+        for (const FullDpsPart& part : full.parts)
+            row(html(part.skill) + (part.main ? " (main skill)" : ""), shortNumber(part.dps));
+        out += "</table>";
+        out += QString("<p style='color:%1'>Each other skill is worked out as if it were the main skill. The rows below "
+                       "are the main skill's, %2.</p>").arg(muted, html(state_.main.name));
+        out += "<table width='100%' cellspacing='3' cellpadding='6'>";
+    }
     if (r.uncappedDps > r.dps)
         row("Uncapped DPS (damage cap is on)", shortNumber(r.uncappedDps) +
                                                    (r.cappedWindows > 0 ? QString(", %1% of windows capped").arg(r.cappedWindows * 100.0, 0, 'f', 0)

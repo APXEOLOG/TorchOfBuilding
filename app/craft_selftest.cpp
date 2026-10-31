@@ -834,6 +834,23 @@ int main(int argc, char* argv[]) {
                       control = skillTab.supportTooltip(3, "Control Spell");
         std::printf("    support now: %s\n    Mass Effect: %s\n    Control Spell: %s\n", qPrintable(now), qPrintable(mass),
                     qPrintable(control));
+        {
+            // Full DPS: the main skill's box is ticked and locked; ticking Biting Cold's adds its DPS, unticking takes it out.
+            auto* mainFull = skillTab.findChild<QCheckBox*>("fullDps_0");
+            auto* curseFull = skillTab.findChild<QCheckBox*>("fullDps_4");
+            const double alone = tob::buildDps(game, skillBuild);
+            const bool mainLocked = mainFull && mainFull->isChecked() && !mainFull->isEnabled();
+            if (curseFull) curseFull->setChecked(true);
+            const bool flagged = skillBuild["skills"]["active"][4].value("full_dps", false);
+            const tob::FullDpsResult full = tob::calculateFullDps(game, skillBuild);
+            if (curseFull) curseFull->setChecked(false);
+            std::printf("    full DPS: %.4g alone, %.4g with Biting Cold (%zu parts)\n", alone, full.dps, full.parts.size());
+            check(mainLocked && flagged && full.parts.size() == 2 && full.parts[1].skill == "Biting Cold" &&
+                      std::abs(full.dps - (alone + full.parts[1].dps)) <= full.dps * 1e-9 &&
+                      !skillBuild["skills"]["active"][4].contains("full_dps") &&
+                      std::abs(tob::buildDps(game, skillBuild) - alone) <= alone * 1e-9,
+                  "Skills tab: Full DPS ticks add a skill's DPS, the main skill always counted");
+        }
         check(now.startsWith("In this slot now") && mass.contains("cannot support Homing Frost Bolt") && !mass.contains("%") &&
                   control.contains("(replacing Ailment Termination)") && control.contains(" DPS (<span"),
               "support tooltips show the DPS change, or that the card rules the skill out");

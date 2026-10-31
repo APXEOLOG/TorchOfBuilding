@@ -126,6 +126,7 @@ private:
     QComboBox* passiveSlots_[4];
     QCheckBox* passiveEnabled_[4];
     QSpinBox* activeLevel_[5];
+    QCheckBox* activeFullDps_[5];   // "Include in full DPS"; the main skill (slot 1) always is
     QSpinBox* passiveLevel_[4];
     QSpinBox* supportLevel_[5];
     HexButton* activeHex_[5];

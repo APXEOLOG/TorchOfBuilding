@@ -27,7 +27,7 @@ struct Contribution {
     double worth = 1.0;  // base / dpsWithout: the multiplier this part gives (0 when DPS without it is 0)
 };
 
-// Main-skill DPS of a build file (0 when it has no main skill).
+// Full DPS of a build file: the main skill and the skills marked "full_dps" (0 when it has no main skill).
 double buildDps(const GameData& data, const nlohmann::json& build);
 
 // A set of common modifier lines to compare (flat damage, additional damage, speed, crit, levels, ...).

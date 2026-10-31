@@ -3140,4 +3140,27 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
 
 } // namespace
 
+FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build, const SkillDpsResult* mainResult) {
+    FullDpsResult out;
+    const nlohmann::json skills = build.value("skills", nlohmann::json::object());
+    const std::string main = skills.value("main", "");
+    if (!main.empty()) {
+        const double dps = mainResult ? mainResult->dps : calculateMainSkillDps(loadBuild(data, build)).dps;
+        out.parts.push_back({main, dps, true});
+        out.dps += dps;
+    }
+    const nlohmann::json active = skills.value("active", nlohmann::json::array());
+    for (const auto& skill : active) {
+        if (!skill.is_object() || !skill.value("full_dps", false)) continue;
+        const std::string name = skill.value("name", "");
+        if (name.empty() || name == main) continue;
+        nlohmann::json other = build;
+        other["skills"]["main"] = name;
+        const double dps = calculateMainSkillDps(loadBuild(data, other)).dps;
+        out.parts.push_back({name, dps, false});
+        out.dps += dps;
+    }
+    return out;
+}
+
 } // namespace tob
