@@ -23,5 +23,7 @@ QPixmap prismImage(const std::string& name);        // "Ethereal Prism: Haze", "
 // Destiny slots it opens.
 QPixmap pactNodeImage(const std::string& pactspirit, int order);
 QPixmap gearImage(const std::string& name);         // a legendary, a base or a Vorax limb ("Vorax Limb: Chest")
+QPixmap followerImage(const std::string& type);     // the type's head icon: "Witch Rat"
+QPixmap followerSkillImage(const std::string& name);   // a Tartarus skill: "Origin Tartarus: Ice Shot III"
 // One of the six Ultimate Blending Rituals (tlidb's Aromatic Talent ones, "Thrice Lucky"): its item card mark is red.
 bool isUltimateRitual(const std::string& ritual);

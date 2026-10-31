@@ -26,7 +26,8 @@ Copy-Item "$root\data\icons\*.png" "$out\data\icons"
 # Slate, talent, prism, Pactspirit, Pactspirit node, Fate and gear pictures (scraper "images"; not in git), indexed by
 # data\json\images.json, and the sharper slate pictures cut from in-game screenshots (tools\art\slates_from_screenshot.py).
 # The Gear tab shows the legendary, base and Vorax limb pictures in gear\.
-foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates", "pactnodes", "prisms", "gear") {
+# The Follower tab shows the Tartarus skill pictures in skills\ and the followers' head icons in followers\.
+foreach ($sub in "slates", "slates_hd", "talents", "pactspirits", "fates", "pactnodes", "prisms", "gear", "skills", "followers") {
     if (Test-Path "$root\data\icons\$sub") { Copy-Item "$root\data\icons\$sub" "$out\data\icons\$sub" -Recurse }
 }
 Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"

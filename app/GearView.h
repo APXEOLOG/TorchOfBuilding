@@ -9,6 +9,8 @@
 #include <map>
 #include <vector>
 
+class QPushButton;
+
 // The Gear tab's game-style pieces: item tiles (the worn slots and the inventory grid) and the item card shown on
 // hover, laid out as the game's (owner's screenshots, 2026-10-31).
 
@@ -50,6 +52,10 @@ QPixmap tierBox(const QString& label, const QColor& color, double scale = 1.0); 
 // The small flat pot the game draws beside a Blending Ritual's name, `size` pixels square: orange, or red for an
 // Ultimate ritual (owner's in-game screenshots, 2026-10-31; not on tlidb, so drawn here).
 QPixmap blendingPot(bool ultimate, int size = 18);
+
+// A main action that has to stand out (New item..., Change Follower): big and gold, like the game's buttons (owner,
+// 2026-10-31: the plain ones were too small and blended in).
+void stylePrimaryButton(QPushButton* button);
 
 // One card in the slot or inventory grid. An empty tile shows its slot's name. Inventory tiles can be dragged onto
 // slot tiles.

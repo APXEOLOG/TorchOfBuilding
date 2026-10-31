@@ -1542,6 +1542,17 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     warning_->setWordWrap(true);
     warning_->setMaximumWidth(2 * 92 + 6);
     left->addWidget(warning_);
+    // The game's Details toggle: the hover cards show tier boxes, section headings with counts and roll ranges. Under
+    // the weapon slots, above the help (owner, 2026-10-31).
+    details_ = new QCheckBox("Details");
+    details_->setToolTip("Item cards show each affix's tier, the sections with their counts, and each roll's range");
+    details_->setChecked(QSettings().value("gearDetails", false).toBool());
+    popup_->setDetails(details_->isChecked());
+    connect(details_, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue("gearDetails", on);
+        popup_->setDetails(on);
+    });
+    left->addWidget(details_);
     auto* help = new QLabel("Hover an item for its card. Double-click an item or drag it onto a slot to wear it; "
                             "double-click a worn item to take it off; right-click for more.");
     help->setWordWrap(true);
@@ -1560,17 +1571,8 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     bagTitle_->setFont(titleFont);
     bagHead->addWidget(bagTitle_);
     bagHead->addStretch();
-    // The game's Details toggle: the hover cards show tier boxes, section headings with counts and roll ranges.
-    details_ = new QCheckBox("Details");
-    details_->setToolTip("Item cards show each affix's tier, the sections with their counts, and each roll's range");
-    details_->setChecked(QSettings().value("gearDetails", false).toBool());
-    popup_->setDetails(details_->isChecked());
-    connect(details_, &QCheckBox::toggled, this, [this](bool on) {
-        QSettings().setValue("gearDetails", on);
-        popup_->setDetails(on);
-    });
-    bagHead->addWidget(details_);
     QPushButton* add = button("New item...", bagHead);
+    stylePrimaryButton(add);
     right->addLayout(bagHead);
     bagSearch_ = new QLineEdit;
     bagSearch_->setPlaceholderText("Search the inventory by name or affix");

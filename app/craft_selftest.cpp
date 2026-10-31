@@ -2374,15 +2374,15 @@ int main(int argc, char* argv[]) {
               "an older file's follower gives the same DPS");
         follow.setBuild(&followBuild);
         {
-            // Picking a letter in the tab, as the owner does: the innate skill box appears.
-            QComboBox* letterBox = follow.findChildren<QComboBox*>().front();
-            letterBox->setCurrentIndex(letterBox->count() - 1);
+            // Change Follower, as the owner does: the follower with its Initial Skill; its hexes show.
+            const int last = static_cast<int>(data.followers["letters"].size()) - 1;
+            const std::string initial = data.followers["letters"][last]["skills"][0].get<std::string>();
             follow.show();
+            follow.chooseFollower(last, QString::fromStdString(initial));
             QApplication::processEvents();
-            const auto groups = follow.findChildren<QGroupBox*>();
-            check(followBuild["follower"].contains("letter") &&
-                      std::any_of(groups.begin(), groups.end(), [](QGroupBox* g) { return g->isVisible(); }),
-                  "picking a letter shows its skills");
+            const QStringList hexes = follow.slotSkills();
+            check(followBuild["follower"].contains("letter") && !hexes.isEmpty() && hexes.front().toStdString() == initial,
+                  "Change Follower sets the follower and its Initial Skill");
             follow.hide();
         }
         nlohmann::json rat ={{"follower", {{"letter", {{"title", "Robin Hood Rampaging Rat"}, {"rarity", "ULT"}, {"slots", 2}}},
@@ -2440,14 +2440,66 @@ int main(int argc, char* argv[]) {
         rat["follower"]["skills"].push_back({{"name", "Origin Tartarus: Ice Shot I"}});
         check(!FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "too many equipped skills are reported");
         std::cout << "Follower lines: " << lines.dump() << "\n";
-        if (const char* shot = env("TOB_FOLLOWER_SHOT")) {
+        // The game-style tab (owner, 2026-10-31): a Skill Slot's Tartarus panel greys another type's skills and a
+        // second Origin skill; equipping one and picking its support and tempered mod write the follower.
+        {
             rat["follower"]["skills"] = nlohmann::json::array({rat["follower"]["skills"][0]});
             FollowerEditor shown(data.followers, game.skills);
             shown.setBuild(&rat);
             shown.resize(1400, 900);
             shown.show();
             QApplication::processEvents();
-            shown.grab().save(shot);
+            const char* shot = env("TOB_FOLLOWER_SHOT");
+            const QString shotBase = shot ? QString(shot).chopped(4) : QString();
+            if (shot) shown.grab().save(shot);
+            shown.showSkillCard(1);
+            QApplication::processEvents();
+            const bool cardShown = shown.skillCard()->isVisible();
+            if (shot && cardShown) shown.skillCard()->grab().save(shotBase + "_card.png");
+            shown.openSlot(2);
+            QApplication::processEvents();
+            const auto choices = shown.tartarusChoices();
+            QString originWhy, otherWhy, open;
+            for (const auto& c : choices) {
+                if (c.name.startsWith("Origin") && c.why == "Max 1 Origin Tartarus Skill") originWhy = c.why;
+                if (c.why.startsWith("Not a") && otherWhy.isEmpty()) otherWhy = c.why;
+                if (!c.name.startsWith("Origin") && c.why.isEmpty() && open.isEmpty()) open = c.name;
+            }
+            shown.equip(open);
+            const std::string firstDrop = data.followers["mods"][open.toStdString()]["drop"][0].value("name", "");
+            const std::string firstTemper = data.followers["mods"][open.toStdString()]["temper"][0].value("name", "");
+            shown.pickMod(0, QString::fromStdString(firstDrop));
+            shown.pickMod(2, QString::fromStdString(firstTemper));
+            QApplication::processEvents();
+            if (shot) shown.grab().save(shotBase + "_panel.png");
+            const auto second = rat["follower"]["skills"].size() > 1 ? rat["follower"]["skills"][1] : nlohmann::json::object();
+            shown.setCategory("Fire");
+            const auto fire = shown.tartarusChoices();
+            const bool fireOnly = !fire.empty() && std::all_of(fire.begin(), fire.end(), [&](const FollowerEditor::Choice& c) {
+                const auto tags = game.skills[c.name.toStdString()]["tags"];
+                return std::find(tags.begin(), tags.end(), "Fire") != tags.end();
+            });
+            shown.setCategory("All");
+            shown.searchTartarus("Black Hole");
+            const auto found = shown.tartarusChoices();
+            const bool searched = !found.empty() && std::all_of(found.begin(), found.end(), [](const FollowerEditor::Choice& c) {
+                return c.name.contains("Black Hole");
+            });
+            shown.searchTartarus({});
+            QDialog* change = shown.changeFollowerDialog();
+            change->show();
+            QApplication::processEvents();
+            const int tiles = static_cast<int>(change->findChildren<ItemTile*>().size());
+            if (shot) change->grab().save(shotBase + "_change.png");
+            delete change;
+            std::printf("    follower tab: %d choices, origin '%s', other '%s', equipped %s + %s / %s, %d follower tiles\n",
+                        int(choices.size()), qPrintable(originWhy), qPrintable(otherWhy), qPrintable(open), firstDrop.c_str(),
+                        firstTemper.c_str(), tiles);
+            check(cardShown && originWhy == "Max 1 Origin Tartarus Skill" && otherWhy == "Not a Witch Rat skill" && !open.isEmpty() &&
+                      second.value("name", "") == open.toStdString() && second["supports"][0] == firstDrop &&
+                      second.value("tempered", "") == firstTemper && fireOnly && searched &&
+                      tiles == static_cast<int>(data.followers["letters"].size()),
+                  "Follower tab: hover card, Tartarus panel with its reasons and search, equipping, supports, tempering, Change Follower");
         }
     }
 

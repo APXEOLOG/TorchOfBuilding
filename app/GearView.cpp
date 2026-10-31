@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPushButton>
 #include <QScreen>
 #include <QVBoxLayout>
 
@@ -102,6 +103,18 @@ QPixmap tierBox(const QString& label, const QColor& color, double scale) {
     p.drawText(QRectF(0, 0, w, h), Qt::AlignCenter, label);
     p.end();
     return box;
+}
+
+void stylePrimaryButton(QPushButton* button) {
+    QFont f = button->font();
+    f.setPointSizeF(f.pointSizeF() * 1.25);
+    f.setBold(true);
+    button->setFont(f);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setStyleSheet("QPushButton { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f0c45a, stop:1 #c8901e);"
+                          " color: #1b1916; border: 1px solid #f6dc8c; border-radius: 4px; padding: 8px 26px; }"
+                          "QPushButton:hover { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f8d474, stop:1 #d8a02c); }"
+                          "QPushButton:pressed { background: #b88018; }");
 }
 
 ItemTile::ItemTile(QWidget* parent) : QWidget(parent) {
