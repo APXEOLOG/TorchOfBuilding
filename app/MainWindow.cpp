@@ -924,8 +924,14 @@ void MainWindow::showTextFile(const QString& file, const QString& title) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (confirmDiscard()) event->accept();
-    else event->ignore();
+    if (!confirmDiscard()) {
+        event->ignore();
+        return;
+    }
+    event->accept();
+    // Closing the window ends the app, whatever else is open (a closed app was once left running with no window,
+    // 2026-10-31; Qt's quit-on-last-window did not fire).
+    QCoreApplication::quit();
 }
 
 bool MainWindow::confirmDiscard() {

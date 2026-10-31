@@ -73,6 +73,7 @@ NewItemWizard::NewItemWizard(const CraftData& data, CardFor cardFor, QWidget* pa
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
         auto* cell = new QVBoxLayout;
         auto* tile = new ItemTile;
+        tile->setDraggable(false);   // nothing to drop it on here
         tile->setItem(i + 1, "base", gearImage(ss(slots_[i].picture)), slots_[i].label);
         tile->setToolTip(slots_[i].label);
         connect(tile, &ItemTile::clicked, this, [this, i] { showSlot(i); });
@@ -298,6 +299,7 @@ void NewItemWizard::fillItems() {
         const Choice& c = choices_[i];
         const std::string kind = c.item["craft"].value("kind", "");
         auto* tile = new ItemTile;
+        tile->setDraggable(false);   // nothing to drop it on here
         // Rare bases are grey (uncrafted); legendaries and limbs keep their colours.
         static const std::vector<std::string> ultimate = {"Pantheon's Elegy", "Eternity", "Lone Walker's Boots"};
         const QString colour = kind == "vorax"       ? "vorax"

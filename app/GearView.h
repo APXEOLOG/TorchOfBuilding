@@ -64,6 +64,7 @@ public:
     void setSelected(bool selected);
     void setDisabledText(const QString& text);   // greyed with a reason (the off hand under a two-handed weapon)
     void setAcceptsDrops(bool accepts) { setAcceptDrops(accepts); }
+    void setDraggable(bool draggable) { draggable_ = draggable; }   // off in the New item wizard
     long long id() const { return id_; }
     QSize sizeHint() const override { return {92, 126}; }
 
@@ -97,6 +98,7 @@ private:
     QString corner_;
     QString disabledText_;
     bool selected_ = false;
+    bool draggable_ = true;
     bool hover_ = false;
     bool dropHover_ = false;
     QPoint pressPos_;

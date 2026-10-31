@@ -1,4 +1,7 @@
 #include "CraftDialog.h"
+#include "CraftBoard.h"
+#include "GameImages.h"
+#include "GearView.h"
 #include "Searchable.h"
 
 #include <QCheckBox>
@@ -9,14 +12,19 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QCoreApplication>
 #include <QLabel>
+#include <QPainter>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStackedWidget>
 #include <QStandardItemModel>
+#include <QTabBar>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -226,10 +234,10 @@ void RollEditor::refreshPreview() {
 CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::json item, QWidget* parent)
     : QDialog(parent), data_(data), slot_(slot), item_(std::move(item)) {
     setWindowTitle("Craft item: " + slot);
-    resize(900, 800);
+    resize(1280, 980);
     auto* outer = new QVBoxLayout(this);
 
-    auto* head = new QFormLayout;
+    auto* head = headForm_ = new QFormLayout;
     kind_ = new QComboBox;
     kind_->addItems({"Crafted", "Vorax limb", "Legendary"});
     head->addRow("Item", kind_);
@@ -246,6 +254,24 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     head->addRow("Item level", ilvl_);
     corrosion_ = new QComboBox;
     head->addRow("Corrosion", corrosion_);
+    // The item as the game's crafting screen heads it: its picture, name, and item level and slot.
+    auto* header = new QVBoxLayout;
+    header->setSpacing(2);
+    itemPicture_ = new QLabel;
+    itemPicture_->setAlignment(Qt::AlignHCenter);
+    itemPicture_->setMinimumHeight(72);
+    header->addWidget(itemPicture_);
+    itemName_ = new QLabel;
+    QFont nameFont = itemName_->font();
+    nameFont.setPointSizeF(nameFont.pointSizeF() * 1.35);
+    nameFont.setBold(true);
+    itemName_->setFont(nameFont);
+    itemName_->setAlignment(Qt::AlignHCenter);
+    header->addWidget(itemName_);
+    itemInfo_ = new QLabel;
+    itemInfo_->setAlignment(Qt::AlignHCenter);
+    header->addWidget(itemInfo_);
+    outer->addLayout(header);
     outer->addLayout(head);
 
     auto* scroll = new QScrollArea;
@@ -263,24 +289,127 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     auto* addBase = new QPushButton("Add base affix");
     baseAffixBox_->addWidget(addBase);
     affixLayout->addWidget(baseBox);
-    for (auto [title, rows] : {std::pair{"Prefixes", &prefixes_}, std::pair{"Suffixes", &suffixes_}}) {
-        auto* box = new QGroupBox(title);
-        auto* grid = new QVBoxLayout(box);
+    // The game's crafting screen (owner's screenshots, 2026-10-31): the item's slots on the left in its card's order
+    // (TOWER Sequence, Blending, Pre-fix, Suffix), each a strip of its tier's colour with the tier box and its line, or
+    // "Empty affix"; on the right the selected slot's picker. An affix slot shows its side's affixes under Basic /
+    // Advanced / Ultimate tabs at the tier picked in "Tier:", greyed with the game's reason when it cannot be added; a
+    // Sequence slot the weapon type's Intermediate and Advanced Sequences; a Blending slot the medium, core and aromatic
+    // talents. Below the picker the chosen line's corrosion upgrade and roll. Each affix slot is still an AffixRow (its
+    // family and tier lists are kept out of sight), so saving and loading are unchanged.
+    auto* board = new QHBoxLayout;
+    auto* slotColumn = new QVBoxLayout;
+    slotColumn->setSpacing(6);
+    auto* hiddenFamilies = new QWidget;   // the rows' family and tier lists: data only
+    hiddenFamilies->setVisible(false);
+    auto* hiddenLayout = new QVBoxLayout(hiddenFamilies);
+    slotDetail_ = new QStackedWidget;
+    auto boldHead = [](double scale = 1.1) {
+        auto* l = new QLabel;
+        QFont f = l->font();
+        f.setPointSizeF(f.pointSizeF() * scale);
+        l->setFont(f);
+        return l;
+    };
+    auto addSlot = [&](int slot) {
+        auto* tile = new BoardSlot;
+        connect(tile, &BoardSlot::clicked, this, [this, slot] { selectSlot(slot); });
+        slotButtons_[slot] = tile;
+        slotColumn->addWidget(tile);
+    };
+    // The TOWER Sequence (weapons) and Blending (belts) slots come first, as on the item's card.
+    for (const auto& [slot, head] : {std::pair{6, &sequenceHead_}, std::pair{7, &blendHead_}}) {
+        *head = boldHead();
+        slotColumn->addWidget(*head);
+        addSlot(slot);
+    }
+    for (auto [side, rows] : {std::pair{0, &prefixes_}, std::pair{1, &suffixes_}}) {
+        sideHead_[side] = boldHead();
+        slotColumn->addWidget(sideHead_[side]);
         for (int i = 0; i < 3; ++i) {
             AffixRow row{new QComboBox, new QComboBox, new QComboBox, new RollEditor, new QLabel};
-            row.family->setMinimumWidth(420);
-            makeSearchable(row.family);
+            hiddenLayout->addWidget(row.family);
+            hiddenLayout->addWidget(row.tier);
+            addSlot(side * 3 + i);
+            // The slot's corrosion upgrade and roll, shown when it is selected.
+            auto* detail = new QWidget;
+            auto* detailLayout = new QVBoxLayout(detail);
+            detailLayout->setContentsMargins(0, 0, 0, 0);
             auto* line = new QHBoxLayout;
-            line->addWidget(row.family, 1);
-            line->addWidget(row.tier);
             line->addWidget(row.upgrade);
-            line->addWidget(row.label);
-            grid->addLayout(line);
-            grid->addWidget(row.roll);
+            line->addWidget(row.label, 1);
+            detailLayout->addLayout(line);
+            detailLayout->addWidget(row.roll);
+            slotDetail_->addWidget(detail);
             rows->push_back(row);
         }
-        affixLayout->addWidget(box);
     }
+    // Pages 6 and 7: the Sequence's and the blend's rolls (moved here from the legendary box; see placeExtraRolls).
+    for (QVBoxLayout** home : {&towerRollBoard_, &blendRollBoard_}) {
+        auto* page = new QWidget;
+        *home = new QVBoxLayout(page);
+        (*home)->setContentsMargins(0, 0, 0, 0);
+        slotDetail_->addWidget(page);
+    }
+    slotColumn->addStretch();
+    auto* slotBox = new QWidget;
+    slotBox->setLayout(slotColumn);
+    slotBox->setFixedWidth(440);
+    board->addWidget(slotBox);
+    auto* pickColumn = new QVBoxLayout;
+    libraryTabs_ = new QTabBar;
+    libraryTabs_->setExpanding(true);
+    QFont tabFont = libraryTabs_->font();
+    tabFont.setPointSizeF(tabFont.pointSizeF() * 1.12);
+    libraryTabs_->setFont(tabFont);
+    pickColumn->addWidget(libraryTabs_);
+    boardHint_ = boldHead(1.05);
+    boardHint_->setAlignment(Qt::AlignHCenter);
+    pickColumn->addWidget(boardHint_);
+    tierBar_ = new TierBar;
+    pickColumn->addWidget(tierBar_);
+    pickArea_ = new QScrollArea;
+    pickArea_->setWidgetResizable(true);
+    pickArea_->setFrameShape(QFrame::NoFrame);
+    pickArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    pickArea_->setMinimumHeight(380);
+    auto* pickHolder = new QWidget;
+    pickLayout_ = new QVBoxLayout(pickHolder);
+    pickLayout_->setSpacing(8);
+    pickLayout_->setContentsMargins(0, 0, 6, 0);
+    pickLayout_->addStretch();
+    pickArea_->setWidget(pickHolder);
+    pickColumn->addWidget(pickArea_, 1);
+    boardWarning_ = new QLabel;
+    boardWarning_->setStyleSheet("color: #e05555;");
+    boardWarning_->setAlignment(Qt::AlignHCenter);
+    boardWarning_->setWordWrap(true);
+    pickColumn->addWidget(boardWarning_);
+    pickColumn->addWidget(slotDetail_);
+    emptySlot_ = new QPushButton("Remove this slot's line");
+    pickColumn->addWidget(emptySlot_);
+    board->addLayout(pickColumn, 1);
+    affixLayout->addLayout(board);
+    affixLayout->addWidget(hiddenFamilies);
+    connect(libraryTabs_, &QTabBar::currentChanged, this, [this] {
+        if (!tabsUpdating_) refreshBoard();
+    });
+    connect(tierBar_, &TierBar::tierChosen, this, [this](const std::string& tier) {
+        tierChoice_ = tier;
+        // A filled slot takes the tier straight away, when its affix has it.
+        if (boardSlot_ < 6) {
+            AffixRow& row = rowAt(boardSlot_);
+            if (const int i = row.tier->findData(qs(tier)); row.family->currentIndex() > 0 && i >= 0) {
+                row.tier->setCurrentIndex(i);
+                updateRoll(row);
+            }
+        }
+        refreshBoard();
+    });
+    connect(emptySlot_, &QPushButton::clicked, this, [this] {
+        if (boardSlot_ == 6) tower_->setCurrentIndex(0);
+        else if (boardSlot_ == 7) blending_->setCurrentIndex(0);
+        else setAffix(boardSlot_, 0);
+    });
     // Under both pages: legendary belts take blends too, legendary weapons no TOWER Sequence (owner).
     extraBox_ = new QGroupBox("Blending (belts) and TOWER Sequence (weapons)");
     auto* extra = extraForm_ = new QFormLayout(extraBox_);
@@ -288,12 +417,24 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     makeSearchable(blending_);
     blendingRoll_ = new RollEditor;
     extra->addRow("Blending Ritual", blending_);
-    extra->addRow("", blendingRoll_);
+    for (auto [home, roll] : {std::pair{&blendRollHome_, blendingRoll_}}) {
+        auto* holder = new QWidget;
+        *home = new QVBoxLayout(holder);
+        (*home)->setContentsMargins(0, 0, 0, 0);
+        (*home)->addWidget(roll);
+        extra->addRow("", holder);
+    }
     tower_ = new QComboBox;
     makeSearchable(tower_);
     towerRoll_ = new RollEditor;
     extra->addRow("TOWER Sequence", tower_);
-    extra->addRow("", towerRoll_);
+    for (auto [home, roll] : {std::pair{&towerRollHome_, towerRoll_}}) {
+        auto* holder = new QWidget;
+        *home = new QVBoxLayout(holder);
+        (*home)->setContentsMargins(0, 0, 0, 0);
+        (*home)->addWidget(roll);
+        extra->addRow("", holder);
+    }
 
     organPage_ = new QGroupBox("Organ grafts (up to 2 lines from one legendary)");
     auto* organForm = new QFormLayout(organPage_);
@@ -324,8 +465,24 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     legendary_ = new QComboBox;
     makeSearchable(legendary_);
     legendaryForm->addRow("Legendary", legendary_);
+    // The same board as crafted gear (owner, 2026-10-31): the legendary's lines on the left in the game's order, the
+    // base's own line plain and the rest with a T1 box (T0 when corroded); the chosen line's rolls, Corroded box and,
+    // for a random line, which one it rolled, on the right. Legendaries are not crafted in game, so every line can be
+    // set freely.
+    auto* legendaryBoard = new QHBoxLayout;
+    auto* legendarySlots = new QWidget;
+    legendarySlots->setFixedWidth(400);
+    legendarySlotsLayout_ = new QVBoxLayout(legendarySlots);
+    legendarySlotsLayout_->setContentsMargins(0, 0, 0, 0);
+    legendaryBoard->addWidget(legendarySlots, 0, Qt::AlignTop);
+    auto* legendaryDetail = new QVBoxLayout;
+    legendaryDetailHint_ = new QLabel;
+    legendaryDetail->addWidget(legendaryDetailHint_);
     legendaryLines_ = new QVBoxLayout;
-    legendaryForm->addRow(legendaryLines_);
+    legendaryDetail->addLayout(legendaryLines_);
+    legendaryDetail->addStretch();
+    legendaryBoard->addLayout(legendaryDetail, 1);
+    legendaryForm->addRow(legendaryBoard);
     legendaryMutationBox_ = new QWidget;
     auto* mutationForm = new QFormLayout(legendaryMutationBox_);
     legendaryMutation_ = new QComboBox;
@@ -462,6 +619,11 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     const nlohmann::json craft = item_.value("craft", nlohmann::json::object());
     if (!craft.empty()) loadCraft(craft);
     else fillTypes();
+    // The first empty slot, or the first one.
+    int first = 0;
+    for (int s = 5; s >= 0; --s)
+        if (rowAt(s).family->currentIndex() <= 0) first = s;
+    selectSlot(first);
 }
 
 const nlohmann::json* CraftDialog::typeData() const {
@@ -501,6 +663,12 @@ void CraftDialog::fillTypes() {
     fillCorrosion();
     affixPage_->setVisible(kind != 2);
     legendaryPage_->setVisible(kind == 2);
+    // Only Item level and Corrosion on top (owner, 2026-10-31): the New item wizard picks the kind, type and base, and
+    // the header shows them. A legendary has no item level choice.
+    headForm_->setRowVisible(kind_, false);
+    headForm_->setRowVisible(type_, false);
+    headForm_->setRowVisible(base_, false);
+    headForm_->setRowVisible(ilvl_, kind != 2);
     organPage_->setVisible(kind == 1);
     extraForm_->setRowVisible(tower_, kind != 2);
     extraForm_->setRowVisible(towerRoll_, kind != 2);
@@ -561,7 +729,9 @@ void CraftDialog::typeChanged() {
     }
     blending_->setEnabled(blending_->count() > 1);
     tower_->setEnabled(tower_->count() > 1);
-    extraBox_->setVisible(blending_->count() > 1 || tower_->count() > 1);
+    // Crafted gear and Vorax limbs show the Sequence and Blending as slots on the board; a legendary in this box.
+    extraBox_->setVisible(kind_->currentIndex() == 2 && (blending_->count() > 1 || tower_->count() > 1));
+    placeExtraRolls();
     blendingRoll_->setText({});
     towerRoll_->setText({});
     for (std::vector<AffixRow>* rows : {&prefixes_, &suffixes_})
@@ -724,6 +894,427 @@ void CraftDialog::updateRoll(AffixRow& row) {
     if (text != row.roll->text()) row.roll->setText(text);
     row.label->setText(QString("<b>%1</b> %2").arg(tierName(r.value("tier", "")), qs(r.value("library", ""))));
     updateSummary();
+}
+
+// The Sequence's and the blend's rolls: on the board's detail pages for crafted gear and limbs, in the legendary's box
+// otherwise.
+void CraftDialog::placeExtraRolls() {
+    const bool board = kind_->currentIndex() != 2;
+    (board ? towerRollBoard_ : towerRollHome_)->addWidget(towerRoll_);
+    (board ? blendRollBoard_ : blendRollHome_)->addWidget(blendingRoll_);
+}
+
+// The item's picture, name, and item level and slot, over both boards.
+void CraftDialog::refreshHeader() {
+    if (!itemName_) return;
+    const int kind = kind_->currentIndex();
+    QString name, info;
+    if (kind == 2) {
+        name = legendary_->currentText();
+        info = "Legendary  |  " + gearTypeName();
+    } else {
+        name = kind == 1 ? type_->currentText() : base_->currentData().toString();
+        info = QString("Item Level: %1  |  Slot: %2").arg(ilvl_->currentData().toInt()).arg(kind == 1 ? "Vorax limb" : type_->currentText());
+    }
+    itemName_->setText(name);
+    itemInfo_->setText(info);
+    const QPixmap picture = gearImage(ss(name));
+    itemPicture_->setPixmap(picture.isNull() ? QPixmap() : picture.scaled(72, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    const QString colour = kind == 2 ? "#f2893b" : kind == 1 ? "#ff6a4c" : "#f0a4dc";
+    itemName_->setStyleSheet(QString("color: %1;").arg(colour));
+}
+
+// One slot per legendary line, in the order the editors sit (the game's order); each shows its editor alone.
+void CraftDialog::buildLegendaryBoard() {
+    for (BoardSlot* b : legendaryButtons_) {
+        b->hide();
+        b->deleteLater();
+    }
+    legendaryButtons_.clear();
+    legendaryHolders_.clear();
+    while (QLayoutItem* item = legendarySlotsLayout_->takeAt(0)) {
+        if (QWidget* w = item->widget(); w && !qobject_cast<BoardSlot*>(w)) w->deleteLater();
+        delete item;
+    }
+    auto* head = new QLabel("Legendary affix");
+    QFont f = head->font();
+    f.setPointSizeF(f.pointSizeF() * 1.1);
+    head->setFont(f);
+    int firstLine = -1;
+    for (int i = 0; i < legendaryLines_->count(); ++i) {
+        QWidget* holder = legendaryLines_->itemAt(i)->widget();
+        if (!holder) continue;
+        const bool implicit = std::find(legendaryImplicit_.begin(), legendaryImplicit_.end(), holder) != legendaryImplicit_.end();
+        if (!implicit && firstLine < 0) {
+            firstLine = static_cast<int>(legendaryHolders_.size());
+            legendarySlotsLayout_->addWidget(head);
+        }
+        auto* tile = new BoardSlot;
+        const int index = static_cast<int>(legendaryHolders_.size());
+        connect(tile, &BoardSlot::clicked, this, [this, index] { selectLegendaryLine(index); });
+        legendarySlotsLayout_->addWidget(tile);
+        legendaryButtons_.push_back(tile);
+        legendaryHolders_.push_back(holder);
+    }
+    if (firstLine < 0) {
+        head->deleteLater();
+        firstLine = 0;
+    }
+    legendarySlotsLayout_->addStretch();
+    legendarySel_ = -1;
+    selectLegendaryLine(firstLine);
+}
+
+void CraftDialog::selectLegendaryLine(int index) {
+    if (legendaryHolders_.empty()) return;
+    legendarySel_ = std::clamp(index, 0, static_cast<int>(legendaryHolders_.size()) - 1);
+    refreshLegendaryBoard();
+}
+
+QStringList CraftDialog::legendaryBoardLines() const {
+    QStringList out;
+    for (const BoardSlot* b : legendaryButtons_) out << b->text();
+    return out;
+}
+
+void CraftDialog::refreshLegendaryBoard() {
+    if (legendaryHolders_.empty() || legendarySel_ < 0) return;
+    const bool implicitDropped = corrosion_->currentData().toString() == "aember" && hasAemberBase();
+    for (std::size_t i = 0; i < legendaryHolders_.size(); ++i) {
+        QWidget* holder = legendaryHolders_[i];
+        BoardSlot* tile = legendaryButtons_[i];
+        QString text;
+        QString tier;   // empty: a plain line
+        bool corroded = false;
+        if (auto it = std::find(legendaryImplicit_.begin(), legendaryImplicit_.end(), holder); it != legendaryImplicit_.end()) {
+            text = (*it)->resolved();
+            tile->setVisible(!implicitDropped);   // a First Aember Mutation drops it (see resolvedLines)
+        } else {
+            for (std::size_t k = 0; k < legendaryRolls_.size(); ++k)
+                if (legendaryRolls_[k]->parentWidget() == holder) {
+                    text = legendaryRolls_[k]->resolved();
+                    corroded = legendaryCorroded_[k]->isChecked();
+                    tier = corroded ? "T0" : "T1";
+                }
+            for (const ChoiceRow& c : legendaryChoices_)
+                if (c.roll->parentWidget() == holder) {
+                    text = c.roll->resolved();
+                    corroded = c.corroded->isChecked();
+                    tier = corroded ? "T0" : "T1";
+                }
+        }
+        tile->setContent(text.replace(" | ", "\n"), tier, tier.isEmpty() ? QColor() : tierColor(corroded ? 0 : 1), {}, false,
+                         corroded ? QColor("#a68cf0") : QColor());
+        tile->setSelected(static_cast<int>(i) == legendarySel_);
+        holder->setVisible(static_cast<int>(i) == legendarySel_);
+    }
+    legendaryDetailHint_->setText(legendaryHolders_.size() > 1 ? "The chosen line: its rolls and corrosion" : QString());
+}
+
+CraftDialog::AffixRow& CraftDialog::rowAt(int slot) { return slot < 3 ? prefixes_[slot] : suffixes_[slot - 3]; }
+const CraftDialog::AffixRow& CraftDialog::rowAt(int slot) const { return slot < 3 ? prefixes_[slot] : suffixes_[slot - 3]; }
+
+// The slot's possible affixes: every family of its side, greyed with the game's reason when it cannot be added. With
+// no tier, as the game's list: each range over the tiers the item level can craft (T1 at most; T0 is a tier option, not
+// a crafted roll) and its highest tier. With a tier ("3"), each at that tier, or greyed when it has none.
+std::vector<CraftDialog::Possible> CraftDialog::possibleAffixes(int slot, const std::string& tier) const {
+    std::vector<Possible> out;
+    const nlohmann::json* t = typeData();
+    if (!t || slot < 0 || slot > 5) return out;
+    const char* key = slot < 3 ? "prefixes" : "suffixes";
+    const int ilvl = ilvl_->currentData().toInt();
+    const AffixRow& self = rowAt(slot);
+    std::set<long long> used;
+    int advanced = 0, ultimate = 0;
+    for (int s = 0; s < 6; ++s) {
+        const AffixRow& other = rowAt(s);
+        if (s == slot || other.family->currentIndex() <= 0) continue;
+        used.insert(other.family->currentData().toLongLong());
+        const QString lib = other.family->currentData(Qt::UserRole + 1).toString();
+        advanced += lib == "Advanced";
+        ultimate += lib == "Ultimate";
+    }
+    std::vector<long long> order;
+    std::map<long long, std::vector<const nlohmann::json*>> families;
+    for (const auto& r : (*t)[key]) {
+        const long long id = r.value("family", 0LL);
+        if (!families.contains(id)) order.push_back(id);
+        families[id].push_back(&r);
+    }
+    for (const long long id : order) {
+        std::vector<const nlohmann::json*> craftable, all;
+        bool missing = false;   // the chosen tier is not one of this affix's
+        auto collect = [&](bool exact) {
+            for (const auto* r : families[id]) {
+                const std::string rt = r->value("tier", "");
+                if (exact ? rt != tier : tierRank(rt) < 1) continue;
+                all.push_back(r);
+                if (r->value("level", 0) <= ilvl) craftable.push_back(r);
+            }
+        };
+        collect(!tier.empty());
+        if (all.empty() && !tier.empty()) {
+            missing = true;
+            collect(false);
+        }
+        if (all.empty()) continue;
+        const auto& tiers = craftable.empty() ? all : craftable;
+        const auto* best = *std::min_element(tiers.begin(), tiers.end(), [](const auto* a, const auto* b) {
+            return tierRank(a->value("tier", "")) < tierRank(b->value("tier", ""));
+        });
+        // The ranges from the lowest tier's low to the best tier's high: "+(28-180) Max Mana".
+        const QString text = qs(best->value("text", ""));
+        std::vector<std::pair<double, double>> span;
+        for (const auto* r : tiers) {
+            auto it = rangePattern().globalMatch(qs(r->value("text", "")));
+            for (std::size_t i = 0; it.hasNext(); ++i) {
+                const auto m = it.next();
+                double lo = m.captured(1).toDouble(), hi = m.captured(2).toDouble();
+                if (lo > hi) std::swap(lo, hi);
+                if (i >= span.size()) span.push_back({lo, hi});
+                else span[i] = {std::min(span[i].first, lo), std::max(span[i].second, hi)};
+            }
+        }
+        QString shown;
+        qsizetype last = 0;
+        auto it = rangePattern().globalMatch(text);
+        for (std::size_t i = 0; it.hasNext(); ++i) {
+            const auto m = it.next();
+            shown += text.mid(last, m.capturedStart() - last);
+            shown += QString("(%1-%2)").arg(QString::number(span[i].first), QString::number(span[i].second));
+            last = m.capturedEnd();
+        }
+        shown += text.mid(last);
+        Possible p{id, shown.replace(" | ", "\n"), qs(best->value("library", "")), tierName(best->value("tier", "")), true, {}};
+        const int minLevel = (*std::min_element(all.begin(), all.end(), [](const auto* a, const auto* b) {
+                                 return a->value("level", 0) < b->value("level", 0);
+                             }))->value("level", 0);
+        if (missing) p.why = QString("No T%1 for this affix").arg(qs(tier));
+        else if (craftable.empty()) p.why = QString("Unlocks at Item Lv. %1").arg(minLevel);
+        else if (used.contains(id)) p.why = "The same type of affix already exists";
+        else if (id != self.family->currentData().toLongLong() &&
+                 ((p.library == "Advanced" && advanced >= 2) || (p.library == "Ultimate" && ultimate >= 2)))
+            p.why = QString("A gear can have up to 2 %1 affix(es)").arg(p.library);
+        p.enabled = p.why.isEmpty();
+        out.push_back(p);
+    }
+    return out;
+}
+
+// The tiers the slot's side has at this item level, worst first ("7" ... "1", then "0" on Priceless gear).
+std::vector<std::string> CraftDialog::boardTiers(int slot) const {
+    std::set<int> ranks;
+    if (const nlohmann::json* t = typeData())
+        for (const auto& r : (*t)[slot < 3 ? "prefixes" : "suffixes"])
+            if (const int rank = tierRank(r.value("tier", "")); rank >= 0 && r.value("level", 0) <= ilvl_->currentData().toInt())
+                ranks.insert(rank);
+    std::vector<std::string> out;
+    for (auto it = ranks.rbegin(); it != ranks.rend(); ++it) out.push_back(std::to_string(*it));
+    return out;
+}
+
+void CraftDialog::selectSlot(int slot) {
+    boardSlot_ = std::clamp(slot, 0, 7);
+    if (boardSlot_ < 6) {
+        const AffixRow& row = rowAt(boardSlot_);
+        // The tab of the slot's affix, so it shows highlighted, and its tier; an empty slot starts at the best tier
+        // the item can craft (T1, or T2 below item level 86).
+        const QString lib = row.family->currentData(Qt::UserRole + 1).toString();
+        pendingTab_ = lib == "Advanced" ? 1 : lib == "Ultimate" ? 2 : lib == "Basic" ? 0 : -1;
+        if (row.family->currentIndex() > 0) {
+            tierChoice_ = ss(row.tier->currentData().toString());
+        } else {
+            const auto tiers = boardTiers(boardSlot_);
+            tierChoice_.clear();
+            for (const std::string& t : tiers)
+                if (tierRank(t) >= 1) tierChoice_ = t;   // the last one: the best craftable
+        }
+    } else {
+        pendingTab_ = -1;
+    }
+    boardMode_ = -1;   // the tabs are rebuilt for the slot's kind
+    refreshBoard();
+}
+
+bool CraftDialog::setAffix(int slot, long long family, const std::string& tier) {
+    if (slot < 0 || slot > 5) return false;
+    AffixRow& row = rowAt(slot);
+    const int index = family == 0 ? 0 : row.family->findData(family);
+    if (index < 0) return false;
+    boardSlot_ = slot;
+    row.family->setCurrentIndex(index);   // refreshes tiers and the other rows' choices
+    // The tier asked for, else the best the item can craft (T1 at most: T0 is picked in "Tier:").
+    int chosen = tier.empty() ? -1 : row.tier->findData(qs(tier));
+    for (int i = 0; chosen < 0 && i < row.tier->count(); ++i)
+        if (tierRank(ss(row.tier->itemData(i).toString())) >= 1) chosen = i;
+    if (chosen >= 0) row.tier->setCurrentIndex(chosen);
+    updateRoll(row);
+    refreshBoard();
+    return true;
+}
+
+QString CraftDialog::slotText(int slot) const {
+    if (slot == 6) return towerRoll_->text().isEmpty() ? QString("Empty affix") : towerRoll_->resolved().replace(" | ", "\n");
+    if (slot == 7) {
+        if (blendingRoll_->text().isEmpty()) return "Empty affix";
+        // A ritual named after a talent shows its name, as the game's card does.
+        static const QRegularExpression named(QStringLiteral("^\\[([^\\]]+)\\]"));
+        const QString text = blendingRoll_->resolved();
+        const auto m = named.match(text);
+        return m.hasMatch() ? m.captured(1) : text;
+    }
+    const AffixRow& row = rowAt(slot);
+    return row.family->currentIndex() > 0 ? row.roll->resolved().replace(" | ", "\n") : QString("Empty affix");
+}
+
+QStringList CraftDialog::pickerLines() const {
+    QStringList out;
+    for (int i = 0; i < pickLayout_->count(); ++i)
+        if (auto* row = qobject_cast<PickRow*>(pickLayout_->itemAt(i)->widget()); row && row->isVisibleTo(this))
+            out << row->text();
+    return out;
+}
+
+void CraftDialog::pickLine(const QString& start) {
+    for (int i = 0; i < pickLayout_->count(); ++i)
+        if (auto* row = qobject_cast<PickRow*>(pickLayout_->itemAt(i)->widget()); row && row->text().startsWith(start)) {
+            emit row->clicked();
+            QCoreApplication::processEvents();   // the pick is applied once the click is done
+            return;
+        }
+}
+
+void CraftDialog::setPickerTab(int index) { libraryTabs_->setCurrentIndex(index); }
+
+void CraftDialog::refreshBoard() {
+    if (!libraryTabs_ || !tower_ || !blending_ || kind_->currentIndex() == 2) return;
+    const bool sequence = tower_->count() > 1, blend = blending_->count() > 1;
+    if ((boardSlot_ == 6 && !sequence) || (boardSlot_ == 7 && !blend)) boardSlot_ = 0;
+
+    // The slots.
+    int filled[2] = {0, 0};
+    for (int s = 0; s < 6; ++s) {
+        const AffixRow& row = rowAt(s);
+        const bool set = row.family->currentIndex() > 0;
+        filled[s / 3] += set;
+        const int tier = tierRank(ss(row.tier->currentData().toString())) - row.upgrade->currentIndex();
+        slotButtons_[s]->setContent(slotText(s), set ? (tier < 0 ? QString("T0+") : QString("T%1").arg(tier)) : QString(),
+                                    tierColor(tier), {}, !set, row.upgrade->currentIndex() > 0 ? QColor("#a68cf0") : QColor());
+    }
+    const bool hasSequence = !towerRoll_->text().isEmpty(), hasBlend = !blendingRoll_->text().isEmpty();
+    QPixmap ring(44, 44);   // the TOWER Sequence's ring, as on the item's card
+    ring.fill(Qt::transparent);
+    {
+        QPainter p(&ring);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor("#e8c050"), 4));
+        p.drawEllipse(QRectF(8, 8, 28, 28));
+    }
+    slotButtons_[6]->setContent(slotText(6), {}, QColor("#c9a14a"), hasSequence ? ring : QPixmap(), !hasSequence);
+    const bool ultimateBlend = hasBlend && isUltimateRitual(ss(slotText(7)));
+    slotButtons_[7]->setContent(slotText(7), {}, ultimateBlend ? QColor("#d8443c") : QColor("#c9a14a"),
+                                hasBlend ? blendingPot(ultimateBlend, 22) : QPixmap(), !hasBlend);
+    sequenceHead_->setText(QString("Sequence (%1/1)").arg(hasSequence ? 1 : 0));
+    blendHead_->setText(QString("Blending Affix (%1/1)").arg(hasBlend ? 1 : 0));
+    for (QWidget* w : {static_cast<QWidget*>(sequenceHead_), static_cast<QWidget*>(slotButtons_[6])}) w->setVisible(sequence);
+    for (QWidget* w : {static_cast<QWidget*>(blendHead_), static_cast<QWidget*>(slotButtons_[7])}) w->setVisible(blend);
+    sideHead_[0]->setText(QString("Pre-fix (%1/3)").arg(filled[0]));
+    sideHead_[1]->setText(QString("Suffix (%1/3)").arg(filled[1]));
+    for (int s = 0; s < 8; ++s) slotButtons_[s]->setSelected(s == boardSlot_);
+
+    // The picker's tabs for the slot's kind: affixes, Sequences or blends.
+    const int mode = boardSlot_ < 6 ? 0 : boardSlot_ == 6 ? 1 : 2;
+    if (mode != boardMode_) {
+        boardMode_ = mode;
+        tabsUpdating_ = true;
+        while (libraryTabs_->count() > 0) libraryTabs_->removeTab(0);
+        const QStringList tabs = mode == 0   ? QStringList{"Basic Affix", "Advanced Affix", "Ultimate Affix"}
+                                 : mode == 1 ? QStringList{"Intermediate Sequence", "Advanced Sequence"}
+                                             : QStringList{"Medium Talent", "Core Talent", "Aromatic Talent"};
+        for (const QString& tab : tabs) libraryTabs_->addTab(tab);
+        // The tab of what the slot holds.
+        int tab = mode == 0 ? std::max(0, pendingTab_) : 0;
+        if (mode == 1 && tower_->currentText().startsWith("Advanced")) tab = 1;
+        if (mode == 2 && hasBlend) {
+            const QString text = blending_->currentData().toString();
+            tab = !text.startsWith('[') ? 0 : isUltimateRitual(ss(slotText(7))) ? 2 : 1;
+        }
+        libraryTabs_->setCurrentIndex(tab);
+        tabsUpdating_ = false;
+    } else if (mode == 0 && pendingTab_ >= 0) {
+        tabsUpdating_ = true;
+        libraryTabs_->setCurrentIndex(pendingTab_);
+        tabsUpdating_ = false;
+    }
+    pendingTab_ = -1;
+    const int tab = libraryTabs_->currentIndex();
+
+    // The picker's rows: hidden now, deleted later (one may be the row whose click led here).
+    while (pickLayout_->count() > 1) {
+        QLayoutItem* item = pickLayout_->takeAt(0);
+        if (QWidget* w = item->widget()) {
+            w->hide();
+            w->deleteLater();
+        }
+        delete item;
+    }
+    auto addRow = [this](const QString& text, const QString& tier, const QColor& colour, bool enabled, const QString& why,
+                         bool selected, std::function<void()> pick) {
+        auto* row = new PickRow;
+        row->setContent(text, tier, colour, enabled, why);
+        row->setSelected(selected);
+        // After the click is done: picking rebuilds these rows.
+        connect(row, &PickRow::clicked, this, [this, pick] { QTimer::singleShot(0, this, pick); });
+        pickLayout_->insertWidget(pickLayout_->count() - 1, row);
+    };
+    QString warning;
+    const bool slotFilled = boardSlot_ < 6 ? rowAt(boardSlot_).family->currentIndex() > 0 : boardSlot_ == 6 ? hasSequence : hasBlend;
+    boardHint_->setText(slotFilled ? "Replace the line at this location" : "Add a line at this location");
+    tierBar_->setVisible(mode == 0);
+    if (mode == 0) {
+        tierBar_->setTiers(boardTiers(boardSlot_), tierChoice_);
+        const QString library = tab == 1 ? "Advanced" : tab == 2 ? "Ultimate" : "Basic";
+        const long long current = rowAt(boardSlot_).family->currentData().toLongLong();
+        for (const Possible& p : possibleAffixes(boardSlot_, tierChoice_)) {
+            if (p.library != library) continue;
+            const bool limit = p.why.startsWith("A gear");
+            if (limit) warning = p.why;
+            const int rank = p.highest.mid(1).toInt();
+            const long long family = p.family;
+            const std::string tier = tierChoice_;
+            addRow(p.text, p.highest, tierColor(rank), p.enabled, limit ? QString() : p.why, p.family == current,
+                   [this, family, tier] { setAffix(boardSlot_, family, tier); });
+        }
+        if (library == "Ultimate" && ilvl_->currentData().toInt() < 100) warning = "Unable to add Ultimate Affixes to non-Priceless gear.";
+    } else if (mode == 1) {
+        // The weapon type's Sequences (the list holds only those), Intermediate or Advanced.
+        const QString kind = tab == 1 ? "Advanced" : "Intermediate";
+        for (int i = 1; i < tower_->count(); ++i) {
+            const QString label = tower_->itemText(i);
+            if (!label.startsWith(kind)) continue;
+            const QString text = tower_->itemData(i).toString();
+            addRow(QString(text).replace(" | ", "\n") + "\n" + label.section(':', 0, 0), {}, {}, true, {},
+                   i == tower_->currentIndex(), [this, i] { tower_->setCurrentIndex(i); });
+        }
+    } else {
+        // Blends: a plain line is a medium talent; "[Name] ..." a core talent, an aromatic one for the Ultimate rituals.
+        static const QRegularExpression named(QStringLiteral("^\\[([^\\]]+)\\]\\s*"));
+        for (int i = 1; i < blending_->count(); ++i) {
+            const QString text = blending_->itemData(i).toString();
+            const auto m = named.match(text);
+            const int group = !m.hasMatch() ? 0 : isUltimateRitual(ss(m.captured(1))) ? 2 : 1;
+            if (group != tab) continue;
+            const QString shown = m.hasMatch() ? m.captured(1) + "\n" + text.mid(m.capturedEnd()).replace(" | ", "\n") : text;
+            addRow(shown, {}, {}, true, {}, i == blending_->currentIndex(), [this, i] { blending_->setCurrentIndex(i); });
+        }
+    }
+    boardWarning_->setText(warning);
+    boardWarning_->setVisible(!warning.isEmpty());
+
+    // The chosen line's corrosion upgrade and roll.
+    slotDetail_->setCurrentIndex(boardSlot_);
+    slotDetail_->setVisible(slotFilled);
+    emptySlot_->setEnabled(slotFilled);
 }
 
 void CraftDialog::addBaseAffix(const QString& text, const std::vector<double>& values) {
@@ -921,6 +1512,7 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
         for (const ChoiceRow& c : legendaryChoices_)
             legendaryLines_->insertWidget(static_cast<int>(legendaryImplicit_.size()) + c.at + placed++, c.roll->parentWidget());
     }
+    buildLegendaryBoard();
     // Mutation choices: the Corrosion Base affixes of the legendary's gear type.
     legendaryMutation_->clear();
     legendaryMutation_->addItem("(none)", QString());
@@ -988,9 +1580,6 @@ void CraftDialog::refreshLegendaryCorrosion() {
 
 void CraftDialog::updateSummary() {
     if (loading_) return;
-    // The implicit a First Aember Mutation drops (see resolvedLines) is not shown either.
-    const bool implicitDropped = corrosion_->currentData().toString() == "aember" && hasAemberBase();
-    for (RollEditor* r : legendaryImplicit_) r->setVisible(!implicitDropped);
     int pre = 0, suf = 0, advanced = 0, ultimate = 0, upgrades = 0;
     for (std::vector<AffixRow>* rows : {&prefixes_, &suffixes_})
         for (AffixRow& row : *rows) {
@@ -1009,6 +1598,9 @@ void CraftDialog::updateSummary() {
     for (const QString& l : resolvedLines()) lines << l.toHtmlEscaped();
     text += "<br><i>" + lines.join("<br>") + "</i>";
     summary_->setText(text);
+    refreshHeader();
+    refreshBoard();
+    refreshLegendaryBoard();
 }
 
 QStringList CraftDialog::resolvedLines() const {

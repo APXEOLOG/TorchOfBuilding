@@ -39,6 +39,22 @@ int main(int argc, char* argv[]) {
     if (const QStringList size = qEnvironmentVariable("TOB_SHOT_SIZE").split('x'); size.size() == 2)
         w.resize(size[0].toInt(), size[1].toInt());
     w.show();
+    // Dev: TOB_CLOSE_AFTER_MS=<ms> closes the window as its X button does, to check the app then exits (a closed app
+    // was once left running with no window, 2026-10-31). TOB_CLOSE_GEAR=1 first hovers the Gear tab's items.
+    if (const int ms = qEnvironmentVariableIntValue("TOB_CLOSE_AFTER_MS"); ms > 0)
+        QTimer::singleShot(ms, &w, [&w] {
+            if (qEnvironmentVariableIsSet("TOB_CLOSE_GEAR"))
+                if (auto* gear = w.findChild<GearEditor*>()) {
+                    for (QTabWidget* tabs : w.findChildren<QTabWidget*>())
+                        for (int i = 0; i < tabs->count(); ++i)
+                            if (tabs->tabText(i) == "Gear") tabs->setCurrentIndex(i);
+                    for (ItemTile* tile : gear->findChildren<ItemTile*>()) {
+                        emit tile->hovered();
+                        QApplication::processEvents();
+                    }
+                }
+            w.close();
+        });
     // Dev: TOB_SHOT=<folder> saves the window once per results tab (Sheet with its first stats opened), then quits.
     if (const QString dir = qEnvironmentVariable("TOB_SHOT"); !dir.isEmpty()) {
         QTimer::singleShot(1500, &w, [&w, dir] {
@@ -92,6 +108,32 @@ int main(int argc, char* argv[]) {
                     wizard.chooseRarity("Legendary");
                     QApplication::processEvents();
                     wizard.grab().save(QDir(dir).filePath("wizard_3.png"));
+                    // The Crafter's board on a Headless Cleric Wand with a few affixes (crafter_1), on its Ultimate tab.
+                    wizard.chooseRarity("Rare");
+                    wizard.chooseItem("Headless Cleric Wand");
+                    CraftDialog craft(gear->craftData(), wizard.craftSlot(), wizard.item());
+                    craft.resize(1100, 900);
+                    craft.show();
+                    for (const auto& [slot, start] : {std::pair{0, "+(28-180) Max Mana"}, std::pair{3, "+("}})
+                        for (const auto& p : craft.possibleAffixes(slot))
+                            if (p.enabled && p.text.startsWith(start)) {
+                                craft.setAffix(slot, p.family);
+                                break;
+                            }
+                    craft.selectSlot(1);
+                    QApplication::processEvents();
+                    craft.grab().save(QDir(dir).filePath("crafter_1.png"));
+                    // A legendary's board (crafter_2): Malign Embrace, its third line chosen.
+                    wizard.chooseSlot("Helmet");
+                    wizard.chooseType("INT Helmet");
+                    wizard.chooseRarity("Legendary");
+                    wizard.chooseItem("Malign Embrace");
+                    CraftDialog legendary(gear->craftData(), wizard.craftSlot(), wizard.item());
+                    legendary.resize(1100, 800);
+                    legendary.show();
+                    legendary.selectLegendaryLine(3);
+                    QApplication::processEvents();
+                    legendary.grab().save(QDir(dir).filePath("crafter_2.png"));
                 }
             // On the Talents tab, also each Talent Page on its own.
             if (qEnvironmentVariable("TOB_SHOT_EDIT") == "Talents") {

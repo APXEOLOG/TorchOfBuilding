@@ -191,7 +191,7 @@ void ItemTile::mousePressEvent(QMouseEvent* e) {
 }
 
 void ItemTile::mouseMoveEvent(QMouseEvent* e) {
-    if (pressed_ && id_ != 0 && (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance()) {
+    if (pressed_ && draggable_ && id_ != 0 && (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance()) {
         pressed_ = false;
         emit left();
         auto* drag = new QDrag(this);

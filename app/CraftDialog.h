@@ -8,7 +8,14 @@
 
 #include <nlohmann/json.hpp>
 
+class BoardSlot;
+class PickRow;
+class TierBar;
 class QCheckBox;
+class QPushButton;
+class QScrollArea;
+class QStackedWidget;
+class QTabBar;
 class QComboBox;
 class QFormLayout;
 class QGroupBox;
@@ -87,6 +94,29 @@ public:
     std::vector<CardRow> cardRows() const;
     QString gearTypeName() const;   // "INT Helmet", "Necklace", "Vorax Limb: Chest"
     int requiredLevel() const;      // the base's level requirement; 0 when tlidb has none (legendaries, Vorax)
+
+    // The crafting board's slots: 0-2 the prefixes, 3-5 the suffixes. A slot's possible affixes as the game's list
+    // shows them (all three libraries), with the range up to the highest craftable tier and why one is greyed.
+    struct Possible {
+        long long family = 0;
+        QString text;      // "+(28-180) Max Mana"
+        QString library;   // "Basic", "Advanced", "Ultimate"
+        QString highest;   // "T1"
+        bool enabled = true;
+        QString why;       // "The same type of affix already exists", "Unlocks at Item Lv. 100", ...
+    };
+    // With a tier ("3"), each affix at that tier (the board's "Tier:"); without, the game's own list.
+    std::vector<Possible> possibleAffixes(int slot, const std::string& tier = {}) const;
+    // As picking it in the list (0 empties the slot), at `tier` when it has it, else the best craftable one.
+    bool setAffix(int slot, long long family, const std::string& tier = {});
+    void selectSlot(int slot);                   // 0-5 affixes, 6 the TOWER Sequence, 7 the Blending
+    QString slotText(int slot) const;            // the slot's line, or "Empty affix"
+    QStringList pickerLines() const;             // the picker's rows as shown now
+    void pickLine(const QString& start);         // as clicking the picker row that starts so
+    void setPickerTab(int index);
+    // A legendary's board: its lines in the game's order (the buttons' text), and picking one to edit.
+    QStringList legendaryBoardLines() const;
+    void selectLegendaryLine(int index);
 
 private:
     struct AffixRow {
@@ -172,6 +202,46 @@ private:
         int at = 0;        // fixed lines above it (legendaries.json random_at, the game's order)
     };
     std::vector<ChoiceRow> legendaryChoices_;
+    // The crafting board (crafted gear and Vorax limbs).
+    AffixRow& rowAt(int slot);
+    const AffixRow& rowAt(int slot) const;
+    void refreshBoard();
+    void refreshHeader();
+    void placeExtraRolls();
+    std::vector<std::string> boardTiers(int slot) const;
+    BoardSlot* slotButtons_[8] = {};   // 0-5 the affixes, 6 the TOWER Sequence, 7 the Blending
+    QLabel* sideHead_[2] = {};
+    QLabel* sequenceHead_ = nullptr;
+    QLabel* blendHead_ = nullptr;
+    QTabBar* libraryTabs_ = nullptr;
+    QLabel* boardHint_ = nullptr;
+    TierBar* tierBar_ = nullptr;
+    QScrollArea* pickArea_ = nullptr;
+    QVBoxLayout* pickLayout_ = nullptr;
+    QLabel* boardWarning_ = nullptr;
+    QPushButton* emptySlot_ = nullptr;
+    QStackedWidget* slotDetail_ = nullptr;
+    QVBoxLayout* towerRollBoard_ = nullptr;   // where the Sequence's and the blend's rolls go: on the board ...
+    QVBoxLayout* blendRollBoard_ = nullptr;
+    QVBoxLayout* towerRollHome_ = nullptr;    // ... or in the legendary's box
+    QVBoxLayout* blendRollHome_ = nullptr;
+    QLabel* itemPicture_ = nullptr;
+    QLabel* itemName_ = nullptr;
+    QLabel* itemInfo_ = nullptr;
+    int boardSlot_ = 0;
+    int boardMode_ = -1;    // the picker's tabs: 0 affixes, 1 Sequences, 2 blends
+    int pendingTab_ = -1;   // the tab a newly selected slot opens on
+    bool tabsUpdating_ = false;
+    std::string tierChoice_;   // "Tier:" ("1")
+    // The legendary board: one button per line, each showing that line's editor alone.
+    void buildLegendaryBoard();
+    void refreshLegendaryBoard();
+    QVBoxLayout* legendarySlotsLayout_ = nullptr;
+    QFormLayout* headForm_ = nullptr;   // Item, Gear type, Base, Item level, Corrosion
+    QLabel* legendaryDetailHint_ = nullptr;
+    std::vector<BoardSlot*> legendaryButtons_;
+    std::vector<QWidget*> legendaryHolders_;
+    int legendarySel_ = -1;
     // The legendary's lines in the game's order: each fixed line (its index) and random line (its ChoiceRow).
     void forEachLegendaryLine(const std::function<void(std::size_t)>& fixed,
                               const std::function<void(const ChoiceRow&)>& random) const;

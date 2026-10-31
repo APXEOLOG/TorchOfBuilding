@@ -177,17 +177,20 @@ int main(int argc, char* argv[]) {
             for (int k = 0; k < 3; ++k) QApplication::processEvents();
             slateTab.grab().save(shot);
         }
-        // Editing a legendary shows only its own lines (Malign Embrace: 4 rolled lines, so 4 Corroded boxes).
+        // Editing a legendary shows only its own lines (Malign Embrace: 4 rolled lines, so 4 Corroded boxes), one at a
+        // time on its board.
         for (const auto& it : youga["items"])
             if (it.value("slot", "") == "Helmet") {
                 CraftDialog dialog(data, "Helmet", it);
                 dialog.show();
                 QApplication::processEvents();
-                int boxes = 0;
-                for (QCheckBox* b : dialog.findChildren<QCheckBox*>())
-                    boxes += b->text() == "Corroded" && b->isVisible();
-                std::printf("    Corroded boxes shown: %d\n", boxes);
-                check(boxes == 4, "editing Malign Embrace shows only its own lines");
+                int boxes = 0, shown = 0;
+                for (QCheckBox* b : dialog.findChildren<QCheckBox*>()) {
+                    boxes += b->text() == "Corroded";
+                    shown += b->text() == "Corroded" && b->isVisible();
+                }
+                std::printf("    Corroded boxes: %d, shown %d\n", boxes, shown);
+                check(boxes == 4 && shown == 1, "editing Malign Embrace shows only its own lines");
             }
     }
 
@@ -460,6 +463,24 @@ int main(int argc, char* argv[]) {
                           after["craft"]["blending"].value("text", "").starts_with("[Bunch]"),
                       "a legendary belt's Blending Ritual can be changed in the Crafter");
             }
+            // A legendary's board (owner, 2026-10-31: the same style as crafting): its lines in the game's order, the base
+            // line plain, the rest T1 (T0 corroded); picking a line shows its editor alone.
+            for (const auto& it : mia["inventory"])
+                if (it.value("id", 0LL) == 15) {   // Immolating World
+                    CraftDialog world(data, "Amulet", it);
+                    const QStringList lines = world.legendaryBoardLines();
+                    world.selectLegendaryLine(static_cast<int>(lines.size()) - 1);
+                    QComboBox* pick = nullptr;   // the random line's choice: shown with its line
+                    for (QComboBox* c : world.findChildren<QComboBox*>())
+                        if (c->findText("+(6", Qt::MatchStartsWith) >= 0) pick = c;
+                    const bool pickShown = pick && pick->isVisibleTo(&world);
+                    world.selectLegendaryLine(1);
+                    const bool pickHidden = pick && !pick->isVisibleTo(&world);
+                    std::printf("    legendary board: %s\n", qPrintable(lines.join(" / ").left(200)));
+                    check(lines.size() == 5 && lines[0] == "+24 Intelligence" && lines[1].startsWith("Replaces the Main Skill") &&
+                              lines[4].startsWith("+7% additional Cold Damage") && pickShown && pickHidden,
+                          "a legendary's board: lines in the game's order, one line's editor at a time");
+                }
             // A legendary's random line sits where the game shows it (tlidb's card, legendaries.json random_at): last
             // on Immolating World, first on Lone Walker's Boots (owner, 2026-10-31: the order was wrong).
             {
@@ -569,6 +590,81 @@ int main(int argc, char* argv[]) {
                     CraftDialog craft(data, wizard.craftSlot(), chosen);
                     const std::string crafted = craft.item()["lines"].dump();
                     const ItemCard hover = cardTab.cardForItem(chosen);
+                    // The crafting board, as the game's (owner's screenshots, 2026-10-31): a slot's possible affixes with
+                    // their range up to T1 ("+(28-180) Max Mana"), greyed with the game's reasons; at most 2 Advanced;
+                    // Ultimate affixes only on Priceless gear. T0 is a tier option on Priceless bases (no upgrade arrow).
+                    {
+                        CraftDialog board(data, "Main Hand", chosen);
+                        auto find = [](const std::vector<CraftDialog::Possible>& list, const QString& start) {
+                            for (const auto& p : list)
+                                if (p.text.startsWith(start)) return p;
+                            return CraftDialog::Possible{};
+                        };
+                        const auto prefixes = board.possibleAffixes(0);
+                        const auto mana = find(prefixes, "+(28-180) Max Mana");
+                        const auto pen = find(prefixes, "+(5-25)% Armor DMG");
+                        const bool set = board.setAffix(0, mana.family);
+                        const QString slot0 = board.slotText(0);
+                        const auto again = find(board.possibleAffixes(1), "+(28-180) Max Mana");
+                        bool t0 = false;
+                        for (QComboBox* c : board.findChildren<QComboBox*>())
+                            if (c->findData("0") >= 0 && c->findData("1") >= 0 && c->currentData().toString() == "1") t0 = true;
+                        // Two Advanced affixes leave none for a third slot.
+                        std::vector<long long> advanced;
+                        for (const auto& p : board.possibleAffixes(3))
+                            if (p.library == "Advanced" && p.enabled) advanced.push_back(p.family);
+                        const bool two = advanced.size() >= 2 && board.setAffix(3, advanced[0]) && board.setAffix(4, advanced[1]);
+                        int greyed = 0, open = 0;
+                        for (const auto& p : board.possibleAffixes(5))
+                            if (p.library == "Advanced") (p.enabled ? open : greyed)++;
+                        nlohmann::json lower = chosen;
+                        lower["craft"]["ilvl"] = 86;
+                        CraftDialog notPriceless(data, "Main Hand", lower);
+                        const auto locked = find(notPriceless.possibleAffixes(0), "+(5-25)% Armor DMG");
+                        std::printf("    board: %s %s %s | %s | %s | advanced greyed %d open %d | %s\n", qPrintable(mana.text),
+                                    qPrintable(mana.highest), qPrintable(mana.library), qPrintable(pen.library), qPrintable(slot0),
+                                    greyed, open, qPrintable(locked.why));
+                        check(mana.family != 0 && mana.highest == "T1" && mana.library == "Basic" && mana.enabled &&
+                                  pen.library == "Ultimate" && pen.enabled && set && slot0 == "+180 Max Mana" &&
+                                  !again.enabled && again.why == "The same type of affix already exists" && t0 && two &&
+                                  greyed > 0 && open == 0 && !locked.enabled && locked.why == "Unlocks at Item Lv. 100",
+                              "the crafting board: possible affixes, ranges, the game's limits; T0 a tier option");
+                        // "Tier:" lists each affix at the tier picked (owner, 2026-10-31); picking takes that tier.
+                        const auto t3 = find(board.possibleAffixes(1, "3"), "+(73-90) Max Mana");
+                        const auto armorPen3 = find(board.possibleAffixes(1, "3"), "+(7-11)% Armor DMG");
+                        const bool atT3 = board.setAffix(1, armorPen3.family, "3");
+                        const QString slot1 = board.slotText(1);
+                        // The Sequence slot opens the weapon type's Sequences; the Blending slot (belts) the talents.
+                        board.selectSlot(6);
+                        board.setPickerTab(1);
+                        const QStringList advancedSequences = board.pickerLines();
+                        board.setPickerTab(0);
+                        const QStringList intermediate = board.pickerLines();
+                        if (!intermediate.isEmpty()) board.pickLine(intermediate.first().left(20));
+                        const QString sequence = board.slotText(6);
+                        CraftDialog belt(data, "Belt", {{"slot", "Belt"}, {"craft", {{"kind", "crafted"}, {"type", "Belt"},
+                                                                                     {"base", "Elder Sage Girdle"}, {"ilvl", 100}}}});
+                        belt.selectSlot(7);
+                        belt.setPickerTab(1);
+                        const QStringList core = belt.pickerLines();
+                        belt.pickLine("Bunch");
+                        const QString blend = belt.slotText(7);
+                        belt.selectSlot(7);
+                        belt.setPickerTab(2);
+                        const QStringList aromatic = belt.pickerLines();
+                        belt.setPickerTab(0);
+                        const QStringList medium = belt.pickerLines();
+                        std::printf("    tier 3: %s %s | %s | sequences %d+%d -> %s | blends %d/%d/%d -> %s\n", qPrintable(t3.text),
+                                    qPrintable(t3.highest), qPrintable(slot1), int(intermediate.size()), int(advancedSequences.size()),
+                                    qPrintable(sequence.left(40)), int(medium.size()), int(core.size()), int(aromatic.size()),
+                                    qPrintable(blend));
+                        // Max Mana is greyed at T3 here: slot 0 already holds it.
+                        check(t3.highest == "T3" && !t3.enabled && atT3 && slot1.contains("Armor DMG") && !slot1.startsWith("+25") &&
+                                  !intermediate.isEmpty() && !advancedSequences.isEmpty() && sequence != "Empty affix" &&
+                                  blend == "Bunch" && !aromatic.isEmpty() && aromatic.join(" ").contains("Thrice Lucky") &&
+                                  !medium.isEmpty() && !medium.join(" ").contains("Bunch") && core.join(" ").contains("Bunch"),
+                              "the board's Tier:, and its Sequence and Blending pickers");
+                    }
                     std::printf("    wizard: %d slots, helmets %s, legs %s, two-handed %d types, %s\n", int(slotList.size()),
                                 qPrintable(helmets.join(", ")), qPrintable(legs.join(", ")), int(twoHanded.size()),
                                 qPrintable(hover.typeLine));
