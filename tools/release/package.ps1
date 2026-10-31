@@ -1,6 +1,6 @@
 # Packages a Release build into dist\TorchOfBuilding-<version>\ and a zip next to it.
 # Run from a VS Developer PowerShell after: cmake --preset msvc; cmake --build --preset msvc-release --target TorchOfBuilding
-param([string]$Version = "0.1.0-alpha.14")
+param([string]$Version = "0.2.0-alpha")
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\.."
@@ -15,7 +15,8 @@ New-Item -ItemType Directory -Force "$out\data\json", "$out\data\builds" | Out-N
 Copy-Item "$root\build\msvc\app\Release\TorchOfBuilding.exe" $out
 # Game data (scrape failure logs are not needed) and the example build.
 Get-ChildItem "$root\data\json\*.json" | Where-Object { $_.Name -notlike "*_failures.json" } | Copy-Item -Destination "$out\data\json"
-Copy-Item "$root\data\builds\*.json" "$out\data\builds"
+# Only the builds kept in git: other files in data\builds are the owner's own and stay out of the package.
+git -C $root ls-files "data/builds/*.json" | ForEach-Object { Copy-Item (Join-Path $root $_) "$out\data\builds" }
 # Skill icons (scraper "icons"; not in git). The testers' build ships them; without them the app paints hexes.
 if (-not (Test-Path "$root\data\icons\*.png")) {
     throw "data\icons is empty: run tools\scraper ... tlidb_scraper.py icons first"

@@ -1,6 +1,51 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.2.0-alpha
+-----------
+Versions are now numbered X.Y.Z-alpha: Y goes up for big changes, Z for small ones. This is the first one; the
+one before it was 0.1.0-alpha.14.
+
+Gear tab
+- Looks like the game's: the worn slots in two columns and the inventory as a grid of item cards with the game's
+  pictures. Double-click or drag an item onto a slot to wear it, double-click a worn item to take it off, and
+  right-click a slot for its choices with their DPS change.
+- Hovering an item shows its card as in game. The Details toggle adds tier boxes, section counts (Base Affix,
+  Sequence, Blending Affix, Pre-fix, Suffix) and each roll's range, "+52(43-60) Intelligence".
+- Crafted items are coloured by their affixes: grey with none, teal with 1-2, purple with 3-5, pink with 6.
+- A search box filters the inventory by name or affix.
+- A legendary's random affix sits where the game shows it, and a Vorax graft sits in the slot it rolled on.
+
+New item
+- "New item..." opens a wizard: the slot, the base type (STR/DEX/INT or Vorax Limb; weapons one- or two-handed),
+  Rare or Legendary, then the item, with a search and hover cards. Next opens the Crafter.
+
+Crafter
+- Laid out like the game's crafting screen: the item's slots on the left (Base Affix, Sequence, Blending, Pre-fix,
+  Suffix), each in its tier's colour with its tier box, and the picker on the right.
+- Affixes under Basic / Advanced / Ultimate tabs, with "Tier:" boxes to see every affix at one tier. Greyed
+  affixes say why (the same type is already there, an Item Lv. is needed, at most 2 Advanced or 2 Ultimate). T0
+  is a tier option on Priceless bases.
+- The Sequence slot lists the weapon type's Intermediate and Advanced Sequences; the Blending slot the Medium,
+  Core and Aromatic talents; a Base Affix slot the type's base affixes.
+- Vorax limbs have an Organ Grafts tab: the legendaries the limb can graft, with pictures and a search, then the
+  chosen one's affixes. Up to 2 grafts, both from one legendary.
+- The chosen affix's roll and corrosion upgrade sit under the tabs. Hover the item's picture to see its card.
+- Legendaries use the same board.
+- Tier colours as in game: T0 red, T1 orange, T2-T4 purple, T5-T7 teal. Intermediate Sequences and Medium/Core
+  blends take T1's colour; Advanced Sequences and Aromatic blends T0's. Tier boxes stay sharp with Windows
+  display scaling.
+
+Calculation changes (some builds' DPS moves)
+- Core talents do not stack: each counts once across the talent pages, a belt's blend named after it and the
+  slates. Repeats are listed as inactive.
+- "Per X%" affixes count partial steps (52.5% Sealed Mana Compensation is 17.5 steps of 3%). Mia's second Sage
+  setup reads 3.87T (her dummy run 3.86T).
+
+Other
+- The app says "affix" for game modifiers, as the game does: the "Modifier lines" tab is now "Affixes".
+- Closing the window always ends the app.
+
 0.1.0-alpha.14
 --------------
 Skills tab
