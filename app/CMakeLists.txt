@@ -59,6 +59,13 @@ if(WIN32)
     target_link_libraries(TorchOfBuilding PRIVATE dwmapi)   # dark title bars
 endif()
 set_target_properties(TorchOfBuilding PROPERTIES WIN32_EXECUTABLE ON)
+# App icon (source: icon/TorchOfBuilding.svg): the exe's icon on Windows, and every window's.
+if(WIN32)
+    target_sources(TorchOfBuilding PRIVATE TorchOfBuilding.rc)
+endif()
+qt_add_resources(TorchOfBuilding app_icon PREFIX "/" FILES
+    icon/TorchOfBuilding_16.png icon/TorchOfBuilding_24.png icon/TorchOfBuilding_32.png icon/TorchOfBuilding_48.png
+    icon/TorchOfBuilding_64.png icon/TorchOfBuilding_128.png icon/TorchOfBuilding_256.png)
 # Shown in the window title, so testers' screenshots say which build they used.
 target_compile_definitions(TorchOfBuilding PRIVATE TOB_VERSION="${PROJECT_VERSION}-alpha")
 

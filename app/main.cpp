@@ -3,6 +3,7 @@
 #include "MainWindow.h"
 
 #include <QApplication>
+#include <QIcon>
 #include <QDir>
 #include <QSettings>
 #include <QTabWidget>
@@ -28,6 +29,9 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setOrganizationName("TorchOfBuilding");
     QApplication::setApplicationName("TorchOfBuilding");
+    QIcon icon;
+    for (int size : {16, 24, 32, 48, 64, 128, 256}) icon.addFile(QString(":/icon/TorchOfBuilding_%1.png").arg(size));
+    QApplication::setWindowIcon(icon);
     // Dev: TOB_SETTINGS_DIR=<folder> keeps settings (and the autosave) there instead of the user's own.
     if (const QString dir = qEnvironmentVariable("TOB_SETTINGS_DIR"); !dir.isEmpty()) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
