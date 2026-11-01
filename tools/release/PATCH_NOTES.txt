@@ -1,6 +1,45 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.3.1-alpha
+-----------
+Alpha testers' feedback (thanks, Mia)
+- Synthetic Troop Modules can be picked for an active skill slot, with their icons.
+- Pantheon's Elegy: all 24 Dirges count, plain or Corroded (Elementalist's lowers enemy resistance like
+  Penetration; Shadowdancer's Physical hits are mitigated as Lightning; Onslaughter's Timid curses the dummy with a
+  Two-Handed weapon; Goddess of Hunting's joins Precise: Swiftness).
+- Keep It Up core talent: +7% additional damage on crits, stacking up to 8 times.
+- Spell Amp Sequence (Wand and Tin Staff): its Spell Amplification Aura Effect and Sealed Mana Compensation count,
+  for Precise: Spell Amplification too.
+- Config tab: lists only the conditions and values your build uses; ticking one can bring in another.
+- Pact page: a Fate inventory with tiles, whole names, a search and kind tabs in place of the dropdown.
+  Star Trails on one branch add, and the Undetermined Fate's slots count as part of the branch.
+- A Vorax limb's grafted legendary affixes are inactive (greyed, as in game) while that legendary is worn.
+
+Full DPS
+- Each active skill on the Skills tab has a "Full DPS" tick: builds whose damage comes from skills other than the
+  main skill can add them up. The DPS panel, Sheet and Calcs have a drop-down of those skills, starting on the
+  highest-DPS one. Lines for the Main Skill (Main Skill Level, Main Skill supports) reach only the real main skill.
+
+Mechanics
+- Rosa | Unsullied Blade: Mystic Mercury, Realm of Mercury uptime (Config can set it), Mercury Baptism with all
+  three Infiltrations under Law of Trinity, Law/Edict of Trinity, Judgment.
+- Gear-triggered skills (Empower and Warcry buffs, curses), "Triggers the Main Active Skill every X s",
+  Megagon Dice, Barrage waves, Fallen Star's Comets, Rumbling Thunder, Blur, Torment, Meditate.
+- Follower skill rates; debuffs and ailments from any active skill count for the main skill; Dirty Tricks.
+- "Recently" counts from the build's own rates; speeds and Double Damage for a kind of skill; Frail Effect;
+  additional Aura Effect; one aura's own Aura Effect and Sealed Mana Compensation; Block Ratio.
+- The same support twice on a skill (socketed and from gear): only the higher-level copy applies.
+- Skill levels go up to 21.
+- Many more game wordings read (about 300 fewer unsupported lines).
+
+Window
+- Sheet: every damage type's Bonus, Additional, Penetration and damage range; rows at 0% hidden.
+- Hero tab: the portrait scales with the window.
+- New app icon.
+
+Builds: Girth's Rosa build added (6.20T Full DPS against his 6.11T dummy run).
+
 0.3.0-alpha
 -----------
 Hero tab
