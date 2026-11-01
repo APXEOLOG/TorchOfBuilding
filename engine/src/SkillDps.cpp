@@ -43,7 +43,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -489,11 +489,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (flagSet("HalveMaxSpellBurst"))
         if (const double most = std::floor(base("MaxSpellBurst")); most > 0.0)
             db.add(builtin("MaxSpellBurst", ModType::Base, std::floor(most / 2.0) - base("MaxSpellBurst"), "Halves Spell Burst Upper Limit"));
+    // A flag from a random effect (Rat King's Megagon Dice) holds its share of the time as its value (Build.cpp). The
+    // effects take turns, so each share is a time of its own beside the flags that are always on.
+    auto timeShared = [&](std::string_view stat, const EvalContext& c) {
+        std::pair<bool, double> out{false, 0.0};
+        for (const Mod& m : db.mods()) {
+            if (m.type != ModType::Flag || m.stat != stat || m.value == 0.0 || !db.applies(m, c)) continue;
+            if (m.value >= 1.0) out.first = true;
+            else out.second += m.value;
+        }
+        return out;
+    };
     // Lucky rolls the crit check twice and keeps the better, Unlucky the worse; both together cancel (owner).
     auto luckyCrit = [&](double chance) {
-        const bool lucky = flagSet("LuckyCrit"), unlucky = flagSet("UnluckyCrit");
-        if (lucky == unlucky) return chance;
-        return lucky ? 1.0 - (1.0 - chance) * (1.0 - chance) : chance * chance;
+        auto roll = [chance](bool lucky, bool unlucky) {
+            if (lucky == unlucky) return chance;
+            return lucky ? 1.0 - (1.0 - chance) * (1.0 - chance) : chance * chance;
+        };
+        const auto [lucky, luckyShare] = timeShared("LuckyCrit", ctx);
+        const auto [unlucky, unluckyShare] = timeShared("UnluckyCrit", ctx);
+        const double rest = std::max(0.0, 1.0 - luckyShare - unluckyShare);
+        return rest * roll(lucky, unlucky) + luckyShare * roll(true, unlucky) + unluckyShare * roll(lucky, true);
     };
     auto attribute = [&](std::string_view stat) {
         return db.sum(ModType::Base, {stat}, ctx) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0) *
@@ -507,10 +523,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Asked in the hit's context, so a line Lucky only for casts by Spell Burst counts there.
     auto rollShare = [&](const EvalContext& c) {
         const bool veryLucky = db.flag("VeryLuckyDamage", c);
-        const bool lucky = db.flag("LuckyDamage", c) || veryLucky, unlucky = db.flag("UnluckyDamage", c);
-        if (lucky == unlucky) return 0.5;
-        if (unlucky) return 1.0 / 3.0;
-        return veryLucky ? 3.0 / 4.0 : 2.0 / 3.0;
+        auto share = [veryLucky](bool lucky, bool unlucky) {
+            if (lucky == unlucky) return 0.5;
+            if (unlucky) return 1.0 / 3.0;
+            return veryLucky ? 3.0 / 4.0 : 2.0 / 3.0;
+        };
+        auto [lucky, luckyShare] = timeShared("LuckyDamage", c);
+        lucky = lucky || veryLucky;
+        const auto [unlucky, unluckyShare] = timeShared("UnluckyDamage", c);
+        const double rest = std::max(0.0, 1.0 - luckyShare - unluckyShare);
+        return rest * share(lucky, unlucky) + luckyShare * share(true, unlucky) + unluckyShare * share(lucky, true);
     };
     // Average of one damage roll. "additional Min/Max Damage" scale that end of the range; Lucky damage
     // rolls twice and keeps the higher, which averages min + 2/3 of the range (tlidb, confirmed). Applied to
@@ -610,6 +632,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // first pass, and for a source whose rate is unknown (empty group), it is unbounded.
     const auto hitsPerSecond = cfg.var("hits per second"), castsPerSecond = cfg.var("casts per second");
     const double critChance = cfg.var("crit chance").value_or(0.0);
+    // "Each time they were hit by the supported skill recently" (owner, 2026-11-01): the hits of the last 4 s, from the
+    // first pass; until then full stacks.
+    if (hitsPerSecond && !cfg.var("hits recently")) cfg.vars["hits recently"] = *hitsPerSecond * kRecentlySeconds;
     constexpr double kUnbounded = std::numeric_limits<double>::infinity();
     auto generation = [&](const std::string& t) {
         double rate = 0.0;
@@ -870,6 +895,31 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     cfg.vars["excess min channeled stacks"] = rawMinChannel - minChannel;
     const bool spendsChannel = channelled && ((s.tags & bit(SkillTag::Beam)) || s.name == "Whirlwind");
     const double channelRounds = std::max(1.0, maxChannel - minChannel);   // rounds per cycle, when spent at max
+    // Barrage waves (owner, 2026-11-01): Inexhaustible Barrage drops 1 wave plus one per channeled stack on release, and
+    // "+1 to Barrage Skill Total Waves" at its chance (ASSUMED: a chance past 100% adds no more). "+60% damage increase
+    // per wave": each wave after the first takes 60% more increased damage than the one before, averaged over the waves.
+    double barrageWaves = 0.0;
+    if (channelled && s.name == "Inexhaustible Barrage") {
+        double extra = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "BarrageExtraWaves" && db.applies(m, ctx))
+                extra += std::clamp(m.value / 100.0, 0.0, 1.0) * std::stod(m.group);
+        barrageWaves = 1.0 + cfg.var("channeled stacks").value_or(maxChannel) + extra;
+        const double perWave = db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
+        if (perWave != 0.0 && barrageWaves > 1.0)
+            db.add(builtin("Damage", ModType::Increased, perWave * (barrageWaves - 1.0) / 2.0, "Damage increase per wave"));
+        r.breakdown.add("DPS", std::format("{:.3g} Barrage waves per release, +{:g}% damage per wave", barrageWaves, perWave));
+    }
+    // Fallen Star (owner, 2026-11-01): each wave of Comets is a fresh wave, so the per-wave increase does not build up;
+    // the Comets' hits take the card's 80% of it as increased Hit Damage, a flat bonus on every wave (owner: the card).
+    if (s.barrageWaveToHit > 0.0) {
+        const double perWave = db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
+        if (perWave != 0.0) {
+            db.add(builtin("HitDamage", ModType::Increased, s.barrageWaveToHit * perWave, "Damage increase per wave on Comets"));
+            r.breakdown.add("DPS", std::format("Comets: +{:g}% Hit Damage ({:g}% of +{:g}% damage increase per wave)",
+                                               s.barrageWaveToHit * perWave, s.barrageWaveToHit * 100.0, perWave));
+        }
+    }
     cfg.vars["additional max channeled stacks"] = channelled ? base("MaxChanneledStacks") : 0.0;
     cfg.vars["seconds channeling"] = channelled ? std::numeric_limits<double>::max() / 4.0 : 0.0;
     if (!cfg.var("channeled stacks")) {
@@ -1095,6 +1145,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Speed", std::format("{} cast every {:g} s for its effects: {:.3f} s each, the main skill keeps "
                                              "{:.1f}% of the time{}", m.name, mobilityInterval, castTime, loopShare * 100.0,
                                              byHand ? "" : " (the main skill is not cast by hand)"));
+    }
+    // "For every Mobility Skill cast recently" (owner, 2026-11-01: from the build's rates): the one cast every 4 s, or a
+    // Mobility main skill's own casts of the last 4 s.
+    if (!cfg.var("mobility skills cast recently")) {
+        double recent = cfg.flag("used mobility skill recently") ? 1.0 : 0.0;
+        if ((s.tags & bit(SkillTag::Mobility)) && castsPerSecond) recent = std::max(recent, *castsPerSecond * kRecentlySeconds);
+        cfg.vars["mobility skills cast recently"] = recent;
     }
     // Ferocity (tlidb): +10% additional Physical Damage.
     if (flagSet("Ferocity")) {
@@ -1557,6 +1614,37 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                              illusions, each, frequency, flagSet("IllusionUnlimited") ? ", unlimited" : "", own,
                                              illusionMore));
     }
+
+    // "Triggers the Main Active Skill every 1.5 s" (owner, 2026-11-01): one more cast every interval, beside your own,
+    // whatever the Cast Speed. ASSUMED: each is a full cast of the main skill, and "for Triggered Skills" lines do not
+    // reach it (see docs/mechanics/needs-dummy-testing.md).
+    if (!sentry) {
+        double triggered = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "MainSkillTriggerInterval" && m.value > 0.0 && db.applies(m, ctx)) triggered += 1.0 / m.value;
+        if (triggered > 0.0) {
+            const double own = r.castsPerSecond;
+            r.castsPerSecond = std::min(kMaxActionsPerSecond, own + triggered);
+            r.breakdown.add("Speed", std::format("{:.3g} triggered casts a second on top of {:.3g} of your own", triggered, own));
+        }
+    }
+
+    // Life consumed recently (owner, 2026-11-01): the Life costs of the last 4 s, as % of Max Life: "on skill use" lines
+    // per cast of the main skill (casts per second from the first pass), "per second" lines. ASSUMED: current Life stays at Max Life (regeneration keeps it
+    // up), and only the main skill's casts count. Config "life consumed recently" (%) sets it.
+    if (!cfg.var("life consumed recently")) {
+        double perCast = 0.0, perSecond = 0.0;
+        for (const Mod& m : db.mods()) {
+            if (!db.applies(m, ctx)) continue;
+            if (m.stat == "LifeConsumedPerCast") perCast += m.value;
+            else if (m.stat == "LifeConsumedPerSecond") perSecond += m.value;
+        }
+        // Casts from the first pass (an attack's rate is worked out later in this one).
+        const double casts = cfg.var("casts per second").value_or(r.castsPerSecond);
+        cfg.vars["life consumed recently"] = kRecentlySeconds * (perCast * casts + perSecond);
+    }
+    if (!cfg.var("life points consumed recently"))
+        cfg.vars["life points consumed recently"] = *cfg.var("life consumed recently") / 100.0 * cfg.var("max life").value_or(0.0);
 
     // Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
     // out; Homing Frost Bolt adds a bolt per 2 Quantity (its card). Of those, the dummy takes them all only with a
@@ -2776,7 +2864,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 if (name == "charge") return channelRounds / cycleAttacks;
                 if (name == "savage strike") return charged / cycleAttacks;
                 if (name == "inexhaustible barrage")
-                    return (1.0 + releaseStacks) * (1.0 + std::max(0.0, base("ProjectileQuantity"))) / cycleAttacks;
+                    return barrageWaves * (1.0 + std::max(0.0, base("ProjectileQuantity"))) / cycleAttacks;
                 if (name == "pummel")
                     return (1.0 - demoShare + demoShare * demoScale *
                                                   (1.0 + base("PummelDemolisherDamage") / 100.0 * releaseStacks)) /
@@ -3416,7 +3504,8 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
         numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
-                     m.stat == "BanquetLoss" || m.stat == "MysticMercurySource";   // Rosa's Mercury cycle counts attacks
+                     m.stat == "BanquetLoss" || m.stat == "MysticMercurySource" ||   // Rosa's Mercury cycle counts attacks
+                     (m.per && m.per->var == "hits recently") || m.stat == "LifeConsumedPerCast";
     }
     // Husk gives Elixirs Charging Progress on Critical Strike.
     const bool husk = std::any_of(build.elixirs.begin(), build.elixirs.end(), [](const auto& e) { return e.huskProgress > 0.0; });

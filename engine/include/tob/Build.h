@@ -87,6 +87,7 @@ struct MainSkill {
     double terraChargeRestore = 0.0;
     double eruptionInterval = 0.0;
     double eruptionHits = 0.0;
+    double barrageWaveToHit = 0.0;      // Fallen Star: share of "damage increase per wave" its Comets' hits take
     bool eruptionMoreCastSpeed = false;
     bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
     double cardCooldown = 0.0;          // the card's "Cooldown", seconds before Cooldown Recovery Speed

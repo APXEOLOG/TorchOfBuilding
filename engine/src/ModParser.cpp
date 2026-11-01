@@ -432,6 +432,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
            R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
            R"(secondary icy blades|)"
+           // Rat King's Megagon Dice's header: Build.cpp counts the effect lines after it at their share of the time.
+           R"(randomly triggers one of the following effects every [\d.]+ ?s for [\d.]+ ?s|)"
+           // Eternity's stacks gained on defeat: Build.cpp gives them as Config numbers of stacks held.
+           R"([+-]?[\d.]+% chance to gain \d+ stacks? of eternal \w+ (?:on defeat|upon defeating an elite)(?:, up to \d+ stacks?)?|)"
            R"([+-]?\d+ max warcry skill charges|)"
            R"(.*\bbond stacks?\b.*|can obtain bond|.*while having bond|upon reaching the cap of meditate.*|)"
            R"(.*growth a spirit magus has.*|gains growth equal to .*|.*command return speed.*|)"
@@ -2065,6 +2069,17 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // use, owner 2026-10-30); read before the interval is taken off.
     static const std::regex kSentryDemolisher = re(R"(^gains demolisher charge when using sentry skills\. interval: ([\d.]+) ?s$)");
     s = std::regex_replace(s, kSentryDemolisher, "sentry demolisher interval $1");
+    // A gear trigger keeps its interval as a cooldown: "Triggers Lv. 20 Fearless Warcry when hitting an enemy. Interval: 8s".
+    static const std::regex kTriggerInterval = re(R"(^((?:\+?[\d.]+% chance to )?triggers? lv\. \d+ .+?)\. interval: ?([\d.]+) ?s\.?$)");
+    s = std::regex_replace(s, kTriggerInterval, "$1. cooldown: $2s");
+    // Hunter's Hand: "Trigger the Main Skill for every 2 m of movement. Interval: 3 s": an extra cast of the main skill
+    // every interval (owner, 2026-11-01).
+    // "Triggers the Main Active Skill 0.5 s after using an Attack Horizontal Projectile Skill. Interval: 1 s" too.
+    static const std::regex kMainTriggerMove = re(R"(^trigger the main skill for every [\d.]+ ?m of movement\. interval: ?([\d.]+) ?s$)");
+    static const std::regex kMainTriggerAfter =
+        re(R"(^triggers the main active skill [\d.]+ ?s after using an attack horizontal projectile skill\. interval: ?([\d.]+) ?s$)");
+    s = std::regex_replace(s, kMainTriggerMove, "triggers the main active skill every $1 s");
+    s = std::regex_replace(s, kMainTriggerAfter, "triggers the main active skill every $1 s");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
@@ -2503,6 +2518,13 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // 2026-11-01; tlidb: Frostbite, Freeze, Paralysis, Knockback, Weaken, Slow, Taunt, Blinding).
         {re(R"(^([+-]?[\d.]+)% additional (\w+) damage to an enemy for each type of crowd control effect they are under$)"),
          "crowd control step $2 $1"},
+        // "Recently" counts (owner, 2026-11-01): Kismet: Lion's "For each time Warcry has been cast recently, +5% Warcry
+        // Effect. Stacks up to 3 time(s)"; "Enemies take +4.2% additional damage from the supported skill each time they
+        // were hit by the supported skill recently. Stacks up to 5 time(s)".
+        {re(R"(^for each time warcry has been cast recently, (.+?)\. stacks up to (\d+) times?$)"),
+         "$1 for each warcry cast recently. stacks up to $2 times"},
+        {re(R"(^enemies take ([+-]?[\d.]+)% additional damage from the supported skill each time they were hit by the supported skill recently\. stacks up to (\d+) times?$)"),
+         "$1% additional damage for each hit by the supported skill recently. stacks up to $2 times"},
         // "+9% damage for Triggered Skills": a skill something triggers (owner, 2026-11-01: anything that mentions trigger).
         {re(R"(^(.+) for triggered skills$)"), "$1 when this skill is triggered"},
         // The dummy stands at the center of an area and in Proximity (owner, 2026-11-01): the full bonus.
@@ -3129,6 +3151,51 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("ExtremeDesecration", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Life costs (owner, 2026-11-01): "Consumes 10% of current Life on skill use", "Consumes 2% of current Life when you
+        // use Attack Skills", "Consumes 10% of current Life and Energy Shield per second while Fervor is active". They
+        // count towards Life consumed recently (SkillDps); no DPS effect of their own.
+        r.push_back(Rule{re(R"(^consumes ([\d.]+)% of current life(?: and energy shield)? (on skill use|when you use attack skills|per second)( while fervor is active)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const bool perSecond = m[2].str() == "per second";
+                             Mod mod = make(perSecond ? "LifeConsumedPerSecond" : "LifeConsumedPerCast", ModType::Base,
+                                            std::stod(m[1].str()));
+                             if (m[2].str() == "when you use attack skills") mod.requiredTags = bit(SkillTag::Attack);
+                             if (m[3].matched) mod.conditions.push_back({"fervor"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "+1% additional duration for the current Warcry for each enemy affected by Warcry" (owner, 2026-11-01): the
+        // Warcry's duration x (1 + 1% x the enemies it affects), the dummy's count plus the minimum (Build.cpp).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional duration for the current warcry for each enemy affected by warcry$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("WarcryDurationPerEnemy", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Barrage waves (owner, 2026-11-01): "Barrage Skills +60% damage increase per wave", "The supported skill +20%
+        // damage increase per wave" (increased damage per wave after the first, averaged over the waves, SkillDps);
+        // "+125% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill" (value = chance, group = waves).
+        r.push_back(Rule{re(R"(^(barrage skills|the supported skill) \+?([\d.]+)% damage increase per wave$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BarrageWaveDamage", ModType::Increased, std::stod(m[2].str()));
+                             if (m[1].str() == "barrage skills") mod.requiredTags = bit(SkillTag::Barrage);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to \+?(\d+) to barrage skill total waves when casting a barrage skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("BarrageExtraWaves", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             mod.requiredTags = bit(SkillTag::Barrage);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "Triggers the Main Active Skill every 1.5 s": one more cast of the main skill every interval, beside your own
+        // (owner, 2026-11-01). Value = the interval (s).
+        r.push_back(Rule{re(R"(^triggers the main active skill every ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MainSkillTriggerInterval", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Immolating World: "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The
         // interval is affected by Cast Speed": the main skill's casts come from this trigger alone (owner). Group: the
         // max stacks needed, the three types together.
@@ -3470,8 +3537,43 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
-        // Heels of Hands: "Triggers Lv. 20 Aim while standing still. Interval: 1 s" (the interval is cut off earlier).
-        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) while standing still$)"),
+        // Gear that triggers skills (owner, 2026-11-01): "+80% chance to trigger Lv. 20 Bull's Rage and Burst of Anger on
+        // hit. Cooldown: 4s", "Trigger Lv. 20 Corruption Curse on hit. Cooldown: 1 s.", "Triggers Lv. 20 Fearless Warcry
+        // when hitting an enemy. Interval: 8s", "Triggers Lv. 30 Secret Origin Unleash every 6s". The dummy is hit all the
+        // time, so a chance on hit fires as soon as the cooldown allows. Each named skill is a TriggeredSkill (value =
+        // level); TriggeredSkillInterval holds the trigger's cooldown or interval (Build.cpp).
+        auto triggered = [](const std::string& names, double level, const std::string& interval, std::vector<Mod>& out,
+                            const std::string& condition = "") {
+            static const std::regex kAnd = re(R"( and )");
+            for (std::sregex_token_iterator it(names.begin(), names.end(), kAnd, -1), end; it != end; ++it) {
+                std::string name = it->str();
+                if (name.ends_with(" curse")) name.erase(name.size() - 6);
+                Mod mod = make("TriggeredSkill", ModType::Base, level);
+                mod.group = name;
+                if (!condition.empty()) mod.conditions.push_back({condition});
+                out.push_back(mod);
+                if (!interval.empty()) {
+                    Mod every = make("TriggeredSkillInterval", ModType::Base, std::stod(interval));
+                    every.group = name;
+                    out.push_back(std::move(every));
+                }
+            }
+            return true;
+        };
+        r.push_back(Rule{re(R"(^(?:\+?[\d.]+% chance to )?triggers? lv\. (\d+) (.+?) (?:on hit|when hitting an enemy|upon inflicting damage)(?:\. (?:cooldown|interval): ?([\d.]+) ?s)?\.?$)"),
+                         [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out);
+                         }});
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) every ([\d.]+) ?s$)"),
+                         [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out);
+                         }});
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) when using a mobility skill(?:\. interval: ?([\d.]+) ?s)?$)"),
+                         [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out, "used mobility skill recently");
+                         }});
+        // Heels of Hands: "Triggers Lv. 20 Aim while standing still. Interval: 1 s".
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) while standing still(?:\. cooldown: [\d.]+ ?s)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
                              mod.group = m[2].str();
@@ -3835,6 +3937,11 @@ std::string canonicalVar(std::string v) {
         re(R"(^(?:\d+ )?(?:nearby )?sentr(?:y|ies|y\(ies\))(?: within [\d.]+ ?m| deployed by this skill| placed by this skill)?$)");
     if (std::regex_match(v, kSentries)) return "sentries";
     if (v == "nearby" || v == "enemies nearby" || v == "enemy nearby") return "enemies nearby";
+    // "Recently" counts from the build's own rates (owner, 2026-11-01): Mobility Skills (SkillDps), Warcries (Build.cpp),
+    // the supported skill's hits (SkillDps).
+    if (v == "mobility skill cast recently" || v == "mobility skills cast recently") return "mobility skills cast recently";
+    if (v == "warcry cast recently" || v == "warcries cast recently") return "warcries cast recently";
+    if (v == "hit by the supported skill recently") return "hits recently";
     // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
     if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
     if (v == "in proximity" || v == "enemies in proximity" || v == "enemy in proximity") return "enemies in proximity";
@@ -4287,6 +4394,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kWhenElite = re(R"(^(.*) when (?:there is )?an elite is (nearby|in proximity)$)");
     static const std::regex kLoneEnemy = re(R"(^(.*) near a lone enemy$)");
     static const std::regex kManuallyUsed = re(R"(^(.*) for manually used supported skill$)");
+    // Life consumed recently (owner, 2026-11-01: worked out from the build's Life costs, SkillDps): "if you have consumed
+    // more than 100% Life recently", "... more than +100% of Max Life recently", "if more than 15000 Life has been
+    // consumed recently". Var "life consumed recently" is % of Max Life.
+    static const std::regex kLifeConsumedPct =
+        re(R"(^(.*) if you have consumed more than \+?([\d.]+)% (?:of max )?life recently$)");
+    static const std::regex kLifeConsumedPoints = re(R"(^(.*) if more than ([\d.]+) life has been consumed recently$)");
     static const std::regex kIfYouHave = re(R"(^(.*) if you have (.+)$)");
     static const std::regex kComboConsumed =
         re(R"(^(.*) if the combo finisher cast recently consumes at least (\d+) combo points?$)");
@@ -4443,6 +4556,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             conditions.push_back({"skill triggered"});
             s = m[1].str();
             changed = true;
+        } else if (std::regex_match(s, m, kLifeConsumedPct)) {
+            conditions.push_back({{}, false, "life consumed recently", std::stod(m[2].str()) + 1e-6});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kLifeConsumedPoints)) {
+            conditions.push_back({{}, false, "life points consumed recently", std::stod(m[2].str()) + 1e-6});
+            s = m[1].str();
+            changed = true;
         } else if (std::regex_match(s, m, kIfYouHave)) {
             conditions.push_back({canonicalFlag(m[2].str())});
             s = m[1].str();
@@ -4457,6 +4578,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         p.per = m[2].matched ? std::stod(m[2].str()) : 1.0;
         p.exact = !m[3].str().empty();
         p.var = canonicalVar(m[4].str());
+        // Counts worked out from the build's rates are averages over time (0.5 Warcries cast recently: one, half the
+        // time), so they count their fractions.
+        if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mobility skills cast recently")
+            p.exact = true;
         p.limit = limit;
         p.multiplies = result.multiplies;
         if (p.var == "metres moved recently" && !maxStacks && !limit) {   // fully on when moved recently: needs a cap
@@ -4619,6 +4744,17 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
         static const std::regex kForEveryFirst =
             re(R"(^for every ([^,]+?) ?, ([+-]?[\d.]+% [^,]+?)(?: ?, up to ([+-]?[\d.]+%)(?: [a-z ]+)?)?\.?$)");
         const std::string text = normalizeText(key);
+        // "+50% Critical Strike Rating and Critical Strike Damage if ...": one line, two stats, the same qualifiers.
+        if (const auto both = text.find("critical strike rating and critical strike damage");
+            !result.ok && both != std::string::npos) {
+            const std::string head = text.substr(0, both), tail = text.substr(both + 49);
+            ParseResult rating = parseUncached(head + "critical strike rating" + tail, {});
+            ParseResult damage = parseUncached(head + "critical strike damage" + tail, {});
+            if (rating.ok && damage.ok) {
+                rating.mods.insert(rating.mods.end(), damage.mods.begin(), damage.mods.end());
+                result = rating;
+            }
+        }
         if (std::smatch fm; !result.ok && std::regex_match(text, fm, kForEveryFirst)) {
             ParseResult moved = parseUncached(fm[2].str() + " for every " + fm[1].str() +
                                                   (fm[3].matched ? ", up to " + fm[3].str() : ""), {});

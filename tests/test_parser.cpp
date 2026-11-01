@@ -189,6 +189,39 @@ TEST_CASE("Infiltration on damage in either word order; farming lines have no DP
                              "When returning from a trade, there is a 5% chance to bring back 1 laborer",
                              "Upgrades 1 pre-fixes/suffixes by 1 tier during Arrogant Corrosion"})
         CHECK(parseModLine(line).inert);
+    // Gear triggers (owner, 2026-11-01): one TriggeredSkill per skill named, with the trigger's cooldown or interval.
+    {
+        const ParseResult both = parseModLine("+80% chance to trigger Lv. 40 Bull's Rage and Burst of Anger on hit. Cooldown: 4s");
+        REQUIRE(both.ok);
+        REQUIRE(both.mods.size() == 4);
+        CHECK(both.mods[0].group == "bull's rage");
+        CHECK(both.mods[0].value == 40);
+        CHECK(both.mods[1].stat == "TriggeredSkillInterval");
+        CHECK(both.mods[1].value == 4);
+        CHECK(both.mods[2].group == "burst of anger");
+        const ParseResult curse = parseModLine("Trigger Lv. 25 Corruption Curse on hit. Cooldown: 1 s.");
+        REQUIRE(curse.ok);
+        CHECK(curse.mods[0].group == "corruption");
+        const ParseResult warcry = parseModLine("Triggers Lv. 20 Fearless Warcry when hitting an enemy. Interval: 8s");
+        REQUIRE(warcry.ok);
+        CHECK(warcry.mods[1].value == 8);
+        CHECK(parseModLine("Triggers Lv. 30 Secret Origin Unleash every 6s").mods.at(1).value == 6);
+    }
+    // "Recently" counts from rates (owner, 2026-11-01), averages that count their fractions.
+    {
+        const ParseResult lion = parseModLine("For each time Warcry has been cast recently, +5% Warcry Effect. Stacks up to 3 time(s)");
+        REQUIRE(lion.ok);
+        REQUIRE(lion.mods.at(0).per);
+        CHECK(lion.mods[0].per->var == "warcries cast recently");
+        CHECK(lion.mods[0].per->exact);
+        CHECK(lion.mods[0].per->maxSteps == 3);
+        CHECK(parseModLine("+20% additional Channeled Skill Damage for every Mobility Skill cast recently (multiplies). "
+                           "Stacks up to 3 time(s)").mods.at(0).per->var == "mobility skills cast recently");
+        const ParseResult hunter = parseModLine("Triggers the Main Active Skill 0.5 s after using an Attack Horizontal Projectile Skill. Interval: 1 s");
+        REQUIRE(hunter.ok);
+        CHECK(hunter.mods.at(0).stat == "MainSkillTriggerInterval");
+        CHECK(hunter.mods.at(0).value == 1);
+    }
     // Taunt, Defensive skills triggered by moving, kills, self damage and mobility charges do nothing on the dummy.
     for (const char* line : {"+35% chance for Attacks to inflict Taunt on enemies on hit",
                              "Triggers Lv. 21 Brisk Wind upon starting to move. Interval: 1 s",

@@ -574,6 +574,7 @@ GameData attackData() {
                                     "This skill's max base Terra quantity is 1."}}});
         star.push_back({{"level", i},
                         {"text", {"Comet:", "Deals 100-100 Spell Physical Damage",
+                                  "80% of the damage increase per Barrage Wave of this skill is also applied to Comet's Hit Damage",
                                   "+26% additional damage for the skill for every Terra Charge consumed",
                                   "Rains down a wave of Comets every 0.8s. This interval is affected by Cast Speed",
                                   "Each wave rains down 3 Comet(s)", "This skill's Shotgun Effect falloff coefficient is 70%",
@@ -1179,6 +1180,15 @@ TEST_CASE("Released channels and Demolisher Charge") {
     // Inexhaustible Barrage: 1 + 5 waves of 1 + 5 projectiles (100%) on release.
     CHECK(run("Inexhaustible Barrage", {}).hitDps == Approx(per100 * 36.0 / 6.0));
     CHECK(run("Inexhaustible Barrage", {"+1 to the Min Channeled Stacks"}).hitDps == Approx(per100 * 36.0 / 5.0));
+    // Barrage waves (owner, 2026-11-01): "+1 to Barrage Skill Total Waves" at its chance (ASSUMED: no more past 100%);
+    // "+60% damage increase per wave" averages +150% increased over 6 waves.
+    CHECK(run("Inexhaustible Barrage", {"+125% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"}).hitDps ==
+          Approx(per100 * 42.0 / 6.0));
+    CHECK(run("Inexhaustible Barrage", {"+50% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"}).hitDps ==
+          Approx(per100 * 39.0 / 6.0));
+    CHECK(run("Inexhaustible Barrage", {"Barrage Skills +60% damage increase per wave"}).hitDps ==
+          Approx(run("Inexhaustible Barrage", {"+150% damage"}).hitDps));
+    CHECK(run("Test Strike", {"Barrage Skills +60% damage increase per wave"}).hitDps == Approx(per100 * 2.0));
     // Other Demolisher skills consume a charge on a cast when they have one: casts 0.556 s apart and a 4 s restore
     // put a charge on every 8th cast.
     CHECK(run("Test Strike", {"This skill gains Demolisher Charge once every 4s.",
@@ -2227,6 +2237,12 @@ TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {
     CHECK(skillWith("Test Star", {"+25% additional Cast Speed"}).castsPerSecond == Approx(1 / 0.8));
     // Fewer Comets landing on the dummy (they fall anywhere in the Terra).
     CHECK(skillWith("Test Star", {}, {{"projectiles hitting the dummy", 2}}).hitsPerCast == Approx(1.3));
+    // Owner, 2026-11-01: each Comet wave is a fresh wave; the Comets take 80% of "damage increase per wave" as
+    // increased Hit Damage, the same on every wave (+60% per wave -> +48%).
+    const double plain = star.hitDps;
+    CHECK(skillWith("Test Star", {"Barrage Skills +60% damage increase per wave"}).hitDps ==
+          Approx(skillWith("Test Star", {"+48% Hit Damage"}).hitDps));
+    CHECK(skillWith("Test Star", {"Barrage Skills +60% damage increase per wave"}).hitDps > plain);
 }
 
 TEST_CASE("Fervor: +2% crit rating per point at 100; Fervor Effect scales its base effects only") {
@@ -2313,6 +2329,63 @@ TEST_CASE("A slotted Warcry's buff: its stacks count the dummy's 5 plus the mini
     CHECK(slash(true, {"+50% Warcry Effect", "+10% additional Warcry Effect"}) ==
           Approx(plain * (1.0 + 0.059 * 5 * 1.5 * 1.1 * 3.0 / 8.0)));
     CHECK(slash(true, {"+50% Empower Effect"}) == Approx(slash(true, {})));
+    // "+1% additional duration for the current Warcry for each enemy affected by Warcry" (owner, 2026-11-01): 5 + 3
+    // enemies, 3 s x 1.08.
+    CHECK(slash(true, {"+1% additional duration for the current Warcry for each enemy affected by Warcry",
+                       "+3 to the minimum number of enemies affected by Warcry"}) ==
+          Approx(plain * (1.0 + 0.059 * 8 * 3.0 * 1.08 / 8.0)));
+}
+
+TEST_CASE("Gear-triggered skills: a Warcry's or Empower skill's buff comes back no sooner than the trigger allows") {
+    // Owner, 2026-11-01: buff skills a gear line triggers are up duration / cooldown of the time; the trigger's own
+    // cooldown or interval holds them back further. Defensive skills and their own damage add nothing.
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Focused Slash";
+        build["skills"]["active"] = {{{"name", "Focused Slash"}}};
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        return loadBuild(gameData(), build);
+    };
+    const double plain = calculateMainSkillDps(run({})).hitDps;
+    // Fearless Warcry (Lasts 3 s, Cooldown 8 s), triggered every 8 s: as a slotted one.
+    const char* fearless = "Triggers Lv. 20 Fearless Warcry when hitting an enemy. Interval: 8s";
+    CHECK(calculateMainSkillDps(run({fearless})).hitDps == Approx(plain * (1.0 + 0.059 * 5 * 3.0 / 8.0)));
+    // Faster cooldowns do not beat the 8 s interval.
+    const BuildState fast = run({fearless, "+30% Cooldown Recovery Speed"});
+    REQUIRE(fast.buffUptimes.size() == 1);
+    CHECK(fast.buffUptimes[0].uptime == Approx(3.0 / 8.0));
+    // "Triggers ... every 12s": 3 s of every 12 s.
+    CHECK(run({"Triggers Lv. 20 Fearless Warcry every 12s"}).buffUptimes.at(0).uptime == Approx(3.0 / 12.0));
+    // A Defensive skill: recognised, no effect.
+    const BuildState reform = run({"Triggers Lv. 20 Reform every 3 s"});
+    CHECK(std::ranges::any_of(reform.lines, [](const LineReport& l) { return l.source == "Triggered: Reform" && l.inert; }));
+    CHECK(calculateMainSkillDps(reform).hitDps == Approx(plain));
+}
+
+TEST_CASE("Recently counts come from the build's own rates") {
+    // Owner, 2026-11-01. Kismet: Lion: Fearless Warcry is cast every 8 s, so 0.5 casts in the last 4 s on average:
+    // +2.5% Warcry Effect.
+    auto slash = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Focused Slash";
+        build["skills"]["active"] = {{{"name", "Focused Slash"}}, {{"name", "Fearless Warcry"}}};
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(gameData(), build)).hitDps;
+    };
+    const double fearless = slash({});
+    const double lion = slash({"For each time Warcry has been cast recently, +5% Warcry Effect. Stacks up to 3 time(s)"});
+    CHECK((lion - fearless) / fearless == Approx(0.059 * 5 * 0.025 * 3.0 / 8.0 / (1.0 + 0.059 * 5 * 3.0 / 8.0)));
+
+    // "Each time they were hit by the supported skill recently": the hits of the last 4 s, up to the cap.
+    const char* hits = "Enemies take +4.2% additional damage from the supported skill each time they were hit by the "
+                       "supported skill recently. Stacks up to 5 time(s)";
+    nlohmann::json build = attackBuild(false, false);
+    const SkillDpsResult plain = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE(plain.castsPerSecond * plain.hitsPerCast * 4.0 >= 5.0);
+    build["items"][0]["lines"].push_back(hits);
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain.dps * 1.21));
+    build["config"]["vars"]["hits recently"] = 2.0;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain.dps * 1.084));
 }
 
 TEST_CASE("Warcry counts the dummy plus its minimum number of enemies, up to each line's cap (owner)") {
@@ -4570,6 +4643,96 @@ TEST_CASE("Standing still: hammer lines, The Brave: Static and a gear-triggered 
     CHECK(run("Test Arrows", {trigger}, false).averageHit == Approx(arrows.averageHit));
     // Not a Projectile or Beam skill: no damage from Euphoria.
     CHECK(run("Test Strike", {trigger}).averageHit == Approx(plain.averageHit));
+}
+
+TEST_CASE("Life consumed recently comes from the build's Life costs (Crimson King)") {
+    // Owner, 2026-11-01. Test Strike attacks 1.8 times a second: 10% of Life per use is 72% in 4 s, 20% is 144%.
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Crimson"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    };
+    const char* crimson = "+60% Critical Strike Rating and Critical Strike Damage if you have consumed more than 100% Life recently";
+    const double plain = run({}), both = run({"+60% Critical Strike Rating", "+60% Critical Strike Damage"});
+    REQUIRE(both > plain);
+    CHECK(run({crimson, "Consumes 10% of current Life on skill use"}) == Approx(plain));
+    CHECK(run({crimson, "Consumes 20% of current Life on skill use"}) == Approx(both));
+    CHECK(run({crimson, "Consumes 20% of current Life when you use Attack Skills"}) == Approx(both));
+    // Per second: 30% x 4 s.
+    CHECK(run({crimson, "Consumes 30% of current Life and Energy Shield per second"}) == Approx(both));
+    CHECK(parseModLine(crimson).mods.size() == 2);
+}
+
+TEST_CASE("Stacks gained on defeat are a Config number, 0 on the dummy (Eternity)") {
+    // Owner, 2026-11-01. Eternal Morale (tlidb hover): +4% damage, +1% Attack and Cast Speed, +0.2% Skill Effect
+    // Duration for each stack.
+    auto run = [](std::initializer_list<const char*> lines, std::optional<double> stacks = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Eternity"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (stacks) build["config"]["vars"]["eternal morale stacks"] = *stacks;
+        return loadBuild(attackData(), build);
+    };
+    const char* morale = "+75% chance to gain 1 stack(s) of Eternal Morale on defeat. Stacks up to 300 time(s)";
+    const double plain = calculateMainSkillDps(run({})).dps;
+    const BuildState none = run({morale});
+    CHECK(none.config.var("eternal morale stacks").value_or(-1.0) == 0.0);
+    CHECK(calculateMainSkillDps(none).dps == Approx(plain));
+    CHECK(calculateMainSkillDps(run({morale}, 10.0)).dps ==
+          Approx(calculateMainSkillDps(run({"+40% damage", "+10% Attack and Cast Speed", "+2% Skill Effect Duration"})).dps));
+    // Up to the line's cap.
+    CHECK(calculateMainSkillDps(run({morale}, 1000.0)).dps == Approx(calculateMainSkillDps(run({morale}, 300.0)).dps));
+    CHECK(std::ranges::all_of(none.lines, [](const LineReport& l) { return l.ok; }));
+}
+
+TEST_CASE("Random effects: each is up its share of the time (Rat King's Megagon Dice)") {
+    // Owner, 2026-11-01: one of N effects at a time, each up 1/N (here x 2 s / 4 s when it lasts half the interval).
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"][0]["lines"].push_back("+50% additional Max Damage");   // a damage range to roll in
+        nlohmann::json dice = {{"slot", "Ring 1"}, {"name", "Test Dice"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) dice["lines"].push_back(l);
+        build["items"].push_back(dice);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    };
+    const double plain = run({}), lucky = run({"Lucky Damage"}), luckyCrit = run({"Lucky Critical Strike"});
+    REQUIRE(lucky > plain);
+    CHECK(run({"Randomly triggers one of the following effects every 4 s for 2 s", "Lucky Damage"}) ==
+          Approx((plain + lucky) / 2.0));
+    // Lucky and Unlucky take turns: half the time each.
+    CHECK(run({"Randomly triggers one of the following effects every 5 s for 5 s", "Lucky Damage", "Unlucky Damage"}) ==
+          Approx((lucky + run({"Unlucky Damage"})) / 2.0));
+    // A line with a number after the effects is not one of them. The crit chance and the damage roll are averaged on
+    // their own, not state by state, so two effects that touch different rolls read 0.05% high here (ASSUMED: close
+    // enough).
+    CHECK(run({"Randomly triggers one of the following effects every 5 s for 5 s", "Lucky Critical Strike", "Lucky Damage",
+               "+10% Attack Speed"}) == Approx((luckyCrit + lucky) / 2.0 * run({"+10% Attack Speed"}) / plain).epsilon(0.001));
+    // A Lucky effect beside one that is always on changes nothing while both hold.
+    CHECK(run({"Lucky Damage", "Randomly triggers one of the following effects every 5 s for 5 s", "Lucky Damage"}) ==
+          Approx(lucky));
+}
+
+TEST_CASE("Gear that triggers the main skill every interval adds a cast each interval") {
+    // Owner, 2026-11-01: "Triggers the Main Active Skill every 1.5 s" and Hunter's Hand's "Trigger the Main Skill for
+    // every 2 m of movement. Interval: 3 s" are one more cast every interval, beside your own.
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run({});
+    REQUIRE(plain.castsPerSecond == Approx(2.0));
+    const SkillDpsResult every = run({"Triggers the Main Active Skill every 1.5 s"});
+    CHECK(every.castsPerSecond == Approx(2.0 + 1.0 / 1.5));
+    CHECK(every.dps == Approx(plain.dps * (2.0 + 1.0 / 1.5) / 2.0));
+    CHECK(run({"Trigger the Main Skill for every 2 m of movement. Interval: 3 s"}).castsPerSecond == Approx(2.0 + 1.0 / 3.0));
+    // Cast Speed speeds up your own casts only.
+    CHECK(run({"Triggers the Main Active Skill every 1.5 s", "+50% Cast Speed"}).castsPerSecond == Approx(3.0 + 1.0 / 1.5));
 }
 
 TEST_CASE("Youga's Spacetime Illusion: extra casts of the main Spell") {

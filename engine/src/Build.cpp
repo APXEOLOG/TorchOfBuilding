@@ -1,6 +1,7 @@
 #include "tob/Build.h"
 
 #include "tob/ModParser.h"
+#include "tob/SkillDps.h"
 #include "tob/Talents.h"
 
 #include <algorithm>
@@ -64,9 +65,70 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
     }
 }
 
+// Stacks gained on defeat (owner, 2026-11-01): the dummy is never defeated, so each is a Config number of stacks held,
+// 0 unless set, up to the line's cap. Eternity's stacks, as tlidb's hover texts give them (each "for each stack").
+bool addOnDefeatStacks(BuildState& b, const std::string& text, const std::string& source, const LineOptions& o) {
+    static const std::regex kLine(R"(^\+?[\d.]+% chance to gain \d+ stacks?(?:\(s\))? of (eternal \w+) (?:on defeat|upon defeating an elite))"
+                                  R"((?:\. stacks up to (\d+) times?(?:\(s\))?|, up to (\d+) stacks?)$)",
+                                  std::regex::icase);
+    static const std::map<std::string, std::vector<std::string>> kEffects = {
+        {"eternal guard", {"+0.4% Defense", "+0.4% Max Life", "+0.4% Max Mana"}},
+        {"eternal morale", {"+4% damage", "+1% Attack and Cast Speed", "+0.2% Skill Effect Duration"}},
+        {"eternal nightmare", {"+2% Critical Strike Rating", "+1% Critical Strike Damage", "+0.5% Reaping Recovery Speed"}},
+        {"eternal reign", {"+10% additional damage (multiplies)", "+10% Physique"}},
+        {"eternal shadow", {"+1% Skill Area", "+0.25% Movement Speed", "+1% Projectile Speed"}},
+    };
+    std::smatch m;
+    if (!std::regex_match(text, m, kLine)) return false;
+    const std::string name = normalizeText(m[1].str());
+    const auto effects = kEffects.find(name);
+    if (effects == kEffects.end()) return false;
+    const std::string var = name + " stacks";
+    const double cap = std::stod(m[2].matched ? m[2].str() : m[3].str());
+    b.config.vars.try_emplace(var, 0.0);
+    b.lines.push_back({source, text, true, false, ""});
+    for (const std::string& effect : effects->second) {
+        const ParseResult pr = parseModLine(effect, source);
+        if (!pr.ok) {
+            b.lines.push_back({source, text, false, false, "its stack effect \"" + effect + "\": " + pr.error});
+            continue;
+        }
+        for (Mod mod : pr.mods) {
+            mod.value *= o.multiplier;
+            mod.per = PerStat{.var = var, .per = 1.0, .multiplies = pr.multiplies, .maxSteps = cap};
+            b.mods.add(std::move(mod));
+        }
+    }
+    return true;
+}
+
 void addLines(BuildState& b, const nlohmann::json& lines, const std::string& source, const LineOptions& o = {}) {
     if (!lines.is_array()) return;
-    for (const auto& l : lines) addLine(b, l.get<std::string>(), source, o);
+    // Rat King's Megagon Dice: "Randomly triggers one of the following effects every 5 s for 5 s", then the effects,
+    // each its own line with no number ("Lucky Critical Strike"). Each is up 1/N of the time (owner, 2026-11-01), or
+    // less when the effect lasts shorter than the interval; its lines count at that share.
+    static const std::regex kRandom(R"(^randomly triggers one of the following effects every ([\d.]+) ?s for ([\d.]+) ?s$)",
+                                    std::regex::icase);
+    static const std::regex kNumbered(R"(^\s*[-+(\d])");
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const std::string text = lines[i].get<std::string>();
+        std::smatch m;
+        if (!std::regex_match(text, m, kRandom)) {
+            if (!addOnDefeatStacks(b, text, source, o)) addLine(b, text, source, o);
+            continue;
+        }
+        std::size_t end = i + 1;
+        while (end < lines.size() && !std::regex_search(lines[end].get<std::string>(), kNumbered)) ++end;
+        const double effects = static_cast<double>(end - i - 1);
+        const double every = std::stod(m[1].str()), lasts = std::stod(m[2].str());
+        b.lines.push_back({source, text, true, true, ""});
+        if (effects > 0.0) {
+            LineOptions shared = o;
+            shared.multiplier *= std::min(1.0, every > 0.0 ? lasts / every : 1.0) / effects;
+            for (std::size_t j = i + 1; j < end; ++j) addLine(b, lines[j].get<std::string>(), source, shared);
+        }
+        i = end - 1;
+    }
 }
 
 bool isWeaponSlot(const std::string& slot) {
@@ -405,6 +467,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         s.eruptionMoreCastSpeed = true;
     }
     if (std::regex_search(text, m, kEruptionHits)) s.eruptionHits = std::stod(m[1].str());
+    static const std::regex kWaveToHit(R"((\d+(?:\.\d+)?)% of the damage increase per barrage wave of this skill is also applied to \w+'s hit damage)");
+    if (std::regex_search(text, m, kWaveToHit)) s.barrageWaveToHit = std::stod(m[1].str()) / 100.0;
     // Sentries: "Deals damage once every 1s" / "deals damage 1 time every 1s", "Base Sentry Cast Frequency is 100% of
     // average Weapon Attack Speed", "Skill's max base Sentry quantity is 1".
     if (s.tags & bit(SkillTag::Sentry)) {
@@ -800,6 +864,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         double duration, cooldown;
         std::string condition;   // a gear trigger's ("while standing still")
         bool warcry = false;     // a Warcry's buff ("Casts the skill and lets out a Warcry:")
+        double minInterval = 0.0;   // a gear trigger's cooldown or interval: the buff comes back no sooner
         // Harmonious Field: "+33% additional Empower Effect for this skill for every 1 channeled stack" and "+3s
         // duration" when channelled to max (owner, 2026-10-30: always to max, 5 + Max Channeled Stacks).
         double effectPerStack = 0.0, durationAtMax = 0.0;
@@ -842,22 +907,39 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Lv. 20 Aim while standing still. Interval: 1 s"): the skill's own cooldown still holds the buff back, shortened by
     // Cooldown Recovery Speed and lengthened by Skill Effect Duration like a slotted one (owner, 2026-10-29), and only
     // while the trigger's condition holds. Other triggered skills are not modelled yet.
+    // Other gear-triggered skills (owner, 2026-11-01): a Warcry's buff like a slotted Warcry's; Defensive skills and
+    // skills that only deal damage add nothing (their own damage is not counted). A trigger's cooldown or interval holds
+    // the buff back no sooner than that.
     std::vector<std::tuple<std::string, int, std::string>> triggered;
-    for (const Mod& m : b.mods.mods())
+    std::map<std::string, double> triggerInterval;
+    for (const Mod& m : b.mods.mods()) {
         if (m.stat == "TriggeredSkill")
             triggered.emplace_back(m.group, static_cast<int>(m.value), m.conditions.empty() ? "" : m.conditions.front().flag);
+        if (m.stat == "TriggeredSkillInterval") triggerInterval[m.group] = std::max(triggerInterval[m.group], m.value);
+    }
     for (const auto& [skill, level, condition] : triggered) {
         const nlohmann::json* card = data.skill(skill);
         const std::string name = card ? card->value("name", skill) : skill;
         const TagMask tags = card ? cardTags(*card) : 0;
-        if (card && (tags & bit(SkillTag::Empower))) {
+        const double interval = triggerInterval.contains(skill) ? triggerInterval[skill] : 0.0;
+        if (card && (tags & (bit(SkillTag::Empower) | bit(SkillTag::Warcry)))) {
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
             buff.condition = condition;
+            buff.minInterval = interval;
+            if (tags & bit(SkillTag::Warcry)) {
+                buff.warcry = true;
+                static const std::regex kEach(R"(\b((?:for each|per) enemy affected)\b)", std::regex::icase);
+                for (auto& l : buff.lines) l = std::regex_replace(l.get<std::string>(), kEach, "$1 by warcry");
+            }
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
             continue;
         }
-        if (!card || !(tags & bit(SkillTag::Curse))) {
-            b.lines.push_back({"Triggered: " + name, "Triggers " + name, false, false, "a triggered skill other than a curse or Empower skill is not modelled yet"});
+        if (card && !(tags & bit(SkillTag::Curse))) {
+            b.lines.push_back({"Triggered: " + name, "Triggers " + name, true, true, ""});   // its own damage is not counted
+            continue;
+        }
+        if (!card) {
+            b.lines.push_back({"Triggered: " + name, "Triggers " + name, false, false, "no skill card for " + name});
             continue;
         }
         addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
@@ -1167,6 +1249,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
     // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
     // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
+    double warcriesRecently = 0.0;
     for (const EmpowerBuff& buff : empowerBuffs) {
         const EvalContext ctx{buff.tags, 0, &b.config, buff.name, nullptr};
         if (buff.effectPerStack > 0.0) {
@@ -1174,19 +1257,31 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             addLines(b, nlohmann::json::array({std::format("+{:g}% additional Empower Effect", buff.effectPerStack * stacks)}),
                      "Empower: " + buff.name, {.scope = buff.name});
         }
-        const double duration = (buff.duration + buff.durationAtMax) *
-                                (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
-                                b.mods.more({"SkillEffectDuration"}, ctx);
+        double duration = (buff.duration + buff.durationAtMax) *
+                          (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
+                          b.mods.more({"SkillEffectDuration"}, ctx);
+        // "+1% additional duration for the current Warcry for each enemy affected by Warcry" (owner, 2026-11-01): the
+        // enemies it affects as SkillDps counts them (an Elite dummy is 5, plus the minimum), or the Config's.
+        if (buff.warcry)
+            if (const double perEnemy = b.mods.sum(ModType::Base, {"WarcryDurationPerEnemy"}, ctx); perEnemy != 0.0) {
+                const double enemies = b.config.var("enemies affected by warcry")
+                                           .value_or(b.config.var("enemy count")
+                                                         .value_or(b.config.flag("not fighting an elite") ? 1.0 : constants::kEliteEnemyCount) +
+                                                     b.mods.sum(ModType::Base, {"WarcryMinEnemies"}, ctx));
+                duration *= std::max(0.0, 1.0 + perEnemy / 100.0 * enemies);
+            }
         // A Warcry also takes Warcry Cooldown Recovery Speed (ASSUMED: in the same sum).
         const double recovery =
             (1.0 + b.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0 +
              (buff.warcry ? b.mods.sum(ModType::Increased, {"WarcryCooldownRecoverySpeed"}, ctx) / 100.0 : 0.0)) *
             b.mods.more({"CooldownRecoverySpeed"}, ctx);
         double uptime = 1.0;
-        if (duration > 0.0 && buff.cooldown > 0.0 && recovery > 0.0)
-            uptime = std::clamp(duration / (buff.cooldown / recovery), 0.0, 1.0);
+        const double cycle = std::max(recovery > 0.0 ? buff.cooldown / recovery : 0.0, buff.minInterval);
+        if (duration > 0.0 && cycle > 0.0) uptime = std::clamp(duration / cycle, 0.0, 1.0);
         uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
-        b.buffUptimes.push_back({buff.name, uptime, duration, recovery > 0.0 ? buff.cooldown / recovery : 0.0});
+        b.buffUptimes.push_back({buff.name, uptime, duration, cycle});
+        // "For each time Warcry has been cast recently" (owner, 2026-11-01): each Warcry's casts of the last 4 s.
+        if (buff.warcry && cycle > 0.0) warcriesRecently += constants::kRecentlySeconds / cycle;
         if (buff.warcry)
             addLines(b, buff.lines, "Warcry: " + buff.name,
                      {.multiplier = uptime, .effectStat = "WarcryEffect", .effectScope = buff.name, .condition = buff.condition});
@@ -1194,6 +1289,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             addLines(b, buff.lines, "Empower: " + buff.name,
                      {.multiplier = uptime, .effectStat = "EmpowerEffect", .effectScope = buff.name, .condition = buff.condition});
     }
+
+    b.config.vars.try_emplace("warcries cast recently", warcriesRecently);
 
     // Selena (owner, 2026-10-28). Silencing Severance: the Main Terra Skill is supported by Activation Medium: Terra
     // (+30% additional damage, seals 20% Mana, or Life with Drenched Hem). The Terra follows you, so the dummy is always
