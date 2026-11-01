@@ -193131,7 +193131,8 @@
      "This skill summons up to 4 Minions"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Trog 2nd General": {
   "slug": "Module_Trog_2nd_General",
@@ -193532,7 +193533,8 @@
      "+1% additional damage for Minions summoned by this skill for every 5 Strength the summoner has"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Dwarven Automaton": {
   "slug": "Module_Dwarven_Automaton",
@@ -193975,7 +193977,8 @@
      "Converts 100% of Physical Damage dealt by Minions summoned by this skill to Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Trog Mage": {
   "slug": "Module_Trog_Mage",
@@ -194376,7 +194379,8 @@
      "+1 to Barrage Skill Total Waves for Minions summoned by this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Goblin Priest of Elements": {
   "slug": "Module_Goblin_Priest_of_Elements",
@@ -194736,7 +194740,8 @@
      "This skill summons up to 4 Minions"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Medium Ember Automaton": {
   "slug": "Module_Medium_Ember_Automaton",
@@ -195137,7 +195142,8 @@
      "0.5% Skill Area for Minions summoned by this skill for every 1 Command"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Huge Ember Automaton": {
   "slug": "Module_Huge_Ember_Automaton",
@@ -195580,7 +195586,8 @@
      "Converts 100% of Physical Damage dealt by Minions summoned by this skill to Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Ent Great Elder": {
   "slug": "Module_Ent_Great_Elder",
@@ -195981,7 +195988,8 @@
      "Minions summoned by this skill gain Profane on hit. Interval: 1s"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Ratlin Stormer Captain": {
   "slug": "Module_Ratlin_Stormer_Captain",
@@ -196383,7 +196391,8 @@
      "Converts 100% of Physical Damage dealt by Minions summoned by this skill to Fire Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Chief Machinist": {
   "slug": "Module_Chief_Machinist",
@@ -196743,7 +196752,8 @@
      "This skill summons up to 4 Minions"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Lean Phantom": {
   "slug": "Module_Lean_Phantom",
@@ -197145,7 +197155,8 @@
      "Converts 100% of Physical Damage dealt by Minions summoned by this skill to Erosion Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: God of Swords": {
   "slug": "Module_God_of_Swords",
@@ -197546,7 +197557,8 @@
      "+3% Attack Speed for every Critical Strike landed by Minions summoned by this skill recently. Stacks up to 30 time(s)"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Tyrant": {
   "slug": "Module_Tyrant",
@@ -197947,7 +197959,8 @@
      "+1% additional damage for Minions summoned by this skill for every +1% Steep Strike chance the summoner has"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Ichi Storm": {
   "slug": "Module_Ichi_Storm",
@@ -198389,7 +198402,8 @@
      "45% of the Projectile Speed bonus of Minions summoned by this skill is also applied to the additional bonus for Projectile Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Sand Giant": {
   "slug": "Module_Sand_Giant",
@@ -198790,7 +198804,8 @@
      "+2 to Parabolic Projectile Split Quantity for Minions summoned by this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Einherjar Elder Sage": {
   "slug": "Module_Einherjar_Elder_Sage",
@@ -199150,7 +199165,8 @@
      "This skill summons up to 4 Minions"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Aember Winged Beast": {
   "slug": "Module_Aember_Winged_Beast",
@@ -199552,7 +199568,8 @@
      "Converts 100% of Physical Damage dealt by Minions summoned by this skill to Cold Damage"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Module: Punisher": {
   "slug": "Module_Punisher",
@@ -199953,7 +199970,8 @@
      "+2% additional damage for every +5% Skill Area of Minions summoned by this skill"
     ]
    }
-  ]
+  ],
+  "category": "active"
  },
  "Tartarus: Black Hole I": {
   "slug": "Tartarus_Black_Hole_I",

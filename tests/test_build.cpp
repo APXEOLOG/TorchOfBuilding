@@ -5279,3 +5279,15 @@ TEST_CASE("tlidb lookups, 2026-11-01: Torment sources and effect, Meditate, Crow
                               "Upon reaching the cap of Meditate, Critical Strikes can lose no more than 10 Fervor Rating, with an interval of 3 s"})
         CHECK(parseModLine(inert).inert);
 }
+
+TEST_CASE("Synthetic Troop Modules can be picked for an active skill slot") {
+    // Alpha feedback (Mia, 2026-11-01): a Module could not be set as a skill. tlidb's Active and Passive Skill pages
+    // leave Modules out, so the scraper's skilltypes step marks them active (they sit in an active slot in game).
+    int modules = 0;
+    for (const auto& [name, card] : gameData().skills.items()) {
+        if (!name.starts_with("Module:")) continue;
+        ++modules;
+        CHECK(card.value("category", "") == "active");
+    }
+    CHECK(modules >= 18);
+}

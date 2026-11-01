@@ -1131,6 +1131,11 @@ def cmd_skilltypes(f: Fetcher) -> None:
         for slug in re.findall(r'class="flex-grow-1[^"]*"><a [^>]*href="([^"/#?]+)"', f.get(page)):
             if slug in by_slug:
                 skills[by_slug[slug]]["category"] = category
+    # Synthetic Troop Modules are on neither index page; in game they sit in an active skill slot (the game log puts
+    # them there; alpha feedback 2026-11-01: a Module could not be picked).
+    for card in skills.values():
+        if not card.get("category") and card.get("name", "").startswith("Module:") and "Synthetic Troop" in card.get("tags", []):
+            card["category"] = "active"
     counts = {c: sum(1 for card in skills.values() if card.get("category") == c) for c in ("active", "passive")}
     print(f"  {counts['active']} active, {counts['passive']} passive")
     write_json("skills.json", skills)
@@ -1138,7 +1143,7 @@ def cmd_skilltypes(f: Fetcher) -> None:
 
 ICON_DIR = REPO_ROOT / "data" / "icons"
 ICON_INDEXES = ("Active_Skill", "Support_Skill", "Passive_Skill", "Activation_Medium_Skill",
-                "Magnificent_Support_Skill", "Noble_Support_Skill")
+                "Magnificent_Support_Skill", "Noble_Support_Skill", "Modularization_Skill")   # Modules and their supports
 
 
 def cmd_icons(f: Fetcher, size: int) -> None:
