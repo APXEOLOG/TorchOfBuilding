@@ -16,7 +16,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QSpinBox>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -268,6 +270,63 @@ QStringList jsonLines(const nlohmann::json& lines) {
     for (const auto& l : lines) out << qs(l.get<std::string>());
     return out;
 }
+
+// A Fate inventory tile: the Fate's picture on the left and its whole name beside it, wrapped over up to three lines
+// (the names run to 32 characters; under the picture they were cut to "Critical Strik...").
+class FateTileDelegate : public QStyledItemDelegate {
+public:
+    static constexpr QSize kTile{176, 54};   // the narrowest tile; FateList widens them to fill each row
+    explicit FateTileDelegate(QListView* view) : QStyledItemDelegate(view), view_(view) {}
+
+    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override { return view_->gridSize(); }
+
+    void paint(QPainter* p, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        const QRectF box = QRectF(option.rect).adjusted(2.5, 2.5, -2.5, -2.5);
+        const bool selected = option.state & QStyle::State_Selected;
+        const bool hovered = option.state & QStyle::State_MouseOver;
+        p->setPen(QPen(selected ? QColor("#c99a4a") : hovered ? QColor("#888888") : QColor("#3a3a3a"), 1.0));
+        p->setBrush(selected ? QColor("#5a4a2a") : QColor("#26262a"));
+        p->drawRoundedRect(box, 3, 3);
+        const int icon = 36;
+        const QRect iconRect(option.rect.left() + 8, option.rect.center().y() - icon / 2, icon, icon);
+        index.data(Qt::DecorationRole).value<QIcon>().paint(p, iconRect);
+        const QRect textRect = option.rect.adjusted(icon + 14, 4, -6, -4);
+        QFont font = option.font;
+        const QFontMetrics fm(font);
+        // Wrapped at word breaks; a fourth line would be cut, so the last shown line ends in "..." then.
+        QString text = index.data(Qt::DisplayRole).toString();
+        const QRect needed = fm.boundingRect(textRect, Qt::TextWordWrap, text);
+        if (needed.height() > textRect.height())
+            while (text.size() > 1 && fm.boundingRect(textRect, Qt::TextWordWrap, text + "...").height() > textRect.height())
+                text.chop(1);
+        if (text != index.data(Qt::DisplayRole).toString()) text = text.trimmed() + "...";
+        p->setFont(font);
+        p->setPen(index.data(Qt::ForegroundRole).value<QBrush>().color());
+        p->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, text);
+        p->restore();
+    }
+
+private:
+    QListView* view_;
+};
+
+// The inventory's list: as many tiles to a row as fit at their narrowest, then each widened to share the row. The
+// scroll bar stays, so the width does not change as it comes and goes, and a few pixels are left spare: a row that
+// exactly fills the width wraps its last tile, which left a gap down the right side.
+class FateList : public QListWidget {
+public:
+    FateList() { setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn); }
+
+protected:
+    void resizeEvent(QResizeEvent* e) override {
+        const int width = viewport()->width() - 4;
+        const int columns = std::max(1, width / FateTileDelegate::kTile.width());
+        setGridSize(QSize(std::max(FateTileDelegate::kTile.width(), width / columns), FateTileDelegate::kTile.height()));
+        QListWidget::resizeEvent(e);
+    }
+};
 
 } // namespace
 
@@ -653,20 +712,21 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     for (const auto& [tab, kind] : {std::pair{"All", ""}, {"Medium", "Medium Fate"}, {"Kismet", "Kismet"}, {"Dual", "Dual Kismet"}})
         fateKinds_->setTabData(fateKinds_->addTab(tab), QString(kind));
     invLayout->addWidget(fateKinds_);
-    fateList_ = new QListWidget;
+    fateList_ = new FateList;
     fateList_->setObjectName("fateInventory");
-    fateList_->setViewMode(QListView::IconMode);
+    // Tiles in rows, as many to a row as fit, each with its picture and whole name (FateTileDelegate).
+    fateList_->setViewMode(QListView::ListMode);
+    fateList_->setFlow(QListView::LeftToRight);
+    fateList_->setWrapping(true);
     fateList_->setResizeMode(QListView::Adjust);
     fateList_->setMovement(QListView::Static);
-    fateList_->setWordWrap(true);
-    fateList_->setIconSize(QSize(40, 40));
-    fateList_->setGridSize(QSize(100, 92));
+    fateList_->setGridSize(FateTileDelegate::kTile);
     fateList_->setUniformItemSizes(true);
+    fateList_->setItemDelegate(new FateTileDelegate(fateList_));
+    fateList_->setMouseTracking(true);
+    fateList_->viewport()->setAttribute(Qt::WA_Hover);
     fateList_->setMinimumHeight(300);
-    fateList_->setStyleSheet("QListWidget { background: #1c1c20; border: 1px solid #3a3a3a; }"
-                             "QListWidget::item { border: 1px solid #3a3a3a; background: #26262a; }"
-                             "QListWidget::item:hover { border: 1px solid #888; }"
-                             "QListWidget::item:selected { background: #5a4a2a; border: 1px solid #c99a4a; }");
+    fateList_->setStyleSheet("QListWidget { background: #1c1c20; border: 1px solid #3a3a3a; }");
     invLayout->addWidget(fateList_, 1);
     side->addWidget(inventory_, 10);
 

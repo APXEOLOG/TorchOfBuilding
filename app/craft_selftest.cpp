@@ -1499,6 +1499,20 @@ int main(int argc, char* argv[]) {
         check(inventory.size() == 3 && inventory[0].endsWith("(worn: Origin)") && inventory[2].endsWith("(worn: Progress)"),
               "an older build's worn memories go into the memory inventory");
         shot(&page, "hero_youga.png");
+        {   // A small window: the portrait shrinks and the board keeps its room (owner, 2026-11-01).
+            QWidget holder;
+            holder.resize(620, 760);
+            HeroEditor small(game.traits, data.crafting, &holder);
+            small.setSkills(game.skills);
+            small.setBuild(&youga);
+            small.resize(620, 760);
+            holder.show();
+            QApplication::processEvents();
+            const auto* portrait = small.findChild<QLabel*>("heroPortrait");
+            check(portrait && portrait->width() >= 150 && portrait->width() <= 200, "in a small window the hero portrait shrinks");
+            if (shots) holder.grab().save(QDir(shots).filePath("hero_youga_small.png"));
+            holder.hide();
+        }
         page.showTraitCard("I Need Not Lift a Finger");
         bool matched = false;
         for (QLabel* l : page.hoverCard()->findChildren<QLabel*>()) matched = matched || l->text() == "Memory of Progress Level50";
@@ -2648,6 +2662,15 @@ int main(int argc, char* argv[]) {
             };
             auto label = [&](const char* name) { return shown.findChild<QLabel*>(name)->text(); };
             shown.select({0, Part::Node, 2});   // Dreamweaver's Micro node 3
+            if (const char* shot = env("TOB_FATE_SHOT")) {   // optional: the inventory as the window shows it
+                shown.show();
+                for (const int width : {1400, 1650, 1900, 2300}) {   // the rows fill the width at each
+                    shown.resize(width, 900);
+                    QApplication::processEvents();
+                    inventory->parentWidget()->grab().save(QString(shot).replace(".png", QString("_%1.png").arg(width)));
+                }
+                shown.hide();
+            }
             check(label("nodeText").contains("Original node"), "an empty node shows its original node");
             check(tile(micro) && std::all_of(data.fates.begin(), data.fates.end(), [&](const nlohmann::json& f) {
                       return (f.value("slot", "") == "micro") == (tile(f.value("name", "")) != nullptr);

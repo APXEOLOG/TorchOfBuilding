@@ -178,6 +178,7 @@ private:
     void boardClicked(int index);
     void boardHovered(int index);
     void applyTheme();
+    void fitPortrait();   // the portrait's size from the page's width
     void showCardAt(const QRect& globalAnchor);
     void clearCard();
     void buildEnhancing(int i);
@@ -218,6 +219,8 @@ private:
     QTabBar* pageTabs_;
     QStackedWidget* pages_;
     QLabel* portrait_;
+    QPixmap portraitPicture_;   // the hero's picture at full size, scaled to the portrait by fitPortrait
+    QWidget* traitPage_ = nullptr;
     QLabel* heroName_;
     QLabel* treeName_;
     TraitBoard* board_;

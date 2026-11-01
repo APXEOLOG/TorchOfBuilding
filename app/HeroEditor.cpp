@@ -14,6 +14,7 @@
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QEvent>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -155,6 +156,23 @@ QString exclusiveTree(const QString& text) {
     const QStringList parts = text.mid(at + key.size()).split('|');
     return parts.size() > 1 ? parts.last().trimmed() : QStringLiteral("?");
 }
+
+// Calls `onResize` whenever the watched widget is resized.
+class ResizeWatcher : public QObject {
+public:
+    ResizeWatcher(QWidget* watched, std::function<void()> onResize) : QObject(watched), onResize_(std::move(onResize)) {
+        watched->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* e) override {
+        if (e->type() == QEvent::Resize) onResize_();
+        return false;
+    }
+
+private:
+    std::function<void()> onResize_;
+};
 
 } // namespace
 
@@ -306,6 +324,8 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
     pageLayout->addWidget(pageTabs_);
     pages_ = new QStackedWidget;
     auto* traitPage = new QWidget;
+    traitPage_ = traitPage;
+    new ResizeWatcher(traitPage, [this] { fitPortrait(); });
     auto* traitRow = new QHBoxLayout(traitPage);
     auto* left = new QVBoxLayout;
     auto* change = new QPushButton("Change Hero");
@@ -318,7 +338,9 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
     left->addWidget(change, 0, Qt::AlignLeft);
     left->addSpacing(8);
     portrait_ = new QLabel;
-    portrait_->setFixedSize(300, 340);
+    portrait_->setObjectName("heroPortrait");
+    portrait_->setMinimumSize(150, 170);
+    portrait_->setMaximumSize(300, 340);
     portrait_->setAlignment(Qt::AlignCenter);
     left->addWidget(portrait_);
     heroName_ = new QLabel;
@@ -2168,6 +2190,20 @@ QDialog* HeroEditor::changeHeroDialog() {
     return d;
 }
 
+// The portrait takes up to 30% of the page's width, between 150 and 300 px, so a small window leaves the trait board
+// room (owner, 2026-11-01: in a small window the picture took most of the tab).
+void HeroEditor::fitPortrait() {
+    if (!traitPage_) return;
+    const int width = std::clamp(traitPage_->width() * 3 / 10, 150, 300);
+    // Its least width stays the smallest portrait's, so the page can still be narrowed past the current one.
+    portrait_->setMinimumSize(150, width * 340 / 300);
+    portrait_->setMaximumSize(width, width * 340 / 300);
+    portrait_->resize(width, width * 340 / 300);
+    heroName_->setMaximumWidth(width);
+    if (!portraitPicture_.isNull())
+        portrait_->setPixmap(portraitPicture_.scaled(width - 10, width - 10, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+}
+
 void HeroEditor::applyTheme() {
     if (!build_) return;
     const nlohmann::json* t = tree();
@@ -2186,9 +2222,9 @@ void HeroEditor::applyTheme() {
     const QColor top = QColor::fromHsvF(h, 0.5f, 0.11f), bottom = QColor::fromHsvF(h, 0.55f, 0.26f);
     page_->setStyleSheet(QString("#heroPage { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %1, stop:1 %2); }")
                              .arg(top.name(), bottom.name()));
-    QPixmap picture = t ? heroImage(slug) : QPixmap();
-    if (!picture.isNull()) portrait_->setPixmap(picture.scaled(290, 290, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    else portrait_->setText(t ? "(no picture)" : "No hero");
+    portraitPicture_ = t ? heroImage(slug) : QPixmap();
+    if (portraitPicture_.isNull()) portrait_->setText(t ? "(no picture)" : "No hero");
+    fitPortrait();
     portrait_->setStyleSheet(QString("QLabel { border: 1px solid %1; color: #b8b2c4; background: qradialgradient(cx:0.5, cy:0.45, "
                                      "radius:0.7, fx:0.5, fy:0.45, stop:0 %2, stop:1 %3); }")
                                  .arg(accent_.name(), QColor::fromHsvF(h, 0.6f, 0.45f).name(), top.name()));
