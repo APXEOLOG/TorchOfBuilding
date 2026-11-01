@@ -49,7 +49,7 @@ bool isModelledStat(std::string_view stat) {
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
         "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "GainAttackAggression", "AttackAggressionEffect", "Hasten",
-        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "Conspire", "JoinedForces", "AttackSpeed",
+        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "NoMainStatDamage", "PhysicalTakenAsLightning", "HastenEffect", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
         "WeaponBaseMin", "WeaponBaseMax", "WeaponAddedMin", "WeaponAddedMax", "WeaponDamage", "WeaponAttackSpeed",
         "WeaponCritRating",
@@ -378,6 +378,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
     // An enemy debuff from the main skill or from another active skill (owner, 2026-11-01: any source counts).
     auto enemyGets = [&](std::string_view stat) { return flagSet(stat) || build.externalDebuffs.contains(std::string(stat)); };
+    // Goddess of Knowledge's Dirge: "The base main attribute no longer additionally increases damage".
+    const double mainStatPerPoint = flagSet("NoMainStatDamage") ? 0.0 : kMainStatDamagePerPoint;
+    // Shadowdancer's Dirge: "Converts Physical Damage taken by enemies within 10m to Lightning Damage". Physical damage is
+    // mitigated as Lightning (resistance, Penetration, the non-physical armor cut, Lightning damage taken) but keeps its
+    // Physical bonuses (owner, 2026-11-01).
+    const bool physicalTakenAsLightning = flagSet("PhysicalTakenAsLightning");
+    auto mitigatedAs = [&](DamageType t) {
+        return physicalTakenAsLightning && t == DamageType::Physical ? DamageType::Lightning : t;
+    };
     // Sentries (tlidb Sentry manual, owner 2026-10-30): the main skill's Sentries cast on their own, all of them up on
     // the dummy at once: the card's base quantity + Max Sentry Quantity, at most 4 (like Tangles). Each casts at Cast
     // Frequency, worked out like Attack or Cast Speed, which do not count: only Co-resonance's "Cast Speed bonus and
@@ -1090,9 +1099,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         break;
     }
     // Hasten (tlidb "Quickness"): additionally +8% attack and cast speed.
-    if (flagSet("Hasten") || cfg.flag("hasten")) {
-        db.add(builtin("CastSpeed", ModType::Additional, 8.0, "Hasten"));
-        db.add(builtin("AttackSpeed", ModType::Additional, 8.0, "Hasten"));
+    if (flagSet("Hasten") || cfg.flag("hasten")) {   // scaled by "+X% Hasten Effect"
+        for (const char* stat : {"CastSpeed", "AttackSpeed"}) {
+            Mod m = builtin(stat, ModType::Additional, 8.0, "Hasten");
+            m.effectStat = "HastenEffect";
+            db.add(m);
+        }
     }
     // "25% of bonuses to Projectile Speed for this skill (up to 200%) also apply to this skill's additional damage"
     // (Rain of Arrows): the increased Projectile Speed bonuses only, not additional Projectile Speed (owner,
@@ -1904,7 +1916,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double mainStat = 0.0;
         for (const std::string& st : s.mainStats) mainStat += attribute(st);
         const double skillFactor =
-            skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0);
+            skillLevelDamageMultiplier(s.level) * (1.0 + mainStatPerPoint * mainStat / 100.0);
 
         std::map<std::string, double> inflictRate;   // ailment -> applications a second, for "Reaps ... when inflicting X"
         for (const AilmentDef& a : kAilments) {
@@ -2475,7 +2487,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (sentry) st.speedInc = (sentryFrequency(ctx, st.speedInc, 1.0) - 1.0) * 100.0;
             double mainStat = 0.0;
             for (const std::string& name : s.mainStats) mainStat += attribute(name);
-            const double common = skillLevelDamageMultiplier(s.level) * (1.0 + kMainStatDamagePerPoint * mainStat / 100.0) *
+            const double common = skillLevelDamageMultiplier(s.level) * (1.0 + mainStatPerPoint * mainStat / 100.0) *
                                   (1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
             const double critMultiplier = 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
             const double onCrit = db.more({"CritHitDamage", "CritDamageTaken"}, ctx);
@@ -2516,17 +2528,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 // Law of Trinity: no conversion, and each type's hit and crit hit kept apart to weigh them below.
                 std::array<double, kDamageTypeCount> typeHit{}, typeCrit{};
                 for (const DamagePortion& p : withGained(applyConversions(raw, trinity > 0.0 ? std::vector<Conversion>{} : conversions))) {
+                    const DamageType taken = mitigatedAs(p.type);
                     EvalContext finalCtx = hctx, historyCtx = hctx;
-                    finalCtx.damageTypes = bit(p.type);
+                    finalCtx.damageTypes = bit(taken);
                     historyCtx.damageTypes = p.history;
                     double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
                                db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken", "HitDamageTaken"}, finalCtx);
-                    if (cfg.flag("frostbitten") && p.type == DamageType::Cold)
+                    if (cfg.flag("frostbitten") && taken == DamageType::Cold)
                         v *= 1.0 + r.frostbiteRating / 100.0 *
                                        (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, finalCtx) / 100.0);
-                    if (p.type != DamageType::Physical)
+                    if (taken != DamageType::Physical)
                         v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, finalCtx)) / 100.0;
-                    v *= 1.0 - ((p.type == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
+                    v *= 1.0 - ((taken == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
                                 db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
                     const double onCritV = v * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, historyCtx)) / 100.0) *
                                            db.more({"CritHitDamage", "CritDamageTaken"}, historyCtx);
@@ -3102,33 +3115,37 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     factor(std::format("Skill level {}", s.level), skillLevelDamageMultiplier(s.level));
     double mainStat = 0.0;
     for (const std::string& st : s.mainStats) mainStat += attribute(st);
-    factor(std::format("Main stats ({:.0f})", mainStat), 1.0 + kMainStatDamagePerPoint * mainStat / 100.0);
+    factor(std::format("Main stats ({:.0f})", mainStat), 1.0 + mainStatPerPoint * mainStat / 100.0);
     const double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, hitCtx);
     factor(std::format("Increased damage (+{:.1f}%)", inc), 1.0 + inc / 100.0);
     factor("Additional damage", db.more({"Damage", "HitDamage"}, hitCtx));
-    factor("Enemy damage taken", db.more({"DamageTaken", "HitDamageTaken"}, hitCtx));
+    // The enemy's side (damage taken, Frostbite, resistance, armor) by the type the damage is taken as.
+    const DamageType takenType = mitigatedAs(s.damageType);
+    EvalContext takenCtx = hitCtx;
+    if (takenType != s.damageType) takenCtx.damageTypes = bit(takenType);
+    factor("Enemy damage taken", db.more({"DamageTaken", "HitDamageTaken"}, takenCtx));
     // Every source behind those three, to compare with the character sheet (which leaves out conditional ones).
     for (const auto& [type, section] : {std::pair{ModType::Increased, "Increased damage"},
                                         std::pair{ModType::Additional, "Additional damage"},
                                         std::pair{ModType::Bucket, "Additional damage"}})
         for (const auto& c : db.contributions(type, {"Damage", "HitDamage"}, hitCtx))
             r.breakdown.add(section, std::format("{:+.4g}% {}", c.value, c.mod->source));
-    for (const auto& c : db.contributions(ModType::Additional, {"DamageTaken", "HitDamageTaken"}, hitCtx))
+    for (const auto& c : db.contributions(ModType::Additional, {"DamageTaken", "HitDamageTaken"}, takenCtx))
         r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {}", c.value, c.mod->source));
     for (const auto& c : db.contributions(ModType::Additional, {"CritDamageTaken"}, hitCtx))
         r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {} (Critical Strikes only)", c.value, c.mod->source));
 
-    if (cfg.flag("frostbitten") && s.damageType == DamageType::Cold) {
-        const double effect = db.sum(ModType::Increased, {"FrostbiteEffect"}, hitCtx);
+    if (cfg.flag("frostbitten") && takenType == DamageType::Cold) {
+        const double effect = db.sum(ModType::Increased, {"FrostbiteEffect"}, takenCtx);
         factor(std::format("Frostbite ({:.0f} rating, +{:.0f}% effect)", r.frostbiteRating, effect),
                1.0 + r.frostbiteRating / 100.0 * (1.0 + effect / 100.0));
     }
-    if (s.damageType != DamageType::Physical) {
-        const double res = build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, hitCtx);
+    if (takenType != DamageType::Physical) {
+        const double res = build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, takenCtx);
         factor(std::format("Enemy resistance {:.1f}%", res), 1.0 - res / 100.0);
     }
-    const double armor = (s.damageType == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
-                         db.sum(ModType::Base, {"ArmorPenetration"}, hitCtx);
+    const double armor = (takenType == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
+                         db.sum(ModType::Base, {"ArmorPenetration"}, takenCtx);
     factor(std::format("Enemy armor mitigation {:.1f}%", armor), 1.0 - armor / 100.0);
 
     // Converted and gained damage: each portion goes through its own type's scaling and mitigation, shown as one
@@ -3136,7 +3153,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // typed crit lines ("+21% Fire Critical Strike Damage", "+14% additional Cold Damage on Critical Strike").
     std::vector<std::pair<double, DamageTypeMask>> hitShares;
     {
-        auto typeFactor = [&](DamageType t, DamageTypeMask history) {
+        auto typeFactor = [&](DamageType own, DamageTypeMask history) {
+            const DamageType t = mitigatedAs(own);
             EvalContext fc = ctx, hc = ctx;
             fc.damageTypes = bit(t);
             hc.damageTypes = history;

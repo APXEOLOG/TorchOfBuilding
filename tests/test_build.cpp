@@ -390,6 +390,68 @@ TEST_CASE("A belt's Blending Ritual does not stack with the same core talent") {
     CHECK(calculateMainSkillDps(b).dps == Approx(3.868e12).epsilon(0.005));
 }
 
+// A Vorax limb's grafted legendary affixes are inactive while that legendary is worn (owner, 2026-11-01; the game's card
+// shows "Howling Wind:Gale(Inactive)"). Girth's Vorax ring has two Dawn Break grafts; with Dawn Break worn as his other
+// ring they add nothing, and the DPS is the same as the limb without them.
+TEST_CASE("Vorax grafts are inactive while their legendary is worn") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Girth_Rosa.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    build["skills"]["main"] = "Berserking Blade";
+    for (auto& item : build["items"])
+        if (item["slot"] == "Ring 1")
+            item = {{"slot", "Ring 1"},
+                    {"name", "Dawn Break"},
+                    {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "Dawn Break"}}}}},
+                    {"lines", {"+35 Max Life", "+750 Armor and Evasion", "+50 Strength", "Have Fervor",
+                               "Has 65 point(s) of fixed Fervor Rating", "+1% additional damage per 2 Fervor Rating"}}};
+    const BuildState worn = loadBuild(gameData(), build);
+    int inactive = 0;
+    for (const LineReport& l : worn.lines)
+        if (l.source.starts_with("Gear: Ring 2") && l.error == "inactive: grafted from Dawn Break, which is worn") ++inactive;
+    CHECK(inactive == 2);
+    nlohmann::json without = build;
+    for (auto& item : without["items"])
+        if (item["slot"] == "Ring 2") {
+            item["craft"].erase("organ");
+            auto& lines = item["lines"];
+            lines.erase(std::remove_if(lines.begin(), lines.end(), [](const nlohmann::json& l) {
+                            return l == "Have Fervor" || l == "+1% additional damage per 2 Fervor Rating";
+                        }), lines.end());
+        }
+    CHECK(calculateMainSkillDps(worn).dps == Approx(calculateMainSkillDps(loadBuild(gameData(), without)).dps));
+    // Without Dawn Break worn, the grafts work.
+    std::ifstream again(std::string(TOB_DATA_DIR) + "/builds/Girth_Rosa.json");
+    const BuildState own = loadBuild(gameData(), nlohmann::json::parse(again));
+    CHECK(std::none_of(own.lines.begin(), own.lines.end(),
+                       [](const LineReport& l) { return l.error.starts_with("inactive: grafted from"); }));
+}
+
+// Pantheon's Elegy is the exception (owner, 2026-11-01): a grafted Dirge works beside a worn Pantheon's Elegy with
+// another god's Dirge; its own god's Dirge does not. ASSUMED (owner unsure: let them work for now): its other grafted
+// lines work. A saved graft's "resolved" lines are the item lines it placed.
+TEST_CASE("A grafted Pantheon's Elegy Dirge works beside another god's Pantheon's Elegy") {
+    auto build = [](const std::string& wornDirge, const std::string& graftDirge) {
+        nlohmann::json limb = {{"slot", "Helmet"},
+                               {"name", "Vorax Limb: Head"},
+                               {"craft", {{"kind", "vorax"},
+                                          {"organ", {{"legendary", "Pantheon's Elegy"},
+                                                     {"lines", {{{"text", graftDirge}, {"resolved", {graftDirge}}},
+                                                                {{"text", "+6% Movement Speed"}, {"resolved", {"+6% Movement Speed"}}}}}}}}},
+                               {"lines", {"+20 Max Life", graftDirge, "+6% Movement Speed"}}};
+        nlohmann::json elegy = {{"slot", "Chest"},
+                                {"name", "Pantheon's Elegy"},
+                                {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "Pantheon's Elegy"}}}}},
+                                {"lines", {"+110 Max Life", "+6% Movement Speed", wornDirge}}};
+        nlohmann::json b = {{"items", {limb, elegy}}};
+        std::vector<std::string> dead;
+        for (const LineReport& l : loadBuild(gameData(), b).lines)
+            if (l.error.starts_with("inactive: grafted from")) dead.push_back(l.line);
+        return dead;
+    };
+    CHECK(build("God of Might's Dirge", "God of War's Dirge").empty());
+    CHECK(build("God of War's Dirge", "God of War's Dirge") == std::vector<std::string>{"God of War's Dirge"});
+}
+
 // A legendary keeps its base's own line (tlidb shows it above the affixes): gear stats, and a jewellery or belt base's
 // line, which tlidb keeps in another block ("+24 Intelligence" on Immolating World). Phantom's page also shows other
 // items (Frantic Shadow), whose weapon stats are not Phantom's.
@@ -5290,4 +5352,97 @@ TEST_CASE("Synthetic Troop Modules can be picked for an active skill slot") {
         CHECK(card.value("category", "") == "active");
     }
     CHECK(modules >= 18);
+}
+
+TEST_CASE("Pantheon's Elegy: a Dirge stands for its lines, and a Corroded one adds its line") {
+    // Alpha feedback (Mia, 2026-11-01): the Dirges were not supported. Their lines are tlidb's hover cards
+    // (keystones.json); a Corroded belt's Dirge comes with one more line after the name.
+    GameData data = attackData();
+    data.keystones = gameData().keystones;
+    data.skills["Test Strike"]["stats"]["Main Stat"] = "Strength";
+    auto run = [&](std::vector<std::string> lines, std::string weapon = "") {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json belt = {{"slot", "Belt"}, {"name", "Pantheon's Elegy"}, {"lines", lines}};
+        build["items"].push_back(belt);
+        if (!weapon.empty()) build["items"][0]["craft"] = {{"type", weapon}};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const SkillDpsResult plain = run({});
+    REQUIRE(plain.critChance < 1.0);
+    // God of War's Dirge: "Guaranteed to land Critical Strikes".
+    const SkillDpsResult war = run({"God of War's Dirge"});
+    CHECK(war.critChance == Approx(1.0));
+    CHECK(run({"God of War's Dirge +20% additional damage on Critical Strike"}).dps == Approx(war.dps * 1.20));
+    // God of Machines's Dirge: the main Spell is also triggered every 0.2 s, 5 more casts a second.
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        const double own = calculateMainSkillDps(loadBuild(data, build)).castsPerSecond;
+        build["items"].push_back({{"slot", "Belt"}, {"name", "Pantheon's Elegy"}, {"lines", {"God of Machines's Dirge"}}});
+        CHECK(calculateMainSkillDps(loadBuild(data, build)).castsPerSecond == Approx(own + 5.0));
+    }
+    // Goddess of Knowledge's Dirge: the main attribute no longer adds damage, so Strength does nothing.
+    const double noStr = run({"The base main attribute no longer additionally increases damage"}).dps;
+    CHECK(run({"The base main attribute no longer additionally increases damage", "+200 Strength"}).dps == Approx(noStr));
+    CHECK(run({"+200 Strength"}).dps > plain.dps);
+    // Bladerunner's Dirge: each line holds only with its weapon worn.
+    CHECK(run({"+100% Critical Strike Damage while wielding a Dagger"}).dps == Approx(plain.dps));
+    CHECK(run({"+100% Critical Strike Damage while wielding a Dagger"}, "Dagger").dps > plain.dps);
+    const ParseResult ms = parseModLine("Multistrikes deal 40% increasing damage while wielding a Sword");
+    REQUIRE(ms.ok);
+    REQUIRE(ms.mods.size() == 1);
+    CHECK(ms.mods[0].stat == "MultistrikeIncrement");
+    REQUIRE(ms.mods[0].conditions.size() == 1);
+    CHECK(ms.mods[0].conditions[0].flag == "wielding a sword");
+    // Ranger's Dirge: both Aggressions and +200% of their Effect while the build has Fervor.
+    const ParseResult ranger = parseModLine("While having Fervor, gains Attack Aggression and Spell Aggression, and +200% Attack "
+                                            "Aggression and Spell Aggression Effect");
+    REQUIRE(ranger.ok);
+    REQUIRE(ranger.mods.size() == 4);
+    for (const Mod& mod : ranger.mods) CHECK((mod.conditions.size() == 1 && mod.conditions[0].flag == "fervor"));
+    CHECK(parseModLine("Loses Fervor when there are no enemies in Proximity").inert);
+    // Prophet's Dirge.
+    const ParseResult frost = parseModLine("Upon inflicting damage, inflicts Frostbite");
+    REQUIRE(frost.ok);
+    CHECK(frost.mods[0].stat == "InflictFrostbite");
+}
+
+TEST_CASE("Pantheon's Elegy: the owner's answers for Elementalist, Shadowdancer, Onslaughter and Goddess of Hunting") {
+    GameData data = attackData();
+    data.keystones = gameData().keystones;
+    for (const char* card : {"Timid", "Precise: Swiftness"}) data.skills[card] = gameData().skills[card];
+    auto run = [&](std::vector<std::string> lines, std::string weapon = "", bool swiftness = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Belt"}, {"name", "Pantheon's Elegy"}, {"lines", lines}});
+        if (!weapon.empty()) build["items"][0]["craft"] = {{"type", weapon}};
+        if (swiftness) build["skills"]["passive"] = {{{"name", "Precise: Swiftness"}}};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const SkillDpsResult plain = run({});
+
+    // Elementalist's Dirge lowers the resistance as Penetration does (owner, 2026-11-01).
+    const ParseResult res = parseModLine("-35% Elemental Resistance for enemies within 20m");
+    REQUIRE(res.ok);
+    REQUIRE(res.mods.size() >= 1);
+    CHECK(res.mods[0].stat == "Penetration");
+    CHECK(res.mods[0].value == Approx(35.0));
+
+    // Shadowdancer's Dirge: the Physical hit is mitigated as Lightning: 30% resistance and the 30% non-physical armor
+    // cut instead of 50% armor, x0.7 x0.7 / 0.5 = x0.98, its Physical bonuses kept (the Dirge's own +20% too).
+    CHECK(run({"Converts Physical Damage taken by enemies within 10m to Lightning Damage"}).dps == Approx(plain.dps * 0.98));
+    CHECK(run({"Shadowdancer's Dirge"}).dps == Approx(plain.dps * 0.98 * 1.20));
+
+    // Onslaughter's Dirge: Lv. 25 Timid (+42% additional Hit Damage taken) on the dummy, only with a Two-Handed weapon.
+    CHECK(run({"Onslaughter's Dirge"}).dps == Approx(plain.dps));
+    const double twoHanded = run({}, "Two-Handed Sword").dps;
+    CHECK(run({"Onslaughter's Dirge"}, "Two-Handed Sword").dps == Approx(twoHanded * 1.42));
+
+    // Goddess of Hunting's Dirge: Precise: Swiftness also gives +120% Attack and Cast Speed, scaled by Aura Effect,
+    // and nothing without the Aura.
+    CHECK(run({"Goddess of Hunting's Dirge"}).dps == Approx(plain.dps));
+    CHECK(run({"Goddess of Hunting's Dirge"}, "", true).castsPerSecond ==
+          Approx(run({"+120% Attack and Cast Speed"}, "", true).castsPerSecond));
+    CHECK(run({"Goddess of Hunting's Dirge", "+50% Aura Effect"}, "", true).castsPerSecond ==
+          Approx(run({"+180% Attack and Cast Speed", "+50% Aura Effect"}, "", true).castsPerSecond));
 }

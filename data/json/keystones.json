@@ -1,5 +1,5 @@
 {
- "_comment": "Named effects that items refer to by name only (Vorax grafts, legendary keywords), with their lines. Source: tlidb hover cards (/cache/en/Torchlight_Hyperlink_hover/...), read from the Silent Avowal page on 2026-10-25.",
+ "_comment": "Named effects that items refer to by name only (Vorax grafts, legendary keywords), with their lines. Source: tlidb hover cards (/cache/en/Torchlight_Hyperlink_hover/...), read from the Silent Avowal page on 2026-10-25. Pantheon's Elegy's 24 Dirges: read from the Pantheons_Elegy page's hover cards on 2026-11-01.",
  "Wield My Sword": [
   "+10% Block Ratio and Block Ratio Upper Limit",
   "+1% additional damage for you and your Minions for every +4% Attack or Spell Block Chance"
@@ -15,5 +15,98 @@
  "Cause Without Effect": [
   "+30% Block Ratio when Attack Block Chance equals Spell Block Chance",
   "When they differ, the higher one gains Lucky Block"
+ ],
+ "God of Might's Dirge": [
+  "+60% additional Max Life and Defense, +40% Physique"
+ ],
+ "Goddess of Hunting's Dirge": [
+  "Precise: Swiftness gains an additional effect: +120% Attack and Cast Speed"
+ ],
+ "Goddess of Knowledge's Dirge": [
+  "The base main attribute no longer additionally increases damage",
+  "+2% additional damage per 3 points of your lowest attribute among Strength, Dexterity, and Intelligence. (Up to 80%. If the lowest attributes are tied, the bonuses from each tied attribute multiply with one another)"
+ ],
+ "God of War's Dirge": [
+  "Guaranteed to land Critical Strikes"
+ ],
+ "Goddess of Deception's Dirge": [
+  "Enemies have a 50% chance to explode when defeated by an Attack or Spell, dealing True Damage equal to 200% of their Max Life to enemies within a 6m radius",
+  "Has 120 points of fixed Blur Rating"
+ ],
+ "God of Machines's Dirge": [
+  "Continuously triggers the Main Active Skill. Interval: 0.2s"
+ ],
+ "The Brave's Dirge": [
+  "+30% additional damage for 2s upon entering Low Life",
+  "-20% additional damage taken for 2s upon leaving Low Life"
+ ],
+ "Onslaughter's Dirge": [
+  "Enemies within 15m are cursed by Lv. 25 Timid Curse while you are wielding a Two-Handed weapon",
+  "Immune to curses while wielding a Two-Handed weapon"
+ ],
+ "Warlord's Dirge": [
+  "100% of the increase/decrease on Max Fire Resistance is also applied to Max Cold and Max Lightning Resistance"
+ ],
+ "Bladerunner's Dirge": [
+  "+10% additional Attack Speed while wielding Claws",
+  "Multistrikes deal 40% increasing damage while wielding a Sword",
+  "+100% Skill Area while wielding an Axe",
+  "+15% additional Critical Strike Rating while wielding a Hammer",
+  "+100% Critical Strike Damage while wielding a Dagger"
+ ],
+ "Druid's Dirge": [
+  "-25% additional damage taken",
+  "Loses 15% of current Life and Energy Shield per second",
+  "Restores 15% of Missing Life and Energy Shield per second"
+ ],
+ "Assassin's Dirge": [
+  "Changes the base effect of Numbed to: +8% additional damage taken"
+ ],
+ "Magister's Dirge": [
+  "Upon inflicting damage, Energy Shield starts charging immediately. Interval: 0.2s",
+  "At Full Energy Shield, loses 40% of Max Energy Shield",
+  "+6% additional Max Energy Shield when losing Full Energy Shield recently. Stacks up to 4 times (multiplies)"
+ ],
+ "Elementalist's Dirge": [
+  "-35% Elemental Resistance for enemies within 20m"
+ ],
+ "Prophet's Dirge": [
+  "Upon inflicting damage, inflicts Frostbite",
+  "+20 to Max Frostbite Rating for each damage type among Physical/Elemental/Erosion dealt recently"
+ ],
+ "Ranger's Dirge": [
+  "Loses Fervor when there are no enemies in Proximity",
+  "While having Fervor, gains Attack Aggression and Spell Aggression, and +200% Attack Aggression and Spell Aggression Effect"
+ ],
+ "Shadowdancer's Dirge": [
+  "+20% additional Physical Damage",
+  "Converts Physical Damage taken by enemies within 10m to Lightning Damage"
+ ],
+ "Iron Sentry's Dirge": [
+  "+20% Block Ratio while Aegis of Fire is active",
+  "Converts 20% of Physical Damage taken to Fire Damage while Aegis of Fire is active"
+ ],
+ "Psychic's Dirge": [
+  "+1% Reaping Duration for every +1% Affliction effect, up to 300%",
+  "-10% additional Reaping Recovery Speed"
+ ],
+ "Warlock's Dirge": [
+  "+100% chance to inflict Damaging Ailments",
+  "Adds 1 - 1 Base Ailment Damage"
+ ],
+ "Lich's Dirge": [
+  "-2% additional damage for every 1 remaining Energy, up to -50%",
+  "+2% Aura Effect for each non-Exclusive Support Skill equipped, up to 50%",
+  "Support Skill's Mana Multiplier is fixed at 88%"
+ ],
+ "Machinist's Dirge": [
+  "When Synthetic Troop minions deal Double Damage, they deal Triple Damage instead"
+ ],
+ "Steel Vanguard's Dirge": [
+  "You have Lv. 20 Swiftness Dew and Resistance Dew"
+ ],
+ "Alchemist's Dirge": [
+  "Enemies defeated by Spirit Magi have a 20% chance to explode, dealing True Damage equal to 300% of their own Max Life to enemies within a 6m radius",
+  "+8% Spirit Magus Skill Area and -8% Spirit Magus Damage for every 5 levels"
  ]
 }

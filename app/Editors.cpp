@@ -1759,6 +1759,39 @@ ItemCard GearEditor::cardFor(long long id) const {
     for (const SlotPlace& place : kSlotGrid)
         if (worn == place.slot) card.wornIn = *place.corner ? QString(place.corner) : QString(place.label);
     if (!worn.isEmpty() && card.wornIn.isEmpty()) card.wornIn = worn;
+    // A worn Vorax limb's grafts whose legendary is worn too are inactive, greyed with "(Inactive)" as the game's card
+    // shows them ("Howling Wind:Gale(Inactive)"). Older saves without a graft's "resolved" lines grey every graft row
+    // when all its grafts are inactive.
+    if (!worn.isEmpty() && build_) {
+        const auto inactive = tob::inactiveGrafts(build_->value("items", nlohmann::json::array()), *item);
+        if (std::find(inactive.begin(), inactive.end(), true) != inactive.end()) {
+            const auto& organ = (*item)["craft"]["organ"];
+            const QString from = qs(organ.value("legendary", "")) + ":";
+            const auto grafts = organ.value("lines", nlohmann::json::array());
+            const bool all = std::find(inactive.begin(), inactive.end(), false) == inactive.end();
+            for (ItemCard::Row& row : card.rows) {
+                if (!row.text.startsWith(from)) continue;
+                bool dead = false;
+                for (std::size_t g = 0; g < grafts.size() && g < inactive.size(); ++g) {
+                    if (!grafts[g].contains("resolved")) {
+                        dead = dead || all;
+                        continue;
+                    }
+                    QStringList resolved;
+                    for (const auto& r : grafts[g]["resolved"]) resolved << qs(r.get<std::string>());
+                    if (row.text == from + resolved.join('\n')) dead = inactive[g];
+                }
+                if (!dead) continue;
+                QStringList parts = row.text.split('\n');
+                parts[0] += "(Inactive)";
+                row.text = parts.join('\n');
+                QStringList detail = row.detailText.split('\n');
+                detail[0] += "(Inactive)";
+                row.detailText = detail.join('\n');
+                row.textColor = QColor("#8a8a8a");
+            }
+        }
+    }
     return card;
 }
 

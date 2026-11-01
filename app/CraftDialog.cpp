@@ -2056,6 +2056,11 @@ nlohmann::json CraftDialog::craftJson() const {
             nlohmann::json line = rollJson(organRoll_[i]);
             line["text"] = ss(organLine_[i]->currentData().toString());   // the non-corroded line
             line["corroded"] = organCorroded_[i]->isChecked();
+            // Its lines as the item's "lines" hold them, so the engine knows them (a graft goes inactive while its
+            // legendary is worn).
+            line["resolved"] = nlohmann::json::array();
+            for (const QString& l : organRoll_[i]->resolved().split(" | "))
+                if (!l.trimmed().isEmpty()) line["resolved"].push_back(ss(l.trimmed()));
             const QStringList slot = organSlot_[i]->currentData().toString().split(':');
             line["side"] = ss(slot.value(0));
             line["at"] = slot.value(1).toInt();

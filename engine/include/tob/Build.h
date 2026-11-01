@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -185,6 +186,9 @@ struct BuildState {
     // Enemy debuffs other active skills apply ("Inflict..." flags from their cards and supports: Paralysis, Frail, the
     // Infiltrations, Mark, Intimidated, Desecration); they stay on the dummy for the skill being worked out (owner).
     std::set<std::string> externalDebuffs;
+    // "Precise: Swiftness gains an additional effect: +120% Attack and Cast Speed" (Goddess of Hunting's Dirge): lines an
+    // Aura gains, keyed by the Aura's looseKey, added with its own lines (and its Aura Effect) when it is in use.
+    std::multimap<std::string, std::string> auraExtras;
     // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
     struct BuffUptime {
         std::string name;
@@ -212,6 +216,11 @@ struct BuildState {
 };
 
 BuildState loadBuild(const GameData& data, const nlohmann::json& build);
+
+// A Vorax limb's grafts (its "craft" "organ" "lines", in order) that are inactive among the worn `items`: a graft is
+// inactive while its legendary is worn, except a Pantheon's Elegy Dirge whose god no worn Pantheon's Elegy has (owner,
+// 2026-11-01) and, ASSUMED, Pantheon's Elegy's other lines. Empty for an item without grafts.
+std::vector<bool> inactiveGrafts(const nlohmann::json& items, const nlohmann::json& item);
 
 // Activation Medium line groups: one per line a medium rolls, matched across its tiers with numbers and signs
 // blanked; with a "<Cooldown Recovery Speed or Duration Bonus>" choice, both bonus lines are one group.

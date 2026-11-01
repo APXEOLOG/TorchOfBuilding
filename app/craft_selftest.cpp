@@ -567,6 +567,39 @@ int main(int argc, char* argv[]) {
                               "the Organ Grafts tab: legendaries, search, lines; one legendary per limb");
                         it = saved;
                     }
+                // A Vorax graft is inactive while its legendary is worn (owner, 2026-11-01): Girth's Vorax ring (id 7)
+                // with Dawn Break grafts, and Dawn Break worn as his other ring. The card greys them with "(Inactive)",
+                // as the game's does; the Crafter saves each graft's lines ("resolved") for the engine.
+                {
+                    nlohmann::json girth = readJson(dataDir / "builds" / "Girth_Rosa.json");
+                    GearEditor girthGear(data);
+                    girthGear.setBuild(&girth);
+                    auto grafted = [](const ItemCard& card) {
+                        QStringList out;
+                        for (const ItemCard::Row& r : card.rows)
+                            if (r.text.startsWith("Dawn Break:")) out << r.text;
+                        return out;
+                    };
+                    const QStringList before = grafted(girthGear.cardFor(7));
+                    girth["inventory"].push_back({{"id", 99},
+                                                  {"slot", "Ring 1"},
+                                                  {"name", "Dawn Break"},
+                                                  {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "Dawn Break"}}}}},
+                                                  {"lines", {"+35 Max Life", "Have Fervor", "+1% additional damage per 2 Fervor Rating"}}});
+                    girthGear.wear("Ring 1", 99);
+                    const QStringList after = grafted(girthGear.cardFor(7));
+                    check(before.size() == 2 && !before.join("").contains("Inactive") && after.size() == 2 &&
+                              after.filter("(Inactive)").size() == 2,
+                          "a Vorax graft's card row reads (Inactive) while its legendary is worn");
+                    nlohmann::json limb;
+                    for (const auto& it : girth["inventory"])
+                        if (it.value("id", 0LL) == 7) limb = it;
+                    const auto organ = CraftDialog(data, "Ring", limb).item()["craft"]["organ"]["lines"];
+                    check(organ.size() == 2 && organ[0].value("resolved", nlohmann::json::array()) == nlohmann::json{"Have Fervor"} &&
+                              organ[1].value("resolved", nlohmann::json::array()) ==
+                                  nlohmann::json{"+1% additional damage per 2 Fervor Rating"},
+                          "the Crafter saves a graft's lines");
+                }
                 // Every tier box is one size, T0+ too (owner, 2026-10-31: a wider T0+ box looked silly).
                 check(tierBox("T0+", tierColor(0)).size() == tierBox("T0", tierColor(0)).size() &&
                           tierBox("T1", tierColor(1)).size() == tierBox("T0", tierColor(0)).size(),

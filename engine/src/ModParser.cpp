@@ -185,6 +185,7 @@ constexpr StatWords kPercentStats[] = {
     {"aura effect", "AuraEffect", ModType::Increased},
     {"curse effect", "CurseEffect", ModType::Increased},
     {"frostbite effect", "FrostbiteEffect", ModType::Increased},
+    {"hasten effect", "HastenEffect", ModType::Increased},   // Goddess of Hunting's Dirge (Corroded)
     {"cold infiltration effect", "ColdInfiltrationEffect", ModType::Increased},
     {"fire infiltration effect", "FireInfiltrationEffect", ModType::Increased},
     {"lightning infiltration effect", "LightningInfiltrationEffect", ModType::Increased},
@@ -295,6 +296,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
     static const std::unordered_map<std::string, std::string> k = {
         {"inflicts frostbite when dealing hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
+        {"converts physical damage taken by enemies within 10m to lightning damage", "PhysicalTakenAsLightning"},   // Shadowdancer's Dirge
+        {"inflicts frostbite", "InflictFrostbite"},   // Prophet's Dirge: "Upon inflicting damage, inflicts Frostbite"
         {"inflicts frostbite when this skill deals hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},
         // Lifts the block on cooldown, triggered and Combo skills activating Spell Burst (SkillDps).
@@ -398,6 +401,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"lucky critical strike", "LuckyCrit"},
         {"unlucky critical strike", "UnluckyCrit"},
         {"this skill is guaranteed to land critical strikes", "GuaranteedCrit"},
+        {"guaranteed to land critical strikes", "GuaranteedCrit"},   // God of War's Dirge
+        {"the base main attribute no longer additionally increases damage", "NoMainStatDamage"},   // Goddess of Knowledge's Dirge
         // Off-hand does not attack; its damage is added to the main-hand weapon's base damage.
         {"conspire", "Conspire"},
         // Same, with 60% of the off-hand's damage.
@@ -590,6 +595,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"([+-]?[\d.]+% chance for attacks to inflict taunt on enemies on hit|)"
            // Kills and self damage: the dummy never dies, and the main skill is always in use.
            R"([\d.]+% chance to eliminate non-elite enemies within [\d.]+ ?m when defeating elite enemies|)"
+           R"(loses fervor when there are no enemies in proximity|)"   // Ranger's Dirge: the dummy is in Proximity
            R"(when defeating a frostbitten enemy, - ?[\d.]+% current cooldown of potion and mobility skills|)"
            R"(you remove negative effects and damage over time from self upon defeating a crowd-controll?ed enemy.*|)"
            R"(takes [\d.]+ true damage every [\d.]+ ?s if you haven't used a main skill recently|)"
@@ -2092,6 +2098,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kMainTriggerAfter =
         re(R"(^triggers the main active skill [\d.]+ ?s after using an attack horizontal projectile skill\. interval: ?([\d.]+) ?s$)");
     s = std::regex_replace(s, kMainTriggerMove, "triggers the main active skill every $1 s");
+    // God of Machines's Dirge: "Continuously triggers the Main Active Skill. Interval: 0.2s", the same kind of trigger.
+    static const std::regex kMainTriggerContinuous = re(R"(^continuously triggers the main active skill\. interval: ?([\d.]+) ?s$)");
+    s = std::regex_replace(s, kMainTriggerContinuous, "triggers the main active skill every $1 s");
     s = std::regex_replace(s, kMainTriggerAfter, "triggers the main active skill every $1 s");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
@@ -2336,6 +2345,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // the dummy (in range of every area, as elsewhere); "when channeling" is "while channeling"; Paralyze is
         // Paralysis; "every 5% of Attack Block" is Attack Block Chance.
         {re(R"(^nearby enemies within [\d.]+ ?m have frail$)"), "inflicts frail when dealing spell damage"},
+        // Elementalist's Dirge: "-35% Elemental Resistance for enemies within 20m" lowers the dummy's resistance as
+        // Penetration does (owner, 2026-11-01: 30% becomes -5%).
+        {re(R"(^-([\d.]+)% elemental resistance for enemies within [\d.]+ ?m$)"), "penetrates $1% of elemental resistance"},
         {re(R"(^(.+) when channeling$)"), "$1 while channeling"},
         // Mammoth follower Slash-Strike skills (owner, 2026-11-01): the follower's own Steep Strikes and Sweep Slashes,
         // counted by its editor ("follower steep strikes recently", "follower sweep slashes recently"). A buff "for 4 s
@@ -3547,10 +3559,13 @@ const std::vector<Rule>& wholeLineRules() {
         // Depicted Ward Ring: "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s". The loader
         // loads a triggered curse like a slotted one (group = the skill), always up on a dummy taking damage.
         // Evil Heart Armor: "Nearby enemies within 15 m are cursed by Lv. 20 Ominous": the same, the dummy always nearby.
-        r.push_back(Rule{re(R"(^nearby enemies within [\d.]+ ?m are cursed by lv\. (\d+) (.+?)(?: curse)?$)"),
+        // Onslaughter's Dirge: "Enemies within 15m are cursed by Lv. 25 Timid Curse while you are wielding a Two-Handed
+        // weapon" (owner, 2026-11-01: the dummy is always cursed, taking a curse slot).
+        r.push_back(Rule{re(R"(^(?:nearby )?enemies within [\d.]+ ?m are cursed by lv\. (\d+) (.+?)(?: curse)?(?: while (.+))?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
                              mod.group = m[2].str();
+                             if (m[3].matched) mod.conditions.push_back({canonicalFlag(m[3].str())});
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -3641,6 +3656,19 @@ const std::vector<Rule>& wholeLineRules() {
         // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)"; the engine counts the
         // stacks held (Config "mystic spread stacks").
                 // Trinity: "Law of Trinity" (5x) / "Edict of Trinity" (6x), tlidb hovers; SkillDps (trinityHit).
+        // Ranger's Dirge: "While having Fervor, gains Attack Aggression and Spell Aggression, and +200% Attack Aggression and
+        // Spell Aggression Effect": both Aggressions and their Effect while the build has Fervor. Its "Loses Fervor when
+        // there are no enemies in Proximity" changes nothing: the player stands in Proximity of the dummy (owner).
+        r.push_back(Rule{re(R"(^while having fervor, gains attack aggression and spell aggression, and \+?([\d.]+)% attack aggression and spell aggression effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (Mod mod : {make("GainAttackAggression", ModType::Flag, 1.0), make("GainSpellAggression", ModType::Flag, 1.0),
+                                             make("AttackAggressionEffect", ModType::Increased, std::stod(m[1].str())),
+                                             make("SpellAggressionEffect", ModType::Increased, std::stod(m[1].str()))}) {
+                                 mod.conditions.push_back({"fervor"});
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^(law|edict) of trinity$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("TrinityMultiplier", ModType::Base, m[1].str() == "law" ? 5.0 : 6.0));
@@ -4026,6 +4054,8 @@ std::string canonicalFlag(std::string f) {
         return std::string(type) + " blessing active";
     }
     if (contains(f, "fervor")) return "fervor";
+    // "while you are wielding a Two-Handed weapon" (Onslaughter's Dirge): the worn weapon's switch.
+    if (f == "you are wielding a two-handed weapon" || f == "wielding a two-handed weapon") return "holding a two-handed weapon";
     if (f == "blur" || f == "blur is active" || f == "having blur") return "blur";
     if (contains(f, "spell aggression")) return "spell aggression";
     if (contains(f, "night feather")) return "night feather";
@@ -4292,6 +4322,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         result.ok = true;
         return result;
     }
+    // Bladerunner's Dirge: "Multistrikes deal 40% increasing damage while wielding a Sword": that weapon's switch.
+    static const std::regex kMsWielding = re(R"(^(.+) while (wielding (?:an? \w+|claws))$)");
+    std::string wielding;
+    if (std::smatch wm; std::regex_match(s, wm, kMsWielding) && wm[1].str().starts_with("multistrike")) {
+        wielding = wm[2].str();
+        s = wm[1].str();
+    }
     for (auto [pattern, stat, type] : {std::tuple{&kMsChance, "MultistrikeChance", ModType::Base},
                                        std::tuple{&kMsIncrement, "MultistrikeIncrement", ModType::Base},
                                        std::tuple{&kMsMoreIncrement, "MultistrikeIncrement", ModType::Additional},
@@ -4301,10 +4338,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         if (!std::regex_match(s, m, *pattern)) continue;
         Mod mod = make(stat, type, std::stod(m[1].str()));
         mod.source = source;
+        if (!wielding.empty()) mod.conditions.push_back({wielding});
         result.mods.push_back(std::move(mod));
         result.ok = true;
         return result;
     }
+    if (!wielding.empty()) s += " while " + wielding;   // not a Multistrike line after all
 
     // Buffs a support grants the player, e.g. Periodic Burst: "Gains a stack of buff when using the
     // supported skill every 6s: +34.5% Attack and Cast Speed after using a Mobility Skill".

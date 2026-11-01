@@ -196,6 +196,57 @@ nlohmann::json arr(const nlohmann::json& j, const char* key) {
     return j.value(key, nlohmann::json::array());
 }
 
+// A worn legendary's name: "craft" {"kind": "legendary", "legendary": {"name"}}, else the item's own name.
+std::string wornLegendary(const nlohmann::json& item) {
+    const nlohmann::json craft = item.value("craft", nlohmann::json::object());
+    if (!craft.is_object() || craft.value("kind", "") != "legendary") return {};
+    const nlohmann::json legendary = craft.value("legendary", nlohmann::json::object());
+    return legendary.is_object() && !legendary.value("name", "").empty() ? legendary.value("name", "") : item.value("name", "");
+}
+
+// The item lines each of a Vorax limb's grafts put there, by graft: its saved "resolved" lines, or for older saves its
+// range text ("+1% additional damage per (2–3) Fervor Rating") with any number in each range.
+std::vector<std::vector<std::size_t>> graftLines(const nlohmann::json& item) {
+    std::vector<std::vector<std::size_t>> out;
+    const nlohmann::json organ = item.value("craft", nlohmann::json::object()).value("organ", nlohmann::json::object());
+    if (!organ.is_object()) return out;
+    const nlohmann::json lines = arr(item, "lines");
+    std::vector<bool> taken(lines.size(), false);
+    static const std::regex kRange(R"(\(([+-]?[\d.]+)(?:–|-)([+-]?[\d.]+)\))");
+    static const std::regex kSpecial(R"([.^$|()\[\]{}*+?\\])");
+    for (const auto& graft : arr(organ, "lines")) {
+        std::vector<std::regex> wanted;
+        if (graft.contains("resolved"))
+            for (const auto& r : graft["resolved"]) wanted.emplace_back(std::regex_replace(r.get<std::string>(), kSpecial, "\\$&"));
+        else {
+            std::string text = graft.value("text", "");
+            for (std::size_t bar; !text.empty();) {
+                bar = text.find(" | ");
+                const std::string part = text.substr(0, bar);
+                std::string pattern;
+                std::sregex_iterator it(part.begin(), part.end(), kRange), end;
+                std::size_t last = 0;
+                for (; it != end; ++it) {
+                    pattern += std::regex_replace(part.substr(last, it->position() - last), kSpecial, "\\$&") + R"([+-]?[\d.]+)";
+                    last = it->position() + it->length();
+                }
+                wanted.emplace_back(pattern + std::regex_replace(part.substr(last), kSpecial, "\\$&"));
+                text = bar == std::string::npos ? std::string() : text.substr(bar + 3);
+            }
+        }
+        std::vector<std::size_t> found;
+        for (const std::regex& w : wanted)
+            for (std::size_t i = 0; i < lines.size(); ++i)
+                if (!taken[i] && lines[i].is_string() && std::regex_match(lines[i].get<std::string>(), w)) {
+                    taken[i] = true;
+                    found.push_back(i);
+                    break;
+                }
+        out.push_back(found);
+    }
+    return out;
+}
+
 TagMask cardTags(const nlohmann::json& card) {
     TagMask tags = 0;
     for (const auto& t : card.value("tags", nlohmann::json::array())) {
@@ -679,6 +730,7 @@ bool loadAura(BuildState& b, const GameData& data, const std::string& name, int 
         if (l.is_string() && std::regex_search(l.get<std::string>(), kOwnAuraEffect)) addLine(b, l.get<std::string>(), source, {.scope = auraName});
         else shared.push_back(l);
     }
+    for (auto [it, end] = b.auraExtras.equal_range(looseKey(auraName)); it != end; ++it) shared.push_back(it->second);
     addLines(b, shared, source, {.effectStat = "AuraEffect", .effectScope = auraName});
     return (cardTags(*card) & bit(SkillTag::Aura)) != 0;
 }
@@ -707,6 +759,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (type.starts_with("One-Handed") || kOneHanded.contains(type)) b.config.flags["holding a one-handed weapon"] = true;
         else if (type.starts_with("Two-Handed") || kTwoHanded.contains(type)) b.config.flags["holding a two-handed weapon"] = true;
         else if (type.ends_with("Shield")) b.config.flags["holding a shield"] = true;
+        // "... while wielding a Sword / an Axe / a Hammer / a Dagger / Claws" (Bladerunner's Dirge): the weapon's kind.
+        for (const auto& [kind, flag] : {std::pair{"Sword", "wielding a sword"}, {"Axe", "wielding an axe"},
+                                         {"Hammer", "wielding a hammer"}, {"Dagger", "wielding a dagger"}, {"Claw", "wielding claws"}})
+            if (type.ends_with(kind)) b.config.flags[flag] = true;
     }
     if (!offHandWorn) b.config.flags["off-hand slot empty"] = true;   // "when your off-hand weapon slot is empty"
     if (cfg.contains("enemy")) {
@@ -723,7 +779,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // The level is the Config tab's, else the build's own (the Talents tab and the game-log import set that one).
     double energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
     b.characterLevel = static_cast<int>(b.config.var("character level").value_or(build.value("character_level", 100.0)));
-    for (const auto& item : build.value("items", nlohmann::json::array())) {
+    const nlohmann::json wornItems = build.value("items", nlohmann::json::array());
+    for (const auto& item : wornItems) {
         energy += item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");
         const std::string source = "Gear: " + slot + ": " + item.value("name", "");   // "Gear: Main Hand: Headless Cleric Wand"
@@ -748,18 +805,53 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                                            "inactive: core talent " + core + " already in effect (core talents do not stack)"});
                 }
         }
+        // A Vorax limb's grafts whose legendary is worn add nothing (see inactiveGrafts).
+        std::set<std::size_t> deadGrafts;
+        if (const auto inactive = inactiveGrafts(wornItems, item); !inactive.empty()) {
+            const std::string from = item["craft"]["organ"].value("legendary", "");
+            const auto placed = graftLines(item);
+            for (std::size_t g = 0; g < placed.size() && g < inactive.size(); ++g) {
+                if (!inactive[g]) continue;
+                for (const std::size_t i : placed[g]) {
+                    deadGrafts.insert(i);
+                    b.lines.push_back({source, arr(item, "lines")[i].get<std::string>(), true, true,
+                                       "inactive: grafted from " + from + ", which is worn"});
+                }
+            }
+        }
         nlohmann::json lines = nlohmann::json::array();
         std::size_t index = 0;
         for (const auto& l : arr(item, "lines")) {
-            if (skipCount > 0 && index >= skipFrom && index < skipFrom + skipCount) {
+            if ((skipCount > 0 && index >= skipFrom && index < skipFrom + skipCount) || deadGrafts.contains(index)) {
                 ++index;
                 continue;
             }
             ++index;
-            if (const nlohmann::json* k = data.keystone(l.get<std::string>()))
-                for (const auto& kl : *k) lines.push_back(kl);
-            else
-                lines.push_back(l);
+            // A Corroded Pantheon's Elegy names its Dirge and adds a line after it ("God of War's Dirge +18% additional
+            // damage on Critical Strike", as the game log has it): the Dirge's lines, then that line.
+            static const std::regex kDirgeAndLine(R"(^(.+?'s Dirge) (.+)$)");
+            const std::string text = l.get<std::string>();
+            std::smatch dm;
+            nlohmann::json expanded = nlohmann::json::array();
+            if (const nlohmann::json* k = data.keystone(text)) {
+                expanded = *k;
+            } else if (std::regex_match(text, dm, kDirgeAndLine) && data.keystone(dm[1].str())) {
+                expanded = *data.keystone(dm[1].str());
+                expanded.push_back(dm[2].str());
+            } else {
+                expanded.push_back(l);
+            }
+            // "<Aura> gains an additional effect: <line>": the Aura's line, added with its own when it is in use.
+            static const std::regex kAuraExtra(R"(^(.+?) gains an additional effect: (.+)$)", std::regex::icase);
+            for (const auto& e : expanded) {
+                const std::string line = e.get<std::string>();
+                if (std::smatch am; std::regex_match(line, am, kAuraExtra) && data.skill(am[1].str())) {
+                    b.auraExtras.emplace(looseKey(am[1].str()), am[2].str());
+                    b.lines.push_back({source, line, true, false, "added to " + am[1].str() + "'s lines while it is in use"});
+                } else {
+                    lines.push_back(e);
+                }
+            }
         }
         if (isWeaponSlot(slot)) loadWeaponItem(b, lines, slot, source);
         else {
@@ -967,6 +1059,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         if (!card) {
             b.lines.push_back({"Triggered: " + name, "Triggers " + name, false, false, "no skill card for " + name});
+            continue;
+        }
+        // Only while its condition holds (Onslaughter's Dirge: "while you are wielding a Two-Handed weapon").
+        if (!condition.empty() && !b.config.flag(condition)) {
+            b.lines.push_back({"Triggered curse: " + name, "Curses enemies with " + name, true, true, "inactive: needs " + condition});
             continue;
         }
         addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
@@ -1395,6 +1492,33 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     b.config.vars["energy spent"] = spent;
     if (!b.config.var("remaining energy")) b.config.vars["remaining energy"] = energy - spent;
     return b;
+}
+
+// A Vorax limb's grafted legendary affixes are inactive while that legendary is worn (owner, 2026-11-01; the game's card:
+// "Howling Wind:Gale(Inactive)"); two worn copies of one legendary both work. Pantheon's Elegy is the exception: a
+// grafted Dirge works beside a worn Pantheon's Elegy with another god's Dirge.
+std::vector<bool> inactiveGrafts(const nlohmann::json& items, const nlohmann::json& item) {
+    const nlohmann::json craft = item.value("craft", nlohmann::json::object());
+    const nlohmann::json organ = craft.is_object() ? craft.value("organ", nlohmann::json::object()) : nlohmann::json::object();
+    if (!organ.is_object() || !organ.contains("lines")) return {};
+    const std::string from = organ.value("legendary", "");
+    bool worn = false;
+    std::set<std::string> wornDirges;
+    for (const auto& other : items) {
+        if (wornLegendary(other) != from) continue;
+        worn = true;
+        for (const auto& l : arr(other, "lines"))
+            if (l.is_string() && l.get<std::string>().ends_with("'s Dirge")) wornDirges.insert(l.get<std::string>());
+    }
+    // ASSUMED (owner unsure, 2026-11-01: let them work for now): Pantheon's Elegy's other grafted lines (Movement Speed,
+    // Skill Cost, All Stats) work beside a worn Pantheon's Elegy; only its own god's Dirge is inactive.
+    std::vector<bool> out;
+    for (const auto& graft : arr(organ, "lines")) {
+        const std::string text = graft.value("text", "");
+        const bool sameDirge = text.ends_with("'s Dirge") && wornDirges.contains(text);
+        out.push_back(worn && (from != "Pantheon's Elegy" || sameDirge));
+    }
+    return out;
 }
 
 BuildState loadBuildFile(const GameData& data, const std::string& path) {
