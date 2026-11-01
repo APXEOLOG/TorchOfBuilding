@@ -77,8 +77,9 @@ private:
     // A build into the editors. A new document (open, new, reload) starts a fresh undo history and is clean; with
     // keepHistory (a game-log import) the build it replaces is one undo step.
     void setBuild(nlohmann::json build, bool keepHistory = false);
-    // Loads a build into the editors and recalculates; committed_ becomes it. Leaves the undo history alone.
-    void applyBuild(nlohmann::json build);
+    // Loads a build into the editors and recalculates; committed_ becomes it. Leaves the undo history alone. keepView
+    // (Undo/Redo): each tab keeps what is selected in it.
+    void applyBuild(nlohmann::json build, bool keepView = false);
     // Undo / Redo: whole-build snapshots. Edits made before the recalculation pause (300 ms) are one step.
     void commitEdit();
     void undoRedo(bool redo);

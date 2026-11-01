@@ -38,7 +38,8 @@ class FollowerEditor : public QWidget {
 
 public:
     FollowerEditor(const nlohmann::json& followers, const nlohmann::json& skills, QWidget* parent = nullptr);
-    void setBuild(nlohmann::json* build);
+    // keepView (Undo/Redo): the selection stays where it is when it still exists.
+    void setBuild(nlohmann::json* build, bool keepView = false);
 
     struct Candidate {
         QString source;

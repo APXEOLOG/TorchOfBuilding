@@ -886,14 +886,16 @@ void SkillsEditor::setModuleAffixes(const nlohmann::json& affixes) {
     refresh();
 }
 
-void SkillsEditor::setBuild(nlohmann::json* build) {
+void SkillsEditor::setBuild(nlohmann::json* build, bool keepView) {
     build_ = build;
     if (build_) {
         nameModuleAffixes(*build_, moduleAffixes_);
         normalize(*build_, skillData_);
         applyTraitSupports(*build_, skillData_, traitData_);
     }
-    selectSkill("active", 0);
+    // The selected slot stays (alpha feedback, 2026-11-01: Undo went back to the first skill), even when Undo emptied it.
+    if (keepView && build_ && selIndex_ >= 0) refresh();
+    else selectSkill("active", 0);
 }
 
 void SkillsEditor::selectSkill(const std::string& kind, int index) {
@@ -1623,12 +1625,13 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     });
 }
 
-void GearEditor::setBuild(nlohmann::json* build) {
+void GearEditor::setBuild(nlohmann::json* build, bool keepView) {
     build_ = build;
     migrate();
     moveCustomItems();
     if (build_) syncEquipped();   // e.g. an item a build file wears in two slots stays in one
-    selectedId_ = build_ && !inventory().empty() ? inventory()[0].value("id", 0LL) : 0;
+    if (!keepView || !build_ || !itemById(selectedId_))
+        selectedId_ = build_ && !inventory().empty() ? inventory()[0].value("id", 0LL) : 0;
     refresh();
 }
 

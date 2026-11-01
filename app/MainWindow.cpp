@@ -19,7 +19,11 @@
 #include "tob/Upgrades.h"
 
 #include <QAction>
+#include <QAbstractSpinBox>
 #include <QAbstractTextDocumentLayout>
+#include <QKeyEvent>
+#include <QTextDocument>
+#include <QTextEdit>
 #include <QApplication>
 #include <QCheckBox>
 #include <QSignalBlocker>
@@ -505,6 +509,35 @@ public:
     }
 };
 
+// Ctrl+Z / Ctrl+Y: a text, number or search box keeps them only while it has typing of its own to undo or redo; else
+// they go on to the build's Undo and Redo. (Qt's boxes take them whenever they are editable, so with the focus left
+// in any box the build's Undo never ran: alpha feedback, 2026-11-01.)
+class UndoKeyFilter : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override {
+        if (event->type() != QEvent::ShortcutOverride) return false;
+        auto* key = static_cast<QKeyEvent*>(event);
+        const bool undo = key->matches(QKeySequence::Undo), redo = key->matches(QKeySequence::Redo);
+        auto* widget = qobject_cast<QWidget*>(object);
+        if ((!undo && !redo) || !widget) return false;
+        QLineEdit* line = qobject_cast<QLineEdit*>(widget);
+        if (auto* spin = qobject_cast<QAbstractSpinBox*>(widget); !line && spin) line = spin->findChild<QLineEdit*>();
+        if (auto* combo = qobject_cast<QComboBox*>(widget); !line && combo) line = combo->lineEdit();
+        const QTextDocument* doc = nullptr;
+        bool readOnly = false;
+        if (auto* plain = qobject_cast<QPlainTextEdit*>(widget)) doc = plain->document(), readOnly = plain->isReadOnly();
+        if (auto* text = qobject_cast<QTextEdit*>(widget)) doc = text->document(), readOnly = text->isReadOnly();
+        bool own = false;
+        if (line) own = !line->isReadOnly() && (undo ? line->isUndoAvailable() : line->isRedoAvailable());
+        else if (doc) own = !readOnly && (undo ? doc->isUndoAvailable() : doc->isRedoAvailable());
+        else return false;
+        if (own) return false;
+        key->ignore();   // not taken: the shortcut goes to the window's Undo / Redo
+        return true;
+    }
+};
+
 void applyTheme(bool dark) {
     static TitleBarFilter* filter = [] {
         auto* f = new TitleBarFilter(qApp);
@@ -593,7 +626,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(reload, &QAction::triggered, this, [this] {
         if (!buildPath_.isEmpty() && confirmDiscard()) loadBuildPath(buildPath_);
     });
-    // Undo / Redo of build edits. A text box being typed in keeps Ctrl+Z for its own text.
+    // Undo / Redo of build edits. A text box being typed in keeps Ctrl+Z for its own text (UndoKeyFilter).
+    qApp->installEventFilter(new UndoKeyFilter(this));
     undoAction_ = toolbar->addAction("Undo");
     redoAction_ = toolbar->addAction("Redo");
     undoAction_->setShortcut(QKeySequence::Undo);
@@ -1444,7 +1478,7 @@ void MainWindow::setBuild(nlohmann::json build, bool keepHistory) {
     updateHistoryActions();
 }
 
-void MainWindow::applyBuild(nlohmann::json build) {
+void MainWindow::applyBuild(nlohmann::json build, bool keepView) {
     recalcTimer_->stop();
     rebuildPending_ = false;
     build_ = std::move(build);
@@ -1454,13 +1488,13 @@ void MainWindow::applyBuild(nlohmann::json build) {
     updating_ = true;
     if (heroEditor_) heroEditor_->setBuild(&build_);
     if (talentEditor_) talentEditor_->setBuild(&build_);
-    if (slateEditor_) slateEditor_->setBuild(&build_);
+    if (slateEditor_) slateEditor_->setBuild(&build_, keepView);
     if (pactEditor_) pactEditor_->setBuild(&build_);
-    if (followerEditor_) followerEditor_->setBuild(&build_);
-    if (skillsEditor_) skillsEditor_->setBuild(&build_);
-    if (gearEditor_) gearEditor_->setBuild(&build_);
+    if (followerEditor_) followerEditor_->setBuild(&build_, keepView);
+    if (skillsEditor_) skillsEditor_->setBuild(&build_, keepView);
+    if (gearEditor_) gearEditor_->setBuild(&build_, keepView);
     // The Gear tab mirrors the worn items to "items" on loading; an item that replaces the main skill then fills slot 1.
-    if (skillsEditor_ && SkillsEditor::applyGrantedMain(build_, data_.skills)) skillsEditor_->setBuild(&build_);
+    if (skillsEditor_ && SkillsEditor::applyGrantedMain(build_, data_.skills)) skillsEditor_->setBuild(&build_, keepView);
     if (upgrades_) upgrades_->setBuild(&build_);
     updating_ = wasUpdating;
     recalculate();
@@ -1487,7 +1521,7 @@ void MainWindow::undoRedo(bool redo) {
     to.push_back(committed_);
     nlohmann::json target = std::move(from.back());
     from.pop_back();
-    applyBuild(std::move(target));
+    applyBuild(std::move(target), true);   // each tab keeps what is selected in it
     if (upgrades_) upgrades_->buildChanged();
     setDirty(build_ != saved_);
     updateHistoryActions();

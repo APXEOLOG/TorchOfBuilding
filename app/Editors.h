@@ -46,7 +46,8 @@ class SkillsEditor : public QWidget {
 
 public:
     SkillsEditor(const nlohmann::json& skillData, const nlohmann::json& traitData, QWidget* parent = nullptr);
-    void setBuild(nlohmann::json* build);
+    // keepView (Undo/Redo): the selection stays where it is when it still exists.
+    void setBuild(nlohmann::json* build, bool keepView = false);
     // Synthetic Troop Module affixes (module_affixes.json), offered for a selected Module skill.
     void setModuleAffixes(const nlohmann::json& affixes);
     // Supports a hero trait puts in a fixed slot, e.g. "Tanglable Main Active Spell Skills are supported
@@ -78,6 +79,7 @@ public:
     // That tooltip for support `name` ("(empty)" to clear) in support slot `slot` of the selected skill.
     QString supportTooltip(int slot, const QString& name);
     void selectSkillForTest(const std::string& kind, int index) { selectSkill(kind, index); }
+    std::pair<std::string, int> selectedSkillForTest() const { return {selKind_, selIndex_}; }
     void selectSupportForTest(int slot) {
         selSupport_ = slot;
         showSupportDetails();
@@ -178,7 +180,8 @@ class GearEditor : public QWidget {
 public:
     GearEditor(const CraftData& data, QWidget* parent = nullptr);
     const CraftData& craftData() const { return data_; }
-    void setBuild(nlohmann::json* build);
+    // keepView (Undo/Redo): the selection stays where it is when it still exists.
+    void setBuild(nlohmann::json* build, bool keepView = false);
     // Main-skill DPS of a build; when set, hovering an item shows the DPS change of wearing or removing it.
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
     // The DPS rows of inventory item `id`'s card (also used by the self-test).

@@ -21,12 +21,19 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QAbstractSpinBox>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QTableWidget>
 
 #include <functional>
 #include <memory>
+
+// Qt's own entry for a key press's shortcut handling (QtGui exports it for QTest); the window test sends Ctrl+Z with it.
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k, Qt::KeyboardModifiers mods,
+                                               const QString& text = QString(), bool autorep = false, ushort count = 1);
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
@@ -340,6 +347,67 @@ int main(int argc, char* argv[]) {
             for (const QString& s : opened->seen) *lines << "     shown during Undo/Redo: " + s;
             check(opened->seen.isEmpty(), "no window pops up during Undo and Redo");
             delete opened;
+            // Ctrl+Z and Ctrl+Y reach Undo and Redo unless the box with the focus has typing of its own to undo (alpha
+            // feedback, 2026-11-01: the keys did nothing). A box takes a key when it accepts its ShortcutOverride.
+            {
+                auto takes = [](QWidget* target, QKeySequence::StandardKey key) {
+                    const QKeySequence seq(key);
+                    QKeyEvent e(QEvent::ShortcutOverride, seq[0].key(), seq[0].keyboardModifiers());
+                    QApplication::sendEvent(target, &e);
+                    return e.isAccepted();
+                };
+                QWidget* focus = QApplication::focusWidget();
+                *lines << "     focus at start: " + QString(focus ? focus->metaObject()->className() : "none");
+                QAbstractSpinBox* spin = nullptr;
+                for (QAbstractSpinBox* s : w.findChildren<QAbstractSpinBox*>())
+                    if (!s->isReadOnly()) spin = s;
+                QLineEdit* search = searchBox("Search");
+                bool ok = spin && search;
+                if (spin) {
+                    spin->setFocus();
+                    ok = ok && !takes(spin, QKeySequence::Undo) && !takes(spin, QKeySequence::Redo);
+                }
+                if (search) {
+                    search->setFocus();
+                    ok = ok && !takes(search, QKeySequence::Undo);
+                    search->insert("abc");   // typed: Ctrl+Z is the box's own until its typing is undone
+                    ok = ok && takes(search, QKeySequence::Undo);
+                    search->undo();
+                    ok = ok && !takes(search, QKeySequence::Undo) && takes(search, QKeySequence::Redo);
+                    search->clear();
+                }
+                check(ok, "Ctrl+Z and Ctrl+Y reach Undo and Redo from a box with nothing of its own to undo");
+                // And end to end, through Qt's shortcut handling as a key press goes: Ctrl+Z with the focus in a number
+                // box undoes the last build edit, Ctrl+Y brings it back.
+                if (spin) {
+                    w.activateWindow();
+                    spin->setFocus();
+                    QApplication::processEvents();
+                    const QString before = box->toPlainText();
+                    qt_sendShortcutOverrideEvent(spin, 0, Qt::Key_Z, Qt::ControlModifier);
+                    QApplication::processEvents();
+                    const QString undone = box->toPlainText();
+                    qt_sendShortcutOverrideEvent(spin, 0, Qt::Key_Y, Qt::ControlModifier);
+                    QApplication::processEvents();
+                    check(before == "+10% Spell Damage" && undone.isEmpty() && box->toPlainText() == before,
+                          "Ctrl+Z and Ctrl+Y undo and redo the build with the focus in a number box");
+                }
+            }
+            // Undo and Redo keep each tab's selection (alpha feedback, 2026-11-01: the Skills tab went back to the
+            // first skill).
+            if (auto* skills = w.findChild<SkillsEditor*>()) {
+                skills->selectSkillForTest("active", 2);
+                undo->trigger();
+                QApplication::processEvents();
+                const auto afterUndo = skills->selectedSkillForTest();
+                redo->trigger();
+                QApplication::processEvents();
+                const auto afterRedo = skills->selectedSkillForTest();
+                check(afterUndo == std::pair<std::string, int>{"active", 2} && afterRedo == afterUndo,
+                      "Undo and Redo keep the Skills tab's selected skill");
+            } else {
+                check(false, "Undo and Redo keep the Skills tab's selected skill (no Skills tab found)");
+            }
             box->setPlainText("+10% Spell Damage\n+5% Cast Speed");
             wait(700);
             box->setPlainText("+10% Spell Damage\n+5% Cast Speed\n+3% Attack Speed");

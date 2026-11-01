@@ -1054,9 +1054,10 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     });
 }
 
-void SlateEditor::setBuild(nlohmann::json* build) {
+void SlateEditor::setBuild(nlohmann::json* build, bool keepView) {
     build_ = build;
     if (!build_) return;
+    const int row = keepView ? list_->currentRow() : -1;
     // Older build files: slates without a kind keep their lines as custom slates.
     for (auto& s : slates()) {
         if (!s.contains("kind")) s["kind"] = "custom";
@@ -1078,7 +1079,7 @@ void SlateEditor::setBuild(nlohmann::json* build) {
     }
     updateSparks();   // copies follow the board as saved
     refresh();
-    if (list_->count() > 0) list_->setCurrentRow(0);
+    if (list_->count() > 0) list_->setCurrentRow(row >= 0 && row < list_->count() ? row : 0);
 }
 
 nlohmann::json& SlateEditor::slates() {

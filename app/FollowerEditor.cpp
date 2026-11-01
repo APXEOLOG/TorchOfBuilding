@@ -701,14 +701,14 @@ void FollowerEditor::setSkillAt(int slot, const nlohmann::json& entry) {
     f["skills"][slot - 1] = entry;
 }
 
-void FollowerEditor::setBuild(nlohmann::json* build) {
+void FollowerEditor::setBuild(nlohmann::json* build, bool keepView) {
     build_ = build;
     if (!build_) return;
     nlohmann::json& f = follower();
     if (!f.is_object()) f = nlohmann::json::object();
     // Older build files: the follower's player_lines are kept as written.
     if (!f.contains("letter") && !f.contains("custom_lines")) f["custom_lines"] = f.value("player_lines", nlohmann::json::array());
-    slot_ = -1;
+    if (!keepView) slot_ = -1;
     finish();
     refresh();
 }

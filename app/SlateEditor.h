@@ -64,7 +64,8 @@ class SlateEditor : public QWidget {
 
 public:
     SlateEditor(const nlohmann::json& slates, QWidget* parent = nullptr);
-    void setBuild(nlohmann::json* build);
+    // keepView (Undo/Redo): the selection stays where it is when it still exists.
+    void setBuild(nlohmann::json* build, bool keepView = false);
 
     // Board cells of a shape, flipped left to right if asked, then turned (0-3 quarter turns), top-left at `cell`.
     static std::vector<std::pair<int, int>> shapeCells(const std::string& shape, int rotation, std::pair<int, int> cell,
