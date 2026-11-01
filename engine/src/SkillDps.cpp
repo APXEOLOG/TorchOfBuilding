@@ -2449,6 +2449,24 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             row.value = num(sources(row, ModType::Base, {"MaxSpellBurst"}, ctx, false), 0);
             bonusRow(engineOnly, "Spell Burst Charge Speed", ModType::Increased, {"SpellBurstChargeSpeed"}, ctx);
         }
+        // Skill levels: the skill's and each of its supports', the gem level and every "+X Skill Level" line that
+        // reaches it, asked with the tags Build.cpp used (BuildState::skillLevelMakeup).
+        auto levelRow = [&](const std::string& key, const std::string& label) {
+            const auto made = build.skillLevelMakeup.find(key);
+            const auto level = build.skillLevels.find(key);
+            if (made == build.skillLevelMakeup.end() || level == build.skillLevels.end()) return;
+            SheetStat& row = add(engineOnly, label, num(level->second, 0));
+            row.sources.push_back({"Gem level", num(made->second.gem, 0)});
+            if (made->second.fixed) {
+                row.sources.push_back({"Level set by the gear line that gives it; Skill Level lines do not raise it", ""});
+                return;
+            }
+            const EvalContext levelCtx{made->second.tags, 0, &build.config, "", nullptr};
+            sources(row, ModType::Base, {"SkillLevel"}, levelCtx, false);
+        };
+        levelRow(s.name, "Skill Level: " + s.name);
+        for (const auto& [key, level] : build.skillLevels)
+            if (key.starts_with(s.name + "|")) levelRow(key, "Support Level: " + key.substr(s.name.size() + 1));
 
         // Only stats the build has: a row with nothing behind it (or only its base) is left out. Crit chance, crit
         // damage and casts per second always stay.

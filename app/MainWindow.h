@@ -123,7 +123,6 @@ private:
     QMenu* recentMenu_ = nullptr;
     QTimer* autosaveTimer_ = nullptr;
 
-    QLabel* buildLabel_;
     SkillsEditor* skillsEditor_ = nullptr;
     GearEditor* gearEditor_ = nullptr;
     HeroEditor* heroEditor_ = nullptr;

@@ -227,15 +227,16 @@ std::vector<Contribution> contributions(const GameData& data, const nlohmann::js
     const std::string mainName = skills.value("main", "");
     const auto& active = arrayOr(skills, "active");
     for (std::size_t i = 0; i < active.size(); ++i) {
+        if (!active[i].is_object()) continue;   // an empty skill slot (null)
         const std::string name = nameOf(active[i], "skill");
         if (name == mainName) {
-            // The main skill stays; each of its supports is weighed instead.
+            // The main skill stays; each of its supports is weighed instead. An empty support slot is null; weighing a
+            // support empties its slot, so the others keep their slots.
             const auto& supports = arrayOr(active[i], "supports");
             for (std::size_t s = 0; s < supports.size(); ++s) {
-                if (supports[s].value("trait", false)) continue;   // granted by a trait, not a choice
+                if (!supports[s].is_object() || supports[s].value("trait", false)) continue;   // empty, or granted by a trait
                 nlohmann::json copy = build;
-                auto& list = copy["skills"]["active"][i]["supports"];
-                list.erase(list.begin() + static_cast<std::ptrdiff_t>(s));
+                copy["skills"]["active"][i]["supports"][s] = nullptr;
                 add("Support", nameOf(supports[s], "support"), copy);
             }
             continue;
@@ -247,6 +248,7 @@ std::vector<Contribution> contributions(const GameData& data, const nlohmann::js
     }
     const auto& passive = arrayOr(skills, "passive");
     for (std::size_t i = 0; i < passive.size(); ++i) {
+        if (!passive[i].is_object()) continue;
         nlohmann::json copy = build;
         auto& list = copy["skills"]["passive"];
         list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));

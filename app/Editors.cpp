@@ -394,9 +394,43 @@ QSpinBox* SkillsEditor::levelBox(std::function<nlohmann::json*()> entry) {
     return box;
 }
 
-void SkillsEditor::showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled) {
+void SkillsEditor::showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled, const std::string& key) {
     box->setEnabled(entry && leveled);
     box->setValue(entry ? std::clamp(entry->value("level", kDefaultGemLevel), 1, kMaxGemLevel) : kDefaultGemLevel);
+    levelKeys_[box] = entry && leveled ? key : std::string();
+    showModifiedLevel(box);
+}
+
+// The box with the level the calculation uses after it, in teal: "Lv 20 (24)".
+QWidget* SkillsEditor::withModifiedLevel(QSpinBox* box) {
+    auto* holder = new QWidget;
+    auto* row = new QHBoxLayout(holder);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(4);
+    auto* label = new QLabel;
+    label->setStyleSheet("color: #3cc8b4; font-weight: bold;");
+    label->setToolTip("The level with every \"+X Skill Level\" modifier (what the DPS uses)");
+    label->hide();
+    row->addWidget(box);
+    row->addWidget(label);
+    levelLabels_[box] = label;
+    return holder;
+}
+
+// The level the calculation uses (from the last recalculation), when modifiers change it.
+void SkillsEditor::showModifiedLevel(QSpinBox* box) {
+    const auto at = levelLabels_.find(box);
+    if (at == levelLabels_.end()) return;
+    const std::string& key = levelKeys_[box];
+    const auto it = key.empty() ? skillLevels_.end() : skillLevels_.find(key);
+    const bool shown = it != skillLevels_.end() && it->second != box->value();
+    at->second->setText(shown ? QString("(%1)").arg(it->second) : QString());
+    at->second->setVisible(shown);
+}
+
+void SkillsEditor::setSkillLevels(const std::map<std::string, int>& levels) {
+    skillLevels_ = levels;
+    for (const auto& [box, key] : levelKeys_) showModifiedLevel(box);
 }
 
 bool SkillsEditor::traitLocked(int supportSlot) const {
@@ -454,7 +488,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             nlohmann::json& active = arrayAt((*build_)["skills"], "active");
             return i < static_cast<int>(active.size()) && active[i].is_object() ? &active[i] : nullptr;
         });
-        activeGrid->addWidget(activeLevel_[i], i, 2);
+        activeGrid->addWidget(withModifiedLevel(activeLevel_[i]), i, 2);
         // Full DPS: a skill that deals the damage without being the main skill (the main skill kept to trigger
         // something, e.g. Kitty Express) adds its DPS, worked out as if it were the main skill.
         auto* full = new QCheckBox("Full DPS");
@@ -545,7 +579,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             nlohmann::json& passive = arrayAt((*build_)["skills"], "passive");
             return i < static_cast<int>(passive.size()) && passive[i].is_object() ? &passive[i] : nullptr;
         });
-        passiveGrid->addWidget(passiveLevel_[i], i, 2);
+        passiveGrid->addWidget(withModifiedLevel(passiveLevel_[i]), i, 2);
         passiveGrid->addWidget(enabled, i, 3);
         passiveGrid->setColumnStretch(1, 1);
         skillGroup_->addButton(pick, kActiveSlots + i);
@@ -613,7 +647,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             nlohmann::json& list = arrayAt(*skill, "supports");
             return k < static_cast<int>(list.size()) && list[k].is_object() ? &list[k] : nullptr;
         });
-        cellLayout->addWidget(supportLevel_[k], 0, Qt::AlignHCenter);
+        cellLayout->addWidget(withModifiedLevel(supportLevel_[k]), 0, Qt::AlignHCenter);
         supportGroup_->addButton(pick, k);
         pick->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(pick, &QWidget::customContextMenuRequested, this, [this, k, pick](const QPoint& at) {
@@ -905,7 +939,7 @@ void SkillsEditor::refresh() {
                                             .arg(qs(active[i].value("granted_by", "")))
                                       : QString());
             activeLevel_[i]->setMaximum(granted ? std::max(kMaxGemLevel, active[i].value("level", kDefaultGemLevel)) : kMaxGemLevel);
-            showLevel(activeLevel_[i], filled ? &active[i] : nullptr, true);
+            showLevel(activeLevel_[i], filled ? &active[i] : nullptr, true, filled ? active[i].value("name", "") : "");
             if (granted) {   // the item's level, as it is
                 activeLevel_[i]->setValue(active[i].value("level", kDefaultGemLevel));
                 activeLevel_[i]->setEnabled(false);
@@ -922,7 +956,7 @@ void SkillsEditor::refresh() {
                 std::max(0, passiveSlots_[i]->findText(filled ? qs(passive[i].value("name", "")) : "(empty)")));
             passiveEnabled_[i]->setEnabled(filled);
             passiveEnabled_[i]->setChecked(filled && passive[i].value("enabled", true));
-            showLevel(passiveLevel_[i], filled ? &passive[i] : nullptr, true);
+            showLevel(passiveLevel_[i], filled ? &passive[i] : nullptr, true, filled ? passive[i].value("name", "") : "");
             const nlohmann::json* card = filled ? cardFor(skillData_, passive[i].value("name", "")) : nullptr;
             passiveHex_[i]->setSkill(filled ? qs(passive[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
         }
@@ -1062,7 +1096,7 @@ void SkillsEditor::showSupports() {
         }
         const nlohmann::json* card = entry ? cardFor(skillData_, entry->value("name", "")) : nullptr;
         const bool leveled = card && !locked && !isMedium(*card) && !isCanvas(entry->value("name", ""));
-        showLevel(supportLevel_[k], entry, leveled);
+        showLevel(supportLevel_[k], entry, leveled, skillName.toStdString() + "|" + current.toStdString());
         supportCell_[k]->setEnabled(skill != nullptr);
         supportHex_[k]->setSkill(entry ? current : QString(), skillColor(card), entry ? skillIcon(card, current) : QPixmap());
         if (k > lastUsed) unlock += cost[k];
@@ -1922,6 +1956,7 @@ bool GearEditor::wear(const QString& slot, long long id) {
         if (id > 0 && it.value().get<long long>() == id) it = equipped.erase(it);
         else ++it;
     }
+    takeOffOtherVorax(equipped, id);
     if (id > 0) equipped[slot.toStdString()] = id;
     else equipped.erase(slot.toStdString());
     popup_->hide();
@@ -1977,6 +2012,8 @@ void GearEditor::slotMenu(const QString& slot, const QPoint& at) {
         if (!fits(slot, item) || id == current) continue;
         QString text = itemLabel(item);
         if (!worn.isEmpty()) text += "  (from " + worn + ")";
+        if (const QString vorax = otherVoraxSlot(equipped, id); !vorax.isEmpty() && vorax != slot)
+            text += "  (takes off the Vorax Gear in " + vorax + ")";
         if (dpsOf_)
             if (const QString change = plainChange(base, dpsOf_(withWorn(slot, id))); !change.isEmpty()) text += "    " + change;
         connect(menu.addAction(text), &QAction::triggered, this, [this, slot, id] { wear(slot, id); });
@@ -2011,6 +2048,8 @@ void GearEditor::itemMenu(long long id, const QPoint& at) {
         const nlohmann::json* current =
             equipped.contains(slot.toStdString()) ? findItem(equipped[slot.toStdString()].get<long long>()) : nullptr;
         QString text = "Wear in " + slot + (current ? " (replacing " + itemLabel(*current) + ")" : QString());
+        if (const QString vorax = otherVoraxSlot(equipped, id); !vorax.isEmpty() && vorax != slot)
+            text += " (takes off the Vorax Gear in " + vorax + ")";
         if (dpsOf_)
             if (const QString change = plainChange(base, dpsOf_(withWorn(slot, id))); !change.isEmpty()) text += "    " + change;
         connect(menu.addAction(text), &QAction::triggered, this, [this, slot = slot, id] { wear(slot, id); });
@@ -2059,6 +2098,21 @@ QString GearEditor::itemLabel(const nlohmann::json& item) const {
     return label + " (identical copy)";
 }
 
+QString GearEditor::otherVoraxSlot(const nlohmann::json& equipped, long long id) const {
+    auto isVorax = [this](long long of) {
+        const nlohmann::json* item = of > 0 ? findItem(of) : nullptr;
+        return item && item->value("craft", nlohmann::json::object()).value("kind", "") == "vorax";
+    };
+    if (!equipped.is_object() || !isVorax(id)) return {};
+    for (auto it = equipped.begin(); it != equipped.end(); ++it)
+        if (it.value().get<long long>() != id && isVorax(it.value().get<long long>())) return qs(it.key());
+    return {};
+}
+
+void GearEditor::takeOffOtherVorax(nlohmann::json& equipped, long long id) const {
+    for (QString slot; !(slot = otherVoraxSlot(equipped, id)).isEmpty();) equipped.erase(slot.toStdString());
+}
+
 // The same rules as syncEquipped, on a copy.
 nlohmann::json GearEditor::withWorn(const QString& slot, long long id) const {
     nlohmann::json copy = *build_;
@@ -2068,6 +2122,7 @@ nlohmann::json GearEditor::withWorn(const QString& slot, long long id) const {
         if (id > 0 && it.value().get<long long>() == id) it = equipped.erase(it);
         else ++it;
     }
+    takeOffOtherVorax(equipped, id);
     if (id > 0) equipped[slot.toStdString()] = id;
     else equipped.erase(slot.toStdString());
     if (equipped.contains("Main Hand"))
@@ -2112,7 +2167,9 @@ QString GearEditor::dpsTooltip(long long id) const {
             if (!fits(slot, *item) || !slotOpen(slot)) continue;
             const std::string key = slot.toStdString();
             const nlohmann::json* current = equipped.contains(key) ? findItem(equipped[key].get<long long>()) : nullptr;
-            const QString replacing = current ? "replacing " + itemLabel(*current).toHtmlEscaped() : "empty now";
+            QString replacing = current ? "replacing " + itemLabel(*current).toHtmlEscaped() : "empty now";
+            if (const QString vorax = otherVoraxSlot(equipped, id); !vorax.isEmpty() && vorax != slot)
+                replacing += "; takes off the Vorax Gear in " + vorax;
             rows << "In " + slot + " (" + replacing + "): " + changeText(base, dpsOf_(withWorn(slot, id)));
         }
     if (rows.isEmpty()) return {};
@@ -2249,10 +2306,12 @@ void GearEditor::newItem() {
     item["id"] = nextId();
     inventory().push_back(item);
     selectedId_ = item["id"].get<long long>();
-    // Wear it straight away when a fitting slot is empty.
+    // Wear it straight away when a fitting slot is empty (a Vorax item only while no other Vorax item is worn).
     nlohmann::json& equipped = (*build_)["equipped"];
+    if (!equipped.is_object()) equipped = nlohmann::json::object();
+    const bool voraxWorn = !otherVoraxSlot(equipped, item["id"].get<long long>()).isEmpty();
     for (const auto& [slot, tile] : slots_)
-        if (!equipped.contains(slot.toStdString()) && slotOpen(slot) && fits(slot, item)) {
+        if (!voraxWorn && !equipped.contains(slot.toStdString()) && slotOpen(slot) && fits(slot, item)) {
             equipped[slot.toStdString()] = item["id"];
             break;
         }

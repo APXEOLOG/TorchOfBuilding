@@ -4502,6 +4502,37 @@ TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
     CHECK(level({"+2 Cold Skill Level"}) == Approx(20));
     // Gear's "Main Skill is supported by Lv. 30 ..." keeps that level (owner, 2026-10-29).
     CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level"}, false) == Approx(30));
+
+    // The Skills tab shows these levels (BuildState::skillLevels): the skill by name, a support as "<skill>|<support>".
+    nlohmann::json b = attackBuild(false, false);
+    b["skills"]["main"] = "Test Bolt";
+    b["skills"]["active"] = nlohmann::json::array({{{"name", "Test Bolt"}, {"level", 18},
+                                                    {"supports", nlohmann::json::array({{{"name", "Test Fire Support"}}})}}});
+    b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                          {"lines", {"+2 Fire Skill Level", "+1 Support Skill Level", "+1 Main Skill Level"}}});
+    const BuildState state = loadBuild(data, b);
+    CHECK(state.skillLevels.at("Test Bolt") == 19);   // gem 18, Main Skill Level; Fire and Support levels miss it
+    CHECK(state.skillLevels.at("Test Bolt|Test Fire Support") == 23);
+
+    // The Sheet's "Not on the in-game sheet" lists them with the gem level and each line that adds levels.
+    const SkillDpsResult r = calculateMainSkillDps(state);
+    auto row = [&](const std::string& name) -> const SheetStat* {
+        for (const SheetStat& s : r.sheet)
+            if (s.name == name) return &s;
+        return nullptr;
+    };
+    const SheetStat* bolt = row("Skill Level: Test Bolt");
+    const SheetStat* support = row("Support Level: Test Fire Support");
+    REQUIRE(bolt);
+    REQUIRE(support);
+    CHECK(bolt->group == "Not on the in-game sheet");
+    CHECK(bolt->value == "19");
+    REQUIRE(bolt->sources.size() == 2);
+    CHECK(bolt->sources[0].source == "Gem level");
+    CHECK(bolt->sources[0].value == "18");
+    CHECK(bolt->sources[1].value == "+1");
+    CHECK(support->value == "23");
+    CHECK(support->sources.size() == 3);   // gem 20, +2 Fire, +1 Support
 }
 
 TEST_CASE("A skill with two main stats adds both into one sum (owner)") {

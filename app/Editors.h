@@ -60,6 +60,8 @@ public:
     static void normalize(nlohmann::json& build, const nlohmann::json& skillData);
     // Energy from the last calculation (character level + gear), for the board's count and locked slots.
     void setEnergy(double total, double spent);
+    // Each skill's level with its "+X Skill Level" modifiers (BuildState::skillLevels), shown after its gem level.
+    void setSkillLevels(const std::map<std::string, int>& levels);
     // Drag and drop (also used by the self-test). Skills swap within their own list ("active" or "passive");
     // supports swap within the selected skill. A move that breaks a slot rule changes nothing and returns false:
     // Activation Mediums, Magnificent and Noble supports stay in their own slot, and a slot a hero trait
@@ -110,7 +112,13 @@ private:
 
     bool traitLocked(int supportSlot) const;
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
-    static void showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled);
+    // `key` names the skill in setSkillLevels' map ("<skill>|<support>" for a support).
+    void showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled, const std::string& key);
+    void showModifiedLevel(QSpinBox* box);
+    std::map<std::string, int> skillLevels_;
+    std::map<QSpinBox*, std::string> levelKeys_;
+    std::map<QSpinBox*, QLabel*> levelLabels_;   // "(24)" after the box
+    QWidget* withModifiedLevel(QSpinBox* box);
 
     const nlohmann::json& skillData_;
     const nlohmann::json& traitData_;
@@ -217,6 +225,10 @@ private:
     bool isTwoHanded(const nlohmann::json& item) const;
     bool slotOpen(const QString& slot) const;   // false for the off hand under a two-handed weapon
     QString wornSlot(long long id) const;
+    // Only 1 Vorax Gear can be worn (tlidb's limb pages): the slot of a worn Vorax item other than `id`, if `id` is one
+    // (empty otherwise), and taking it off.
+    QString otherVoraxSlot(const nlohmann::json& equipped, long long id) const;
+    void takeOffOtherVorax(nlohmann::json& equipped, long long id) const;
     QString rarityOf(const nlohmann::json& item) const;
     QPixmap pictureOf(const nlohmann::json& item) const;
     void hoverTile(ItemTile* tile);

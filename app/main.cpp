@@ -22,6 +22,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QTableWidget>
 
 #include <functional>
@@ -285,12 +286,47 @@ int main(int argc, char* argv[]) {
             check(!undo->isEnabled() && !w.windowTitle().contains('*'), "a freshly opened build has nothing to undo");
             const QStringList recent = QSettings().value("recentBuilds").toStringList();
             check(!recent.isEmpty() && recent.first().endsWith("Mia_Sage_2.json"), "the opened build is first in Recent");
+            // Calcs shows big numbers as the DPS panel does ("DPS 3.868T"), not as "3.868e+12" (alpha feedback).
+            {
+                static const QRegularExpression kExponent(R"(\d(?:\.\d+)?e\+?\d)");
+                bool exponent = false, shortDps = false;
+                for (QTreeWidget* tree : w.findChildren<QTreeWidget*>())
+                    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+                        for (int c = 0; c < (*it)->columnCount(); ++c) {
+                            exponent = exponent || kExponent.match((*it)->text(c)).hasMatch();
+                            shortDps = shortDps || (*it)->text(c) == "DPS 3.868T";
+                        }
+                check(!exponent && shortDps, "Calcs shows big numbers as 3.868T, not 3.868e+12");
+            }
 
             box->setPlainText("+10% Spell Damage");
             wait(700);   // past the recalculation pause: one undo step
             check(undo->isEnabled() && w.windowTitle().contains('*'), "an edit can be undone and marks the build unsaved");
             wait(700);
             check(QFile::exists(autosave), "unsaved changes are autosaved");
+            // No window opens while Undo and Redo reload the tabs (alpha feedback, 2026-11-01: "a random pop up every
+            // step"): every window shown during them is noted.
+            struct ShownWindows : QObject {
+                QWidget* main = nullptr;
+                QStringList seen;
+                bool eventFilter(QObject* o, QEvent* e) override {
+                    if (e->type() == QEvent::Show)
+                        if (auto* widget = qobject_cast<QWidget*>(o); widget && widget->isWindow() && widget != main)
+                        {
+                            QString what = QString(widget->metaObject()->className()) + " '" + widget->objectName() + "' " +
+                                           QString("%1x%2").arg(widget->width()).arg(widget->height());
+                            if (auto* label = qobject_cast<QLabel*>(widget))
+                                what += " text '" + label->text().left(60) + "'" +
+                                        (label->pixmap().isNull() ? QString() : QString(" with a picture"));
+                            if (!widget->toolTip().isEmpty()) what += " tooltip '" + widget->toolTip().left(60) + "'";
+                            seen << what;
+                        }
+                    return false;
+                }
+            };
+            auto* opened = new ShownWindows;
+            opened->main = &w;
+            qApp->installEventFilter(opened);
             undo->trigger();
             QApplication::processEvents();
             check(box->toPlainText().isEmpty() && !w.windowTitle().contains('*') && redo->isEnabled(),
@@ -300,6 +336,10 @@ int main(int argc, char* argv[]) {
             QApplication::processEvents();
             check(box->toPlainText() == "+10% Spell Damage" && w.windowTitle().contains('*') && !redo->isEnabled(),
                   "Redo brings the edit back");
+            qApp->removeEventFilter(opened);
+            for (const QString& s : opened->seen) *lines << "     shown during Undo/Redo: " + s;
+            check(opened->seen.isEmpty(), "no window pops up during Undo and Redo");
+            delete opened;
             box->setPlainText("+10% Spell Damage\n+5% Cast Speed");
             wait(700);
             box->setPlainText("+10% Spell Damage\n+5% Cast Speed\n+3% Attack Speed");

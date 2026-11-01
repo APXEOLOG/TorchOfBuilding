@@ -660,6 +660,9 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         }
         const nlohmann::json* card = data.skill(name);
         const int supportLevel = levelOf(sup);
+        b.skillLevels[skill + "|" + name] = supportLevel;
+        b.skillLevelMakeup[skill + "|" + name] = {sup.value("level", kBaseSkillLevel),
+                                                 bit(SkillTag::Support) | (card ? cardTags(*card) : 0), sup.value("fixed_level", false)};
         const std::string source = "Support: " + name + " (" + skill + ")";
         // Activation Media cast the skill for the player, except Still Attack and Motionless, which attack while the
         // player stands still (owner).
@@ -1091,6 +1094,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
         const int level = skillLevel(b, tags, s.value("level", kBaseSkillLevel));
+        b.skillLevels[name] = level;
+        b.skillLevelMakeup[name] = {s.value("level", kBaseSkillLevel), tags, false};
         if (name != b.main.name && (tags & bit(SkillTag::Mobility)) &&
             (!b.mobility || ((tags & bit(SkillTag::Attack)) && !(b.mobility->tags & bit(SkillTag::Attack))))) {
             BuildState::MobilitySkill m{name, tags, 1.0};
@@ -1359,11 +1364,13 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     int auras = 0;
     for (const auto& p : skills.value("passive", nlohmann::json::array())) {
         if (!p.is_object() || p.value("name", "").empty()) continue;   // empty skill slot
-        if (!p.value("enabled", true)) continue;
         const std::string name = p.value("name", "");
         const nlohmann::json* card = data.skill(name);
         // Passive skills are tagged Passive, not Active: "+X Active Skill Level" does not reach them (owner).
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Passive);
+        b.skillLevels[name] = skillLevel(b, tags, p.value("level", kBaseSkillLevel));
+        b.skillLevelMakeup[name] = {p.value("level", kBaseSkillLevel), tags, false};
+        if (!p.value("enabled", true)) continue;
         if (const double sealed = percentStat(card, "Sealed Mana", 0.0); sealed > 0.0) {
             std::vector<double> multipliers;
             for (const auto& sup : p.value("supports", nlohmann::json::array()))

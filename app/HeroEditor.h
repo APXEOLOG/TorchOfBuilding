@@ -161,7 +161,8 @@ private:
     void fillRevivalTiers(int i, const QString& current);
     void applyRevival(int i, const QString& text);
     void refreshRevival(bool lists);
-    void syncBaseSlot();
+    // `picked`: the revival was just chosen here, so an empty slot gets a memory; on loading, an empty slot stays empty.
+    void syncBaseSlot(bool picked = false);
     void showBaseTab();
     void fillBaseStats(int i);
     void showMemory(int i);

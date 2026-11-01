@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,11 @@ struct Character {
     // The three memories' "memory" parts as the Hero tab writes them ({rarity, level, base, fixed, random}), null
     // where the log has none. An affix whose id item_ids.json lacks is {"unknown": id, "values": [...]}.
     nlohmann::json memories;
+    // The Base Trait slot a revived memory opens (Artificial Moon): {"type" 0-2 (Origin, Discipline, Progress), "level",
+    // "memory"}; {} when the log lists the slot empty, null when it does not list it.
+    nlohmann::json baseMemory;
+    // Scent Bottle Ingredients (Sage) by the bottle's Active Skill slot (1-based), in its Ingredient slots' order.
+    std::map<int, std::vector<std::string>> ingredients;
     int level = 0;            // character level (0: not in the log)
     long long heroId = 0;     // its HeroPurchaseId (0: not in the log)
     // What the owner should check, per section.
@@ -103,10 +109,10 @@ std::vector<SheetValue> gameSheet(const std::string& text, long long hero = 0);
 
 // `skills` is skills.json, `boards` talent_boards.json, `heroTraits` hero_traits.json, `itemIds` item_ids.json,
 // `prisms` prisms.json (installed Ethereal Prisms are read with both; the prism crafter completes them, so this needs
-// a QApplication).
+// a QApplication), `revivals` crafting.json's "memory_revival" (a revived memory's Revived Affix).
 Character importCharacter(const std::string& text, const nlohmann::json& skills, const nlohmann::json& boards,
                           const nlohmann::json& heroTraits, const nlohmann::json& itemIds = nlohmann::json::object(),
-                          const nlohmann::json& prisms = nullptr);
+                          const nlohmann::json& prisms = nullptr, const nlohmann::json& revivals = nullptr);
 // Writes the parts that were read into a build file: character level, skills (a support whose rolls the log does not give keeps
 // the build's own when the same support was there), talents, hero and traits, and the trait levels of Hero
 // Memories that have no rolled affixes, or the memories themselves when the log gives their affixes (an unknown

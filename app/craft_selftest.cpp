@@ -599,6 +599,23 @@ int main(int argc, char* argv[]) {
                               organ[1].value("resolved", nlohmann::json::array()) ==
                                   nlohmann::json{"+1% additional damage per 2 Fervor Rating"},
                           "the Crafter saves a graft's lines");
+                    // Only 1 Vorax Gear can be worn (tlidb's limb pages; alpha feedback 2026-11-01): wearing a Vorax
+                    // chest takes the Vorax ring off, and the menus' DPS preview says so.
+                    girth["inventory"].push_back({{"id", 98},
+                                                  {"slot", "Chest"},
+                                                  {"name", "Vorax Limb: Chest"},
+                                                  {"craft", {{"kind", "vorax"}, {"type", "Vorax Limb: Chest"}}},
+                                                  {"lines", {"+100 Max Life"}}});
+                    girthGear.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+                    const QString preview = girthGear.dpsTooltip(98);
+                    const bool worn = girthGear.wear("Chest", 98);
+                    const auto& eq = girth["equipped"];
+                    int voraxWorn = 0;
+                    for (const auto& it : girth["items"])
+                        if (it.value("craft", nlohmann::json::object()).value("kind", "") == "vorax") ++voraxWorn;
+                    check(preview.contains("takes off the Vorax Gear in Ring 2") && worn && eq.value("Chest", 0LL) == 98 &&
+                              !eq.contains("Ring 2") && voraxWorn == 1,
+                          "wearing a Vorax item takes off the other worn Vorax item");
                 }
                 // Every tier box is one size, T0+ too (owner, 2026-10-31: a wider T0+ box looked silly).
                 check(tierBox("T0+", tierColor(0)).size() == tierBox("T0", tierColor(0)).size() &&
@@ -2818,6 +2835,12 @@ int main(int argc, char* argv[]) {
                   "Fearless Warcry: 3s every 4s is up 75%, changed by its duration and cooldown mods");
             check(FollowerEditor::skillUptime(game.skills["Tartarus: Swift Shadow Raid III"], {}) == 1.0,
                   "a buff without a cooldown is always up");
+            // Black Hole III lasts 4 s every 6 s and buffs "for 4 s when this skill deals damage": renewed while it lasts,
+            // the buff is up 4 + 4 s of every 6 s, all the time (owner, 2026-11-01).
+            const auto& hole = game.skills["Tartarus: Black Hole III"];
+            check(FollowerEditor::skillUptime(hole, {}) == 1.0 &&
+                      std::abs(FollowerEditor::skillUptime(hole, {"+3s Cooldown for this skill"}) - 8.0 / 9.0) < 1e-9,
+                  "Black Hole III's on-damage buff is up for the skill's 4 s plus the buff's 4 s");
             nlohmann::json shout = {{"follower", {{"letter", rat["follower"]["letter"]},
                                                   {"innate", {{"name", "Tartarus: Fearless Warcry III"}}}}}};
             FollowerEditor::writeLines(shout, data.followers, game.skills);
@@ -3383,6 +3406,124 @@ int main(int argc, char* argv[]) {
             check(progress["memory"].value("base_boost", false) &&
                       std::find(upLines.begin(), upLines.end(), "+48% Movement Speed") != upLines.end(),
                   "a logged base stat 60% above its curve value reads as Memory Revival's base affix boost");
+        }
+        {
+            // Memory Revival in the log (the owner's Origin memory, 2026-11-01): AwakenAffix names the Revived Affix by
+            // its tlidb id, 500201200 "Artificial Moon: Origin". It becomes the memory's revival; a memory the log gives
+            // without one loses the build's.
+            const nlohmann::json awakenIds = {{"memories", {{"402175901", "+10% Movement Speed"}}},
+                                              {"affixes", {{"500201200", "Artificial Moon: Origin"}}}};
+            const std::string awakenLog =
+                "+reminiscenceOverView+reminiscence+1+index [1]\n"
+                "|                    |            | +detail+ReminiscenceLevel [50]\n"
+                "|                    |            | |      +RareValue [5]\n"
+                "|                    |            | |      +AwakenType [3]\n"
+                "|                    |            | |      +AwakenAffix+1+Id [500201200]\n"
+                "|                    |            | |      |           | +DynArgs+1 [-60.0]\n"
+                "|                    |            | |      +BaseAffix+1+Id [402175901]\n"
+                "|                    |            | |      |         | +DynArgs+1 [10.0]\n"
+                "|                    |            +2+index [2]\n"
+                "|                    |            | +detail+ReminiscenceLevel [50]\n"
+                "|                    |            | |      +RareValue [5]\n"
+                "+heroCharacterv3OverView+defaultReminis+typeRequire [1]\n"
+                "|                       |              +detail+ReminiscenceLevel [40]\n"
+                "|                       |              |      +RareValue [4]\n"
+                "|                       |              |      +BaseId [71001]\n"
+                "|                       |              |      +BaseAffix+1+Id [402175901]\n"
+                "|                       |              |      |         | +DynArgs+1 [10.0]\n"
+                "|                       |              +affixBoost [-60]\n";
+            const nlohmann::json revivals = data.crafting.value("memory_revival", nlohmann::json::array());
+            const auto awaken = gamelog::importCharacter(awakenLog, skillJson, boards, readJson(json / "hero_traits.json"),
+                                                         awakenIds, nullptr, revivals);
+            nlohmann::json awakenBuild = {{"hero_memories", {{{"slot", "Discipline"}, {"name", "Memory of Discipline"},
+                                                              {"revival", {{"text", "stale"}, {"values", nlohmann::json::array()}}}}}}};
+            gamelog::applyCharacter(awakenBuild, awaken);
+            std::cout << "    revived memory: " << awakenBuild["hero_memories"].dump() << "\n";            const nlohmann::json* origin = nullptr;
+            const nlohmann::json* discipline = nullptr;
+            for (const auto& m : awakenBuild["hero_memories"]) {
+                if (m.value("slot", "") == "Origin") origin = &m;
+                if (m.value("slot", "") == "Discipline") discipline = &m;
+            }
+            check(origin && origin->contains("revival") &&
+                      (*origin)["revival"].value("text", "").starts_with("[Artificial Moon: Origin]") && awaken.heroNotes.empty(),
+                  "a game log's Memory Revival (AwakenAffix) is read as the memory's Revived Affix");
+            check(discipline && !discipline->contains("revival"), "a logged memory with no revival drops the build's revival");
+            // Artificial Moon's Base Trait slot holds a Legendary Origin memory (log "defaultReminis"); the Hero tab
+            // keeps it as its fourth memory.
+            HeroEditor awakenHero(game.traits, data.crafting);
+            awakenHero.setBuild(&awakenBuild);
+            awakenHero.refreshMemoryLines();
+            const nlohmann::json& worn = awakenBuild["hero_memories"];
+            std::cout << "    base slot memory: " << (worn.size() > 3 ? worn[3].dump() : std::string("none")) << "\n";
+            check(worn.size() == 4 && worn[3].value("slot", "") == "Base" && worn[3].value("name", "") == "Memory of Origin" &&
+                      worn[3]["memory"].value("level", 0) == 40 && worn[3]["memory"].value("rarity", 0) == 3 &&
+                      worn[3]["memory"]["fixed"].size() == 1,
+                  "the memory in a revival's Base Trait slot is imported from the game log");
+        }
+        {
+            // A log with the memories but no Base Trait slot: the build's Base memory (here a sample's) goes.
+            const std::string plainLog =
+                "+reminiscenceOverView+reminiscence+1+index [1]\n"
+                "|                    |            | +detail+ReminiscenceLevel [50]\n"
+                "|                    |            | |      +RareValue [5]\n"
+                "|                    |            | |      +BaseAffix+1+Id [402175901]\n"
+                "|                    |            | |      |         | +DynArgs+1 [10.0]\n";
+            const nlohmann::json plainIds = {{"memories", {{"402175901", "+10% Movement Speed"}}}};
+            const auto plain = gamelog::importCharacter(plainLog, skillJson, boards, readJson(json / "hero_traits.json"), plainIds);
+            nlohmann::json sample = {{"hero_memories", {{{"slot", "Base"}, {"name", "Memory of Origin"},
+                                                         {"memory", {{"level", 40}}}}}}};
+            gamelog::applyCharacter(sample, plain);
+            bool baseLeft = false;
+            for (const auto& m : sample["hero_memories"]) baseLeft = baseLeft || m.value("slot", "") == "Base";
+            check(!baseLeft, "a log without a Base Trait slot memory removes the build's");
+
+            // A build opened with Artificial Moon but nothing in its slot keeps the slot empty: a spare Origin memory in
+            // the inventory is not put in (owner, 2026-11-01: a share code got one unasked).
+            std::string revivalsMoon;
+            for (const auto& r : data.crafting.value("memory_revival", nlohmann::json::array()))
+                if (r.value("text", "").starts_with("[Artificial Moon: Origin]")) revivalsMoon = r.value("text", "");
+            nlohmann::json opened = {{"hero", "Spacetime Witness|Youga"}, {"traits", {{"tree", "The_Ultimate_One"}}},
+                                     {"hero_memories", {{{"slot", "Origin"}, {"name", "Memory of Origin"}, {"lines", nlohmann::json::array()},
+                                                         {"memory", {{"rarity", 4}, {"level", 50}, {"base", 0},
+                                                                     {"fixed", nlohmann::json::array()}, {"random", nlohmann::json::array()}}},
+                                                         {"revival", {{"text", revivalsMoon}, {"values", nlohmann::json::array()}}}}}},
+                                     {"memory_inventory", {{{"id", 900}, {"name", "Memory of Origin"}, {"lines", nlohmann::json::array()},
+                                                            {"memory", {{"rarity", 3}, {"level", 40}, {"base", 0},
+                                                                        {"fixed", nlohmann::json::array()}, {"random", nlohmann::json::array()}}}}}}};
+            HeroEditor openedHero(game.traits, data.crafting);
+            openedHero.setBuild(&opened);
+            // Wearing the revived memory again reloads the memories, which once filled the slot from the inventory.
+            openedHero.wearMemory(0, opened["memory_equipped"].value("Origin", 0LL));
+            const nlohmann::json& openedMemories = opened["hero_memories"];
+            check((openedMemories.size() < 4 || !openedMemories[3].contains("memory")) &&
+                      !opened.value("memory_equipped", nlohmann::json::object()).contains("Base"),
+                  "an opened build's empty Base Trait slot stays empty (no spare memory put in)");
+        }
+        {
+            // Scent Bottle Ingredients (the owner's Sage, 2026-11-01): the bottle in Active Skill slot 2 picked options
+            // 1134, 1214 and 1313, which are Scattered Spore, Resilient Moss and Husk (owner).
+            const std::string scentLog =
+                "+customSkillSlots+customSkillSlots+1+customId [1]\n"
+                "|                |                | +state [CustomSlotState_Active]\n"
+                "|                |                | +materialSlots+1+key [1]\n"
+                "|                |                | |             | +value+chooseOptionId [1134]\n"
+                "|                |                | |             | |     +index [1]\n"
+                "|                |                | |             +2+key [3]\n"
+                "|                |                | |             | +value+chooseOptionId [1313]\n"
+                "|                |                | |             | |     +index [3]\n"
+                "|                |                | |             +3+key [2]\n"
+                "|                |                | |             | +value+chooseOptionId [1214]\n"
+                "|                |                | |             | |     +index [2]\n"
+                "|                |                | +id [2]\n";
+            const auto scent = gamelog::importCharacter(scentLog, skillJson, boards, readJson(json / "hero_traits.json"));
+            nlohmann::json scentBuild = {{"skills", {{"active", {{{"name", "True Flame Immolation"}},
+                                                                 {{"name", "Scorpion Stinger Distillate"}}}}}}};
+            gamelog::applyCharacter(scentBuild, scent);
+            std::cout << "    imported ingredients: " << scentBuild["skills"]["active"][1].dump() << "\n";
+            check(scentBuild["skills"]["active"][1].value("ingredients", nlohmann::json::array()) ==
+                          nlohmann::json({"Scattered Spore", "Resilient Moss", "Husk"}) &&
+                      !scentBuild["skills"]["active"][0].contains("ingredients") && scent.heroNotes.empty(),
+                  "a Sage's Scent Bottle Ingredients are read from the game log");
         }
         {
             // A T0 fixed affix whose in-game line adds a second one (owner's pool screenshots, 2026-10-27): T0 Immune

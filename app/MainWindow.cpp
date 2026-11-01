@@ -185,7 +185,7 @@ constexpr int kValueRole = Qt::UserRole;
 
 // Paints the Sheet and Calcs trees like the in-game character sheet: group names as muted captions beside a thin rule,
 // stats as rounded dark rows with the value right-aligned in bold, and their sources as lighter lines beside a guide.
-// A row with rows under it shows a chevron; a click opens it (see makeSheetTree).
+// A row with rows under it, a group caption too, shows a chevron; a click opens it (see makeSheetTree).
 class SheetDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -220,16 +220,37 @@ public:
         p->save();
         p->setRenderHint(QPainter::Antialiasing);
 
-        if (d == 0) {   // group caption
+        // A chevron (right when closed, down when open) centred on (cx, cy), for rows with rows under them.
+        auto chevron = [&](double cx, double cy, const QColor& ink) {
+            const double s = 3.5;
+            QPainterPath arrow;
+            if (open) {
+                arrow.moveTo(cx - s, cy - s / 2);
+                arrow.lineTo(cx + s, cy - s / 2);
+                arrow.lineTo(cx, cy + s / 2 + 1);
+            } else {
+                arrow.moveTo(cx - s / 2, cy - s);
+                arrow.lineTo(cx + s / 2 + 1, cy);
+                arrow.lineTo(cx - s / 2, cy + s);
+            }
+            arrow.closeSubpath();
+            p->setPen(Qt::NoPen);
+            p->setBrush(ink);
+            p->drawPath(arrow);
+        };
+
+        if (d == 0) {   // group caption, with a chevron so it reads as one that opens (alpha feedback, 2026-11-01)
             QFont f = option.font;
             f.setBold(true);
             f.setPointSizeF(f.pointSizeF() * 1.05);
             const QFontMetrics fm(f);
-            const QRect t = r.adjusted(6, 0, -6, -4);
-            p->setFont(f);
-            p->setPen(mix(text, window, 0.42));
-            p->drawText(t, Qt::AlignLeft | Qt::AlignBottom, name);
+            const QRect t = r.adjusted(kids ? 20 : 6, 0, -6, -4);
+            const QColor ink = mix(text, window, hover && kids ? 0.2 : 0.42);
             const double y = t.bottom() - fm.height() / 2.0 + 1;
+            if (kids) chevron(r.left() + 10, y, ink);
+            p->setFont(f);
+            p->setPen(ink);
+            p->drawText(t, Qt::AlignLeft | Qt::AlignBottom, name);
             p->setPen(QPen(mix(text, window, 0.82), 1));
             p->drawLine(QPointF(t.left() + fm.horizontalAdvance(name) + 10, y), QPointF(t.right(), y));
             p->restore();
@@ -263,23 +284,7 @@ public:
         }
         if (value.startsWith('-')) valueInk = QColor(224, 108, 108);
 
-        if (kids) {     // chevron: right when closed, down when open
-            const double cx = left + 4, cy = r.center().y() + 0.5, s = 3.5;
-            QPainterPath arrow;
-            if (open) {
-                arrow.moveTo(cx - s, cy - s / 2);
-                arrow.lineTo(cx + s, cy - s / 2);
-                arrow.lineTo(cx, cy + s / 2 + 1);
-            } else {
-                arrow.moveTo(cx - s / 2, cy - s);
-                arrow.lineTo(cx + s / 2 + 1, cy);
-                arrow.lineTo(cx - s / 2, cy + s);
-            }
-            arrow.closeSubpath();
-            p->setPen(Qt::NoPen);
-            p->setBrush(mix(nameInk, window, 0.3));
-            p->drawPath(arrow);
-        }
+        if (kids) chevron(left + 4, r.center().y() + 0.5, mix(nameInk, window, 0.3));
 
         const int textLeft = left + 14, right = r.right() - 12;
         int valueWidth = 0;
@@ -551,7 +556,8 @@ nlohmann::json emptyBuild() {
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    // The toolbar: File, Undo and Redo, then Import / Share, View and Help as drop-downs, and the build's name.
+    // The toolbar: File, Undo and Redo, then Import / Share, View and Help as drop-downs (the build's name is in the
+    // window title).
     auto* toolbar = addToolBar("Build");
     toolbar->setMovable(false);
     auto dropDown = [toolbar](const QString& text) {
@@ -664,9 +670,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                            "the developer and publisher of Torchlight Infinite. Torchlight Infinite, its names and its art "
                            "belong to XD Inc.</p>");
     });
-    toolbar->addSeparator();
-    buildLabel_ = new QLabel("No build loaded");
-    toolbar->addWidget(buildLabel_);
 
     recalcTimer_ = new QTimer(this);
     recalcTimer_->setSingleShot(true);
@@ -1111,13 +1114,19 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
         // The pact notes say when the log cut the page (owner, 2026-10-28, replacing the standing reminder).
     } else {
         const gamelog::Character all = gamelog::importCharacter(text, data_.skills, data_.boards, data_.traits,
-                                                                craftData_.itemIds, craftData_.prisms);
+                                                                craftData_.itemIds, craftData_.prisms,
+                                                                craftData_.crafting.value("memory_revival", nlohmann::json::array()));
         // Only this section's parts go into the build.
         gamelog::Character only;
         if (part == GamePart::Skills) {
             only.skills = all.skills;
+            // A Sage's Scent Bottle Ingredients sit on the bottle's skill slot, so they come in with the skills too
+            // (the Hero part runs first, before an import of both has the skill).
+            only.ingredients = all.ingredients;
             addNotes(all.skillNotes);
             if (all.skills.is_object()) done << "skills";
+            for (const auto& [slot, names] : only.ingredients)
+                if (!names.empty() && all.skills.is_object()) done << QString("%1 Scent Bottle Ingredients").arg(names.size());
             // Tiers, rolls and a medium's bonus come from the log; the skill notes name what was not read (owner,
             // 2026-10-28, replacing the standing reminder).
         } else if (part == GamePart::Talents) {
@@ -1133,11 +1142,21 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
             only.traits = all.traits;
             only.memoryLevels = all.memoryLevels;
             only.memories = all.memories;
+            only.baseMemory = all.baseMemory;
+            // Ingredients for a bottle slot the build already has; the Skills part brings the rest.
+            const nlohmann::json active = loaded_ && build_.contains("skills") && build_["skills"].is_object()
+                                              ? build_["skills"].value("active", nlohmann::json::array())
+                                              : nlohmann::json::array();
+            for (const auto& [slot, names] : all.ingredients)
+                if (active.is_array() && slot <= static_cast<int>(active.size()) && active[slot - 1].is_object())
+                    only.ingredients[slot] = names;
             addNotes(all.heroNotes);
             if (all.traits.is_object()) done << "hero and traits";
-            int memories = 0;
+            int memories = all.baseMemory.contains("memory") ? 1 : 0;
             for (const auto& m : all.memories) memories += m.is_object() ? 1 : 0;
             if (memories > 0) done << QString("%1 Hero Memories").arg(memories);
+            for (const auto& [slot, names] : only.ingredients)
+                if (!names.empty()) done << QString("%1 Scent Bottle Ingredients").arg(names.size());
         }
         if (done.isEmpty()) {
             r.failure = noCharacter;
@@ -1546,7 +1565,6 @@ void MainWindow::setDirty(bool dirty) {
     dirty_ = dirty;
     if (!dirty) removeAutosave();
     const QString name = buildPath_.isEmpty() ? "Untitled build" : QFileInfo(buildPath_).fileName();
-    buildLabel_->setText(name + (dirty ? " *" : ""));
     setWindowTitle(name + (dirty ? " *" : "") + " - TorchOfBuilding " TOB_VERSION);
 }
 
@@ -1667,6 +1685,7 @@ void MainWindow::calculateBuild() {
     clock.start();
     try {
         state_ = loadBuild(data_, build_);
+        if (skillsEditor_) skillsEditor_->setSkillLevels(state_.skillLevels);
         r = calculateMainSkillDps(state_);
         statusBar()->showMessage(QString("Recalculated in %1 ms").arg(clock.elapsed()));
     } catch (const std::exception& e) {
@@ -1892,8 +1911,12 @@ void MainWindow::showSkillDetails() {
         TreeNode& node = calcSections.emplace_back(TreeNode{QString::fromStdString(section), {}, {}});
         // "Skill level 36: x4.116" -> name and value.
         static const QRegularExpression kFactor(R"(^(.*): (x[\d.]+)$)");
+        // The engine writes big numbers as "3.868e+12"; Calcs shows them as the DPS panel does ("3.868T").
+        static const QRegularExpression kExponent(R"(\b\d+(?:\.\d+)?e\+?\d+\b)");
         for (const std::string& line : lines) {
-            const QString text = QString::fromStdString(line);
+            QString text = QString::fromStdString(line);
+            for (QRegularExpressionMatch e; (e = kExponent.match(text)).hasMatch();)
+                text.replace(e.capturedStart(), e.capturedLength(), shortNumber(e.captured().toDouble()));
             const QRegularExpressionMatch m = kFactor.match(text);
             node.kids.push_back(m.hasMatch() ? TreeNode{m.captured(1), m.captured(2), {}} : TreeNode{text, {}, {}});
         }

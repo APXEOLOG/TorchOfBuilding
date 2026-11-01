@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <fstream>
 
 using namespace tob;
@@ -66,6 +67,33 @@ TEST_CASE("Contributions match removing each part by hand") {
     // Most valuable first.
     for (std::size_t i = 1; i < parts.size(); ++i)
         if (parts[i - 1].worth > 0.0 && parts[i].worth > 0.0) CHECK(parts[i - 1].worth >= parts[i].worth);
+}
+
+// The Skills tab saves an emptied support slot, and an empty skill slot, as null (alpha feedback, 2026-11-01:
+// "cannot use value() with null").
+TEST_CASE("Contributions skip empty support and skill slots") {
+    nlohmann::json build = myth();
+    nlohmann::json* main = nullptr;
+    for (auto& s : build["skills"]["active"])
+        if (s.value("name", "") == build["skills"].value("main", "")) main = &s;
+    REQUIRE(main);
+    auto& supports = (*main)["supports"];
+    std::size_t emptied = 0;
+    while (emptied < supports.size() && supports[emptied].value("trait", false)) ++emptied;
+    REQUIRE(emptied + 1 < supports.size());
+    const std::string gone = supports[emptied].value("name", ""), kept = supports.back().value("name", "");
+    supports[emptied] = nullptr;
+    build["skills"]["active"].push_back(nullptr);
+    build["skills"]["passive"].push_back(nullptr);
+    std::vector<Contribution> parts;
+    REQUIRE_NOTHROW(parts = contributions(gameData(), build));
+    auto has = [&](const std::string& group, const std::string& name) {
+        return std::ranges::any_of(parts, [&](const Contribution& c) { return c.group == group && c.name == name; });
+    };
+    CHECK_FALSE(has("Support", gone));
+    CHECK(has("Support", kept));
+    CHECK_FALSE(has("Support", "support"));
+    CHECK_FALSE(has("Skill", "skill"));
 }
 
 TEST_CASE("Support fit is read from the support card's text") {

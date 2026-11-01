@@ -546,8 +546,8 @@ void HeroEditor::buildEnhancing(int i) {
                                  " padding: 6px 16px; } QPushButton:checked { background: #2c5cc8; }");
     connect(revivalButton, &QPushButton::toggled, revivalBoxes_[i], &QWidget::setVisible);
     revivalBoxes_[i]->setVisible(false);
-    revivalButton->setVisible(i < 3);
     left->addWidget(revivalButton, 0, Qt::AlignLeft);
+    revivalButton->setVisible(i < 3);   // once it has a parent, or it opens as its own window
     left->addWidget(revivalBoxes_[i]);
     left->addStretch();
     row->addLayout(left);
@@ -726,7 +726,7 @@ void HeroEditor::applyRevival(int i, const QString& text) {
     if (text.isEmpty()) memory(i).erase("revival");
     else memory(i)["revival"] = {{"text", text.toStdString()}, {"values", panels_[i].revivalRoll->values()}};
     memoryEdited(i);
-    syncBaseSlot();
+    syncBaseSlot(true);
     refreshRevival(false);
     emit changed();
 }
@@ -859,7 +859,7 @@ void HeroEditor::refreshRevival(bool lists) {
 }
 
 // Adds, retypes or removes the 4th (base trait) memory to match the revival line, then recomputes its lines.
-void HeroEditor::syncBaseSlot() {
+void HeroEditor::syncBaseSlot(bool picked) {
     nlohmann::json& memories = (*build_)["hero_memories"];
     const BaseSlot slot = baseSlot();
     if (!slot.open) {
@@ -874,10 +874,13 @@ void HeroEditor::syncBaseSlot() {
                                 {"trait_level_bonus", 1},
                                 {"memory", {{"rarity", slot.maxRarity}, {"level", 1}, {"base", 0},
                                             {"fixed", nlohmann::json::array()}, {"random", nlohmann::json::array()}}}};
+        // A build opened, imported or loaded from a share code with the revival but no memory in the slot keeps it
+        // empty (owner, 2026-11-01: a spare memory from the inventory was put in unasked).
+        if (!picked) entry.erase("memory");
         // A spare memory of the slot's type (newest first) goes in rather than a new one.
         if ((*build_)["memory_equipped"].is_object()) (*build_)["memory_equipped"].erase(kBaseSlot);
         nlohmann::json& inv = inventory();
-        for (auto it = inv.rbegin(); it != inv.rend(); ++it) {
+        for (auto it = inv.rbegin(); picked && it != inv.rend(); ++it) {
             const long long id = it->value("id", 0LL);
             bool worn = false;
             for (int s = 0; s < 3; ++s) worn = worn || equippedId(s) == id;
@@ -945,7 +948,9 @@ nlohmann::json& HeroEditor::memory(int i) { return (*build_)["hero_memories"][i]
 
 void HeroEditor::refreshMemoryLines() {
     if (!build_) return;
-    for (int i = 0; i < 3; ++i) {
+    // The three slots, and the Base Trait slot's memory when a revival opens it.
+    const int worn = (*build_)["hero_memories"].size() > 3 && baseSlot().open ? 4 : 3;
+    for (int i = 0; i < worn; ++i) {
         if (!memory(i).contains("memory")) continue;
         nlohmann::json& mem = memory(i)["memory"];
         if (mem.contains("logged_base")) {
@@ -2722,8 +2727,8 @@ void HeroEditor::refreshScent() {
         if (hasSkill && skills_ && skills_->contains(skill)) picture = skillIcon(&(*skills_)[skill]);
         if (!picture.isNull()) elixir->setPixmap(picture.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         elixir->setStyleSheet("background: transparent;");
-        elixir->setVisible(!picture.isNull());
         v->addWidget(elixir);
+        elixir->setVisible(!picture.isNull());   // after it has a parent: shown before, it opened as its own window
         auto* name = cardText(hasSkill ? qs(skill) : QString("No Elixir in active slot %1").arg(b.slot), "color: #f0f0e8;", 1.3);
         name->setAlignment(Qt::AlignCenter);
         v->addWidget(name);

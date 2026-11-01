@@ -146,6 +146,17 @@ struct BuildState {
     MainSkill main;
     std::vector<WeaponStats> weapons;        // main hand first
     std::vector<std::string> activeSkills;   // names, including the main skill
+    // Each skill's level with its "+X Skill Level" modifiers, as the calculation uses it (the Skills tab shows it):
+    // active and passive skills by name, supports as "<skill>|<support>".
+    std::map<std::string, int> skillLevels;
+    // What each of those levels is made of, for the Sheet: the gem's own level, the tags its "+X Skill Level" lines
+    // are asked with, and whether gear fixed it ("Main Skill is supported by Lv. 25 ...": modifiers do not raise it).
+    struct LevelMakeup {
+        int gem = 20;
+        TagMask tags = 0;
+        bool fixed = false;
+    };
+    std::map<std::string, LevelMakeup> skillLevelMakeup;
     // Core talents in effect (looseKey names). The same core talent from a second source does not stack (owner,
     // 2026-10-31): a talent page's, a slate's and a belt's Blending Ritual count once.
     std::set<std::string> coreTalents;

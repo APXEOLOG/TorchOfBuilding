@@ -310,8 +310,10 @@ std::string findLine(const nlohmann::json& list, const std::string& text) {
 std::string findBlend(const nlohmann::json& list, const std::string& text) {
     if (std::string line = findLine(list, text); !line.empty() || text.empty() || !list.is_array()) return line;
     const std::string head = norm("[" + text + "]");
-    for (const auto& e : list)
-        if (e.is_string() && norm(e.get<std::string>()).starts_with(head)) return e.get<std::string>();
+    for (const auto& e : list) {
+        const std::string t = e.is_string() ? e.get<std::string>() : e.value("text", "");
+        if (norm(t).starts_with(head)) return t;
+    }
     return {};
 }
 
@@ -1090,7 +1092,8 @@ std::vector<SheetValue> gameSheet(const std::string& text, long long hero) {
 }
 
 Character importCharacter(const std::string& text, const nlohmann::json& skills, const nlohmann::json& boards,
-                          const nlohmann::json& heroTraits, const nlohmann::json& itemIds, const nlohmann::json& prisms) {
+                          const nlohmann::json& heroTraits, const nlohmann::json& itemIds, const nlohmann::json& prisms,
+                          const nlohmann::json& revivals) {
     Character out;
     if (const auto equipped = equippedSkills(text); !equipped.empty()) out.skills = importSkills(equipped, skills, out.skillNotes);
     const std::vector<Node> dumps = parseDumps(text);
@@ -1269,6 +1272,65 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
     // ones; an affix id's last two digits are its tier. Rarity is RareValue - 1 (ASSUMED: 5 -> Ultimate).
     static const nlohmann::json kNoIds = nlohmann::json::object();
     const nlohmann::json& memoryTexts = itemIds.contains("memories") ? itemIds["memories"] : kNoIds;
+    // One memory's "memory" part as the Hero tab writes it, from its log "detail".
+    auto readMemory = [&](const Node& memory, int level) {
+        const Node* detail = &memory;
+        nlohmann::json mem = {{"rarity", std::clamp(static_cast<int>(toId(detail->val("RareValue"))) - 1, 0, 4)},
+                              {"level", level}, {"base", 0}};
+        for (const Affix& a : affixes(*detail, "BaseAttrAffix")) {
+            const long long nn = (a.id / 1000) % 100;
+            if (nn >= 1 && nn <= 15) mem["base"] = (nn - 1) % 5;
+            // Its value tells whether Memory Revival boosted it (the Hero tab checks, see refreshMemoryLines).
+            if (!a.values.empty()) mem["logged_base"] = a.values[0];
+        }
+        // Memory Revival is the log's "Awaken": AwakenAffix is the Revived Affix, by its tlidb id ("Artificial Moon:
+        // Origin" names the "[Artificial Moon: Origin] ..." line; untagged ones are the whole line).
+        for (const Affix& a : affixes(*detail, "AwakenAffix")) {
+            const std::string text = idText(itemIds.contains("affixes") ? itemIds["affixes"] : kNoIds, a.id);
+            const std::string line = findBlend(revivals.is_array() ? revivals : nlohmann::json::array(), text);
+            if (line.empty()) {
+                out.heroNotes.push_back(std::string("Memory Revival affix ") + std::to_string(a.id) +
+                                        (text.empty() ? "" : " (" + text + ")") + " is not in tlidb's list; set it on the Hero tab");
+                continue;
+            }
+            mem["revival"] = {{"text", line}, {"values", ranges(line).empty() ? std::vector<double>{} : fit(a.values, line)}};
+        }
+        for (auto [key, logKey] : {std::pair{"fixed", "BaseAffix"}, std::pair{"random", "Suffix"}}) {
+            mem[key] = nlohmann::json::array();
+            for (const Affix& a : affixes(*detail, logKey)) {
+                const std::string line = idText(memoryTexts, a.id);
+                if (line.empty()) {
+                    // Memory Revival can raise an affix a tier past what tlidb lists (owner: T0 Critical Strike
+                    // Rating +128%, id 402155900). The same family's next tier names it; its value is the log's.
+                    std::string lower;
+                    for (long long up = 1; up <= 3 && lower.empty(); ++up) lower = idText(memoryTexts, a.id + up);
+                    if (lower.empty() || a.id % 100 >= 9) {
+                        mem[key].push_back({{"unknown", a.id}, {"values", a.values}});
+                        continue;
+                    }
+                    const std::string family = familyKey(QString::fromStdString(lower)).toStdString();
+                    std::string upgradedText;
+                    std::size_t v = 0;
+                    for (char ch : family) {
+                        if (ch != '#') {
+                            upgradedText += ch;
+                            continue;
+                        }
+                        std::ostringstream num;
+                        num << (v < a.values.size() ? a.values[v++] : 0.0);
+                        upgradedText += num.str();
+                    }
+                    mem[key].push_back({{"family", family}, {"tier", std::to_string(a.id % 100)}, {"values", a.values},
+                                        {"text", upgradedText}, {"upgraded", true}});
+                    continue;
+                }
+                mem[key].push_back({{"family", familyKey(QString::fromStdString(line)).toStdString()},
+                                    {"tier", std::to_string(a.id % 100)},
+                                    {"values", ranges(line).empty() ? std::vector<double>{} : fit(a.values, line)}});
+            }
+        }
+        return mem;
+    };
     if (const Node* overview = findLast(dumps, "reminiscenceOverView"); overview && overview->get("reminiscence")) {
         out.memoryLevels.assign(3, 0);
         out.memories = nlohmann::json::array({nullptr, nullptr, nullptr});
@@ -1284,49 +1346,66 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
             const int level = static_cast<int>(toId(detail->val("ReminiscenceLevel")));
             out.memoryLevels[static_cast<std::size_t>(index - 1)] = level;
             if (memoryTexts.empty()) continue;
-            nlohmann::json mem = {{"rarity", std::clamp(static_cast<int>(toId(detail->val("RareValue"))) - 1, 0, 4)},
-                                  {"level", level}, {"base", 0}};
-            for (const Affix& a : affixes(*detail, "BaseAttrAffix")) {
-                const long long nn = (a.id / 1000) % 100;
-                if (nn >= 1 && nn <= 15) mem["base"] = (nn - 1) % 5;
-                // Its value tells whether Memory Revival boosted it (the Hero tab checks, see refreshMemoryLines).
-                if (!a.values.empty()) mem["logged_base"] = a.values[0];
-            }
-            for (auto [key, logKey] : {std::pair{"fixed", "BaseAffix"}, std::pair{"random", "Suffix"}}) {
-                mem[key] = nlohmann::json::array();
-                for (const Affix& a : affixes(*detail, logKey)) {
-                    const std::string line = idText(memoryTexts, a.id);
-                    if (line.empty()) {
-                        // Memory Revival can raise an affix a tier past what tlidb lists (owner: T0 Critical Strike
-                        // Rating +128%, id 402155900). The same family's next tier names it; its value is the log's.
-                        std::string lower;
-                        for (long long up = 1; up <= 3 && lower.empty(); ++up) lower = idText(memoryTexts, a.id + up);
-                        if (lower.empty() || a.id % 100 >= 9) {
-                            mem[key].push_back({{"unknown", a.id}, {"values", a.values}});
-                            continue;
-                        }
-                        const std::string family = familyKey(QString::fromStdString(lower)).toStdString();
-                        std::string upgradedText;
-                        std::size_t v = 0;
-                        for (char ch : family) {
-                            if (ch != '#') {
-                                upgradedText += ch;
-                                continue;
-                            }
-                            std::ostringstream num;
-                            num << (v < a.values.size() ? a.values[v++] : 0.0);
-                            upgradedText += num.str();
-                        }
-                        mem[key].push_back({{"family", family}, {"tier", std::to_string(a.id % 100)}, {"values", a.values},
-                                            {"text", upgradedText}, {"upgraded", true}});
-                        continue;
-                    }
-                    mem[key].push_back({{"family", familyKey(QString::fromStdString(line)).toStdString()},
-                                        {"tier", std::to_string(a.id % 100)},
-                                        {"values", ranges(line).empty() ? std::vector<double>{} : fit(a.values, line)}});
+            out.memories[static_cast<std::size_t>(index - 1)] = readMemory(*detail, level);
+        }
+    }
+    // The Base Trait slot a revived memory opens (Artificial Moon): "defaultReminis", its memory in "detail" (none:
+    // the slot is empty). The type is the memory's BaseId, 71001-71003 as above.
+    if (const Node* base = findLast(dumps, "defaultReminis")) {
+        out.baseMemory = nlohmann::json::object();
+        if (const Node* detail = base->get("detail"); detail && !memoryTexts.empty()) {
+            const long long type = toId(detail->val("BaseId")) - 71001;
+            const int level = static_cast<int>(toId(detail->val("ReminiscenceLevel")));
+            if (type >= 0 && type <= 2)
+                out.baseMemory = {{"type", type}, {"level", level}, {"memory", readMemory(*detail, level)}};
+        }
+    } else if (!out.memoryLevels.empty()) {
+        // The memories are in the log and no Base Trait slot is: the character has none, so the build's goes (a build
+        // started from a sample kept the sample's).
+        out.baseMemory = nlohmann::json::object();
+    }
+    // Scent Bottle Ingredients (Sage): "customSkillSlots", one entry per bottle with its Active Skill slot ("id") and
+    // its "materialSlots" (key = Ingredient slot, chooseOptionId = the pick). An option id's tens digit is the
+    // Ingredient's place in its kind and its hundreds digit the kind (1 Damage, 2 Defense, 3 Functional, in tlidb's
+    // order; owner's Sage, 2026-11-01: 1134 Scattered Spore, 1214 Resilient Moss, 1313 Husk). 4 Special is ASSUMED.
+    if (const Node* bottles = findLast(dumps, "customSkillSlots")) {
+        std::map<std::string, std::vector<std::string>> byKind;
+        for (const auto& t : heroTraits)
+            for (const auto& node : t.value("nodes", nlohmann::json::array())) {
+                const nlohmann::json levels = node.value("levels", nlohmann::json::array());
+                if (levels.empty()) continue;
+                for (const auto& ing : levels[0].value("ingredients", nlohmann::json::array())) {
+                    std::vector<std::string>& names = byKind[ing.value("kind", "")];
+                    if (std::find(names.begin(), names.end(), ing.value("name", "")) == names.end())
+                        names.push_back(ing.value("name", ""));
                 }
             }
-            out.memories[static_cast<std::size_t>(index - 1)] = mem;
+        static const char* kKinds[] = {"", "Damage Ingredient", "Defense Ingredient", "Functional Ingredient", "Special Ingredient"};
+        const Node* list = bottles->get("customSkillSlots") ? bottles->get("customSkillSlots") : bottles;
+        for (const Node& bottle : list->kids) {
+            const int slot = static_cast<int>(toId(bottle.val("id")));
+            const Node* materials = bottle.get("materialSlots");
+            if (slot < 1 || !materials) continue;
+            std::map<long long, std::string> picks;
+            for (const Node& m : materials->kids) {
+                const Node* value = m.get("value");
+                const long long option = value ? toId(value->val("chooseOptionId")) : 0;
+                if (!option) continue;
+                const long long kind = (option / 100) % 10, place = (option / 10) % 10;
+                const auto names = kind >= 1 && kind <= 4 ? byKind.find(kKinds[kind]) : byKind.end();
+                if (names == byKind.end() || place < 1 || place > static_cast<long long>(names->second.size())) {
+                    out.heroNotes.push_back("Scent Bottle Ingredient option " + std::to_string(option) +
+                                            " is not one the app knows; pick it on the Scent Bottle tab");
+                    continue;
+                }
+                picks[toId(m.val("key"))] = names->second[static_cast<std::size_t>(place - 1)];
+            }
+            std::vector<std::string>& names = out.ingredients[slot];
+            for (const auto& [key, name] : picks) {
+                if (key < 1 || key > 8) continue;
+                if (names.size() < static_cast<std::size_t>(key)) names.resize(static_cast<std::size_t>(key));
+                names[static_cast<std::size_t>(key - 1)] = name;
+            }
         }
     }
     return out;
@@ -1380,8 +1459,8 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
             }
         for (const auto& a : skills["active"])
             if (a.is_object() && a.value("name", "") == old.value("main", "")) skills["main"] = old["main"];
-        // The log does not record a Scent Bottle's Ingredients or a Module's affixes: keep the ones set for the same skill
-        // in the same slot.
+        // A Scent Bottle's Ingredients come with the Hero part, and the log may not give a Module's affixes: keep the
+        // ones set for the same skill in the same slot.
         const nlohmann::json oldActive = old.value("active", nlohmann::json::array());
         for (std::size_t i = 0; i < skills["active"].size() && i < oldActive.size(); ++i) {
             nlohmann::json& a = skills["active"][i];
@@ -1455,11 +1534,50 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
                 }
                 mem[key] = rows;
             }
+            // The log gives the memory whole, so its revival (or none) replaces the build's.
+            if (mem.contains("revival")) (*entry)["revival"] = mem["revival"];
+            else entry->erase("revival");
+            mem.erase("revival");
             (*entry)["memory"] = mem;
         } else if (entry->contains("memory")) {
             continue;
         }
         (*entry)["trait_level_bonus"] = 1 + (c.memoryLevels[i] >= 30 ? 1 : 0) + (c.memoryLevels[i] >= 50 ? 1 : 0);
+    }
+    // Scent Bottle Ingredients go on the bottle's Active Skill slot, as the Scent Bottle tab keeps them.
+    for (const auto& [slot, names] : c.ingredients) {
+        const bool has = build.contains("skills") && build["skills"].is_object() && build["skills"].contains("active") &&
+                         build["skills"]["active"].is_array() && slot <= static_cast<int>(build["skills"]["active"].size()) &&
+                         build["skills"]["active"][slot - 1].is_object();
+        if (!has) {
+            notes.push_back("Scent Bottle Ingredients for Active Skill slot " + std::to_string(slot) +
+                            ": that slot has no skill in the build; import the skills first");
+            continue;
+        }
+        build["skills"]["active"][slot - 1]["ingredients"] = names;
+    }
+    // The Base Trait slot's memory: the Hero tab's "Base" entry (it keeps it while a revival opens that slot).
+    if (c.baseMemory.is_object()) {
+        const auto had = std::find_if(memories.begin(), memories.end(),
+                                      [](const nlohmann::json& m) { return m.value("slot", "") == "Base"; });
+        if (had != memories.end()) memories.erase(had);
+        if (c.baseMemory.contains("memory")) {
+            const int type = c.baseMemory.value("type", 0), level = c.baseMemory.value("level", 0);
+            nlohmann::json mem = c.baseMemory["memory"];
+            mem.erase("revival");
+            for (const char* key : {"fixed", "random"}) {
+                nlohmann::json rows = nlohmann::json::array();
+                for (const auto& row : mem[key])
+                    if (row.contains("unknown"))
+                        notes.push_back(std::string("Base Trait slot memory: set the ") + key + " affix with id " +
+                                        std::to_string(row["unknown"].get<long long>()) + " by hand (not on tlidb)");
+                    else
+                        rows.push_back(row);
+                mem[key] = rows;
+            }
+            memories.push_back({{"slot", "Base"}, {"name", memoryNames[type]}, {"lines", nlohmann::json::array()}, {"memory", mem},
+                                {"trait_level_bonus", 1 + (level >= 30 ? 1 : 0) + (level >= 50 ? 1 : 0)}});
+        }
     }
     return notes;
 }

@@ -129,6 +129,18 @@ double FollowerEditor::skillUptime(const nlohmann::json& card, const QStringList
             duration = m.captured(1).toDouble();
             break;
         }
+    // A skill that lasts ("Lasts 4s") and buffs "for 4 s when this skill deals damage" keeps renewing the buff while it
+    // deals damage, so the buff is up for the skill's duration plus its own (owner, 2026-11-01: Black Hole III, 4 s
+    // every 6 s, is up all the time). ASSUMED: "Duration for this skill" lengthens the skill, not the buff.
+    static const QRegularExpression skillLasts("\\blasts (\\d+(?:\\.\\d+)?) ?s\\b", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression onDamage("\\bfor (\\d+(?:\\.\\d+)?) ?s when this skill deals damage\\b",
+                                             QRegularExpression::CaseInsensitiveOption);
+    double lasting = 0.0, renewed = 0.0;
+    for (const QString& l : skillLines(card)) {
+        if (const auto m = skillLasts.match(l); m.hasMatch() && lasting == 0.0) lasting = m.captured(1).toDouble();
+        if (const auto m = onDamage.match(l); m.hasMatch() && renewed == 0.0) renewed = m.captured(1).toDouble();
+    }
+    if (lasting > 0.0 && renewed > 0.0) duration = lasting;
     const double cycle = cooldownSeconds(card, modLines);
     if (cycle <= 0.0 || duration <= 0.0) return 1.0;
     static const QRegularExpression durationMod("([+-]\\d+(?:\\.\\d+)?)% (additional )?Duration for this skill",
@@ -138,6 +150,7 @@ double FollowerEditor::skillUptime(const nlohmann::json& card, const QStringList
         if (const auto m = durationMod.match(l); m.hasMatch())
             m.captured(2).isEmpty() ? void(durInc += m.captured(1).toDouble()) : void(durMore *= 1.0 + m.captured(1).toDouble() / 100.0);
     duration *= (1.0 + durInc / 100.0) * durMore;
+    if (lasting > 0.0 && renewed > 0.0) duration += renewed;
     return std::clamp(duration / cycle, 0.0, 1.0);
 }
 
