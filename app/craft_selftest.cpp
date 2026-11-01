@@ -2580,6 +2580,22 @@ int main(int argc, char* argv[]) {
                 for (const auto& l : p["lines"]) immune += l == "Immune to Elemental Ailments";
             check(immune == 1, "a Dual Kismet pair gives its effect once");
         }
+        {   // Kismet: Star Trail: +45% for the Micro Fates on its own branch only (Girth's page, 2026-11-01).
+            nlohmann::json trail = {{"pactspirits", nlohmann::json::array()}};
+            trail["pactspirits"].push_back({{"name", "Kitty Express"}, {"kind", "pact"}, {"level", 6},
+                                            {"fates", {{"1", {{"name", "Micro Fate: Fire Resistance"}, {"values", {6.0}}}},
+                                                       {"6", {{"name", "Kismet: Star Trail"}, {"values", nlohmann::json::array()}}}}}});
+            trail["pactspirits"].push_back({{"name", "Red Umbrella"}, {"kind", "pact"}, {"level", 1},
+                                            {"fates", {{"4", {{"name", "Micro Fate: Fire Resistance"}, {"values", {7.0}}}}}}});
+            PactEditor::writeLines(trail, data.pactspirits, data.fates);
+            auto has = [&](int i, const std::string& l) {
+                const auto& ls = trail["pactspirits"][i]["lines"];
+                return std::find(ls.begin(), ls.end(), l) != ls.end();
+            };
+            check(has(0, "+8.7% Fire Resistance") && has(1, "+7% Fire Resistance") && has(0, "+12% Attack Damage") &&
+                      !has(0, "+45% for the effects of Micro Fates in the same Pact Branch"),
+                  "Star Trail boosts the Micro Fates on its own branch");
+        }
         std::cout << "Pact page lines: " << page["pactspirits"][0]["lines"].dump() << "\n";
         {   // The in-game style page: clicking a node edits it beside the board.
             PactEditor shown(data.pactspirits, data.fates);

@@ -12,6 +12,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -81,6 +82,27 @@ QStringList fateLines(const nlohmann::json& fates, const nlohmann::json& chosen)
     return out;
 }
 
+// Kismet: Star Trail (tlidb: "+45% for the effects of Micro Fates in the same Pact Branch"): the Micro Fates on its
+// Pactspirit's branch nodes take every number x (1 + 45%). ASSUMED: not rounded; the Undetermined slots' Micro Fates
+// are not on the branch.
+const QRegularExpression& microFateBoostPattern() {
+    static const QRegularExpression re(R"(^\+?(\d+(?:\.\d+)?)% for the effects of Micro Fates in the same Pact Branch$)");
+    return re;
+}
+QString scaleNumbers(const QString& line, double factor) {
+    static const QRegularExpression number(R"(\d+(?:\.\d+)?)");
+    QString out;
+    qsizetype last = 0;
+    auto it = number.globalMatch(line);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += line.mid(last, m.capturedStart() - last);
+        out += QString::number(std::round(m.captured(0).toDouble() * factor * 1e4) / 1e4, 'g', 10);
+        last = m.capturedEnd();
+    }
+    return out + line.mid(last);
+}
+
 // Every fate placed on the page (branch nodes and Undetermined slots), by name.
 std::map<std::string, int> fateCounts(const nlohmann::json& build) {
     std::map<std::string, int> counts;
@@ -130,10 +152,20 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
         addLines(lines, pact["levels"].value(level, nlohmann::json::array()));
         const auto nodes = branchNodes(pact);
         const auto chosen = p.value("fates", nlohmann::json::object());
+        double microBoost = 0.0;
+        for (const auto& [k, f] : chosen.items())
+            for (const QString& l : fateLines(fates, f))
+                if (const auto m = microFateBoostPattern().match(l); m.hasMatch()) microBoost += m.captured(1).toDouble();
         for (std::size_t i = 0; i < nodes.size(); ++i) {
             const std::string key = std::to_string(i);
             if (chosen.contains(key)) {
-                if (active(chosen[key])) lines << fateLines(fates, chosen[key]);
+                if (!active(chosen[key])) continue;
+                const nlohmann::json* fate = fateNamed(fates, chosen[key].value("name", ""));
+                const bool micro = fate && fate->value("slot", "") == "micro";
+                for (const QString& l : fateLines(fates, chosen[key])) {
+                    if (microFateBoostPattern().match(l).hasMatch()) continue;   // applied to the Micro Fates
+                    lines << (micro && microBoost > 0.0 ? scaleNumbers(l, 1.0 + microBoost / 100.0) : l);
+                }
             } else {
                 addLines(lines, (*nodes[i])["lines"]);
             }

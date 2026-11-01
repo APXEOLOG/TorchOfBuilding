@@ -1230,6 +1230,12 @@ TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep
     CHECK(slash("Test Slash", {hidden, "+130% Steep Strike chance"}).hitDps == Approx(per100 * 3.0 * 2.8));
     CHECK(slash("Test Slash", {"The supported skill cannot obtain Steep Strike attempts with Steep Strike Chance"}).hitDps ==
           Approx(per100 * 1.0));
+    // Blazing Sun (Dual Kismet: Sun Slash): at 60% chance, +10% additional Steep Strike Damage and +10% Slash-Strike Skill
+    // Area, which Rampage's 29% turns into x1.029 more (owner, 2026-11-01: the area reaches Berserking Blade).
+    const char* rampage = "29% of the bonuses and additional bonuses to Skill Area is also applied to the skill's additional Steep Strike Damage";
+    CHECK(slash("Test Slash", {"Gains Blazing Sun", "+40% Steep Strike chance"}).hitDps == Approx(per100 * (0.4 + 0.6 * 3 * 1.1)));
+    CHECK(slash("Test Slash", {"Gains Blazing Sun", "+40% Steep Strike chance", rampage}).hitDps ==
+          Approx(per100 * (0.4 + 0.6 * 3 * 1.1 * 1.029)));
     // Moon Strike: Rainbow: the chance per 100 Max Mana.
     const ParseResult rainbow = parseModLine("+1% Steep Strike chance for the supported skill for every 100 Max Mana, up to +44%", "test");
     REQUIRE(rainbow.ok);

@@ -1,0 +1,45 @@
+# Checks, in Release (10-16x faster than Debug: the Crafter self-check 8 s instead of 126 s).
+#   tools\check.ps1                 quick: engine + tests (pinned build DPS included); -Tests "<regex>" runs only those
+#   tools\check.ps1 -Full           before a commit: also the Debug test suite, the app and the Crafter self-check
+# Run from anywhere; it sets up the MSVC environment itself.
+param([switch]$Full, [string]$Tests = "")
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+$started = Get-Date
+$failed = @()
+
+function Step([string]$name, [string]$command) {
+    $t = Get-Date
+    $out = cmd /c "`"$vcvars`" >nul 2>nul && cd /d `"$root`" && $command 2>&1"
+    $ok = $LASTEXITCODE -eq 0
+    $secs = [int]((Get-Date) - $t).TotalSeconds
+    if ($ok) { Write-Host ("ok    {0} ({1} s)" -f $name, $secs) }
+    else {
+        Write-Host ("FAIL  {0} ({1} s)" -f $name, $secs)
+        $out | Select-String -Pattern "error|FAILED|Failed|CHANGED|FAIL " | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" }
+        $script:failed += $name
+    }
+}
+
+$filter = if ($Tests) { " -R `"$Tests`"" } else { "" }
+Step "engine build (Release)" "cmake --build --preset engine-release"
+Step "tests (Release)$filter" "ctest --preset engine-release$filter"
+
+if ($Full) {
+    Step "engine build (Debug)" "cmake --build --preset engine-debug"
+    Step "tests (Debug)" "ctest --preset engine-debug"
+    # The Release app itself is left alone: the owner may have it open (the link would fail); Debug builds it.
+    Step "Crafter build (Release)" "cmake --build --preset msvc-release --target tob_craft_selftest"
+    Step "app build (Debug)" "cmake --build --preset msvc-debug --target TorchOfBuilding"
+    $env:QT_QPA_PLATFORM = "offscreen"
+    $env:QT_PLUGIN_PATH = "C:\Qt\6.8.0\msvc2022_64\plugins"
+    $env:PATH = "C:\Qt\6.8.0\msvc2022_64\bin;$env:PATH"
+    Step "Crafter self-check (Release)" "build\msvc\app\Release\tob_craft_selftest.exe data"
+}
+
+$total = [int]((Get-Date) - $started).TotalSeconds
+if ($failed.Count -eq 0) { Write-Host "all passed ($total s)"; exit 0 }
+Write-Host ("{0} failed: {1} ({2} s)" -f $failed.Count, ($failed -join ", "), $total)
+exit 1

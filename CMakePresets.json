@@ -23,10 +23,12 @@
   "buildPresets": [
     { "name": "msvc-debug",   "configurePreset": "msvc",        "configuration": "Debug" },
     { "name": "msvc-release", "configurePreset": "msvc",        "configuration": "Release" },
-    { "name": "engine-debug", "configurePreset": "engine-only", "configuration": "Debug" }
+    { "name": "engine-debug", "configurePreset": "engine-only", "configuration": "Debug" },
+    { "name": "engine-release", "configurePreset": "engine-only", "configuration": "Release" }
   ],
   "testPresets": [
-    { "name": "engine-debug", "configurePreset": "engine-only", "configuration": "Debug", "output": { "outputOnFailure": true } },
-    { "name": "msvc-debug",   "configurePreset": "msvc",        "configuration": "Debug", "output": { "outputOnFailure": true } }
+    { "name": "engine-debug", "configurePreset": "engine-only", "configuration": "Debug", "output": { "outputOnFailure": true }, "execution": { "jobs": 16 } },
+    { "name": "engine-release", "configurePreset": "engine-only", "configuration": "Release", "output": { "outputOnFailure": true }, "execution": { "jobs": 16 } },
+    { "name": "msvc-debug",   "configurePreset": "msvc",        "configuration": "Debug", "output": { "outputOnFailure": true }, "execution": { "jobs": 16 } }
   ]
 }

@@ -1521,3 +1521,23 @@ TEST_CASE("Owner's answers, 2026-11-01: Triggered Skills, area center, Proximity
     REQUIRE(slot.ok);
     CHECK(slot.mods.at(0).conditions.at(0).flag == "attack skill in second slot");
 }
+
+TEST_CASE("Dual Kismet: Sun Slash's Blazing Sun is read as its tlidb effect") {
+    const ParseResult sun = parseModLine("Gains Blazing Sun");
+    const ParseResult spelled =
+        parseModLine("+1% Slash-Strike Skill Area and +1% additional Steep Strike Damage for every +6% Steep Strike chance");
+    REQUIRE(sun.ok);
+    REQUIRE(spelled.ok);
+    REQUIRE(sun.mods.size() == spelled.mods.size());
+    const auto steep = std::find_if(sun.mods.begin(), sun.mods.end(), [](const Mod& m) { return m.stat == "SteepStrikeDamage"; });
+    REQUIRE(steep != sun.mods.end());
+    CHECK(steep->type == ModType::Additional);
+    REQUIRE(steep->per.has_value());
+    CHECK(steep->per->per == 6.0);
+    // Its Slash-Strike Skill Area reaches Berserking Blade's Rampage (owner, 2026-11-01).
+    const auto area = std::find_if(sun.mods.begin(), sun.mods.end(), [](const Mod& m) { return m.stat == "SkillArea"; });
+    REQUIRE(area != sun.mods.end());
+    CHECK(area->requiredTags == bit(SkillTag::SlashStrike));
+    REQUIRE(area->per.has_value());
+    CHECK(area->per->per == 6.0);
+}

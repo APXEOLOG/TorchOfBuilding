@@ -900,10 +900,12 @@ const std::vector<Rule>& rules() {
                          }});
         // Skill Area: only read by Berserking Blade: Rampage, "29% of the bonuses and additional bonuses to Skill Area is
         // also applied to the skill's additional Steep Strike Damage" (SkillDps).
-        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?skill area$)"),
+        // "Slash-Strike Skill Area" (Blazing Sun) is Skill Area for Slash-Strike skills only.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?(slashstrike )?skill area$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             out.push_back(make("SkillArea", m[2].matched ? ModType::Additional : ModType::Increased,
-                                                std::stod(m[1].str())));
+                             Mod mod = make("SkillArea", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             if (m[3].matched) mod.requiredTags = bit(SkillTag::SlashStrike);
+                             out.push_back(std::move(mod));
                              return true;
                          }});
         r.push_back(Rule{re(R"(^([\d.]+)% of the bonuses and additional bonuses to skill area is also applied to the skill's additional steep strike damage$)"),
@@ -2324,6 +2326,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Paralysis; "every 5% of Attack Block" is Attack Block Chance.
         {re(R"(^nearby enemies within [\d.]+ ?m have frail$)"), "inflicts frail when dealing spell damage"},
         {re(R"(^(.+) when channeling$)"), "$1 while channeling"},
+        // Dual Kismet: Sun Slash's "Gains Blazing Sun" (tlidb Blazing Sun hover, 2026-11-01).
+        {re(R"(^gains blazing sun$)"),
+         "+1% slashstrike skill area and +1% additional steep strike damage for every +6% steep strike chance"},
         {re(R"(^(\+?[\d.]+)% chance to paralyze the target on hit$)"), "$1% chance to inflict paralysis on hit"},
         {re(R"(^(\+?[\d.]+)% critical strike rating and critical strike damage for every ([\d.]+)% of attack block$)"),
          "$1% critical strike rating and $1% critical strike damage for every $2% attack block chance"},

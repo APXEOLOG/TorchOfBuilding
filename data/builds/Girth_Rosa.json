@@ -1693,6 +1693,10 @@
       6.0
      ]
     },
+    "6": {
+     "name": "Dual Kismet: Sun Slash",
+     "values": []
+    },
     "8": {
      "name": "Kismet: Longevity Tree",
      "values": [
@@ -1701,20 +1705,17 @@
     }
    },
    "kind": "pact",
-   "level": 6,
+   "level": 3,
    "lines": [
     "Gains 1 stack of Pure Heart when using an Attack Mobility Skill",
-    "When gaining Pure Heart, there is a 100% chance to gain 1 additional stack of Pure Heart",
-    "-8% additional damage taken when Pure Heart is active",
-    "+1 Max Pure Heart Stacks",
-    "+100% Pure Heart Duration",
+    "When gaining Pure Heart, there is a 50% chance to gain 1 additional stack of Pure Heart",
+    "-4% additional damage taken when Pure Heart is active",
     "+7% Lightning Resistance",
     "+7% Lightning Resistance",
     "+22% Attack Critical Strike Rating",
     "+22% Attack Critical Strike Rating",
     "+6% Spell Block Chance",
     "+4% Attack Speed",
-    "+24% Attack Damage",
     "+44% Attack Critical Strike Rating",
     "+3% Max Elemental Resistance",
     "+6% damage"
@@ -1746,6 +1747,10 @@
      "values": [
       7.0
      ]
+    },
+    "6": {
+     "name": "Kismet: Longevity Tree",
+     "values": []
     }
    },
    "kind": "pact",
@@ -1759,7 +1764,7 @@
     "+22% Attack Critical Strike Rating",
     "+7% Fire Resistance",
     "+7% Attack Block Chance",
-    "+24% Attack Damage",
+    "+3% Max Elemental Resistance",
     "+45% Attack Critical Strike Rating",
     "+8% Attack Speed",
     "+6% damage"
@@ -1768,6 +1773,10 @@
   },
   {
    "fates": {
+    "0": {
+     "name": "Micro Fate: Spell Block Chance",
+     "values": []
+    },
     "1": {
      "name": "Micro Fate: Fire Resistance",
      "values": [
@@ -1775,10 +1784,8 @@
      ]
     },
     "6": {
-     "name": "Kismet: Longevity Tree",
-     "values": [
-      3.0
-     ]
+     "name": "Dual Kismet: Sun Slash",
+     "values": []
     }
    },
    "kind": "pact",
@@ -1788,14 +1795,13 @@
     "+2 to Max Feline Stimulant stacks",
     "+8% additional Attack Damage when having Feline Stimulant",
     "Has Attack Aggression when reaching Max Feline Stimulant stacks",
-    "+12% Attack Damage",
+    "+8% Spell Block Chance",
     "+6% Fire Resistance",
-    "+3% Max Elemental Resistance",
     "+22% Attack Critical Strike Rating",
     "+22% Attack Critical Strike Rating",
     "+4% Attack Speed",
     "+4% Attack Speed",
-    "+24% Attack Damage",
+    "Gains Blazing Sun",
     "+44% Attack Critical Strike Rating",
     "+8% Attack Speed",
     "+6% damage"

@@ -2820,6 +2820,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Blade's Explosion is part of the Steep Strike). Whirlwind (owner) sweeps every round, and the round at max,
         // where it spends its stacks, also has the chance of a Steep Strike.
         const bool slashStrike = s.tags & bit(SkillTag::SlashStrike);
+        // "For every +6% Steep Strike chance" (Blazing Sun) counts the skill's chance, above 100% too; Config can set it.
+        if (!cfg.var("steep strike chance")) cfg.vars["steep strike chance"] = std::max(0.0, base("SteepStrikeChance"));
         // A Steep Strike attempt makes the next cast a Steep Strike whatever the chance: Icy Blade gains one when a hit
         // lands on a Frozen enemy (ASSUMED: every cast hits, so the attempt's chance is the share of casts it turns).
         const double attempt = cfg.flag("frozen") ? std::clamp(base("SteepStrikeAttemptOnFrozen") / 100.0, 0.0, 1.0) : 0.0;

@@ -2,6 +2,8 @@
 // parser and writes a Markdown summary plus a ranked list of unsupported wordings.
 //
 // Usage: tob_coverage <data dir> <output.md>
+// Pinned DPS (ctest "DPS pinned: <build>"): --check-dps <build.json> <baselines.json> compares one build's main skill
+// DPS with its pinned value; --pin-dps <baselines.json> writes every build's current DPS (only when a change is meant).
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
@@ -11,7 +13,10 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <regex>
@@ -320,12 +325,43 @@ int parseLines(const std::string& path) {
     return 0;
 }
 
+// One build's DPS against its pinned value (relative 1e-9). 77 = no pinned value (ctest skips it).
+int checkDps(const std::string& dataDir, const std::string& buildFile, const std::string& baselineFile) {
+    std::ifstream in(baselineFile);
+    const nlohmann::json pins = nlohmann::json::parse(in, nullptr, false);
+    const std::string name = std::filesystem::path(buildFile).filename().string();
+    if (!pins.is_object() || !pins.contains(name)) {
+        std::cout << name << ": no pinned DPS in " << baselineFile << "\n";
+        return 77;
+    }
+    const tob::GameData data = tob::GameData::load(dataDir);
+    const double dps = tob::calculateMainSkillDps(tob::loadBuildFile(data, buildFile)).dps;
+    const double pinned = pins[name].get<double>();
+    const bool same = std::abs(dps - pinned) <= std::abs(pinned) * 1e-9;
+    std::cout << std::setprecision(17) << name << ": DPS " << dps << ", pinned " << pinned << (same ? "" : "  CHANGED") << "\n";
+    return same ? 0 : 1;
+}
+
+// Every build in <data dir>/builds with its current DPS, written to the baseline file.
+int pinDps(const std::string& dataDir, const std::string& baselineFile) {
+    const tob::GameData data = tob::GameData::load(dataDir);
+    nlohmann::json pins = nlohmann::json::object();
+    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(dataDir) / "builds"))
+        if (e.path().extension() == ".json")
+            pins[e.path().filename().string()] = tob::calculateMainSkillDps(tob::loadBuildFile(data, e.path().string())).dps;
+    std::ofstream(baselineFile) << std::setprecision(17) << pins.dump(1) << "\n";
+    std::cout << pins.size() << " builds pinned in " << baselineFile << "\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 5 && std::string(argv[2]) == "--check-dps") return checkDps(argv[1], argv[3], argv[4]);
+    if (argc == 4 && std::string(argv[2]) == "--pin-dps") return pinDps(argv[1], argv[3]);
     if (argc == 3 && std::string(argv[1]) == "--parse") return parseLines(argv[2]);
     if (argc == 4 && std::string(argv[2]) == "--build") return reportBuild(argv[1], argv[3]);
     if (argc == 6 && std::string(argv[2]) == "--build" && std::string(argv[4]) == "--stat")
         return reportBuild(argv[1], argv[3], argv[5]);
-    if (argc < 3) {
+    if (argc < 3 || std::string(argv[2]).starts_with("--")) {   // an unknown option is not an output file name
         std::cerr << "usage: tob_coverage <data dir> <output.md>\n"
                      "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert | --stat all | --stat sheet]\n";
         return 2;
