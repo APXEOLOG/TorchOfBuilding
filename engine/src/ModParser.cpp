@@ -3669,6 +3669,15 @@ const std::vector<Rule>& wholeLineRules() {
                              }
                              return true;
                          }});
+        // Goddess of Knowledge's Dirge: "+2% additional damage per 3 points of your lowest attribute among Strength,
+        // Dexterity, and Intelligence. (Up to 80%. If the lowest attributes are tied, ...)": SkillDps (group "per|cap").
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage per (\d+) points of your lowest attribute among strength, dexterity,? and intelligence\.? ?\(up to ([\d.]+)%.*$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("LowestAttributeDamage", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str() + "|" + m[3].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^(law|edict) of trinity$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("TrinityMultiplier", ModType::Base, m[1].str() == "law" ? 5.0 : 6.0));
@@ -3966,6 +3975,8 @@ bool tryFixed(const std::string& s, ParseResult& result, const std::string& sour
 std::string canonicalVar(std::string v) {
     v = trim(normalizeText(v));
     if (v.size() > 6 && v.compare(v.size() - 6, 6, " owned") == 0) v.resize(v.size() - 6);
+    // Prophet's Dirge: "for each damage type among Physical/Elemental/Erosion dealt recently" (SkillDps counts them).
+    if (v == "damage type among physical/elemental/erosion dealt recently") return "damage types dealt";
     // Enemies around or affected right now ("for each enemy affected", "for each enemy within 8 m", "for every enemy in
     // Proximity"): an Elite counts as 5 (owner), set in SkillDps. Defeats, enemies with an ailment and the like are not
     // this count.

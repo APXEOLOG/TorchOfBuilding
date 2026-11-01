@@ -5406,6 +5406,30 @@ TEST_CASE("Pantheon's Elegy: a Dirge stands for its lines, and a Corroded one ad
     const ParseResult frost = parseModLine("Upon inflicting damage, inflicts Frostbite");
     REQUIRE(frost.ok);
     CHECK(frost.mods[0].stat == "InflictFrostbite");
+    // Its Max Frostbite Rating counts the kinds of damage the hits deal: Physical alone is one (+20), with Cold added
+    // two (+40).
+    const char* prophetRating = "+20 to Max Frostbite Rating for each damage type among Physical/Elemental/Erosion dealt recently";
+    const double plainRating = run({"Upon inflicting damage, inflicts Frostbite"}).frostbiteRating;
+    CHECK(run({"Upon inflicting damage, inflicts Frostbite", prophetRating}).frostbiteRating == Approx(plainRating + 20.0));
+    CHECK(run({"Upon inflicting damage, inflicts Frostbite", prophetRating, "Adds 5 - 5 Cold Damage"}).frostbiteRating ==
+          Approx(plainRating + 40.0));
+
+    // Goddess of Knowledge's Dirge: +2% per 3 points of the lowest attribute, up to 80%, once per attribute tied for
+    // lowest (the bonuses multiply).
+    const char* lowest = "+2% additional damage per 3 points of your lowest attribute among Strength, Dexterity, and "
+                         "Intelligence. (Up to 80%. If the lowest attributes are tied, the bonuses from each tied "
+                         "attribute multiply with one another)";
+    auto stats = [](int str, int dex, int intel) {
+        return std::vector<std::string>{"+" + std::to_string(str) + " Strength", "+" + std::to_string(dex) + " Dexterity",
+                                        "+" + std::to_string(intel) + " Intelligence"};
+    };
+    auto with = [&](std::vector<std::string> lines) {
+        lines.push_back(lowest);
+        return run(lines).dps;
+    };
+    CHECK(with(stats(30, 60, 60)) == Approx(run(stats(30, 60, 60)).dps * 1.20));   // 10 steps: +20%
+    CHECK(with(stats(30, 30, 60)) == Approx(run(stats(30, 30, 60)).dps * 1.20 * 1.20));   // two tied
+    CHECK(with(stats(300, 300, 300)) == Approx(run(stats(300, 300, 300)).dps * 1.80 * 1.80 * 1.80));   // capped, three tied
 }
 
 TEST_CASE("Pantheon's Elegy: the owner's answers for Elementalist, Shadowdancer, Onslaughter and Goddess of Hunting") {
