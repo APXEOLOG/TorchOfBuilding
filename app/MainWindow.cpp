@@ -1585,8 +1585,8 @@ void MainWindow::setEnemy() {
     buildEdited(false);
 }
 
-// Lists the flags and values this build's modifiers actually check, like Path of Building's
-// configuration tab, with their current state in the build. Uses the state the last recalculation
+// Lists the flags and values this build's modifiers and the engine check, like Path of Building's
+// configuration tab, with their current state in the build: those the last recalculation read. Uses the state it
 // loaded, so call it after recalculate().
 void MainWindow::rebuildConfigPanel() {
     updating_ = true;
@@ -1631,8 +1631,10 @@ void MainWindow::rebuildConfigPanel() {
     if (base.mobility) flagNames.insert("used mobility skill recently");   // casts the equipped Mobility Skill
     flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
 
+    // Only what the last calculation read: a line whose skill, tags or other conditions rule it out asks for nothing.
+    panelReads_ = configReads_;
     for (const std::string& name : flagNames) {
-        if (kDerivedFlags.contains(name)) continue;
+        if (kDerivedFlags.contains(name) || !configReads_.contains(name)) continue;
         auto* box = new QCheckBox(QString::fromStdString(name));
         box->setChecked(base.config.flag(name));
         flagsForm_->addRow(box);
@@ -1640,7 +1642,7 @@ void MainWindow::rebuildConfigPanel() {
     }
     const nlohmann::json vars = build_.value("config", nlohmann::json::object()).value("vars", nlohmann::json::object());
     for (const std::string& name : varNames) {
-        if (kDerivedVars.contains(name) || name.find(" + ") != std::string::npos) continue;
+        if (kDerivedVars.contains(name) || name.find(" + ") != std::string::npos || !configReads_.contains(name)) continue;
         // Values set in the build file; everything else shows "auto".
         auto* spin = autoSpin(vars.contains(name) ? vars[name].get<double>() : base.config.var(name).value_or(-1.0));
         varsForm_->addRow(QString::fromStdString(name), spin);
@@ -1651,6 +1653,15 @@ void MainWindow::rebuildConfigPanel() {
 
 void MainWindow::recalculate() {
     if (!loaded_) return;
+    configReads_.clear();
+    {
+        const ConfigReadLog log(configReads_);
+        calculateBuild();
+    }
+    if (configReads_ != panelReads_) rebuildConfigPanel();
+}
+
+void MainWindow::calculateBuild() {
     SkillDpsResult r;
     QElapsedTimer clock;
     clock.start();

@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <map>
+#include <set>
 #include <vector>
 #include <string>
 
@@ -91,6 +92,7 @@ private:
     void buildEdited(bool linesChanged);
     void setDirty(bool dirty);
     void rebuildConfigPanel();
+    void calculateBuild();
     void setConfigFlag(const std::string& name, bool on);
     void setConfigVar(const std::string& name, double value);
     void setEnemy();
@@ -109,6 +111,9 @@ private:
     bool dirty_ = false;
     bool updating_ = false;
     bool rebuildPending_ = false;
+    // The Config names the last recalculation read, and those the Config tab was last built from: the tab shows only
+    // what the calculation reads, and is rebuilt when that changes (ticking one condition can bring in another).
+    std::set<std::string> configReads_, panelReads_;
     bool linesStale_ = true;
     std::vector<nlohmann::json> undo_, redo_;
     nlohmann::json committed_;   // the build as of the last undo step

@@ -390,6 +390,40 @@ TEST_CASE("A belt's Blending Ritual does not stack with the same core talent") {
     CHECK(calculateMainSkillDps(b).dps == Approx(3.868e12).epsilon(0.005));
 }
 
+// The wand's Spell Amp Advanced Sequence (alpha feedback 5, Mia): "+120% Spell Amplification Aura" reaches her boots'
+// Precise Spell Amplification, so its +40% additional Spell Damage goes from x1.35 Aura Effect (+54%) to x2.55 (+102%).
+// The Config tab lists what Mia's calculation reads (alpha feedback 2): her build asks for the damage cap, not for
+// other skills' values.
+TEST_CASE("Mia's calculation reads only her own Config names") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    const nlohmann::json build = nlohmann::json::parse(in);
+    std::set<std::string> read;
+    {
+        const ConfigReadLog log(read);
+        calculateMainSkillDps(loadBuild(gameData(), build));
+    }
+    CHECK(read.contains("damage cap"));
+    for (const char* other : {"ring of blades hits per blade", "terra recast interval", "icy blades hitting the dummy",
+                              "beam reaps per second", "exclude Lightning"})
+        CHECK_FALSE(read.contains(other));
+}
+
+// Its "-20% additional ... Sealed Mana Compensation" changes nothing here: the boots' aura seals no Mana.
+TEST_CASE("The Spell Amp Sequence scales a Precise Spell Amplification") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    const double plain = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    for (auto& item : build["items"]) {
+        if (item["slot"] != "Off Hand") continue;
+        item["lines"].push_back("+120% Spell Amplification Aura");
+        item["lines"].push_back("-20% additional Spell Amplification Sealed Mana Compensation");
+    }
+    const BuildState b = loadBuild(gameData(), build);
+    for (const LineReport& l : b.lines)
+        if (l.source.starts_with("Gear: Off Hand")) CHECK(l.ok);
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * 2.02 / 1.54).epsilon(0.002));
+}
+
 // A Vorax limb's grafted legendary affixes are inactive while that legendary is worn (owner, 2026-11-01; the game's card
 // shows "Howling Wind:Gale(Inactive)"). Girth's Vorax ring has two Dawn Break grafts; with Dawn Break worn as his other
 // ring they add nothing, and the DPS is the same as the limb without them.

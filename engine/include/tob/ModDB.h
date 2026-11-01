@@ -5,6 +5,7 @@
 #include <functional>
 #include <initializer_list>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -21,6 +22,21 @@ struct Config {
 
     bool flag(const std::string& name) const;
     std::optional<double> var(const std::string& name) const;
+};
+
+// While one is open (on this thread), every name Config::flag and Config::var are asked for is added to `names`: the
+// app's Config tab shows only the conditions and values a calculation reads (alpha feedback 2, as Path of Building).
+class ConfigReadLog {
+public:
+    explicit ConfigReadLog(std::set<std::string>& names);
+    ~ConfigReadLog();
+    ConfigReadLog(const ConfigReadLog&) = delete;
+    ConfigReadLog& operator=(const ConfigReadLog&) = delete;
+    static void note(const std::string& name);
+
+private:
+    std::set<std::string>& names_;
+    ConfigReadLog* previous_;
 };
 
 struct EvalContext;

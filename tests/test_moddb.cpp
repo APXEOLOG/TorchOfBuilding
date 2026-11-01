@@ -129,3 +129,37 @@ TEST_CASE("Per-% steps count their fractions, other steps whole") {
     cfg.vars["rage"] = 55;                                       // still 5 steps
     CHECK(rage.sum(ModType::Increased, {"Damage"}, ctx) == Approx(10));
 }
+
+// The Config tab (alpha feedback 2): only names a calculation asks for. A line ruled out by its skill or by an earlier
+// condition asks for nothing; logs nest, and nothing is noted with none open.
+TEST_CASE("A ConfigReadLog notes only the conditions that are checked") {
+    ModDB db;
+    Mod other = mod(ModType::Increased, 10);
+    other.skillScope = "Other Skill";
+    other.conditions.push_back(Condition{.flag = "holding a shield"});
+    Mod chained = mod(ModType::Increased, 10);
+    chained.conditions.push_back(Condition{.flag = "frozen"});
+    chained.conditions.push_back(Condition{.flag = "low life"});
+    Mod counted = mod(ModType::Increased, 10);
+    counted.conditions.push_back(Condition{.var = "rage", .atLeast = 50});
+    db.add({other, chained, counted});
+    Config cfg;
+    const EvalContext ctx{0, 0, &cfg, "Main Skill", nullptr};
+
+    std::set<std::string> read, inner;
+    db.sum(ModType::Increased, {"Damage"}, ctx);
+    {
+        const ConfigReadLog log(read);
+        db.sum(ModType::Increased, {"Damage"}, ctx);
+        CHECK(read == std::set<std::string>{"frozen", "rage"});
+        cfg.flags["frozen"] = true;
+        {
+            const ConfigReadLog nested(inner);
+            db.sum(ModType::Increased, {"Damage"}, ctx);
+        }
+        CHECK(inner == std::set<std::string>{"frozen", "low life", "rage"});
+        cfg.flag("after nesting");
+    }
+    cfg.flag("closed");
+    CHECK(read == std::set<std::string>{"frozen", "rage", "after nesting"});
+}

@@ -18,12 +18,24 @@ std::string_view toString(ModType t) {
     return "?";
 }
 
+namespace {
+thread_local ConfigReadLog* openLog = nullptr;
+} // namespace
+
+ConfigReadLog::ConfigReadLog(std::set<std::string>& names) : names_(names), previous_(openLog) { openLog = this; }
+ConfigReadLog::~ConfigReadLog() { openLog = previous_; }
+void ConfigReadLog::note(const std::string& name) {
+    if (openLog) openLog->names_.insert(name);
+}
+
 bool Config::flag(const std::string& name) const {
+    ConfigReadLog::note(name);
     auto it = flags.find(name);
     return it != flags.end() && it->second;
 }
 
 std::optional<double> Config::var(const std::string& name) const {
+    ConfigReadLog::note(name);
     auto it = vars.find(name);
     if (it == vars.end()) return std::nullopt;
     return it->second;

@@ -16,7 +16,9 @@
 #include <QDialog>
 #include <QEventLoop>
 #include <QFile>
+#include <QCheckBox>
 #include <QGroupBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -306,6 +308,19 @@ int main(int argc, char* argv[]) {
             undo->trigger();
             QApplication::processEvents();
             check(box->toPlainText() == "+10% Spell Damage", "two separate edits are two undo steps");
+
+            // Config: only the names the calculation reads (alpha feedback 2), listed in the report.
+            QStringList conditions, values;
+            for (QGroupBox* group : w.findChildren<QGroupBox*>()) {
+                if (group->title() == "Conditions")
+                    for (QCheckBox* c : group->findChildren<QCheckBox*>()) conditions << c->text();
+                if (group->title().startsWith("Values"))
+                    for (QLabel* l : group->findChildren<QLabel*>()) values << l->text();
+            }
+            *lines << "     Config conditions: " + conditions.join(", ");
+            *lines << "     Config values: " + values.join(", ");
+            check(conditions.contains("damage cap") && !values.contains("ring of blades hits per blade"),
+                  "Config lists the damage cap and not another skill's values");
 
             // Search: the Sheet keeps matching rows and the rows above them.
             QLineEdit* sheetSearch = searchBox("Search stats");
