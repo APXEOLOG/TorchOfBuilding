@@ -51,6 +51,16 @@ public:
     // this skill", "+X% (additional) Cooldown Recovery Speed for this skill" and "+Xs Cooldown for this skill"
     // change them. A skill without a cooldown, or without a duration, is always up.
     static double skillUptime(const nlohmann::json& card, const QStringList& modLines);
+    // Slash-Strike follower skills (owner, 2026-11-01): a follower's base speed is 5 attacks and 3 casts a second, raised
+    // by a skill's own speed lines (Instant Judgment); it takes turns between its skills, one use each, using a skill
+    // with a cooldown as soon as it is off it. Each attack is a Steep Strike at the skill's Steep Strike chance ("+50%
+    // Steep Strike Chance for this skill"), otherwise a Sweep Slash.
+    static constexpr double kAttacksPerSecond = 5.0, kCastsPerSecond = 3.0;
+    struct SlashCounts {
+        double steepsRecently = 0.0;   // the follower's Steep Strikes in the last 4 s, every skill
+        double sweepsRecently = 0.0;   // Sweep Slashes of the skills whose lines count their own
+    };
+    static SlashCounts slashCounts(const nlohmann::json& follower, const nlohmann::json& followers, const nlohmann::json& skills);
     // followers: {"letters": followers.json, "mods": follower_mods.json {skill: {drop, temper}}}.
     // Every line the follower's letter, skills, supports and tempering bring, in order.
     static std::vector<Candidate> candidates(const nlohmann::json& follower, const nlohmann::json& followers,

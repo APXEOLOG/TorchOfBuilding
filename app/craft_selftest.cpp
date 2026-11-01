@@ -2712,6 +2712,20 @@ int main(int argc, char* argv[]) {
             });
             check(counted, "the engine counts the buff at 75%: +120% Attack Critical Strike Rating");
         }
+        {   // Girth's Mammoth (owner, 2026-11-01): Raging Warcry (4 s cooldown, 1/3 s a cast) takes 1/12 of the time and
+            // Icy Blade and Thunder Slash take turns, each at 10 attacks a second with Instant Judgment (+100% additional):
+            // Icy Blade 4.58 attacks a second at 50% Steep Strike chance (Raging Slash), 9.17 Steep Strikes and 9.17
+            // Sweep Slashes in 4 s.
+            nlohmann::json girth = readJson(dataDir / "builds" / "Girth_Rosa.json");
+            const nlohmann::json saved = girth["follower"];
+            FollowerEditor::writeLines(girth, data.followers, game.skills);
+            const auto& f = girth["follower"];
+            const double icy = (1.0 - 1.0 / 12.0) / 0.2;
+            check(std::abs(f.value("steep_strikes_recently", 0.0) - icy * 2.0) < 1e-9 &&
+                      std::abs(f.value("sweep_slashes_recently", 0.0) - icy * 2.0) < 1e-9,
+                  "the follower's Steep Strikes and Sweep Slashes in the last 4 s");
+            check(f["player_lines"] == saved["player_lines"], "Girth's follower lines are what the editor writes");
+        }
         check(FollowerEditor::problems(rat, data.followers, game.skills).isEmpty(), "a Witch Rat Origin skill fits");
         check(std::none_of(lines.begin(), lines.end(), [](const nlohmann::json& l) {
                   return (l.is_string() ? l.get<std::string>() : l.value("text", "")).find("for Followers while being Silenced") !=

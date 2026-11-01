@@ -905,6 +905,18 @@ TEST_CASE("Wilt stacks are limited by hit rate and scale with damage over time")
                      "wilt") == Approx(20 * 2.7 * 0.7));
 }
 
+TEST_CASE("Ailments the main skill inflicts count for every type of Ailment the enemy has (Dirty Tricks)") {
+    // Girth, 2026-11-01: his own Wilt and Trauma were left out; only follower and Config ailments counted.
+    const char* dirty = "Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has";
+    const double plain = withLines({}).hitDps;
+    CHECK(withLines({dirty}).hitDps == Approx(plain));
+    CHECK(withLines({dirty, "Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}).hitDps == Approx(plain * 1.12));
+    CHECK(withLines({dirty, "Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", "Adds 10 - 30 Base Trauma Damage",
+                     "+100% Trauma chance"}).hitDps == Approx(plain * 1.12 * 1.12));
+    // A chance with no base damage inflicts nothing.
+    CHECK(withLines({dirty, "+100% Wilt chance"}).hitDps == Approx(plain));
+}
+
 TEST_CASE("Ignite keeps one refreshed stack; Affliction sits at max and scales with its effect") {
     SkillDpsResult r = withLines({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"});
     CHECK(ailmentDps(r, "ignite") == Approx(100 * 0.7));   // 1.8 x 0.5 x 4 s >= 1 -> always up
@@ -1236,6 +1248,21 @@ TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep
     CHECK(slash("Test Slash", {"Gains Blazing Sun", "+40% Steep Strike chance"}).hitDps == Approx(per100 * (0.4 + 0.6 * 3 * 1.1)));
     CHECK(slash("Test Slash", {"Gains Blazing Sun", "+40% Steep Strike chance", rampage}).hitDps ==
           Approx(per100 * (0.4 + 0.6 * 3 * 1.1 * 1.029)));
+    // Mammoth follower's Origin Thunder Slash (owner, 2026-11-01): +7% additional Steep Strike Damage (multiplies) per
+    // Steep Strike the follower cast in the last 4 s, up to 8; its editor counts them (Icy Blade at 5 attacks a second
+    // and 50% chance: 10).
+    auto withFollower = [&](double steeps) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Slash";
+        build["skills"]["active"][0]["name"] = "Test Slash";
+        build["follower"] = {{"name", "Mammoth Follower"},
+                             {"steep_strikes_recently", steeps},
+                             {"player_lines", {"+7% additional Steep Strike Damage (multiplies) for the Follower and nearby "
+                                               "allies for each Steep Strike cast recently. Stacks up to 8 time(s)"}}};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(withFollower(10) == Approx(per100 * (0.8 + 0.6 * std::pow(1.07, 8))));
+    CHECK(withFollower(3) == Approx(per100 * (0.8 + 0.6 * std::pow(1.07, 3))));
     // Moon Strike: Rainbow: the chance per 100 Max Mana.
     const ParseResult rainbow = parseModLine("+1% Steep Strike chance for the supported skill for every 100 Max Mana, up to +44%", "test");
     REQUIRE(rainbow.ok);
@@ -2468,7 +2495,8 @@ TEST_CASE("Blur Rating over time: 100 on gain, -10 a second, only Valerie's refr
 
 TEST_CASE("Block Chance feeds damage lines; the dummy never blocks (owner)") {
     const double plain = skillWith("Test Bolt", {}).hitDps;
-    // Crosser: +2% additional damage per +3% Attack or Spell Block Chance (summed), up to +90%.
+    // Crosser / Last Stand: +2% additional damage per +3% Attack or Spell Block Chance, the two added together (owner,
+    // 2026-11-01), up to +90%.
     const char* crosser = "For every +3% Attack or Spell Block Chance, +2% additional damage, up to +90%";
     CHECK(skillWith("Test Bolt", {crosser, "+30% Attack Block Chance", "+30% Spell Block Chance"}).hitDps ==
           Approx(plain * 1.4));
@@ -3357,6 +3385,19 @@ TEST_CASE("A target at exactly 100 Frostbite Rating is Frozen") {
     const SkillDpsResult at100Plain = skillWith("Test Bolt", {frostbite, "+90 to Max Frostbite Rating"});
     CHECK(at100.frostbiteRating == 100);
     CHECK(at100.hitDps == Approx(at100Plain.hitDps * 1.5));
+    // Frostbite switched on in the Config keeps the build's rating (it was left at 0).
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+20 to Max Frostbite Rating"}}});
+    build["config"]["flags"] = nlohmann::json::array({"frostbitten"});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).frostbiteRating == 30);
+    // Focus Blessing "upon inflicting damage to a Frostbitten enemy" counts whoever Frostbites it (Girth, 2026-11-01:
+    // Thunder Spike's): 4 stacks, +5% additional damage each.
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    build["items"].back()["lines"].push_back(
+        "+100% chance to gain a stack of Focus Blessing upon inflicting damage to a Frostbitten enemy. Interval: 0.1s");
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * 1.2));
 }
 
 TEST_CASE("Numbed: 10 stacks of +5% additional Lightning Damage taken, scaled by Numbed Effect") {
@@ -4126,6 +4167,8 @@ TEST_CASE("Defences: Armor, Evasion, resistances and Block by the tlidb manual's
     CHECK(block.blockRatio == Approx(50));
     CHECK(run({"+50% Block Ratio"}).blockRatio == Approx(60));
     CHECK(run({"+50% Block Ratio", "+50% Block Ratio Upper Limit"}).blockRatio == Approx(80));
+    // Last Stand: "Block Ratio is set to 0%" whatever adds to it.
+    CHECK(run({"+50% Block Ratio", "Block Ratio is set to 0%"}).blockRatio == Approx(0));
     // Combined lines.
     CHECK(run({"+80 Armor and Evasion"}).armor == Approx(80));
     CHECK(run({"+100 Max Life and Max Energy Shield"}).maxEnergyShield == Approx(100));
@@ -5023,7 +5066,9 @@ TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mer
     const SkillDpsResult half = skillWith("Test Strike", rosa, {{"realm of mercury uptime", 50.0}});
     CHECK(half.realmUptime == Approx(0.5));
     CHECK(half.baptismDps > 0.0);
-    // Worked out: 100 Pts take 10 attacks; Realm drains 30 - 2 x 5 = 20 Pts/s, so lasts 5 s.
+    // Worked out: Max Mercury Pts is 100 (owner, 2026-11-01), which takes 10 attacks; Realm drains 30 - 2 x 5 = 20 Pts/s,
+    // so lasts 5 s.
+    CHECK(constants::kDefaultMaxMercuryPts == 100.0);
     const SkillDpsResult cycle = skillWith("Test Strike", rosa);
     const double mystic = 10.0 / cycle.castsPerSecond;
     CHECK(cycle.realmUptime == Approx(5.0 / (5.0 + mystic)).epsilon(0.05));
@@ -5060,6 +5105,18 @@ TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and 
     const SkillDpsResult r = calculateMainSkillDps(b);
     CHECK(r.frostbiteRating > 0.0);
     CHECK(r.dps == Approx(alone));   // Physical hits: Numbed's Lightning Damage taken does nothing here
+
+    // Owner, 2026-11-01: every source of an enemy debuff counts, not only the main skill's. Another skill's support
+    // Paralyzes (+15% additional damage taken) and its Wilt (chance and base damage) is an Ailment on the enemy.
+    data.skills["Test Paralyze"] = {{"name", "Test Paralyze"}, {"tags", {"Support"}},
+                                    {"levels", table({"There is a 100% chance to paralyze it", "+30% Wilt Chance",
+                                                      "Adds 10 - 20 Base Wilt Damage"})}};
+    nlohmann::json para = attackBuild(false, false);
+    para["skills"]["active"].push_back({{"name", "Test Spike"}, {"supports", {{{"name", "Test Paralyze"}}}}});
+    const BuildState p = loadBuild(data, para);
+    CHECK(p.externalDebuffs.contains("InflictParalysis"));
+    CHECK(std::ranges::find(p.externalAilments, "Wilt") != p.externalAilments.end());
+    CHECK(calculateMainSkillDps(p).dps == Approx(alone * 1.15));
 }
 
 TEST_CASE("Owner's answers, 2026-11-01: triggered main skill, skill slots, Projectile Speed as Projectile Damage") {

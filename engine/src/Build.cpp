@@ -829,6 +829,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         if (f.contains("projectile_amplification_stacks"))
             b.config.vars["projectile amplification"] = f["projectile_amplification_stacks"].get<double>();
+        // The follower's Steep Strikes and Sweep Slashes in the last 4 s (its editor, owner 2026-11-01); Config overrides.
+        if (f.contains("steep_strikes_recently"))
+            b.config.vars.try_emplace("follower steep strikes recently", f["steep_strikes_recently"].get<double>());
+        if (f.contains("sweep_slashes_recently"))
+            b.config.vars.try_emplace("follower sweep slashes recently", f["sweep_slashes_recently"].get<double>());
         if (f.contains("max_spell_burst") && !b.config.var("follower max spell burst"))
             b.config.vars["follower max spell burst"] = f["max_spell_burst"].get<double>();
         for (const auto& a : f.value("ailments", nlohmann::json::array())) b.externalAilments.push_back(a.get<std::string>());
@@ -1030,20 +1035,34 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const std::string source = "Skill: " + name;
         // Another active skill's ailments stay on the dummy for the skill being worked out (owner, 2026-10-31: Thunder
         // Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade), from its card and its supports.
-        // As for a main skill, Numbed needs Lightning hits (a Lightning card) and Frostbite is taken as inflicted.
+        // As for a main skill, Numbed needs Lightning hits (a Lightning card) and Frostbite is taken as inflicted. Its
+        // other debuffs count too (owner, 2026-11-01: every source of an enemy debuff, not only the main skill's), and its
+        // Ignite, Wilt and Trauma when it has the chance and base damage for them (its own, or the build's).
         if (name != b.main.name && !(tags & bit(SkillTag::Curse))) {
             bool numbs = false, frosts = false, noElemental = false;
+            std::set<std::string> chance, baseDamage;
             auto note = [&](const Mod& m) {
                 numbs = numbs || m.stat == "InflictNumbedOnLightningHit";
                 frosts = frosts || m.stat == "InflictFrostbite";
                 noElemental = noElemental || m.stat == "CannotInflictElementalAilments" || m.stat == "CannotInflictFrostbite";
+                if (m.stat.starts_with("Inflict") && m.value > 0.0 && m.stat != "InflictFrostbite" &&
+                    !m.stat.starts_with("InflictNumbed"))
+                    b.externalDebuffs.insert(m.stat);
+                if (m.stat == "AilmentChance" && m.value > 0.0) chance.insert(m.group);
+                if ((m.stat == "AilmentBaseMin" || m.stat == "AilmentFromFlatMin") && m.value > 0.0) baseDamage.insert(m.group);
             };
             for (const auto& l : levelText(*card, level))
                 for (const Mod& m : parseModLine(l.get<std::string>(), source).mods) note(m);
-            for (const Mod& m : b.mods.mods())
+            for (const Mod& m : b.mods.mods()) {
                 if (m.skillScope == name) note(m);
+                else if (m.skillScope.empty() && (m.stat == "AilmentBaseMin" || m.stat == "AilmentFromFlatMin") && m.value > 0.0)
+                    baseDamage.insert(m.group);
+            }
             if (!noElemental && numbs && (tags & bit(SkillTag::Lightning))) b.externalAilments.push_back("Numbed");
             if (!noElemental && frosts) b.externalAilments.push_back("Frostbite");
+            for (const auto& [ailment, label] : {std::pair{"ignite", "Ignite"}, {"wilt", "Wilt"}, {"trauma", "Trauma"}})
+                if (chance.contains(ailment) && baseDamage.contains(ailment) && !(noElemental && label == std::string("Ignite")))
+                    b.externalAilments.push_back(label);
         }
         if (name == b.main.name) {
             // "Gains a buff when casting this skill:" heads the next line (the buff): read them as one. Wilting Beam's

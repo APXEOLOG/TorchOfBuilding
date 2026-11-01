@@ -341,6 +341,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
         if (name == "knockback distance") return db.sum(ModType::Increased, {"KnockbackDistance"}, ctx);
+        // Crosser / Last Stand's "for every +3% Attack or Spell Block Chance": the two added together (owner, 2026-11-01).
         if (name == "attack or spell block chance") return db.sum(ModType::Base, {"AttackBlock", "SpellBlock"}, ctx);
         if (name == "attack block chance") return db.sum(ModType::Base, {"AttackBlock"}, ctx);
         if (name == "spell block chance") return db.sum(ModType::Base, {"SpellBlock"}, ctx);
@@ -373,6 +374,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
     auto base = [&](std::string_view stat) { return db.sum(ModType::Base, {stat}, ctx); };
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
+    // An enemy debuff from the main skill or from another active skill (owner, 2026-11-01: any source counts).
+    auto enemyGets = [&](std::string_view stat) { return flagSet(stat) || build.externalDebuffs.contains(std::string(stat)); };
     // Sentries (tlidb Sentry manual, owner 2026-10-30): the main skill's Sentries cast on their own, all of them up on
     // the dummy at once: the card's base quantity + Max Sentry Quantity, at most 4 (like Tangles). Each casts at Cast
     // Frequency, worked out like Attack or Cast Speed, which do not count: only Co-resonance's "Cast Speed bonus and
@@ -620,7 +623,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto sourceWorks = [&](std::string_view need) {
         if (need.empty()) return true;
         if (need == "SpellBurst") return base("MaxSpellBurst") > 0;
-        if (need == "Frostbite") return flagSet("InflictFrostbite");
+        // "upon inflicting damage to a Frostbitten enemy": whoever Frostbites it, the main skill, another skill (Girth's
+        // Thunder Spike, 2026-11-01) or the Config.
+        if (need == "Frostbite")
+            return flagSet("InflictFrostbite") || cfg.flag("frostbitten") ||
+                   std::ranges::find(build.externalAilments, "Frostbite") != build.externalAilments.end();
         if (need == "Reaping") return hasReaping;
         if (need == "Curse") return cfg.flag("cursed");
         if (need == "NonCrit") return nonCrits;
@@ -823,7 +830,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Prophecy of Punishment: the two counts are equal.
     if (std::abs(agility - focus) < 0.5) cfg.flags["agility equals focus blessing"] = true;
     // Desecration (tlidb): +15% additional Erosion Damage taken (multiplies) per stack; it builds to the max (owner).
-    if (flagSet("InflictDesecration")) {
+    if (enemyGets("InflictDesecration")) {
         Mod m = builtin("DamageTaken", ModType::Additional, (std::pow(1.15, desecrationMax) - 1.0) * 100.0,
                         std::format("Desecration ({:g} stacks)", desecrationMax));
         m.damageTypes = bit(DamageType::Erosion);
@@ -1187,6 +1194,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
         r.breakdown.add("Ailments", std::format("Frostbite from another skill: rating {:g}", r.frostbiteRating));
     }
+    // Frostbite switched on in the Config: the build's Frostbite Rating still counts (it was left at 0, Girth 2026-11-01).
+    if (cfg.flag("frostbitten") && r.frostbiteRating <= 0.0)
+        r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
     // "When this skill hits an enemy with at least N Frostbite Rating" (Frost Spike); Config "frostbite rating" sets it.
     if (!cfg.var("frostbite rating")) cfg.vars["frostbite rating"] = r.frostbiteRating;
     // Ice Puppet's Ice Cage (owner): the prison lasts 6 s and its 10 s cooldown is fixed (Cooldown Recovery Speed does
@@ -1222,7 +1232,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(m);
     }
     // Enemy debuffs.
-    if (flagSet("InflictFrail")) {
+    if (enemyGets("InflictFrail")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
         m.requiredTags = bit(SkillTag::Spell);
         m.effectStat = "FrailEffect";
@@ -1248,7 +1258,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.vars[std::string(ailment) + " chance above 100"] = std::max(0.0, groupSum("AilmentChance", ailment) - 100.0);
     // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
     // reduction does nothing here).
-    if (flagSet("InflictFireInfiltration")) {
+    if (enemyGets("InflictFireInfiltration")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Fire Infiltration");
         m.damageTypes = bit(DamageType::Fire);
         m.effectStat = "FireInfiltrationEffect";
@@ -1256,21 +1266,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     // Lightning Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Lightning Damage taken (its Attack
     // Speed reduction is the enemy's). On-crit sources need the skill to crit.
-    if (flagSet("InflictLightningInfiltration") ||
+    if (enemyGets("InflictLightningInfiltration") || build.externalDebuffs.contains("InflictLightningInfiltrationOnCrit") ||
         (flagSet("InflictLightningInfiltrationOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Lightning Infiltration");
         m.damageTypes = bit(DamageType::Lightning);
         m.effectStat = "LightningInfiltrationEffect";
         db.add(m);
     }
-    if (flagSet("InflictColdInfiltration")) {
+    if (enemyGets("InflictColdInfiltration")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Cold Infiltration");
         m.damageTypes = bit(DamageType::Cold);
         m.effectStat = "ColdInfiltrationEffect";
         db.add(m);
     }
     // Intimidated (tlidb, confirmed): +12% additional damage taken, scaled by Intimidating Effect.
-    if (flagSet("InflictIntimidated") || cfg.flag("intimidated")) {
+    if (enemyGets("InflictIntimidated") || cfg.flag("intimidated")) {
         cfg.flags["intimidated"] = true;
         Mod m = builtin("DamageTaken", ModType::Additional, 12.0, "Intimidated");
         m.effectStat = "IntimidatingEffect";
@@ -1301,8 +1311,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // drains 30 Pts a second (Mercury Baptism adds its Pts every 0.5 s), restores 15% Unsealed Max Mana per attack, and
     // gives +2% additional Attack Speed and +2% additional Elemental Damage per 10% Unsealed Max Mana. Realm's share of
     // the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
-    // ASSUMED: each Mystic phase starts at full Mana (Realm restores 15% per attack), the base Max Mercury Pts is Config
-    // "max mercury pts" (default 100, not yet known), and buffs on part of the time count by their share of it.
+    // Max Mercury Pts is 100 (owner, 2026-11-01; Config "max mercury pts" overrides it). ASSUMED: each Mystic phase
+    // starts at full Mana (Realm restores 15% per attack), and buffs on part of the time count by their share of it.
     if (flagSet("MysticMercurySource")) {
         const double aps = cfg.var("casts per second").value_or(1.0);
         const double maxPts = cfg.var("max mercury pts").value_or(kDefaultMaxMercuryPts);
@@ -1359,7 +1369,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     // Paralysis (owner, confirmed): +15% damage taken as its own multiplier, scaled by Paralysis Effect and Crowd
     // Control Effects (ModDB::effectScale adds the latter).
-    if (flagSet("InflictParalysis")) {
+    if (enemyGets("InflictParalysis")) {
         // "against Paralyzed enemies" lines hold while the build Paralyzes (Config "paralyzed" can switch them off).
         if (!cfg.flags.contains("paralyzed")) cfg.flags["paralyzed"] = true;
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Paralysis");
@@ -1382,7 +1392,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
     // Enhanced Mark (tlidb): +15% additional Projectile Damage taken for 3 s; counts as Mark and replaces it.
     // ASSUMED: a Spirit Magus' steady hits keep it up the whole time.
-    if (flagSet("InflictEnhancedMark")) {
+    if (enemyGets("InflictEnhancedMark")) {
         cfg.flags["marked"] = true;
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Enhanced Mark");
         m.requiredTags = bit(SkillTag::Projectile);
@@ -1391,7 +1401,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Mark (owner, 2026-10-28): "-20% Evasion and +10% additional Critical Strike Damage taken", scaled by Mark Effect,
     // always up with a source (a chance on hit or on Critical Strike, Fixate, Stalker); on-crit sources need the skill
     // to crit (crit chance from the first pass). With Enhanced Mark in the build it does nothing (owner).
-    else if (flagSet("InflictMark") ||
+    else if (enemyGets("InflictMark") || build.externalDebuffs.contains("InflictMarkOnCrit") ||
              (flagSet("InflictMarkOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
         cfg.flags["marked"] = true;
         // An enemy debuff: it multiplies Critical Strikes but is not on the sheet's Critical Strike Damage (owner).
@@ -1434,6 +1444,26 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     if (cfg.flag("frostbitten")) ailments.insert("Frostbite");
     if (cfg.flag("frozen")) ailments.insert("Freeze");
+    // The damaging ailments the main skill inflicts (a chance and base damage, as worked out below) are on the enemy
+    // too: "for every type of Ailment the enemy has" (Dirty Tricks) counts them (tlidb Help: Trauma, Ignite, Frostbite,
+    // Freeze, Wilt and Numbed are Ailments; Paralysis is Crowd Control).
+    if (cfg.flag("ignited")) ailments.insert("Ignite");
+    for (const auto& [name, label] : {std::pair{"wilt", "Wilt"}, {"trauma", "Trauma"}})
+        if (groupSum("AilmentChance", name) > 0.0 &&
+            groupSum("AilmentBaseMin", name) + groupSum("AilmentBaseMax", name) + groupSum("AilmentFromFlatMin", name) +
+                    groupSum("AilmentFromFlatMax", name) > 0.0)
+            ailments.insert(label);
+    std::set<std::string> named;   // external sources write them lower case
+    for (std::string a : ailments) {
+        if (!a.empty()) a[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(a[0])));
+        named.insert(a);
+    }
+    ailments = named;
+    if (!ailments.empty()) {
+        std::string list;
+        for (const std::string& a : ailments) list += (list.empty() ? "" : ", ") + a;
+        r.breakdown.add("Ailments", std::format("{} ailment types on the enemy: {}", ailments.size(), list));
+    }
     cfg.vars["ailment types"] = static_cast<double>(ailments.size());
     // Elemental ailments: those of Fire, Cold and Lightning Damage (Trauma is physical, Wilt erosion).
     cfg.vars["elemental ailment types"] = static_cast<double>(
@@ -2268,7 +2298,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         if (s.tags & bit(SkillTag::Projectile))
             bonusRow("Damage", "Projectile Speed", ModType::Increased, {"ProjectileSpeed"}, ctx);
-        if (flagSet("InflictFrostbite")) {
+        if (flagSet("InflictFrostbite") || cfg.flag("frostbitten")) {
             // The sheet shows the uncapped total (owner); 120 still applies in combat.
             SheetStat& row = add("Damage", "Max Frostbite Rating", num(kBaseFrostbiteRating + base("FrostbiteRating"), 0));
             row.sources.push_back({"Base", num(kBaseFrostbiteRating, 0)});
@@ -2332,7 +2362,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken", "HitDamageTaken"}, typed);
         if (!db.contributions(ModType::Additional, {"CritDamageTaken"}, ctx).empty())
             additionalRow(engineOnly, "Enemy Critical Strike Damage taken", {"CritDamageTaken"}, typed);
-        if (flagSet("InflictFrostbite"))
+        if (flagSet("InflictFrostbite") || cfg.flag("frostbitten"))
             bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
         if (tenacity > 0) {
             SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(fixedMax ? fixedMax->value : maxTenacity + base("AdditionalTenacityBlessing"), 0));

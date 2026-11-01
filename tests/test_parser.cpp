@@ -1541,3 +1541,37 @@ TEST_CASE("Dual Kismet: Sun Slash's Blazing Sun is read as its tlidb effect") {
     REQUIRE(area->per.has_value());
     CHECK(area->per->per == 6.0);
 }
+
+TEST_CASE("Mammoth follower Slash-Strike lines count the follower's own Steep Strikes and Sweep Slashes") {
+    const ParseResult buff = parseModLine("+40% Frostbite Effect for nearby allies for 4 s when this skill launches a Steep Strike");
+    REQUIRE(buff.ok);
+    CHECK(buff.mods.at(0).stat == "FrostbiteEffect");
+    CHECK(buff.mods[0].value == 40.0);
+    CHECK_FALSE(buff.mods[0].per.has_value());
+    const ParseResult sweep =
+        parseModLine("- 5% Frostbite Effect for nearby allies for each Sweep Slash launched by this skill recently. Stacks up to 4 time(s)");
+    REQUIRE(sweep.ok);
+    CHECK(sweep.mods.at(0).value == -5.0);
+    REQUIRE(sweep.mods[0].per.has_value());
+    CHECK(sweep.mods[0].per->var == "follower sweep slashes recently");
+    CHECK(sweep.mods[0].per->maxSteps == 4);
+    const ParseResult steep = parseModLine(
+        "+7% additional Steep Strike Damage (multiplies) for the Follower and nearby allies for each Steep Strike cast recently. Stacks up to 8 time(s)");
+    REQUIRE(steep.ok);
+    CHECK(steep.mods.at(0).stat == "SteepStrikeDamage");
+    REQUIRE(steep.mods[0].per.has_value());
+    CHECK(steep.mods[0].per->var == "follower steep strikes recently");
+    CHECK(steep.mods[0].per->multiplies);
+    CHECK(steep.mods[0].per->maxSteps == 8);
+}
+
+TEST_CASE("Skill Area for a kind of skill: Raging Warcry's Attack Skill Area for allies") {
+    const ParseResult ally = parseModLine("+80% Attack Skill Area for allies");
+    REQUIRE(ally.ok);
+    REQUIRE_FALSE(ally.inert);
+    CHECK(ally.mods.at(0).stat == "SkillArea");
+    CHECK(ally.mods[0].requiredTags == bit(SkillTag::Attack));
+    const ParseResult spell = parseModLine("+50% Spell Skill Area");
+    REQUIRE(spell.ok);
+    CHECK(spell.mods.at(0).requiredTags == bit(SkillTag::Spell));
+}

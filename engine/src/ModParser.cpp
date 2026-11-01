@@ -900,11 +900,16 @@ const std::vector<Rule>& rules() {
                          }});
         // Skill Area: only read by Berserking Blade: Rampage, "29% of the bonuses and additional bonuses to Skill Area is
         // also applied to the skill's additional Steep Strike Damage" (SkillDps).
-        // "Slash-Strike Skill Area" (Blazing Sun) is Skill Area for Slash-Strike skills only.
-        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?(slashstrike )?skill area$)"),
+        // "Slash-Strike Skill Area" (Blazing Sun), "Attack Skill Area" (Raging Warcry's "+80% Attack Skill Area for
+        // allies"): Skill Area for those skills only.
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?(?:(slashstrike|attack|spell|melee) )?skill area$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("SkillArea", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
-                             if (m[3].matched) mod.requiredTags = bit(SkillTag::SlashStrike);
+                             const std::string kind = m[3].str();
+                             if (kind == "slashstrike") mod.requiredTags = bit(SkillTag::SlashStrike);
+                             else if (kind == "attack") mod.requiredTags = bit(SkillTag::Attack);
+                             else if (kind == "spell") mod.requiredTags = bit(SkillTag::Spell);
+                             else if (kind == "melee") mod.requiredTags = bit(SkillTag::Melee);
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -1449,6 +1454,12 @@ const std::vector<Rule>& rules() {
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make(m[2].matched ? "MaxBlockRatio" : "BlockRatio", ModType::Base,
                                                 std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Last Stand: "Block Ratio is set to 0%" replaces the ratio whatever adds to it.
+        r.push_back(Rule{re(R"(^block ratio is set to ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("BlockRatio", ModType::Override, std::stod(m[1].str())));
                              return true;
                          }});
         // "+15% Armor Effective Rate for Non-Physical Damage": added to the 60% of Armor's reduction that applies to
@@ -2326,6 +2337,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Paralysis; "every 5% of Attack Block" is Attack Block Chance.
         {re(R"(^nearby enemies within [\d.]+ ?m have frail$)"), "inflicts frail when dealing spell damage"},
         {re(R"(^(.+) when channeling$)"), "$1 while channeling"},
+        // Mammoth follower Slash-Strike skills (owner, 2026-11-01): the follower's own Steep Strikes and Sweep Slashes,
+        // counted by its editor ("follower steep strikes recently", "follower sweep slashes recently"). A buff "for 4 s
+        // when this skill launches a Steep Strike" carries its uptime from the editor.
+        {re(R"(^(.+) for nearby allies for [\d.]+ ?s when this skill launches a steep strike$)"), "$1"},
+        {re(R"(^([+-]) ?([\d.]+)% (.+?) for nearby allies for each sweep slash launched by this skill recently\. stacks up to (\d+) times?$)"),
+         "$1$2% $3 for each follower sweep slash recently. stacks up to $4 times"},
+        {re(R"(^\+?([\d.]+)% additional steep strike damage (\(multiplies\) )?for the follower and nearby allies for each steep strike cast recently\. stacks up to (\d+) times?$)"),
+         "+$1% additional steep strike damage $2for each follower steep strike recently. stacks up to $3 times"},
         // Dual Kismet: Sun Slash's "Gains Blazing Sun" (tlidb Blazing Sun hover, 2026-11-01).
         {re(R"(^gains blazing sun$)"),
          "+1% slashstrike skill area and +1% additional steep strike damage for every +6% steep strike chance"},
@@ -3947,6 +3966,9 @@ std::string canonicalVar(std::string v) {
     if (v == "mobility skill cast recently" || v == "mobility skills cast recently") return "mobility skills cast recently";
     if (v == "warcry cast recently" || v == "warcries cast recently") return "warcries cast recently";
     if (v == "hit by the supported skill recently") return "hits recently";
+    // A follower's Steep Strikes and Sweep Slashes (its editor counts them, owner 2026-11-01).
+    if (v == "follower steep strike recently") return "follower steep strikes recently";
+    if (v == "follower sweep slash recently") return "follower sweep slashes recently";
     // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
     if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
     if (v == "in proximity" || v == "enemies in proximity" || v == "enemy in proximity") return "enemies in proximity";
@@ -4585,7 +4607,8 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         p.var = canonicalVar(m[4].str());
         // Counts worked out from the build's rates are averages over time (0.5 Warcries cast recently: one, half the
         // time), so they count their fractions.
-        if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mobility skills cast recently")
+        if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mobility skills cast recently" ||
+            p.var == "follower steep strikes recently" || p.var == "follower sweep slashes recently")
             p.exact = true;
         p.limit = limit;
         p.multiplies = result.multiplies;

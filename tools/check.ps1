@@ -10,7 +10,9 @@ $vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Aux
 $started = Get-Date
 $failed = @()
 
-function Step([string]$name, [string]$command) {
+function Step([string]$name, [string]$command, [string]$needs = "") {
+    # A step whose build failed would check the old program: skip it.
+    if ($needs -and $script:failed -contains $needs) { Write-Host ("skip  {0} ({1} failed)" -f $name, $needs); $script:failed += $name; return }
     $t = Get-Date
     $out = cmd /c "`"$vcvars`" >nul 2>nul && cd /d `"$root`" && $command 2>&1"
     $ok = $LASTEXITCODE -eq 0
@@ -25,18 +27,18 @@ function Step([string]$name, [string]$command) {
 
 $filter = if ($Tests) { " -R `"$Tests`"" } else { "" }
 Step "engine build (Release)" "cmake --build --preset engine-release"
-Step "tests (Release)$filter" "ctest --preset engine-release$filter"
+Step "tests (Release)$filter" "ctest --preset engine-release$filter" "engine build (Release)"
 
 if ($Full) {
     Step "engine build (Debug)" "cmake --build --preset engine-debug"
-    Step "tests (Debug)" "ctest --preset engine-debug"
+    Step "tests (Debug)" "ctest --preset engine-debug" "engine build (Debug)"
     # The Release app itself is left alone: the owner may have it open (the link would fail); Debug builds it.
     Step "Crafter build (Release)" "cmake --build --preset msvc-release --target tob_craft_selftest"
     Step "app build (Debug)" "cmake --build --preset msvc-debug --target TorchOfBuilding"
     $env:QT_QPA_PLATFORM = "offscreen"
     $env:QT_PLUGIN_PATH = "C:\Qt\6.8.0\msvc2022_64\plugins"
     $env:PATH = "C:\Qt\6.8.0\msvc2022_64\bin;$env:PATH"
-    Step "Crafter self-check (Release)" "build\msvc\app\Release\tob_craft_selftest.exe data"
+    Step "Crafter self-check (Release)" "build\msvc\app\Release\tob_craft_selftest.exe data" "Crafter build (Release)"
 }
 
 $total = [int]((Get-Date) - $started).TotalSeconds

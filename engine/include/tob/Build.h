@@ -182,6 +182,9 @@ struct BuildState {
     // Tangles attach to a target once each by default; I Am the Ultimate One lets every Tangle attach (owner).
     bool tanglesAlwaysAttach = false;
     std::vector<std::string> externalAilments;
+    // Enemy debuffs other active skills apply ("Inflict..." flags from their cards and supports: Paralysis, Frail, the
+    // Infiltrations, Mark, Intimidated, Desecration); they stay on the dummy for the skill being worked out (owner).
+    std::set<std::string> externalDebuffs;
     // Empower Skills' buffs on the caster (Aim's Euphoria) and the share of the time each is up.
     struct BuffUptime {
         std::string name;

@@ -19,7 +19,7 @@ inline constexpr double kFrostbiteRatingCap = 120.0;
 inline constexpr double kFrozenAt = 100.0;   // Frozen at a Frostbite Rating of 100 or more (owner, 2026-10-25)
 // Frozen non-boss enemies are Frost-Sealed for 1 s every 3 s (in-game tooltip; seen on the dummy, 2026-10-25).
 inline constexpr double kFrostSealDuration = 1.0;
-// Rosa's base Max Mercury Pts: not on tlidb; ASSUMED until the owner gives it (Config "max mercury pts").
+// Rosa | Unsullied Blade's Max Mercury Pts (owner, 2026-11-01; not on tlidb). Config "max mercury pts" overrides it.
 inline constexpr double kDefaultMaxMercuryPts = 100.0;
 inline constexpr double kFrostSealInterval = 3.0;
 inline constexpr double kBaseMaxBlessings = 4.0;

@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <functional>
 #include <memory>
 
@@ -99,12 +100,28 @@ bool reachesPlayer(const QString& line) {
     return l.contains("enem") && (l.contains("taken") || l.contains("inflict") || l.contains("take "));
 }
 
+// A follower skill's seconds between uses: the card's Cooldown with its mods' "+X% (additional) Cooldown Recovery
+// Speed for this skill" and "+Xs Cooldown for this skill" (0 = no cooldown).
+double cooldownSeconds(const nlohmann::json& card, const QStringList& modLines) {
+    static const QRegularExpression number("(\\d+(?:\\.\\d+)?)");
+    double cooldown = number.match(qs(card.value("stats", nlohmann::json::object()).value("Cooldown", ""))).captured(1).toDouble();
+    if (cooldown <= 0.0) return 0.0;
+    static const QRegularExpression recoveryMod("([+-]\\d+(?:\\.\\d+)?)% (additional )?Cooldown Recovery Speed for this skill",
+                                                QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression extraCooldown("([+-]\\d+(?:\\.\\d+)?) ?s Cooldown for this skill", QRegularExpression::CaseInsensitiveOption);
+    double recInc = 0.0, recMore = 1.0;
+    for (const QString& l : modLines) {
+        if (const auto m = recoveryMod.match(l); m.hasMatch())
+            m.captured(2).isEmpty() ? void(recInc += m.captured(1).toDouble()) : void(recMore *= 1.0 + m.captured(1).toDouble() / 100.0);
+        if (const auto m = extraCooldown.match(l); m.hasMatch()) cooldown += m.captured(1).toDouble();
+    }
+    const double recovery = (1.0 + recInc / 100.0) * recMore;
+    return cooldown > 0.0 && recovery > 0.0 ? cooldown / recovery : 0.0;
+}
+
 } // namespace
 
 double FollowerEditor::skillUptime(const nlohmann::json& card, const QStringList& modLines) {
-    static const QRegularExpression number("(\\d+(?:\\.\\d+)?)");
-    const QString cooldownText = qs(card.value("stats", nlohmann::json::object()).value("Cooldown", ""));
-    double cooldown = number.match(cooldownText).captured(1).toDouble();
     double duration = 0.0;
     static const QRegularExpression lasts("\\b(?:lasts|for) (\\d+(?:\\.\\d+)?) ?s\\b", QRegularExpression::CaseInsensitiveOption);
     for (const QString& l : skillLines(card))
@@ -112,25 +129,88 @@ double FollowerEditor::skillUptime(const nlohmann::json& card, const QStringList
             duration = m.captured(1).toDouble();
             break;
         }
-    if (cooldown <= 0.0 || duration <= 0.0) return 1.0;
+    const double cycle = cooldownSeconds(card, modLines);
+    if (cycle <= 0.0 || duration <= 0.0) return 1.0;
     static const QRegularExpression durationMod("([+-]\\d+(?:\\.\\d+)?)% (additional )?Duration for this skill",
                                                 QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression recoveryMod("([+-]\\d+(?:\\.\\d+)?)% (additional )?Cooldown Recovery Speed for this skill",
-                                                QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression extraCooldown("([+-]\\d+(?:\\.\\d+)?) ?s Cooldown for this skill", QRegularExpression::CaseInsensitiveOption);
-    double durInc = 0.0, durMore = 1.0, recInc = 0.0, recMore = 1.0;
-    for (const QString& l : modLines) {
+    double durInc = 0.0, durMore = 1.0;
+    for (const QString& l : modLines)
         if (const auto m = durationMod.match(l); m.hasMatch())
             m.captured(2).isEmpty() ? void(durInc += m.captured(1).toDouble()) : void(durMore *= 1.0 + m.captured(1).toDouble() / 100.0);
-        if (const auto m = recoveryMod.match(l); m.hasMatch())
-            m.captured(2).isEmpty() ? void(recInc += m.captured(1).toDouble()) : void(recMore *= 1.0 + m.captured(1).toDouble() / 100.0);
-        if (const auto m = extraCooldown.match(l); m.hasMatch()) cooldown += m.captured(1).toDouble();
-    }
     duration *= (1.0 + durInc / 100.0) * durMore;
-    const double recovery = (1.0 + recInc / 100.0) * recMore;
-    if (cooldown <= 0.0 || recovery <= 0.0) return 1.0;
-    return std::clamp(duration / (cooldown / recovery), 0.0, 1.0);
+    return std::clamp(duration / cycle, 0.0, 1.0);
 }
+
+namespace {
+
+bool hasTag(const nlohmann::json& card, const char* tag) {
+    const auto tags = card.value("tags", nlohmann::json::array());
+    return std::find(tags.begin(), tags.end(), tag) != tags.end();
+}
+
+// A Slash-Strike follower skill's Steep Strike chance: its lines' "+50% Steep Strike Chance for this skill".
+double steepChance(const nlohmann::json& card, const QStringList& lines) {
+    if (!hasTag(card, "Slash-Strike")) return 0.0;
+    static const QRegularExpression chance(R"(^\+?(\d+(?:\.\d+)?)% Steep Strike Chance(?: for this skill)?$)",
+                                           QRegularExpression::CaseInsensitiveOption);
+    double pct = 0.0;
+    for (const QString& l : lines)
+        if (const auto m = chance.match(l.trimmed()); m.hasMatch()) pct += m.captured(1).toDouble();
+    return std::clamp(pct / 100.0, 0.0, 1.0);
+}
+
+// Each follower skill's lines (its card's and its mods', "<skill> / <mod>" sources), in skill order.
+std::vector<std::pair<QString, QStringList>> linesBySkill(const std::vector<FollowerEditor::Candidate>& candidates) {
+    std::vector<std::pair<QString, QStringList>> out;
+    for (const FollowerEditor::Candidate& c : candidates) {
+        const QString skill = c.source.section(" / ", 0, 0);
+        if (out.empty() || out.back().first != skill) out.push_back({skill, {}});
+        out.back().second << c.text;
+    }
+    return out;
+}
+
+// A follower skill's speed from its own lines (owner, 2026-11-01: the 5 attacks / 3 casts a second are without
+// supports): "+100% additional Attack and Cast Speed for this skill" (Instant Judgment) multiplies it. ASSUMED: a plain
+// "+50% Attack and Cast Speed for this skill" multiplies it too (the base speed's own bonuses are not known).
+double speedFactor(bool attack, const QStringList& lines) {
+    static const QRegularExpression speed(R"(^\+?(\d+(?:\.\d+)?)% (additional )?(Attack and Cast|Attack|Cast) Speed for this skill$)",
+                                          QRegularExpression::CaseInsensitiveOption);
+    double factor = 1.0;
+    for (const QString& l : lines)
+        if (const auto m = speed.match(l.trimmed()); m.hasMatch()) {
+            const QString kind = m.captured(3).toLower();
+            if (kind == "attack and cast" || (kind == "attack") == attack) factor *= 1.0 + m.captured(1).toDouble() / 100.0;
+        }
+    return factor;
+}
+
+// Each follower skill's uses per second (owner, 2026-11-01): a skill with a cooldown is used as soon as it is off it,
+// and the others take turns, one use each, in the time left. One use takes 1/5 s for an Attack, 1/3 s otherwise,
+// shortened by the skill's own speed lines.
+std::map<QString, double> useRates(const std::vector<std::pair<QString, QStringList>>& bySkill, const nlohmann::json& skills) {
+    std::map<QString, double> out;
+    double busy = 0.0, turn = 0.0;
+    QStringList alternating;
+    for (const auto& [skill, lines] : bySkill) {
+        const nlohmann::json* c = card(skills, skill.toStdString());
+        if (!c) continue;
+        const bool attack = hasTag(*c, "Attack");
+        const double useTime =
+            1.0 / ((attack ? FollowerEditor::kAttacksPerSecond : FollowerEditor::kCastsPerSecond) * speedFactor(attack, lines));
+        if (const double cd = cooldownSeconds(*c, lines); cd > 0.0) {
+            out[skill] = 1.0 / std::max(cd, useTime);
+            busy += out[skill] * useTime;
+        } else {
+            alternating << skill;
+            turn += useTime;
+        }
+    }
+    for (const QString& skill : alternating) out[skill] = std::max(0.0, 1.0 - busy) / turn;
+    return out;
+}
+
+} // namespace
 
 std::vector<FollowerEditor::Candidate> FollowerEditor::candidates(const nlohmann::json& f, const nlohmann::json& followers,
                                                                   const nlohmann::json& skills) {
@@ -166,6 +246,36 @@ std::vector<FollowerEditor::Candidate> FollowerEditor::candidates(const nlohmann
         // The skill's lines and its mods' lines are up while its buff or debuff is.
         const double uptime = skillUptime(*c, modLines);
         for (std::size_t i = first; i < out.size(); ++i) out[i].uptime = uptime;
+    }
+    // A buff "for N s when this skill launches a Steep Strike" is up while one came in the last N s:
+    // 1 - (1 - chance)^(uses in N s), each use its own chance.
+    const auto bySkill = linesBySkill(out);
+    const auto rates = useRates(bySkill, skills);
+    static const QRegularExpression onSteep(R"(for (\d+(?:\.\d+)?) ?s when this skill launches a Steep Strike$)",
+                                            QRegularExpression::CaseInsensitiveOption);
+    for (Candidate& cand : out) {
+        const auto m = onSteep.match(cand.text);
+        const QString skill = cand.source.section(" / ", 0, 0);
+        const nlohmann::json* c = m.hasMatch() && rates.contains(skill) ? card(skills, skill.toStdString()) : nullptr;
+        if (!c) continue;
+        const auto lines = std::find_if(bySkill.begin(), bySkill.end(), [&](const auto& s) { return s.first == skill; })->second;
+        cand.uptime = 1.0 - std::pow(1.0 - steepChance(*c, lines), rates.at(skill) * m.captured(1).toDouble());
+    }
+    return out;
+}
+
+FollowerEditor::SlashCounts FollowerEditor::slashCounts(const nlohmann::json& f, const nlohmann::json& followers,
+                                                        const nlohmann::json& skills) {
+    SlashCounts out;
+    const auto bySkill = linesBySkill(candidates(f, followers, skills));
+    const auto rates = useRates(bySkill, skills);
+    for (const auto& [skill, lines] : bySkill) {
+        const nlohmann::json* c = card(skills, skill.toStdString());
+        if (!c || !rates.contains(skill) || !hasTag(*c, "Slash-Strike")) continue;
+        const double chance = steepChance(*c, lines);
+        out.steepsRecently += rates.at(skill) * chance * 4.0;
+        if (std::any_of(lines.begin(), lines.end(), [](const QString& l) { return l.contains("Sweep Slash launched by this skill recently"); }))
+            out.sweepsRecently += rates.at(skill) * (1.0 - chance) * 4.0;
     }
     return out;
 }
@@ -220,6 +330,11 @@ void FollowerEditor::writeLines(nlohmann::json& build, const nlohmann::json& fol
             if (const auto m = maxBurst.match(c.text); m.hasMatch()) burst += m.captured(1).toInt();
         if (burst > 0) f["max_spell_burst"] = burst;
         else f.erase("max_spell_burst");
+        const SlashCounts slash = slashCounts(f, followers, skills);
+        if (slash.steepsRecently > 0.0) f["steep_strikes_recently"] = slash.steepsRecently;
+        else f.erase("steep_strikes_recently");
+        if (slash.sweepsRecently > 0.0) f["sweep_slashes_recently"] = slash.sweepsRecently;
+        else f.erase("sweep_slashes_recently");
     }
     nlohmann::json lines = nlohmann::json::array();
     const auto choices = f.value("line_choices", nlohmann::json::object());

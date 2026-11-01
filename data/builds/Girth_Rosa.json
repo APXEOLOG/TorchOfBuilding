@@ -17,8 +17,51 @@
   "Ring 2": 7
  },
  "follower": {
+  "ailments": [],
   "custom_lines": [],
-  "player_lines": []
+  "innate": {
+   "name": "Tartarus: Raging Warcry III",
+   "supports": [
+    "Defeat Cooldown",
+    "Echoing Warcry"
+   ]
+  },
+  "letter": {
+   "rarity": "Legendary",
+   "slots": 2,
+   "title": "Mammoth Follower"
+  },
+  "name": "Mammoth Follower",
+  "player_lines": [
+   {
+    "text": "+80% Attack Skill Area for allies",
+    "uptime": 0.75
+   },
+   {
+    "text": "+40% Frostbite Effect for nearby allies for 4 s when this skill launches a Steep Strike",
+    "uptime": 0.9999969722727738
+   },
+   "- 5% Frostbite Effect for nearby allies for each Sweep Slash launched by this skill recently. Stacks up to 4 time(s)",
+   "+7% additional Steep Strike Damage (multiplies) for the Follower and nearby allies for each Steep Strike cast recently. Stacks up to 8 time(s)"
+  ],
+  "skills": [
+   {
+    "name": "Tartarus: Icy Blade III",
+    "supports": [
+     "Raging Slash",
+     "Instant Judgment"
+    ]
+   },
+   {
+    "name": "Origin Tartarus: Thunder Slash III",
+    "supports": [
+     "Increased Area",
+     "Instant Judgment"
+    ]
+   }
+  ],
+  "steep_strikes_recently": 9.166666666666666,
+  "sweep_slashes_recently": 9.166666666666666
  },
  "hero": "Lightbringer|Rosa",
  "hero_memories": [
