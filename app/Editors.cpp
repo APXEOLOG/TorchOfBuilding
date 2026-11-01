@@ -138,7 +138,8 @@ namespace {
 constexpr int kActiveSlots = 5;    // slot 1 is the main skill (owner)
 constexpr int kPassiveSlots = 4;   // (owner)
 constexpr int kSupportSlots = 5;
-constexpr int kMaxGemLevel = 20;
+constexpr int kDefaultGemLevel = 20;   // the engine's level when a build has none
+constexpr int kMaxGemLevel = 21;       // skills go up to 21 in game (owner, 2026-11-01)
 
 // "This skill can only be installed in the first/third/fifth Support Skill Slot": 1, 3 or 5; 0 = any.
 int requiredSupportSlot(const nlohmann::json& card) {
@@ -375,18 +376,18 @@ bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::jso
     return true;
 }
 
-// A gem level box for the entry `entry` returns (null when the slot is empty). The build keeps "level" only
-// below 20, the engine's default.
+// A gem level box for the entry `entry` returns (null when the slot is empty). The build keeps "level" only when
+// it is not 20, the engine's default.
 QSpinBox* SkillsEditor::levelBox(std::function<nlohmann::json*()> entry) {
     auto* box = new QSpinBox;
     box->setRange(1, kMaxGemLevel);
     box->setPrefix("Lv ");
-    box->setValue(kMaxGemLevel);
+    box->setValue(kDefaultGemLevel);
     box->setToolTip("Gem level, before \"+X Skill Level\" modifiers");
     connect(box, &QSpinBox::valueChanged, this, [this, entry](int level) {
         nlohmann::json* e = entry();
         if (updating_ || !e) return;
-        if (level == kMaxGemLevel) e->erase("level");
+        if (level == kDefaultGemLevel) e->erase("level");
         else (*e)["level"] = level;
         emit changed();
     });
@@ -395,7 +396,7 @@ QSpinBox* SkillsEditor::levelBox(std::function<nlohmann::json*()> entry) {
 
 void SkillsEditor::showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled) {
     box->setEnabled(entry && leveled);
-    box->setValue(entry ? std::clamp(entry->value("level", kMaxGemLevel), 1, kMaxGemLevel) : kMaxGemLevel);
+    box->setValue(entry ? std::clamp(entry->value("level", kDefaultGemLevel), 1, kMaxGemLevel) : kDefaultGemLevel);
 }
 
 bool SkillsEditor::traitLocked(int supportSlot) const {
@@ -903,10 +904,10 @@ void SkillsEditor::refresh() {
             combo->setToolTip(granted ? QString("Granted by %1: it replaces the main skill.")
                                             .arg(qs(active[i].value("granted_by", "")))
                                       : QString());
-            activeLevel_[i]->setMaximum(granted ? std::max(kMaxGemLevel, active[i].value("level", kMaxGemLevel)) : kMaxGemLevel);
+            activeLevel_[i]->setMaximum(granted ? std::max(kMaxGemLevel, active[i].value("level", kDefaultGemLevel)) : kMaxGemLevel);
             showLevel(activeLevel_[i], filled ? &active[i] : nullptr, true);
             if (granted) {   // the item's level, as it is
-                activeLevel_[i]->setValue(active[i].value("level", kMaxGemLevel));
+                activeLevel_[i]->setValue(active[i].value("level", kDefaultGemLevel));
                 activeLevel_[i]->setEnabled(false);
             }
             activeFullDps_[i]->setEnabled(filled && i > 0);

@@ -915,8 +915,8 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
             }
             e["values"] = values;
         }
-    } else if (s.level > 0 && s.level < 20) {
-        e["level"] = s.level;   // the build keeps "level" only below 20
+    } else if (s.level > 0 && s.level != 20) {
+        e["level"] = s.level;   // the build keeps "level" only when it is not 20 (skills go up to 21 in game)
     }
     return e;
 }

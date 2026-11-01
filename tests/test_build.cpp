@@ -4996,6 +4996,42 @@ TEST_CASE("Full DPS: the main skill plus the active skills marked to be included
     CHECK(both.parts[1].dps == Approx(other));
     CHECK(both.dps == Approx(main + other));
     CHECK(buildDps(gameData(), b) == Approx(main + other));
+
+    // "Main Skill" lines stay with the build's main skill (owner, 2026-11-01): the included skill gets neither the
+    // level nor the support, while the main skill (worked out as itself) does.
+    nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                           {"lines", {"+3 Main Skill Level", "Main Skill is supported by Lv. 20 Spell Amplification"}}};
+    nlohmann::json withRing = b;
+    withRing["items"].push_back(ring);
+    asMain["items"].push_back(ring);
+    FullDpsResult ringed = calculateFullDps(gameData(), withRing);
+    REQUIRE(ringed.parts.size() == 2);
+    CHECK(ringed.parts[0].dps > main);
+    CHECK(ringed.parts[1].dps == Approx(other));
+    CHECK(calculateMainSkillDps(loadBuild(gameData(), asMain)).dps > other);   // as the real main skill it gets them
+}
+
+TEST_CASE("The same support twice on a skill: only the higher-level copy applies") {
+    // Owner, 2026-11-01: a socketed Control Spell and a wand's "Main Skill is supported by Lv. 25 Control Spell" do
+    // not stack; the higher level applies.
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"+" + std::to_string(i) + "% additional damage for the supported skill"}}});
+    data.skills["Test Amp"] = {{"name", "Test Amp"}, {"tags", {"Support"}}, {"levels", rows}};
+    auto dps = [&](bool socketed, int gearLevel) {
+        nlohmann::json build = attackBuild(false, false);
+        if (socketed) build["skills"]["active"][0]["supports"] = {{{"name", "Test Amp"}}};
+        if (gearLevel > 0)
+            build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                      {"lines", {"Main Skill is supported by Lv. " + std::to_string(gearLevel) + " Test Amp"}}});
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    const double none = dps(false, 0);
+    CHECK(dps(true, 0) == Approx(none * 1.20));
+    CHECK(dps(false, 25) == Approx(none * 1.25));
+    CHECK(dps(true, 25) == Approx(none * 1.25));   // the gear's Lv 25, not both
+    CHECK(dps(true, 10) == Approx(none * 1.20));   // the socketed Lv 20
 }
 
 TEST_CASE("Weapon damage lines without \"Deals\": Berserking Blade's Sweep Slash and Steep Strike") {
@@ -5072,6 +5108,24 @@ TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mer
     const SkillDpsResult cycle = skillWith("Test Strike", rosa);
     const double mystic = 10.0 / cycle.castsPerSecond;
     CHECK(cycle.realmUptime == Approx(5.0 / (5.0 + mystic)).epsilon(0.05));
+
+    // Mercury Baptism's Infiltration (13% additional damage taken) lasts 6 s; under Law of Trinity each hit is a random
+    // Elemental type, so all three stay on (owner, 2026-11-01): x1.13 on every Elemental hit.
+    const char* realm = *(rosa.begin() + 2);
+    const char* baptism = *(rosa.begin() + 3);
+    const nlohmann::json fullRealm = {{"realm of mercury uptime", 100.0}};
+    const double without = skillWith("Test Strike", {"Adds 50 - 50 Lightning Damage", "Adds 50 - 50 Fire Damage",
+                                                     "Adds 50 - 50 Cold Damage", "Law of Trinity", "Gains Mystic Mercury",
+                                                     realm, baptism}, fullRealm).dps;
+    const double with = skillWith("Test Strike", {"Adds 50 - 50 Lightning Damage", "Adds 50 - 50 Fire Damage",
+                                                  "Adds 50 - 50 Cold Damage", "Law of Trinity", "Gains Mystic Mercury", realm,
+                                                  baptism,
+                                                  "Mercury Baptism inflicts an Infiltration Effect of the same type as the "
+                                                  "highest recorded damage. If the highest recorded damage type is Fire, it "
+                                                  "inflicts Fire Infiltration. If the highest recorded damage type is "
+                                                  "Lightning, it inflicts Lightning Infiltration. If the highest recorded "
+                                                  "damage type is Cold, it inflicts Cold Infiltration"}, fullRealm).dps;
+    CHECK(with == Approx(without * 1.13));
 }
 
 TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and Frostbite reach the worked-out skill") {

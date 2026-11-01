@@ -278,6 +278,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     using namespace constants;
     SkillDpsResult r;
     const MainSkill& s = build.main;
+    // False when Full DPS works out another skill in the main skill's place: "Main Skill" lines are not its own.
+    const bool isMain = (s.tags & bit(SkillTag::Main)) != 0;
     ModDB db = build.mods;          // copy: the engine's built-in buffs and debuffs are added below
     Config cfg = build.config;
     const std::vector<Mod> elixirs = elixirEffects(build, cfg, r.breakdown);
@@ -1342,16 +1344,23 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                     "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% Unsealed Max Mana",
                                     mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realmShare * 100.0, mystic * 100.0,
                                     unsealedSteps * 10.0));
-        // Mercury Baptism inflicts the Infiltration of the highest recorded type: Lightning when the main skill deals
-        // Lightning, else Cold, else Fire (ASSUMED from the skill's own type), while Realm is up.
+        // Mercury Baptism inflicts the Infiltration of the highest recorded type while Realm is up; Infiltration lasts 6 s
+        // (owner, 2026-11-01), so it is on for Realm's share plus 6 s of each cycle. Under Law of Trinity each hit is a
+        // random Elemental type, so the recorded type swaps hit to hit and all three Infiltrations stay on (owner,
+        // 2026-11-01). Otherwise ASSUMED: the skill's own type, Lightning for a non-Elemental card.
         if (flagSet("BaptismInfiltration") && realmShare > 0.0) {
-            const DamageType t = s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType
-                                                                                                         : DamageType::Lightning;
-            const char* name = t == DamageType::Cold ? "Cold" : t == DamageType::Fire ? "Fire" : "Lightning";
-            Mod m = builtin("DamageTaken", ModType::Additional, 13.0 * realmShare, std::format("{} Infiltration (Mercury Baptism)", name));
-            m.damageTypes = bit(t);
-            m.effectStat = std::format("{}InfiltrationEffect", name);
-            db.add(m);
+            const double cycle = mysticSeconds + std::min(realmSeconds, 1e6);
+            const double up = cycle > 0.0 ? std::min(1.0, realmShare + 6.0 / cycle) : realmShare;
+            std::vector<DamageType> types;
+            if (trinity > 0.0) types = {DamageType::Fire, DamageType::Cold, DamageType::Lightning};
+            else types = {s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType : DamageType::Lightning};
+            for (const DamageType t : types) {
+                const char* name = t == DamageType::Cold ? "Cold" : t == DamageType::Fire ? "Fire" : "Lightning";
+                Mod m = builtin("DamageTaken", ModType::Additional, 13.0 * up, std::format("{} Infiltration (Mercury Baptism)", name));
+                m.damageTypes = bit(t);
+                m.effectStat = std::format("{}InfiltrationEffect", name);
+                db.add(m);
+            }
         }
     }
     // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)", each stack timed on its own;
@@ -1616,7 +1625,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // damage that is the Illusion's weights the casts. ASSUMED: steps of Cooldown Recovery Speed and Cast Frequency
     // round down.
     double illusionWeight = 1.0;
-    if (flagSet("SpacetimeIllusion") && (s.tags & bit(SkillTag::Spell)) && !(s.tags & bit(SkillTag::Channeled)) && !sentry) {
+    if (isMain && flagSet("SpacetimeIllusion") && (s.tags & bit(SkillTag::Spell)) && !(s.tags & bit(SkillTag::Channeled)) && !sentry) {
         const double illusions = 1.0 + std::max(0.0, base("SpacetimeIllusionLimit"));
         const double recoveryInc = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
         const double recoveryMore = (db.more({"CooldownRecoverySpeed"}, ctx) - 1.0) * 100.0;
@@ -1648,7 +1657,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // "Triggers the Main Active Skill every 1.5 s" (owner, 2026-11-01): one more cast every interval, beside your own,
     // whatever the Cast Speed. ASSUMED: each is a full cast of the main skill, and "for Triggered Skills" lines do not
     // reach it (see docs/mechanics/needs-dummy-testing.md).
-    if (!sentry) {
+    if (!sentry && isMain) {
         double triggered = 0.0;
         for (const Mod& m : db.mods())
             if (m.stat == "MainSkillTriggerInterval" && m.value > 0.0 && db.applies(m, ctx)) triggered += 1.0 / m.value;
@@ -3574,6 +3583,8 @@ FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build
         if (name.empty() || name == main) continue;
         nlohmann::json other = build;
         other["skills"]["main"] = name;
+        // The build's main skill stays the main skill: "Main Skill" lines are not this skill's (owner, 2026-11-01).
+        other["skills"]["real_main"] = main;
         SkillDpsResult result = calculateMainSkillDps(loadBuild(data, other));
         out.dps += result.dps;
         out.parts.push_back({name, result.dps, false, std::move(result)});

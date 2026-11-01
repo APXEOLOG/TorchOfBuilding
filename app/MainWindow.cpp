@@ -19,6 +19,7 @@
 #include "tob/Upgrades.h"
 
 #include <QAction>
+#include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QCheckBox>
 #include <QSignalBlocker>
@@ -766,7 +767,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         mainLayout->addWidget(label);
     };
     heading("DPS");
-    mainLayout->addWidget(output_, 1);
+    // The headline part is as tall as its text; the picked skill's rows take the rest.
+    output_->setFrameShape(QFrame::NoFrame);
+    output_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    connect(output_->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this,
+            [this](const QSizeF& size) { output_->setFixedHeight(static_cast<int>(std::ceil(size.height())) + 2); });
+    mainLayout->addWidget(output_);
+    dpsSkill_ = new QComboBox;
+    dpsSkill_->setObjectName("dpsSkill");
+    dpsSkill_->setToolTip("The skill whose numbers show below and on the Sheet and Calcs: the main skill or a skill ticked "
+                          "\"Full DPS\" on the Skills tab");
+    dpsSkill_->hide();
+    mainLayout->addWidget(dpsSkill_);
+    dpsRows_ = new QTextBrowser;
+    dpsRows_->setFrameShape(QFrame::NoFrame);
+    mainLayout->addWidget(dpsRows_, 1);
     heading("Defences");
     // The lower half: the Life and Mana orbs, and the other defences under them.
     auto* defencePage = new QWidget;
@@ -797,12 +812,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                                        "sheetSkill"),
                        "Sheet");
     resultTabs->addTab(withSkillPicker(withSearch(calcs_, "Search the calculation"), calcsSkill_, "calcsSkill"), "Calcs");
-    for (QComboBox* picker : {sheetSkill_, calcsSkill_})
+    for (QComboBox* picker : {sheetSkill_, calcsSkill_, dpsSkill_})
         connect(picker, &QComboBox::currentIndexChanged, this, [this, picker](int index) {
             if (updating_ || index < 0) return;
-            QComboBox* other = picker == sheetSkill_ ? calcsSkill_ : sheetSkill_;
-            const QSignalBlocker block(other);
-            other->setCurrentIndex(index);
+            for (QComboBox* other : {sheetSkill_, calcsSkill_, dpsSkill_}) {
+                if (other == picker) continue;
+                const QSignalBlocker block(other);
+                other->setCurrentIndex(index);
+            }
             showSkillDetails();
         });
     resultTabs->addTab(linesPage, "Affixes");
@@ -1643,12 +1660,16 @@ void MainWindow::recalculate() {
         statusBar()->showMessage(QString("Recalculated in %1 ms").arg(clock.elapsed()));
     } catch (const std::exception& e) {
         output_->setHtml("<h2>Calculation failed</h2><p>" + html(e.what()) + "</p>");
+        dpsRows_->clear();
+        dpsSkill_->hide();
         sheet_->clear();
         calcs_->clear();
         return;
     }
     if (state_.main.name.empty()) {
         output_->setHtml("<h2>No main skill</h2><p>Pick a main skill on the <i>Skills</i> tab.</p>");
+        dpsRows_->clear();
+        dpsSkill_->hide();
         defences_->setDefences(calculateDefences(state_));
         defenceStats_->clear();
         sheet_->clear();
@@ -1692,70 +1713,14 @@ void MainWindow::recalculate() {
         out += QString("<p style='color:#e05555'>%1 affixes are not supported yet and were left out; see the "
                        "<i>Affixes</i> tab.</p>").arg(unsupported);
 
-    out += "<table width='100%' cellspacing='3' cellpadding='6'>";
-    auto row = [&out, &card](const QString& name, const QString& value) {
-        // One box per row: name and value in a table inside it.
-        out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
-               "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
-    };
     if (withOthers) {
-        for (const FullDpsPart& part : full.parts)
-            row(html(part.skill) + (part.main ? " (main skill)" : ""), shortNumber(part.dps));
-        out += "</table>";
-        out += QString("<p style='color:%1'>Each other skill is worked out as if it were the main skill. The rows below "
-                       "are the main skill's, %2.</p>").arg(muted, html(state_.main.name));
         out += "<table width='100%' cellspacing='3' cellpadding='6'>";
-    }
-    if (r.uncappedDps > r.dps)
-        row("Uncapped DPS (damage cap is on)", shortNumber(r.uncappedDps) +
-                                                   (r.cappedWindows > 0 ? QString(", %1% of windows capped").arg(r.cappedWindows * 100.0, 0, 'f', 0)
-                                                                        : QString()));
-    row("Hit DPS", shortNumber(r.hitDps));
-    for (const AilmentDps& a : r.ailments)
-        row(QString::fromStdString(a.name) + " DPS", shortNumber(a.dps) + QString(" (%1 stacks)").arg(a.stacks, 0, 'f', 2));
-    if (r.reapingDps > 0) row("Reaping DPS", shortNumber(r.reapingDps));
-    if (r.explosionDps > 0) row("Explosion DPS", shortNumber(r.explosionDps));
-    if (r.rippleDps > 0) row("Spell Ripple DPS", shortNumber(r.rippleDps));
-    if (r.realmUptime > 0) row("Realm of Mercury uptime", QString::number(r.realmUptime * 100.0, 'f', 0) + " %");
-    if (r.baptismDps > 0) row("Mercury Baptism DPS", shortNumber(r.baptismDps));
-    if (r.deteriorationDps > 0) row("Deterioration DPS", shortNumber(r.deteriorationDps));
-    // Not on the dummy (infinite life): a prediction for an Elite, in the DPS above only with Config "ill omen".
-    if (r.illOmenDps > 0)
-        row(state_.config.flag("ill omen") ? "Ill Omen DPS" : "Predicted Ill Omen DPS (not on dummy)", shortNumber(r.illOmenDps));
-    row("Average hit", shortNumber(r.averageHit));
-    row("Casts / attacks per second", QString::number(r.castsPerSecond, 'f', 3));
-    row("Hits per cast", QString::number(r.hitsPerCast, 'f', 2));
-    if (r.tangles > 1) row("Tangles", QString::number(r.tangles, 'f', 0));
-    if (r.blurRating > 0)
-        row("Average Blur Rating", QString::number(r.blurRating, 'f', 1) +
-                                       QString(r.blurRefreshed ? " (refreshed every %1 s)" : " (Blur ends every %1 s)")
-                                           .arg(r.blurCycle, 0, 'g', 3));
-    row("Crit chance", QString::number(r.critChance * 100.0, 'f', 2) + " %");
-    row("Crit multiplier", QString::number(r.critMultiplier * 100.0, 'f', 1) + " %");
-    if (r.spellBurstsPerSecond > 0)
-        row("Spell Bursts per second", QString("%1 x %2 casts").arg(r.spellBurstsPerSecond, 0, 'f', 3).arg(r.spellBurstCasts));
-    if (r.multistrikeAttacks > 1) row("Attacks per Multistrike", QString::number(r.multistrikeAttacks, 'f', 2));
-    // Energy: character level and gear Energy, spent on unlocking support skill slots.
-    const double energy = state_.config.var("energy").value_or(0.0);
-    const double spent = state_.config.var("energy spent").value_or(0.0);
-    const double remaining = state_.config.var("remaining energy").value_or(energy - spent);
-    QString energyText = QString("%1 left (%2 of %3 on support slots)").arg(remaining).arg(spent).arg(energy);
-    if (remaining < 0) energyText = "<span style='color:#e05555'>" + energyText + "</span>";
-    row("Energy", energyText);
-    skillsEditor_->setEnergy(energy, spent);
-    out += "</table>";
-    if (remaining < 0)
-        out += "<p style='color:#e05555'>The support skill slots in use need more Energy than the character has. Set the "
-               "character level (Talents tab) and each item's Energy (Gear tab).</p>";
-
-    if (r.components.size() > 1) {
-        out += QString("<p style='color:%1; font-weight:bold'>Parts</p><table width='100%' cellspacing='3' cellpadding='6'>").arg(muted);
-        for (const ComponentDps& c : r.components)
-            row(html(c.name) + (c.included ? "" : " (excluded)"), shortNumber(c.dps));
+        for (const FullDpsPart& part : full.parts)
+            out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" +
+                   html(part.skill) + (part.main ? " (main skill)" : "") + "</td><td align='right'><b>" +
+                   shortNumber(part.dps) + "</b></td></tr></table></td></tr>";
         out += "</table>";
     }
-    out += QString("<p style='color:%1'>Stats and their sources are on the <i>Sheet</i> tab; the full calculation is on "
-                   "<i>Calcs</i>.</p>").arg(muted);
     output_->setHtml(out);
     defences_->setDefences(r.defences);
 
@@ -1813,28 +1778,103 @@ void MainWindow::recalculate() {
     else
         detailResults_.emplace_back(QString::fromStdString(state_.main.name), r);
     {
-        const QSignalBlocker a(sheetSkill_), b(calcsSkill_);
-        sheetSkill_->clear();
-        calcsSkill_->clear();
-        for (const auto& [name, result] : detailResults_) {
-            sheetSkill_->addItem(name);
-            calcsSkill_->addItem(name);
+        const QSignalBlocker a(sheetSkill_), b(calcsSkill_), c(dpsSkill_);
+        for (QComboBox* picker : {sheetSkill_, calcsSkill_, dpsSkill_}) {
+            picker->clear();
+            for (const auto& entry : detailResults_) picker->addItem(entry.first);
         }
-        const int at = std::max(0, sheetSkill_->findText(picked));
-        sheetSkill_->setCurrentIndex(at);
-        calcsSkill_->setCurrentIndex(at);
-        sheetSkill_->setVisible(detailResults_.size() > 1);
-        calcsSkill_->setVisible(detailResults_.size() > 1);
+        // The picked skill stays picked; at first the highest-DPS one (owner, 2026-11-01: the main skill may not be
+        // the build's damage).
+        int at = sheetSkill_->findText(picked);
+        if (at < 0) {
+            at = 0;
+            for (std::size_t i = 1; i < detailResults_.size(); ++i)
+                if (detailResults_[i].second.dps > detailResults_[at].second.dps) at = static_cast<int>(i);
+        }
+        for (QComboBox* picker : {sheetSkill_, calcsSkill_, dpsSkill_}) {
+            picker->setCurrentIndex(at);
+            picker->setVisible(detailResults_.size() > 1);
+        }
     }
     showSkillDetails();
     linesStale_ = true;
     if (lines_->isVisible()) showLines();
 }
 
+// The DPS panel's rows for the skill picked above them (the main skill alone, or a Full DPS skill).
+void MainWindow::showDpsRows(const SkillDpsResult& shown) {
+    const QPalette pal = QApplication::palette();
+    auto mixed = [&pal](double t) {
+        const QColor a = pal.color(QPalette::Base), b = pal.color(QPalette::Text);
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                                a.blueF() + (b.blueF() - a.blueF()) * t).name();
+    };
+    const QString card = mixed(0.07), muted = mixed(0.55);
+    QString out;
+    out += "<table width='100%' cellspacing='3' cellpadding='6'>";
+    auto row = [&out, &card](const QString& name, const QString& value) {
+        // One box per row: name and value in a table inside it.
+        out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + name +
+               "</td><td align='right'><b>" + value + "</b></td></tr></table></td></tr>";
+    };
+    if (shown.uncappedDps > shown.dps)
+        row("Uncapped DPS (damage cap is on)", shortNumber(shown.uncappedDps) +
+                                                   (shown.cappedWindows > 0 ? QString(", %1% of windows capped").arg(shown.cappedWindows * 100.0, 0, 'f', 0)
+                                                                        : QString()));
+    row("Hit DPS", shortNumber(shown.hitDps));
+    for (const AilmentDps& a : shown.ailments)
+        row(QString::fromStdString(a.name) + " DPS", shortNumber(a.dps) + QString(" (%1 stacks)").arg(a.stacks, 0, 'f', 2));
+    if (shown.reapingDps > 0) row("Reaping DPS", shortNumber(shown.reapingDps));
+    if (shown.explosionDps > 0) row("Explosion DPS", shortNumber(shown.explosionDps));
+    if (shown.rippleDps > 0) row("Spell Ripple DPS", shortNumber(shown.rippleDps));
+    if (shown.realmUptime > 0) row("Realm of Mercury uptime", QString::number(shown.realmUptime * 100.0, 'f', 0) + " %");
+    if (shown.baptismDps > 0) row("Mercury Baptism DPS", shortNumber(shown.baptismDps));
+    if (shown.deteriorationDps > 0) row("Deterioration DPS", shortNumber(shown.deteriorationDps));
+    // Not on the dummy (infinite life): a prediction for an Elite, in the DPS above only with Config "ill omen".
+    if (shown.illOmenDps > 0)
+        row(state_.config.flag("ill omen") ? "Ill Omen DPS" : "Predicted Ill Omen DPS (not on dummy)", shortNumber(shown.illOmenDps));
+    row("Average hit", shortNumber(shown.averageHit));
+    row("Casts / attacks per second", QString::number(shown.castsPerSecond, 'f', 3));
+    row("Hits per cast", QString::number(shown.hitsPerCast, 'f', 2));
+    if (shown.tangles > 1) row("Tangles", QString::number(shown.tangles, 'f', 0));
+    if (shown.blurRating > 0)
+        row("Average Blur Rating", QString::number(shown.blurRating, 'f', 1) +
+                                       QString(shown.blurRefreshed ? " (refreshed every %1 s)" : " (Blur ends every %1 s)")
+                                           .arg(shown.blurCycle, 0, 'g', 3));
+    row("Crit chance", QString::number(shown.critChance * 100.0, 'f', 2) + " %");
+    row("Crit multiplier", QString::number(shown.critMultiplier * 100.0, 'f', 1) + " %");
+    if (shown.spellBurstsPerSecond > 0)
+        row("Spell Bursts per second", QString("%1 x %2 casts").arg(shown.spellBurstsPerSecond, 0, 'f', 3).arg(shown.spellBurstCasts));
+    if (shown.multistrikeAttacks > 1) row("Attacks per Multistrike", QString::number(shown.multistrikeAttacks, 'f', 2));
+    // Energy: character level and gear Energy, spent on unlocking support skill slots.
+    const double energy = state_.config.var("energy").value_or(0.0);
+    const double spent = state_.config.var("energy spent").value_or(0.0);
+    const double remaining = state_.config.var("remaining energy").value_or(energy - spent);
+    QString energyText = QString("%1 left (%2 of %3 on support slots)").arg(remaining).arg(spent).arg(energy);
+    if (remaining < 0) energyText = "<span style='color:#e05555'>" + energyText + "</span>";
+    row("Energy", energyText);
+    skillsEditor_->setEnergy(energy, spent);
+    out += "</table>";
+    if (remaining < 0)
+        out += "<p style='color:#e05555'>The support skill slots in use need more Energy than the character has. Set the "
+               "character level (Talents tab) and each item's Energy (Gear tab).</p>";
+
+    if (shown.components.size() > 1) {
+        out += QString("<p style='color:%1; font-weight:bold'>Parts</p><table width='100%' cellspacing='3' cellpadding='6'>").arg(muted);
+        for (const ComponentDps& c : shown.components)
+            row(html(c.name) + (c.included ? "" : " (excluded)"), shortNumber(c.dps));
+        out += "</table>";
+    }
+    out += QString("<p style='color:%1'>Stats and their sources are on the <i>Sheet</i> tab; the full calculation is on "
+                   "<i>Calcs</i>.</p>").arg(muted);
+    dpsRows_->setHtml(out);
+}
+
 void MainWindow::showSkillDetails() {
     const int at = sheetSkill_->currentIndex();
     if (at < 0 || at >= static_cast<int>(detailResults_.size())) return;
     const SkillDpsResult& r = detailResults_[at].second;
+    showDpsRows(r);
     // Sheet: group > stat > source kind > source. Calcs: section > line. Rows the user opened stay open.
     std::vector<TreeNode> calcSections;
     for (const auto& [section, lines] : r.breakdown.sections) {

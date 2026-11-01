@@ -580,17 +580,35 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
 
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill,
                   int minions = 1) {
-    for (const auto& sup : supports) {
+    // A support gains the levels of every tag on its card, besides Support Skill Level and All Skills' levels: "+1
+    // Fire Skill Level" raises Fire Explosion, "+1 Spell Skill Level" Overload (owner, 2026-10-29). Gear's "Main
+    // Skill is supported by Lv. 39 Cataclysm" gives that level as it is (owner: level mods do not raise it).
+    auto levelOf = [&](const nlohmann::json& sup) {
+        const nlohmann::json* card = data.skill(sup.value("name", ""));
+        return sup.value("fixed_level", false) ? sup.value("level", kBaseSkillLevel)
+                                               : skillLevel(b, bit(SkillTag::Support) | (card ? cardTags(*card) : 0),
+                                                            sup.value("level", kBaseSkillLevel));
+    };
+    // The same support twice on one skill (a socketed gem and gear's "Main Skill is supported by"): only the copy with
+    // the higher level applies (owner, 2026-11-01); the first one on a tie.
+    std::map<std::string, std::size_t> kept;
+    for (std::size_t i = 0; i < supports.size(); ++i) {
+        const auto& sup = supports[i];
+        if (!sup.is_object() || sup.value("name", "").empty() || sup.contains("stars")) continue;
+        auto [at, fresh] = kept.try_emplace(sup.value("name", ""), i);
+        if (!fresh && levelOf(sup) > levelOf(supports[at->second])) at->second = i;
+    }
+    for (std::size_t i = 0; i < supports.size(); ++i) {
+        const auto& sup = supports[i];
         if (!sup.is_object() || sup.value("name", "").empty()) continue;   // empty support slot
         const std::string name = sup.value("name", "");
+        if (auto at = kept.find(name); at != kept.end() && at->second != i) {
+            b.lines.push_back({"Support: " + name + " (" + skill + ")", "Lv. " + std::to_string(levelOf(sup)) + " " + name,
+                               true, true, "inactive: a higher-level copy of this support is on the skill (only one applies)"});
+            continue;
+        }
         const nlohmann::json* card = data.skill(name);
-        // A support gains the levels of every tag on its card, besides Support Skill Level and All Skills' levels: "+1
-        // Fire Skill Level" raises Fire Explosion, "+1 Spell Skill Level" Overload (owner, 2026-10-29). Gear's "Main
-        // Skill is supported by Lv. 39 Cataclysm" gives that level as it is (owner: level mods do not raise it).
-        const int supportLevel = sup.value("fixed_level", false)
-                                     ? sup.value("level", kBaseSkillLevel)
-                                     : skillLevel(b, bit(SkillTag::Support) | (card ? cardTags(*card) : 0),
-                                                  sup.value("level", kBaseSkillLevel));
+        const int supportLevel = levelOf(sup);
         const std::string source = "Support: " + name + " (" + skill + ")";
         // Activation Media cast the skill for the player, except Still Attack and Motionless, which attack while the
         // player stands still (owner).
@@ -850,18 +868,22 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const nlohmann::json* card = data.skill(m.group);
         if (!card || !skills.contains("active") || !skills["active"].is_array() || skills["active"].empty()) break;
         auto& active = skills["active"];
+        const std::string replaced = skills.value("real_main", skills.value("main", ""));
         std::size_t slot = 0;
         for (std::size_t i = 0; i < active.size(); ++i)
-            if (active[i].is_object() && !skills.value("main", "").empty() && active[i].value("name", "") == skills.value("main", ""))
-                slot = i;
+            if (active[i].is_object() && !replaced.empty() && active[i].value("name", "") == replaced) slot = i;
         if (!active[slot].is_object()) active[slot] = {{"supports", nlohmann::json::array()}};
         const std::string name = card->value("name", m.group);
         active[slot]["name"] = name;
         active[slot]["level"] = static_cast<int>(m.value);
-        skills["main"] = name;
+        if (skills.value("main", "") == replaced) skills["main"] = name;
+        if (skills.contains("real_main")) skills["real_main"] = name;
         break;
     }
     b.main.name = skills.value("main", "");
+    // Full DPS works out other skills in the main skill's place; "Main Skill" lines stay with the build's own main skill
+    // (owner, 2026-11-01): its Main tag, gear supports and triggers.
+    const std::string realMain = skills.value("real_main", b.main.name);
     struct EmpowerBuff {
         std::string name;
         TagMask tags;
@@ -970,7 +992,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         b.activeSkills.push_back(name);
         const nlohmann::json* card = data.skill(name);
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
-        if (name == b.main.name) tags |= bit(SkillTag::Main);
+        if (name == realMain) tags |= bit(SkillTag::Main);
         const int level = skillLevel(b, tags, s.value("level", kBaseSkillLevel));
         if (name != b.main.name && (tags & bit(SkillTag::Mobility)) &&
             (!b.mobility || ((tags & bit(SkillTag::Attack)) && !(b.mobility->tags & bit(SkillTag::Attack))))) {
@@ -987,7 +1009,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         nlohmann::json supports = s.value("supports", nlohmann::json::array());
         // Gear: "Main Skill is supported by Lv. 39 Cataclysm" adds that support to the main skill.
-        if (name == b.main.name)
+        if (name == realMain)
             for (const Mod& m : b.mods.mods())
                 if (m.stat == "SupportMainSkill")
                     if (const nlohmann::json* sup = data.skill(m.group))

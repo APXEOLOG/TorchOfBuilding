@@ -98,6 +98,7 @@ private:
     void showLines();
     // The Sheet and Calcs of the skill picked above them: the main skill, or a skill ticked "Full DPS".
     void showSkillDetails();
+    void showDpsRows(const tob::SkillDpsResult& shown);
 
     tob::GameData data_;
     CraftData craftData_;
@@ -140,6 +141,9 @@ private:
     // Above the Sheet and Calcs: which Full DPS skill they show (hidden with the main skill alone); kept in step.
     QComboBox* sheetSkill_ = nullptr;
     QComboBox* calcsSkill_ = nullptr;
+    // The DPS panel: the headline and each Full DPS skill above, a picker, and the picked skill's rows under it.
+    QComboBox* dpsSkill_ = nullptr;
+    QTextBrowser* dpsRows_ = nullptr;
     std::vector<std::pair<QString, tob::SkillDpsResult>> detailResults_;
     QTableWidget* lines_;
     QComboBox* lineFilter_;

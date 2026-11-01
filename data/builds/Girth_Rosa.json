@@ -1880,6 +1880,7 @@
     ]
    },
    {
+    "full_dps": true,
     "name": "Thunder Spike",
     "supports": [
      {
