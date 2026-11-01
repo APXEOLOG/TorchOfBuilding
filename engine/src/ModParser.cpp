@@ -4783,6 +4783,25 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
                 result = rating;
             }
         }
+        // Keep It Up: "When triggering a Critical Strike, gains the following buff for the next 4s: +7% additional damage
+        // and -25% Critical Strike Rating on Critical Strike. Interval: 0.5s". tlidb /cn/: 暴击时，在接下来的 4 秒内获得增益：
+        // 暴击时额外 +7% 伤害，-25% 暴击值 ("on crit" belongs to the damage). Each crit, at most one per interval, adds a
+        // stack with its own 4 s, and the stacks add into one multiplier (owner, 2026-11-01): up to 8 stacks, x1.56.
+        static const std::regex kCritBuffPair =
+            re(R"(^when triggering a critical strike, gains the following buff for the next ([\d.]+) ?s: (.+?) and (.+?) on critical strike)"
+               R"((?:\.? ?interval: ?([\d.]+) ?s)?(?: ?\(max active divinity: \d+\))?\.?$)");
+        if (std::smatch cm; !result.ok && std::regex_match(text, cm, kCritBuffPair)) {
+            const std::string buff = "gains a buff on critical strike: ", seconds = " for " + cm[1].str() + " s";
+            ParseResult first = parseUncached(buff + cm[2].str() + " on critical strike" + seconds, {});
+            ParseResult second = parseUncached(buff + cm[3].str() + seconds, {});
+            if (first.ok && second.ok) {
+                first.mods.insert(first.mods.end(), second.mods.begin(), second.mods.end());
+                if (cm[4].matched)
+                    for (Mod& mod : first.mods) mod.critBuffInterval = std::stod(cm[4].str());
+                first.line = result.line;
+                result = first;
+            }
+        }
         if (std::smatch fm; !result.ok && std::regex_match(text, fm, kForEveryFirst)) {
             ParseResult moved = parseUncached(fm[2].str() + " for every " + fm[1].str() +
                                                   (fm[3].matched ? ", up to " + fm[3].str() : ""), {});

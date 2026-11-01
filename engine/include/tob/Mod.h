@@ -75,6 +75,9 @@ struct Mod {
     // A buff gained on Critical Strike for this many seconds: the value is scaled by the chance that a crit lands
     // within that time (owner). 0 = not such a buff.
     double critBuffSeconds = 0.0;
+    // With an interval, each crit (at most one per interval) adds a stack with its own critBuffSeconds duration, and
+    // the value is scaled by the mean stack count (Keep It Up, owner 2026-11-01). 0 = one buff, refreshed.
+    double critBuffInterval = 0.0;
     // A buff gained when casting the skill for this many seconds: up min(1, casts per second x seconds) of the time.
     double castBuffSeconds = 0.0;
     // A Pactspirit effect up for timedSeconds (x the character's Skill Effect Duration) out of a fixed timedCooldown

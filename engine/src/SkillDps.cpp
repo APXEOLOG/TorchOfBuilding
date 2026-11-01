@@ -3536,7 +3536,8 @@ namespace {
 SkillDpsResult calculateUncapped(const BuildState& build) {
     SkillDpsResult r = calculateOnce(build);
     // Buffs gained on Critical Strike, and Numbing on crit, need the skill's crit chance and hit rate. Neither
-    // depends on them, so a first pass finds both and a second uses them.
+    // depends on them, so a first pass finds both and a second uses them. ASSUMED: Keep It Up's -25% Critical Strike
+    // Rating a stack does; the first pass has its max stacks, so its crit chance is the lowest the stacks allow.
     std::set<double> critBuffs;
     bool numbOnCrit = false;
     for (const Mod& m : build.mods.mods()) {

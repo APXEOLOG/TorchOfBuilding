@@ -1,4 +1,5 @@
 ﻿#include "tob/ModParser.h"
+#include "tob/ModDB.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -862,6 +863,58 @@ TEST_CASE("Electric Punishment's two parts share one multiplier; buffs on Critic
     CHECK(buff.mods.at(0).critBuffSeconds == Approx(2));
     CHECK(parseModLine("Inflicts Numbed when the supported skill deals Hit Lightning Damage").ok);
     CHECK(parseModLine("Inflicts 2 additional stack(s) of Numbed").mods.at(0).stat == "NumbedExtraStacks");
+}
+
+TEST_CASE("Keep It Up: +7% additional damage on crits and -25% Critical Strike Rating, for 4 s after a crit") {
+    // tlidb /cn/: 暴击时，在接下来的 4 秒内获得增益：暴击时额外 +7% 伤害，-25% 暴击值，该效果有 0.5 秒间隔.
+    for (const char* line : {"When triggering a Critical Strike, gains the following buff for the next 4s: +7% additional damage "
+                             "and -25% Critical Strike Rating on Critical Strike. Interval: 0.5s",
+                             "When triggering a Critical Strike, gains the following buff for the next 4s: +7% additional damage "
+                             "and -25% Critical Strike Rating on Critical Strike. Interval: 0.5s(Max Active Divinity: 1)"}) {
+        ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        REQUIRE(r.mods.size() == 2);
+        CHECK(r.mods[0].stat == "CritHitDamage");
+        CHECK(r.mods[0].type == ModType::Additional);
+        CHECK(r.mods[0].value == Approx(7));
+        CHECK(r.mods[1].stat == "CritRating");
+        CHECK(r.mods[1].type == ModType::Increased);
+        CHECK(r.mods[1].value == Approx(-25));
+        for (const Mod& m : r.mods) {
+            CHECK(m.critBuffSeconds == Approx(4));
+            CHECK(m.critBuffInterval == Approx(0.5));
+        }
+    }
+}
+
+TEST_CASE("Keep It Up stacks with their own 4 s, one per crit at most every 0.5 s (owner, 2026-11-01)") {
+    ParseResult r = parseModLine("When triggering a Critical Strike, gains the following buff for the next 4s: +7% additional "
+                                 "damage and -25% Critical Strike Rating on Critical Strike. Interval: 0.5s");
+    REQUIRE(r.ok);
+    ModDB db;
+    auto value = [&](std::size_t i, std::optional<double> chance, double hits) {
+        Config config;
+        if (chance) {
+            config.vars["crit chance"] = *chance;
+            config.vars["hits per second"] = hits;
+        }
+        EvalContext ctx;
+        ctx.config = &config;
+        return db.effectiveValue(r.mods.at(i), ctx);
+    };
+    // Before the first pass: max stacks, 4 / 0.5 = 8, adding into one multiplier (owner): +56% additional damage on
+    // crits (x1.56) and -200% Critical Strike Rating.
+    CHECK(value(0, std::nullopt, 0) == Approx(56));
+    CHECK(value(1, std::nullopt, 0) == Approx(-200));
+    // Every hit crits, 6 a second: the 3rd hit after a stack is 0.5 s on, so a stack every 0.5 s: 8.
+    CHECK(value(0, 1.0, 6) == Approx(56));
+    // 5 hits a second: the 3rd hit (0.6 s) is the first allowed, a stack every 0.6 s: 6.67.
+    CHECK(value(0, 1.0, 5) == Approx(7 * 4 / 0.6));
+    // Half the hits crit, 10 a second: from the 5th hit on, 2 hits a crit on average: (4 + 2) x 0.1 = 0.6 s.
+    CHECK(value(0, 0.5, 10) == Approx(7 * 4 / 0.6));
+    // One hit every 2 s, all crits: a stack every 2 s, 2 up.
+    CHECK(value(0, 1.0, 0.5) == Approx(14));
+    CHECK(value(0, 0.0, 10) == Approx(0));
 }
 
 TEST_CASE("Elemental Fusion's line is a flag for the supported skill") {

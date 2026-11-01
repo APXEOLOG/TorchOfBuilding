@@ -82,7 +82,25 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         v *= perSteps(mod, ctx);
         if (mod.per->limit) v = mod.value >= 0 ? std::min(v, *mod.per->limit) : std::max(v, -*mod.per->limit);
     }
-    if (mod.critBuffSeconds > 0.0 && ctx.config) {
+    if (mod.critBuffSeconds > 0.0 && mod.critBuffInterval > 0.0) {
+        // Stacks with their own durations, one per crit at most every interval. Hits come evenly spaced: after a stack
+        // the first hit that may add one is the k-th (k hits span the interval), then each hit crits with chance p, so a
+        // stack comes every h x (k - 1 + 1/p) s and the mean count is duration / that. Without the first pass's vars
+        // the stacks are at max (duration / interval).
+        double stacks = mod.critBuffSeconds / mod.critBuffInterval;
+        const auto chance = ctx.config ? ctx.config->var("crit chance") : std::nullopt;
+        const auto hits = ctx.config ? ctx.config->var("hits per second") : std::nullopt;
+        if (chance && hits) {
+            const double p = std::clamp(*chance, 0.0, 1.0);
+            if (p <= 0.0 || *hits <= 0.0) stacks = 0.0;
+            else {
+                const double h = 1.0 / *hits;
+                const double k = std::max(1.0, std::ceil(mod.critBuffInterval / h - 1e-9));
+                stacks = mod.critBuffSeconds / (h * (k - 1.0 + 1.0 / p));
+            }
+        }
+        v *= stacks;
+    } else if (mod.critBuffSeconds > 0.0 && ctx.config) {
         // Up while a crit landed within the buff's duration: 1 - (1 - crit chance)^(hits in that time). The engine
         // fills both vars from a first pass; without them the buff counts as always up.
         const auto chance = ctx.config->var("crit chance"), hits = ctx.config->var("hits per second");
