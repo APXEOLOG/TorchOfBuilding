@@ -7,8 +7,12 @@
 
 class QComboBox;
 class QLabel;
+class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
+class QPushButton;
 class QSpinBox;
+class QTabBar;
 class PactBoard;
 class RollEditor;
 
@@ -20,7 +24,8 @@ class RollEditor;
 //
 // Drawn as in game: the three Pactspirits round a central triangle, each branch running from its portrait
 // through two Micro nodes and a Medium node, three times, to the major node, with the Undetermined slot and its
-// extra Fate slots beside it. Clicking a node edits it in the panel beside the board.
+// extra Fate slots beside it. Clicking a node edits it in the panel beside the board: the node's original effect or
+// its Fate, and below it the Fate inventory (every Fate the slot takes, with a search; a click puts one there).
 //
 // Build file: "pactspirits" [{name, level, kind "pact", fates {node index: {name, values}}, undetermined
 // {variant, slots [{name, values}]}, lines}]; "lines" is what the engine reads. Entries without kind keep
@@ -56,6 +61,8 @@ private:
     nlohmann::json& entry(int i);
     const nlohmann::json& entry(int i) const;
     void showDetails();
+    void showInventory(const std::string& slot, const QString& current);
+    void filterInventory();
     void detailsEdited(QObject* from);
     void finish();
 
@@ -75,13 +82,20 @@ private:
     QPlainTextEdit* customLines_;
     QWidget* nodePage_;
     QLabel* nodeText_;
-    QComboBox* fate_;
     RollEditor* roll_;
     QWidget* undPage_;
     QComboBox* undetermined_;
     QWidget* extraPage_;
-    QComboBox* extraFate_;
+    QLabel* extraText_;
     RollEditor* extraRoll_;
+    // The Fate inventory, shown for a branch node or an extra Fate slot.
+    QWidget* inventory_;
+    QLineEdit* fateSearch_;
+    QTabBar* fateKinds_;
+    QListWidget* fateList_;
+    QPushButton* fateRemove_;
+    std::string inventorySlot_;   // "micro" or "medium": the Fates the list holds
+    QString pickedFate_;          // what a click in the inventory (or Remove: empty) puts in the slot
     QLabel* lines_;
     QLabel* warnings_;
 };

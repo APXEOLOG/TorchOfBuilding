@@ -38,6 +38,7 @@
 #include <QPainter>
 #include <QImage>
 #include <QGroupBox>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QSpinBox>
 #include <QSlider>
@@ -2596,18 +2597,82 @@ int main(int argc, char* argv[]) {
                       !has(0, "+45% for the effects of Micro Fates in the same Pact Branch"),
                   "Star Trail boosts the Micro Fates on its own branch");
         }
+        {   // Several Star Trails on one branch add (owner, 2026-11-01): 3 are +135%, so +6% reads +14.1%.
+            const nlohmann::json trailFate = {{"name", "Kismet: Star Trail"}, {"values", nlohmann::json::array()}};
+            nlohmann::json trail = {{"pactspirits", nlohmann::json::array()}};
+            trail["pactspirits"].push_back({{"name", "Kitty Express"}, {"kind", "pact"}, {"level", 6},
+                                            {"fates", {{"1", {{"name", "Micro Fate: Fire Resistance"}, {"values", {6.0}}}},
+                                                       {"6", trailFate}, {"7", trailFate}, {"8", trailFate}}}});
+            PactEditor::writeLines(trail, data.pactspirits, data.fates);
+            const auto& ls = trail["pactspirits"][0]["lines"];
+            check(std::find(ls.begin(), ls.end(), "+14.1% Fire Resistance") != ls.end(),
+                  "three Star Trails on one branch add (x2.35)");
+        }
+        {   // The Undetermined Fate's slots are part of the branch (owner, 2026-11-01): a Star Trail there boosts the
+            // branch's Micro Fates, and a node's Star Trail boosts the slots' Micro Fates.
+            const nlohmann::json trailFate = {{"name", "Kismet: Star Trail"}, {"values", nlohmann::json::array()}};
+            const nlohmann::json fire6 = {{"name", "Micro Fate: Fire Resistance"}, {"values", {6.0}}};
+            nlohmann::json trail = {{"pactspirits", nlohmann::json::array()}};
+            trail["pactspirits"].push_back({{"name", "Kitty Express"}, {"kind", "pact"}, {"level", 6},
+                                            {"fates", {{"1", fire6}}},
+                                            {"undetermined", {{"variant", "1 Medium"}, {"slots", {trailFate}}}}});
+            trail["pactspirits"].push_back({{"name", "Red Umbrella"}, {"kind", "pact"}, {"level", 6},
+                                            {"fates", {{"6", trailFate}}},
+                                            {"undetermined", {{"variant", "1 Micro"}, {"slots", {fire6}}}}});
+            PactEditor::writeLines(trail, data.pactspirits, data.fates);
+            auto has = [&](int i, const std::string& l) {
+                const auto& ls = trail["pactspirits"][i]["lines"];
+                return std::find(ls.begin(), ls.end(), l) != ls.end();
+            };
+            check(has(0, "+8.7% Fire Resistance") && has(1, "+8.7% Fire Resistance") &&
+                      !has(0, "+45% for the effects of Micro Fates in the same Pact Branch"),
+                  "the Undetermined slots are part of the Star Trail's branch");
+        }
         std::cout << "Pact page lines: " << page["pactspirits"][0]["lines"].dump() << "\n";
         {   // The in-game style page: clicking a node edits it beside the board.
             PactEditor shown(data.pactspirits, data.fates);
             shown.setBuild(&page);
             auto box = [&](const char* name) { return shown.findChild<QComboBox*>(name); };
             using Part = PactEditor::Part;
+            // The Fate inventory: a click on a tile puts that Fate in the slot.
+            auto* inventory = shown.findChild<QListWidget*>("fateInventory");
+            auto tile = [&](const std::string& name) -> QListWidgetItem* {
+                for (int i = 0; i < inventory->count(); ++i)
+                    if (inventory->item(i)->data(Qt::UserRole).toString() == QString::fromStdString(name)) return inventory->item(i);
+                return nullptr;
+            };
+            auto shownTiles = [&] {
+                int n = 0;
+                for (int i = 0; i < inventory->count(); ++i) n += !inventory->item(i)->isHidden();
+                return n;
+            };
+            auto label = [&](const char* name) { return shown.findChild<QLabel*>(name)->text(); };
             shown.select({0, Part::Node, 2});   // Dreamweaver's Micro node 3
-            box("nodeFate")->setCurrentIndex(box("nodeFate")->findData(QString::fromStdString(micro)));
+            check(label("nodeText").contains("Original node"), "an empty node shows its original node");
+            check(tile(micro) && std::all_of(data.fates.begin(), data.fates.end(), [&](const nlohmann::json& f) {
+                      return (f.value("slot", "") == "micro") == (tile(f.value("name", "")) != nullptr);
+                  }), "a Micro node's inventory holds every Micro Fate and nothing else");
+            const int allMicro = shownTiles();
+            shown.findChild<QLineEdit*>("fateSearch")->setText("fire res");
+            check(shownTiles() >= 1 && shownTiles() < allMicro && !tile("Micro Fate: Fire Resistance")->isHidden(),
+                  "the inventory search filters the Fates");
+            shown.findChild<QLineEdit*>("fateSearch")->clear();
+            check(shownTiles() == allMicro, "clearing the search shows every Fate again");
+            emit inventory->itemClicked(tile(micro));
             check(page["pactspirits"][0]["fates"].contains("2") && page["pactspirits"][0]["fates"]["2"]["name"] == micro,
                   "a Micro Fate put on a clicked Micro node");
-            box("nodeFate")->setCurrentIndex(0);
+            check(label("nodeText").contains(QString::fromStdString(micro)) && !label("nodeText").contains("Original node"),
+                  "a node with a Fate shows the Fate");
+            shown.findChild<QPushButton*>("fateRemove")->click();
             check(!page["pactspirits"][0]["fates"].contains("2"), "the original node comes back");
+            shown.select({0, Part::Node, 6});   // a Medium node: the kind tabs filter
+            auto* kinds = shown.findChild<QTabBar*>("fateKinds");
+            kinds->setCurrentIndex(2);   // Kismet
+            bool onlyKismets = shownTiles() > 0;
+            for (int i = 0; i < inventory->count(); ++i)
+                if (!inventory->item(i)->isHidden()) onlyKismets = onlyKismets && inventory->item(i)->data(Qt::UserRole + 1) == "Kismet";
+            check(onlyKismets, "a Medium node's Kismet tab shows only Kismets");
+            kinds->setCurrentIndex(0);
             shown.select({1, Part::Undetermined, 0});
             box("undetermined")->setCurrentIndex(box("undetermined")->findData("1 Medium + 2 Micro"));
             check(page["pactspirits"][1]["undetermined"]["variant"] == "1 Medium + 2 Micro", "an Undetermined Fate on the clicked slot");
@@ -2615,7 +2680,7 @@ int main(int argc, char* argv[]) {
             for (const auto& f : data.fates)
                 if (medium.empty() && f.value("kind", "") == "Medium Fate") medium = f.value("name", "");
             shown.select({1, Part::Extra, 0});
-            box("extraFate")->setCurrentIndex(box("extraFate")->findData(QString::fromStdString(medium)));
+            emit inventory->itemClicked(tile(medium));
             check(page["pactspirits"][1]["undetermined"]["slots"][0]["name"] == medium, "a Medium Fate in the extra Medium slot");
             const auto& awoo = page["pactspirits"][1]["lines"];
             check(std::any_of(awoo.begin(), awoo.end(), [&](const nlohmann::json& l) {

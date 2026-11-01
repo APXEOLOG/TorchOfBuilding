@@ -8,12 +8,16 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QToolTip>
 #include <QVBoxLayout>
 
@@ -83,8 +87,8 @@ QStringList fateLines(const nlohmann::json& fates, const nlohmann::json& chosen)
 }
 
 // Kismet: Star Trail (tlidb: "+45% for the effects of Micro Fates in the same Pact Branch"): the Micro Fates on its
-// Pactspirit's branch nodes take every number x (1 + 45%). ASSUMED: not rounded; the Undetermined slots' Micro Fates
-// are not on the branch.
+// Pactspirit's branch nodes and Undetermined slots take every number x (1 + 45%). Several on one branch add, and
+// the Undetermined slots are on the branch (owner, 2026-11-01: 3 are x2.35). ASSUMED: not rounded.
 const QRegularExpression& microFateBoostPattern() {
     static const QRegularExpression re(R"(^\+?(\d+(?:\.\d+)?)% for the effects of Micro Fates in the same Pact Branch$)");
     return re;
@@ -152,29 +156,36 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
         addLines(lines, pact["levels"].value(level, nlohmann::json::array()));
         const auto nodes = branchNodes(pact);
         const auto chosen = p.value("fates", nlohmann::json::object());
+        // The Undetermined Fate's slots are part of the branch (owner, 2026-11-01).
+        const auto und = p.value("undetermined", nlohmann::json::object());
+        const bool undetermined = variantNamed(und.value("variant", "")) != nullptr;
+        std::vector<nlohmann::json> branchFates;
+        for (const auto& [k, f] : chosen.items()) branchFates.push_back(f);
+        if (undetermined)
+            for (const auto& f : und.value("slots", nlohmann::json::array()))
+                if (f.is_object()) branchFates.push_back(f);
         double microBoost = 0.0;
-        for (const auto& [k, f] : chosen.items())
+        for (const auto& f : branchFates)
             for (const QString& l : fateLines(fates, f))
                 if (const auto m = microFateBoostPattern().match(l); m.hasMatch()) microBoost += m.captured(1).toDouble();
+        auto addFate = [&](const nlohmann::json& f) {
+            if (!active(f)) return;
+            const nlohmann::json* fate = fateNamed(fates, f.value("name", ""));
+            const bool micro = fate && fate->value("slot", "") == "micro";
+            for (const QString& l : fateLines(fates, f)) {
+                if (microFateBoostPattern().match(l).hasMatch()) continue;   // applied to the Micro Fates
+                lines << (micro && microBoost > 0.0 ? scaleNumbers(l, 1.0 + microBoost / 100.0) : l);
+            }
+        };
         for (std::size_t i = 0; i < nodes.size(); ++i) {
             const std::string key = std::to_string(i);
-            if (chosen.contains(key)) {
-                if (!active(chosen[key])) continue;
-                const nlohmann::json* fate = fateNamed(fates, chosen[key].value("name", ""));
-                const bool micro = fate && fate->value("slot", "") == "micro";
-                for (const QString& l : fateLines(fates, chosen[key])) {
-                    if (microFateBoostPattern().match(l).hasMatch()) continue;   // applied to the Micro Fates
-                    lines << (micro && microBoost > 0.0 ? scaleNumbers(l, 1.0 + microBoost / 100.0) : l);
-                }
-            } else {
-                addLines(lines, (*nodes[i])["lines"]);
-            }
+            if (chosen.contains(key)) addFate(chosen[key]);
+            else addLines(lines, (*nodes[i])["lines"]);
         }
-        const auto und = p.value("undetermined", nlohmann::json::object());
-        if (!variantNamed(und.value("variant", ""))) lines << kDefaultUndetermined;
+        if (!undetermined) lines << kDefaultUndetermined;
         else
             for (const auto& f : und.value("slots", nlohmann::json::array()))
-                if (f.is_object() && active(f)) lines << fateLines(fates, f);
+                if (f.is_object()) addFate(f);
         nlohmann::json out = nlohmann::json::array();
         for (const QString& l : lines) out.push_back(l.toStdString());
         p["lines"] = out;
@@ -583,15 +594,11 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     auto* nodeLayout = new QVBoxLayout(nodePage_);
     nodeLayout->setContentsMargins(0, 0, 0, 0);
     nodeText_ = new QLabel;
+    nodeText_->setObjectName("nodeText");
     nodeText_->setWordWrap(true);
-    fate_ = new QComboBox;
-    fate_->setObjectName("nodeFate");
-    makeSearchable(fate_);
-    fate_->setIconSize(QSize(24, 24));
+    nodeText_->setTextFormat(Qt::RichText);
     roll_ = new RollEditor;
     nodeLayout->addWidget(nodeText_);
-    nodeLayout->addWidget(new QLabel("Fate in this node"));
-    nodeLayout->addWidget(fate_);
     nodeLayout->addWidget(roll_);
     side->addWidget(nodePage_);
 
@@ -612,14 +619,69 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     extraPage_ = new QWidget;
     auto* extraLayout = new QVBoxLayout(extraPage_);
     extraLayout->setContentsMargins(0, 0, 0, 0);
-    extraFate_ = new QComboBox;
-    extraFate_->setObjectName("extraFate");
-    makeSearchable(extraFate_);
-    extraFate_->setIconSize(QSize(24, 24));
+    extraText_ = new QLabel;
+    extraText_->setObjectName("extraText");
+    extraText_->setWordWrap(true);
+    extraText_->setTextFormat(Qt::RichText);
     extraRoll_ = new RollEditor;
-    extraLayout->addWidget(extraFate_);
+    extraLayout->addWidget(extraText_);
     extraLayout->addWidget(extraRoll_);
     side->addWidget(extraPage_);
+
+    // The Fate inventory: the slot's Fates as tiles in their kind's colour, a search over names and lines, and for
+    // a Medium slot a tab per kind. Clicking a tile puts that Fate in the slot.
+    inventory_ = new QWidget;
+    auto* invLayout = new QVBoxLayout(inventory_);
+    invLayout->setContentsMargins(0, 6, 0, 0);
+    auto* invHead = new QHBoxLayout;
+    auto* invTitle = new QLabel("Fate inventory");
+    invTitle->setStyleSheet("font-weight: bold");
+    invHead->addWidget(invTitle);
+    invHead->addStretch(1);
+    fateRemove_ = new QPushButton;
+    fateRemove_->setObjectName("fateRemove");
+    invHead->addWidget(fateRemove_);
+    invLayout->addLayout(invHead);
+    fateSearch_ = new QLineEdit;
+    fateSearch_->setObjectName("fateSearch");
+    fateSearch_->setPlaceholderText("Search Fates by name or affix");
+    fateSearch_->setClearButtonEnabled(true);
+    invLayout->addWidget(fateSearch_);
+    fateKinds_ = new QTabBar;
+    fateKinds_->setObjectName("fateKinds");
+    fateKinds_->setExpanding(true);
+    for (const auto& [tab, kind] : {std::pair{"All", ""}, {"Medium", "Medium Fate"}, {"Kismet", "Kismet"}, {"Dual", "Dual Kismet"}})
+        fateKinds_->setTabData(fateKinds_->addTab(tab), QString(kind));
+    invLayout->addWidget(fateKinds_);
+    fateList_ = new QListWidget;
+    fateList_->setObjectName("fateInventory");
+    fateList_->setViewMode(QListView::IconMode);
+    fateList_->setResizeMode(QListView::Adjust);
+    fateList_->setMovement(QListView::Static);
+    fateList_->setWordWrap(true);
+    fateList_->setIconSize(QSize(40, 40));
+    fateList_->setGridSize(QSize(100, 92));
+    fateList_->setUniformItemSizes(true);
+    fateList_->setMinimumHeight(300);
+    fateList_->setStyleSheet("QListWidget { background: #1c1c20; border: 1px solid #3a3a3a; }"
+                             "QListWidget::item { border: 1px solid #3a3a3a; background: #26262a; }"
+                             "QListWidget::item:hover { border: 1px solid #888; }"
+                             "QListWidget::item:selected { background: #5a4a2a; border: 1px solid #c99a4a; }");
+    invLayout->addWidget(fateList_, 1);
+    side->addWidget(inventory_, 10);
+
+    connect(fateSearch_, &QLineEdit::textChanged, this, [this] { filterInventory(); });
+    connect(fateKinds_, &QTabBar::currentChanged, this, [this] { filterInventory(); });
+    connect(fateList_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
+        if (updating_ || !item) return;
+        pickedFate_ = item->data(Qt::UserRole).toString();
+        detailsEdited(fateList_);
+    });
+    connect(fateRemove_, &QPushButton::clicked, this, [this] {
+        if (updating_) return;
+        pickedFate_.clear();
+        detailsEdited(fateList_);
+    });
 
     lines_ = new QLabel;
     lines_->setWordWrap(true);
@@ -635,7 +697,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     sideBox->setMinimumWidth(320);
     outer->addWidget(sideBox, 2);
 
-    for (QComboBox* box : {pact_, fate_, undetermined_, extraFate_})
+    for (QComboBox* box : {pact_, undetermined_})
         connect(box, &QComboBox::currentIndexChanged, this, [this, box] {
             if (!updating_) detailsEdited(box);
         });
@@ -702,34 +764,43 @@ void PactEditor::showDetails() {
                            : QString());
     customLines_->setPlainText(jsonLines(p.value("lines", nlohmann::json::array())).join('\n'));
 
-    // Fills a Fate box with the Fates a slot takes and puts the chosen one's rolls in its editor.
-    auto showFate = [&](QComboBox* box, RollEditor* roll, const char* slot, const QString& none, const nlohmann::json& saved) {
-        box->clear();
-        box->addItem(none, QString());
-        for (const auto& f : fates_)
-            if (f.value("slot", "") == slot)
-                box->addItem(QIcon(fateImage(f.value("name", ""))), qs(f.value("name", "")), qs(f.value("name", "")));
+    // The Fate in a slot: its name in its kind's colour and its rolls in the slot's editor (hidden when empty).
+    auto showFate = [&](RollEditor* roll, const nlohmann::json& saved) -> QString {
         const QString fate = saved.is_object() ? qs(saved.value("name", "")) : QString();
-        box->setCurrentIndex(std::max(0, box->findData(fate)));
+        const nlohmann::json* f = fateNamed(fates_, fate.toStdString());
         QStringList texts;
-        if (const nlohmann::json* f = fateNamed(fates_, fate.toStdString())) texts = jsonLines((*f)["lines"]);
+        if (f) texts = jsonLines((*f)["lines"]);
         std::vector<double> values;
         if (saved.is_object())
             for (const auto& v : saved.value("values", nlohmann::json::array())) values.push_back(v.get<double>());
         roll->setText(texts.join(" | "), values);
+        roll->setVisible(f != nullptr);
+        return f ? QString("<b>Fate in this slot:</b> <span style=\"color: %1\">%2</span>")
+                       .arg(fateColour(f->value("kind", "")).name(), fate.toHtmlEscaped())
+                 : QString();
     };
+    const bool fateSlot = (chosen && pick_.part == Part::Node) || pick_.part == Part::Extra;
+    inventory_->setVisible(fateSlot);
     if (pick_.part == Part::Major) where += " - major node";
     if (chosen && pick_.part == Part::Node) {
         const auto nodes = branchNodes(pacts_[name]);
         const int n = pick_.index;
         const bool medium = n >= 6;
         where += medium ? QString(" - Medium node %1").arg(n - 5) : QString(" - Micro node %1").arg(n + 1);
-        nodeText_->setText("<b>Original node:</b> " + qs(nodes[n]->value("name", "")).toHtmlEscaped() + "<br>" +
-                           jsonLines((*nodes[n])["lines"]).join("<br>").toHtmlEscaped().replace("&lt;br&gt;", "<br>") +
-                           QString("<br><i>Replace it with a %1.</i>").arg(medium ? "Medium Fate, Kismet or Dual Kismet" : "Micro Fate"));
         const auto fates = p.value("fates", nlohmann::json::object());
         const std::string key = std::to_string(n);
-        showFate(fate_, roll_, medium ? "medium" : "micro", "(original node)", fates.contains(key) ? fates[key] : nlohmann::json());
+        const nlohmann::json saved = fates.contains(key) ? fates[key] : nlohmann::json();
+        const QString fate = showFate(roll_, saved);
+        // The slot shows what is in it: its Fate, or the original node while it has none.
+        nodeText_->setText(!fate.isEmpty()
+                               ? fate
+                               : "<b>Original node:</b> " + qs(nodes[n]->value("name", "")).toHtmlEscaped() + "<br>" +
+                                     jsonLines((*nodes[n])["lines"]).join("<br>").toHtmlEscaped().replace("&lt;br&gt;", "<br>") +
+                                     QString("<br><i>Pick a %1 below to replace it.</i>")
+                                         .arg(medium ? "Medium Fate, Kismet or Dual Kismet" : "Micro Fate"));
+        fateRemove_->setText("Restore original node");
+        fateRemove_->setEnabled(!fate.isEmpty());
+        showInventory(medium ? "medium" : "micro", saved.is_object() ? qs(saved.value("name", "")) : QString());
     }
     const nlohmann::json und = p.value("undetermined", nlohmann::json::object());
     const Variant* var = variantNamed(und.value("variant", ""));
@@ -741,15 +812,65 @@ void PactEditor::showDetails() {
         const int e = pick_.index;
         const bool medium = e < var->medium;
         where += QString(" - extra %1 Fate slot").arg(medium ? "Medium" : "Micro");
-        const auto saved = und.value("slots", nlohmann::json::array());
-        showFate(extraFate_, extraRoll_, medium ? "medium" : "micro", "(empty)",
-                 e < static_cast<int>(saved.size()) ? saved[e] : nlohmann::json());
+        const auto openSlots = und.value("slots", nlohmann::json::array());
+        const nlohmann::json saved = e < static_cast<int>(openSlots.size()) ? openSlots[e] : nlohmann::json();
+        const QString fate = showFate(extraRoll_, saved);
+        extraText_->setText(!fate.isEmpty() ? fate
+                                            : QString("<i>Empty. Pick a %1 below to put it here.</i>")
+                                                  .arg(medium ? "Medium Fate, Kismet or Dual Kismet" : "Micro Fate"));
+        fateRemove_->setText("Empty the slot");
+        fateRemove_->setEnabled(!fate.isEmpty());
+        showInventory(medium ? "medium" : "micro", saved.is_object() ? qs(saved.value("name", "")) : QString());
     }
     title_->setText(where);
     const QStringList lines = jsonLines(p.value("lines", nlohmann::json::array()));
     lines_->setText(lines.isEmpty() ? QString()
                                     : "<b>Affixes from this Pactspirit</b><br>" + lines.join("\n").toHtmlEscaped().replace("\n", "<br>"));
     updating_ = wasUpdating;
+}
+
+// Fills the inventory with the Fates a slot takes (only when the slot kind changes, so the search stays) and marks
+// the one in the slot.
+void PactEditor::showInventory(const std::string& slot, const QString& current) {
+    if (slot != inventorySlot_) {
+        inventorySlot_ = slot;
+        fateList_->clear();
+        for (const auto& f : fates_) {
+            if (f.value("slot", "") != slot) continue;
+            const std::string name = f.value("name", "");
+            const std::string kind = f.value("kind", "");
+            // The tile shows the name without its kind ("Micro Fate: "); the kind is its colour.
+            QString shown = qs(name);
+            if (const qsizetype colon = shown.indexOf(": "); colon >= 0) shown = shown.mid(colon + 2);
+            auto* item = new QListWidgetItem(QIcon(fateImage(name)), shown, fateList_);
+            const QStringList lines = jsonLines(f["lines"]);
+            item->setData(Qt::UserRole, qs(name));
+            item->setData(Qt::UserRole + 1, qs(kind));
+            item->setData(Qt::UserRole + 2, (qs(name) + "\n" + lines.join("\n")).toLower());
+            item->setForeground(fateColour(kind));
+            item->setToolTip(tipLines(qs(name), lines));
+            item->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+        }
+        fateKinds_->setVisible(slot == "medium");
+        fateKinds_->setCurrentIndex(0);
+        filterInventory();
+    }
+    fateList_->clearSelection();
+    for (int i = 0; i < fateList_->count(); ++i)
+        if (fateList_->item(i)->data(Qt::UserRole).toString() == current) fateList_->item(i)->setSelected(true);
+}
+
+// Hides the tiles that miss the search (every word must be in the name or a line) or the chosen kind.
+void PactEditor::filterInventory() {
+    const QStringList words = fateSearch_->text().toLower().split(' ', Qt::SkipEmptyParts);
+    const QString kind = inventorySlot_ == "medium" ? fateKinds_->tabData(fateKinds_->currentIndex()).toString() : QString();
+    for (int i = 0; i < fateList_->count(); ++i) {
+        QListWidgetItem* item = fateList_->item(i);
+        const QString text = item->data(Qt::UserRole + 2).toString();
+        bool shown = kind.isEmpty() || item->data(Qt::UserRole + 1).toString() == kind;
+        for (const QString& w : words) shown = shown && text.contains(w);
+        item->setHidden(!shown);
+    }
 }
 
 void PactEditor::detailsEdited(QObject* from) {
@@ -772,27 +893,38 @@ void PactEditor::detailsEdited(QObject* from) {
         } else {
             p["level"] = level_->value();
         }
-    } else if (from == fate_ || from == roll_) {
-        const std::string key = std::to_string(pick_.index);
-        const QString fate = fate_->currentData().toString();
-        if (!p.contains("fates")) p["fates"] = nlohmann::json::object();
-        if (fate.isEmpty()) p["fates"].erase(key);
-        else   // a new Fate starts from its default rolls
-            p["fates"][key] = {{"name", fate.toStdString()},
-                               {"values", from == roll_ ? nlohmann::json(roll_->values()) : nlohmann::json::array()}};
+    } else if (from == fateList_ || from == roll_ || from == extraRoll_) {
+        // The slot being edited: a branch node's entry in "fates", or an extra slot of the Undetermined Fate.
+        nlohmann::json* slot = nullptr;
+        if (pick_.part == Part::Node) {
+            if (!p.contains("fates")) p["fates"] = nlohmann::json::object();
+            slot = &p["fates"][std::to_string(pick_.index)];
+        } else {
+            nlohmann::json& openSlots = p["undetermined"]["slots"];
+            while (static_cast<int>(openSlots.size()) <= pick_.index) openSlots.push_back(nullptr);
+            slot = &openSlots[pick_.index];
+        }
+        const QString current = slot->is_object() ? qs(slot->value("name", "")) : QString();
+        if (from == fateList_ && pickedFate_ == current) {   // the Fate already there keeps its rolls
+            if (pick_.part == Part::Node && current.isEmpty()) p["fates"].erase(std::to_string(pick_.index));
+            return;
+        }
+        if (from != fateList_) {
+            if (!current.isEmpty()) (*slot)["values"] = (from == roll_ ? roll_ : extraRoll_)->values();
+        } else if (pickedFate_.isEmpty()) {
+            if (pick_.part == Part::Node) p["fates"].erase(std::to_string(pick_.index));
+            else *slot = nullptr;
+        } else {   // a new Fate starts from its default rolls
+            *slot = {{"name", pickedFate_.toStdString()}, {"values", nlohmann::json::array()}};
+        }
+        if (pick_.part == Part::Node && p["fates"].contains(std::to_string(pick_.index)) &&
+            p["fates"][std::to_string(pick_.index)].is_null())
+            p["fates"].erase(std::to_string(pick_.index));
     } else if (from == undetermined_) {
         const QString variant = undetermined_->currentData().toString();
         if (variant.isEmpty()) p.erase("undetermined");
         else if (p.value("undetermined", nlohmann::json::object()).value("variant", "") != variant.toStdString())
             p["undetermined"] = {{"variant", variant.toStdString()}, {"slots", nlohmann::json::array()}};
-    } else if (from == extraFate_ || from == extraRoll_) {
-        nlohmann::json& openSlots = p["undetermined"]["slots"];
-        while (static_cast<int>(openSlots.size()) <= pick_.index) openSlots.push_back(nullptr);
-        const QString fate = extraFate_->currentData().toString();
-        openSlots[pick_.index] = fate.isEmpty() ? nlohmann::json()
-                                            : nlohmann::json{{"name", fate.toStdString()},
-                                                             {"values", from == extraRoll_ ? nlohmann::json(extraRoll_->values())
-                                                                                           : nlohmann::json::array()}};
     }
     finish();
     select(pick_);
