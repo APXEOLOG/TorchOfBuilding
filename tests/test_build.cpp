@@ -3201,6 +3201,29 @@ TEST_CASE("Second round of dropped lines (owner, 2026-11-02): Life/Mana states, 
     CHECK(with({fervor, loses, "Has 130 point(s) of fixed Fervor Rating"}, {{"life lost", 70.0}}, {}, {}).dps ==
           Approx(with({fervor, "Has 130 point(s) of fixed Fervor Rating"}, {{"life lost", 70.0}}, {}, {}).dps));
 
+    // Minions inflict damaging ailments with a minion chance and base ailment damage, whatever their damage type (owner,
+    // 2026-11-02): Warlock's "+6% chance for Minions to inflict Damaging Ailments" and the slate's base damage put Ignite,
+    // Wilt and Trauma on the dummy, 3 more types for Dirty Tricks. Without base damage, or without minions, none.
+    {
+        auto summoned = [](std::initializer_list<const char*> lines, bool magus) {
+            nlohmann::json build = attackBuild(false, false);
+            build["skills"]["main"] = "Test Bolt";
+            build["skills"]["active"][0]["name"] = "Test Bolt";
+            if (magus) build["skills"]["active"].push_back({{"name", "Test Magus"}});
+            nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+            for (const char* l : lines) ring["lines"].push_back(l);
+            build["items"].push_back(ring);
+            return calculateMainSkillDps(loadBuild(attackData(), build));
+        };
+        const char* dirty = "Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has";
+        const char* chance = "+18% chance for Minions to inflict Damaging Ailments";
+        const char* base = "Adds 10 - 10 Base Ailment Damage to Minions(Max Active Divinity: 1)";
+        const double none = summoned({dirty, chance}, true).hitDps;
+        CHECK(summoned({dirty, chance, base}, true).hitDps == Approx(none * std::pow(1.12, 3)));
+        CHECK(summoned({dirty, chance, base}, false).hitDps == Approx(summoned({dirty, chance}, false).hitDps));
+        CHECK(parseModLine("+20% Ignite chance for Minions").mods.at(0).stat == "MinionAilmentChance");
+    }
+
     // The enemy at Low Life: off, unless a trait deems it so or the Config says it is.
     const char* againstLow = "+12% additional damage against Low Life enemies";
     CHECK(skillWith("Test Bolt", {againstLow}).hitDps == Approx(plain.hitDps));

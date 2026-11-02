@@ -1533,6 +1533,32 @@ const std::vector<Rule>& rules() {
         // --- Ailments and damage over time --------------------------------------------------------
         // "Adds 10 - 20 Base Wilt Damage": the ailment's own base damage (group = ailment).
         // "Adds 10 - 10 Base Ailment Damage" (Digits): every damaging ailment, Ignite, Wilt and Trauma (owner, 2026-10-31).
+        // Minions' damaging ailments (owner, 2026-11-02: base ailment damage and a chance inflict one, whatever the damage
+        // type): "Adds 10 - 10 Base Ailment Damage to Minions", "+6% chance for Minions to inflict Damaging Ailments",
+        // "+20% Ignite chance for Minions". SkillDps puts them on the enemy while the build has minions.
+        r.push_back(Rule{re(std::string("^adds ") + kNum + " ?- ?" + kNum + R"( base (ignite|wilt|trauma|ailment) damage to minions$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string kind = m[3].str();
+                             for (const char* ailment : {"ignite", "wilt", "trauma"}) {
+                                 if (kind != "ailment" && kind != ailment) continue;
+                                 Mod mod = make("MinionAilmentBase", ModType::Base, (std::stod(m[1].str()) + std::stod(m[2].str())) / 2.0);
+                                 mod.group = ailment;
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum +
+                            R"(% (?:chance for minions to inflict (damaging ailments|ignite|wilt|trauma)|(ignite|wilt|trauma) chance for minions)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string kind = m[2].matched ? m[2].str() : m[3].str();
+                             for (const char* ailment : {"ignite", "wilt", "trauma"}) {
+                                 if (kind != "damaging ailments" && kind != ailment) continue;
+                                 Mod mod = make("MinionAilmentChance", ModType::Base, std::stod(m[1].str()));
+                                 mod.group = ailment;
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
         r.push_back(Rule{re(std::string("^adds ") + kNum + " ?- ?" + kNum + R"( base (ignite|wilt|trauma|ailment) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              const std::string kind = m[3].str();
