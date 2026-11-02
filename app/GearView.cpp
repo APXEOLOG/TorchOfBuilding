@@ -40,6 +40,7 @@ Palette colours(const QString& rarity) {
     if (rarity == "rare") return {"#7a55b4", "#33224e", "#cdb6f4", "#33284a", "#1a1426"};
     if (rarity == "base") return {"#6c6c6c", "#2c2c2c", "#e2e2e2", "#363636", "#1c1c1c"};   // uncrafted (New item wizard)
     if (rarity == "epic") return {"#b8961e", "#54420c", "#f6dc6a", "#4a3e14", "#262008"};   // Epic Hero Memories (owner)
+    if (rarity == "netherking") return {"#b0388c", "#4e1440", "#f4a6e4", "#4c1c42", "#24101f"};   // owner's slate cards
     return {"#445468", "#1e2834", "#dfe5ec", "#2c3542", "#181e26"};
 }
 
@@ -444,7 +445,7 @@ void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
         const ItemCard::Row& row = card.rows[i];
         const bool newSection = i > 0 && row.section != card.rows[i - 1].section;
         const auto heading = card.headings.find(row.section);
-        if (details_ && heading != card.headings.end() && (i == 0 || newSection)) {
+        if ((details_ || card.bands) && heading != card.headings.end() && (i == 0 || newSection)) {
             // The game's grey band over each section: "Pre-fix (3/3)".
             QLabel* band = label(heading->second, kDim, 1.05);
             band->setContentsMargins(8, 3, 8, 3);
@@ -465,7 +466,7 @@ void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
         auto* line = new QHBoxLayout;
         line->setSpacing(8);
         // A Blending Ritual has the game's pot and its name as a link; other lines a diamond or a ring.
-        QLabel* mark = label(row.circle ? QString::fromUtf8("○") : QString::fromUtf8("◆"), row.marker);
+        QLabel* mark = label(row.circle ? QString::fromUtf8("○") : row.brand ? QString::fromUtf8("◈") : QString::fromUtf8("◆"), row.marker);
         if (row.ritual) {
             mark->setWordWrap(false);   // a word-wrapped label sizes to its (empty) text and hides the picture
             // The diamonds' size and column: as wide as a diamond, as tall as a line of text, centred in it.

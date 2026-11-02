@@ -68,7 +68,7 @@ public:
     explicit SkillBoard(QWidget* parent = nullptr);
     void setPassive(bool passive);
     void setEnergy(double total, double spent);
-    // Centre of the board and the distance from it to each support slot.
+    // Centre of the board and the distance from it to each support slot (fixed: the slots do not spread as the window grows).
     QPoint centre() const;
     int radius() const;
     QPoint slotCentre(int slot) const;   // 0-based support slot: 0 on top, then counter-clockwise

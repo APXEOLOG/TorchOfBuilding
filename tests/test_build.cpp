@@ -160,6 +160,33 @@ TEST_CASE("A Max Active Divinity 1 slate talent counts once across the board") {
     };
     CHECK(spellDamage(1) == std::pair{8.0, 9.0});
     CHECK(spellDamage(2) == std::pair{8.0, 18.0});   // the marked line once, the plain one twice
+    // A copy Judgment boosted is still the same talent: only one applies, the strongest (owner).
+    build["slates"][1]["effective_lines"] = {"+11.2% additional Spell Damage(Max Active Divinity: 1)", "+12.6% damage"};
+    const BuildState b = loadBuild(gameData(), build);
+    double additional = 0;
+    int inactive = 0;
+    for (const Mod& m : b.mods.mods())
+        if (m.source.rfind("Slate: Test", 0) == 0 && m.type == ModType::Additional) additional += m.value;
+    for (const auto& l : b.lines)
+        if (l.line.find("Max Active Divinity") != std::string::npos && l.error.find("already applies") != std::string::npos) ++inactive;
+    CHECK(additional == Approx(11.2));
+    CHECK(inactive == 1);
+}
+
+TEST_CASE("A slate the editor marks unsettled is left out") {
+    nlohmann::json build = youga();
+    build["slates"] = nlohmann::json::array();
+    build["slates"].push_back({{"name", "Test"}, {"cell", {2, 2}}, {"lines", {"+9% damage"}}});
+    auto increased = [&] {
+        const BuildState b = loadBuild(gameData(), build);
+        double sum = 0;
+        for (const Mod& m : b.mods.mods())
+            if (m.source.rfind("Slate: Test", 0) == 0) sum += m.value;
+        return sum;
+    };
+    CHECK(increased() == 9.0);
+    build["slates"][0]["unsettled"] = "it overlaps another slate";   // dropped where it does not fit (owner)
+    CHECK(increased() == 0.0);
 }
 
 TEST_CASE("Activation Mediums use the chosen tier, bonus and rolls") {

@@ -9,6 +9,9 @@
 #include <QWidget>
 
 #include "SkillCard.h"
+#include "SkillPicker.h"
+
+#include <memory>
 
 #include <nlohmann/json.hpp>
 
@@ -92,6 +95,15 @@ public:
         const nlohmann::json* sup = hexEntry(QString("support:%1").arg(slot));
         return sup ? supportRoll(*sup) : SkillCard::Roll{};
     }
+    // The pickers that replace the dropdowns (owner, 2026-11-02), also for the self-test: a skill slot's picker, and
+    // the selected skill's support picker opened from support slot `slot` (supports that fit it and are not on it yet,
+    // best DPS first; picks go in that slot when it holds a support). setSkillAt and applySupports put their picks in.
+    std::unique_ptr<SkillPicker> skillPicker(const std::string& kind, int index);
+    std::unique_ptr<SkillPicker> supportPicker(int slot);
+    bool setSkillAt(const std::string& kind, int index, const QString& name);   // "" empties the slot
+    bool skillLocked(const std::string& kind, int index) const;   // given by an item or a trait: not replaced here
+    int applySupports(const std::vector<SkillPicker::Placement>& places);
+    SkillPicker::RankJob supportRankJob(int slot, const std::vector<SkillPicker::Placement>& pending, const QStringList& names);
     QComboBox* rankSupportsForTest(int slot) {
         rankSupports(slot);
         return supportSlots_[slot];
@@ -119,6 +131,8 @@ private:
     void mediumEdited();
     void showModuleAffixes();
     void rankSupports(int slot);
+    void openSkillPicker(const std::string& kind, int index);
+    void openSupportPicker(int slot);
     // Hover cards: a hexagon (`where` as cardOnHex takes it) or a dropdown's lists.
     void watchCardHover(QWidget* hex, const QString& where);
     void watchCardHover(QComboBox* combo);
@@ -128,7 +142,7 @@ private:
     // other supports).
     SkillCard::Roll supportRoll(const nlohmann::json& sup) const;
 
-    bool traitLocked(int supportSlot) const;
+    bool traitLocked(int supportSlot) const;   // the selected skill's support slot holds what something else placed
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);
     // `key` names the skill in setSkillLevels' map ("<skill>|<support>" for a support).
     void showLevel(QSpinBox* box, const nlohmann::json* entry, bool leveled, const std::string& key);
@@ -148,7 +162,10 @@ private:
     int selIndex_ = 0;
     int selSupport_ = 0;
     QButtonGroup* skillGroup_;
+    // The slot dropdowns stay as the slots' state (hidden; the pickers set them) until a later pass replaces them.
     QComboBox* activeSlots_[5];
+    QPushButton* activePick_[5];    // the skill's name: a click opens the picker
+    QPushButton* passivePick_[4];
     QComboBox* passiveSlots_[4];
     QCheckBox* passiveEnabled_[4];
     QSpinBox* activeLevel_[5];

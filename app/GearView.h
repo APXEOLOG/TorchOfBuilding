@@ -19,7 +19,7 @@ class QPushButton;
 struct ItemCard {
     QString name;
     QString rarity;       // the card's colours: "crafted", "legendary", "ultimate" (as "vorax"), "vorax", "base" (grey,
-                          // uncrafted) or "custom"
+                          // uncrafted), "netherking" (a Nether King slate's magenta) or "custom"
     QString typeLine;     // "INT Helmet(Helmet)"
     int requiredLevel = 0;
     int energy = 0;
@@ -35,10 +35,12 @@ struct ItemCard {
         bool ultimate = false;   // an Ultimate ritual: its pot is red, not orange
         QString detailText;   // the Details view's text: each rolled value with its range, "+52(43-60) Intelligence"
         QString tierLabel;    // the Details view's tier box ("T1", "T0+"); empty keeps the diamond (base affixes)
+        bool brand = false;   // a slate's Brand Talent Node: a framed diamond
     };
     std::vector<Row> rows;
     // The Details view's section headings, by section: "Base Affix (1/2)", "Pre-fix (3/3)", "Legendary affix".
     std::map<int, QString> headings;
+    bool bands = false;   // the headings' bands in the plain view too (slate cards: "Fixed Talent Nodes")
     QString wornIn;       // "M", "S", "L", "R" or the slot name, when worn
     QStringList notes;    // rich text under the card (DPS changes)
     QPixmap picture;

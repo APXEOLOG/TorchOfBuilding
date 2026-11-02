@@ -2,15 +2,23 @@
 
 #include <QElapsedTimer>
 #include <QImage>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QRegion>
 #include <QStringList>
+#include <QVariant>
 #include <QWidget>
 
 #include <nlohmann/json.hpp>
 
+#include "GearView.h"
+
+#include <atomic>
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
+#include <thread>
 #include <vector>
 
 class QComboBox;
@@ -23,6 +31,7 @@ class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QCheckBox;
+class QDialog;
 class QToolButton;
 class QVBoxLayout;
 
@@ -57,13 +66,19 @@ QString scaleLine(const QString& line, double factor);
 // fixed, branded, mods, core_count, core_talents (Pedigree of Gods, by name), divinity, effect (Banishment), lines,
 // effective_lines, core_talent_effect, inactive_lines, status}]; the engine reads "effective_lines" (when the
 // board changes a slate) or "lines", "core_talents" and "core_talent_effect". Mods a slate cannot roll are
-// refused. Slates are moved in Edit layout, where they may overlap or hang off the board until Done, which
-// refuses a board that still breaks those rules.
+// refused.
+//
+// The tab (owner, 2026-11-02): the board, and beside it the Slate Inventory (the slates not on the board, as the Gear
+// tab's inventory). Add Slate crafts a new one into the inventory (a god slate in the god and shape chosen). Slates are
+// dragged from the inventory onto the board, around it, and back; a drop that would overlap another slate or leave
+// the board is refused. Right-click a slate (on the board or in the inventory) to turn, flip or reshape it (a god
+// slate), choose what a copying slate copies, rename, take off or delete it; double-click to inscribe its talents.
 class SlateEditor : public QWidget {
     Q_OBJECT
 
 public:
     SlateEditor(const nlohmann::json& slates, QWidget* parent = nullptr);
+    ~SlateEditor() override;
     // keepView (Undo/Redo): the selection stays where it is when it still exists.
     void setBuild(nlohmann::json* build, bool keepView = false);
 
@@ -85,6 +100,7 @@ public:
         std::vector<int> otherCell;
         int otherRotation = 0;
         bool otherFlip = false;
+        std::string shape, otherShape;   // a god slate made in another shape ("" keeps it)
         double dps = 0.0;
         QString text;   // "Move to column 3, row 2, turned 90°" / "Trade places with ..."
     };
@@ -93,7 +109,55 @@ public:
     std::vector<Placement> placements(int index, int* checked = nullptr);
     // The board with slate `index` placed so, copies and Nether King updated; applied to the build when `apply`.
     nlohmann::json withPlacement(int index, const Placement& p, bool apply = false);
-    QString slateTooltip(int index);
+    QString slateTooltip(int index);   // the DPS without it
+    // Optimize board (owner, 2026-11-02, in place of each slate's best spot): every legal move of every slate, and
+    // every rearrangement with one other slate, tried; the best that raises the DPS made; again until none does (or
+    // Stop). The moves go in as one change. Interactive: a progress window and a summary.
+    struct OptimizeResult {
+        double from = 0.0, to = 0.0;
+        int moves = 0, tried = 0;
+        bool stopped = false;
+        QStringList steps;   // each move made, in order
+    };
+    OptimizeResult optimizeBoard(bool interactive = true);
+    // The slate's hover card, as the game's (owner, 2026-11-02): name, kind and shape, the board's effect on it, its
+    // Fixed and Brand Talent Nodes with their tiers' diamonds and the board's values, what it copies, its cap, and
+    // (withDps) the DPS without it and its best spot. A Nether King Offspring cell (cell != its Source) shows that
+    // cell's Brand only.
+    // sourceOnly: a Nether King's Source cell shows its Brand only (Alt held while hovering it).
+    ItemCard slateCard(int index, std::pair<int, int> cell = {-1, -1}, bool withDps = false, bool sourceOnly = false);
+
+    // The slate crafting window (owner, 2026-11-02: like Hero Memory enhancing): the selected slate's Fixed and Brand
+    // Talent Nodes (a named slate's talents, Pedigree of Gods' core talents) on the left; picking one lists what it
+    // can hold on the right, searchable and filtered by Micro, Medium, Legendary (and Ultimate for a Nether King
+    // slate); a click inscribes it. Changes go through the same checks as the panel's.
+    void openCrafter();
+    // A new slate as Add Slate crafts it: `type` "god", "custom" or a named slate; a god slate's god and shape ("L",
+    // "T", "Box", "S", "Z"), a copying slate's side, a Nether King slate's Divinity. Not yet in the build.
+    nlohmann::json newSlate(const std::string& type, const std::string& god = {}, const std::string& shape = "L",
+                            const std::string& variant = {}) const;
+    void addSlate(nlohmann::json slate);   // into the inventory, selected
+    QDialog* addSlateDialog();             // Add Slate's window (built, not shown)
+    // Puts slate `index` with its cell `grab` (from its anchor; none: the first of its cells that fits) on board cell
+    // `target`. It lands even where it does not fit, but counts (for the engine) only once it sits clear of the counted
+    // slates, on the board and within its kind's cap ("unsettled": why not); true if it counts.
+    bool placeSlate(int index, std::pair<int, int> target, std::optional<std::pair<int, int>> grab = std::nullopt);
+    void takeOffBoard(int index);
+    // Right-click actions on slate `index`: "Rotate", "Flip", "Shape: Box", "Side: Left", "Take off the board",
+    // "Place on the board", "Delete" (false when not offered, or the slate does not count after).
+    bool slateAction(int index, const QString& action);
+    QStringList slateActionsForTest(int index);
+    QStringList inventoryForTest() const;   // the inventory's tiles, by slate name
+    // Self-test hooks: the slots ("Section|text"), selecting one, the shown options, a filter, picking, removing.
+    QStringList craftSlotsForTest();
+    void craftSelectForTest(int slot);
+    QStringList craftOptionsForTest() const;
+    void craftFilterForTest(const QString& filter, bool on);
+    void craftSearchForTest(const QString& text);
+    void craftPickForTest(const QString& text);
+    void craftRemoveForTest();
+    void selectSlateForTest(int index);
+    QDialog* crafterForTest() const { return crafter_; }
     nlohmann::json withoutSlate(int index);
 
 signals:
@@ -102,34 +166,28 @@ signals:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void changeEvent(QEvent* event) override;   // a new theme redraws the board's still parts
+    void hideEvent(QHideEvent* event) override;
 
 private:
     nlohmann::json& slates();
     nlohmann::json* selected();
+    void select(int index);
     void refresh();
     void refreshBoard();
-    void showSlate();
-    void slateEdited();
+    void refreshInventory();
+    // Changes slate `index`, then its lines, copies and the views follow. `moves`: its cells change, so it counts only
+    // where it now fits (see settle() in the .cpp). Whether it counts on the board after.
+    bool editSlate(int index, const std::function<void(nlohmann::json&)>& change, bool moves = false);
+    void slateMenu(int index, const QPoint& global);
+    // Where slate `index` would lie dropped on `target` (see placeSlate), and whether it fits there.
+    std::pair<nlohmann::json, bool> dropAt(int index, std::pair<int, int> target, std::optional<std::pair<int, int>> grab);
     void writeLines(nlohmann::json& slate);
     void updateSparks();
     void updateNetherKing();
-    void showNetherKing(const nlohmann::json& s);
-    void readNetherKing(nlohmann::json& s);
     void commit();
     int slateAt(std::pair<int, int> cell);
-    bool fits(int index);
-    void startLayout();
-    void finishLayout();
-    void cancelLayout();
-    void layoutChanged();
-    void setLayoutControls();
-    bool layoutKey(int key);
-    QStringList layoutConflicts();
     void notify(const QString& reason);
-    void pedigreeEdited();
-    QString pickMod(const std::string& type, int legendaryMods);
     std::vector<std::pair<std::string, std::string>> talents(const nlohmann::json& slate) const;
-    QStringList poolTexts(const QString& god, bool allPools, bool cores) const;
 
     const nlohmann::json& data_;
     nlohmann::json* build_ = nullptr;
@@ -138,7 +196,7 @@ private:
     QToolButton* cells_[6][6];
     QWidget* board_;
     QWidget* boardArea_;                 // the cells, square and sized to fit it (see layoutCells())
-    QWidget* below_;                     // Edit layout, hint and warnings, right under the cells
+    QWidget* below_;                     // Optimize board, hint and warnings, right under the cells
     // The slates are painted on a layer above the cell buttons (which still take the mouse and tooltips): each
     // slate as one shape set in evenly from its cells, filled with its colour and picture, with one outline round
     // it, faint lines between its own cells and each cell's label.
@@ -146,6 +204,8 @@ private:
         std::string look;                                      // its nebula: a god, "legendary", "prairie", ...
         QColor tint;                                           // custom slates' own colour (no god named)
         QImage portrait;                                       // Pedigree of Gods' portrait, drawn upright
+        bool perCell = false;                                  // the picture in each cell (Nether King's skulls)
+        bool chain = false;                                    // on Judgment's lines or projected onto: a teal chain
         bool flip = false;
         int seed = 0;                                          // where its stars sit
         QColor line, inner;
@@ -176,63 +236,96 @@ private:
         std::vector<QRegion> areas;   // one per drawn_ slate
         std::vector<QRectF> wholes;
         std::vector<std::vector<Star>> stars;
+        std::vector<std::pair<QPainterPath, QColor>> chains;   // Judgment's chains, drawn moving each frame
+        std::vector<std::pair<QPainterPath, QRectF>> skulls;   // Nether King cells playing their loop (shape, cell)
+        double chainPen = 2.0;
     } art_;
     void buildArt();
     double paintMs_ = 0;   // the last frame's cost; a slow machine gets fewer frames
     int cellPx_ = 64;
     void layoutCells();
-    int dragSlate_ = -1;                 // slate being dragged on the board
-    bool dragMoved_ = false;
-    std::pair<int, int> dragGrab_;       // grabbed cell relative to the slate's top-left
-    std::pair<int, int> dragFrom_;
-    QListWidget* list_;
+    int selected_ = -1;
+    int dragSlate_ = -1;                 // slate pressed on the board, dragged once the mouse moves far enough
+    std::pair<int, int> dragGrab_;       // its grabbed cell relative to its anchor
+    QPoint pressAt_;
+    bool boardDrag_ = false;             // a drag that started on the board (it keeps its grab)
+    std::vector<std::pair<int, int>> dropCells_;   // where a dragged slate would land, shown on the board
+    bool dropFits_ = false;
+    TileGrid* bag_;
+    QLabel* bagTitle_;
+    QLineEdit* bagSearch_;
     QLabel* warnings_;
-    QLineEdit* name_;
-    QLabel* picture_;
-    QComboBox* kind_;
-    QComboBox* shape_;
-    QSpinBox* rotation_;
-    QCheckBox* flip_;
-    QSpinBox* col_;
-    QSpinBox* row_;
-    QComboBox* god_;
-    QWidget* godPage_;
-    QComboBox* fixed_[2];
-    QComboBox* branded_[3];
-    QWidget* legendaryPage_;
-    QListWidget* mods_;
-    QLabel* modsLabel_;
-    QPushButton* addMod_;
-    QWidget* pedigreeBox_;
-    QComboBox* coreCount_;
-    QComboBox* pedigreeCore_[2];
-    QLabel* notice_;   // why the last change was refused, or the Edit layout help
-    bool layoutMode_ = false;          // Edit layout: free placement, checked on Done
-    nlohmann::json layoutBackup_;      // the slates before Edit layout, for Cancel
-    QPushButton* layoutButton_;
-    QPushButton* bestSpot_ = nullptr;   // moves the selected slate to its best spot
+    QLabel* notice_;   // why the last change was refused
+    QPushButton* optimize_ = nullptr;
     std::function<double(const nlohmann::json&)> dpsOf_;
-    void moveToBestSpot();
     void boardEffects(nlohmann::json& build);   // copies and Nether King worked out on another build (a copy)
     // The last search, kept while the build is unchanged (hovering again costs nothing).
     std::size_t searchKey_ = 0;
     int searchIndex_ = -1;
     std::vector<Placement> searchResult_;
     int searchChecked_ = 0;
-    QPushButton* cancelLayout_;
-    QPushButton* takeOff_;
-    QPushButton* addSlate_;
-    QPushButton* removeSlate_;
-    QWidget* sparksPage_;
-    QComboBox* side_;
-    QLabel* sideLabel_;
-    QLabel* sparksCopy_;
-    QWidget* customPage_;
-    QPlainTextEdit* lines_;
-    QWidget* netherPage_;
-    QComboBox* divinity_;
-    QComboBox* banishEffect_;
-    QComboBox* nkFixed_[2];
-    QComboBox* nkBrand_[3];
-    QLabel* nkStatus_;
+    ItemCardPopup* card_ = nullptr;
+
+    // Slate crafting window.
+    struct CraftSlot {
+        QString section;    // "Fixed Talent Nodes", "Brand Talent Nodes (2/3)", "Talent Nodes", "Core Talents"
+        int group = 0;      // 0 fixed, 1 brand, 2 a named slate's talent, 3 Pedigree of Gods' core talent
+        int index = 0;      // within its group
+        QString text;       // what it holds ("" empty)
+        std::string cls;    // its talent class (the diamond's colour)
+        bool open = true;   // can take a talent now (a Nether King Brand waits for the one before it)
+    };
+    struct CraftOption {
+        QString text, pool, name, why;
+        std::string kind, cls;
+        QVariant data;   // a core talent's combo data
+        bool enabled = true;
+    };
+    std::vector<CraftSlot> craftSlots();
+    std::vector<CraftOption> craftOptions(const CraftSlot& slot);
+    std::vector<CraftOption> coreTalentOptions() const;   // Pedigree of Gods: every god and profession tree's cores
+    void refreshCrafter();
+    void showCraftOptions();
+    void craftPick(const CraftOption& option);
+    void craftRemove();
+    QDialog* crafter_ = nullptr;
+    QComboBox* craftDivinity_ = nullptr;   // a Nether King slate's Divinity
+    QComboBox* craftEffect_ = nullptr;     // and Banishment's effect
+    QComboBox* craftCores_ = nullptr;      // Pedigree of Gods: 1 or 2 core talents
+    QLabel* craftPicture_ = nullptr;
+    QLabel* craftTitle_ = nullptr;
+    QLabel* craftKind_ = nullptr;
+    QVBoxLayout* craftSlotsBox_ = nullptr;
+    QLineEdit* craftSearch_ = nullptr;
+    std::map<QString, QPushButton*> craftFilters_;
+    QWidget* craftRowsHost_ = nullptr;
+    QVBoxLayout* craftRows_ = nullptr;
+    QLabel* craftNote_ = nullptr;
+    QPushButton* craftClear_ = nullptr;
+    int craftSlot_ = 0;
+    std::vector<CraftOption> craftShown_;
+    QString cardShown_;   // what the card shows now ("index|col|row|dps")
+    void showSlateCard(int index, std::pair<int, int> cell, const QRect& anchor, bool withDps);
+    // The hover's DPS part on other threads (owner, 2026-11-02: working it out on the window's thread made hovering
+    // choppy): the board without the slate is made here, its DPS worked out away from the window, and the card
+    // filled in when it comes, if it still shows that slate.
+    std::vector<Placement> candidatePlacements(int index);
+    bool dpsReady(int index);
+    void startDpsSearch(int index);
+    void stopDpsSearch();
+    std::thread dpsThread_;
+    std::shared_ptr<std::atomic<bool>> dpsCancel_;
+    std::size_t dpsJobKey_ = 0;
+    int dpsJobIndex_ = -1;
+    // The last hover's DPS: the build (by its hash), the slate, the DPS and the DPS without it.
+    std::size_t withoutKey_ = 0;
+    int withoutIndex_ = -1;
+    double searchBase_ = 0.0, searchWithout_ = 0.0;
+    int cardIndex_ = -1;   // the slate the card shows, its cell, anchor and whether it is to show the DPS
+    bool cardDps_ = false;
+    bool altHeld_ = false;
+    QRect cardAnchor_;
+    std::pair<int, int> cardCell_{-1, -1};
+    void hideSlateCard();
+    std::string classOfText(const std::string& text) const;
 };

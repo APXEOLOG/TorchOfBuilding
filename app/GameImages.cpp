@@ -186,4 +186,6 @@ QPixmap memoryImage(const std::string& name) {
 
 QPixmap ingredientImage(const std::string& name) { return load("ingredients/" + name + ".png"); }
 
+QPixmap netherKingCellLoop() { return load("slates_hd/netherking_cell_loop.jpg"); }
+
 bool isUltimateRitual(const std::string& ritual) { return index().ultimateRituals.contains(ritual); }

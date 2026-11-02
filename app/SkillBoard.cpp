@@ -270,7 +270,7 @@ void HexButton::paintEvent(QPaintEvent*) {
 }
 
 SkillBoard::SkillBoard(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(640, 560);
+    setMinimumSize(720, 600);
     setAutoFillBackground(false);
 }
 
@@ -287,9 +287,8 @@ void SkillBoard::setEnergy(double total, double spent) {
 
 QPoint SkillBoard::centre() const { return {width() / 2, height() / 2 + 10}; }
 
-int SkillBoard::radius() const {
-    return static_cast<int>(std::min((width() / 2.0 - 92) / 1.08, height() / 2.0 - 55));
-}
+// The slots keep one spacing whatever the window's size (owner, 2026-11-02: as in game, not growing with it).
+int SkillBoard::radius() const { return 215; }
 
 // The slots sit on a hexagon stretched sideways (x 1.25), so the side slots clear the top and bottom ones.
 QPoint SkillBoard::slotCentre(int slot) const {
@@ -301,22 +300,110 @@ QPoint SkillBoard::slotCentre(int slot) const {
 
 void SkillBoard::resizeEvent(QResizeEvent*) { emit resized(); }
 
+namespace {
+
+// A faint rune: a few strokes chosen by `seed` in a box of `size` (the game's background script, drawn, not a font).
+void drawRune(QPainter& p, QPointF at, double size, unsigned seed) {
+    static const QLineF strokes[] = {
+        {0.5, 0.0, 0.5, 1.0}, {0.0, 0.0, 1.0, 0.5}, {1.0, 0.0, 0.0, 0.5}, {0.5, 0.0, 1.0, 0.35}, {0.5, 0.35, 0.0, 0.7},
+        {0.0, 0.3, 1.0, 0.3},  {0.2, 0.0, 0.2, 1.0}, {0.8, 0.0, 0.8, 1.0}, {0.2, 0.5, 0.8, 0.5}, {0.5, 0.5, 1.0, 1.0},
+    };
+    for (int i = 0; i < 3; ++i) {
+        const QLineF& l = strokes[(seed >> (i * 4)) % std::size(strokes)];
+        p.drawLine(QPointF(at.x() + l.x1() * size * 0.6, at.y() + l.y1() * size),
+                   QPointF(at.x() + l.x2() * size * 0.6, at.y() + l.y2() * size));
+    }
+}
+
+} // namespace
+
+// The board as the game's: a deep blue (red for a passive skill) ground lit from the centre, faint runes, hexagon
+// frames round the skill, light streaks and two waves crossing behind it, and the spokes to the support slots.
 void SkillBoard::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    const QColor deep = passive_ ? QColor(38, 18, 24) : QColor(14, 26, 46);
-    const QColor glow = passive_ ? QColor(130, 40, 50) : QColor(30, 80, 150);
+    const QColor deep = passive_ ? QColor(30, 14, 20) : QColor(11, 21, 38);
+    const QColor glow = passive_ ? QColor(120, 38, 48) : QColor(32, 78, 140);
+    const QColor line = passive_ ? QColor(255, 150, 150) : QColor(130, 190, 255);
     p.fillRect(rect(), deep);
     const QPointF c = centre();
-    QRadialGradient g(c, radius() * 1.5);
+    const double r = radius();
+    QRadialGradient g(c, r * 1.7);
     g.setColorAt(0, glow);
+    g.setColorAt(0.55, glow.darker(170));
     g.setColorAt(1, deep);
     p.setBrush(g);
     p.setPen(Qt::NoPen);
-    p.drawEllipse(c, radius() * 1.5, radius() * 1.5);
+    p.drawEllipse(c, r * 1.7, r * 1.7);
+
+    // Runes, scattered the same way every time.
+    unsigned seed = 2166136261u;
+    QColor rune = line;
+    rune.setAlpha(22);
+    p.setPen(QPen(rune, 1.4));
+    for (int i = 0; i < 70; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        const double x = (seed >> 8) % 10000 / 10000.0 * width();
+        seed = seed * 1664525u + 1013904223u;
+        const double y = (seed >> 8) % 10000 / 10000.0 * height();
+        if (std::hypot(x - c.x(), y - c.y()) < r * 0.75) continue;   // clear round the skill
+        drawRune(p, QPointF(x, y), 14 + (seed % 9), seed);
+    }
+
+    // Light streaks from the edges, as the screenshot's.
+    for (int i = 0; i < 9; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        const double x = (seed >> 8) % 10000 / 10000.0 * width();
+        seed = seed * 1664525u + 1013904223u;
+        const double y = (seed >> 8) % 10000 / 10000.0 * height();
+        const double len = 60 + seed % 90;
+        QColor streak = line;
+        streak.setAlpha(55);
+        QLinearGradient sg(x, y, x + len, y - len * 0.45);
+        sg.setColorAt(0, QColor(streak.red(), streak.green(), streak.blue(), 0));
+        sg.setColorAt(0.5, streak);
+        sg.setColorAt(1, QColor(streak.red(), streak.green(), streak.blue(), 0));
+        p.setPen(QPen(QBrush(sg), 1.3));
+        p.drawLine(QPointF(x, y), QPointF(x + len, y - len * 0.45));
+    }
+
+    // Hexagon frames round the skill: a wide faint one through the support slots and a brighter inner one.
+    p.setBrush(Qt::NoBrush);
+    QColor frame = line;
+    frame.setAlpha(34);
+    p.setPen(QPen(frame, 1.2));
+    p.drawPath(hexagon(c, r * 1.02));
+    frame.setAlpha(70);
+    p.setPen(QPen(frame, 1.4));
+    p.drawPath(hexagon(c, r * 0.58));
+    frame.setAlpha(28);
+    p.setPen(QPen(frame, 8));
+    p.drawPath(hexagon(c, r * 0.58));
+
+    // Two waves crossing behind the skill.
+    for (int w = 0; w < 2; ++w) {
+        QPainterPath wave;
+        const double span = r * 2.1;
+        for (int i = 0; i <= 80; ++i) {
+            const double t = i / 80.0;
+            const double x = c.x() - span + t * span * 2;
+            const double y = c.y() + 26 + (w ? -1 : 1) * 22 * std::sin(t * M_PI * 2.0);
+            if (i == 0) wave.moveTo(x, y);
+            else wave.lineTo(x, y);
+        }
+        QLinearGradient wg(c.x() - span, 0, c.x() + span, 0);
+        QColor wc = line;
+        wc.setAlpha(0);
+        wg.setColorAt(0, wc);
+        wc.setAlpha(90);
+        wg.setColorAt(0.5, wc);
+        wc.setAlpha(0);
+        wg.setColorAt(1, wc);
+        p.setPen(QPen(QBrush(wg), 1.2));
+        p.drawPath(wave);
+    }
 
     // Spokes from the centre skill to its support slots.
-    p.setBrush(Qt::NoBrush);
     p.setPen(QPen(passive_ ? QColor(255, 140, 140, 60) : QColor(120, 180, 255, 80), 1.2));
     for (int k = 0; k < 5; ++k) p.drawLine(c, QPointF(slotCentre(k)));
 

@@ -31,5 +31,8 @@ QPixmap memoryImage(const std::string& name);          // "Memory of Origin"
 // A Scent Bottle Ingredient ("Razor Leaf"): icons/ingredients/<name>.png, cut from the owner's game screenshots (tlidb
 // has none).
 QPixmap ingredientImage(const std::string& name);
+// The Nether King slate's moving cell: frames of its ~21 s loop side by side, 7 to a row, 160 px each
+// (tools/art/netherking_from_clip.py, from the owner's recording); null when not made.
+QPixmap netherKingCellLoop();
 // One of the six Ultimate Blending Rituals (tlidb's Aromatic Talent ones, "Thrice Lucky"): its item card mark is red.
 bool isUltimateRitual(const std::string& ritual);

@@ -14,6 +14,7 @@
 #include "HoverStyle.h"
 #include "SkillBoard.h"
 #include "SkillCard.h"
+#include "SkillPicker.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
 #include "GameLog.h"
@@ -23,6 +24,7 @@
 #include "tob/SkillDps.h"
 #include "tob/Upgrades.h"
 
+#include <QShortcut>
 #include <QTimer>
 #include <QToolTip>
 #include <QHelpEvent>
@@ -943,8 +945,158 @@ int main(int argc, char* argv[]) {
         std::printf("    %d placements in %lld ms\n    slate 1 tooltip: %s\n", total, static_cast<long long>(slateClock.elapsed()),
                     qPrintable(slateTip));
         check(nowMatches && total > static_cast<int>(slateBuild["slates"].size()) && slateTip.contains("Without it:") &&
-                  slateTip.contains("Best spot:"),
-              "slate tooltips: DPS without it, and a best-spot search that agrees with the board where it is now");
+                  !slateTip.contains("Best spot:"),
+              "slate tooltips: DPS without it; the placement search agrees with the board where it is now");
+        // Optimize board (owner, 2026-11-02): moves only while they raise the DPS, and the board it leaves reads that DPS.
+        {
+            nlohmann::json optimized = slateBuild;
+            SlateEditor optimizer(data.slates);
+            optimizer.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+            optimizer.setBuild(&optimized);
+            QElapsedTimer clock;
+            clock.start();
+            const auto r = optimizer.optimizeBoard(false);
+            std::printf("    optimize board: %d moves, %d tried, %.4gT -> %.4gT in %lld ms\n", r.moves, r.tried, r.from / 1e12, r.to / 1e12,
+                        static_cast<long long>(clock.elapsed()));
+            for (const QString& step : r.steps) std::printf("      %s\n", qPrintable(step));
+            check(r.tried > 0 && r.to >= r.from && std::abs(tob::buildDps(game, optimized) / r.to - 1.0) < 1e-9 &&
+                      SlateEditor::problems(optimized).isEmpty() && (r.moves > 0 || optimized["slates"] == slateBuild["slates"]),
+                  "Optimize board only makes moves that raise the DPS, and leaves a legal board at that DPS");
+        }
+        // Slate hover cards as the game's (owner, 2026-11-02), on Girth's board (a god slate on Judgment's line, Fallen
+        // Starlight, Pedigree of Gods, Judgment) and Mia's (Prairie).
+        {
+            nlohmann::json rosa = readJson(dataDir / "builds" / "Girth_Rosa.json");
+            SlateEditor cards(data.slates);
+            cards.setBuild(&rosa);
+            auto find = [&](const nlohmann::json& b, const std::string& kind, const std::string& slate) {
+                for (int i = 0; i < static_cast<int>(b["slates"].size()); ++i)
+                    if (b["slates"][i].value("kind", "") == kind && (slate.empty() || b["slates"][i].value("slate", "") == slate)) return i;
+                return -1;
+            };
+            auto texts = [](const ItemCard& c) {
+                QStringList out;
+                for (const auto& r : c.rows) out << r.text;
+                return out.join(" / ");
+            };
+            auto heads = [](const ItemCard& c) {
+                QStringList out;
+                for (const auto& [k, h] : c.headings) out << h;
+                return out;
+            };
+            const int god = find(rosa, "god", ""), nk = find(rosa, "netherking", ""), pedigree = find(rosa, "legendary", "Pedigree of Gods");
+            const ItemCard godCard = cards.slateCard(god);
+            const ItemCard nkCard = cards.slateCard(nk);
+            const auto nkCells = rosa["slates"][nk];
+            const std::vector<int> anchor = nkCells.value("cell", std::vector<int>{});
+            // An Offspring: any of its cells other than the Source.
+            ItemCard offCard;
+            for (int c = 0; c < 6 && offCard.name.isEmpty(); ++c)
+                for (int r = 0; r < 6 && offCard.name.isEmpty(); ++r)
+                    if (std::vector<int>{c, r} != anchor) {
+                        ItemCard probe = cards.slateCard(nk, {c, r});
+                        if (probe.name.endsWith("Offspring")) offCard = probe;
+                    }
+            const ItemCard sourceCard = cards.slateCard(nk, {anchor[0], anchor[1]}, false, true);
+            check(sourceCard.name.endsWith("'s Source") &&
+                      std::count_if(sourceCard.rows.begin(), sourceCard.rows.end(), [](const auto& r) { return r.brand; }) == 1 &&
+                      std::count_if(nkCard.rows.begin(), nkCard.rows.end(), [](const auto& r) { return r.brand; }) == 3,
+                  "with Alt, a Nether King's Source cell shows its Brand only");
+            const ItemCard pedigreeCard = cards.slateCard(pedigree);
+            std::printf("    god card: %s | %s\n    judgment card: %s | %s\n    offspring card: %s\n    pedigree card: %s\n",
+                        qPrintable(godCard.name), qPrintable(texts(godCard)), qPrintable(nkCard.name), qPrintable(texts(nkCard)),
+                        qPrintable(texts(offCard)), qPrintable(texts(pedigreeCard)));
+            check(godCard.bands && heads(godCard).contains("Fixed Talent Nodes") && heads(godCard).contains("Brand Talent Nodes (3/3)") &&
+                      texts(godCard).contains("+21% Critical Strike Damage") && texts(godCard).contains("On Judgment's line"),
+                  "a god slate's card: Fixed and Brand Talent Nodes with the board's values and what it does to it");
+            check(nkCard.rarity == "netherking" && nkCard.name == "Nether King's Divinity: Judgment" &&
+                      texts(nkCard).contains("Proliferation Direction: Clockwise") && texts(nkCard).contains("Judgment  Activated") &&
+                      texts(nkCard).contains("+5.6% additional Physical Damage while having Fervor") &&
+                      std::count_if(nkCard.rows.begin(), nkCard.rows.end(), [](const auto& r) { return r.brand; }) == 3,
+                  "a Nether King card: direction, Authority activated, Fixed and three Brand nodes");
+            check(offCard.name == "Nether King's Divinity: Judgment's Offspring" && offCard.rows.size() == 2 &&
+                      offCard.rows.back().text == "Effect: (-30%)",
+                  "an Offspring cell's card shows its own Brand with Judgment's -30%");
+            check(texts(pedigreeCard).contains("Last Stand") && texts(pedigreeCard).contains("(Max Active Divinity Slate: 1)"),
+                  "Pedigree of Gods' card lists its core talent and its cap");
+            nlohmann::json mia = readJson(dataDir / "builds" / "mia2.json");
+            SlateEditor miaCards(data.slates);
+            miaCards.setBuild(&mia);
+            const ItemCard prairie = miaCards.slateCard(find(mia, "sparks", "When Sparks Set the Prairie Ablaze"));
+            check(heads(prairie).contains("Talents Affected") && texts(prairie).contains("Copies the last Talent on all adjacent slates") &&
+                      texts(prairie).contains("+1 Spell Skill Level"),
+                  "a copying slate's card says what it copies and lists the talents it took");
+            // The slate crafting window (owner, 2026-11-02): slots on the left, what the selected one can hold on the
+            // right, searchable and filtered by talent class; a pick goes through the panel's checks.
+            cards.selectSlateForTest(god);
+            cards.openCrafter();
+            const QStringList godSlots = cards.craftSlotsForTest();
+            cards.craftSelectForTest(4);   // Brand 3
+            const QStringList allOptions = cards.craftOptionsForTest();
+            cards.craftFilterForTest("Legendary", true);
+            const QStringList legendary = cards.craftOptionsForTest();
+            cards.craftFilterForTest("Legendary", false);
+            cards.craftSearchForTest("Critical Strike");
+            const QStringList searched = cards.craftOptionsForTest();
+            cards.craftSearchForTest("");
+            std::printf("    crafting a god slate: %d slots, %d options, %d legendary, %d for \"Critical Strike\"\n",
+                        int(godSlots.size()), int(allOptions.size()), int(legendary.size()), int(searched.size()));
+            QString other;
+            for (const QString& o : allOptions)
+                if (o != QString::fromStdString(rosa["slates"][god]["branded"][2].get<std::string>()) && other.isEmpty()) other = o;
+            cards.craftPickForTest(other);
+            const bool picked = rosa["slates"][god]["branded"][2].get<std::string>() == other.toStdString();
+            check(godSlots.size() == 5 && godSlots[0].startsWith("Fixed Talent Nodes|0.5% Critical Strike Damage") &&
+                      godSlots[2].startsWith("Brand Talent Nodes (3/3)|") && !allOptions.isEmpty() &&
+                      !legendary.isEmpty() && legendary.size() < allOptions.size() && !searched.isEmpty() &&
+                      searched.size() < allOptions.size() && picked,
+                  "the slate crafting window: a god slate's Fixed and Brand slots, its pool searchable and filtered, a pick inscribed");
+            cards.selectSlateForTest(nk);
+            cards.openCrafter();
+            const QStringList nkSlots = cards.craftSlotsForTest();
+            cards.craftSelectForTest(2);   // Brand 1
+            const QStringList nkOptions = cards.craftOptionsForTest();
+            cards.craftFilterForTest("Ultimate", true);
+            const QStringList ultimate = cards.craftOptionsForTest();
+            cards.craftFilterForTest("Ultimate", false);
+            check(nkSlots.size() == 5 && nkSlots[0] == "Fixed Talent Nodes|+30% chance to inflict Damaging Ailments" && !nkOptions.isEmpty() &&
+                      !ultimate.isEmpty() && ultimate.size() < nkOptions.size() &&
+                      std::none_of(nkOptions.begin(), nkOptions.end(), [](const QString& o) { return o.startsWith("When Contamination is active"); }),
+                  "a Nether King slate's crafting lists the Nether King pool for its Brands, its Divinity's lines only");
+            if (const char* shot = env("TOB_SLATECARD_SHOT")) {
+                const QString base = QString(shot).chopped(4);
+                cards.crafterForTest()->resize(1180, 760);
+                QApplication::processEvents();
+                cards.crafterForTest()->grab().save(base + "_crafter_nk.png");
+                cards.selectSlateForTest(god);
+                cards.openCrafter();
+                cards.craftSelectForTest(4);
+                QApplication::processEvents();
+                cards.crafterForTest()->grab().save(base + "_crafter_god.png");
+            }
+            cards.crafterForTest()->hide();
+            if (const char* shot = env("TOB_SLATECARD_SHOT")) {
+                const QString base = QString(shot).chopped(4);
+                ItemCardPopup popup;
+                int n = 0;
+                for (const ItemCard* c : std::vector<const ItemCard*>{&godCard, &nkCard, &offCard, &pedigreeCard, &prairie}) {
+                    popup.showCard(*c, QRect(100, 100, 10, 10));
+                    QApplication::processEvents();
+                    popup.grab().save(base + QString("_%1.png").arg(++n));
+                }
+                popup.hide();
+                cards.resize(1400, 900);
+                cards.show();
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                cards.grab().save(base + "_board.png");
+                cards.hide();
+                miaCards.resize(1400, 900);
+                miaCards.show();
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                miaCards.grab().save(base + "_board2.png");
+                miaCards.hide();
+            }
+        }
         // The owner's Youga board has copying slates: where it is now still matches, and the spots differ.
         nlohmann::json ownBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");
         SlateEditor ownSlates(data.slates);
@@ -963,21 +1115,40 @@ int main(int argc, char* argv[]) {
                         spots.empty() ? 0.0 : spots.back().dps / 1e12, here != spots.end() ? here->dps / 1e12 : 0.0);
         }
         check(ownMatches, "the owner's slate board: where each slate is now matches the build's DPS");
-        // A real hover: a tooltip event on a board cell under a slate shows the DPS part.
+        // A real hover: entering a board cell under a slate shows its card, and resting there (the tooltip event) adds
+        // the DPS part.
         {
             ownSlates.resize(1200, 800);
             ownSlates.show();
             for (int k = 0; k < 3; ++k) QApplication::processEvents();
-            QString shown;
+            QString entered, shown;
             for (QToolButton* cell : ownSlates.findChildren<QToolButton*>()) {
-                if (!cell->property("col").isValid() || !cell->isVisible() || cell->toolTip().isEmpty()) continue;
+                if (!cell->property("col").isValid() || !cell->isVisible()) continue;
+                QEvent enter(QEvent::Enter);
+                QApplication::sendEvent(cell, &enter);
+                auto* card = ownSlates.findChild<ItemCardPopup*>();
+                if (!card || !card->isVisible()) continue;
+                auto cardText = [card] {
+                    QStringList t;
+                    for (QLabel* l : card->findChildren<QLabel*>()) t << l->text();
+                    return t.join(" / ");
+                };
+                entered = cardText();
                 QHelpEvent hover(QEvent::ToolTip, cell->rect().center(), cell->mapToGlobal(cell->rect().center()));
                 QApplication::sendEvent(cell, &hover);
-                shown = QToolTip::text();
+                const QString waiting = cardText();
+                QElapsedTimer wait;   // the DPS is worked out on other threads, and the card filled in when it comes
+                wait.start();
+                while (!cardText().contains("Without it:") && wait.elapsed() < 60000) QApplication::processEvents(QEventLoop::AllEvents, 50);
+                std::printf("    while working: %s (%lld ms)\n", qPrintable(waiting.right(80)), static_cast<long long>(wait.elapsed()));
+                shown = cardText();
+                QEvent leave(QEvent::Leave);
+                QApplication::sendEvent(cell, &leave);
                 break;
             }
-            std::printf("    hovered cell tooltip: %s\n", qPrintable(shown.left(300)));
-            check(shown.contains("Without it:"), "hovering a slate on the board shows its DPS tooltip");
+            std::printf("    hovered cell card: %s\n", qPrintable(shown.left(400)));
+            check(entered.contains("Talent Nodes") && !entered.contains("Without it:") && shown.contains("Without it:"),
+                  "hovering a slate on the board shows its card, with the DPS worked out in the background once the pointer rests");
         }
 
         // Share codes: a build survives the round trip, line breaks in a pasted code are ignored, junk is refused.
@@ -1260,6 +1431,123 @@ int main(int argc, char* argv[]) {
             }
             check(inside, "the card stays on the screen beside hexagons at its edges");
         }
+        // The pickers that replace the dropdowns (owner, 2026-11-02): a skill slot lists its kind's skills with a search
+        // and a tag filter ("All" at the start, picked tags narrow the list); a support picker lists the supports that
+        // fit the skill and are not on it, shows the skill's five slots, fills the free ones in order or changes the one
+        // clicked, with each change's Energy.
+        {
+            std::unique_ptr<SkillPicker> skills = cards.skillPicker("active", 0);
+            const QStringList all = skills->shownForTest();
+            check(all.contains("Chromatic Shot") && !all.contains("Precise: Frigid Domain") && !all.contains("Spell Tangle"),
+                  "an active slot's picker lists active skills only");
+            skills->searchForTest("chromatic");
+            const QStringList found = skills->shownForTest();
+            skills->searchForTest("");
+            check(found.contains("Chromatic Shot") && found.size() < all.size(), "the skill picker's search narrows the list");
+            skills->setTagPickedForTest("Spell", true);
+            const QStringList spells = skills->shownForTest();
+            skills->setTagPickedForTest("Area", true);
+            const QStringList spellArea = skills->shownForTest();
+            skills->allTagsForTest();
+            check(spells.contains("Chromatic Shot") && !spells.isEmpty() && spells.size() < all.size() &&
+                      spellArea.size() <= spells.size() && spellArea.size() < all.size() && skills->shownForTest() == all,
+                  "a picked tag shows only its skills, a second narrows them, All shows every skill");
+            if (shot) {
+                skills->setTagPickedForTest("Spell", true);
+                skills->resize(1200, 780);
+                skills->show();
+                QApplication::processEvents();
+                skills->grab().save(base + "_picker_skill.png");
+                skills->hide();
+            }
+
+            cards.selectSkillForTest("active", 1);   // Ice Bond: Medium, Mass Effect, Well-Fought Battle, 2 empty slots
+            QApplication::processEvents();
+            std::unique_ptr<SkillPicker> supports = cards.supportPicker(3);
+            const QStringList offered = supports ? supports->shownForTest() : QStringList();
+            std::string why;
+            const bool spellTangleOut = tob::supportFits(game.skills, "Ice Bond", "Spell Tangle", &why) == tob::SupportFit::DoesNotFit;
+            check(supports && !offered.isEmpty() && !offered.contains("Mass Effect") && !offered.contains("Well-Fought Battle") &&
+                      (!spellTangleOut || !offered.contains("Spell Tangle")) &&
+                      std::none_of(offered.begin(), offered.end(), [](const QString& n) { return n.contains("(Noble)") && !n.startsWith("Ice Bond:"); }),
+                  "the support picker leaves out supports on the skill and those that cannot support it");
+            const QStringList strip = supports ? supports->stripForTest() : QStringList();
+            check(strip.size() == 5 && strip[1] == "Mass Effect" && strip[2] == "Well-Fought Battle" && strip[3] == "-" && strip[4] == "-",
+                  "the support picker shows the skill's five slots with their supports");
+            auto ownSlot = [](const QString& n) {
+                return n.startsWith("Activation Medium") || n.contains("(Noble)") || n.contains("(Magnificent)");
+            };
+            check(std::none_of(offered.begin(), offered.end(), ownSlot),
+                  "with slot 4 next, no Activation Medium, Magnificent or Noble support is listed");
+            QStringList three;
+            for (const QString& n : offered)
+                if (three.size() < 3 && !ownSlot(n)) three << n;
+            if (supports) {
+                supports->clickSlotForTest(0);   // slot 1 clicked: Activation Mediums show
+                const QStringList atOne = supports->shownForTest();
+                supports->clickSlotForTest(0);
+                const QStringList afterOne = supports->shownForTest();
+                check(std::any_of(atOne.begin(), atOne.end(), [](const QString& n) { return n.startsWith("Activation Medium"); }) &&
+                          std::none_of(atOne.begin(), atOne.end(), [](const QString& n) { return n.contains("(Noble)") || n.contains("(Magnificent)"); }) &&
+                          std::none_of(afterOne.begin(), afterOne.end(), ownSlot),
+                      "Activation Mediums show only with slot 1 clicked");
+                supports->clickSlotForTest(4);   // slot 5 clicked: Noble supports (when any fit) and no Mediums
+                const QStringList atFive = supports->shownForTest();
+                QString noble;
+                for (const QString& n : atFive)
+                    if (noble.isEmpty() && n.contains("(Noble)")) noble = n;
+                check(std::none_of(atFive.begin(), atFive.end(), [](const QString& n) { return n.startsWith("Activation Medium"); }),
+                      "with slot 5 clicked, no Activation Medium is listed");
+                if (!noble.isEmpty()) {   // with slot 4 empty, a Noble support in slot 5 waits
+                    supports->clickForTest(noble);
+                    check(supports->stripForTest()[4] == noble && !supports->canEquipForTest(),
+                          "a Noble support goes in slot 5, and with slot 4 empty it cannot be equipped");
+                    supports->clickForTest(noble);
+                }
+                supports->clickSlotForTest(4);
+            }
+            if (supports && three.size() == 3) {
+                const double openedChange = supports->changeForTest(three[2]);
+                supports->clickForTest(three[0]);
+                supports->waitRanksForTest();   // worked out again for slot 5, with the picked one in slot 4
+                const double picked = supports->changeForTest(three[0]), next = supports->changeForTest(three[2]);
+                std::cout << "    live picker changes: " << three[2].toStdString() << " " << openedChange << " -> " << next << ", "
+                          << three[0].toStdString() << " adds " << picked << "\n";
+                check(!std::isnan(picked) && !std::isnan(next) && !std::isnan(openedChange),
+                      "the support picker's DPS changes are worked out again with a picked support in place");
+                supports->clickForTest(three[1]);
+                auto places = supports->placements();
+                check(places.size() == 2 && places[0].slot == 3 && places[0].energy == 50.0 && places[1].slot == 4 &&
+                          places[1].energy == 100.0 && supports->canEquipForTest(),
+                      "two picked supports fill the free slots 4 and 5, +50 and +100 Energy");
+                supports->clickSlotForTest(1);   // Mass Effect: change only that one
+                supports->clickForTest(three[2]);
+                places = supports->placements();
+                check(supports->stripForTest()[1] == three[2] + "<-Mass Effect" && places.size() == 3 && places[0].slot == 1 &&
+                          places[0].energy == 0.0,
+                      "a clicked slot takes the next pick in place of its support, for no Energy");
+                if (shot) {
+                    supports->resize(1200, 900);
+                    supports->show();
+                    QApplication::processEvents();
+                    supports->grab().save(base + "_picker_support.png");
+                    supports->hide();
+                }
+                supports->clickForTest(three[2]);   // a second click undoes it
+                places = supports->placements();
+                check(supports->stripForTest()[1] == "Mass Effect" && places.size() == 2, "clicking a picked support again undoes it");
+                check(cards.applySupports(places) == 2 && gemma["skills"]["active"][1]["supports"][3].value("name", "") == three[0].toStdString() &&
+                          gemma["skills"]["active"][1]["supports"][4].value("name", "") == three[1].toStdString(),
+                      "Equip puts the picked supports on the skill");
+            }
+            if (shot) {   // the board at a large window: its slots keep their spacing
+                cards.resize(1700, 1000);
+                QApplication::processEvents();
+                cards.grab().save(base + "_board_large.png");
+                cards.resize(1300, 760);
+            }
+            cards.selectSkillForTest("active", 0);
+        }
         // A support dropdown's DPS note: the same text from the ranked list's figures as from a new calculation.
         cards.selectSkillForTest("active", 0);
         const QString uncached = cards.supportTooltip(3, "Projectile Penetration");
@@ -1343,6 +1631,26 @@ int main(int argc, char* argv[]) {
                   first.value("granted_by", "") == "Immolating World" && granted["skills"]["main"] == "True Flame Immolation" &&
                   first["supports"][0].value("name", "") == "Overload",
               "an item that replaces the main skill puts its skill in slot 1, with the slot's supports");
+        {   // what an item or a trait gives stays put (owner, 2026-11-02)
+            nlohmann::json locked = granted;
+            locked["skills"]["active"][1] = {{"name", "Chromatic Shot"},
+                                             {"supports", {{{"name", "Overload"}}, {{"name", "Mass Effect"}, {"trait", true}}}}};
+            SkillsEditor given(game.skills, game.traits);
+            given.setBuild(&locked);
+            const bool skillHeld = given.skillLocked("active", 0) && !given.skillLocked("active", 1) &&
+                                   !given.setSkillAt("active", 0, "Chromatic Shot") && !given.moveSkill("active", 0, 1) &&
+                                   locked["skills"]["active"][0].value("name", "") == "True Flame Immolation";
+            given.selectSkillForTest("active", 1);
+            std::unique_ptr<SkillPicker> picker = given.supportPicker(1);
+            const QStringList strip = picker ? picker->stripForTest() : QStringList();
+            if (picker) picker->clickSlotForTest(1);   // a trait's slot takes no click
+            const bool supportHeld = !given.canRemoveSupport(1) && !given.removeSupport(1) && given.canRemoveSupport(0) &&
+                                     picker && strip[1] == "Mass Effect" && picker->stripForTest() == strip &&
+                                     given.applySupports({{1, 0.0, "Overload"}}) == 0 &&
+                                     locked["skills"]["active"][1]["supports"][1].value("name", "") == "Mass Effect";
+            check(skillHeld && supportHeld,
+                  "a skill an item gives and a support a trait places are not replaced, removed or moved");
+        }
         granted["items"] = nlohmann::json::array();
         check(SkillsEditor::applyGrantedMain(granted, game.skills) &&
                   granted["skills"]["active"][0].value("name", "x").empty() && granted["skills"]["main"] == "",
@@ -2438,6 +2746,108 @@ int main(int argc, char* argv[]) {
         check(std::any_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("applies once"); }),
               "a duplicate Max Active Divinity talent is reported");
 
+        // The Slate Inventory (owner, 2026-11-02): Add Slate crafts into it, a drop places a slate, one that does not
+        // fit (or is over its kind's cap) lands but is not counted until moved to a free spot; right-click actions.
+        {
+            nlohmann::json bag = {{"slates", nlohmann::json::array()}};
+            SlateEditor inventory(data.slates);
+            inventory.setBuild(&bag);
+            inventory.addSlate(inventory.newSlate("god", "Goddess of Knowledge", "Z"));
+            const nlohmann::json& first = bag["slates"][0];
+            check(first.value("name", "") == "Goddess of Knowledge's Divinity (Z)" && first.value("shape", "") == "S" &&
+                      first.value("flip", false) && !first.contains("cell") && inventory.inventoryForTest() == QStringList{QString::fromStdString(first.value("name", ""))},
+                  "Add Slate puts a god slate in the shape chosen into the inventory");
+            check(inventory.placeSlate(0, {2, 2}, std::pair{0, 0}) && bag["slates"][0].contains("cell") && inventory.inventoryForTest().isEmpty(),
+                  "a slate dropped on a free spot is placed and leaves the inventory");
+            inventory.addSlate(inventory.newSlate("god", "God of War", "T"));
+            check(!inventory.placeSlate(1, {2, 2}, std::pair{0, 0}) && bag["slates"][1].contains("cell") &&
+                      bag["slates"][1].value("unsettled", "") == "it overlaps another slate",
+                  "a slate dropped on another lands there but is not counted");
+            const QStringList notCounted = SlateEditor::problems(bag);
+            check(std::any_of(notCounted.begin(), notCounted.end(), [](const QString& w) { return w.contains("not counted"); }),
+                  "a slate not counted is reported");
+            check(inventory.placeSlate(1, {1, 4}, std::pair{0, 0}) && !bag["slates"][1].contains("unsettled"),
+                  "moved to a free spot it counts again");
+            inventory.addSlate(inventory.newSlate("When Sparks Set the Prairie Ablaze"));
+            inventory.addSlate(inventory.newSlate("When Sparks Set the Prairie Ablaze"));
+            check(inventory.placeSlate(2, {2, 0}) && !inventory.placeSlate(3, {3, 0}) &&
+                      bag["slates"][3].value("unsettled", "").find("at most 1") != std::string::npos,
+                  "a second Prairie on the board is over the cap and not counted");
+            inventory.takeOffBoard(2);
+            check(!bag["slates"][2].contains("cell") && !bag["slates"][3].contains("unsettled"),
+                  "taking the first Prairie off lets the second count");
+            check(inventory.slateAction(0, "Shape: Box") && bag["slates"][0].value("name", "") == "Goddess of Knowledge's Divinity (2x2)",
+                  "a god slate reshaped from the right-click menu is renamed with its shape");
+            {   // A Legendary talent rolls once on a god slate (owner, 2026-11-02).
+                std::string legendary;
+                for (const auto& e : data.slates["pools"]["Goddess of Knowledge"])
+                    if (e.value("kind", "") == "legendary") {
+                        legendary = e.value("text", "");
+                        break;
+                    }
+                inventory.selectSlateForTest(0);
+                inventory.openCrafter();
+                inventory.craftSelectForTest(0);   // Fixed 1
+                inventory.craftPickForTest(QString::fromStdString(legendary));
+                inventory.craftSelectForTest(2);   // Brand 1
+                inventory.craftPickForTest(QString::fromStdString(legendary));
+                inventory.crafterForTest()->hide();
+                const nlohmann::json& god = bag["slates"][0];
+                check(!legendary.empty() && god.value("fixed", nlohmann::json::array()) == nlohmann::json{legendary} &&
+                          god.value("branded", nlohmann::json::array()).empty(),
+                      "a god slate takes a Legendary talent once");
+            }
+            inventory.addSlate(inventory.newSlate("Nether King's Divinity", {}, {}, "Banishment"));
+            const QStringList kingActions = inventory.slateActionsForTest(4), godActions = inventory.slateActionsForTest(0);
+            check(bag["slates"][4].value("divinity", "") == "Banishment" && !kingActions.contains("Rotate") && !kingActions.contains("Flip") &&
+                      godActions.contains("Rotate") && godActions.contains("Shape: Z"),
+                  "a Nether King slate never turns by hand; a god slate turns, flips and reshapes");
+            {   // Keys for the selected slate: R turns, F flips, Delete takes it off the board.
+                auto press = [&](Qt::Key k) {
+                    for (QShortcut* shortcut : inventory.findChildren<QShortcut*>())
+                        if (shortcut->key() == QKeySequence(k)) emit shortcut->activated();
+                };
+                inventory.slateAction(1, "Shape: L");   // a T looks the same flipped
+                inventory.selectSlateForTest(1);
+                const int turn = bag["slates"][1].value("rotation", 0);
+                press(Qt::Key_R);
+                const bool turned = bag["slates"][1].value("rotation", 0) == (turn + 1) % 4;
+                const bool flipped = bag["slates"][1].value("flip", false);
+                press(Qt::Key_F);
+                const bool flips = bag["slates"][1].value("flip", false) != flipped;
+                press(Qt::Key_Delete);
+                check(turned && flips && !bag["slates"][1].contains("cell"), "R turns, F flips and Delete takes the selected slate off the board");
+            }
+            const std::size_t before = bag["slates"].size();
+            check(inventory.slateAction(4, "Delete") && bag["slates"].size() == before - 1, "Delete removes a slate");
+            QDialog* add = inventory.addSlateDialog();
+            auto* kinds = add ? add->findChild<QListWidget*>("slateTypes") : nullptr;
+            auto* craft = add ? add->findChild<QPushButton*>("craftSlate") : nullptr;
+            check(kinds && craft && kinds->count() == 9, "Add Slate lists god slates and the named slates (no custom affixes)");
+            if (kinds && craft) {
+                for (int i = 0; i < kinds->count(); ++i)
+                    if (kinds->item(i)->text() == "Fallen Starlight") kinds->setCurrentRow(i);
+                craft->click();
+                check(bag["slates"].back().value("slate", "") == "Fallen Starlight" && !bag["slates"].back().contains("cell"),
+                      "Craft in Add Slate puts the chosen slate in the inventory");
+                if (inventory.crafterForTest()) inventory.crafterForTest()->hide();
+            }
+            if (const QString shot = qEnvironmentVariable("TOB_SLATECARD_SHOT"); !shot.isEmpty()) {
+                const QString base = shot.left(shot.lastIndexOf('.'));
+                inventory.resize(1400, 900);
+                inventory.show();
+                QApplication::processEvents();
+                inventory.grab().save(base + "_inventory.png");
+                inventory.hide();
+                if (QDialog* look = inventory.addSlateDialog()) {
+                    look->show();
+                    QApplication::processEvents();
+                    look->grab().save(base + "_addslate.png");
+                    look->close();
+                }
+            }
+        }
+
         // Sparks (up) copies the bottom mod of the slate above; Prairie copies every neighbour; no core talents.
         auto legendaryAt = [](const char* name, int col, int row, nlohmann::json mods) {
             return nlohmann::json{{"name", name}, {"kind", "legendary"}, {"shape", "Box"}, {"rotation", 0},
@@ -2478,10 +2888,7 @@ int main(int argc, char* argv[]) {
             turned["slates"][1]["rotation"] = 1;
             SlateEditor turnEditor(data.slates);
             turnEditor.setBuild(&turned);
-            turnEditor.findChild<QListWidget*>()->setCurrentRow(1);
-            bool turnBox = false;
-            for (QSpinBox* spin : turnEditor.findChildren<QSpinBox*>())
-                turnBox = turnBox || (spin->suffix().contains("90") && spin->isEnabled());
+            const bool turnBox = turnEditor.slateActionsForTest(1).contains("Rotate");
             check(!turnBox && turned["slates"][1].value("rotation", 0) == 0 &&
                       turned["slates"][1]["lines"] == nlohmann::json({"+18% damage", "+30% damage", "+1 Max Spell Burst"}),
                   "a Space Rift is never turned");
@@ -2544,25 +2951,26 @@ int main(int argc, char* argv[]) {
             const QString fixedOnly = "When Judgment is active, +5% Effect Increase Multiplier for Divinity Slate along the connecting line";
             const QString brandOnly =
                 "When Judgment is active, +10% Effect Increase Multiplier for Non-Legendary Divinity Slate along the connecting line";
-            int withFixed = 0, withBrand = 0;
-            for (QComboBox* box : judge.findChildren<QComboBox*>()) {
-                withFixed += box->findData(fixedOnly) >= 0;
-                withBrand += box->findData(brandOnly) >= 0;
-            }
-            check(withFixed == 2 && withBrand == 3, "Nether King Fixed and Brand nodes are offered only in their own slots");
+            judge.selectSlateForTest(0);
+            judge.openCrafter();
+            judge.craftSelectForTest(0);   // Fixed 1
+            const QStringList fixedSlot = judge.craftOptionsForTest();
+            judge.craftSelectForTest(2);   // Brand 1
+            const QStringList brandSlot = judge.craftOptionsForTest();
+            judge.crafterForTest()->hide();
+            check(fixedSlot.contains(fixedOnly) && !fixedSlot.contains(brandOnly) && brandSlot.contains(brandOnly) && !brandSlot.contains(fixedOnly),
+                  "Nether King Fixed and Brand nodes are offered only in their own slots");
         }
         {   // A Fixed node can be chosen before any Brand is inscribed (owner).
             nlohmann::json empty = {{"slates", {netherKing("Judgment", 1, 4, 0, nlohmann::json::array(), nlohmann::json::array())}}};
             empty["slates"][0].erase("cell");   // not on the board yet
             SlateEditor editor(data.slates);
             editor.setBuild(&empty);
-            editor.findChildren<QListWidget*>().front()->setCurrentRow(0);
-            const QString fixedNode = "+32% Deterioration Damage";
-            for (QComboBox* box : editor.findChildren<QComboBox*>())
-                if (const int at = box->findData(fixedNode); at >= 0) {
-                    box->setCurrentIndex(at);
-                    break;
-                }
+            editor.selectSlateForTest(0);
+            editor.openCrafter();
+            editor.craftSelectForTest(0);   // Fixed 1
+            editor.craftPickForTest("+32% Deterioration Damage");
+            editor.crafterForTest()->hide();
             check(empty["slates"][0].value("fixed", nlohmann::json()) == nlohmann::json{"+32% Deterioration Damage"},
                   "a Fixed node can be chosen before any Brand, on or off the board");
         }
@@ -2624,32 +3032,14 @@ int main(int argc, char* argv[]) {
                                               {"+18% damage", "+9% damage", "+18% damage"}));
         SlateEditor banisher(data.slates);
         banisher.setBuild(&banish);
-        banisher.findChildren<QListWidget*>().front()->setCurrentRow(0);
-        auto click = [&](int col, int row) {
-            for (QToolButton* b : banisher.findChildren<QToolButton*>())
-                if (b->property("col").isValid() && b->property("col").toInt() == col && b->property("row").toInt() == row) {
-                    QMouseEvent press(QEvent::MouseButtonPress, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
-                                      Qt::LeftButton, Qt::NoModifier);
-                    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
-                                        Qt::NoButton, Qt::NoModifier);
-                    QApplication::sendEvent(b, &press);
-                    QApplication::sendEvent(b, &release);
-                }
-        };
-        QPushButton* editLayout = nullptr;
-        for (QPushButton* b : banisher.findChildren<QPushButton*>())
-            if (b->text() == "Edit layout") editLayout = b;
-        if (editLayout) {
-            editLayout->click();
-            click(0, 3);   // an anchor: down-right
-            check(banish["slates"][0].value("rotation", -1) == 1, "Banishment on the (0,3) anchor turns down-right");
-            click(1, 2);   // not an anchor: keeps down-right, cells (1,2), (2,3), (3,4)
-            check(banish["slates"][0].value("rotation", -1) == 1 &&
-                      banish["slates"][0].value("cell", std::vector<int>{}) == std::vector<int>{1, 2},
-                  "Banishment off the anchors keeps its direction");
-            click(0, 3);
-            editLayout->click();   // Done
-        }
+        // Dropped by its Source (the cell grabbed).
+        banisher.placeSlate(0, {0, 3}, std::pair{0, 0});   // an anchor: down-right
+        check(banish["slates"][0].value("rotation", -1) == 1, "Banishment on the (0,3) anchor turns down-right");
+        banisher.placeSlate(0, {1, 2}, std::pair{0, 0});   // not an anchor: keeps down-right, cells (1,2), (2,3), (3,4)
+        check(banish["slates"][0].value("rotation", -1) == 1 &&
+                  banish["slates"][0].value("cell", std::vector<int>{}) == std::vector<int>{1, 2},
+              "Banishment off the anchors keeps its direction");
+        banisher.placeSlate(0, {0, 3}, std::pair{0, 0});
         for (auto [col, row] : {std::pair{0, 2}, {1, 3}, {3, 5}, {2, 0}, {3, 0}, {5, 2}})
             banish["slates"].push_back(oneByOne("Neighbour", col, row, "+1% damage"));
         banisher.setBuild(&banish);
@@ -2671,8 +3061,7 @@ int main(int argc, char* argv[]) {
         check(std::any_of(capIssues.begin(), capIssues.end(), [](const QString& s) { return s.contains("at most 1"); }),
               "a board holds one Nether King's Divinity");
 
-        // Edit layout: slates go anywhere while editing (even on top of each other), Done refuses a board with an
-        // overlap and applies a clean one.
+        // A click only selects; a drop places, and one on another slate lands but is not counted until moved clear.
         nlohmann::json place = {{"slates", nlohmann::json::array()}};
         place["slates"].push_back({{"name", "A"}, {"kind", "custom"}, {"shape", "Box"}, {"rotation", 0}, {"cell", {2, 2}},
                                    {"lines", nlohmann::json::array()}});
@@ -2680,34 +3069,24 @@ int main(int argc, char* argv[]) {
                                    {"lines", nlohmann::json::array()}});
         SlateEditor placer(data.slates);
         placer.setBuild(&place);
-        placer.findChildren<QListWidget*>().front()->setCurrentRow(1);
-        auto clickCell = [&](int col, int row) {
-            for (QToolButton* b : placer.findChildren<QToolButton*>())
-                if (b->property("col").toInt() == col && b->property("row").toInt() == row && b->property("col").isValid()) {
-                    QMouseEvent press(QEvent::MouseButtonPress, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
-                                      Qt::LeftButton, Qt::NoModifier);
-                    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
-                                        Qt::NoButton, Qt::NoModifier);
-                    QApplication::sendEvent(b, &press);
-                    QApplication::sendEvent(b, &release);
-                }
-        };
-        auto layoutButton = [&]() -> QPushButton* {
-            for (QPushButton* b : placer.findChildren<QPushButton*>())
-                if (b->text() == "Edit layout" || b->text() == "Done") return b;
-            return nullptr;
-        };
-        clickCell(1, 2);
-        check(!place["slates"][1].contains("cell"), "outside Edit layout a click only selects");
-        layoutButton()->click();
-        clickCell(1, 2);
-        check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{1, 2}, "Edit layout lets slates overlap while editing");
-        layoutButton()->click();
-        check(layoutButton()->text() == "Done", "Done is refused while slates overlap");
-        clickCell(4, 2);
-        layoutButton()->click();
-        check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{4, 2} && layoutButton()->text() == "Edit layout",
-              "Done applies a board without overlaps");
+        placer.selectSlateForTest(1);
+        for (QToolButton* b : placer.findChildren<QToolButton*>())
+            if (b->property("col").isValid() && b->property("col").toInt() == 1 && b->property("row").toInt() == 2) {
+                QMouseEvent press(QEvent::MouseButtonPress, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
+                                  Qt::LeftButton, Qt::NoModifier);
+                QMouseEvent release(QEvent::MouseButtonRelease, QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)), Qt::LeftButton,
+                                    Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(b, &press);
+                QApplication::sendEvent(b, &release);
+            }
+        check(!place["slates"][1].contains("cell"), "a click on the board only selects");
+        placer.placeSlate(1, {1, 2}, std::pair{0, 0});
+        check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{1, 2} && place["slates"][1].contains("unsettled") &&
+                  !place["slates"][0].contains("unsettled"),
+              "a slate dropped on another lands there; the one already counted keeps counting");
+        placer.placeSlate(1, {4, 2}, std::pair{0, 0});
+        check(place["slates"][1].value("cell", std::vector<int>{}) == std::vector<int>{4, 2} && !place["slates"][1].contains("unsettled"),
+              "moved clear, it counts");
         if (const char* shot = env("TOB_SLATE_SHOT")) {
             copies["slates"].push_back({{"name", "L slate"}, {"kind", "custom"}, {"shape", "L"}, {"rotation", 1},
                                         {"cell", {0, 2}}, {"lines", {"+9% damage"}}});

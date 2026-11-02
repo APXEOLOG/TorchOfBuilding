@@ -286,6 +286,15 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 //   "lines": extra lines as written in older build files (e.g. an uncrafted prism).
 // An Inverse Image replaces the talent in its slot; talents in the mirror of its 3x3 show the mirrored
 // source talent, at (1 + Tempered effect / 100) of its value.
+// A "(Max Active Divinity: 1)" slate talent with its numbers taken out, and the copy's size (the sum of its numbers),
+// so a copy Judgment boosted is still the same talent.
+std::pair<std::string, double> divinityTalent(const std::string& line) {
+    static const std::regex kNumber(R"([+-]?\d+(?:\.\d+)?)");
+    double size = 0.0;
+    for (std::sregex_iterator it(line.begin(), line.end(), kNumber), end; it != end; ++it) size += std::abs(std::stod(it->str()));
+    return {std::regex_replace(line, kNumber, "#"), size};
+}
+
 // Core talents do not stack (owner, 2026-10-31): a second source of one already in effect (Bunch on the Magister page
 // and again from a belt's Blending Ritual) is listed as inactive. ASSUMED: the first source loaded counts (talent
 // pages, then gear, then slates); this matters only where two sources give different values.
@@ -925,20 +934,38 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // copy on another slate is reported as inactive (owner). The slate editor writes "effective_lines" when
     // the board changes a slate's talents (Nether King: Judgment's boost, Contamination's projections), and
     // "core_talent_effect" for a Judgment-boosted Pedigree of Gods' core talents.
-    // Only slates placed on the board count; one in the slate list but not on the board is listed as inactive.
-    std::set<std::string> activeDivinity;
-    for (const auto& slate : build.value("slates", nlohmann::json::array())) {
+    // Only slates placed on the board count; one in the slate list but not on the board is listed as inactive, and so
+    // is one the slate editor marks "unsettled" (owner, 2026-11-02: dropped where it overlaps a counted slate, hangs off
+    // the board or is over its kind's cap; it counts once moved to a free spot).
+    // Copies are the same talent at any values (Judgment or a projection scales one copy's numbers, which must not
+    // let both apply): the strongest copy applies (owner, 2026-11-02), the first of equal ones.
+    const nlohmann::json& boardSlates = build.value("slates", nlohmann::json::array());
+    auto slateLines = [](const nlohmann::json& slate) { return arr(slate, slate.contains("effective_lines") ? "effective_lines" : "lines"); };
+    std::map<std::string, std::pair<double, std::string>> activeDivinity;   // talent -> strongest copy (size, text)
+    for (const auto& slate : boardSlates)
+        if (slate.contains("cell") && !slate.contains("unsettled"))
+            for (const auto& l : slateLines(slate)) {
+                const std::string line = l.get<std::string>();
+                if (line.find("Max Active Divinity: 1") == std::string::npos) continue;
+                const auto [key, size] = divinityTalent(line);
+                auto [it, fresh] = activeDivinity.try_emplace(key, size, line);
+                if (!fresh && size > it->second.first) it->second = {size, line};
+            }
+    std::set<std::string> usedDivinity;
+    for (const auto& slate : boardSlates) {
         const std::string source = "Slate: " + slate.value("name", "");
-        if (!slate.contains("cell")) {
-            for (const auto& l : arr(slate, "lines")) b.lines.push_back({source, l.get<std::string>(), true, true, "inactive: not on the board"});
-            for (const auto& core : arr(slate, "core_talents"))
-                b.lines.push_back({source, core.get<std::string>(), true, true, "inactive: not on the board"});
+        if (!slate.contains("cell") || slate.contains("unsettled")) {
+            const std::string why = slate.contains("cell") ? "inactive: not counted on the board (" + slate.value("unsettled", "") + ")"
+                                                           : "inactive: not on the board";
+            for (const auto& l : arr(slate, "lines")) b.lines.push_back({source, l.get<std::string>(), true, true, why});
+            for (const auto& core : arr(slate, "core_talents")) b.lines.push_back({source, core.get<std::string>(), true, true, why});
             continue;
         }
         nlohmann::json lines = nlohmann::json::array();
-        for (const auto& l : arr(slate, slate.contains("effective_lines") ? "effective_lines" : "lines")) {
+        for (const auto& l : slateLines(slate)) {
             const std::string line = l.get<std::string>();
-            if (line.find("Max Active Divinity: 1") != std::string::npos && !activeDivinity.insert(line).second) {
+            const std::string key = line.find("Max Active Divinity: 1") != std::string::npos ? divinityTalent(line).first : "";
+            if (!key.empty() && (activeDivinity.at(key).second != line || !usedDivinity.insert(key).second)) {
                 b.lines.push_back({source, line, true, true, "inactive: Max Active Divinity 1 already applies"});
                 continue;
             }
