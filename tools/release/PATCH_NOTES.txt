@@ -1,6 +1,60 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.4.0-alpha
+-----------
+Slates tab
+- The board sits beside a Slate Inventory (the slates not on the board, like the Gear tab's). Add Slate makes new
+  ones: god slates in a chosen god and shape (L, T, 2x2, S, Z), the named slates, a copying slate's side and a
+  Nether King's Divinity.
+- Drag slates from the inventory onto the board, around it and back. A slate that overlaps another, hangs off the
+  board or goes over its kind's limit is drawn red and left out of the DPS until it is moved clear.
+- Right-click a slate to turn, flip, reshape, copy a side, place, take off, rename or delete it (R, F and Delete
+  work on the selected slate). Hold Alt over a Nether King's Source cell to see just its Source Brand.
+- Hover cards look like the game's and show the DPS without that slate. Optimize board tries flips, turns, swaps
+  and god slate shapes (it replaces Best spot).
+- Slate crafting window, like Hero Memory enhancing: Fixed and Brand nodes on the left, talents on the right with a
+  search and Micro/Medium/Legendary/Ultimate filters.
+- Max Active Divinity 1: copies of the same talent no longer both apply; the strongest one does.
+
+Skills tab
+- A picker for skills and supports, with tag filters and each support's DPS change worked out as you look.
+- Hovering a skill or support (its hexagon or a dropdown entry) shows its card: tags in coloured bubbles, its stats
+  and lines at the level the DPS uses. Noble and Magnificent supports show their stars and each rolled line's tier.
+- Cards open at once, don't flicker and stay on the screen (several monitors too).
+- A skill's or support's level after modifiers shows in teal brackets after its gem level. The Sheet's "Not on the
+  in-game sheet" group lists Skill and Support Levels with where each level comes from.
+
+Game log import
+- Memory Revival is read from the log, and the extra memory slot a revival opens is filled from it.
+- Scent Bottle Ingredients (Sage) are imported for each active skill slot.
+- Importing no longer keeps a sample build's revived or extra memory that your character doesn't have, and the Hero
+  tab no longer puts a spare memory in the extra slot by itself.
+
+Alpha testers' feedback
+- Undo and Redo keep each tab's selected skill, item or slate. Ctrl+Z and Ctrl+Y undo the build even while the
+  cursor is in a text or number box.
+- The Upgrades page no longer crashes on empty support slots; only one Vorax item can be worn at a time; Calcs
+  numbers read like 3.868T; Sheet and Calcs groups have arrows; the Undo pop-up and the file name next to Help are
+  gone.
+
+Mechanics
+- Minions' Damaging Ailment chances and base ailment damage put those ailments on the enemy (for Dirty Tricks and
+  similar lines) while the build has a Summon skill.
+- Precise: Safety in Numbers counts your minions and your follower as allies (Config "allies affected" sets it).
+- "The supported skill gains the X Tag" adds the tag to the skill (for its level and tag lines).
+- Spell Tangle and its attach limit, Dormant Entanglement, the Nether King's Tangle lines, Deepfreeze, Frostbite
+  Effect, Wings of Light, Cold Pulse, Divine Grace, Euphoria buffs (Ice Bond, Arcane Circle, Speed Phantom).
+- Many damage lines that were read as having no effect now count: Proximity debuffs, Crowd Control, Taunt, Hasten,
+  Low/Full Life, Mana and Energy Shield (as Config switches), per-resistance lines, Trauma, Wilt and Deterioration
+  stacks.
+- Gear skills triggered "while standing still" count while moving (Config can change it).
+- Periodic Burst's Attack and Cast Speed is up 2 s of every 6 s.
+- A follower buff gained "for X s when this skill deals damage" counts the skill's own duration too (Black Hole III
+  is always up).
+
+Builds: Gemma's Chromatic Shot build added as a mechanics sample.
+
 0.3.1-alpha
 -----------
 Alpha testers' feedback (thanks, Mia)
