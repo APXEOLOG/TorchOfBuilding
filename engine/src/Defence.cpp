@@ -1,4 +1,5 @@
 #include "tob/Defence.h"
+#include "tob/SkillDps.h"
 
 #include <algorithm>
 #include <array>
@@ -127,7 +128,9 @@ Defences calculateDefences(const BuildState& build) {
     d.lightning = resistance("Lightning");
     d.erosion = resistance("Erosion");
 
-    d.attackBlock = std::clamp(db.sum(ModType::Base, {"AttackBlock"}, ctx), 0.0, kBlockChanceCap);
+    // Dual wielding's +30% Attack Block (SkillDps adds it for the calculation; Build.cpp sets the switch from the weapons).
+    const double dualWield = build.config.flag("dual wielding") ? constants::kDualWieldAttackBlock : 0.0;
+    d.attackBlock = std::clamp(db.sum(ModType::Base, {"AttackBlock"}, ctx) + dualWield, 0.0, kBlockChanceCap);
     d.spellBlock = std::clamp(db.sum(ModType::Base, {"SpellBlock"}, ctx), 0.0, kBlockChanceCap);
     const double maxRatio = std::min(kBlockRatioCap, kBaseMaxBlockRatio + db.sum(ModType::Base, {"MaxBlockRatio"}, ctx));
     d.blockRatio = std::clamp(kBaseBlockRatio + db.sum(ModType::Base, {"BlockRatio"}, ctx), 0.0, maxRatio);

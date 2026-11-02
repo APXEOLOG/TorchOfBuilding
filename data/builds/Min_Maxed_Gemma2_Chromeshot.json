@@ -21,11 +21,15 @@
    "elixir skill active"
   ],
   "vars": {
+   "agility blessing": 4.0,
    "auras": 1.0,
    "curses on enemy": 1.0,
    "elixir skills cast recently": 0.0,
+   "focus blessing": 4.0,
    "follower max spell burst": 3.0,
-   "synthetic troop max life": 10400.0
+   "projectiles hitting the dummy": 7.0,
+   "synthetic troop max life": 10400.0,
+   "tenacity blessing": 4.0
   }
  },
  "dummy_tests": [],

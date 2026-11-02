@@ -1012,9 +1012,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // a buff on the caster, scaled by the skill's Empower Effect. Applied at the end, once the build's Cooldown Recovery
     // Speed and Skill Effect Duration are known.
     auto readEmpower = [&](const nlohmann::json& card, int level, const std::string& name, TagMask tags) {
+        // Other Euphoria labels (owner, 2026-11-02): Ice Bond's "The Ice Sentry grants Euphoria to the character:",
+        // Arcane Circle's "Gains Euphoria when an enemy enters the Arcane Circle for the first time:", Speed Phantom's
+        // "Euphoria:".
         static const std::regex kGains(
-            R"(^(?:casts (?:the|this) skill and (?:gains? [^:]+|lets out a warcry)|at the end of the skill channeling, .* gain euphoria):$)",
+            R"(^(?:casts (?:the|this) skill and (?:gains? [^:]+|lets out a warcry)|at the end of the skill channeling, .* gain euphoria|)"
+            R"(the [^:]+ grants euphoria to the character|gains euphoria when [^:]+|euphoria):$)",
             std::regex::icase);
+        // Speed Phantom: its buff's own "lasting for 1.2s", not the Remnant's "lasts 0.65s" before it.
+        static const std::regex kLasting(R"(lasting for (\d+(?:\.\d+)?) ?s)", std::regex::icase);
         static const std::regex kPerStack(R"(^\+?([\d.]+)% additional empower effect for this skill for every 1 channeled stack$)");
         static const std::regex kAtMax(R"(stops at max channeled stacks, \+([\d.]+) ?s duration)");
         static const std::regex kLabel(R"(^[^:]+:$)");
@@ -1030,7 +1036,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             else if (std::regex_search(lower, m, kAtMax)) buff.durationAtMax = std::stod(m[1].str());
             else if (std::regex_match(line, kGains)) inBuff = true;
             else if (std::regex_match(line, kLabel)) inBuff = false;
-            else if (inBuff) buff.lines.push_back(line);
+            else if (inBuff) {
+                if (std::regex_search(line, m, kLasting)) buff.duration = std::stod(m[1].str());
+                buff.lines.push_back(line);
+            }
             // Fixate: "Casts the skill and Marks enemies within 10m" (a Mark source, owner: always up).
             else if (normalizeText(line).starts_with("casts the skill and marks enemies")) addLine(b, line, "Skill: " + name);
         }
@@ -1053,6 +1062,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
             card && (cardTags(*card) & bit(SkillTag::Summon)))
             b.config.flags.try_emplace("has minions", true);
+    // "Triggers ... while standing still": the player stops now and then to trigger it (owner, 2026-11-02).
+    b.config.flags.try_emplace("stands still to trigger gear skills", true);
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
     for (const Mod& m : b.mods.mods()) {
@@ -1114,6 +1125,21 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const nlohmann::json* card = data.skill(name);
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
+        // "The supported skill gains the Cold Tag" (Chromatic Shot: Condensed Cold and its Fire, Lightning and Erosion
+        // forms): on the support's card only, not in its rolled lines, so read from there. The tag counts for the
+        // skill's level ("+3 Cold Skill Level") and every "Cold Skill" line.
+        static const std::regex kGainsTag(R"(^the supported skill gains the (\w+) tag$)", std::regex::icase);
+        for (const auto& sup : s.value("supports", nlohmann::json::array())) {
+            const nlohmann::json* supCard = sup.is_object() ? data.skill(sup.value("name", "")) : nullptr;
+            if (!supCard) continue;
+            for (const auto& block : supCard->value("description", nlohmann::json::array()))
+                for (const auto& l : block) {
+                    std::smatch tm;
+                    const std::string text = l.is_string() ? l.get<std::string>() : "";
+                    if (std::regex_match(text, tm, kGainsTag))
+                        if (const auto tag = skillTagFromString(tm[1].str())) tags |= bit(*tag);
+                }
+        }
         const int level = s.value("fixed_level", false) ? s.value("level", kBaseSkillLevel)
                                                         : skillLevel(b, tags, s.value("level", kBaseSkillLevel));
         b.skillLevels[name] = level;
@@ -1537,6 +1563,9 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
     b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");
+    // Two weapons held: dual wielding, whatever the Config says (as SkillDps), so its block and "while Dual Wielding"
+    // lines reach the defences too.
+    if (b.weapons.size() >= 2) b.config.flags["dual wielding"] = true;
 
     // Life and Mana states (owner, 2026-11-02): from what the seals leave, as Config switches a build can set (some
     // consume Life or Mana to hold one). Sealed Life counts as lost (Config "life lost", %, sets it). Low is under 35%

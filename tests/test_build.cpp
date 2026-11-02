@@ -664,6 +664,12 @@ GameData attackData() {
                            "effects of Elixir Skills)"}}}}}}}}}}});
     d.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Cold"}},
                              {"stats", {{"Cast Speed", "2"}, {"Main Stat", "Intelligence"}}}, {"levels", spell}};
+    // A canvas support whose tag grant is on its card only (Chromatic Shot: Condensed Cold and its forms).
+    d.skills["Test Condensed Fire (Noble)"] = {
+        {"name", "Test Condensed Fire (Noble)"}, {"tags", {"Support", "Fire"}},
+        {"description", {{"Supports Test Bolt", "The supported skill gains the Fire Tag"},
+                         {"Converts 100% of the supported skill's Physical Damage to Fire Damage"}}},
+        {"levels", nlohmann::json::array()}};
     // Terra skills: a ground one (Frost Terra) and an eruption one (Fallen Star).
     nlohmann::json ground = nlohmann::json::array(), star = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i) {
@@ -3050,32 +3056,54 @@ TEST_CASE("Gemma's Frostbite: Deepfreeze's upper limit, additional Frostbite Eff
 }
 
 TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nether King's Tangle Damage per minion Life") {
-    // Owner, 2026-11-01: each Tangle casts at your Cast Speed; the Tangles sit on Synthetic Troop minions.
-    auto tangled = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object()) {
+    // Owner, 2026-11-01: each Tangle casts at your Cast Speed. Owner, 2026-11-02: 1 Tangle affects a target at a time
+    // (more with "You can apply N additional Tangle(s) to enemies"), unless the Nether King's "Tangle attaches to Minions
+    // instead of enemies" puts them on the build's minions, where all of them work.
+    auto tangled = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
+                      bool minions = false) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = "Test Bolt";
         build["skills"]["active"][0]["name"] = "Test Bolt";
         build["skills"]["active"][0]["supports"] = {{{"name", "Spell Tangle"}}};
         nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
         for (const char* l : lines) ring["lines"].push_back(l);
+        if (minions) {
+            build["skills"]["active"].push_back({{"name", "Test Magus"}});
+            ring["lines"].push_back("Tangle attaches to Minions instead of enemies");
+        }
         build["items"].push_back(ring);
         if (!vars.empty()) build["config"]["vars"] = vars;
         return calculateMainSkillDps(loadBuild(attackData(), build));
     };
     const SkillDpsResult plain = skillWith("Test Bolt", {});
-    const SkillDpsResult two = tangled({});
+    const SkillDpsResult one = tangled({});
     CHECK(plain.tangles == 1.0);
+    CHECK(one.tangles == 1.0);
+    CHECK(one.dps == Approx(plain.dps));
+    CHECK(tangled({"+2 Max Tangle Quantity"}).tangles == 1.0);
+    CHECK(tangled({"+2 Max Tangle Quantity", "You can apply 1 additional Tangle(s) to enemies"}).tangles == 2.0);
+    // On minions: every Tangle works.
+    const SkillDpsResult two = tangled({}, {}, true);
     CHECK(two.tangles == 2.0);
-    CHECK(two.dps == Approx(plain.dps * 2));
-    CHECK(tangled({"+2 Max Tangle Quantity"}).tangles == 4.0);
-    CHECK(tangled({"+5 Max Tangle Quantity"}).tangles == 4.0);
+    CHECK(tangled({"+2 Max Tangle Quantity"}, {}, true).tangles == 4.0);
+    CHECK(tangled({"+5 Max Tangle Quantity"}, {}, true).tangles == 4.0);
+    CHECK(tangled({"+2 Max Tangle Quantity"}, {}, true).dps == Approx(two.dps * 2));
+    // The line without minions in the build does nothing.
+    CHECK(tangled({"Tangle attaches to Minions instead of enemies"}).tangles == 1.0);
+    // Dormant Entanglement (tlidb): +40% additional Tangle Damage for each inactivated Tangle: 4 Tangles, 1 active, 3
+    // inactive is +120%; on minions none is inactive.
+    CHECK(tangled({"+2 Max Tangle Quantity", "Has Dormant Entanglement"}).dps ==
+          Approx(tangled({"+2 Max Tangle Quantity"}).dps * 2.2));
+    CHECK(tangled({"+2 Max Tangle Quantity", "Has Dormant Entanglement"}, {}, true).dps ==
+          Approx(tangled({"+2 Max Tangle Quantity"}, {}, true).dps));
+    CHECK(parseModLine("Has Dormant Entanglement").mods.at(0).stat == "DormantEntanglement");
     // "+1% additional Tangle Damage for every 80 Max Life the nearest Synthetic Troop Minion has, up to +130%": the
     // minion's Max Life is the Config's; Tangles only.
     const char* nether = "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the nearest "
                          "Synthetic Troop Minion has, up to +130%";
-    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}).dps == Approx(two.dps * 2.0));
-    CHECK(tangled({nether}, {{"synthetic troop max life", 20000}}).dps == Approx(two.dps * 2.3));
-    CHECK(tangled({nether}).dps == Approx(two.dps));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}).dps == Approx(one.dps * 2.0));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 20000}}).dps == Approx(one.dps * 2.3));
+    CHECK(tangled({nether}).dps == Approx(one.dps));
     CHECK(skillWith("Test Bolt", {nether}, {{"synthetic troop max life", 8000}}).dps == Approx(plain.dps));
 }
 
@@ -3147,6 +3175,59 @@ TEST_CASE("Lines the inert keywords used to drop (audit 2026-11-02): enemy debuf
     const SkillDpsResult withMagus = calculateMainSkillDps(loadBuild(attackData(), build));
     build["items"].back()["lines"] = nlohmann::json::array();
     CHECK(withMagus.hitDps == Approx(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps * 1.39));
+}
+
+TEST_CASE("A support's \"The supported skill gains the Fire Tag\" counts for the skill's level and its tag lines") {
+    // Chromatic Shot: Condensed Cold's tag grant is on its card only, not in the canvas support's rolled lines.
+    auto run = [](bool condensed) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        if (condensed)
+            build["skills"]["active"][0]["supports"] = {
+                {{"name", "Test Condensed Fire (Noble)"}, {"stars", 1}, {"lines", nlohmann::json::array()}}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+3 Fire Skill Level"}}});
+        return loadBuild(attackData(), build);
+    };
+    const BuildState plain = run(false), fire = run(true);
+    CHECK((plain.main.tags & bit(SkillTag::Fire)) == 0);
+    CHECK((fire.main.tags & bit(SkillTag::Fire)) != 0);
+    CHECK(fire.skillLevels.at("Test Bolt") == plain.skillLevels.at("Test Bolt") + 3);
+}
+
+TEST_CASE("Euphoria buffs worded otherwise (Ice Bond, Arcane Circle, Speed Phantom) and lines when having Hasten") {
+    // Owner, 2026-11-02: Ice Bond is up all the time; Arcane Circle counts the dummy as 5 enemies; Speed Phantom's
+    // stacks are Config "remnant stacks", 1 by default.
+    const double plain = skillWith("Test Bolt", {}).hitDps;
+    const ParseResult ice = parseModLine("While the buff is active, the character's other skills +24% additional Cold Damage "
+                                         "against Frostbitten enemies");
+    REQUIRE(ice.ok);
+    CHECK(ice.mods.at(0).stat == "Damage");
+    CHECK(ice.mods.at(0).type == ModType::Additional);
+    CHECK(ice.mods.at(0).conditions.at(0).flag == "frostbitten");
+    const char* arcane = "Each buff grants 2.35% additional Spell Damage. Stacks up to 15 times.";
+    CHECK(skillWith("Test Bolt", {arcane}).hitDps == Approx(plain * (1.0 + 0.0235 * 5)));
+    CHECK(skillWith("Test Bolt", {arcane}, {{"enemy count", 20.0}}).hitDps == Approx(plain * (1.0 + 0.0235 * 15)));
+    const char* remnant = "For every 1 stack(s) of Euphoria, 2.5% additional Spell Damage, up to 8 stacks, lasting for 1.2s";
+    CHECK(skillWith("Test Bolt", {remnant}).hitDps == Approx(plain * 1.025));
+    CHECK(skillWith("Test Bolt", {remnant}, {{"remnant stacks", 4.0}}).hitDps == Approx(plain * 1.1));
+    CHECK(skillWith("Test Bolt", {remnant}, {{"remnant stacks", 12.0}}).hitDps == Approx(plain * 1.2));
+    // "+8% Attack Speed, Cast Speed, and Movement Speed when having Hasten" counts while the build has Hasten.
+    const char* when = "+8% Attack Speed, Cast Speed, and Movement Speed when having Hasten";
+    CHECK(skillWith("Test Bolt", {"Has Hasten", when}).castsPerSecond > skillWith("Test Bolt", {"Has Hasten"}).castsPerSecond);
+    CHECK(skillWith("Test Bolt", {when}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
+}
+
+TEST_CASE("Dual wielding's +30% Attack Block reaches the defences, with the lines while Dual Wielding") {
+    const Defences one = calculateDefences(loadBuild(attackData(), attackBuild(false, false)));
+    const Defences two = calculateDefences(loadBuild(attackData(), attackBuild(true, false)));
+    CHECK(two.attackBlock == Approx(one.attackBlock + constants::kDualWieldAttackBlock));
+    CHECK(two.spellBlock == Approx(one.spellBlock));
+    nlohmann::json build = attackBuild(true, false);
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+10% Attack and Spell Block while Dual Wielding"}}});
+    const Defences lined = calculateDefences(loadBuild(attackData(), build));
+    CHECK(lined.attackBlock == Approx(two.attackBlock + 10.0));
+    CHECK(lined.spellBlock == Approx(two.spellBlock + 10.0));
 }
 
 TEST_CASE("Second round of dropped lines (owner, 2026-11-02): Life/Mana states, Low Life enemies, resistances, stacks") {
@@ -4018,7 +4099,7 @@ TEST_CASE("Blessings sit at max when gained on the dummy; the Config sets fewer,
           Approx(plain * 1.2));
 }
 
-TEST_CASE("Divine Grace: every Blessing stack is +4% additional damage (multiplies), each Blessing's max fixed at 4") {
+TEST_CASE("Divine Grace: +4% additional damage per Blessing stack, adding within a Blessing, multiplying across them") {
     // A Blending Ritual (tlidb's Belt page), worn by the owner on Omni-Elixir Notes. It caps every Blessing at 4, max
     // stack bonuses and permanent stacks included (owner, 2026-10-28). ASSUMED: the change replaces Sacrifice's.
     const char* grace = "[Divine Grace] Changes the base effect of all Blessings to: +4% additional damage and -4% additional "
@@ -4029,13 +4110,18 @@ TEST_CASE("Divine Grace: every Blessing stack is +4% additional damage (multipli
     const char* sacrifice = "[Sacrifice] Changes the base effect of Tenacity Blessing to: +8% additional damage";
     const double plain = skillWith("Test Bolt", {}).hitDps;
     CHECK(skillWith("Test Bolt", {grace, fixed}).hitDps == Approx(plain));
-    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit}).hitDps == Approx(plain * std::pow(1.04, 4)));
-    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, "+2 to Max Focus Blessing Stacks"}).hitDps ==
-          Approx(plain * std::pow(1.04, 4)));
+    // A Blessing's stacks add up (4 x 4% = +16%); different Blessings multiply (owner, 2026-11-02).
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit}).hitDps == Approx(plain * 1.16));
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, "+2 to Max Focus Blessing Stacks"}).hitDps == Approx(plain * 1.16));
     CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, "Own 2 additional stacks of Focus Blessing"}).hitDps ==
-          Approx(plain * std::pow(1.04, 4)));
-    CHECK(skillWith("Test Bolt", {grace, fixed, "Own 2 additional stacks of Focus Blessing"}).hitDps == Approx(plain * std::pow(1.04, 2)));
-    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, tenacityOnHit, sacrifice}).hitDps == Approx(plain * std::pow(1.04, 8)));
+          Approx(plain * 1.16));
+    CHECK(skillWith("Test Bolt", {grace, fixed, "Own 2 additional stacks of Focus Blessing"}).hitDps == Approx(plain * 1.08));
+    CHECK(skillWith("Test Bolt", {grace, fixed, focusOnHit, tenacityOnHit, sacrifice}).hitDps == Approx(plain * 1.16 * 1.16));
+    // Its damage taken multiplies with every stack (owner, 2026-11-02): 4 stacks take 0.96^4 in the defences.
+    const SkillDpsResult without = skillWith("Test Bolt", {fixed, focusOnHit});
+    const SkillDpsResult graced = skillWith("Test Bolt", {grace, fixed, focusOnHit});
+    CHECK(graced.defences.physicalEhp.taken == Approx(without.defences.physicalEhp.taken * std::pow(0.96, 4)));
+    CHECK(graced.defences.fireEhp.taken == Approx(without.defences.fireEhp.taken * std::pow(0.96, 4)));
 }
 
 TEST_CASE("Blessings: additional stacks, max stack sharing, sources that need the build, stack conditions") {
@@ -5131,14 +5217,23 @@ TEST_CASE("Standing still: hammer lines, The Brave: Static and a gear-triggered 
     CHECK(parseModLine("Removes the effect when no longer standing still", "test").inert);
     CHECK(parseModLine("Has Lv. 25 Precise: Rejuvenation while standing still", "test").inert);
     // Aim triggered while standing still: Euphoria is up 6 s of its 10 s cooldown, so +35% x 0.6 for a Projectile skill;
-    // +50% Cooldown Recovery Speed makes it 6 s of 6.67 s (x 0.9). Moving, no Aim.
+    // +50% Cooldown Recovery Speed makes it 6 s of 6.67 s (x 0.9). Moving too: the player stops now and then to trigger
+    // it (owner, 2026-11-02); Config "stands still to trigger gear skills" off, no Aim.
     const char* trigger = "Triggers Lv. 20 Test Aim while standing still. Interval: 1 s";
     const SkillDpsResult arrows = run("Test Arrows", {}), aimed = run("Test Arrows", {trigger}),
                          faster = run("Test Arrows", {trigger, "+50% Cooldown Recovery Speed"});
     CHECK(aimed.averageHit == Approx(arrows.averageHit * (1.0 + 0.35 * 0.6)));
     CHECK(aimed.castsPerSecond < arrows.castsPerSecond);
     CHECK(faster.averageHit == Approx(arrows.averageHit * (1.0 + 0.35 * 0.9)));
-    CHECK(run("Test Arrows", {trigger}, false).averageHit == Approx(arrows.averageHit));
+    CHECK(run("Test Arrows", {trigger}, false).averageHit == Approx(aimed.averageHit));
+    {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Arrows";
+        b["skills"]["active"] = nlohmann::json::array({{{"name", "Test Arrows"}}});
+        b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {trigger}}});
+        b["config"]["flags_off"] = {"stands still to trigger gear skills"};
+        CHECK(calculateMainSkillDps(loadBuild(data, b)).averageHit == Approx(arrows.averageHit));
+    }
     // Not a Projectile or Beam skill: no damage from Euphoria.
     CHECK(run("Test Strike", {trigger}).averageHit == Approx(plain.averageHit));
 }

@@ -43,7 +43,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -79,7 +79,7 @@ bool isModelledStat(std::string_view stat) {
         "WarcryCooldownRecoverySpeed", "NumbedEffect", "FrailEffect", "FelineStimulantSource", "MaxFelineStimulant", "PenFromMinElementalResistance", "SpellDamageAlsoAttack", "TrinityMultiplier", "MysticMercurySource", "RealmDrain", "MysticRetain", "BaptismRecord", "BaptismPts", "BaptismInfiltration", "MysticMercuryEffect", "RealmOfMercuryEffect", "PureHeartSource", "MaxPureHeart", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
         "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion", "RippleChance", "RipplePercent",
-        "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase", "AllBlessingBase", "BlessingMaxFixed",
+        "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase", "AllBlessingBase", "AllBlessingTaken", "BlessingMaxFixed",
         // Blessings gained only in ways a dummy test never triggers: no stacks unless set in the Config.
         "FocusBlessingSourceOffDummy", "AgilityBlessingSourceOffDummy", "TenacityBlessingSourceOffDummy",
         "AgilityBlessingSourceSpellBurst", "TenacityBlessingSourceSpellBurst", "FocusBlessingSourceFrostbite",
@@ -340,6 +340,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Storm Field's Currents: the dummy and you (owner); minions add more. Tidewell: the dummy sits at 5 Slow stacks.
     if (!cfg.var("currents targets")) cfg.vars["currents targets"] = 2.0;
     if (!cfg.var("slow stacks")) cfg.vars["slow stacks"] = 5.0;
+    // Speed Phantom's Euphoria: a stack per enemy hit by a Remnant explosion; 1 Remnant by default (owner, 2026-11-02).
+    if (!cfg.var("remnant stacks")) cfg.vars["remnant stacks"] = 1.0;
 
     VarResolver resolver;
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {
@@ -632,9 +634,23 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.tangles = tangled ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
     // Each Tangle attaches to a target once and only one becomes active there; "You can apply 1 additional Tangle(s) to
     // enemies" lets one more attach. I Am the Ultimate One lets every Tangle attach, so the line does nothing for it
-    // (owner, 2026-10-30). ASSUMED: Spell Tangle's sit on Synthetic Troop minions (owner's build), so all of them work.
-    if (s.clockworkCore && !build.tanglesAlwaysAttach) r.tangles = std::min(r.tangles, 1.0 + base("TangleAttach"));
+    // (owner, 2026-10-30). Spell Tangle's too (owner, 2026-11-02: 1 per target unless Peculiar Vibe or the crafted
+    // necklace line adds more), unless the Nether King's "Tangle attaches to Minions instead of enemies" puts them on
+    // the build's minions, where every one works.
+    const bool onMinions = flagSet("TangleOnMinions") && cfg.flag("has minions");
+    if (tangled && !build.tanglesAlwaysAttach && !onMinions) r.tangles = std::min(r.tangles, 1.0 + base("TangleAttach"));
     if (tangled) cfg.vars["activated tangles"] = r.tangles;
+    // Dormant Entanglement (tlidb hover): "+40% additional Tangle Damage for each inactivated Tangle", the Tangles past
+    // the ones that attach.
+    if (tangled && flagSet("DormantEntanglement")) {
+        const double inactive = std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) - r.tangles;
+        if (inactive > 0.0) {
+            Mod m = builtin("Damage", ModType::Additional, 40.0 * inactive,
+                            std::format("Dormant Entanglement ({:g} inactivated Tangles)", inactive));
+            m.requiredTags = bit(SkillTag::Tangle);
+            db.add(m);
+        }
+    }
 
     // Blessings (tlidb manual): base max 4 stacks, 10 s, every stack refreshed on gaining one. With a source the dummy
     // triggers, the regular stacks sit at max (owner); the Config ("<type> blessing") sets fewer. "Additional" stacks
@@ -871,13 +887,26 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (maxAgility >= std::max(maxFocus, maxTenacity)) cfg.flags["agility blessing max highest"] = true;
     if (maxTenacity >= std::max(maxFocus, maxAgility)) cfg.flags["tenacity blessing max highest"] = true;
     // The Blessings' own effects take the exact (possibly time-averaged) stack count.
-    // Divine Grace replaces every Blessing's base effect with +X% additional damage per stack, each stack multiplying.
+    // Divine Grace replaces every Blessing's base effect with +X% additional damage per stack: a Blessing's stacks add
+    // up, and the three Blessings multiply each other (owner, 2026-11-02: 4 stacks each is 1.16^3).
     // ASSUMED: it also replaces Sacrifice's Tenacity effect.
     if (const Mod* all = db.findOverride("AllBlessingBase", ctx)) {
         const double stacks = focus + agility + tenacity;
         if (stacks > 0)
-            db.add(builtin("Damage", ModType::Additional, (std::pow(1.0 + all->value / 100.0, stacks) - 1.0) * 100.0,
-                           std::format("Blessings, Divine Grace ({:g} stacks)", stacks)));
+            db.add(builtin("Damage", ModType::Additional,
+                           ((1.0 + all->value * focus / 100.0) * (1.0 + all->value * agility / 100.0) *
+                                (1.0 + all->value * tenacity / 100.0) - 1.0) * 100.0,
+                           std::format("Blessings, Divine Grace ({:g} Focus, {:g} Agility, {:g} Tenacity)", focus, agility, tenacity)));
+        // Its "-4% additional damage taken (multiplies)": every stack multiplies (owner, 2026-11-02). The defences were
+        // worked out before the stacks were known, so again with it.
+        if (const Mod* taken = db.findOverride("AllBlessingTaken", ctx); taken && stacks > 0) {
+            BuildState graced = build;
+            for (const Mod& m : elixirs) graced.mods.add(m);
+            graced.mods.add(builtin("IncomingDamage", ModType::Additional,
+                                    (std::pow(1.0 + taken->value / 100.0, stacks) - 1.0) * 100.0,
+                                    std::format("Blessings, Divine Grace ({:g} stacks)", stacks)));
+            r.defences = calculateDefences(graced);
+        }
     } else if (focus > 0) {
         db.add(builtin("Damage", ModType::Additional, 5.0 * focus, "Focus Blessing"));
     }
@@ -1121,6 +1150,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     // Hasten (tlidb "Quickness"): additionally +8% attack and cast speed.
     if (flagSet("Hasten") || cfg.flag("hasten")) {   // scaled by "+X% Hasten Effect"
+        cfg.flags.try_emplace("hasten", true);         // "... when having Hasten"
         for (const char* stat : {"CastSpeed", "AttackSpeed"}) {
             Mod m = builtin(stat, ModType::Additional, 8.0, "Hasten");
             m.effectStat = "HastenEffect";

@@ -338,6 +338,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         // Spell Tangle: the main skill is cast as Tangles (Build.cpp, SkillDps).
         {"is cast as a spell tangle", "SpellTangle"},
         {"deems the enemy at low life", "DeemEnemyLowLife"},
+        {"has dormant entanglement", "DormantEntanglement"},
+        {"tangle attaches to minions instead of enemies", "TangleOnMinions"},
         {"loses fervor", "LosesFervor"},
         {"non-full life state will be considered as low life", "NonFullLifeIsLow"},
         // On Critical Strike: up while the skill can crit (as Mark on crit).
@@ -443,7 +445,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
            R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
-           R"(has dormant entanglement|automatically summons|)"
+           R"(automatically summons|)"
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
            R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
            R"(secondary icy blades|)"
@@ -2655,6 +2657,16 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^([+-]?[\d.]+)% additional (.*damage) taken by (?:nearby enemies|enemies within [\d.]+ ?m)$)"), "proximity debuff $1 $2"},
         {re(R"(^every [\d.]+ ?s, \+?([\d.]+)% additional damage taken for enemies within [\d.]+ ?m\. stacks up to (\d+) times?$)"),
          "proximity stacked debuff $1 $2"},
+        // Euphoria buffs (owner, 2026-11-02). Ice Bond: "While the buff is active, the character's other skills +24%
+        // additional Cold Damage against Frostbitten enemies". Arcane Circle: "Each buff grants 2.35% additional Spell
+        // Damage. Stacks up to 15 times", a stack per enemy entering, the dummy counted as 5 (the enemy count). Speed
+        // Phantom: "For every 1 stack(s) of Euphoria, 2.5% additional Spell Damage, up to 8 stacks, lasting for 1.2s", a
+        // stack per Remnant explosion hit, Config "remnant stacks" (1 by default).
+        {re(R"(^while the buff is active, the character's other skills (.+)$)"), "$1"},
+        {re(R"(^each buff grants \+?([\d.]+)% (additional [^.]+?)\. stacks up to (\d+) times?\.?$)"),
+         "+$1% $2 for each enemy affected. stacks up to $3 times"},
+        {re(R"(^for every 1 stacks?(?:\(s\))? of euphoria, \+?([\d.]+)% additional ([^,]*?)damage, up to (\d+) stacks, lasting for [\d.]+ ?s$)"),
+         "euphoria per remnant stack $1 $3 $2"},
         // Second round (owner's rules, 2026-11-02).
         // Discord of the Second Will: every Crowd Control effect it can pick (all but Freeze and Knockback) is up.
         {re(R"(^when dealing damage, inflicts a random crowd control effect \(except freeze and knockback\), prioritizing effects that have not yet been inflicted(?:\. interval: ?[\d.]+ ?s)?\.?$)"),
@@ -3450,6 +3462,14 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        r.push_back(Rule{re(R"(^euphoria per remnant stack ([\d.]+) (\d+) ?(.*)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[3].str(), mod, err)) return false;
+                             mod.per = PerStat{.var = "remnant stacks", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^supported skill debuff ([\d.]+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("DamageTaken", ModType::Additional, std::stod(m[1].str())));
@@ -3561,9 +3581,11 @@ const std::vector<Rule>& wholeLineRules() {
         // Divine Grace (a Blending Ritual, owner's hover 2026-10-28): "Changes the base effect of all Blessings to: +4%
         // additional damage and -4% additional damage taken (multiplies) | Max stacks of each Blessing: 4".
         r.push_back(Rule{re(std::string(R"(^changes the base effect of all blessings to: )") + kNum +
-                            R"(% additional damage(?: and [+-]?[\d.]+% additional damage taken)?$)"),
+                            R"(% additional damage(?: and ([+-]?[\d.]+)% additional damage taken)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("AllBlessingBase", ModType::Override, std::stod(m[1].str())));
+                             // "-4% additional damage taken (multiplies)": every stack multiplies (SkillDps, defences).
+                             if (m[2].matched) out.push_back(make("AllBlessingTaken", ModType::Override, std::stod(m[2].str())));
                              return true;
                          }});
         r.push_back(Rule{re(R"(^max stacks of each blessing: (\d+)$)"),
@@ -3914,12 +3936,14 @@ const std::vector<Rule>& wholeLineRules() {
                          [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out, "used mobility skill recently");
                          }});
-        // Heels of Hands: "Triggers Lv. 20 Aim while standing still. Interval: 1 s".
+        // Heels of Hands: "Triggers Lv. 20 Aim while standing still. Interval: 1 s". A player stands still for a moment
+        // every so often to trigger it and the buff lasts while moving (owner, 2026-11-02): its own Config switch, on
+        // by default (Build.cpp), not "standing still while attacking".
         r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) while standing still(?:\. cooldown: [\d.]+ ?s)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
                              mod.group = m[2].str();
-                             mod.conditions.push_back({"standing still while attacking"});
+                             mod.conditions.push_back({"stands still to trigger gear skills"});
                              out.push_back(std::move(mod));
                              return true;
                          }});
