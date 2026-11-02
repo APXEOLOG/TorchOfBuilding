@@ -812,6 +812,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         for (const auto& [kind, flag] : {std::pair{"Sword", "wielding a sword"}, {"Axe", "wielding an axe"},
                                          {"Hammer", "wielding a hammer"}, {"Dagger", "wielding a dagger"}, {"Claw", "wielding claws"}})
             if (type.ends_with(kind)) b.config.flags[flag] = true;
+        if (type.ends_with("Wand") || type.ends_with("Tin Staff")) b.config.flags["wielding a wand or tin staff"] = true;
     }
     if (!offHandWorn) b.config.flags["off-hand slot empty"] = true;   // "when your off-hand weapon slot is empty"
     if (cfg.contains("enemy")) {

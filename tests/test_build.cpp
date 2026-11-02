@@ -5753,6 +5753,11 @@ TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and 
     CHECK_FALSE(held.config.flag("holding a two-handed weapon"));
     CHECK_FALSE(held.config.flag("off-hand slot empty"));
     CHECK(loadBuild(attackData(), attackBuild(false, false)).config.flag("off-hand slot empty"));
+    CHECK_FALSE(held.config.flag("wielding a wand or tin staff"));
+    // Prophet: Mind Blade's "when (not) wielding a Wand or Tin Staff" (coverage pass, 2026-11-03).
+    nlohmann::json caster = attackBuild(false, false);
+    caster["items"][0]["craft"] = {{"type", "Tin Staff"}};
+    CHECK(loadBuild(attackData(), caster).config.flag("wielding a wand or tin staff"));
 
     // Owner, 2026-10-31: Thunder Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade.
     GameData data = attackData();

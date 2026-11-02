@@ -402,6 +402,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frail when dealing spell damage", "InflictFrail"},
         {"gains spell aggression when casting a spell skill", "GainSpellAggression"},
         {"gains attack aggression when casting an attack skill", "GainAttackAggression"},
+        // Coverage pass, 2026-11-03: the same Aggression worded otherwise (the dummy is hit).
+        {"has spell aggression", "GainSpellAggression"},
+        {"gains attack aggression on hit", "GainAttackAggression"},
         // Kitty Express: its Feline Stimulant is at max on the dummy (owner, 2026-10-31).
         {"has attack aggression when reaching max feline stimulant stacks", "GainAttackAggression"},
         {"has hasten", "Hasten"},
@@ -678,13 +681,16 @@ const std::vector<std::regex>& inertPatterns() {
         re(R"(^[+-]?\d+(?:\.\d+)?% (?:additional )?damage dealt by (?:[a-z]+ )?enemies$|^does not render this gear bound|)"
            R"(^[+-]?\d+(?:\.\d+)?% curse effect against you$)"),
         // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
-        re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate )?)"
-           R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by ultimate)?\.?$)"),
+        re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate |enhanced skill )?)"
+           R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by (?:ultimate|enhanced skills))?)"
+           R"((?: when any two of strength, dexterity, and intelligence are equal)?\.?$)"),
         // Burning Shot's explosion radius and Ignition's spread: other targets only, the dummy is one.
         re(R"(^when a projectile hits, [+-]?[\d.]+% base radius for the explosion|)"
            R"(^when the supported skill's projectiles cause an explosion, spreads \d+ stack of ignite)"),
         // Component labels on skill cards ("Icy Lances:", "Artificial Moon:"); the loader reads them.
         re(R"(^[a-z' -]+:$)"),
+        // A Memory Revival affix's hero restriction ("Hero Trait Exclusive: Scent Weaver Sage|Licorice Note").
+        re(R"(^hero trait exclusive: .*$)"),
     };
     return k;
 }
@@ -779,7 +785,7 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
         // Jumps (tlidb Chain manual): "+4 Jumps for the supported skill".
-        r.push_back(Rule{re(R"(^([+-]?\d+) jumps?$)"),
+        r.push_back(Rule{re(R"(^([+-]?\d+) jumps?(?: for the skill)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("Jumps", ModType::Base, std::stod(m[1].str())));
                              return true;
@@ -2037,7 +2043,8 @@ const std::vector<Rule>& rules() {
         // Extra damage of another type: "Adds 30% of Physical Damage as Fire Damage". group = "<from>><to>". Several
         // types ("... as Fire, Cold, and Lightning Damage") each gain the %.
         // "Adds 12% of Elemental Damage as Erosion Damage": each of Fire, Cold and Lightning gains it.
-        r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% of (physical|fire|cold|lightning|erosion|elemental) damage (?:as|to) )"
+        // Prophet: Mind Blade leaves out the "of" ("Adds 30% Physical Damage as Cold Damage when not wielding ...").
+        r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% (?:of )?(physical|fire|cold|lightning|erosion|elemental) damage (?:as|to) )"
                                                           R"(((?:physical|fire|cold|lightning|erosion)(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion))*) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              static const std::regex kType(R"(physical|fire|cold|lightning|erosion)");
@@ -2720,6 +2727,13 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^\+?[\d.]+% chance to blind the target on hit$)"), "inflicts blind"},
         {re(R"(^\+?[\d.]+% chance to weaken the enemy for every \d+ command when hit by a minion summoned by the supported skill$)"),
          "inflicts weaken"},
+        // Coverage pass, 2026-11-03, the same rule: a support's or the follower's Weaken and Paralysis, Paralysis on
+        // Nearby enemies (the dummy is in Proximity), and the follower's Frail (its debuffs reach the enemy).
+        {re(R"(^(?:the supported skill |this skill )?inflicts (weaken|paralysis) on hit$)"), "inflicts $1"},
+        {re(R"(^there is an? \+?[\d.]+% chance to inflict weaken (?:when the supported skill deals damage|on enemies within [\d.]+ ?m of this unit when casting the supported skill)$)"),
+         "inflicts weaken"},
+        {re(R"(^nearby enemies are paralyzed$)"), "inflicts paralysis"},
+        {re(R"(^inflicts frail on the enemy when this skill deals damage$)"), "inflicts frail when dealing spell damage"},
         // Nether King's Divinity: "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the
         // nearest Synthetic Troop Minion has, up to +130%" (owner, 2026-11-01: the Tangles sit on Synthetic Troop minions).
         {re(R"(^when tangle casts a skill, \+?([\d.]+)% additional tangle damage for every (\d+) max life the nearest synthetic troop minion has, up to \+?([\d.]+)%$)"),
@@ -4429,6 +4443,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         result.error = "empty line";
         return result;
     }
+    // A Spirit Magus' own Enhanced Skill damage, as its other damage in inertPatterns() (before the fixed patterns, which
+    // would stop at "enhanced").
+    static const std::regex kSpiritMagusEnhanced = re(R"(^[+-]?[\d.]+% additional (?:\w+ )?spirit magus enhanced skill damage\b.*$)");
+    if (std::regex_match(s, kSpiritMagusEnhanced)) {
+        result.ok = true;
+        result.inert = true;
+        return result;
+    }
     if (tryFixed(s, result, source)) return result;
     // Whole lines with no DPS effect whose later sentence would otherwise parse on its own. Centralize: "Consumes half
     // of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed" (the dummy never hits you).
@@ -4448,7 +4470,68 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
                                              R"((?:electric spear )?forks up to \d+ times?(?:\(s\))?|forks into \d+ projectiles?(?:\(s\))? by default|)"
                                              R"(bonuses to projectile quantity apply to the number of secondary projectiles for each fork, up to \+\d+|)"
                                              R"(secondary projectiles launched by this skill cannot return or be recalled\.?)$)");
-    if (std::regex_match(s, kInertWhole)) {
+    // Coverage pass, 2026-11-03: whole lines the owner's dummy rules already settle.
+    static const std::regex kDummyRules = re(
+        // The dummy is never defeated (owner): effects that only start on a defeat.
+        R"(^(?:[+-]?[\d.]+% additional damage for the explosions generated when the supported skill defeats an enemy|)"
+        R"([+-]?[\d.]+% additional damage for the next focus skill triggered for each enemy defeated\b.*|)"
+        R"((?:the supported skill )?gains [\d.]+ focus pts (?:for each enemy defeated|upon defeating an enemy)\b.*|)"
+        R"([+-]?[\d.]+% chance to (?:gain attack aggression|gain blur|refresh duration) on defeat(?: while the skill lasts)?|)"
+        R"([+-]?[\d.]+% current cooldown (?:for this skill )?upon defeating an enemy\b.*|)"
+        R"(after defeating enemies, projectiles fired by this skill .*|)"
+        R"(for every \+?1 max frostbite rating, [\d.]+% chance (?:for the supported skill )?to trigger the supported skill upon defeating an enemy|)"
+        R"([+-]?\d+ jumps?(?:\(s\))? for the skill when the supported skill defeats an enemy|)"
+        R"(loses \d+ points?(?:\(s\))? of order on defeat|)"
+        R"(when defeating (?:an enemy|the enemies), this skill .*|when defeating the enemies, [+-]?[\d.]+% chance to be triggered again .*|)"
+        R"(when the supported skill(?:'s clones)? defeats? an enemy, .*|)"
+        // The dummy never attacks or hits you (owner): evading, being hit, taking damage, losing Life to damage.
+        R"([+-]?[\d.]+% chance to gain blur when evading|)"
+        R"([+-]?[\d.]+% chance to (?:be traumatized|wilt) when (?:you are )?hit by a cursed enemy|)"
+        R"([+-]?[\d.]+% vigilance effect gained by the supported skill if damage was taken in the last [\d.]+ ?s|)"
+        R"(gains \d+ stacks?(?:\(s\))? of buff for every [\d.]+% of max life lost to damage|)"
+        R"(when hit while having at least \d+ stacks?(?:\(s\))? of agility blessing, .*deflection\b.*|)"
+        // Effects on you: Crowd Control and ailments you receive, damage you deal to yourself.
+        R"(effects of control effects received [+-]?[\d.]+%|[+-]?[\d.]+% (?:ignite|numbed|paralysis) effect received|)"
+        R"(inflicts trauma that deals [\d.]+ damage on yourself on critical strike|takes [\d.]+ true damage every [\d.]+ ?s|)"
+        // Area and radius do nothing on one target (owner); projectile spread waits for a shotgun setting (owner,
+        // 2026-10-27); aiming and targeting.
+        R"([+-]?[\d.]+% (?:additional )?(?:warcry|burst|explosion) area(?: for the supported skill)?|)"
+        R"([+-]?[\d.]+% base radius for (?:each explosion|the explosions(?:'s| of the supported skill's) projectiles)|)"
+        R"(for each stack of debuff, [+-]?[\d.]+% base radius for explosions generated by the supported skill|)"
+        R"(when a projectile(?: of the supported skill)? hits, for every 1 frostbite rating the enemy has, [\d.]+% base radius for the generated explosion\b.*|)"
+        R"(when at stage \d+ or higher, [+-]?[\d.]+% base radius for the skill|)"
+        R"([+-]?[\d.]+% (?:jump radius and tracking radius|mechanical part pick-up radius|turmoil radius|spread radius)\b.*|)"
+        R"(the supported skill's (?:projectile and explosion area are larger\b|falling star area can move forward$).*|)"
+        R"(the ice spikes generated by the supported skill will no longer deviate|)"
+        R"(the landing points(?:'s| of the supported skill's) projectiles are more focused after splitting|)"
+        R"((?:while the buff is active, )?[+-]?[\d.]+ ?° (?:max )?projectile spreading angle(?: for the supported skill)?|)"
+        R"(the supported skill's projectiles (?:are guaranteed to aim at enemies|will aim at different targets in front of you)|)"
+        // Penetrate, Jump, Return and Recall do nothing on one dummy (owner).
+        R"((?:the )?projectiles (?:fired by|from|of) this skill cannot (?:penetrate|jump|return|recall|, |,? or )+|)"
+        R"((?:secondary moonblades|small fireballs) launched by this skill cannot return or be recalled|)"
+        R"(projectiles (?:fired by this skill|from the supported skill) always penetrate|)"
+        R"([+-]?\d+ penetration for the small fireballs split off from this skill|)"
+        R"([+-]?\d+ projectile penetrations?(?:\(s\))? for the skill when having fervor|)"
+        R"(when nether king: projection reaches max stacks, horizontal projectiles always penetrate targets|)"
+        R"((?:while (?:stasis vault|this) is active, )?projectile skills supported by clockwork ?core always penetrate|)"
+        // Moving the character or its summons: the dummy test is fought standing (owner).
+        R"(charges forward [\d.]+ ?m\b.*|(?:move|jump) forward [\d.]+ ?m|blinks to an enemy when casting an attack skill\b.*|)"
+        R"(after being teleported, all spirit magus will switch targets\b.*|moves in the target direction when casting \w[\w ]*|)"
+        R"((?:the supported skill )?cannot change directions|)"
+        // Defence.
+        R"(gains immunity to (?:elemental ailment|wilt and trauma) for [\d.]+ ?s after casting the supported skill|)"
+        R"(elemental shield absorption rate: [\d.]+%|elemental shield is restored [\d.]+ ?s after it is broken|)"
+        R"(you gain an elemental shield that absorbs up to [\d.]+ elemental damage|)"
+        R"(creates a bastion centered on you\. you take [+-]?[\d.]+% additional damage from enemies outside the bastion|)"
+        R"(affected allies take [+-]?[\d.]+% additional elemental damage\b.*|)"
+        R"([+-]?[\d.]+% max elemental and erosion resistances to affected allies\b.*|)"
+        R"(blocking is not guaranteed|when they differ, the higher one gains lucky block|)"
+        // Pactspirit farming events.
+        R"(after revealing a bounty order, .*|during the surgical preparation phase, .*|in the paint phase of each round, .*|)"
+        R"(must be carried at all times in shelley's operating theater\)?|)"
+        R"(.*torture instrument refresh count.*|when entering the (?:first level of the overrealm|tarot path), .*|)"
+        R"(when strumming, .*replicating their drops\b.*)\.?$)");
+    if (std::regex_match(s, kInertWhole) || std::regex_match(s, kDummyRules)) {
         result.ok = true;
         result.inert = true;
         return result;
@@ -4779,6 +4862,9 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kWhile = re(R"(^(.*) while (not )?(.+)$)");
     // "+12% Spell Damage when holding a Shield": a Config switch, like "dual wielding".
     static const std::regex kWhenHolding = re(R"(^(.*) when holding an? (shield|one-handed weapon|two-handed weapon)$)");
+    // Prophet: Mind Blade's "Adds 30% Physical Damage as Cold Damage when not wielding a Wand or Tin Staff" and "+25%
+    // additional Cold Damage when wielding a Wand or Tin Staff": the worn weapon's switch (Build.cpp).
+    static const std::regex kWhenWieldingWand = re(R"(^(.*) when (not )?wielding a wand or tin staff$)");
     // "+10% additional Base Damage for Two-Handed Weapons": the same switch as "when holding a two-handed weapon".
     static const std::regex kForTwoHanded = re(R"(^(.*) for two-handed weapons?$)");
     // "+25% additional damage for Main-Hand Weapons", "Adds 92 - 122 Physical Damage to the Main-Hand Weapon",
@@ -4923,6 +5009,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             changed = true;
         } else if (std::regex_match(s, m, kWhenHolding)) {
             conditions.push_back({"holding a " + m[2].str()});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kWhenWieldingWand)) {
+            conditions.push_back({"wielding a wand or tin staff", m[2].matched});
             s = m[1].str();
             changed = true;
         } else if (std::regex_match(s, m, kWhenActive)) {
