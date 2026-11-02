@@ -1062,6 +1062,26 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
             card && (cardTags(*card) & bit(SkillTag::Summon)))
             b.config.flags.try_emplace("has minions", true);
+    // Allies an aura affects ("+5% Aura Effect for each ally affected", Precise: Safety in Numbers): your minions and
+    // your follower (owner, 2026-11-02). A Summon skill's "summons up to N Minions" or "Summons N ...", else 1.
+    // Config "allies affected" sets it.
+    {
+        double allies = build.contains("follower") && !build["follower"].value("name", "").empty() ? 1.0 : 0.0;
+        static const std::regex kSummons(R"(summons (?:up to )?(\d+) )", std::regex::icase);
+        for (const auto& s : skills.value("active", nlohmann::json::array())) {
+            const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
+            if (!card || !(cardTags(*card) & bit(SkillTag::Summon))) continue;
+            int count = 1;
+            for (const auto& block : card->value("description", nlohmann::json::array()))
+                for (const auto& l : block.is_array() ? block : nlohmann::json::array({block})) {
+                    std::smatch sm;
+                    const std::string text = l.is_string() ? l.get<std::string>() : "";
+                    if (std::regex_search(text, sm, kSummons)) count = std::max(count, std::stoi(sm[1].str()));
+                }
+            allies += count;
+        }
+        b.config.vars.try_emplace("allies affected", allies);
+    }
     // "Triggers ... while standing still": the player stops now and then to trigger it (owner, 2026-11-02).
     b.config.flags.try_emplace("stands still to trigger gear skills", true);
     std::vector<std::tuple<std::string, int, std::string>> triggered;

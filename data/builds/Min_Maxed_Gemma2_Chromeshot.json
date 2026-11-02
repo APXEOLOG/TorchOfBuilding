@@ -2282,7 +2282,7 @@
     ]
    },
    {
-    "enabled": false,
+    "enabled": true,
     "name": "Precise: Frigid Domain",
     "supports": [
      {

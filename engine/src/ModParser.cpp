@@ -446,6 +446,8 @@ const std::vector<std::regex>& inertPatterns() {
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
            R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
            R"(automatically summons|)"
+           // "The supported skill gains the Cold Tag": Build.cpp reads it from the support's card and tags the skill.
+           R"((?:the supported skill )?gains the \w+ tag$|)"
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
            R"(there is a \d+% chance (for the supported skill )?to release(?! a nova of secondary icy blades)|)"
            R"(secondary icy blades|)"
@@ -4302,6 +4304,9 @@ bool tryFixed(const std::string& s, ParseResult& result, const std::string& sour
 std::string canonicalVar(std::string v) {
     v = trim(normalizeText(v));
     if (v.size() > 6 && v.compare(v.size() - 6, 6, " owned") == 0) v.resize(v.size() - 6);
+    // Precise: Safety in Numbers: "for each ally affected by the supported skill" (Build.cpp counts minions and the
+    // follower).
+    if (v.starts_with("ally affected") || v.starts_with("allies affected")) return "allies affected";
     // Prophet's Dirge: "for each damage type among Physical/Elemental/Erosion dealt recently" (SkillDps counts them).
     if (v == "damage type among physical/elemental/erosion dealt recently") return "damage types dealt";
     // Enemies around or affected right now ("for each enemy affected", "for each enemy within 8 m", "for every enemy in

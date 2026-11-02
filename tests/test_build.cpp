@@ -3193,6 +3193,8 @@ TEST_CASE("A support's \"The supported skill gains the Fire Tag\" counts for the
     CHECK((plain.main.tags & bit(SkillTag::Fire)) == 0);
     CHECK((fire.main.tags & bit(SkillTag::Fire)) != 0);
     CHECK(fire.skillLevels.at("Test Bolt") == plain.skillLevels.at("Test Bolt") + 3);
+    for (const char* tag : {"Cold", "Fire", "Lightning", "Erosion"})
+        CHECK(parseModLine(std::string("The supported skill gains the ") + tag + " Tag").inert);
 }
 
 TEST_CASE("Euphoria buffs worded otherwise (Ice Bond, Arcane Circle, Speed Phantom) and lines when having Hasten") {
@@ -3216,6 +3218,22 @@ TEST_CASE("Euphoria buffs worded otherwise (Ice Bond, Arcane Circle, Speed Phant
     const char* when = "+8% Attack Speed, Cast Speed, and Movement Speed when having Hasten";
     CHECK(skillWith("Test Bolt", {"Has Hasten", when}).castsPerSecond > skillWith("Test Bolt", {"Has Hasten"}).castsPerSecond);
     CHECK(skillWith("Test Bolt", {when}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
+}
+
+TEST_CASE("Precise: Safety in Numbers counts your minions and your follower as allies (owner, 2026-11-02)") {
+    const ParseResult safety = parseModLine("+5% Aura Effect for each ally affected by the supported skill, stacking up to 7 time(s)");
+    REQUIRE(safety.ok);
+    REQUIRE(safety.mods.at(0).per);
+    CHECK(safety.mods.at(0).per->var == "allies affected");
+    CHECK(safety.mods.at(0).per->maxSteps == Approx(7));
+    nlohmann::json build = attackBuild(false, false);
+    CHECK(loadBuild(attackData(), build).config.var("allies affected").value_or(-1) == Approx(0));
+    build["skills"]["active"].push_back({{"name", "Test Magus"}});
+    CHECK(loadBuild(attackData(), build).config.var("allies affected").value_or(-1) == Approx(1));
+    build["follower"] = {{"name", "Test Follower"}, {"player_lines", nlohmann::json::array()}};
+    CHECK(loadBuild(attackData(), build).config.var("allies affected").value_or(-1) == Approx(2));
+    build["config"]["vars"] = {{"allies affected", 5.0}};
+    CHECK(loadBuild(attackData(), build).config.var("allies affected").value_or(-1) == Approx(5));
 }
 
 TEST_CASE("Dual wielding's +30% Attack Block reaches the defences, with the lines while Dual Wielding") {
