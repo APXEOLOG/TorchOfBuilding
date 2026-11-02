@@ -115,6 +115,7 @@ struct SkillDpsResult {
     double baptismDps = 0.0;    // Rosa's Mercury Baptism: the recorded share of Elemental attack hits, as True Damage
     double realmUptime = 0.0;   // Rosa's Realm of Mercury: share of the time it is up
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
+    double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps
     double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;
     double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)

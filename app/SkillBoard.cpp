@@ -57,10 +57,12 @@ void setSkillIconDir(const QString& dir) { iconDir() = dir; }
 QPixmap skillIcon(const nlohmann::json* card) {
     static QHash<QString, QPixmap> cache;
     if (!card || iconDir().isEmpty()) return {};
-    const QString slug = QString::fromStdString(card->value("slug", ""));
-    if (slug.isEmpty()) return {};
-    auto it = cache.find(slug);
-    if (it == cache.end()) it = cache.insert(slug, QPixmap(QDir(iconDir()).filePath(slug + ".png")));
+    // A hand-kept card may name another picture under data/icons ("icon": Cold Pulse shows its trait's).
+    const QString file = card->contains("icon") ? QString::fromStdString(card->value("icon", ""))
+                                                : QString::fromStdString(card->value("slug", "")) + ".png";
+    if (file.isEmpty() || file == ".png") return {};
+    auto it = cache.find(file);
+    if (it == cache.end()) it = cache.insert(file, QPixmap(QDir(iconDir()).filePath(file)));
     return *it;
 }
 

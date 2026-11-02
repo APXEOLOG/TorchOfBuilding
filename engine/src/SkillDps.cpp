@@ -43,7 +43,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "LosesFervor", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -330,6 +330,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                      {"life sealed", r.defences.sealedLifePercent},
                                      {"mana sealed", r.defences.sealedManaPercent}})
         if (!cfg.var(var)) cfg.vars[var] = value;
+    // "For every 1% Fire Resistance, ...": the uncapped total (owner, 2026-11-02).
+    for (const auto& [var, res] : {std::pair{"fire resistance", &r.defences.fire}, {"cold resistance", &r.defences.cold},
+                                   {"lightning resistance", &r.defences.lightning}, {"erosion resistance", &r.defences.erosion}})
+        if (!cfg.var(var)) cfg.vars[var] = res->total;
     // Desperation's "for every 5% Life lost": sealed Life counts as lost (owner, 2026-10-31), the rest assumed full;
     // Config "life lost" (%) sets it.
     if (!cfg.var("life lost")) cfg.vars["life lost"] = r.defences.sealedLifePercent;
@@ -378,8 +382,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
     // An enemy debuff from the main skill or from another active skill (owner, 2026-11-01: any source counts).
     auto enemyGets = [&](std::string_view stat) { return flagSet(stat) || build.externalDebuffs.contains(std::string(stat)); };
+    // Frostbite Effect scales the Frostbite bonus (confirmed): its increases add up, "additional" ones (Gemma's First
+    // Flake of Strange Snow, -50%) multiply.
+    auto frostbiteEffect = [&](const EvalContext& c) {
+        return (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, c) / 100.0) * db.more({"FrostbiteEffect"}, c);
+    };
+    // The enemy's armor mitigation for a damage type, lowered by Juggernaut's "-10% additional Armor" stacks, which add
+    // up (owner, 2026-11-02). ASSUMED: the mitigation scales with the Armor (exact at -100%, where it is gone).
+    auto enemyArmor = [&](DamageType t, const EvalContext& c) {
+        return (t == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) *
+               std::max(0.0, 1.0 + db.sum(ModType::Increased, {"EnemyArmor"}, c) / 100.0);
+    };
     // Goddess of Knowledge's Dirge: "The base main attribute no longer additionally increases damage".
-    const double mainStatPerPoint = flagSet("NoMainStatDamage") ? 0.0 : kMainStatDamagePerPoint;
+    // Chromatic Shot: Lightchaser's "+25% additional damage ratio granted by the supported skill's main attribute".
+    const double mainStatPerPoint =
+        flagSet("NoMainStatDamage") ? 0.0 : kMainStatDamagePerPoint * db.more({"MainStatDamageRatio"}, ctx);
     // Shadowdancer's Dirge: "Converts Physical Damage taken by enemies within 10m to Lightning Damage". Physical damage is
     // mitigated as Lightning (resistance, Penetration, the non-physical armor cut, Lightning damage taken) but keeps its
     // Physical bonuses (owner, 2026-11-01).
@@ -610,12 +627,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(builtin("AttackSpeed", ModType::Additional, kDualWieldAttackSpeed, "Dual wielding"));
     }
 
-    r.tangles = s.clockworkCore ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
+    // Tangles: Clockwork Core's, or Spell Tangle's (owner, 2026-11-01: base 2, each at your Cast Speed, up to 4).
+    const bool tangled = s.clockworkCore || s.spellTangle;
+    r.tangles = tangled ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
     // Each Tangle attaches to a target once and only one becomes active there; "You can apply 1 additional Tangle(s) to
     // enemies" lets one more attach. I Am the Ultimate One lets every Tangle attach, so the line does nothing for it
-    // (owner, 2026-10-30).
+    // (owner, 2026-10-30). ASSUMED: Spell Tangle's sit on Synthetic Troop minions (owner's build), so all of them work.
     if (s.clockworkCore && !build.tanglesAlwaysAttach) r.tangles = std::min(r.tangles, 1.0 + base("TangleAttach"));
-    if (s.clockworkCore) cfg.vars["activated tangles"] = r.tangles;
+    if (tangled) cfg.vars["activated tangles"] = r.tangles;
 
     // Blessings (tlidb manual): base max 4 stacks, 10 s, every stack refreshed on gaining one. With a source the dummy
     // triggers, the regular stacks sit at max (owner); the Config ("<type> blessing") sets fewer. "Additional" stacks
@@ -642,7 +661,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (need == "Reaping") return hasReaping;
         if (need == "Curse") return cfg.flag("cursed");
         if (need == "NonCrit") return nonCrits;
-        if (need == "Tangle") return s.clockworkCore;   // "when Tangle casts a skill" needs Clockwork Core
+        if (need == "Tangle") return tangled;   // "when Tangle casts a skill" needs Tangles
         return false;                                    // OffDummy
     };
     // Stacks gained per second: each source's chance per trigger x triggers per second (hits, crits, non-crits, casts
@@ -881,7 +900,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     std::optional<double> fixedFervor;
     for (const Mod& m : db.mods())
         if (m.stat == "FixedFervorRating" && db.applies(m, ctx)) fixedFervor = std::max(fixedFervor.value_or(0.0), m.value);
-    if (flagSet("FervorSource") || cfg.flag("fervor")) {
+    // "Loses Fervor at Low Life" (a corroded line, its condition read from the Config's Low Life). A fixed rating stays
+    // (owner, 2026-11-02; Girth's Rosa seals 80% of Life, Low Life, and his dummy run matches with its 130 Fervor).
+    if ((flagSet("FervorSource") || cfg.flag("fervor")) && (fixedFervor || !flagSet("LosesFervor"))) {
         // A fixed rating holds whatever the Config says, past the usual max of 100 (owner, 2026-10-31: Unmatched Valor's 130).
         const double rating = fixedFervor ? *fixedFervor : std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
         cfg.vars["fervor rating"] = rating;
@@ -1157,7 +1178,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             castTime = speed > 0.0 ? 1.0 / speed : 0.0;
         }
         mobilityInterval = kRecentlySeconds;
-        const bool byHand = !s.clockworkCore && !s.autoCast &&
+        const bool byHand = !tangled && !s.autoCast &&
                             std::none_of(db.mods().begin(), db.mods().end(), [&](const Mod& b) {
                                 return b.stat == "BlessingTrigger" && b.value > 0.0 && db.applies(b, ctx);
                             });
@@ -1219,23 +1240,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.vars["damage types dealt"] = (physical ? 1.0 : 0.0) + (elemental ? 1.0 : 0.0) + (erosion ? 1.0 : 0.0);
     }
 
-    // Frostbite: the max rating is applied at once (confirmed); Frozen at 100 or more.
+    // Frostbite: the max rating is applied at once (confirmed); Frozen at 100 or more. Deepfreeze's "Frostbite Rating
+    // can exceed its upper limit, up to 200" raises the 120 cap (the highest one counts).
+    double frostbiteCap = kFrostbiteRatingCap;
+    for (const Mod& m : db.mods())
+        if (m.stat == "FrostbiteRatingCap" && db.applies(m, ctx)) frostbiteCap = std::max(frostbiteCap, m.value);
     if (flagSet("InflictFrostbite") && !noElementalAilments && !flagSet("CannotInflictFrostbite")) {
-        r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
+        r.frostbiteRating = std::min(frostbiteCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
     }
     // Another active skill's Frostbite (Build.cpp): the same rating, from the build's Frostbite Rating lines that reach
     // this skill (ASSUMED: that skill's own Frostbite Rating lines are not counted).
     if (!cfg.flags.contains("frostbitten") && std::ranges::find(build.externalAilments, "Frostbite") != build.externalAilments.end()) {
-        r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
+        r.frostbiteRating = std::min(frostbiteCap, kBaseFrostbiteRating + base("FrostbiteRating"));
         cfg.flags["frostbitten"] = true;
         cfg.flags["frozen"] = r.frostbiteRating >= kFrozenAt;
         r.breakdown.add("Ailments", std::format("Frostbite from another skill: rating {:g}", r.frostbiteRating));
     }
     // Frostbite switched on in the Config: the build's Frostbite Rating still counts (it was left at 0, Girth 2026-11-01).
     if (cfg.flag("frostbitten") && r.frostbiteRating <= 0.0)
-        r.frostbiteRating = std::min(kFrostbiteRatingCap, kBaseFrostbiteRating + base("FrostbiteRating"));
+        r.frostbiteRating = std::min(frostbiteCap, kBaseFrostbiteRating + base("FrostbiteRating"));
     // "When this skill hits an enemy with at least N Frostbite Rating" (Frost Spike); Config "frostbite rating" sets it.
     if (!cfg.var("frostbite rating")) cfg.vars["frostbite rating"] = r.frostbiteRating;
     // Ice Puppet's Ice Cage (owner): the prison lasts 6 s and its 10 s cooldown is fixed (Cooldown Recovery Speed does
@@ -1436,6 +1461,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.effectStat = "ParalysisEffect";
         db.add(m);
     }
+    // Weaken (a Crowd Control Effect; it lowers the enemy's damage only): Fallen Starlight, Defense Form's minions.
+    if (enemyGets("InflictWeaken") && !cfg.flags.contains("weakened")) cfg.flags["weakened"] = true;
+    // Slow and Blind (Crowd Control Effects with no damage effect of their own; Warlock's chances on hit).
+    if (enemyGets("InflictSlow") && !cfg.flags.contains("slowed")) cfg.flags["slowed"] = true;
+    if (enemyGets("InflictBlind") && !cfg.flags.contains("blinded")) cfg.flags["blinded"] = true;
+    if (enemyGets("InflictTaunt") && !cfg.flags.contains("taunted")) cfg.flags["taunted"] = true;
     // Crowd Control types on the enemy (tlidb: Frostbite, Freeze, Paralysis, Knockback, Weaken, Slow, Taunt, Blinding):
     // those the build inflicts, and the rest from the Config.
     if (!cfg.var("crowd control types")) {
@@ -1531,6 +1562,36 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             return a == "Ignite" || a == "Frostbite" || a == "Freeze" || a == "Numbed";
         }));
     cfg.flags["affected by ailments"] = !ailments.empty();
+    // Gemma's First Flake of Strange Snow (owner, 2026-11-01): "Each type of Crowd Control Effect, Ailment, and Curse
+    // afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350": every ailment, Curse and Crowd
+    // Control Effect on the dummy, Frostbite (and Freeze) counted once. The bonus is capped at 350 and goes past the
+    // Frostbite Rating's upper limit. ASSUMED: it adds to the Frostbite bonus only, not to Frozen (decided above).
+    if (r.frostbiteRating > 0.0) {
+        double perType = 0.0, bonusCap = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "FrostbiteRatingPerAffliction" && db.applies(m, ctx)) {
+                perType += m.value;
+                bonusCap = std::max(bonusCap, std::stod(m.group));
+            }
+        if (perType > 0.0) {
+            std::set<std::string> types = ailments;
+            for (const auto& [flag, name] : {std::pair{"frostbitten", "Frostbite"}, {"frozen", "Freeze"}, {"paralyzed", "Paralysis"},
+                                             {"knocked back", "Knockback"}, {"weakened", "Weaken"}, {"slowed", "Slow"},
+                                             {"taunted", "Taunt"}, {"blinded", "Blinding"}})
+                if (cfg.flag(flag)) types.insert(name);
+            const double curses = cfg.flag("cursed") ? cfg.var("curses on enemy").value_or(1.0) : 0.0;
+            const double count = static_cast<double>(types.size()) + curses;
+            const double bonus = std::min(bonusCap, perType * count);
+            const bool ownVar = cfg.var("frostbite rating") == r.frostbiteRating;
+            r.frostbiteRating += bonus;
+            if (ownVar) cfg.vars["frostbite rating"] = r.frostbiteRating;
+            std::string list;
+            for (const std::string& t : types) list += (list.empty() ? "" : ", ") + t;
+            r.breakdown.add("Ailments", std::format("First Flake of Strange Snow: {} types ({}{}) -> +{:g} Frostbite Rating, "
+                                                    "rating {:g}", count, list, curses > 0.0 ? std::format(", {:g} Curses", curses) : "",
+                                                    bonus, r.frostbiteRating));
+        }
+    }
 
     // --- Speed and projectiles ---------------------------------------------------------------------
     const double castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
@@ -1717,6 +1778,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.castsPerSecond = std::min(kMaxActionsPerSecond, own + triggered);
             r.breakdown.add("Speed", std::format("{:.3g} triggered casts a second on top of {:.3g} of your own", triggered, own));
         }
+    }
+    // A skill only a trigger casts (Gemma's Cold Pulse, Build.cpp): the trigger's rate, whatever the Cast Speed.
+    if (const auto rate = build.config.var("triggered casts per second")) {
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, *rate);
+        r.breakdown.add("Speed", std::format("Cast only by its trigger: {:.3g} a second", r.castsPerSecond));
     }
 
     // Life consumed recently (owner, 2026-11-01): the Life costs of the last 4 s, as % of Max Life: "on skill use" lines
@@ -2135,6 +2201,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                 db.more({"DeteriorationDuration"}, ctx);
         const double active = hitsPerSecond * stacksPerHit * duration;
         const double capFactor = active > 99.0 ? 99.0 / active : 1.0;   // stacks beyond 99 are not applied
+        // "+10% additional Deterioration Damage taken per stack of Deterioration the enemy has": the stacks on it.
+        if (!cfg.var("deterioration stacks")) cfg.vars["deterioration stacks"] = std::min(active, 99.0);
         const double scale = (1.0 + db.sum(ModType::Increased, {"DeteriorationDamage"}, ctx) / 100.0) *
                              db.more({"DeteriorationDamage"}, ctx);
         // Each stack pays out when it expires, so a timed fight loses its first `duration` seconds.
@@ -2364,7 +2432,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             row.sources.push_back({"Base", num(kBaseFrostbiteRating, 0)});
             sources(row, ModType::Base, {"FrostbiteRating"}, ctx, false);
         }
-        if (s.clockworkCore) {
+        if (tangled) {
             SheetStat& row = add("Damage", "Max Tangle Quantity", num(r.tangles, 0));
             row.sources.push_back({"Base", num(kBaseMaxTangles, 0)});
             sources(row, ModType::Base, {"MaxTangle"}, ctx, false);
@@ -2592,11 +2660,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     double v = rollAverage(p.damage.min, p.damage.max, historyCtx) * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, historyCtx) / 100.0) *
                                db.more({"Damage", "HitDamage"}, historyCtx) * db.more({"DamageTaken", "HitDamageTaken"}, finalCtx);
                     if (cfg.flag("frostbitten") && taken == DamageType::Cold)
-                        v *= 1.0 + r.frostbiteRating / 100.0 *
-                                       (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, finalCtx) / 100.0);
+                        v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(finalCtx);
                     if (taken != DamageType::Physical)
                         v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, finalCtx)) / 100.0;
-                    v *= 1.0 - ((taken == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
+                    v *= 1.0 - (enemyArmor(taken, finalCtx) -
                                 db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
                     const double onCritV = v * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, historyCtx)) / 100.0) *
                                            db.more({"CritHitDamage", "CritDamageTaken"}, historyCtx);
@@ -3083,7 +3150,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const bool burstBlocked = (s.cardCooldown > 0.0 || (s.autoCast && !s.triggerCanBurst) ||
                                (s.tags & bit(SkillTag::Combo))) &&
                               !flagSet("CanActivateSpellBurst");
-    const bool bursts = (s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !s.clockworkCore && !burstBlocked &&
+    const bool bursts = (s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !tangled && !burstBlocked &&
                         base("MaxSpellBurst") >= 1.0 && r.castsPerSecond > 0.0;
     double burstRecharge = 0.0, castsPerBurst = 0.0;
     if (bursts) {
@@ -3193,15 +3260,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Enemy damage taken", std::format("{:+.4g}% {} (Critical Strikes only)", c.value, c.mod->source));
 
     if (cfg.flag("frostbitten") && takenType == DamageType::Cold) {
-        const double effect = db.sum(ModType::Increased, {"FrostbiteEffect"}, takenCtx);
-        factor(std::format("Frostbite ({:.0f} rating, +{:.0f}% effect)", r.frostbiteRating, effect),
-               1.0 + r.frostbiteRating / 100.0 * (1.0 + effect / 100.0));
+        const double effect = frostbiteEffect(takenCtx);
+        factor(std::format("Frostbite ({:.0f} rating, x{:.3g} effect)", r.frostbiteRating, effect),
+               1.0 + r.frostbiteRating / 100.0 * effect);
     }
     if (takenType != DamageType::Physical) {
         const double res = build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, takenCtx);
         factor(std::format("Enemy resistance {:.1f}%", res), 1.0 - res / 100.0);
     }
-    const double armor = (takenType == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
+    const double armor = enemyArmor(takenType, takenCtx) -
                          db.sum(ModType::Base, {"ArmorPenetration"}, takenCtx);
     factor(std::format("Enemy armor mitigation {:.1f}%", armor), 1.0 - armor / 100.0);
 
@@ -3219,10 +3286,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double v = (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
                        db.more({"Damage", "HitDamage"}, hc) * db.more({"DamageTaken", "HitDamageTaken"}, fc);
             if (cfg.flag("frostbitten") && t == DamageType::Cold)
-                v *= 1.0 + r.frostbiteRating / 100.0 * (1.0 + db.sum(ModType::Increased, {"FrostbiteEffect"}, fc) / 100.0);
+                v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(fc);
             if (t != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
-            v *= 1.0 - ((t == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) -
+            v *= 1.0 - (enemyArmor(t, fc) -
                         db.sum(ModType::Base, {"ArmorPenetration"}, fc)) / 100.0;
             return v;
         };
@@ -3525,7 +3592,7 @@ void blendResults(SkillDpsResult& r, const SkillDpsResult& other, double share) 
 
 } // namespace
 
-SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+static SkillDpsResult calculateMainOnly(const BuildState& build) {
     // Curse limit (owner, 2026-10-28): an enemy carries 1 Curse, plus 1 for each "You can cast N additional Curses";
     // curses past the limit overwrite each other. For now the best ones stay (owner): every choice of curses within
     // the limit is calculated and the highest DPS kept.
@@ -3540,7 +3607,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             std::vector<std::string> kept, dropped;
             for (std::size_t i = 0; i < n; ++i) (mask & (1u << i) ? kept : dropped).push_back(build.curses[i]);
             const BuildState trial = withoutCurses(build, dropped);
-            SkillDpsResult r = calculateMainSkillDps(trial);
+            SkillDpsResult r = calculateMainOnly(trial);
             if (!best || r.dps > best->dps) {
                 best = std::move(r);
                 bestKept = kept;
@@ -3574,11 +3641,11 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         const double uptime = std::min(1.0, lasts / renewed);
         BuildState on = build;
         on.config.flags[done] = true;
-        SkillDpsResult r = calculateMainSkillDps(on);
+        SkillDpsResult r = calculateMainOnly(on);
         if (uptime < 1.0) {
             BuildState off = withoutCurses(on, {t.name});
             if (off.curses.empty()) off.config.flags["cursed"] = false;
-            blendResults(r, calculateMainSkillDps(off), 1.0 - uptime);
+            blendResults(r, calculateMainOnly(off), 1.0 - uptime);
         }
         r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, renewed every {:.2f} s (Preparation {:g} s, cooldown {:.2f} s), "
                                              "up {:.0f}% of the time", t.name, lasts, renewed, prepare, cooldown, uptime * 100.0));
@@ -3626,8 +3693,15 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
     }
     // Husk gives Elixirs Charging Progress on Critical Strike.
     const bool husk = std::any_of(build.elixirs.begin(), build.elixirs.end(), [](const auto& e) { return e.huskProgress > 0.0; });
-    if (critBuffs.empty() && !numbOnCrit && !husk) return r;
+    // Debuffs per stack of Trauma or Wilt on the enemy scale the hits, but the stacks are worked out with the ailments
+    // after them: the second pass takes the first one's (owner, 2026-11-02: the engine's own counts; Config sets them).
+    const bool ailmentStacks = std::ranges::any_of(build.mods.mods(), [&](const Mod& m) {
+        return m.per && (m.per->var == "wilt stacks" || m.per->var == "trauma stacks") && !build.config.var(m.per->var);
+    });
+    if (critBuffs.empty() && !numbOnCrit && !husk && !ailmentStacks) return r;
     BuildState again = build;
+    for (const AilmentDps& a : r.ailments)
+        if (!build.config.var(a.name + " stacks")) again.config.vars[a.name + " stacks"] = a.stacks;
     const double hits = r.castsPerSecond * r.hitsPerCast;
     again.config.vars["crit chance"] = r.critChance;
     again.config.vars["hits per second"] = hits;
@@ -3642,6 +3716,21 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
 }
 
 } // namespace
+
+SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    SkillDpsResult r = calculateMainOnly(build);
+    // Gemma's Cold Pulse (Build.cpp): its own hits, added on top. ASSUMED: left out of the damage cap (a few hundred
+    // million at most against the cap's 15T).
+    if (build.coldPulse) {
+        const SkillDpsResult pulse = calculateMainOnly(*build.coldPulse);
+        r.coldPulseDps = pulse.dps;
+        r.dps += pulse.dps;
+        r.uncappedDps += pulse.dps;
+        r.breakdown.add("DPS", std::format("Cold Pulse: {:.3g} a second, {:.4g} per hit ({:.1f}% crit), {:.4g} DPS",
+                                           pulse.castsPerSecond, pulse.averageHit, pulse.critChance * 100.0, pulse.dps));
+    }
+    return r;
+}
 
 FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build, const SkillDpsResult* mainResult) {
     FullDpsResult out;

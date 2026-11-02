@@ -18,6 +18,9 @@ namespace {
 constexpr int kBaseSkillLevel = 20;
 // Canvas (Noble/Magnificent) supports: separate additional damage by star level 1..5 (confirmed).
 constexpr double kCanvasStarDamage[] = {0.0, 0.0, 4.0, 8.0, 14.0, 20.0};
+// Low Life and Low Mana: under 35% of the max (tlidb, owner 2026-11-02). Full Life, Mana or Energy Shield: at least 95%.
+constexpr double kLowPercent = 35.0;
+constexpr double kFullPercent = 95.0;
 
 struct LineOptions {
     std::string scope;          // skill the mods are limited to (empty = global)
@@ -679,6 +682,12 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
             std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             if (text.find("trigger") != std::string::npos) b.config.flags["skill triggered"] = true;
         }
+        // Spell Tangle: "The supported skill is cast as a Spell Tangle" (owner, 2026-11-01): 2 Tangles at base, each
+        // casting at your Cast Speed, + Max Tangle Quantity up to 4. Its "+25% additional damage" is read below.
+        if (name == "Spell Tangle" && skill == b.main.name) {
+            b.main.spellTangle = true;
+            b.main.tags |= bit(SkillTag::Tangle);
+        }
         if (name == "Clockwork Core") {
             if (skill == b.main.name) {
                 b.main.clockworkCore = true;
@@ -698,6 +707,13 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         // Canvas supports (Noble, Magnificent) have tiers too, but keep their lines in the build ("stars" above).
         if (card && card->contains("tiers") && !name.ends_with("(Noble)") && !name.ends_with("(Magnificent)")) {
             for (const std::string& line : activationMediumLines(*card, sup)) addLine(b, line, source, {.scope = skill});
+            continue;
+        }
+        // A support with fixed lines and no level table on tlidb (Thrive in Adversity): its card's lines, the second
+        // block of its description.
+        if (card && card->value("levels", nlohmann::json::array()).empty() && card->contains("description") &&
+            (*card)["description"].is_array() && (*card)["description"].size() >= 2) {
+            addLines(b, (*card)["description"][1], source, {.scope = skill, .minions = minions});
             continue;
         }
         if (!card || card->value("levels", nlohmann::json::array()).empty()) {
@@ -1032,6 +1048,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Other gear-triggered skills (owner, 2026-11-01): a Warcry's buff like a slotted Warcry's; Defensive skills and
     // skills that only deal damage add nothing (their own damage is not counted). A trigger's cooldown or interval holds
     // the buff back no sooner than that.
+    // "when Minions deal damage" triggers (a curse from gear): the build has Minions while it has a Summon skill.
+    for (const auto& s : skills.value("active", nlohmann::json::array()))
+        if (const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
+            card && (cardTags(*card) & bit(SkillTag::Summon)))
+            b.config.flags.try_emplace("has minions", true);
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
     for (const Mod& m : b.mods.mods()) {
@@ -1093,7 +1114,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const nlohmann::json* card = data.skill(name);
         TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
-        const int level = skillLevel(b, tags, s.value("level", kBaseSkillLevel));
+        const int level = s.value("fixed_level", false) ? s.value("level", kBaseSkillLevel)
+                                                        : skillLevel(b, tags, s.value("level", kBaseSkillLevel));
         b.skillLevels[name] = level;
         b.skillLevelMakeup[name] = {s.value("level", kBaseSkillLevel), tags, false};
         if (name != b.main.name && (tags & bit(SkillTag::Mobility)) &&
@@ -1236,6 +1258,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
     }
     if (b.main.clockworkCore) b.main.tags |= bit(SkillTag::Tangle) | bit(SkillTag::ClockworkCore);
+    if (b.main.spellTangle) b.main.tags |= bit(SkillTag::Tangle);
 
     // Alternate Spacetime Youga: per-skill bonuses while Selves of All Realms is active, scaled by
     // Selves effect (evaluated with Selves' own supports).
@@ -1382,11 +1405,17 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }
     // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level.
-    std::vector<std::pair<std::string, int>> granted;
+    // "You have a Lv. 22 Spell Amplification when at Full Mana": the aura's lines keep the condition. ASSUMED: it still
+    // counts toward "affected by N Auras".
+    std::vector<std::tuple<std::string, int, std::vector<Condition>>> granted;
     for (const Mod& m : b.mods.mods())
-        if (m.stat == "GrantSkill") granted.emplace_back(m.group, static_cast<int>(m.value));
-    for (const auto& [name, level] : granted)
+        if (m.stat == "GrantSkill") granted.emplace_back(m.group, static_cast<int>(m.value), m.conditions);
+    for (const auto& [name, level, conditions] : granted) {
+        const std::size_t first = b.mods.mods().size();
         if (loadAura(b, data, name, level, "Granted: " + name)) ++auras;
+        for (std::size_t i = first; i < b.mods.mods().size(); ++i)
+            b.mods.mutableMods()[i].conditions.insert(b.mods.mutableMods()[i].conditions.end(), conditions.begin(), conditions.end());
+    }
     // "When affected by 5 or more Auras": your own Auras, from the passive slots and items. ASSUMED: no other source
     // (a follower's or ally's Aura) counts; Config "auras" sets the count.
     if (!b.config.var("auras")) b.config.vars["auras"] = auras;
@@ -1476,8 +1505,60 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; });
     });
     if (readsMoving) b.config.flags.try_emplace("moved recently", true);
+    // Gemma's Cold Pulse (owner, 2026-11-01). Frostbitten Heart casts it every 4 s when you deal Cold Damage (Dance of
+    // Frost: -2 s; intervals never scale with Cooldown Recovery Speed), Blooming Frost Flower once more per Frostbite on
+    // the same target every 2 s; its hits Frostbite the dummy. ASSUMED: the two triggers run apart, and the main skill
+    // keeps the dummy Frostbitten so Blooming Frost Flower fires every 2 s. Dance of Frost's stacks count the pulse hits
+    // of their 8 s. The pulse is a fixed-level Spell (+1 Cold Skill Level changed nothing, owner) worked out like a Full
+    // DPS skill: the rest of the build as it is, no supports, no Spell Burst (a triggered skill).
+    {
+        const EvalContext character{0, 0, &b.config, "", nullptr};
+        const double interval = b.mods.sum(ModType::Base, {"ColdPulseInterval"}, character);
+        if (interval > 0.0) {
+            const double frostbiteInterval = b.mods.sum(ModType::Base, {"ColdPulseFrostbiteInterval"}, character);
+            const double rate = 1.0 / interval + (frostbiteInterval > 0.0 ? 1.0 / frostbiteInterval : 0.0);
+            if (b.mods.flag("ColdPulseFrostbite", character)) b.externalAilments.push_back("Frostbite");
+            b.config.vars.try_emplace("cold pulse hits recently", 8.0 * rate);
+            if (!skills.contains("real_main")) {
+                nlohmann::json pulse = build;
+                pulse["skills"] = skills;
+                pulse["skills"]["main"] = "Cold Pulse";
+                pulse["skills"]["real_main"] = realMain;
+                if (!pulse["skills"]["active"].is_array()) pulse["skills"]["active"] = nlohmann::json::array();
+                pulse["skills"]["active"].push_back(
+                    {{"name", "Cold Pulse"}, {"level", kBaseSkillLevel}, {"fixed_level", true}, {"supports", nlohmann::json::array()}});
+                pulse["config"]["vars"]["triggered casts per second"] = rate;
+                auto state = std::make_shared<BuildState>(loadBuild(data, pulse));
+                state->main.autoCast = true;
+                state->config.flags["skill triggered"] = true;
+                b.coldPulse = std::move(state);
+            }
+        }
+    }
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
     b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");
+
+    // Life and Mana states (owner, 2026-11-02): from what the seals leave, as Config switches a build can set (some
+    // consume Life or Mana to hold one). Sealed Life counts as lost (Config "life lost", %, sets it). Low is under 35%
+    // of the max (tlidb Low Life / Low Mana); Full is at least 95% left (owner). Energy Shield is full and never low on
+    // the dummy unless the Config says so. Helmets' "Non-Full Life state will be considered as Low Life" makes any loss Low Life.
+    {
+        const EvalContext character{0, 0, &b.config, "", nullptr};
+        const Defences d = calculateDefences(b);
+        const double lifeLost = b.config.var("life lost").value_or(d.sealedLifePercent);
+        b.config.flags.try_emplace("full life", 100.0 - lifeLost >= kFullPercent);
+        b.config.flags.try_emplace("low life", 100.0 - lifeLost < kLowPercent ||
+                                                   (lifeLost > 0.0 && b.mods.flag("NonFullLifeIsLow", character)));
+        b.config.flags.try_emplace("full mana", 100.0 - d.sealedManaPercent >= kFullPercent);
+        b.config.flags.try_emplace("full energy shield", true);
+        b.config.flags.try_emplace("low mana", 100.0 - d.sealedManaPercent < kLowPercent);
+        b.config.flags.try_emplace("low energy shield", false);
+        // The enemy: at Low Life only with a line that deems it so (a trait's "deem this enemy to be at Low Life");
+        // ASSUMED: the dummy is never at Full Life. "Low Life or Full Life" is either one.
+        b.config.flags.try_emplace("enemy at low life", b.mods.flag("DeemEnemyLowLife", character));
+        b.config.flags.try_emplace("enemy at full life", false);
+        b.config.flags["enemy at low life or full life"] = b.config.flag("enemy at low life") || b.config.flag("enemy at full life");
+    }
 
     // Energy unlocks support slots (owner's screenshot: 185 spent of 188). Each slot costs its column's Energy.
     // Slots fill in order with no gaps (owner), so a skill pays for every slot up to its last one with a support.

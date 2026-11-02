@@ -1,0 +1,2883 @@
+{
+ "_comment": "Sample build for new mechanics (owner, 2026-11-02): Frostfire Gemma's Chromatic Shot with Spell Tangle (Tangles on the Dwarven Automaton's minions), Frostbitten Heart with Deepfreeze, Dance of Frost and Blooming Frost Flower, First Flake of Strange Snow, Wings of Light. No dummy run, so not pinned. Config 'synthetic troop max life' 10400 assumes the minion at the Nether King's Divinity cap.",
+ "character_level": 97,
+ "config": {
+  "enemy": {
+   "armor_non_physical": 30,
+   "armor_physical": 50,
+   "resistance": 30
+  },
+  "flags": [
+   "cursed",
+   "damage cap",
+   "used mobility skill recently",
+   "sealed mana and life",
+   "dual wielding"
+  ],
+  "flags_off": [
+   "selves of all realms active",
+   "standing still while attacking",
+   "damage cap per window",
+   "elixir skill active"
+  ],
+  "vars": {
+   "auras": 1.0,
+   "curses on enemy": 1.0,
+   "elixir skills cast recently": 0.0,
+   "follower max spell burst": 3.0,
+   "synthetic troop max life": 10400.0
+  }
+ },
+ "dummy_tests": [],
+ "equipped": {
+  "Amulet": 25,
+  "Belt": 28,
+  "Boots": 30,
+  "Chest": 24,
+  "Gloves": 29,
+  "Helmet": 21,
+  "Main Hand": 22,
+  "Off Hand": 23,
+  "Ring 1": 26,
+  "Ring 2": 27
+ },
+ "follower": {
+  "ailments": [
+   "Ignite",
+   "Numbed"
+  ],
+  "custom_lines": [],
+  "innate": {
+   "name": "Tartarus: Tidewell III",
+   "supports": [
+    "Stable Charge",
+    "Tactical Synergy"
+   ]
+  },
+  "letter": {
+   "rarity": "Legendary",
+   "slots": 2,
+   "title": "Witch Rat Follower"
+  },
+  "name": "Witch Rat Follower",
+  "player_lines": [
+   "Casts this skill to create a Water Area at the target location. Spell Skills of the allies within the Water Area have a +20% chance to deal Double Damage",
+   "+15% Energy Shield Charge Speed for this unit and nearby allies for 3s when this skill is used",
+   "+30% Damage for this unit and nearby allies for 3s when this skill is used",
+   "+ 40% Projectile Speed for this unit and allies for 4s when casting this skill",
+   "Allies gain 1 stack(s) of Deflection when you cast this skill"
+  ],
+  "skills": [
+   {
+    "name": "Tartarus: Swift Shadow Raid III",
+    "supports": [
+     "Emergency Evasion",
+     "Armor Penetration"
+    ]
+   },
+   {
+    "name": "Tartarus: Lightning Storm III",
+    "supports": [
+     "Additional Ignite",
+     "Increased Area"
+    ]
+   }
+  ]
+ },
+ "hero": "Frostfire|Gemma",
+ "hero_memories": [
+  {
+   "lines": [
+    "+110 Intelligence",
+    "+20% Attack Block Chance",
+    "+6% Cast Speed",
+    "+21% Spell Block Chance",
+    "+49% Cold Skill Critical Strike Damage",
+    "-50% additional Frostbite Effect",
+    "Each type of Crowd Control Effect, Ailment, and Curse afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Cast Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       21.0
+      ]
+     },
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       49.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Origin",
+   "revival": {
+    "text": "[First Flake of Strange Snow] -50% additional Frostbite Effect | Each type of Crowd Control Effect, Ailment, and Curse afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350 | Hero Trait Exclusive: Frostfire Gemma|Frostbitten Heart",
+    "values": []
+   },
+   "slot": "Origin",
+   "trait_level_bonus": 3
+  },
+  {
+   "lines": [
+    "+642 Max Energy Shield",
+    "+51% damage",
+    "+6% Minion Attack Speed",
+    "+21% Attack Block Chance",
+    "+65% Cold Skill Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 4,
+    "fixed": [
+     {
+      "family": "+#% damage",
+      "tier": "1",
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": "+#% Minion Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       21.0
+      ]
+     },
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       65.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Discipline",
+   "slot": "Discipline",
+   "trait_level_bonus": 3
+  },
+  {
+   "lines": [
+    "+30% Movement Speed",
+    "+16% Cast Speed",
+    "+9% Spell Block Chance",
+    "+49% Cold Skill Critical Strike Damage",
+    "+26% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% Cast Speed",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "3",
+      "values": [
+       9.0
+      ]
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       49.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "0",
+      "values": [
+       26.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Progress",
+   "slot": "Progress",
+   "trait_level_bonus": 3
+  }
+ ],
+ "inventory": [
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        334.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        16.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        221.0,
+        29.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Malign Embrace"
+    }
+   },
+   "energy": 61,
+   "id": 21,
+   "lines": [
+    "+120 gear Energy Shield",
+    "+334 gear Energy Shield",
+    "+2 Max Tangle Quantity",
+    "+16% additional Spell Damage",
+    "+221 Spell Critical Strike Rating and +29% additional damage on Critical Strike for each activated Tangle",
+    "Nearby enemies are guaranteed to land Critical Strikes"
+   ],
+   "name": "Malign Embrace",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Physical Damage",
+      "values": [
+       22.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1303200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       4.0
+      ]
+     },
+     {
+      "family": 1073200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       123.0
+      ]
+     },
+     {
+      "family": 1153202,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1403227,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       60.0
+      ]
+     },
+     {
+      "family": 1403208,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       199.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0,
+       40.0
+      ]
+     }
+    ],
+    "type": "Wand"
+   },
+   "energy": 60,
+   "id": 22,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+22% Physical Damage",
+    "+4 Spell Skill Level",
+    "+123% Spell Damage",
+    "+3 Physical Skill Level",
+    "+60% Tangle Damage Enhancement",
+    "+199% Critical Strike Rating",
+    "+40% Cast Speed",
+    "+40% Minion Cast Speed"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Physical Damage",
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1073200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       139.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1093200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       109.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1403227,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       63.0
+      ]
+     },
+     {
+      "family": 1303204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       38.0,
+       38.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+35% additional damage | -10% additional Cast Speed",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "energy": 61,
+   "id": 23,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+20% Physical Damage",
+    "+139% Spell Damage",
+    "+3 Cold Skill Level",
+    "+109 Intelligence",
+    "+63% Tangle Damage Enhancement",
+    "+51% chance to deal Double Damage",
+    "+38% Cast Speed",
+    "+38% Minion Cast Speed",
+    "+35% additional damage",
+    "-10% additional Cast Speed"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+20% Block Ratio",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Silent Avowal",
+     "lines": [
+      {
+       "at": 1,
+       "corroded": false,
+       "side": "prefix",
+       "text": "Absolve My Sin",
+       "values": []
+      },
+      {
+       "at": 0,
+       "corroded": false,
+       "side": "suffix",
+       "text": "Wield My Sword",
+       "values": []
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2511402,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       1992.0
+      ]
+     },
+     {
+      "family": 2511407,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521401,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 2521415,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       6.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Chest"
+   },
+   "energy": 122,
+   "id": 24,
+   "lines": [
+    "+20% Block Ratio",
+    "+1992 Gear Armor",
+    "+36 Dexterity",
+    "+22% Fire Resistance",
+    "Regenerates 6% Life per second when taking Damage Over Time",
+    "Absolve My Sin",
+    "Wield My Sword"
+   ],
+   "name": "Vorax Limb: Chest",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "base": "Destroyer's Amulet",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       116.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1302000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1402012,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       52.0
+      ]
+     },
+     {
+      "family": 1052002,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       381.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     },
+     {
+      "family": 1082000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     },
+     {
+      "family": 1102004,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       29.0,
+       29.0
+      ]
+     }
+    ],
+    "type": "Necklace"
+   },
+   "id": 25,
+   "lines": [
+    "+24 Strength",
+    "+116 Max Energy Shield",
+    "+3 Active Skill Level",
+    "Gains Spell Aggression when casting a Spell Skill",
+    "+52% Spell Aggression Effect",
+    "+381 Max Energy Shield",
+    "+26% Sealed Mana Compensation",
+    "+32% Fire Resistance",
+    "+29% Attack and Cast Speed",
+    "+29% Minion Attack and Cast Speed"
+   ],
+   "name": "Destroyer's Amulet",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "base": "Thunder Tempered Lightning Ring",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       113.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1052102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       366.0
+      ]
+     },
+     {
+      "family": 1092102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       71.0
+      ]
+     },
+     {
+      "family": 1042101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402106,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": 1402112,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": 1082101,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 26,
+   "lines": [
+    "+12% Lightning Resistance",
+    "+113 Max Energy Shield",
+    "+366 Max Energy Shield",
+    "+71 Intelligence",
+    "+15% Attack and Spell Block Chance",
+    "+24% chance to deal Double Damage",
+    "+40 to Max Frostbite Rating",
+    "+34% Cold Resistance"
+   ],
+   "name": "Thunder Tempered Lightning Ring",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "Thunder Tempered Lightning Ring",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       116.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1402109,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1052102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       449.0
+      ]
+     },
+     {
+      "family": 1042101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402112,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": 1409027,
+      "tier": "0",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1082102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       31.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 27,
+   "lines": [
+    "+12% Lightning Resistance",
+    "+116 Max Energy Shield",
+    "+13% Armor DMG Mitigation Penetration",
+    "+449 Max Energy Shield",
+    "+15% Attack and Spell Block Chance",
+    "+40 to Max Frostbite Rating",
+    "100% chance to gain a Barrier for every 5 m you move",
+    "+25% Barrier Shield",
+    "+31% Lightning Resistance"
+   ],
+   "name": "Thunder Tempered Lightning Ring",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "blending": {
+     "text": "[Divine Grace] Changes the base effect of all Blessings to: +4% additional damage and -4% additional damage taken (multiplies) | Max stacks of each Blessing: 4",
+     "values": []
+    },
+    "corrosion": "void",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        218.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        156.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        190.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        194.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        189.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Eternity"
+    }
+   },
+   "id": 28,
+   "lines": [
+    "+110 Max Life",
+    "+218 Max Life",
+    "+50% chance to gain 1 stack(s) of Eternal Morale on defeat. Stacks up to 156 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Nightmare on defeat. Stacks up to 190 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Shadow on defeat. Stacks up to 194 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Guard on defeat. Stacks up to 189 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Reign upon defeating an Elite, up to 10 stacks",
+    "[Divine Grace] Changes the base effect of all Blessings to: +4% additional damage and -4% additional damage taken (multiplies)",
+    "Max stacks of each Blessing: 4"
+   ],
+   "name": "Eternity",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<Random Control Immunity Affix>",
+       "index": 0,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        27.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        71.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        29.0
+       ]
+      }
+     ],
+     "name": "Wings of Light"
+    }
+   },
+   "energy": 61,
+   "id": 29,
+   "lines": [
+    "+1615 gear Evasion",
+    "+27% Intimidating effect",
+    "+71 Max Life",
+    "Immune to Slow",
+    "Intimidated gains an additional base effect: +29% additional Spell and Ailment Damage taken for each type of crowd control effect the target is under. Stacks up to 6 times"
+   ],
+   "name": "Wings of Light",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "base": "Long Night Sorcerer's Boots",
+    "base_affixes": [
+     {
+      "text": "+(15–20) Intelligence",
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1405222,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": 1405200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       92.0
+      ]
+     },
+     {
+      "family": 1055200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       398.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1405228,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     },
+     {
+      "family": 1105200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       49.0
+      ]
+     },
+     {
+      "family": 1405227,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       61.0
+      ]
+     }
+    ],
+    "type": "INT Boots"
+   },
+   "energy": 61,
+   "id": 30,
+   "lines": [
+    "+146 gear Energy Shield",
+    "+20 Intelligence",
+    "Triggers Lv. 20 Aim while standing still. Interval: 1 s",
+    "+92% damage",
+    "+398 gear Energy Shield",
+    "Has Hasten",
+    "+8% Attack Speed, Cast Speed, and Movement Speed when having Hasten",
+    "+49% Movement Speed",
+    "+61% chance to avoid Elemental Ailments"
+   ],
+   "name": "Long Night Sorcerer's Boots",
+   "slot": "Boots"
+  }
+ ],
+ "items": [
+  {
+   "craft": {
+    "base": "Destroyer's Amulet",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       116.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1302000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1402012,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       52.0
+      ]
+     },
+     {
+      "family": 1052002,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       381.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       26.0
+      ]
+     },
+     {
+      "family": 1082000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     },
+     {
+      "family": 1102004,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       29.0,
+       29.0
+      ]
+     }
+    ],
+    "type": "Necklace"
+   },
+   "id": 25,
+   "lines": [
+    "+24 Strength",
+    "+116 Max Energy Shield",
+    "+3 Active Skill Level",
+    "Gains Spell Aggression when casting a Spell Skill",
+    "+52% Spell Aggression Effect",
+    "+381 Max Energy Shield",
+    "+26% Sealed Mana Compensation",
+    "+32% Fire Resistance",
+    "+29% Attack and Cast Speed",
+    "+29% Minion Attack and Cast Speed"
+   ],
+   "name": "Destroyer's Amulet",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "blending": {
+     "text": "[Divine Grace] Changes the base effect of all Blessings to: +4% additional damage and -4% additional damage taken (multiplies) | Max stacks of each Blessing: 4",
+     "values": []
+    },
+    "corrosion": "void",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        218.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        156.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        190.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        194.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        189.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Eternity"
+    }
+   },
+   "id": 28,
+   "lines": [
+    "+110 Max Life",
+    "+218 Max Life",
+    "+50% chance to gain 1 stack(s) of Eternal Morale on defeat. Stacks up to 156 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Nightmare on defeat. Stacks up to 190 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Shadow on defeat. Stacks up to 194 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Guard on defeat. Stacks up to 189 time(s)",
+    "+50% chance to gain 1 stack(s) of Eternal Reign upon defeating an Elite, up to 10 stacks",
+    "[Divine Grace] Changes the base effect of all Blessings to: +4% additional damage and -4% additional damage taken (multiplies)",
+    "Max stacks of each Blessing: 4"
+   ],
+   "name": "Eternity",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "base": "Long Night Sorcerer's Boots",
+    "base_affixes": [
+     {
+      "text": "+(15–20) Intelligence",
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1405222,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": 1405200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       92.0
+      ]
+     },
+     {
+      "family": 1055200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       398.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1405228,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     },
+     {
+      "family": 1105200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       49.0
+      ]
+     },
+     {
+      "family": 1405227,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       61.0
+      ]
+     }
+    ],
+    "type": "INT Boots"
+   },
+   "energy": 61,
+   "id": 30,
+   "lines": [
+    "+146 gear Energy Shield",
+    "+20 Intelligence",
+    "Triggers Lv. 20 Aim while standing still. Interval: 1 s",
+    "+92% damage",
+    "+398 gear Energy Shield",
+    "Has Hasten",
+    "+8% Attack Speed, Cast Speed, and Movement Speed when having Hasten",
+    "+49% Movement Speed",
+    "+61% chance to avoid Elemental Ailments"
+   ],
+   "name": "Long Night Sorcerer's Boots",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+20% Block Ratio",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "vorax",
+    "organ": {
+     "legendary": "Silent Avowal",
+     "lines": [
+      {
+       "at": 1,
+       "corroded": false,
+       "side": "prefix",
+       "text": "Absolve My Sin",
+       "values": []
+      },
+      {
+       "at": 0,
+       "corroded": false,
+       "side": "suffix",
+       "text": "Wield My Sword",
+       "values": []
+      }
+     ]
+    },
+    "prefixes": [
+     {
+      "family": 2511402,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       1992.0
+      ]
+     },
+     {
+      "family": 2511407,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       36.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521401,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 2521415,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       6.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Chest"
+   },
+   "energy": 122,
+   "id": 24,
+   "lines": [
+    "+20% Block Ratio",
+    "+1992 Gear Armor",
+    "+36 Dexterity",
+    "+22% Fire Resistance",
+    "Regenerates 6% Life per second when taking Damage Over Time",
+    "Absolve My Sin",
+    "Wield My Sword"
+   ],
+   "name": "Vorax Limb: Chest",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<Random Control Immunity Affix>",
+       "index": 0,
+       "values": []
+      }
+     ],
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        27.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        71.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        29.0
+       ]
+      }
+     ],
+     "name": "Wings of Light"
+    }
+   },
+   "energy": 61,
+   "id": 29,
+   "lines": [
+    "+1615 gear Evasion",
+    "+27% Intimidating effect",
+    "+71 Max Life",
+    "Immune to Slow",
+    "Intimidated gains an additional base effect: +29% additional Spell and Ailment Damage taken for each type of crowd control effect the target is under. Stacks up to 6 times"
+   ],
+   "name": "Wings of Light",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        334.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        16.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        221.0,
+        29.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Malign Embrace"
+    }
+   },
+   "energy": 61,
+   "id": 21,
+   "lines": [
+    "+120 gear Energy Shield",
+    "+334 gear Energy Shield",
+    "+2 Max Tangle Quantity",
+    "+16% additional Spell Damage",
+    "+221 Spell Critical Strike Rating and +29% additional damage on Critical Strike for each activated Tangle",
+    "Nearby enemies are guaranteed to land Critical Strikes"
+   ],
+   "name": "Malign Embrace",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Physical Damage",
+      "values": [
+       22.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1303200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       4.0
+      ]
+     },
+     {
+      "family": 1073200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       123.0
+      ]
+     },
+     {
+      "family": 1153202,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1403227,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       60.0
+      ]
+     },
+     {
+      "family": 1403208,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       199.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0,
+       40.0
+      ]
+     }
+    ],
+    "type": "Wand"
+   },
+   "energy": 60,
+   "id": 22,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+22% Physical Damage",
+    "+4 Spell Skill Level",
+    "+123% Spell Damage",
+    "+3 Physical Skill Level",
+    "+60% Tangle Damage Enhancement",
+    "+199% Critical Strike Rating",
+    "+40% Cast Speed",
+    "+40% Minion Cast Speed"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Headless Cleric Wand",
+    "base_affixes": [
+     {
+      "text": "+(20–24)% Physical Damage",
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1073200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       139.0
+      ]
+     },
+     {
+      "family": 1153204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       3.0
+      ]
+     },
+     {
+      "family": 1093200,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       109.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1403227,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       63.0
+      ]
+     },
+     {
+      "family": 1303204,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": 1103201,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       38.0,
+       38.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+35% additional damage | -10% additional Cast Speed",
+     "values": []
+    },
+    "type": "Wand"
+   },
+   "energy": 61,
+   "id": 23,
+   "lines": [
+    "500 Critical Strike Rating",
+    "1.2 Attack Speed",
+    "+40% Spell Damage",
+    "+20% Physical Damage",
+    "+139% Spell Damage",
+    "+3 Cold Skill Level",
+    "+109 Intelligence",
+    "+63% Tangle Damage Enhancement",
+    "+51% chance to deal Double Damage",
+    "+38% Cast Speed",
+    "+38% Minion Cast Speed",
+    "+35% additional damage",
+    "-10% additional Cast Speed"
+   ],
+   "name": "Headless Cleric Wand",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "Thunder Tempered Lightning Ring",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       113.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1052102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       366.0
+      ]
+     },
+     {
+      "family": 1092102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       71.0
+      ]
+     },
+     {
+      "family": 1042101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402106,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": 1402112,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": 1082101,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 26,
+   "lines": [
+    "+12% Lightning Resistance",
+    "+113 Max Energy Shield",
+    "+366 Max Energy Shield",
+    "+71 Intelligence",
+    "+15% Attack and Spell Block Chance",
+    "+24% chance to deal Double Damage",
+    "+40 to Max Frostbite Rating",
+    "+34% Cold Resistance"
+   ],
+   "name": "Thunder Tempered Lightning Ring",
+   "slot": "Ring 1"
+  },
+  {
+   "craft": {
+    "base": "Thunder Tempered Lightning Ring",
+    "base_affixes": [
+     {
+      "text": "+(87–117) Max Energy Shield",
+      "values": [
+       116.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1402109,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1052102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       449.0
+      ]
+     },
+     {
+      "family": 1042101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1402112,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": 1409027,
+      "tier": "0",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1082102,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       31.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 27,
+   "lines": [
+    "+12% Lightning Resistance",
+    "+116 Max Energy Shield",
+    "+13% Armor DMG Mitigation Penetration",
+    "+449 Max Energy Shield",
+    "+15% Attack and Spell Block Chance",
+    "+40 to Max Frostbite Rating",
+    "100% chance to gain a Barrier for every 5 m you move",
+    "+25% Barrier Shield",
+    "+31% Lightning Resistance"
+   ],
+   "name": "Thunder Tempered Lightning Ring",
+   "slot": "Ring 2"
+  }
+ ],
+ "memory_equipped": {
+  "Discipline": 2,
+  "Origin": 1,
+  "Progress": 3
+ },
+ "memory_inventory": [
+  {
+   "id": 1,
+   "lines": [
+    "+110 Intelligence",
+    "+20% Attack Block Chance",
+    "+6% Cast Speed",
+    "+21% Spell Block Chance",
+    "+49% Cold Skill Critical Strike Damage",
+    "-50% additional Frostbite Effect",
+    "Each type of Crowd Control Effect, Ailment, and Curse afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Cast Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       21.0
+      ]
+     },
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       49.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Origin",
+   "revival": {
+    "text": "[First Flake of Strange Snow] -50% additional Frostbite Effect | Each type of Crowd Control Effect, Ailment, and Curse afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350 | Hero Trait Exclusive: Frostfire Gemma|Frostbitten Heart",
+    "values": []
+   },
+   "trait_level_bonus": 3
+  },
+  {
+   "id": 2,
+   "lines": [
+    "+642 Max Energy Shield",
+    "+51% damage",
+    "+6% Minion Attack Speed",
+    "+21% Attack Block Chance",
+    "+65% Cold Skill Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 4,
+    "fixed": [
+     {
+      "family": "+#% damage",
+      "tier": "1",
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": "+#% Minion Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       21.0
+      ]
+     },
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "0",
+      "values": [
+       65.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Discipline",
+   "trait_level_bonus": 3
+  },
+  {
+   "id": 3,
+   "lines": [
+    "+30% Movement Speed",
+    "+16% Cast Speed",
+    "+9% Spell Block Chance",
+    "+49% Cold Skill Critical Strike Damage",
+    "+26% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+#% Cast Speed",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "3",
+      "values": [
+       9.0
+      ]
+     }
+    ],
+    "level": 50,
+    "random": [
+     {
+      "family": "+#% Cold Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       49.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "0",
+      "values": [
+       26.0
+      ]
+     }
+    ],
+    "rarity": 4
+   },
+   "name": "Memory of Progress",
+   "trait_level_bonus": 3
+  },
+  {
+   "id": 4,
+   "lines": [
+    "+36 Intelligence",
+    "+2 to Hero Trait Level",
+    "+24% Affliction Effect",
+    "+32% Spell Critical Strike Rating",
+    "+19% Fire Skill Critical Strike Damage"
+   ],
+   "memory": {
+    "base": 2,
+    "fixed": [
+     {
+      "family": "+# to Hero Trait Level",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Affliction Effect",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     },
+     {
+      "family": "+#% Fire Skill Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       47.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "trait_level_bonus": 4
+  }
+ ],
+ "pactspirits": [
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Weaken Effect Mitigation",
+     "values": [
+      -48.0
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Weaken Effect Mitigation",
+     "values": [
+      -54.0
+     ]
+    },
+    "7": {
+     "name": "Medium Fate: Block Ratio",
+     "values": []
+    },
+    "8": {
+     "name": "Medium Fate: Block Ratio",
+     "values": [
+      6.0
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+40% Movement Speed if you haven't been hit recently",
+    "+8% Movement Speed",
+    "+20% Movement Speed",
+    "-4% additional damage taken",
+    "-48% Weaken Effect received",
+    "-54% Weaken Effect received",
+    "1.5% chance to avoid damage",
+    "1.5% chance to avoid damage",
+    "-10% XP lost upon death",
+    "-10% XP lost upon death",
+    "+5% Elemental Resistance",
+    "+6% Block Ratio",
+    "+6% Block Ratio",
+    "+6% damage"
+   ],
+   "name": "Preserver of Eternity"
+  },
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Wilt Damage Mitigation",
+     "values": [
+      -35.0
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Slow Effect Mitigation",
+     "values": [
+      -50.0
+     ]
+    },
+    "2": {
+     "name": "Micro Fate: Wilt Damage Mitigation",
+     "values": [
+      -33.0
+     ]
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+19% additional Elemental Damage dealt by Spell Skills",
+    "1.2% Elemental Resistance Penetration when hitting an enemy with Elemental Damage, stacking up to 4 times",
+    "+3% Elemental Resistance Penetration every time you hit an enemy with Elemental Damage recently. Stacks up to 4 times",
+    "+4% additional damage",
+    "-35% Wilt Damage taken",
+    "-50% Slow Effect received",
+    "-33% Wilt Damage taken",
+    "Damage Penetrates 2% Elemental Resistance",
+    "+4% Cast Speed",
+    "+4% Cast Speed",
+    "+24% Elemental Damage",
+    "Damage Penetrates 4% Elemental Resistance",
+    "+8% Cast Speed",
+    "+6% damage"
+   ],
+   "name": "Dreamweaver"
+  },
+  {
+   "fates": {
+    "0": {
+     "name": "Micro Fate: Spell Block Chance",
+     "values": [
+      7.0
+     ]
+    },
+    "1": {
+     "name": "Micro Fate: Spell Block Chance",
+     "values": [
+      7.0
+     ]
+    },
+    "4": {
+     "name": "Micro Fate: Wilt Damage Mitigation",
+     "values": [
+      -36.0
+     ]
+    },
+    "5": {
+     "name": "Micro Fate: Slow Effect Mitigation",
+     "values": [
+      -50.0
+     ]
+    },
+    "6": {
+     "name": "Kismet: Tiger Roar",
+     "values": []
+    }
+   },
+   "kind": "pact",
+   "level": 2,
+   "lines": [
+    "Projectile Quantity +2",
+    "+4% additional Attack and Cast Speed when no enemies are in proximity",
+    "+7% Spell Block Chance",
+    "+7% Spell Block Chance",
+    "+7% Projectile Speed",
+    "+7% Projectile Speed",
+    "-36% Wilt Damage taken",
+    "-50% Slow Effect received",
+    "+100% chance to inflict Intimidated on hit",
+    "+12% additional damage against Low Life enemies",
+    "+14% Projectile Speed",
+    "+20% Projectile Damage",
+    "+6% damage"
+   ],
+   "name": "Iron Lion"
+  }
+ ],
+ "prism_inventory": [],
+ "schema": 1,
+ "skills": {
+  "active": [
+   {
+    "name": "Chromatic Shot",
+    "supports": [
+     {
+      "name": "Spell Tangle"
+     },
+     {
+      "name": "Projectile Penetration"
+     },
+     {
+      "lines": [
+       "+25% additional damage ratio granted by the supported skill's main attribute",
+       "+30% additional Projectile Speed for the supported skill",
+       "Enhances the tracking ability of the supported skill. Affected by Projectile Speed",
+       "-9% additional damage for the supported skill"
+      ],
+      "name": "Chromatic Shot: Lightchaser (Magnificent)",
+      "stars": 5,
+      "tier": "0",
+      "values": [
+       -9.0
+      ]
+     },
+     {
+      "name": "Multiple Projectiles"
+     },
+     {
+      "lines": [
+       "Converts 100% of the supported skill's Physical Damage to Cold Damage",
+       "Inflicts Frostbite when the supported skill deals Hit Cold Damage",
+       "+30% additional Hit Damage for the supported skill"
+      ],
+      "name": "Chromatic Shot: Condensed Cold (Noble)",
+      "stars": 5,
+      "tier": "0",
+      "values": [
+       30.0
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ice Bond",
+    "supports": [
+     {
+      "bonus": "cooldown",
+      "line_tiers": [
+       "2",
+       "1"
+      ],
+      "name": "Activation Medium: Elite",
+      "values": [
+       10.0,
+       9.0
+      ]
+     },
+     {
+      "name": "Mass Effect"
+     },
+     {
+      "name": "Well-Fought Battle"
+     },
+     null,
+     null
+    ]
+   },
+   {
+    "name": "Speed Phantom",
+    "supports": [
+     {
+      "name": "Mass Effect"
+     },
+     {
+      "name": "Periodic Burst"
+     },
+     {
+      "name": "Quick Mobility"
+     },
+     null,
+     null
+    ]
+   },
+   {
+    "module_affixes": [
+     "Agile Protocol",
+     "Projectile Protocol"
+    ],
+    "name": "Module: Dwarven Automaton",
+    "supports": [
+     {
+      "bonus": "cooldown",
+      "line_tiers": [
+       "2",
+       "1"
+      ],
+      "name": "Activation Medium: Minion",
+      "values": [
+       25.0
+      ]
+     },
+     {
+      "name": "Defense Form"
+     },
+     {
+      "name": "Servant Life"
+     },
+     {
+      "name": "Target Projection"
+     },
+     {
+      "lines": [
+       "Minions summoned by the supported skill are immune to damage",
+       "-99% additional damage for Minions summoned by the supported skill",
+       "+1% additional damage for the summoner when there is at least 1 Minion summoned by the supported skill"
+      ],
+      "name": "Modularization: Sever (Noble)",
+      "stars": 1,
+      "tier": "1",
+      "values": [
+       1.0
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Arcane Circle",
+    "supports": [
+     {
+      "bonus": "duration",
+      "line_tiers": [
+       "0",
+       "1"
+      ],
+      "name": "Activation Medium: Root",
+      "values": [
+       25.0
+      ]
+     },
+     {
+      "name": "Thrive in Adversity"
+     },
+     {
+      "name": "Mass Effect"
+     },
+     null,
+     null
+    ]
+   }
+  ],
+  "main": "Chromatic Shot",
+  "passive": [
+   {
+    "enabled": true,
+    "name": "Precise: Weapon Amplification",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Aura Amplification"
+     },
+     {
+      "name": "Precise: Safety in Numbers"
+     },
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Precise Projectiles",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Precise: Safety in Numbers"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": true,
+    "name": "Spell Amplification",
+    "supports": [
+     {
+      "name": "Precise: Safety in Numbers"
+     },
+     {
+      "name": "Seal Conversion"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": false,
+    "name": "Precise: Frigid Domain",
+    "supports": [
+     {
+      "name": "Restrain"
+     },
+     {
+      "name": "Precise: Safety in Numbers"
+     },
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ },
+ "slates": [
+  {
+   "cell": [
+    1,
+    0
+   ],
+   "core_count": 1,
+   "core_talents": [
+    "Gale"
+   ],
+   "flip": true,
+   "kind": "legendary",
+   "lines": [
+    "+12% Sentry Damage",
+    "Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently(Max Active Divinity: 1)",
+    "+10% additional damage against Frozen enemies"
+   ],
+   "mods": [
+    {
+     "god": "God of Machines",
+     "kind": "micro",
+     "name": "",
+     "text": "+12% Sentry Damage"
+    },
+    {
+     "god": "Sentinel",
+     "kind": "legendary",
+     "name": "",
+     "text": "Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently(Max Active Divinity: 1)"
+    },
+    {
+     "god": "Prophet",
+     "kind": "legendary",
+     "name": "",
+     "text": "+10% additional damage against Frozen enemies"
+    }
+   ],
+   "name": "Pedigree of Gods",
+   "rotation": 0,
+   "shape": "Pedigree of Gods",
+   "side": "",
+   "slate": "Pedigree of Gods"
+  },
+  {
+   "branded": [
+    "+14% additional Cold Damage on Critical Strike",
+    "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +3% Sealed Mana Compensation",
+    "Immediately starts Energy Shield Charge upon entering Low Energy Shield status(Max Active Divinity: 1)"
+   ],
+   "cell": [
+    3,
+    5
+   ],
+   "divinity": "Banishment",
+   "effect": "Tangle",
+   "fixed": [
+    "Triggers Lv. 1 Timid Curse when you or your Minions deal damage to enemies. Cooldown: 0.2 s"
+   ],
+   "inactive_lines": [],
+   "kind": "netherking",
+   "lines": [
+    "Triggers Lv. 1 Timid Curse when you or your Minions deal damage to enemies. Cooldown: 0.2 s",
+    "+14% additional Cold Damage on Critical Strike",
+    "When Banishment is active, for every 1 adjacent Divinity Slate, gains:",
+    "+9% Sealed Mana Compensation",
+    "Immediately starts Energy Shield Charge upon entering Low Energy Shield status(Max Active Divinity: 1)",
+    "Tangle attaches to Minions instead of enemies",
+    "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the nearest Synthetic Troop Minion has, up to +130%"
+   ],
+   "name": "Nether King's Divinity",
+   "rotation": 0,
+   "shape": "Nether King",
+   "slate": "Nether King's Divinity",
+   "status": "Banishment active. Touching slates: 3, not touching: 3. Effect applies."
+  },
+  {
+   "branded": [
+    "+5 to Max Frostbite Rating",
+    "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies(Max Active Divinity: 1)",
+    "+20% Frostbite Effect"
+   ],
+   "cell": [
+    1,
+    4
+   ],
+   "fixed": [
+    "Gains 1 stack(s) of Focus Blessing when consuming Spell Burst | Gains 1 stack(s) of Focus Blessing when Tangle casts a skill(Max Active Divinity: 1)",
+    "Inflicts Frail when dealing Spell Damage(Max Active Divinity: 1)"
+   ],
+   "flip": false,
+   "god": "Goddess of Knowledge",
+   "kind": "god",
+   "lines": [
+    "Gains 1 stack(s) of Focus Blessing when consuming Spell Burst",
+    "Gains 1 stack(s) of Focus Blessing when Tangle casts a skill(Max Active Divinity: 1)",
+    "Inflicts Frail when dealing Spell Damage(Max Active Divinity: 1)",
+    "+5 to Max Frostbite Rating",
+    "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies(Max Active Divinity: 1)",
+    "+20% Frostbite Effect"
+   ],
+   "name": "Goddess of Knowledge's Divinity (T)",
+   "rotation": 0,
+   "shape": "T"
+  },
+  {
+   "cell": [
+    0,
+    2
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+9% damage",
+    "+15% Spell Critical Strike Rating",
+    "+50% chance to Weaken nearby enemies when triggering any skill(Max Active Divinity: 1)",
+    "Adds 10 - 10 Base Ailment Damage to Minions(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Goddess of Hunting",
+     "kind": "micro",
+     "name": "",
+     "text": "+9% damage"
+    },
+    {
+     "god": "Magister",
+     "kind": "micro",
+     "name": "",
+     "text": "+15% Spell Critical Strike Rating"
+    },
+    {
+     "god": "Shadowdancer",
+     "kind": "legendary",
+     "name": "",
+     "text": "+50% chance to Weaken nearby enemies when triggering any skill(Max Active Divinity: 1)"
+    },
+    {
+     "god": "Machinist",
+     "kind": "legendary",
+     "name": "",
+     "text": "Adds 10 - 10 Base Ailment Damage to Minions(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 0,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  },
+  {
+   "cell": [
+    3,
+    3
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "1.5% Sealed Mana Compensation",
+    "+6 Strength",
+    "+6 Dexterity",
+    "10% chance to restore 15% of Life, Energy Shield, and Mana when Blocking(Max Active Divinity: 1)",
+    "100% chance to gain Agility Blessing on Critical Strike(Max Active Divinity: 1)"
+   ],
+   "mods": [
+    {
+     "god": "Lich",
+     "kind": "micro",
+     "name": "",
+     "text": "1.5% Sealed Mana Compensation"
+    },
+    {
+     "god": "Ronin",
+     "kind": "micro",
+     "name": "",
+     "text": "+6 Strength | +6 Dexterity"
+    },
+    {
+     "god": "God of War",
+     "kind": "legendary",
+     "name": "",
+     "text": "10% chance to restore 15% of Life, Energy Shield, and Mana when Blocking(Max Active Divinity: 1)"
+    },
+    {
+     "god": "Ranger",
+     "kind": "legendary",
+     "name": "",
+     "text": "100% chance to gain Agility Blessing on Critical Strike(Max Active Divinity: 1)"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  },
+  {
+   "cell": [
+    4,
+    1
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s",
+    "Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s(Max Active Divinity: 1)",
+    "+20% chance to avoid Elemental Ailments"
+   ],
+   "mods": [
+    {
+     "god": "Magister",
+     "kind": "legendary",
+     "name": "",
+     "text": "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s | Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s(Max Active Divinity: 1)"
+    },
+    {
+     "god": "Warlock",
+     "kind": "legendary",
+     "name": "",
+     "text": "+20% chance to avoid Elemental Ailments"
+    }
+   ],
+   "name": "A Corner of Divinity",
+   "rotation": 0,
+   "shape": "A Corner of Divinity",
+   "side": "",
+   "slate": "A Corner of Divinity"
+  },
+  {
+   "cell": [
+    1,
+    3
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+9% Attack Damage",
+    "+7% Sentry Skill Area",
+    "+10% Sentry Duration",
+    "4.5% Sentry Projectile Speed",
+    "+10% additional damage when having both Sealed Mana and Life",
+    "+12% Projectile Speed"
+   ],
+   "mods": [
+    {
+     "god": "God of Might",
+     "kind": "micro",
+     "name": "",
+     "text": "+9% Attack Damage"
+    },
+    {
+     "god": "God of Machines",
+     "kind": "micro",
+     "name": "",
+     "text": "+7% Sentry Skill Area | +10% Sentry Duration | 4.5% Sentry Projectile Speed"
+    },
+    {
+     "god": "Lich",
+     "kind": "legendary",
+     "name": "",
+     "text": "+10% additional damage when having both Sealed Mana and Life"
+    },
+    {
+     "god": "Bladerunner",
+     "kind": "medium",
+     "name": "",
+     "text": "+12% Projectile Speed"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  }
+ ],
+ "talents": [
+  {
+   "board": "Goddess_of_Knowledge",
+   "core": [
+    "Insight",
+    "Acquaintance"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     2,
+     4,
+     3
+    ],
+    [
+     3,
+     2,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     3
+    ]
+   ],
+   "slot": "main"
+  },
+  {
+   "board": "Prophet",
+   "core": [
+    "Frostbitten"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     3,
+     2,
+     1
+    ],
+    [
+     3,
+     3,
+     3
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     1,
+     3
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     6,
+     1,
+     1
+    ]
+   ],
+   "prism": {
+    "area": "3x4",
+    "base_text": "Replaces the Core Talent on the God of Might/Goddess of Hunting/Goddess of Knowledge/God of War/Goddess of Deception/God of Machines Advanced Talent Panel with Spell Ripple",
+    "base_values": [],
+    "core_add": [
+     "Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to 150% of Hit Damage. Interval: 0.03s"
+    ],
+    "lines": [],
+    "name": "Ethereal Prism: Spell Ripple",
+    "rarity": "legendary",
+    "slot": [
+     3,
+     1
+    ],
+    "slot2": "All Micro Talent within the area also gain: +10 Dexterity",
+    "slot2_text": "All Micro Talent within the area also gain: +10 Dexterity",
+    "slot2_values": [],
+    "slot3": "-8% Defense | Mutated Core Talents no longer replace the original talent, but add the following to the Core Talent in the current Talent Panel: [Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to 150% of Hit Damage. Interval: 0.03s",
+    "slot3_text": "-8% Defense | Mutated Core Talents no longer replace the original talent, but add the following to the Core Talent in the current Talent Panel: [Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to 150% of Hit Damage. Interval: 0.03s",
+    "slot3_values": []
+   },
+   "slot": "sub"
+  },
+  {
+   "board": "Warlock",
+   "core": [
+    "Dirty Tricks"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     3,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     3,
+     2,
+     1
+    ],
+    [
+     4,
+     0,
+     1
+    ],
+    [
+     4,
+     1,
+     1
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     6,
+     1,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  },
+  {
+   "board": "Lich",
+   "core": [
+    "Off The Beaten Track"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     1,
+     3,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     2,
+     3,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     3,
+     2,
+     1
+    ],
+    [
+     4,
+     1,
+     3
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     3,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  }
+ ],
+ "traits": {
+  "nodes": [
+   {
+    "level": 1,
+    "name": "Frostbitten Heart"
+   },
+   {
+    "level": 3,
+    "name": "Deepfreeze"
+   },
+   {
+    "level": 3,
+    "name": "Dance of Frost"
+   },
+   {
+    "level": 3,
+    "name": "Blooming Frost Flower"
+   }
+  ],
+  "picks": [
+   "Deepfreeze",
+   "Dance of Frost",
+   "Blooming Frost Flower"
+  ],
+  "picks_b": [
+   "",
+   "",
+   ""
+  ],
+  "tree": "Frostbitten_Heart"
+ }
+}

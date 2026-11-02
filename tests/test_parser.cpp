@@ -223,9 +223,15 @@ TEST_CASE("Infiltration on damage in either word order; farming lines have no DP
         CHECK(hunter.mods.at(0).stat == "MainSkillTriggerInterval");
         CHECK(hunter.mods.at(0).value == 1);
     }
-    // Taunt, Defensive skills triggered by moving, kills, self damage and mobility charges do nothing on the dummy.
-    for (const char* line : {"+35% chance for Attacks to inflict Taunt on enemies on hit",
-                             "Triggers Lv. 21 Brisk Wind upon starting to move. Interval: 1 s",
+    // Taunt is a Crowd Control Effect on the dummy (owner, 2026-11-01: every type counts), from Attacks.
+    {
+        const ParseResult taunt = parseModLine("+35% chance for Attacks to inflict Taunt on enemies on hit");
+        REQUIRE(taunt.ok);
+        CHECK(taunt.mods.at(0).stat == "InflictTaunt");
+        CHECK(taunt.mods.at(0).requiredTags == bit(SkillTag::Attack));
+    }
+    // Defensive skills triggered by moving, kills, self damage and mobility charges do nothing on the dummy.
+    for (const char* line : {"Triggers Lv. 21 Brisk Wind upon starting to move. Interval: 1 s",
                              "Triggers Lv. 20 Stoneskin when moving. Interval: 1 s", "1500 damaged absorbed damage.",
                              "Gains a stack of buff for each Evasion while the skill lasts",
                              "75% chance to eliminate Non-Elite enemies within 10m when defeating Elite enemies",

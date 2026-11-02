@@ -613,6 +613,10 @@ GameData attackData() {
                                "For every 1% Cooldown Recovery Speed, grants Focus Blessing and Tenacity Blessing with 2.5% "
                                "Max Stacks after this skill is cast",
                                "Converts 100% of this skill's Cold Damage to Fire Damage"}}}}}};
+    // Cold Pulse (Gemma's Frostbitten Heart; owner's dummy tests): as in skills_owner.json.
+    d.skills["Cold Pulse"] = {{"name", "Cold Pulse"}, {"tags", {"Spell", "Cold", "Area", "Elemental"}},
+                              {"stats", nlohmann::json::object()}, {"granted_by", "Frostbitten Heart"},
+                              {"levels", {{{"level", 20}, {"text", {"Deals 200-200 Spell Cold Damage"}}}}}};
     nlohmann::json timid = nlohmann::json::array();
     for (int i = 1; i <= 20; ++i) timid.push_back({{"level", i}, {"text", {"+39% additional Hit Damage taken by Cursed enemies"}}});
     d.skills["Timid"] = {{"name", "Timid"}, {"tags", {"Spell", "Curse"}}, {"stats", nlohmann::json::object()}, {"levels", timid}};
@@ -2968,6 +2972,301 @@ TEST_CASE("True Flame: 65% of Affliction's Damage Over Time taken bonus on Fire 
           Approx(skillWith("Test Bolt", {fire, base, chance}).hitDps));
     CHECK(skillWith("Test Bolt", {afflict, base, chance, flame}).hitDps ==
           Approx(skillWith("Test Bolt", {afflict, base, chance}).hitDps));
+}
+
+TEST_CASE("Gemma's Cold Pulse: a fixed 200 Spell Cold hit at its triggers' rate, and its buffs") {
+    // Owner's dummy tests (2026-11-01): 117 a hit on an empty character (200 x its own +20% x the dummy's 0.49), no
+    // range, base 5% crit, +1 Cold Skill Level changes nothing; Frostbite and Cold Damage bonuses raise it.
+    const char* trigger = "When dealing Cold Damage, triggers Cold Pulse at the enemy's location. Interval: 4 s";
+    const char* faster = "-2 s Cold Pulse Interval";
+    const char* bloom = "Upon inflicting Frostbite, additionally casts Cold Pulse at the Frostbitten target once. Interval: 2s "
+                        "for the same target";
+    const char* frost = "Inflicts Frostbite when Cold Pulse hits an enemy";
+    const char* buff = "+20% additional Cold Damage for you and your Minions for 6 s when Cold Pulse hits an enemy";
+    const char* dance = "Enemies +8% additional Cold Damage taken for every Cold Pulse hit they took recently. Lasts for 8 s. "
+                        "Stacks up to 4 time(s).";
+    const char* infusion = "-20% Cold Resistance for 6 s when Cold Pulse hits an enemy";
+    const SkillDpsResult bolt = skillWith("Test Bolt", {});
+    CHECK(bolt.coldPulseDps == 0.0);
+    const SkillDpsResult pulsed = skillWith("Test Bolt", {trigger});
+    REQUIRE(pulsed.coldPulseDps > 0.0);
+    CHECK(pulsed.hitDps == Approx(bolt.hitDps));
+    CHECK(pulsed.dps == Approx(bolt.dps + pulsed.coldPulseDps));
+    // Rates: every 4 s, every 2 s with Dance of Frost, and Blooming Frost Flower's 1 per 2 s on top.
+    CHECK(skillWith("Test Bolt", {trigger, faster}).coldPulseDps == Approx(pulsed.coldPulseDps * 2));
+    CHECK(skillWith("Test Bolt", {trigger, faster, bloom}).coldPulseDps == Approx(pulsed.coldPulseDps * 4));
+    // A fixed level: skill levels leave it alone.
+    CHECK(skillWith("Test Bolt", {trigger, "+10 Spell Skill Level"}).coldPulseDps == Approx(pulsed.coldPulseDps));
+    // Its own buff reaches it and the main skill (always up: a pulse every 4 s or sooner, the buff 6 s).
+    const SkillDpsResult buffed = skillWith("Test Bolt", {trigger, buff});
+    CHECK(buffed.coldPulseDps == Approx(pulsed.coldPulseDps * 1.2));
+    CHECK(buffed.hitDps == Approx(bolt.hitDps * 1.2));
+    // Its Frostbite (base rating 10) raises both.
+    const SkillDpsResult frozen = skillWith("Test Bolt", {trigger, frost});
+    CHECK(frozen.hitDps == Approx(bolt.hitDps * 1.1));
+    CHECK(frozen.coldPulseDps == Approx(pulsed.coldPulseDps * 1.1));
+    // Dance of Frost's stacks: the pulse hits of 8 s, 2 at one every 4 s, 4 (the max) at one every 2 s.
+    CHECK(skillWith("Test Bolt", {trigger, dance}).hitDps == Approx(bolt.hitDps * 1.16));
+    CHECK(skillWith("Test Bolt", {trigger, faster, dance}).hitDps == Approx(bolt.hitDps * 1.32));
+    CHECK(skillWith("Test Bolt", {trigger, faster, bloom, dance}).hitDps == Approx(bolt.hitDps * 1.32));
+    // Frigid Infusion: the dummy's 30% Cold Resistance down to 10%.
+    CHECK(skillWith("Test Bolt", {trigger, infusion}).hitDps == Approx(bolt.hitDps * 0.9 / 0.7));
+}
+
+TEST_CASE("Gemma's Frostbite: Deepfreeze's upper limit, additional Frostbite Effect, the memory's rating per affliction") {
+    // Owner, 2026-11-01. The bonus is 1 + rating/100 x Frostbite Effect; Deepfreeze lifts the 120 cap to 200; "-50%
+    // additional Frostbite Effect" multiplies the effect; First Flake of Strange Snow adds 50 rating per type of
+    // Crowd Control Effect, Ailment and Curse on the enemy (Frostbite once), the bonus up to 350, past the cap.
+    const char* frost = "Inflicts Frostbite when dealing Hit Cold Damage";
+    const char* rating = "+150 to Max Frostbite Rating";   // 160, Frozen in both cases below
+    const char* deepfreeze = "Frostbite Rating can exceed its upper limit, up to 200";
+    const char* halved = "-50% additional Frostbite Effect";
+    const char* flake = "Each type of Crowd Control Effect, Ailment, and Curse afflicting an enemy is deemed to have 50 "
+                        "additional Frostbite Rating, up to 350";
+    const SkillDpsResult capped = skillWith("Test Bolt", {frost, rating});
+    CHECK(capped.frostbiteRating == 120.0);
+    const SkillDpsResult lifted = skillWith("Test Bolt", {frost, rating, deepfreeze});
+    CHECK(lifted.frostbiteRating == 160.0);
+    CHECK(lifted.hitDps == Approx(capped.hitDps * 2.6 / 2.2));
+    CHECK(skillWith("Test Bolt", {frost, rating, deepfreeze, halved}).hitDps == Approx(capped.hitDps * 1.8 / 2.2));
+    CHECK(skillWith("Test Bolt", {frost, rating, deepfreeze, halved, "+50% Frostbite Effect"}).hitDps ==
+          Approx(capped.hitDps * 2.2 / 2.2));
+    // Frostbite and Freeze: +100. Weaken (Fallen Starlight) and a Curse: +50 each. Seven types reach the 350 cap.
+    const SkillDpsResult flaked = skillWith("Test Bolt", {frost, rating, deepfreeze, flake});
+    CHECK(flaked.frostbiteRating == 260.0);
+    CHECK(flaked.hitDps == Approx(capped.hitDps * 3.6 / 2.2));
+    const char* weaken = "+50% chance to Weaken nearby enemies when triggering any skill";
+    CHECK(skillWith("Test Bolt", {frost, rating, deepfreeze, flake, weaken}).frostbiteRating == 310.0);
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {frost, rating, deepfreeze, flake, weaken, "+100% chance to inflict Paralysis on hit"}}});
+    build["config"]["flags"] = {"cursed", "slowed", "blinded", "taunted"};
+    build["config"]["vars"] = {{"curses on enemy", 2}};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).frostbiteRating == 160.0 + 350.0);
+    // Without Frostbite on the enemy it does nothing.
+    CHECK(skillWith("Test Bolt", {flake, weaken}).frostbiteRating == 0.0);
+}
+
+TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nether King's Tangle Damage per minion Life") {
+    // Owner, 2026-11-01: each Tangle casts at your Cast Speed; the Tangles sit on Synthetic Troop minions.
+    auto tangled = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["skills"]["active"][0]["supports"] = {{{"name", "Spell Tangle"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = skillWith("Test Bolt", {});
+    const SkillDpsResult two = tangled({});
+    CHECK(plain.tangles == 1.0);
+    CHECK(two.tangles == 2.0);
+    CHECK(two.dps == Approx(plain.dps * 2));
+    CHECK(tangled({"+2 Max Tangle Quantity"}).tangles == 4.0);
+    CHECK(tangled({"+5 Max Tangle Quantity"}).tangles == 4.0);
+    // "+1% additional Tangle Damage for every 80 Max Life the nearest Synthetic Troop Minion has, up to +130%": the
+    // minion's Max Life is the Config's; Tangles only.
+    const char* nether = "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the nearest "
+                         "Synthetic Troop Minion has, up to +130%";
+    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}).dps == Approx(two.dps * 2.0));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 20000}}).dps == Approx(two.dps * 2.3));
+    CHECK(tangled({nether}).dps == Approx(two.dps));
+    CHECK(skillWith("Test Bolt", {nether}, {{"synthetic troop max life", 8000}}).dps == Approx(plain.dps));
+}
+
+TEST_CASE("Chromatic Shot build lines: Lightchaser's main attribute ratio, Intimidated on hit") {
+    // Lightchaser (owner, 2026-11-01): 0.5% additional damage per main-stat point becomes 0.625%.
+    const SkillDpsResult none = skillWith("Test Bolt", {"+200 Intelligence", "The base main attribute no longer additionally increases damage"});
+    const SkillDpsResult plain = skillWith("Test Bolt", {"+200 Intelligence"});
+    const SkillDpsResult light =
+        skillWith("Test Bolt", {"+200 Intelligence", "+25% additional damage ratio granted by the supported skill's main attribute"});
+    REQUIRE(plain.hitDps > none.hitDps);
+    CHECK(light.hitDps / none.hitDps - 1.0 == Approx((plain.hitDps / none.hitDps - 1.0) * 1.25));
+    // Intimidated (tlidb): +12% additional damage taken.
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", "+100% chance to inflict Intimidated on hit"}).hitDps == Approx(plain.hitDps * 1.12));
+    // Wings of Light: +29% Spell damage taken per Crowd Control type on an Intimidated enemy, up to 6, scaled by
+    // Intimidating Effect (owner, 2026-11-02). Paralysis is one type; without Intimidated it gives nothing.
+    const char* wings = "Intimidated gains an additional base effect: +29% additional Spell and Ailment Damage taken for "
+                        "each type of crowd control effect the target is under. Stacks up to 6 times";
+    const char* intimidate = "+100% chance to inflict Intimidated on hit";
+    const char* paralyze = "+100% chance to inflict Paralysis on hit";
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", intimidate, wings}).hitDps == Approx(plain.hitDps * 1.12));
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", paralyze, wings}).hitDps == Approx(plain.hitDps * 1.15));
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", intimidate, paralyze, wings}).hitDps ==
+          Approx(plain.hitDps * 1.12 * 1.15 * 1.29));
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", intimidate, paralyze, wings, "+50% Intimidating effect"}).hitDps ==
+          Approx(plain.hitDps * 1.18 * 1.15 * 1.435));
+    // Nether King's Divinity's gear-style trigger: "when you or your Minions deal damage" curses the dummy like
+    // "upon dealing damage" (the test data's Timid: +39% additional Hit Damage taken).
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", "Triggers Lv. 1 Timid Curse when you or your Minions deal damage to "
+                                  "enemies. Cooldown: 0.2 s"}).hitDps == Approx(plain.hitDps * 1.39));
+    // Warlock's Slow and Blind chances on hit are two more types (owner, 2026-11-01).
+    CHECK(skillWith("Test Bolt", {"+200 Intelligence", intimidate, wings, "+5% chance to inflict Slow on hit",
+                                  "+20% chance to Blind the target on hit"}).hitDps == Approx(plain.hitDps * 1.12 * 1.58));
+}
+
+TEST_CASE("Lines the inert keywords used to drop (audit 2026-11-02): enemy debuffs, crowd control, Minion-triggered curses") {
+    const SkillDpsResult plain = skillWith("Test Bolt", {});
+    // "by enemies within 10 m" / "by nearby enemies": the dummy in Proximity; typed ones need that type.
+    CHECK(skillWith("Test Bolt", {"+14% additional Cold Damage taken by enemies within 10 m"}).hitDps == Approx(plain.hitDps * 1.14));
+    CHECK(skillWith("Test Bolt", {"+14% additional Fire Damage taken by enemies within 10 m"}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {"+25% additional Attack Horizontal Projectile Damage taken by nearby enemies"}).hitDps ==
+          Approx(plain.hitDps));
+    // Impending at its 5 stacks.
+    CHECK(skillWith("Test Bolt", {"Every 0.25 s, +6% additional damage taken for enemies within 10 m. Stacks up to 5 times"}).hitDps ==
+          Approx(plain.hitDps * 1.3));
+    // Six Crowd Control Effects at once (Frostbite +10% at rating 10, Paralysis +15%), each type +0.4%.
+    const char* six = "Inflicts Paralysis, Blind, Weaken, Slow, Taunt, and Frostbite on hit";
+    const char* perType = "For every type of crowd control effect the enemy has, you and your Minions deal 0.4% additional "
+                          "damage to them";
+    const SkillDpsResult cc = skillWith("Test Bolt", {six});
+    CHECK(cc.hitDps == Approx(plain.hitDps * 1.15 * 1.1));
+    CHECK(skillWith("Test Bolt", {six, perType}).hitDps == Approx(cc.hitDps * 1.024));
+    // Vorax grafts: Intimidated (+12%), Paralysis and Weaken.
+    CHECK(skillWith("Test Bolt", {"Adds Intimidated when you or Minions deal damage"}).hitDps == Approx(plain.hitDps * 1.12));
+    CHECK(skillWith("Test Bolt", {"Inflicts Paralysis and Weaken when you or Minions deal damage"}).hitDps ==
+          Approx(plain.hitDps * 1.15));
+    CHECK(skillWith("Test Bolt", {"+30% chance to inflict Paralysis, Weaken, Slow, and Blind when you or Minions deal damage"}).hitDps ==
+          Approx(plain.hitDps * 1.15));
+    // Lucky and added damage "to your and your Minions'".
+    CHECK(parseModLine("Your and Minions' damage gains Lucky").mods.at(0).stat == "LuckyDamage");
+    CHECK(skillWith("Test Bolt", {"Adds 6 - 9 Cold Damage to your and your Minions' Attacks and Spells"}).hitDps > plain.hitDps);
+    // A curse triggered by Minions' damage: only with a Summon skill in the build (the test data's Timid: +39%).
+    const char* timid = "Triggers Lv. 20 Timid Curse when Minions deal damage to enemies. Cooldown: 0.2 s";
+    CHECK(skillWith("Test Bolt", {timid}).hitDps == Approx(plain.hitDps));
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["skills"]["active"].push_back({{"name", "Test Magus"}});
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {timid}}});
+    const SkillDpsResult withMagus = calculateMainSkillDps(loadBuild(attackData(), build));
+    build["items"].back()["lines"] = nlohmann::json::array();
+    CHECK(withMagus.hitDps == Approx(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps * 1.39));
+}
+
+TEST_CASE("Second round of dropped lines (owner, 2026-11-02): Life/Mana states, Low Life enemies, resistances, stacks") {
+    auto with = [](std::initializer_list<const char*> lines, const nlohmann::json& vars, std::initializer_list<const char*> on,
+                   std::initializer_list<const char*> off, const std::string& skill = "Test Bolt") {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        for (const char* f : on) build["config"]["flags"].push_back(f);
+        for (const char* f : off) build["config"]["flags_off"].push_back(f);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = skillWith("Test Bolt", {});
+    const char* fullLife = "+35% additional damage when at Full Life";
+    const char* lowLife = "+20% additional damage at Low Life";
+    const char* notFullMana = "+40% additional Spell Damage when not at Full Mana";
+    const char* lowMana = "+20% Spell Damage at Low Mana";
+    const char* quickWits = "[Quick Wits] +25% additional Spell Damage when the Energy Shield is not low";
+    // Nothing sealed or lost: Full Life and Full Mana, not Low; Energy Shield not low.
+    CHECK(skillWith("Test Bolt", {fullLife}).hitDps == Approx(plain.hitDps * 1.35));
+    CHECK(skillWith("Test Bolt", {lowLife}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {notFullMana}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {lowMana}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {quickWits}).hitDps == Approx(plain.hitDps * 1.25));
+    // Full is at least 95% left (owner, 2026-11-02).
+    CHECK(with({fullLife}, {{"life lost", 5.0}}, {}, {}).hitDps == Approx(plain.hitDps * 1.35));
+    CHECK(with({fullLife}, {{"life lost", 6.0}}, {}, {}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {"+20% additional damage at Full Energy Shield"}).hitDps == Approx(plain.hitDps * 1.2));
+    // 40% lost (or sealed): neither Full nor Low; over 65% lost leaves under 35%: Low Life (tlidb).
+    CHECK(with({fullLife, lowLife}, {{"life lost", 40.0}}, {}, {}).hitDps == Approx(plain.hitDps));
+    CHECK(with({fullLife, lowLife}, {{"life lost", 65.0}}, {}, {}).hitDps == Approx(plain.hitDps));
+    CHECK(with({fullLife, lowLife}, {{"life lost", 70.0}}, {}, {}).hitDps == Approx(plain.hitDps * 1.2));
+    // "Non-Full Life state will be considered as Low Life".
+    CHECK(with({lowLife, "Non-Full Life state will be considered as Low Life"}, {{"life lost", 40.0}}, {}, {}).hitDps ==
+          Approx(plain.hitDps * 1.2));
+    // The Config switches override what the seals give.
+    CHECK(with({fullLife}, {}, {}, {"full life"}).hitDps == Approx(plain.hitDps));
+    CHECK(with({notFullMana, lowMana}, {}, {"low mana"}, {"full mana"}).hitDps == Approx(plain.hitDps * 1.4 * 1.2));
+    CHECK(with({quickWits}, {}, {"low energy shield"}, {}).hitDps == Approx(plain.hitDps));
+
+    // "Loses Fervor at Low Life": Fervor goes at Low Life, but a fixed rating stays (owner, 2026-11-02).
+    const char* fervor = "Have Fervor";
+    const char* loses = "Loses Fervor at Low Life";
+    const double withFervor = with({fervor}, {{"life lost", 70.0}}, {}, {}).dps;
+    REQUIRE(withFervor > plain.dps);
+    CHECK(with({fervor, loses}, {{"life lost", 70.0}}, {}, {}).dps == Approx(plain.dps));
+    CHECK(with({fervor, loses}, {{"life lost", 40.0}}, {}, {}).dps == Approx(withFervor));
+    CHECK(with({fervor, loses, "Has 130 point(s) of fixed Fervor Rating"}, {{"life lost", 70.0}}, {}, {}).dps ==
+          Approx(with({fervor, "Has 130 point(s) of fixed Fervor Rating"}, {{"life lost", 70.0}}, {}, {}).dps));
+
+    // The enemy at Low Life: off, unless a trait deems it so or the Config says it is.
+    const char* againstLow = "+12% additional damage against Low Life enemies";
+    CHECK(skillWith("Test Bolt", {againstLow}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {againstLow, "Upon inflicting damage, deem this enemy to be at Low Life for 4.5 s. This "
+                                              "effect's Cooldown for the same enemy: 10 s"}).hitDps == Approx(plain.hitDps * 1.12));
+    CHECK(with({againstLow}, {}, {"enemy at low life"}, {}).hitDps == Approx(plain.hitDps * 1.12));
+
+    // "For every 1% Lightning Resistance, ...": the uncapped total.
+    const SkillDpsResult resisted = skillWith("Test Bolt", {"+100% Lightning Resistance"});
+    REQUIRE(resisted.defences.lightning.total > 60.0);
+    CHECK(skillWith("Test Bolt", {"+100% Lightning Resistance", "For every 1% Lightning Resistance, +1% Attack and Cast Speed, "
+                                                                "up to +275%"}).dps ==
+          Approx(resisted.dps * (1.0 + resisted.defences.lightning.total / 100.0)));
+
+    // "Adds Elemental Damage equal to 1% of Max Energy Shield": the full amount as each of Fire, Cold and Lightning.
+    const SkillDpsResult shield = skillWith("Test Bolt", {"+1000 Max Energy Shield"});
+    REQUIRE(shield.defences.maxEnergyShield > 0.0);
+    const std::string n = std::format("{:g}", shield.defences.maxEnergyShield / 100.0);
+    const std::string fire = "Adds " + n + " - " + n + " Fire Damage to Attacks and Spells";
+    const std::string cold = "Adds " + n + " - " + n + " Cold Damage to Attacks and Spells";
+    const std::string lightning = "Adds " + n + " - " + n + " Lightning Damage to Attacks and Spells";
+    CHECK(skillWith("Test Bolt", {"+1000 Max Energy Shield", "Adds Elemental Damage equal to 1% of Max Energy Shield to Attacks "
+                                                             "and Spells"}).hitDps ==
+          Approx(skillWith("Test Bolt", {"+1000 Max Energy Shield", fire.c_str(), cold.c_str(), lightning.c_str()}).hitDps));
+
+    // Juggernaut's 10 stacks add up: -100% Armor, 20% Elemental and Erosion Resistance.
+    const ParseResult jug = parseModLine("[Juggernaut] -10% additional Armor and -2% Elemental and Erosion Resistance for enemies "
+                                         "on Critical Strike for 8 s. Stacks up to 10 times");
+    REQUIRE(jug.ok);
+    REQUIRE(jug.mods.size() == 2);
+    CHECK(jug.mods[0].stat == "EnemyArmor");
+    CHECK(jug.mods[0].value == Approx(-100.0));
+    CHECK(jug.mods[1].stat == "Penetration");
+    CHECK(jug.mods[1].value == Approx(20.0));
+
+    // Discord of the Second Will: every Crowd Control effect it picks from (Frostbite +10%, Paralysis +15%).
+    CHECK(skillWith("Test Bolt", {"[Discord of the Second Will] When dealing damage, inflicts a random crowd control effect "
+                                  "(except Freeze and Knockback), prioritizing effects that have not yet been inflicted. "
+                                  "Interval: 1s"}).hitDps == Approx(plain.hitDps * 1.15 * 1.1));
+    // Tendonslicer's debuff: an additional multiplier.
+    CHECK(skillWith("Test Bolt", {"When the supported skill deals damage, there is a 50% chance to inflict a debuff: +10% damage "
+                                  "taken by the enemy from the supported skill for 4 s"}).hitDps == Approx(plain.hitDps * 1.1));
+
+    // Wilt's per-stack debuff: the engine's Wilt stacks (whole ones), multiplying; Config "wilt stacks" sets them.
+    const char* wiltBase = "Adds 10 - 30 Base Wilt Damage";
+    const char* wiltChance = "+100% Wilt chance";
+    const char* perWilt = "Upon inflicting damage, +2% additional damage taken (multiplies) for enemies for each stack of Wilt "
+                          "they have. Stacks up to 30 time(s)";
+    const SkillDpsResult wilted = skillWith("Test Strike", {wiltBase, wiltChance});
+    double wiltStacks = 0.0;
+    for (const AilmentDps& a : wilted.ailments)
+        if (a.name == "wilt") wiltStacks = a.stacks;
+    REQUIRE(wiltStacks >= 1.0);
+    CHECK(skillWith("Test Strike", {wiltBase, wiltChance, perWilt}).hitDps ==
+          Approx(wilted.hitDps * std::pow(1.02, std::floor(wiltStacks))));
+    CHECK(skillWith("Test Strike", {wiltBase, wiltChance, perWilt}, {{"wilt stacks", 10.0}}).hitDps ==
+          Approx(wilted.hitDps * std::pow(1.02, 10.0)));
+    // Trauma's: Hit Physical Damage taken per stack.
+    CHECK(skillWith("Test Strike", {"+12% additional Hit Physical Damage taken for every stack of Trauma the enemy has, up to +60%"},
+                    {{"trauma stacks", 1.0}}).hitDps == Approx(skillWith("Test Strike", {}).hitDps * 1.12));
+    // Deterioration's: Deterioration Damage per stack on the enemy, up to 8.
+    const SkillDpsResult rot = skillWith("Test Rot", {"+50% Deterioration Chance"}, {{"deterioration stacks", 5.0}});
+    REQUIRE(rot.deteriorationDps > 0.0);
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", "+10% additional Deterioration Damage taken per stack of "
+                                 "Deterioration the enemy has. Stacks up to 8 time(s)"},
+                    {{"deterioration stacks", 5.0}}).deteriorationDps == Approx(rot.deteriorationDps * 1.5));
 }
 
 TEST_CASE("An Igniting build keeps the enemy Ignited for lines against Ignited enemies") {

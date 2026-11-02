@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ struct MainSkill {
     double addedDamageEffectiveness = 1.0;  // multiplies flat "Adds X - Y Damage" (level-20 card value)
     std::vector<std::string> mainStats;
     bool clockworkCore = false;     // supported by Clockwork Core: hits are multiplied by Tangle count
+    bool spellTangle = false;       // supported by Spell Tangle: cast as Tangles too, which sit on minions
     bool autoCast = false;          // cast by an Activation Medium (not Still Attack / Motionless), not by hand
     bool triggerCanBurst = false;   // its medium (Burst Activation) still lets it activate Spell Burst
 
@@ -224,6 +226,9 @@ struct BuildState {
     double enemyArmorPhysical = 50.0;
     double enemyArmorNonPhysical = 30.0;
     std::vector<LineReport> lines;
+    // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
+    // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
+    std::shared_ptr<const BuildState> coldPulse;
 };
 
 BuildState loadBuild(const GameData& data, const nlohmann::json& build);

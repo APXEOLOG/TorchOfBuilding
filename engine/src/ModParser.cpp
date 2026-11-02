@@ -241,6 +241,11 @@ constexpr StatWords kAdditionalStats[] = {
     {"dexterity", "Dexterity", ModType::Additional},
     {"fervor duration", "FervorDuration", ModType::Additional},
     {"numbed effect", "NumbedEffect", ModType::Additional},
+    // Gemma's First Flake of Strange Snow: "-50% additional Frostbite Effect", a multiplier on the Frostbite bonus.
+    {"frostbite effect", "FrostbiteEffect", ModType::Additional},
+    // Chromatic Shot: Lightchaser: "+25% additional damage ratio granted by the supported skill's main attribute": the
+    // 0.5% per main-stat point becomes 0.625% (owner, 2026-11-01).
+    {"damage ratio granted by the supported skill's main attribute", "MainStatDamageRatio", ModType::Additional},
     {"sentry skill cast frequency", "SentryCastFrequency", ModType::Additional},
     {"cast frequency", "SentryCastFrequency", ModType::Additional},
     {"warcry skill effect", "WarcryEffect", ModType::Additional},
@@ -330,6 +335,11 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts lightning infiltration on hit", "InflictLightningInfiltration"},
         {"inflicts lightning infiltration when this skill hits", "InflictLightningInfiltration"},
         {"inflicts cold infiltration when this skill hits", "InflictColdInfiltration"},
+        // Spell Tangle: the main skill is cast as Tangles (Build.cpp, SkillDps).
+        {"is cast as a spell tangle", "SpellTangle"},
+        {"deems the enemy at low life", "DeemEnemyLowLife"},
+        {"loses fervor", "LosesFervor"},
+        {"non-full life state will be considered as low life", "NonFullLifeIsLow"},
         // On Critical Strike: up while the skill can crit (as Mark on crit).
         {"inflicts lightning infiltration on critical strike", "InflictLightningInfiltrationOnCrit"},
         {"inflicts lightning infiltration when this skill lands a critical strike", "InflictLightningInfiltrationOnCrit"},
@@ -450,6 +460,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(supports? |the buff lasts|<.*>$|deals .*weapon attack damage|^[\d.]+% weapon attack damage$|deals .* damage equal to |lasts for |)"
            R"(skill's max base |the skill fires |the skill's shotgun effect|cannot support |)"
            R"(defeating enemies can increase|)"
+           // Chromatic Shot: its shots hitting the same enemy are its Shotgun Effect (its 80% falloff); Lightchaser's
+           // tracking only steers them. Weaken lowers the enemy's damage; Activation Medium: Root triggers a buff skill.
+           R"(the projectiles shot by this skill can hit the same enemy|enhances the tracking ability|)"
+           R"([+-]?[\d.]+% weaken effect received|triggers the supported skill upon stopping moving|)"
            // Spirit Magus summons: the minion's own skills and survival; its buff to the player is Origin.
            R"(summons \d+ |(base|empower|enhanced) skill: |ultimate: |)"
            R"(when using a mobility skill, you can use \d+ stacks? of agility blessing to reset|)"
@@ -848,7 +862,7 @@ const std::vector<Rule>& rules() {
         r.push_back(Rule{re(R"(^crowd control step (\w+) ([+-]?[\d.]+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                              Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
-                             if (!applyQualifiers(m[1].str(), mod, err)) return false;
+                             if (m[1].str() != "any" && !applyQualifiers(m[1].str(), mod, err)) return false;
                              mod.per = PerStat{.var = "crowd control types", .per = 1.0};
                              out.push_back(std::move(mod));
                              return true;
@@ -1252,6 +1266,12 @@ const std::vector<Rule>& rules() {
                              Mod mod = make("InflictParalysis", ModType::Flag, std::stod(m[1].str()));
                              mod.requiredTags = bit(m[2].str() == "attacks" ? SkillTag::Attack : SkillTag::Spell);
                              out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Iron Lion: "+100% chance to inflict Intimidated on hit": Intimidated whenever there is a chance.
+        r.push_back(Rule{re(std::string("^") + kNum + "% chance to inflict intimidated on hit$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("InflictIntimidated", ModType::Flag, std::stod(m[1].str())));
                              return true;
                          }});
         // The same chance on a legendary: "5% chance to inflict Paralysis on hit".
@@ -2102,6 +2122,18 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kMainTriggerContinuous = re(R"(^continuously triggers the main active skill\. interval: ?([\d.]+) ?s$)");
     s = std::regex_replace(s, kMainTriggerContinuous, "triggers the main active skill every $1 s");
     s = std::regex_replace(s, kMainTriggerAfter, "triggers the main active skill every $1 s");
+    // Gemma's Cold Pulse (Frostbitten Heart, Blooming Frost Flower): its triggers keep their intervals.
+    static const std::regex kColdPulseTrigger =
+        re(R"(^when dealing cold damage, triggers cold pulse at the enemy's location\. interval: ?([\d.]+) ?s$)");
+    static const std::regex kColdPulseOnFrostbite =
+        re(R"(^upon inflicting frostbite, additionally casts cold pulse at the frostbitten target once\. interval: ?([\d.]+) ?s for the same target$)");
+    s = std::regex_replace(s, kColdPulseTrigger, "cold pulse interval $1");
+    s = std::regex_replace(s, kColdPulseOnFrostbite, "cold pulse on frostbite interval $1");
+    // Dance of Frost: "Enemies +8% additional Cold Damage taken for every Cold Pulse hit they took recently. Lasts for
+    // 8 s. Stacks up to 4 time(s)." (whole, before its "lasts" and "stacks" are split off).
+    static const std::regex kColdPulseStacks = re(
+        R"(^enemies \+?([\d.]+)% additional cold damage taken for every cold pulse hit they took recently\. lasts for [\d.]+ ?s\. stacks up to (\d+) time(?:\(s\)|s)?\.?$)");
+    s = std::regex_replace(s, kColdPulseStacks, "cold pulse hit cold damage taken $1 cap $2");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
@@ -2296,6 +2328,12 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kPerSecondNearElite =
         re(R"(^[+-]?[\d.]+% (.+?) per second when an elite is nearby, up to (\+?[\d.]+%)$)");
     s = std::regex_replace(s, kPerSecondNearElite, "$2 $1 while an elite is nearby");
+    // Thrive in Adversity: "when there is an Elite within 20 m" / "when there are no Elites within 20 m" (the dummy is
+    // an Elite in reach).
+    static const std::regex kEliteWithin = re(R"( when there is an elite within [\d.]+ ?m$)");
+    static const std::regex kNoEliteWithin = re(R"( when there are no elites within [\d.]+ ?m$)");
+    s = std::regex_replace(s, kEliteWithin, " while an elite is nearby");
+    s = std::regex_replace(s, kNoEliteWithin, " while no elite is nearby");
     // ASSUMED (not confirmed): a "at max channeled stacks" bonus counts in full for Channeled skills.
     static const std::regex kMaxChanneled = re(R"(^at max channeled stacks, (.+) for [\d.]+ ?s$)");
     s = std::regex_replace(s, kMaxChanneled, "$1");
@@ -2561,6 +2599,91 @@ std::string preprocess(std::string_view line, ParseResult& result) {
          "$1 for each warcry cast recently. stacks up to $2 times"},
         {re(R"(^enemies take ([+-]?[\d.]+)% additional damage from the supported skill each time they were hit by the supported skill recently\. stacks up to (\d+) times?$)"),
          "$1% additional damage for each hit by the supported skill recently. stacks up to $2 times"},
+        // Gemma's Cold Pulse (owner, 2026-11-01): a pulse comes at least every 4 s, so its 6 s buff and debuffs are always
+        // up; Dance of Frost's stacks count the pulse hits of their 8 s (Build.cpp).
+        {re(R"(^([+-]?[\d.]+)% additional cold damage for [\d.]+ ?s when cold pulse hits an enemy$)"), "$1% additional cold damage"},
+        {re(R"(^-([\d.]+)% cold resistance for [\d.]+ ?s when cold pulse hits an enemy$)"), "penetrates $1% of cold resistance"},
+        // Wings of Light: "Intimidated gains an additional base effect: +29% additional Spell and Ailment Damage taken
+        // for each type of crowd control effect the target is under. Stacks up to 6 times".
+        {re(R"(^intimidated gains an additional base effect: \+?([\d.]+)% additional spell and ailment damage taken for each type of crowd control effect the target is under\. stacks up to (\d+) times?$)"),
+         "intimidated spell damage taken $1 per crowd control type up to $2"},
+        // Damage lines the keyword list in inertPatterns() used to drop (audit 2026-11-02, docs/review/dropped-damage-lines.md).
+        // Lucky and added damage "for you and your Minions": the player's part.
+        {re(R"(^your and minions' damage gains lucky$)"), "lucky damage"},
+        {re(R"(^adds ([\d.]+ - [\d.]+) (\w+) damage to your and your minions' attacks and spells$)"), "adds $1 $2 damage to attacks and spells"},
+        // Hasten's "+10% Attack Speed, Cast Speed, and Movement Speed when having Hasten" (Movement Speed does nothing here).
+        {re(R"(^\+?([\d.]+)% attack speed, cast speed,? and movement speed when having hasten$)"), "+$1% attack and cast speed when having hasten"},
+        // Block to speed: "+1% Attack Speed and Movement Speed for every 5% of Attack or Spell Block", "+1% Cast Speed and
+        // Skill Area for every 2% of Spell Block" (the Movement Speed and Skill Area do nothing here).
+        {re(R"(^\+?([\d.]+)% attack speed and movement speed for every ([\d.]+)% of attack or spell block$)"),
+         "+$1% attack speed for every $2% of attack or spell block"},
+        {re(R"(^\+?([\d.]+)% cast speed and skill area for every ([\d.]+)% of spell block$)"), "+$1% cast speed for every $2% of spell block"},
+        // "50% of the increase/decrease on Skill Area is also applied to Area Damage, up to +200%".
+        {re(R"(^50% of the increase/decrease on skill area is also applied to area damage, up to \+ ?([\d.]+)%$)"),
+         "+1% area damage for every +2% skill area, up to +$1%"},
+        // "120% of the increase/decrease on Knockback distance is also applied to damage bonuses, up to +100% damage".
+        {re(R"(^120% of the increase/decrease on knockback distance is also applied to damage bonuses, up to \+?([\d.]+)% damage$)"),
+         "+1.2% damage for every +1% knockback distance, up to +$1%"},
+        // Enemy debuffs worded "by nearby enemies" / "by enemies within 10 m": the dummy is in reach while it is in Proximity
+        // (the Ranger rule). Impending's stacks are at max on the dummy.
+        {re(R"(^([+-]?[\d.]+)% additional (.*damage) taken by (?:nearby enemies|enemies within [\d.]+ ?m)$)"), "proximity debuff $1 $2"},
+        {re(R"(^every [\d.]+ ?s, \+?([\d.]+)% additional damage taken for enemies within [\d.]+ ?m\. stacks up to (\d+) times?$)"),
+         "proximity stacked debuff $1 $2"},
+        // Second round (owner's rules, 2026-11-02).
+        // Discord of the Second Will: every Crowd Control effect it can pick (all but Freeze and Knockback) is up.
+        {re(R"(^when dealing damage, inflicts a random crowd control effect \(except freeze and knockback\), prioritizing effects that have not yet been inflicted(?:\. interval: ?[\d.]+ ?s)?\.?$)"),
+         "inflicts paralysis, weaken, slow, blind, taunt, and frostbite"},
+        // Tendonslicer: "... 50% chance to inflict a debuff: +10% damage taken by the enemy from the supported skill for 4 s",
+        // an additional multiplier (owner), up on the dummy like the other chance-on-damage debuffs.
+        {re(R"(^when the supported skill deals damage, there is a [\d.]+% chance to inflict a debuff: \+?([\d.]+)% damage taken by the enemy from the supported skill for [\d.]+ ?s$)"),
+         "supported skill debuff $1"},
+        // Juggernaut: "-10% additional Armor and -2% Elemental and Erosion Resistance for enemies on Critical Strike for 8 s.
+        // Stacks up to 10 times": the stacks add up (owner).
+        {re(R"(^-([\d.]+)% additional armou?r and -([\d.]+)% elemental and erosion resistance for enemies on critical strike for [\d.]+ ?s\. stacks up to (\d+) times?$)"),
+         "juggernaut $1 $2 $3"},
+        // Per-stack debuffs: the engine's own stack counts (owner); Config "trauma stacks" etc. set them.
+        {re(R"(^\+?([\d.]+)% additional hit physical damage taken for every stack of trauma the enemy has, up to \+?([\d.]+)%$)"),
+         "trauma stack debuff $1 $2"},
+        {re(R"(^(?:upon inflicting damage, )?\+?([\d.]+)% additional damage taken(?: \(multiplies\))? for enemies for each stack of wilt they have\. stacks up to (\d+) times?$)"),
+         "wilt stack debuff $1 $2"},
+        {re(R"(^\+?([\d.]+)% additional deterioration damage taken per stack of deterioration the enemy has\. stacks up to (\d+) times?$)"),
+         "deterioration stack debuff $1 $2"},
+        // Low Life switches (Build.cpp): a trait deeming the enemy at Low Life; a helmet making any lost Life Low Life.
+        {re(R"(^(?:upon inflicting damage, )?deem this enemy to be at low life for [\d.]+ ?s\. this effect's cooldown for the same enemy: [\d.]+ ?s$)"),
+         "deems the enemy at low life"},
+        // "For every type of crowd control effect the enemy has, you and your Minions deal 0.4% additional damage to them".
+        {re(R"(^for every type of crowd control effect the enemy has, you and your minions deal ([\d.]+)% additional damage to them$)"),
+         "crowd control step any $1"},
+        // Crowd Control and Intimidated sources (owner, 2026-11-01: a chance keeps them up on the dummy).
+        {re(R"(^adds intimidated when you or minions deal damage$)"), "inflicts intimidated"},
+        {re(R"(^(?:\+?[\d.]+% chance to )?inflicts? (.+?) when you or minions deal damage$)"), "inflicts $1"},
+        {re(R"(^inflicts (paralysis, blind, weaken, slow, taunt, and frostbite) on hit$)"), "inflicts $1"},
+        {re(R"(^\+?[\d.]+% chance to inflict a stack of slow on hit$)"), "inflicts slow"},
+        {re(R"(^\+?[\d.]+% chance to inflict \d+ stacks?(?:\(s\))? of slow when the supported skill deals damage$)"), "inflicts slow"},
+        {re(R"(^\+?[\d.]+% chance for attacks to inflict taunt on enemies on hit$)"), "attacks inflict taunt"},
+        // Curses triggered by Minions' damage: the dummy is cursed while the build has a Summon skill (Build.cpp "has minions").
+        {re(R"(^triggers lv\. (\d+) (.+?) when (?:minions deal damage to enemies|a minion deals damage)(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),
+         "minions trigger lv. $1 $2"},
+        // Gemma's Deepfreeze: "Frostbite Rating can exceed its upper limit, up to 200" raises the 120 cap.
+        {re(R"(^frostbite rating can exceed its upper limit, up to (\d+)$)"), "frostbite rating upper limit $1"},
+        // First Flake of Strange Snow (Gemma's Origin memory, owner 2026-11-01): "Each type of Crowd Control Effect,
+        // Ailment, and Curse afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350".
+        {re(R"(^each type of crowd control effect, ailment, and curse afflicting an enemy is deemed to have ([\d.]+) additional frostbite rating, up to ([\d.]+)$)"),
+         "frostbite rating per affliction type $1 up to $2"},
+        // Weaken sources (a Crowd Control Effect, owner 2026-11-01): Fallen Starlight's "+50% chance to Weaken nearby
+        // enemies when triggering any skill" (Cold Pulse and Activation Media trigger skills) and Defense Form's "+20%
+        // chance to Weaken the enemy for every 10 Command when hit by a Minion summoned by the supported skill".
+        {re(R"(^\+?[\d.]+% chance to weaken nearby enemies when triggering any skill$)"), "inflicts weaken"},
+        // Warlock's "+5% chance to inflict Slow on hit" and "+20% chance to Blind the target on hit": Crowd Control
+        // Effects on the dummy (owner, 2026-11-01).
+        {re(R"(^\+?[\d.]+% chance to inflict slow on hit$)"), "inflicts slow"},
+        {re(R"(^\+?[\d.]+% chance to blind the target on hit$)"), "inflicts blind"},
+        {re(R"(^\+?[\d.]+% chance to weaken the enemy for every \d+ command when hit by a minion summoned by the supported skill$)"),
+         "inflicts weaken"},
+        // Nether King's Divinity: "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the
+        // nearest Synthetic Troop Minion has, up to +130%" (owner, 2026-11-01: the Tangles sit on Synthetic Troop minions).
+        {re(R"(^when tangle casts a skill, \+?([\d.]+)% additional tangle damage for every (\d+) max life the nearest synthetic troop minion has, up to \+?([\d.]+)%$)"),
+         "tangle damage $1 per $2 synthetic troop max life up to $3"},
         // "+9% damage for Triggered Skills": a skill something triggers (owner, 2026-11-01: anything that mentions trigger).
         {re(R"(^(.+) for triggered skills$)"), "$1 when this skill is triggered"},
         // The dummy stands at the center of an area and in Proximity (owner, 2026-11-01): the full bonus.
@@ -3225,6 +3348,155 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Gemma's Cold Pulse: Frostbitten Heart's trigger interval, Dance of Frost's "-2 s Cold Pulse Interval", Blooming
+        // Frost Flower's extra cast per Frostbite (its per-target interval). The pulse itself is worked out in SkillDps.
+        r.push_back(Rule{re(R"(^cold pulse interval ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ColdPulseInterval", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-][\d.]+) ?s cold pulse interval$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ColdPulseInterval", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^cold pulse on frostbite interval ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ColdPulseFrostbiteInterval", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Dance of Frost's stacks: one per pulse hit of their 8 s (Build.cpp sets "cold pulse hits recently").
+        r.push_back(Rule{re(R"(^cold pulse hit cold damage taken ([\d.]+) cap (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers("cold ", mod, err)) return false;
+                             const double cap = std::stod(m[2].str());
+                             mod.per = PerStat{"cold pulse hits recently", 1.0, std::nullopt, false, cap, cap};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Wings of Light's add-on to Intimidated: while the enemy is Intimidated, per Crowd Control type on it (up to the
+        // stacks), on Spell damage, scaled by Intimidating Effect (owner, 2026-11-02). ASSUMED: the ailment damage of
+        // non-Spell skills is left out.
+        r.push_back(Rule{re(R"(^intimidated spell damage taken ([\d.]+) per crowd control type up to (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Spell);
+                             mod.conditions.push_back({"intimidated"});
+                             mod.effectStat = "IntimidatingEffect";
+                             mod.per = PerStat{.var = "crowd control types", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^frostbite rating upper limit (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FrostbiteRatingCap", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Value: the rating per type; group: the cap of that bonus (owner: 350 caps the bonus, which can pass the
+        // Frostbite Rating's upper limit).
+        r.push_back(Rule{re(R"(^frostbite rating per affliction type ([\d.]+) up to ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("FrostbiteRatingPerAffliction", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "inflicts paralysis, blind, weaken, slow, taunt, and frostbite": each one named.
+        r.push_back(Rule{re(R"(^(attacks )?inflicts? ((?:(?:paralysis|weaken|slow|blind|taunt|frostbite|intimidated)(?:,? and |, |$))+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             static const std::regex kName = re(R"(paralysis|weaken|slow|blind|taunt|frostbite|intimidated)");
+                             const std::string list = m[2].str();
+                             for (std::sregex_iterator it(list.begin(), list.end(), kName), end; it != end; ++it) {
+                                 std::string name = it->str();
+                                 name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                                 Mod mod = make("Inflict" + name, ModType::Flag, 1.0);
+                                 if (m[1].matched) mod.requiredTags = bit(SkillTag::Attack);
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^proximity debuff ([+-]?[\d.]+) (.*)damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers(m[2].str(), mod, err)) return false;
+                             mod.conditions.push_back({kNotInProximity, true});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^supported skill debuff ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("DamageTaken", ModType::Additional, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Juggernaut at max stacks: Armor scaled down (EnemyArmor, SkillDps) and the resistance as penetration, like
+        // Elementalist's Dirge. ASSUMED: the dummy holds every stack while the skill crits.
+        r.push_back(Rule{re(R"(^juggernaut ([\d.]+) ([\d.]+) (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             const double stacks = std::stod(m[3].str());
+                             out.push_back(make("EnemyArmor", ModType::Increased, -std::stod(m[1].str()) * stacks));
+                             Mod pen = make("Penetration", ModType::Base, std::stod(m[2].str()) * stacks);
+                             if (!applyQualifiers("elemental and erosion", pen, err)) return false;
+                             out.push_back(std::move(pen));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^trauma stack debuff ([\d.]+) ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             if (!applyQualifiers("hit physical", mod, err)) return false;
+                             mod.per = PerStat{.var = "trauma stacks", .per = 1.0, .limit = std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^wilt stack debuff ([\d.]+) (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{.var = "wilt stacks", .per = 1.0, .multiplies = true, .maxSteps = std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^deterioration stack debuff ([\d.]+) (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DeteriorationDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.per = PerStat{.var = "deterioration stacks", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "Adds Elemental Damage equal to 1.4% of Max Energy Shield to Attacks and Spells": the full amount of each of
+        // Fire, Cold and Lightning (owner, 2026-11-02).
+        r.push_back(Rule{re(std::string("^adds elemental damage equal to ") + kNum + R"(% of max energy shield to attacks and spells$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (DamageType t : {DamageType::Fire, DamageType::Cold, DamageType::Lightning})
+                                 for (const char* stat : {"AddedDamageMin", "AddedDamageMax"}) {
+                                     Mod mod = make(stat, ModType::Base, std::stod(m[1].str()) / 100.0);
+                                     mod.damageTypes = bit(t);
+                                     mod.per = PerStat{.var = "max energy shield", .per = 1.0, .exact = true};
+                                     out.push_back(std::move(mod));
+                                 }
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^proximity stacked debuff ([\d.]+) (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str()));
+                             mod.conditions.push_back({kNotInProximity, true});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // The nearest minion's Max Life is the Config's "synthetic troop max life" (not worked out by the engine).
+        r.push_back(Rule{re(R"(^tangle damage ([\d.]+) per (\d+) synthetic troop max life up to ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Tangle);
+                             mod.per = PerStat{.var = "synthetic troop max life", .per = std::stod(m[2].str()),
+                                               .limit = std::stod(m[3].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^inflicts frostbite when cold pulse hits an enemy$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ColdPulseFrostbite", ModType::Flag, 1.0));
+                             return true;
+                         }});
         // "Triggers the Main Active Skill every 1.5 s": one more cast of the main skill every interval, beside your own
         // (owner, 2026-11-01). Value = the interval (s).
         r.push_back(Rule{re(R"(^triggers the main active skill every ([\d.]+) ?s$)"),
@@ -3569,7 +3841,8 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
-        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? upon dealing damage to enemies(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),
+        // Nether King's Divinity: "... when you or your Minions deal damage to enemies. Cooldown: 0.2 s" (the same).
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? (?:upon dealing|when you or your minions deal) damage to enemies(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
                              mod.group = m[2].str();
@@ -3599,6 +3872,10 @@ const std::vector<Rule>& wholeLineRules() {
             }
             return true;
         };
+        r.push_back(Rule{re(R"(^minions trigger lv\. (\d+) (.+)$)"),
+                         [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             return triggered(m[2].str(), std::stod(m[1].str()), "", out, "has minions");
+                         }});
         r.push_back(Rule{re(R"(^(?:\+?[\d.]+% chance to )?triggers? lv\. (\d+) (.+?) (?:on hit|when hitting an enemy|upon inflicting damage)(?:\. (?:cooldown|interval): ?([\d.]+) ?s)?\.?$)"),
                          [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out);
@@ -4431,7 +4708,9 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // computes: other leading "for every" clauses stay unsupported until their value is modelled.
     static const std::regex kLeadingPer =
         re(R"(^for every (\+?[\d.]+% (?:(?:attack or spell |attack |spell )block chance|knockback distance)|)"
-           R"(explosion generated by the supported skill recently|[\d.]+ max (?:life|mana|energy shield)(?: you have)?), ([+-]?\d.*)$)");
+           R"(explosion generated by the supported skill recently|[\d.]+ max (?:life|mana|energy shield)(?: you have)?|)"
+           // "For every 1% Fire Resistance, +3% Critical Strike Damage, up to +600%": the uncapped total (owner, 2026-11-02).
+           R"([\d.]+% (?:fire|cold|lightning|erosion) resistance), ([+-]?\d.*)$)");
     if (std::regex_match(s, m, kLeadingPer)) s = m[2].str() + " for every " + m[1].str();
 
     // Trailing conditions, repeatedly ("... against Frozen enemies for ..." etc.).
@@ -4515,9 +4794,28 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         conditions.push_back({"moved " + (less ? m[2].str() : m[1].str()) + " m in the last " + m[3].str() + " s", less});
         s = m[4].str();
     }
+    // Life, Mana and Energy Shield states (owner, 2026-11-02): Config switches worked out from the seals (Build.cpp).
+    // "+20% Spell Damage at Low Mana", "... when not at Full Mana", "... when the Energy Shield is not low",
+    // "... against Low Life enemies", "... against enemies at Low Life or Full Life".
+    static const std::regex kLifeState = re(R"(^(.*?),? (?:when |while |if you are )?(not )?(?:at|on) (full|low) (life|mana|energy shield)$)");
+    static const std::regex kShieldNotLow = re(R"(^(.*?),? when (?:the )?energy shield is (not )?low$)");
+    static const std::regex kEnemyLowLife =
+        re(R"(^(.*?) (?:against|to) (?:low life enemies|enemies at low life( or full life)?)$)");
     for (bool changed = true; changed;) {
         changed = false;
-        if (std::regex_match(s, m, kConsumesDemolisher)) {
+        if (std::regex_match(s, m, kLifeState)) {
+            conditions.push_back({m[3].str() + " " + m[4].str(), m[2].matched});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kShieldNotLow)) {
+            conditions.push_back({"low energy shield", m[2].matched});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kEnemyLowLife)) {
+            conditions.push_back({m[2].matched ? "enemy at low life or full life" : "enemy at low life"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kConsumesDemolisher)) {
             conditions.push_back({"consuming demolisher charge"});
             s = m[1].matched ? m[1].str() : m[2].str();
             changed = true;

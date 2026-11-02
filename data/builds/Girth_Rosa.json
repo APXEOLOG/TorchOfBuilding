@@ -885,6 +885,186 @@
    ],
    "name": "Lone Walker's Boots",
    "slot": "Boots"
+  },
+  {
+   "craft": {
+    "base": "Future Warrior's Kite Shield",
+    "base_affixes": [
+     {
+      "text": "+(8–10)% Attack and Spell Block Chance",
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1308001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": []
+     },
+     {
+      "family": 1058000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       5616.0
+      ]
+     },
+     {
+      "family": 1098000,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       114.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1308003,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       10.0
+      ]
+     },
+     {
+      "family": 1168002,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       67.0
+      ]
+     },
+     {
+      "family": 1088001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       45.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+15% Armor Effective Rate for Non-Physical Damage | +2400 Gear Armor",
+     "values": []
+    },
+    "type": "STR Shield"
+   },
+   "energy": 61,
+   "id": 11,
+   "lines": [
+    "+1920 Gear Armor",
+    "+8% Attack and Spell Block Chance",
+    "+3 Active Skill Level",
+    "+5616 Gear Armor",
+    "+114 Strength",
+    "+10% Max Elemental Resistance",
+    "+67% Warcry Effect",
+    "+45% Cold Resistance",
+    "+15% Armor Effective Rate for Non-Physical Damage",
+    "+2400 Gear Armor"
+   ],
+   "name": "Future Warrior's Kite Shield",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "Future Warrior's Kite Shield",
+    "base_affixes": [
+     {
+      "text": "+(8–10)% Attack and Spell Block Chance",
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1308001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       4.0
+      ]
+     },
+     {
+      "family": 1408001,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       28.0,
+       28.0
+      ]
+     },
+     {
+      "family": 1098000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       75.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1108000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       28.0,
+       28.0
+      ]
+     },
+     {
+      "family": 1088003,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       35.0
+      ]
+     },
+     {
+      "family": 1088001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       39.0
+      ]
+     }
+    ],
+    "tower": {
+     "text": "+15% Armor Effective Rate for Non-Physical Damage | +2400 Gear Armor",
+     "values": []
+    },
+    "type": "STR Shield"
+   },
+   "energy": 61,
+   "id": 12,
+   "lines": [
+    "+1920 Gear Armor",
+    "+8% Attack and Spell Block Chance",
+    "+4 Active Skill Level",
+    "+28% Armor DMG Mitigation Penetration",
+    "+28% Armor DMG Mitigation Penetration for Minions",
+    "+75 Strength",
+    "+28% Attack and Cast Speed",
+    "+28% Minion Attack and Cast Speed",
+    "+35% Erosion Resistance",
+    "+39% Cold Resistance",
+    "+15% Armor Effective Rate for Non-Physical Damage",
+    "+2400 Gear Armor"
+   ],
+   "name": "Future Warrior's Kite Shield (copy) (copy)",
+   "slot": "Off Hand"
   }
  ],
  "items": [
