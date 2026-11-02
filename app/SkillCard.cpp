@@ -157,7 +157,10 @@ void TagBubbles::paintEvent(QPaintEvent*) {
     }
 }
 
-SkillCard::SkillCard() : QFrame(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus) {
+// Qt::WindowTransparentForInput: the mouse passes through to what is under the card (a card under the pointer would
+// otherwise take the hover from the hexagon and blink off and on).
+SkillCard::SkillCard()
+    : QFrame(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput) {
     setObjectName("skillCard");
     setAttribute(Qt::WA_ShowWithoutActivating);
     setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -165,7 +168,12 @@ SkillCard::SkillCard() : QFrame(nullptr, Qt::ToolTip | Qt::FramelessWindowHint |
     layout_ = new QVBoxLayout(this);
     layout_->setContentsMargins(14, 12, 14, 12);
     layout_->setSpacing(6);
-    layout_->setSizeConstraint(QLayout::SetFixedSize);
+    hideTimer_.setSingleShot(true);
+    hideTimer_.setInterval(150);
+    connect(&hideTimer_, &QTimer::timeout, this, [this] {
+        hide();
+        shown_.clear();
+    });
 }
 
 SkillCard* SkillCard::instance() {
@@ -313,24 +321,71 @@ void SkillCard::fill(const nlohmann::json* card, const QString& name, int level,
 }
 
 void SkillCard::showFor(const nlohmann::json* card, const QString& name, int level, const QString& note, const QRect& anchor,
-                        const Roll* roll) {
+                        const Roll* roll, QScreen* screen) {
     if (name.isEmpty()) {
         hideCard();
         return;
     }
     SkillCard* c = instance();
-    c->fill(card, name, level, note, roll);
-    c->adjustSize();
-    // Beside the anchor, kept on its screen.
-    QPoint at = anchor.topRight() + QPoint(12, 0);
-    if (const QScreen* screen = QGuiApplication::screenAt(anchor.center())) {
-        const QRect area = screen->availableGeometry();
-        if (at.x() + c->width() > area.right()) at.setX(anchor.left() - c->width() - 12);
-        at.setY(std::clamp(at.y(), area.top(), std::max(area.top(), area.bottom() - c->height())));
+    c->hideTimer_.stop();
+    QStringList key = {name, QString::number(level), note};
+    if (roll) {
+        key << QString::number(roll->stars) << roll->fixed;
+        for (const auto& [line, tier] : roll->rolled) key << line + "|" + QString::number(tier);
     }
-    c->move(at);
-    c->show();
+    const QString shown = key.join('\n');
+    c->anchor_ = anchor;
+    c->screen_ = screen;
+    if (shown == c->shown_ && c->isVisible()) {   // the same card: at most a move
+        const QRect to(c->placeFor(c->size()), c->size());
+        if (c->geometry() != to) c->setGeometry(to);
+        c->raise();
+        return;
+    }
+    if (screen && c->screen() != screen) c->setScreen(screen);   // made at that screen's scale
+    // The new card in one step: its rows built with painting held, its height worked out from them, then its window
+    // moved and sized at once (a resize at the old place and a later move showed it on the wrong side for a moment),
+    // its rows shown now rather than on the next pass (an empty frame for a moment), and painted.
+    const bool first = !c->isVisible();
+    if (first) c->setWindowOpacity(0.0);   // a new window shows black until painted
+    c->setUpdatesEnabled(false);
+    c->fill(card, name, level, note, roll);
+    c->shown_ = shown;
+    for (QWidget* child : c->findChildren<QWidget*>()) child->setVisible(true);
+    c->layout_->invalidate();
+    const int height = (c->layout_->hasHeightForWidth() ? c->layout_->totalHeightForWidth(kCardWidth)
+                                                         : c->layout_->totalSizeHint().height());
+    const QSize size(kCardWidth, std::max(height, 40));
+    c->setGeometry(QRect(c->placeFor(size), size));
+    c->layout_->activate();
+    c->setUpdatesEnabled(true);
+    if (first) c->show();
     c->raise();
+    c->repaint();
+    if (first) c->setWindowOpacity(1.0);
 }
 
-void SkillCard::hideCard() { instance()->hide(); }
+QPoint SkillCard::placeFor(const QSize& size) const {
+    const QScreen* screen = screen_ ? screen_.data() : QGuiApplication::screenAt(anchor_.center());
+    if (!screen) screen = QGuiApplication::screenAt(anchor_.topLeft());
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    QPoint at = anchor_.topRight() + QPoint(12, 0);
+    if (screen) {
+        const QRect area = screen->availableGeometry();
+        // Right of the anchor, else left of it, else as far right as the screen allows.
+        if (at.x() + size.width() > area.right() + 1) at.setX(anchor_.left() - size.width() - 12);
+        at.setX(std::clamp(at.x(), area.left(), std::max(area.left(), area.right() + 1 - size.width())));
+        at.setY(std::clamp(at.y(), area.top(), std::max(area.top(), area.bottom() + 1 - size.height())));
+    }
+    return at;
+}
+
+void SkillCard::hideCard() {
+    if (instance()->isVisible()) instance()->hideTimer_.start();
+}
+
+void SkillCard::hideNow() {
+    instance()->hideTimer_.stop();
+    instance()->hide();
+    instance()->shown_.clear();
+}

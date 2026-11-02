@@ -31,6 +31,8 @@
 #include <QVBoxLayout>
 #include <QAbstractItemView>
 #include <QHelpEvent>
+#include <QCursor>
+#include <QMouseEvent>
 #include <QToolTip>
 #include <QSet>
 #include <QSettings>
@@ -1132,7 +1134,11 @@ QString SkillsEditor::supportTooltip(int slot, const QString& name) {
     const nlohmann::json& list = arrayAt(*skill, "supports");
     const QString current = slot < static_cast<int>(list.size()) && list[slot].is_object() ? qs(list[slot].value("name", ""))
                                                                                           : QString("(empty)");
-    const double base = dpsOf_(*build_);
+    // The dropdown ranked every option when it opened: its DPS changes are reused while the build is the same, so a
+    // hover needs no new calculation.
+    const auto ranked = supportRanks_.find(slot);
+    const bool fresh = ranked != supportRanks_.end() && ranked->second.first == rankKey() && supportRankBase_.contains(slot);
+    const double base = fresh ? supportRankBase_[slot] : dpsOf_(*build_);
     if (name == current) return "In this slot now: " + dpsText(base) + " DPS";
     if (name != "(empty)") {
         std::string why;
@@ -1150,8 +1156,12 @@ QString SkillsEditor::supportTooltip(int slot, const QString& name) {
         initSupport(afterList[slot]);
     }
     const QString head = name == "(empty)" ? QString("Emptying this slot") : "<b>" + name.toHtmlEscaped() + "</b>";
+    std::optional<double> afterDps;
+    if (fresh)
+        for (const auto& [option, change] : ranked->second.second)
+            if (option == name && !std::isnan(change)) afterDps = base * (1.0 + change);
     QString tip = head + (current == "(empty)" ? QString() : " (replacing " + current.toHtmlEscaped() + ")") + ": " +
-                  changeText(base, dpsOf_(after));
+                  changeText(base, afterDps ? *afterDps : dpsOf_(after));
     if (name != "(empty)" && tob::supportFits(skillData_, skillName, name.toStdString()) == tob::SupportFit::Unknown)
         tip += "<br><i>Its card's rule (" +
                qs(skillData_[name.toStdString()]["description"][0][0].get<std::string>()).toHtmlEscaped() +
@@ -1166,7 +1176,7 @@ void SkillsEditor::rankSupports(int slot) {
     nlohmann::json* skill = selectedSkill();
     QComboBox* combo = supportSlots_[slot];
     if (!dpsOf_ || !build_ || !skill || !combo->isEnabled() || traitLocked(slot)) return;
-    const std::size_t key = std::hash<std::string>{}(build_->dump() + "|" + selKind_ + std::to_string(selIndex_));
+    const std::size_t key = rankKey();
     auto& cached = supportRanks_[slot];
     if (cached.first != key || cached.second.empty()) {
         const QString current = combo->itemText(combo->currentIndex());
@@ -1205,6 +1215,7 @@ void SkillsEditor::rankSupports(int slot) {
             }));
         for (auto& j : jobs) j.get();
         cached.first = key;
+        supportRankBase_[slot] = base;
         cached.second.clear();
         for (std::size_t i = 0; i < names.size(); ++i)
             cached.second.emplace_back(names[i], base > 0.0 ? dps[i] / base - 1.0 : 0.0);
@@ -1242,6 +1253,7 @@ void SkillsEditor::watchCardHover(QComboBox* combo) {
     for (QWidget* list : {static_cast<QWidget*>(combo->view()->viewport()),
                           static_cast<QWidget*>(combo->completer()->popup()->viewport())}) {
         list->setProperty("tobCard", "list");
+        list->setMouseTracking(true);
         list->installEventFilter(this);
     }
 }
@@ -1283,20 +1295,40 @@ std::pair<QString, int> SkillsEditor::cardOnHex(const QString& where) {
 bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
     const QVariant where = watched->property("tobCard");
     if (!where.isValid()) return QWidget::eventFilter(watched, event);
-    if (event->type() == QEvent::Leave || event->type() == QEvent::Hide) {
+    auto* widget = static_cast<QWidget*>(watched);
+    switch (event->type()) {
+    case QEvent::Leave:
+    case QEvent::Hide:
+        widget->setProperty("tobCardRow", QVariant());
         SkillCard::hideCard();
         return QWidget::eventFilter(watched, event);
+    // The card comes up as soon as the pointer is on a hexagon or a new row (not after the tooltip delay).
+    case QEvent::Enter:
+        if (where.toString() != "list") showCardAt(widget, widget->mapFromGlobal(QCursor::pos()));
+        return QWidget::eventFilter(watched, event);
+    case QEvent::MouseMove:
+        if (where.toString() == "list") showCardAt(widget, static_cast<QMouseEvent*>(event)->position().toPoint());
+        return QWidget::eventFilter(watched, event);
+    case QEvent::ToolTip:
+        showCardAt(widget, static_cast<QHelpEvent*>(event)->pos());
+        return true;
+    default:
+        return QWidget::eventFilter(watched, event);
     }
-    if (event->type() != QEvent::ToolTip) return QWidget::eventFilter(watched, event);
-    auto* help = static_cast<QHelpEvent*>(event);
-    auto* widget = static_cast<QWidget*>(watched);
+}
+
+void SkillsEditor::showCardAt(QWidget* widget, const QPoint& pos) {
+    const QVariant where = widget->property("tobCard");
     QString name, note;
     int level = 20;
     QRect anchor;
     std::optional<SkillCard::Roll> roll;
     if (where.toString() == "list") {
         auto* view = qobject_cast<QAbstractItemView*>(widget->parentWidget());
-        const QModelIndex index = view ? view->indexAt(help->pos()) : QModelIndex();
+        const QModelIndex index = view ? view->indexAt(pos) : QModelIndex();
+        // Moving within a row changes nothing.
+        if (index.isValid() && widget->property("tobCardRow") == index.row() && SkillCard::instance()->isVisible()) return;
+        widget->setProperty("tobCardRow", index.isValid() ? QVariant(index.row()) : QVariant());
         if (index.isValid()) {
             name = index.data().toString().remove("  (hero trait)");
             const QRect row = view->visualRect(index);
@@ -1316,17 +1348,21 @@ bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
             if (const nlohmann::json* sup = hexEntry(where.toString())) roll = supportRoll(*sup);
     }
     if (name.isEmpty() || name == "(empty)") {
+        // "(empty)": its DPS change is in the row; a tooltip under the pointer would take the hover from the list.
         SkillCard::hideCard();
-        if (note.isEmpty()) QToolTip::hideText();
-        else QToolTip::showText(help->globalPos(), note, widget);
-        return true;
+        QToolTip::hideText();
+        return;
     }
     QToolTip::hideText();
     // Rolled supports have tiers, not levels (their level box is greyed): no level on the card.
     const bool rolled = roll && (roll->stars > 0 || !roll->rolled.empty());
     if (rolled) level = 0;
-    SkillCard::showFor(cardFor(skillData_, name.toStdString()), name, level, note, anchor, rolled ? &*roll : nullptr);
-    return true;
+    SkillCard::showFor(cardFor(skillData_, name.toStdString()), name, level, note, anchor, rolled ? &*roll : nullptr,
+                       widget->screen());
+}
+
+std::size_t SkillsEditor::rankKey() const {
+    return build_ ? std::hash<std::string>{}(build_->dump() + "|" + selKind_ + std::to_string(selIndex_)) : 0;
 }
 
 std::pair<QString, int> SkillsEditor::cardForTest(const QString& where) { return cardOnHex(where); }

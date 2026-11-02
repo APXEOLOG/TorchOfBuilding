@@ -29,6 +29,7 @@
 #include <QToolButton>
 #include <QElapsedTimer>
 #include <QApplication>
+#include <QScreen>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QLabel>
@@ -1247,8 +1248,33 @@ int main(int argc, char* argv[]) {
               "an Activation Medium's card shows each rolled line with its tier (T2 10%, T1)");
         if (shot) hoverShot("support:0", "hover_medium");
         check(cards.supportRollForTest(1).rolled.empty(), "a levelled support has no roll");
+        // Near the screen's right edge the card opens to the left, and always stays wholly on the screen.
+        if (const QScreen* screen = QGuiApplication::primaryScreen()) {
+            const QRect area = screen->availableGeometry();
+            bool inside = true;
+            for (const QRect& anchor : {QRect(area.right() - 60, 80, 50, 50), QRect(area.right() - 300, area.bottom() - 20, 50, 50),
+                                        QRect(area.left() + 5, area.top(), 50, 50)}) {
+                SkillCard::showFor(&game.skills["Spell Tangle"], "Spell Tangle", 28, cards.supportTooltip(0, "Spell Tangle"), anchor);
+                QApplication::processEvents();
+                inside = inside && area.contains(SkillCard::instance()->frameGeometry());
+            }
+            check(inside, "the card stays on the screen beside hexagons at its edges");
+        }
+        // A support dropdown's DPS note: the same text from the ranked list's figures as from a new calculation.
+        cards.selectSkillForTest("active", 0);
+        const QString uncached = cards.supportTooltip(3, "Projectile Penetration");
+        cards.rankSupportsForTest(3);
+        check(!uncached.isEmpty() && cards.supportTooltip(3, "Projectile Penetration") == uncached,
+              "a ranked dropdown's DPS note matches a new calculation's");
         SkillCard::hideCard();
-        check(!SkillCard::instance()->isVisible(), "the card hides");
+        check(SkillCard::instance()->isVisible(), "leaving keeps the card a moment, for the next hover");
+        {
+            QElapsedTimer waited;
+            waited.start();
+            while (SkillCard::instance()->isVisible() && waited.elapsed() < 1000) QApplication::processEvents();
+        }
+        check(!SkillCard::instance()->isVisible(), "the card hides after that moment");
+        SkillCard::hideNow();
     }
     // Drag and drop: slot rules for supports, trait slots fixed, skills swapping with the main slot.
     {

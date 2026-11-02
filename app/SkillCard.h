@@ -8,6 +8,9 @@
 #include <QString>
 #include <QPixmap>
 #include <QStringList>
+#include <QPointer>
+#include <QScreen>
+#include <QTimer>
 
 #include <vector>
 
@@ -56,8 +59,10 @@ public:
     // level applies, `note` rich text under the lines (a dropdown's DPS change), `roll` a slotted support's roll in
     // place of the card's level text. Shown beside `anchor` (global), kept on its screen.
     static void showFor(const nlohmann::json* card, const QString& name, int level, const QString& note,
-                        const QRect& anchor, const Roll* roll = nullptr);
+                        const QRect& anchor, const Roll* roll = nullptr, QScreen* screen = nullptr);
+    // Hides after a moment, unless another hover shows a card first (moving between rows and hexagons does not blink).
     static void hideCard();
+    static void hideNow();
     static SkillCard* instance();
 
     // The card's lines at `level`: that level's text, else the card's first description block.
@@ -67,4 +72,10 @@ private:
     SkillCard();
     void fill(const nlohmann::json* card, const QString& name, int level, const QString& note, const Roll* roll);
     QVBoxLayout* layout_ = nullptr;
+    // Where a card of `size` goes: beside the anchor on the side with room, wholly on the anchor's screen.
+    QPoint placeFor(const QSize& size) const;
+    QRect anchor_;
+    QPointer<QScreen> screen_;   // the hovered widget's screen (found by position, a screen can be missed)
+    QString shown_;   // what the card holds now, so the same hover does not rebuild it
+    QTimer hideTimer_;
 };

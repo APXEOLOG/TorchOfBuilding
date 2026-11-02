@@ -176,6 +176,11 @@ private:
     RollEditor* canvasRoll_;
     // The support dropdowns ranked by DPS: per slot, the build it was worked out for and each option's DPS change.
     std::map<int, std::pair<std::size_t, std::vector<std::pair<QString, double>>>> supportRanks_;
+    std::map<int, double> supportRankBase_;   // the build's DPS those changes are from
+    // The ranks' key for the build and selected skill now.
+    std::size_t rankKey() const;
+    // A hover card for the hexagon or list row under `pos` in `widget`; false when there is nothing there.
+    void showCardAt(QWidget* widget, const QPoint& pos);
     nlohmann::json moduleAffixes_ = nlohmann::json::object();   // module_affixes.json
     QGroupBox* moduleBox_;
     QFormLayout* moduleForm_;
