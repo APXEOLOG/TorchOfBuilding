@@ -9,7 +9,6 @@
   },
   "flags": [
    "cursed",
-   "damage cap",
    "used mobility skill recently",
    "sealed mana and life",
    "dual wielding"
@@ -18,7 +17,8 @@
    "selves of all realms active",
    "standing still while attacking",
    "damage cap per window",
-   "elixir skill active"
+   "elixir skill active",
+   "damage cap"
   ],
   "vars": {
    "agility blessing": 4.0,
