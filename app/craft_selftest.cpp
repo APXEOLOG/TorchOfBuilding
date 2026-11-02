@@ -13,6 +13,7 @@
 #include "GameImages.h"
 #include "HoverStyle.h"
 #include "SkillBoard.h"
+#include "SkillCard.h"
 #include "ShareCode.h"
 #include "UpgradesPage.h"
 #include "GameLog.h"
@@ -1153,6 +1154,101 @@ int main(int argc, char* argv[]) {
         check(energy && (energy->maximum() == 61 || energy->maximum() == 122) &&
                   leveled["inventory"][0].value("energy", 0) == 40 && energyAfter - energyBefore == (worn ? 40 : 0),
               "item Energy is saved and counted when worn");
+    }
+    // Hover cards (owner, 2026-11-02): hovering a skill or support, on a hexagon or in a dropdown, shows its card with a
+    // Tags section of coloured bubbles, at the level the DPS uses. TOB_SKILLCARD_SHOT=<png> saves examples.
+    {
+        nlohmann::json gemma = readJson(dataDir / "builds" / "Min_Maxed_Gemma2_Chromeshot.json");
+        SkillsEditor::normalize(gemma, game.skills);
+        setSkillIconDir(QString::fromStdString((dataDir / "icons").string()));
+        SkillsEditor cards(game.skills, game.traits);
+        cards.setBuild(&gemma);
+        cards.setSkillLevels(tob::loadBuild(game, gemma).skillLevels);
+        cards.setDpsFunction([&](const nlohmann::json& b) { return tob::calculateMainSkillDps(tob::loadBuild(game, b)).dps; });
+        cards.selectSkillForTest("active", 0);
+        cards.resize(1300, 760);
+        cards.show();
+        QApplication::processEvents();
+        const auto [mainName, mainLevel] = cards.cardForTest("active:0");
+        check(mainName == "Chromatic Shot" && mainLevel == 33, "the main skill's card shows it at its DPS level (33)");
+        const auto [supName, supLevel] = cards.cardForTest("support:0");
+        check(supName == "Spell Tangle" && supLevel == 28, "a support's card shows it at its level on this skill (28)");
+        check(cards.cardForTest("active:7").first.isEmpty(), "an empty slot has no card");
+        // A real hover: the tooltip event on the centre hexagon brings the card up; leaving hides it.
+        HexButton* centre = nullptr;
+        for (HexButton* hex : cards.findChildren<HexButton*>())
+            if (hex->property("tobCard").toString() == "centre") centre = hex;
+        bool shown = false;
+        if (centre) {
+            QHelpEvent hover(QEvent::ToolTip, QPoint(10, 10), centre->mapToGlobal(QPoint(10, 10)));
+            QApplication::sendEvent(centre, &hover);
+            QApplication::processEvents();
+            shown = SkillCard::instance()->isVisible();
+        }
+        check(shown, "hovering the selected skill's hexagon shows its card");
+        const QStringList chromatic = SkillCard::linesAt(game.skills["Chromatic Shot"], 33);
+        check(!chromatic.isEmpty() && chromatic.join(" ").contains("Projectile"), "the card's lines come from its level table");
+        check(tagColor("Fire") != tagColor("Cold") && tagColor("Some New Tag") == tagColor("Some New Tag"),
+              "tags have their own colours, a new tag a steady one");
+        const char* shot = env("TOB_SKILLCARD_SHOT");
+        const QString base = shot ? QString(shot).chopped(4) : QString();
+        // The tab with the card where the hover puts it, for the centre skill and a support hexagon.
+        auto hoverShot = [&](const QString& where, const QString& file) {
+            for (HexButton* hex : cards.findChildren<HexButton*>())
+                if (hex->property("tobCard").toString() == where) {
+                    QHelpEvent hover(QEvent::ToolTip, QPoint(10, 10), hex->mapToGlobal(QPoint(10, 10)));
+                    QApplication::sendEvent(hex, &hover);
+                    QApplication::processEvents();
+                    QPixmap tab = cards.grab();
+                    QPainter paint(&tab);
+                    paint.drawPixmap(SkillCard::instance()->pos() - cards.mapToGlobal(QPoint(0, 0)), SkillCard::instance()->grab());
+                    paint.end();
+                    tab.save(base + "_" + file + ".png");
+                    SkillCard::instance()->grab().save(base + "_" + file + "_card.png");
+                }
+        };
+        if (shot && shown) {
+            SkillCard::instance()->grab().save(base + "_main.png");
+            hoverShot("centre", "hover_centre");
+            hoverShot("support:0", "hover_support");
+            hoverShot("passive:3", "hover_passive");
+        }
+        // Each kind once: an Aura (passive), a canvas support, a support slot with its DPS note, a Module.
+        const std::vector<std::tuple<QString, int, QString, QString>> examples = {
+            {"Precise: Frigid Domain", 20, QString(), "aura"},
+            {"Chromatic Shot: Condensed Cold (Noble)", 27, QString(), "noble"},
+            {"Multiple Projectiles", 24, cards.supportTooltip(3, "Multiple Projectiles"), "support"},
+            {"Module: Dwarven Automaton", 20, QString(), "module"},
+            {"Arcane Circle", 20, QString(), "empower"}};
+        for (const auto& [name, level, note, file] : examples) {
+            SkillCard::showFor(&game.skills[name.toStdString()], name, level, note, QRect(100, 100, 40, 40));
+            QApplication::processEvents();
+            check(SkillCard::instance()->isVisible(), (name + "'s card shows").toStdString());
+            if (shot) SkillCard::instance()->grab().save(base + "_" + file + ".png");
+        }
+        // Noble and Magnificent supports show their stars and rolled lines with the roll's tier; Activation Mediums
+        // each rolled line with its own tier (as the gear section's boxes).
+        const SkillCard::Roll noble = cards.supportRollForTest(4);
+        check(noble.stars == 5 && noble.starBonus == 20.0 && noble.rolled.size() == 1 && noble.rolled[0].second == 0 &&
+                  noble.rolled[0].first.contains("+30% additional Hit Damage") && !noble.fixed.join(" ").contains("+20%"),
+              "a 5-star T0 Noble support's card: 5 stars (+20%), its +30% roll at T0, the star line not repeated");
+        const SkillCard::Roll magnificent = cards.supportRollForTest(2);
+        check(magnificent.stars == 5 && !magnificent.rolled.empty() && magnificent.rolled[0].second == 0,
+              "a Magnificent support's card shows its stars and T0 roll");
+        if (shot) {
+            hoverShot("support:4", "hover_noble");
+            hoverShot("support:2", "hover_magnificent");
+        }
+        cards.selectSkillForTest("active", 1);   // Ice Bond: Activation Medium: Elite at T2 and T1
+        QApplication::processEvents();
+        const SkillCard::Roll medium = cards.supportRollForTest(0);
+        check(medium.stars == 0 && medium.rolled.size() == 2 && medium.rolled[0].second == 2 && medium.rolled[1].second == 1 &&
+                  medium.rolled[0].first.contains("10"),
+              "an Activation Medium's card shows each rolled line with its tier (T2 10%, T1)");
+        if (shot) hoverShot("support:0", "hover_medium");
+        check(cards.supportRollForTest(1).rolled.empty(), "a levelled support has no roll");
+        SkillCard::hideCard();
+        check(!SkillCard::instance()->isVisible(), "the card hides");
     }
     // Drag and drop: slot rules for supports, trait slots fixed, skills swapping with the main slot.
     {

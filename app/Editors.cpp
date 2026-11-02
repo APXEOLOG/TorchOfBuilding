@@ -1,6 +1,7 @@
 #include "Editors.h"
 #include "Searchable.h"
 #include "SkillBoard.h"
+#include "SkillCard.h"
 #include "GameImages.h"
 #include "NewItemWizard.h"
 
@@ -35,6 +36,7 @@
 #include <QSettings>
 #include <regex>
 #include <functional>
+#include <optional>
 #include <future>
 #include <limits>
 #include <thread>
@@ -480,6 +482,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         combo->addItem("(empty)");
         combo->addItems(activeNames_);
         makeSearchable(combo);
+        watchCardHover(pick, QString("active:%1").arg(i));
+        watchCardHover(combo);
         combo->setMinimumContentsLength(20);
         activeGrid->addWidget(pick, i, 0);
         activeGrid->addWidget(combo, i, 1);
@@ -570,6 +574,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         combo->addItem("(empty)");
         combo->addItems(passiveNames_);
         makeSearchable(combo);
+        watchCardHover(pick, QString("passive:%1").arg(i));
+        watchCardHover(combo);
         combo->setMinimumContentsLength(20);
         auto* enabled = new QCheckBox("Enabled");
         passiveGrid->addWidget(pick, i, 0);
@@ -615,6 +621,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     centreHex_ = new HexButton(92, true, board_);
     centreHex_->setFocusPolicy(Qt::NoFocus);
     centreHex_->setOnDark(true);
+    watchCardHover(centreHex_, "centre");
     supportGroup_ = new QButtonGroup(this);
     for (int k = 0; k < kSupportSlots; ++k) {
         auto* cell = new QWidget(board_);
@@ -657,9 +664,11 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             if (menu.exec(pick->mapToGlobal(at)) == remove) removeSupport(k);
         });
         supportSlots_[k] = combo;
-        // Hovering a support in the dropdown shows the DPS change of putting it in this slot.
+        // Hovering a support in the dropdown shows its card with the DPS change of putting it in this slot.
         combo->view()->viewport()->setProperty("tobSupportSlot", k);
-        combo->view()->viewport()->installEventFilter(this);
+        combo->completer()->popup()->viewport()->setProperty("tobSupportSlot", k);
+        watchCardHover(combo);
+        watchCardHover(pick, QString("support:%1").arg(k));
         connect(combo, &QComboBox::currentIndexChanged, this, [this, k, combo] {
             nlohmann::json* skill = selectedSkill();
             if (updating_ || !skill) return;
@@ -1224,17 +1233,103 @@ void SkillsEditor::rankSupports(int slot) {
     updating_ = wasUpdating;
 }
 
+void SkillsEditor::watchCardHover(QWidget* hex, const QString& where) {
+    hex->setProperty("tobCard", where);
+    hex->installEventFilter(this);
+}
+
+void SkillsEditor::watchCardHover(QComboBox* combo) {
+    for (QWidget* list : {static_cast<QWidget*>(combo->view()->viewport()),
+                          static_cast<QWidget*>(combo->completer()->popup()->viewport())}) {
+        list->setProperty("tobCard", "list");
+        list->installEventFilter(this);
+    }
+}
+
+// The skill or support on a hovered hexagon ("active:0", "passive:1", "centre", "support:2"), with its level (its
+// "+X Skill Level" modifiers counted when the last calculation gave them).
+const nlohmann::json* SkillsEditor::hexEntry(const QString& where) {
+    if (!build_) return nullptr;
+    const nlohmann::json* entry = nullptr;
+    if (where == "centre") {
+        entry = selectedSkill();
+    } else if (where.startsWith("active:") || where.startsWith("passive:")) {
+        const nlohmann::json& list = arrayAt((*build_)["skills"], where.section(':', 0, 0).toStdString().c_str());
+        const int i = where.section(':', 1).toInt();
+        if (i < static_cast<int>(list.size()) && list[i].is_object()) entry = &list[i];
+    } else if (where.startsWith("support:")) {
+        const int k = where.section(':', 1).toInt();
+        if (nlohmann::json* skill = selectedSkill()) {
+            const nlohmann::json& list = arrayAt(*skill, "supports");
+            if (k < static_cast<int>(list.size()) && list[k].is_object()) entry = &list[k];
+        }
+    }
+    return entry && !entry->value("name", "").empty() ? entry : nullptr;
+}
+
+std::pair<QString, int> SkillsEditor::cardOnHex(const QString& where) {
+    const nlohmann::json* entry = hexEntry(where);
+    if (!entry) return {};
+    std::string key;
+    if (where.startsWith("support:"))
+        if (nlohmann::json* skill = selectedSkill()) key = skill->value("name", "") + "|";
+    key += entry->value("name", "");
+    const auto it = skillLevels_.find(key);
+    return {qs(entry->value("name", "")), it != skillLevels_.end() ? it->second : entry->value("level", 20)};
+}
+
+// Hovering a skill or support, on a hexagon or in a dropdown, shows its card; a support slot's dropdown adds the DPS
+// change of putting that support there.
 bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
-    const QVariant slot = watched->property("tobSupportSlot");
-    if (event->type() != QEvent::ToolTip || !dpsOf_ || !slot.isValid()) return QWidget::eventFilter(watched, event);
+    const QVariant where = watched->property("tobCard");
+    if (!where.isValid()) return QWidget::eventFilter(watched, event);
+    if (event->type() == QEvent::Leave || event->type() == QEvent::Hide) {
+        SkillCard::hideCard();
+        return QWidget::eventFilter(watched, event);
+    }
+    if (event->type() != QEvent::ToolTip) return QWidget::eventFilter(watched, event);
     auto* help = static_cast<QHelpEvent*>(event);
-    QComboBox* combo = supportSlots_[slot.toInt()];
-    const QModelIndex index = combo->view()->indexAt(help->pos());
-    const QString text = index.isValid() ? supportTooltip(slot.toInt(), combo->itemText(index.row()).remove("  (hero trait)")) : QString();
-    if (text.isEmpty()) QToolTip::hideText();
-    else QToolTip::showText(help->globalPos(), text, static_cast<QWidget*>(watched));
+    auto* widget = static_cast<QWidget*>(watched);
+    QString name, note;
+    int level = 20;
+    QRect anchor;
+    std::optional<SkillCard::Roll> roll;
+    if (where.toString() == "list") {
+        auto* view = qobject_cast<QAbstractItemView*>(widget->parentWidget());
+        const QModelIndex index = view ? view->indexAt(help->pos()) : QModelIndex();
+        if (index.isValid()) {
+            name = index.data().toString().remove("  (hero trait)");
+            const QRect row = view->visualRect(index);
+            anchor = QRect(widget->mapToGlobal(QPoint(0, row.top())), QSize(widget->width(), row.height()));
+            if (const QVariant slot = widget->property("tobSupportSlot"); slot.isValid()) {
+                if (dpsOf_) note = supportTooltip(slot.toInt(), name);
+                if (const nlohmann::json* skill = selectedSkill())
+                    if (const auto it = skillLevels_.find(skill->value("name", "") + "|" + name.toStdString());
+                        it != skillLevels_.end())
+                        level = it->second;
+            }
+        }
+    } else {
+        std::tie(name, level) = cardOnHex(where.toString());
+        anchor = QRect(widget->mapToGlobal(QPoint(0, 0)), widget->size());
+        if (where.toString().startsWith("support:"))
+            if (const nlohmann::json* sup = hexEntry(where.toString())) roll = supportRoll(*sup);
+    }
+    if (name.isEmpty() || name == "(empty)") {
+        SkillCard::hideCard();
+        if (note.isEmpty()) QToolTip::hideText();
+        else QToolTip::showText(help->globalPos(), note, widget);
+        return true;
+    }
+    QToolTip::hideText();
+    // Rolled supports have tiers, not levels (their level box is greyed): no level on the card.
+    const bool rolled = roll && (roll->stars > 0 || !roll->rolled.empty());
+    if (rolled) level = 0;
+    SkillCard::showFor(cardFor(skillData_, name.toStdString()), name, level, note, anchor, rolled ? &*roll : nullptr);
     return true;
 }
+
+std::pair<QString, int> SkillsEditor::cardForTest(const QString& where) { return cardOnHex(where); }
 
 void SkillsEditor::initSupport(nlohmann::json& sup) {
     const nlohmann::json* card = cardFor(skillData_, sup.value("name", ""));
@@ -2449,3 +2544,54 @@ std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup) {
 void GearEditor::searchInventory(const QString& text) { bagSearch_->setText(text); }
 
 int GearEditor::inventoryShown() const { return static_cast<int>(bag_->tiles().size()); }
+
+// A slotted support's roll for its hover card. Noble and Magnificent: the stars with their damage, the card's own
+// lines (less the star line, shown with the stars), and the saved lines of the tier's shape with that tier.
+// Activation Mediums: the card's rules, then each rolled line with the tier its line group rolled.
+SkillCard::Roll SkillsEditor::supportRoll(const nlohmann::json& sup) const {
+    SkillCard::Roll roll;
+    const nlohmann::json* card = cardFor(skillData_, sup.value("name", ""));
+    if (!card) return roll;
+    auto tierNumber = [](const std::string& t) {
+        bool ok = false;
+        const int n = qs(t).left(1).toInt(&ok);
+        return ok ? n : -1;
+    };
+    const auto description = card->value("description", nlohmann::json::array());
+    if (sup.contains("stars") || isCanvas(sup.value("name", ""))) {
+        roll.stars = std::clamp(sup.value("stars", 5), 1, 5);
+        roll.starBonus = tob::canvasStarDamage(roll.stars);
+        const std::string tier = canvasTier(*card, sup);
+        QSet<QString> shapes;
+        for (const auto& t : card->value("tiers", nlohmann::json::array()))
+            if (t.value("tier", "") == tier)
+                for (const auto& l : t["lines"]) shapes.insert(lineShape(l.get<std::string>()));
+        const QString starLine = lineShape("+20% additional damage for the supported skill");
+        QStringList saved;
+        for (const auto& l : sup.value("lines", nlohmann::json::array()))
+            if (l.is_string()) saved << qs(l.get<std::string>());
+        if (!description.empty() && description[0].is_array())
+            for (const auto& l : description[0]) {
+                const std::string line = l.get<std::string>();
+                if (lineShape(line) == starLine || shapes.contains(lineShape(line)) || saved.contains(qs(line))) continue;
+                roll.fixed << qs(line);
+            }
+        for (const QString& l : saved) {
+            if (shapes.contains(lineShape(l.toStdString()))) roll.rolled.emplace_back(l, tierNumber(tier));
+            else roll.fixed << l;
+        }
+        return roll;
+    }
+    if (!isMedium(*card)) return roll;
+    if (!description.empty() && description[0].is_array())
+        for (const auto& l : description[0]) roll.fixed << qs(l.get<std::string>());
+    const std::vector<tob::MediumLine> lines = tob::mediumTemplate(*card, sup);
+    const std::vector<std::string> rolled = tob::activationMediumLines(*card, sup);
+    const std::vector<std::string> tiers = mediumLineTiers(*card, sup);
+    for (std::size_t i = 0; i < rolled.size() && i < lines.size(); ++i) {
+        const int g = lines[i].group;
+        const std::string tier = g >= 0 && static_cast<std::size_t>(g) < tiers.size() ? tiers[g] : sup.value("tier", "");
+        roll.rolled.emplace_back(qs(rolled[i]), tierNumber(tier));
+    }
+    return roll;
+}

@@ -1790,6 +1790,8 @@ std::vector<MediumLine> mediumTemplate(const nlohmann::json& card, const nlohman
 }
 
 // The template with its rolled ranges "(12–19)" taking "values" in order, else the top.
+double canvasStarDamage(int stars) { return kCanvasStarDamage[std::clamp(stars, 1, 5)]; }
+
 std::vector<std::string> activationMediumLines(const nlohmann::json& card, const nlohmann::json& sup) {
     static const std::regex kRange(R"(\(\s*(-?[\d.]+)\s*(?:–|-)\s*(-?[\d.]+)\s*\))");
     const auto values = sup.value("values", nlohmann::json::array());

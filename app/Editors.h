@@ -8,6 +8,8 @@
 #include <QStringList>
 #include <QWidget>
 
+#include "SkillCard.h"
+
 #include <nlohmann/json.hpp>
 
 #include <functional>
@@ -84,6 +86,12 @@ public:
         selSupport_ = slot;
         showSupportDetails();
     }
+    // The skill and level a hexagon's hover card shows ("active:0", "passive:1", "centre", "support:2").
+    std::pair<QString, int> cardForTest(const QString& where);
+    SkillCard::Roll supportRollForTest(int slot) {
+        const nlohmann::json* sup = hexEntry(QString("support:%1").arg(slot));
+        return sup ? supportRoll(*sup) : SkillCard::Roll{};
+    }
     QComboBox* rankSupportsForTest(int slot) {
         rankSupports(slot);
         return supportSlots_[slot];
@@ -111,6 +119,14 @@ private:
     void mediumEdited();
     void showModuleAffixes();
     void rankSupports(int slot);
+    // Hover cards: a hexagon (`where` as cardOnHex takes it) or a dropdown's lists.
+    void watchCardHover(QWidget* hex, const QString& where);
+    void watchCardHover(QComboBox* combo);
+    std::pair<QString, int> cardOnHex(const QString& where);
+    const nlohmann::json* hexEntry(const QString& where);
+    // A slotted Noble/Magnificent support's or Activation Medium's roll for its card (stars 0 and nothing rolled for
+    // other supports).
+    SkillCard::Roll supportRoll(const nlohmann::json& sup) const;
 
     bool traitLocked(int supportSlot) const;
     QSpinBox* levelBox(std::function<nlohmann::json*()> entry);

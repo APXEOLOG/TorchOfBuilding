@@ -254,6 +254,8 @@ struct MediumLine {
 std::vector<MediumLine> mediumTemplate(const nlohmann::json& card, const nlohmann::json& sup);
 // The same lines with the entry's "values" rolled in (the top of each range when missing).
 std::vector<std::string> activationMediumLines(const nlohmann::json& card, const nlohmann::json& sup);
+// A Noble or Magnificent support's "+X% additional damage for the supported skill" from its stars (1-5).
+double canvasStarDamage(int stars);
 BuildState loadBuildFile(const GameData& data, const std::string& path);
 
 } // namespace tob
