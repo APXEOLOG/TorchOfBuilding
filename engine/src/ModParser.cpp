@@ -3530,13 +3530,15 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
-        // The nearest minion's Max Life is the Config's "synthetic troop max life" (not worked out by the engine).
+        // The nearest minion's Max Life is the Config's "synthetic troop max life" (not worked out by the engine); none
+        // without a Synthetic Troop skill.
         r.push_back(Rule{re(R"(^tangle damage ([\d.]+) per (\d+) synthetic troop max life up to ([\d.]+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
                              mod.requiredTags = bit(SkillTag::Tangle);
                              mod.per = PerStat{.var = "synthetic troop max life", .per = std::stod(m[2].str()),
                                                .limit = std::stod(m[3].str())};
+                             mod.conditions.push_back({"has synthetic troops"});
                              out.push_back(std::move(mod));
                              return true;
                          }});

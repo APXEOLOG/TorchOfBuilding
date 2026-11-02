@@ -720,8 +720,29 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
             b.lines.push_back({source, name, false, false, "no level table for this support"});
             continue;
         }
+        // Periodic Burst: "Gains a stack of buff when using the supported skill every 6s: +30% Attack and Cast Speed
+        // after using a Mobility Skill" and "The buff lasts 2s": not always up (owner, 2026-11-02). ASSUMED: up for its
+        // duration once per interval (2 s of every 6 s), Skill Effect Duration and Cooldown Recovery Speed not counted.
+        static const std::regex kStackEvery(R"(gains a stack of buff when using the supported skill every ([\d.]+) ?s)",
+                                            std::regex::icase);
+        static const std::regex kBuffLasts(R"(^the buff lasts ([\d.]+) ?s$)", std::regex::icase);
+        double stackUptime = 1.0;
+        {
+            double every = 0.0, lasts = 0.0;
+            std::smatch m;
+            for (const auto& l : levelText(*card, supportLevel)) {
+                const std::string line = l.get<std::string>();
+                if (std::regex_search(line, m, kStackEvery)) every = std::stod(m[1].str());
+                if (std::regex_match(line, m, kBuffLasts)) lasts = std::stod(m[1].str());
+            }
+            if (every > 0.0 && lasts > 0.0) stackUptime = std::min(1.0, lasts / every);
+        }
         for (const auto& l : levelText(*card, supportLevel)) {
             std::string line = l.get<std::string>();
+            if (stackUptime < 1.0 && std::regex_search(line, kStackEvery)) {
+                addLine(b, line, source, {.scope = skill, .multiplier = stackUptime, .minions = minions});
+                continue;
+            }
             // "while the supported skill lasts" buffs everything while that skill is active.
             static const std::regex kLasts(R"(while the supported skill lasts)", std::regex::icase);
             if (std::regex_search(line, kLasts)) {
@@ -1058,10 +1079,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // skills that only deal damage add nothing (their own damage is not counted). A trigger's cooldown or interval holds
     // the buff back no sooner than that.
     // "when Minions deal damage" triggers (a curse from gear): the build has Minions while it has a Summon skill.
+    // "The nearest Synthetic Troop Minion" lines need a Synthetic Troop skill (its card's "Synthetic Troop" tag).
     for (const auto& s : skills.value("active", nlohmann::json::array()))
         if (const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
-            card && (cardTags(*card) & bit(SkillTag::Summon)))
+            card && (cardTags(*card) & bit(SkillTag::Summon))) {
             b.config.flags.try_emplace("has minions", true);
+            for (const auto& tag : card->value("tags", nlohmann::json::array()))
+                if (tag.is_string() && tag.get<std::string>() == "Synthetic Troop")
+                    b.config.flags.try_emplace("has synthetic troops", true);
+        }
     // Allies an aura affects ("+5% Aura Effect for each ally affected", Precise: Safety in Numbers): your minions and
     // your follower (owner, 2026-11-02). A Summon skill's "summons up to N Minions" or "Summons N ...", else 1.
     // Config "allies affected" sets it.

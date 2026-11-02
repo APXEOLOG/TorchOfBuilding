@@ -847,6 +847,13 @@ GameData attackData() {
     d.skills["Test Magus"] = {{"name", "Test Magus"}, {"tags", {"Spell", "Summon", "Lightning"}},
                               {"levels", table({"Summons 1 Thunder Magus.", "Origin of Spirit Magus:",
                                                 "Gains Origin of Thunder: +6% additional Attack and Cast Speed and 8.25% additional damage to the summoner"})}};
+    d.skills["Test Troop"] = {{"name", "Test Troop"}, {"tags", {"Spell", "Summon", "Physical", "Synthetic Troop"}},
+                              {"levels", table({"Summons 1 Synthetic Troop."})}};
+    d.skills["Test Periodic Burst"] = {{"name", "Test Periodic Burst"}, {"tags", {"Support", "Mobility"}},
+                                       {"levels", table({"Support Mobility Skills.",
+                                                         "Gains a stack of buff when using the supported skill every 6s: +30 % "
+                                                         "Attack and Cast Speed after using a Mobility Skill",
+                                                         "The buff lasts 2s"})}};
     d.skills["Test Superpower"] = {{"name", "Test Superpower"}, {"tags", {"Summon", "Support"}},
                                    {"levels", table({"+52% Origin of Spirit Magus effect for the supported skill"})}};
     return d;
@@ -2286,6 +2293,22 @@ TEST_CASE("Gale: a share of the increased Projectile Speed bonus as additional P
           Approx(skillWith("Test Strike", {"+100% Projectile Speed"}).hitDps));
 }
 
+TEST_CASE("Periodic Burst's buff is up for its 2 s of every 6 s") {
+    // Owner, 2026-11-02: not always up. ASSUMED: duration / interval, 1/3 of its +30% Attack and Cast Speed.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["active"].push_back({{"name", "Test Leap"}, {"supports", {{{"name", "Test Periodic Burst"}}}}});
+    build["config"]["flags"].push_back("used mobility skill recently");
+    const BuildState state = loadBuild(attackData(), build);
+    int found = 0;
+    for (const Mod& m : state.mods.mods())
+        if (m.source.find("Test Periodic Burst") != std::string::npos) {
+            CHECK(m.value == Approx(10.0));
+            CHECK(m.skillScope.empty());   // a buff for every skill, not only the Mobility Skill
+            ++found;
+        }
+    CHECK(found > 0);
+}
+
 TEST_CASE("Mobility Skills: cast every 4 s for their effects, the cast time taken from the main skill") {
     // Owner, 2026-10-28.
     auto run = [](const std::string& skill, std::initializer_list<const char*> lines, bool leap, bool used) {
@@ -3060,7 +3083,7 @@ TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nethe
     // (more with "You can apply N additional Tangle(s) to enemies"), unless the Nether King's "Tangle attaches to Minions
     // instead of enemies" puts them on the build's minions, where all of them work.
     auto tangled = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
-                      bool minions = false) {
+                      bool minions = false, bool troop = false) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = "Test Bolt";
         build["skills"]["active"][0]["name"] = "Test Bolt";
@@ -3071,6 +3094,7 @@ TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nethe
             build["skills"]["active"].push_back({{"name", "Test Magus"}});
             ring["lines"].push_back("Tangle attaches to Minions instead of enemies");
         }
+        if (troop) build["skills"]["active"].push_back({{"name", "Test Troop"}});
         build["items"].push_back(ring);
         if (!vars.empty()) build["config"]["vars"] = vars;
         return calculateMainSkillDps(loadBuild(attackData(), build));
@@ -3098,12 +3122,14 @@ TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nethe
           Approx(tangled({"+2 Max Tangle Quantity"}, {}, true).dps));
     CHECK(parseModLine("Has Dormant Entanglement").mods.at(0).stat == "DormantEntanglement");
     // "+1% additional Tangle Damage for every 80 Max Life the nearest Synthetic Troop Minion has, up to +130%": the
-    // minion's Max Life is the Config's; Tangles only.
+    // minion's Max Life is the Config's; Tangles only, and only with a Synthetic Troop skill slotted.
     const char* nether = "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the nearest "
                          "Synthetic Troop Minion has, up to +130%";
-    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}).dps == Approx(one.dps * 2.0));
-    CHECK(tangled({nether}, {{"synthetic troop max life", 20000}}).dps == Approx(one.dps * 2.3));
-    CHECK(tangled({nether}).dps == Approx(one.dps));
+    const SkillDpsResult withTroop = tangled({}, {}, false, true);
+    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}, false, true).dps == Approx(withTroop.dps * 2.0));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 20000}}, false, true).dps == Approx(withTroop.dps * 2.3));
+    CHECK(tangled({nether}, {}, false, true).dps == Approx(withTroop.dps));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}).dps == Approx(one.dps));
     CHECK(skillWith("Test Bolt", {nether}, {{"synthetic troop max life", 8000}}).dps == Approx(plain.dps));
 }
 

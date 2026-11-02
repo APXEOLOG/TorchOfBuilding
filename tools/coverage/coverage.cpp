@@ -217,7 +217,11 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
         ++unused;
     }
     std::cout << unsupported << " unsupported, " << unused << " parsed but not used\n";
-    const tob::SkillDpsResult r = tob::calculateMainSkillDps(b);
+    std::set<std::string> configRead;
+    const tob::SkillDpsResult r = [&] {
+        tob::ConfigReadLog log(configRead);
+        return tob::calculateMainSkillDps(b);
+    }();
     std::cout << "Main skill DPS: " << r.dps << " (hits " << r.hitDps << ", casts/s " << r.castsPerSecond << ", hits/cast "
               << r.hitsPerCast << ", Tangles " << r.tangles << ", crit " << r.critChance << " x" << r.critMultiplier
               << ", reaping " << r.reapingDps << ", deterioration " << r.deteriorationDps << ", ill omen " << r.illOmenDps << ")\n";
@@ -248,6 +252,18 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
             if (s.group != group) std::cout << "  " << (group = s.group) << "\n";
             std::cout << "    " << s.name << " = " << s.value << "\n";
             for (const tob::SheetSource& src : s.sources) std::cout << "        " << src.value << "  " << src.source << "\n";
+        }
+        return 0;
+    }
+    // --stat config: every Config condition and value the calculation read, with what the build has for it (as the
+    // app's Config tab lists them; "unset" reads as off or the calculation's own default).
+    if (stat == "config") {
+        for (const std::string& name : configRead) {
+            std::cout << "  " << name << " = ";
+            if (const auto f = b.config.flags.find(name); f != b.config.flags.end()) std::cout << (f->second ? "on" : "off");
+            else if (const auto v = b.config.vars.find(name); v != b.config.vars.end()) std::cout << v->second;
+            else std::cout << "unset";
+            std::cout << "\n";
         }
         return 0;
     }
@@ -363,7 +379,7 @@ int main(int argc, char** argv) {
         return reportBuild(argv[1], argv[3], argv[5]);
     if (argc < 3 || std::string(argv[2]).starts_with("--")) {   // an unknown option is not an output file name
         std::cerr << "usage: tob_coverage <data dir> <output.md>\n"
-                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert | --stat all | --stat sheet]\n";
+                     "       tob_coverage <data dir> --build <build.json> [--stat <name> | --stat inert | --stat all | --stat sheet | --stat config]\n";
         return 2;
     }
     const std::string dir = std::string(argv[1]) + "/json/";
