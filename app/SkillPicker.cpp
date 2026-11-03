@@ -482,7 +482,7 @@ SkillPicker::SkillPicker(const nlohmann::json& skillData, const QString& title, 
     search_->setFocus();
 }
 
-SkillPicker::~SkillPicker() { stopRanking(); }
+SkillPicker::~SkillPicker() { stopRanking(true); }
 
 void SkillPicker::setSupportSlots(SupportSetup setup) {
     supports_ = true;
@@ -697,9 +697,15 @@ void SkillPicker::setRanker(Ranker ranker, int openedSlot) {
     rerank();
 }
 
-void SkillPicker::stopRanking() {
+void SkillPicker::stopRanking(bool waitAll) {
     if (rankCancel_) *rankCancel_ = true;
-    if (rankThread_.joinable()) rankThread_.join();
+    if (rankThread_.joinable()) rankCancelled_.emplace_back(std::move(rankThread_), rankDone_);
+    // The window never waits for a cancelled run: finished ones join at once, the others later or when closing.
+    std::erase_if(rankCancelled_, [waitAll](auto& job) {
+        if (!waitAll && !*job.second) return false;
+        job.first.join();
+        return true;
+    });
 }
 
 // Works the tiles' changes out again when the slot the next pick goes in, or the picked supports, change; a run still
@@ -728,11 +734,17 @@ void SkillPicker::rerank() {
     RankJob job = ranker_(slot, placements(), names);
     if (!job) return;
     auto cancel = std::make_shared<std::atomic<bool>>(false);
+    auto done = std::make_shared<std::atomic<bool>>(false);
     rankCancel_ = cancel;
-    rankThread_ = std::thread([this, job = std::move(job), cancel, key] {
+    rankDone_ = done;
+    rankThread_ = std::thread([this, job = std::move(job), cancel, done, key] {
+        struct Done {
+            std::atomic<bool>& flag;
+            ~Done() { flag = true; }
+        } finished{*done};
         std::map<QString, double> changes = job(*cancel);
         if (*cancel) return;
-        // Back on the window's thread (dropped with the window: its destructor stops and joins this first).
+        // Back on the window's thread (dropped with the window: its destructor stops and joins every run first).
         QMetaObject::invokeMethod(this, [this, changes = std::move(changes), key] {
             rankCache_[key] = changes;
             if (key != rankKey_) return;

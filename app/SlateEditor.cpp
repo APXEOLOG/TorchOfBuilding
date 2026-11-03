@@ -184,18 +184,20 @@ std::string slateType(const nlohmann::json& s) {
 }
 
 // Mod rules of the legendary slates (owner): core talents only through Pedigree of Gods' own 1 or 2 core
-// talent pickers; Pedigree of Gods has 4 mods in total, counting those core talents; Fallen Starlight at most 2 Legendary Medium talents; A Corner of Divinity only Legendary
-// Medium talents, at most 2.
+// talent pickers; Pedigree of Gods has 4 mods in total, counting those core talents; Fallen Starlight 4: 2 Micro, and 2 that
+// are Micro, Legendary Medium or Medium (Myth, 2026-11-03); A Corner of Divinity only Legendary Medium talents, at most 2.
 int modLimit(const std::string& type, int coreCount) {
     if (type == "Pedigree of Gods") return 4 - coreCount;
+    if (type == "Fallen Starlight") return 4;
     if (type == "A Corner of Divinity") return 2;
     return -1;
 }
 
-bool modAllowed(const std::string& type, const std::string& kind, int legendaryMods) {
+// `larger` counts the slate's other Legendary Medium and Medium mods.
+bool modAllowed(const std::string& type, const std::string& kind, int larger) {
     if (kind == "core") return false;
     if (type == "A Corner of Divinity") return kind == "legendary";
-    if (type == "Fallen Starlight" && kind == "legendary") return legendaryMods < 2;
+    if (type == "Fallen Starlight" && kind != "micro") return larger < 2;
     return true;
 }
 
@@ -805,14 +807,16 @@ QStringList SlateEditor::problems(const nlohmann::json& build) {
             const auto mods = s.value("mods", nlohmann::json::array());
             for (const auto& m : mods) {
                 cores += m.value("kind", "") == "core";
-                legendary += m.value("kind", "") == "legendary";
+                legendary += m.value("kind", "") == "legendary" || m.value("kind", "") == "medium";
             }
             const bool pedigree = title.find("Pedigree") != std::string::npos;
             if (cores > 0 && !pedigree) out << name + ": core talents only roll on Pedigree of Gods";
             if (pedigree && cores > 2) out << name + ": at most 2 core talents";
             if (pedigree && mods.size() > 4) out << name + QString(": %1 mods, Pedigree of Gods has 4").arg(mods.size());
-            if (title.find("Fallen Starlight") != std::string::npos && legendary > 2)
-                out << name + ": at most 2 legendary mods on Fallen Starlight";
+            if (title.find("Fallen Starlight") != std::string::npos) {
+                if (mods.size() > 4) out << name + QString(": %1 mods, Fallen Starlight has 4").arg(mods.size());
+                if (legendary > 2) out << name + ": at most 2 Legendary Medium or Medium talents on Fallen Starlight";
+            }
         }
         if (kind == "sparks") {
             const auto sources = touching(slates, i);
@@ -1838,7 +1842,7 @@ QString cardRarity(const nlohmann::json& s) {
 QString slateBlurb(const std::string& type) {
     if (type == "god") return "Two Fixed and up to three Brand talents from its god's and professions' talents.";
     if (type == "Pedigree of Gods") return "Four talents from any god, one or two of them core talents.";
-    if (type == "Fallen Starlight") return "Talents from any god, at most two of them Legendary Medium.";
+    if (type == "Fallen Starlight") return "Four talents from any god, at most two of them Legendary Medium or Medium.";
     if (type == "A Corner of Divinity") return "Up to two Legendary Medium talents from any god.";
     if (type == "Sparks of Moth Fire") return "Copies the bottom talent of the slate on the chosen side.";
     if (type == "When Sparks Set the Prairie Ablaze") return "Copies the bottom talent of every slate touching it.";
@@ -1877,7 +1881,13 @@ void SlateEditor::refreshInventory() {
         const nlohmann::json& s = list[i];
         if (s.contains("cell")) continue;
         ++off;
-        const QString text = qs(s.dump());
+        // Not the whole JSON: its field names ("flip", "rotation") and numbers matched almost every slate.
+        QString text = qs(s.value("name", "")) + '\n' + qs(s.value("god", ""));
+        for (const char* key : {"lines", "effective_lines", "fixed", "branded", "core_talents"})
+            for (const auto& l : s.value(key, nlohmann::json::array()))
+                if (l.is_string()) text += '\n' + qs(l.get<std::string>());
+        for (const auto& m : s.value("mods", nlohmann::json::array()))
+            if (m.is_object()) text += '\n' + qs(m.value("text", ""));
         if (std::any_of(words.begin(), words.end(), [&](const QString& w) { return !text.contains(w, Qt::CaseInsensitive); }))
             continue;
         const int index = static_cast<int>(i);
@@ -2778,12 +2788,18 @@ bool SlateEditor::dpsReady(int index) {
     return build_ && index == withoutIndex_ && withoutKey_ == std::hash<std::string>{}(build_->dump());
 }
 
-void SlateEditor::stopDpsSearch() {
+void SlateEditor::stopDpsSearch(bool waitAll) {
     if (dpsCancel_) *dpsCancel_ = true;
-    if (dpsThread_.joinable()) dpsThread_.join();
+    if (dpsThread_.joinable()) dpsCancelled_.emplace_back(std::move(dpsThread_), dpsDone_);
+    // Finished jobs join at once; the others are joined later, or here when closing.
+    std::erase_if(dpsCancelled_, [waitAll](auto& job) {
+        if (!waitAll && !*job.second) return false;
+        job.first.join();
+        return true;
+    });
 }
 
-SlateEditor::~SlateEditor() { stopDpsSearch(); }
+SlateEditor::~SlateEditor() { stopDpsSearch(true); }
 
 void SlateEditor::startDpsSearch(int index) {
     if (!dpsOf_ || !build_ || index < 0 || index >= static_cast<int>(slates().size())) return;
@@ -2793,10 +2809,16 @@ void SlateEditor::startDpsSearch(int index) {
     nlohmann::json base = *build_;
     nlohmann::json without = cellsOf(slates()[index]).empty() ? nlohmann::json() : withoutSlate(index);
     auto cancel = std::make_shared<std::atomic<bool>>(false);
+    auto done = std::make_shared<std::atomic<bool>>(false);
     dpsCancel_ = cancel;
+    dpsDone_ = done;
     dpsJobKey_ = key;
     dpsJobIndex_ = index;
-    dpsThread_ = std::thread([this, dps = dpsOf_, base = std::move(base), without = std::move(without), cancel, key, index] {
+    dpsThread_ = std::thread([this, dps = dpsOf_, base = std::move(base), without = std::move(without), cancel, done, key, index] {
+        struct Done {
+            std::atomic<bool>& flag;
+            ~Done() { flag = true; }
+        } finished{*done};
         double baseDps = 0.0, withoutDps = 0.0;
         try {
             auto other = std::async(std::launch::async, [&] { return without.is_null() ? 0.0 : dps(without); });
@@ -2806,7 +2828,7 @@ void SlateEditor::startDpsSearch(int index) {
             return;
         }
         if (*cancel) return;
-        // Back on the window's thread (dropped with the window: its destructor stops and joins this first).
+        // Back on the window's thread (dropped with the window: its destructor stops and joins every job first).
         QMetaObject::invokeMethod(this, [this, baseDps, withoutDps, key, index] {
             withoutKey_ = key;
             withoutIndex_ = index;
@@ -2965,11 +2987,11 @@ std::vector<SlateEditor::CraftOption> SlateEditor::craftOptions(const CraftSlot&
         return out;
     }
     // A named slate: any god's talents its rules allow (A Corner of Divinity only Legendary Medium ones; Fallen
-    // Starlight at most 2 of those, counting the others it has).
+    // Starlight at most 2 Legendary Medium or Medium, counting the others it has).
     const auto mods = s->value("mods", nlohmann::json::array());
-    int legendary = 0;
+    int larger = 0;
     for (int i = 0; i < static_cast<int>(mods.size()); ++i)
-        if (i != slot.index && mods[i].value("kind", "") == "legendary") ++legendary;
+        if (i != slot.index && (mods[i].value("kind", "") == "legendary" || mods[i].value("kind", "") == "medium")) ++larger;
     const QStringList unique = {"Nether King", "New God"};
     for (auto it = data_["pools"].begin(); it != data_["pools"].end(); ++it) {
         if (unique.contains(qs(it.key()))) continue;
@@ -2977,8 +2999,8 @@ std::vector<SlateEditor::CraftOption> SlateEditor::craftOptions(const CraftSlot&
             const std::string k = e.value("kind", "");
             if (k == "core" || (type == "A Corner of Divinity" && k != "legendary")) continue;
             CraftOption o{qs(e.value("text", "")), qs(it.key()), qs(e.value("name", "")), {}, k, talentClass(k, e.value("name", ""))};
-            o.enabled = modAllowed(type, k, legendary);
-            if (!o.enabled) o.why = "at most 2 Legendary Medium talents";
+            o.enabled = modAllowed(type, k, larger);
+            if (!o.enabled) o.why = "at most 2 Legendary Medium or Medium talents";
             out.push_back(o);
         }
     }

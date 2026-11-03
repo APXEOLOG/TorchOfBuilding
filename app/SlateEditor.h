@@ -312,9 +312,13 @@ private:
     std::vector<Placement> candidatePlacements(int index);
     bool dpsReady(int index);
     void startDpsSearch(int index);
-    void stopDpsSearch();
+    // Cancels the job; it finishes on its own (the window never waits for it: a wait froze it for a moment when the
+    // pointer went from slate to slate). waitAll joins every job, for closing.
+    void stopDpsSearch(bool waitAll = false);
     std::thread dpsThread_;
     std::shared_ptr<std::atomic<bool>> dpsCancel_;
+    std::shared_ptr<std::atomic<bool>> dpsDone_;
+    std::vector<std::pair<std::thread, std::shared_ptr<std::atomic<bool>>>> dpsCancelled_;   // with their done flags
     std::size_t dpsJobKey_ = 0;
     int dpsJobIndex_ = -1;
     // The last hover's DPS: the build (by its hash), the slate, the DPS and the DPS without it.

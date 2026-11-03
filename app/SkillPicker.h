@@ -106,7 +106,7 @@ private:
     void tileClicked(const QString& name);
     void showSlots();
     void rerank();
-    void stopRanking();
+    void stopRanking(bool waitAll = false);   // cancels the run; waitAll joins every run (for closing)
 
     const nlohmann::json& skillData_;
     std::vector<Option> options_;
@@ -136,6 +136,8 @@ private:
     std::map<QString, std::map<QString, double>> rankCache_;
     std::thread rankThread_;
     std::shared_ptr<std::atomic<bool>> rankCancel_;
+    std::shared_ptr<std::atomic<bool>> rankDone_;
+    std::vector<std::pair<std::thread, std::shared_ptr<std::atomic<bool>>>> rankCancelled_;   // with their done flags
 
     QStringList picked_;
     bool remove_ = false;

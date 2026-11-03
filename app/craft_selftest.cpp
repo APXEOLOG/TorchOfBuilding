@@ -179,6 +179,32 @@ int main(int argc, char* argv[]) {
         const QStringList slateIssues = SlateEditor::problems(board);
         for (const QString& p : slateIssues) std::printf("    %s\n", qPrintable(p));
         check(slateIssues.isEmpty() && board["slates"] == youga["slates"], "the Youga slate board is legal and unchanged by the editor");
+        // Fallen Starlight (Myth, 2026-11-03): 4 mods, at most 2 of them Legendary Medium or Medium; Micro anywhere.
+        {
+            nlohmann::json starlit = youga;
+            nlohmann::json* fallen = nullptr;
+            for (auto& s : starlit["slates"])
+                if (s.value("name", "").rfind("Fallen Starlight", 0) == 0) fallen = &s;
+            auto starlightIssues = [&starlit] {
+                QStringList out;
+                for (const QString& p : SlateEditor::problems(starlit))
+                    if (p.contains("Fallen Starlight")) out << p;
+                return out;
+            };
+            QStringList tooMany, allMicro;
+            if (fallen) {
+                nlohmann::json& mods = (*fallen)["mods"];
+                const nlohmann::json kept = mods;
+                mods.push_back({{"text", "+10% Spell Damage"}, {"kind", "medium"}});
+                tooMany = starlightIssues();
+                mods = kept;
+                for (auto& m : mods)
+                    if (m.value("kind", "") == "medium") m["kind"] = "micro";
+                allMicro = starlightIssues();
+            }
+            check(fallen && tooMany.size() == 2 && allMicro.isEmpty(),
+                  "Fallen Starlight holds 4 mods, at most 2 Legendary Medium or Medium, the rest Micro");
+        }
         if (const char* shot = env("TOB_YOUGA_SLATES")) {
             slateTab.resize(1400, 900);
             slateTab.show();
@@ -1115,6 +1141,33 @@ int main(int argc, char* argv[]) {
                         spots.empty() ? 0.0 : spots.back().dps / 1e12, here != spots.end() ? here->dps / 1e12 : 0.0);
         }
         check(ownMatches, "the owner's slate board: where each slate is now matches the build's DPS");
+        {
+            // The Slate Inventory search reads names and talents, not the file's field names (bug review, 2026-11-03).
+            nlohmann::json bagBuild = ownBuild;
+            for (auto& s : bagBuild["slates"]) s.erase("cell");
+            SlateEditor bagTab(data.slates);
+            bagTab.setBuild(&bagBuild);
+            QLineEdit* search = nullptr;
+            for (QLineEdit* e : bagTab.findChildren<QLineEdit*>())
+                if (e->placeholderText() == "Search the inventory by name or talent") search = e;
+            auto shown = [&bagTab] {
+                int n = 0;
+                for (ItemTile* t : bagTab.findChildren<ItemTile*>()) n += t->isHidden() ? 0 : 1;
+                return n;
+            };
+            const int all = shown();
+            int byField = -1, byName = -1;
+            const QString name = QString::fromStdString(bagBuild["slates"][0].value("name", ""));
+            if (search) {
+                search->setText("rotation");
+                byField = shown();
+                search->setText(name);
+                byName = shown();
+            }
+            std::printf("    slate inventory: %d shown, \"rotation\" %d, \"%s\" %d\n", all, byField, qPrintable(name), byName);
+            check(search && all == static_cast<int>(bagBuild["slates"].size()) && byField == 0 && byName >= 1,
+                  "the Slate Inventory search finds a slate by its name, not by the file's field names");
+        }
         // A real hover: entering a board cell under a slate shows its card, and resting there (the tooltip event) adds
         // the DPS part.
         {
@@ -1461,6 +1514,30 @@ int main(int argc, char* argv[]) {
                 skills->hide();
             }
 
+            // Myth, 2026-11-03: a skill's name on the left only selects its slot; the board's skill hexagon opens the
+            // picker for it.
+            {
+                QString opened;
+                auto watchModal = [&opened] {
+                    QTimer::singleShot(0, [&opened] {
+                        if (QWidget* modal = QApplication::activeModalWidget()) {
+                            opened = modal->metaObject()->className();
+                            static_cast<QDialog*>(modal)->reject();
+                        }
+                    });
+                };
+                auto* name = cards.findChild<QPushButton*>("pickActive_2");
+                auto* skillHex = cards.findChild<HexButton*>("skillCentre");
+                watchModal();
+                if (name) name->click();
+                QApplication::processEvents();
+                const bool selectOnly = name && opened.isEmpty() && cards.selectedSkillForTest() == std::make_pair(std::string("active"), 2);
+                watchModal();
+                if (skillHex) skillHex->click();
+                QApplication::processEvents();
+                check(selectOnly && opened == "SkillPicker" && cards.selectedSkillForTest().second == 2,
+                      "a skill name on the left selects its slot; the board's skill hexagon opens the skill picker");
+            }
             cards.selectSkillForTest("active", 1);   // Ice Bond: Medium, Mass Effect, Well-Fought Battle, 2 empty slots
             QApplication::processEvents();
             std::unique_ptr<SkillPicker> supports = cards.supportPicker(3);
@@ -4589,6 +4666,51 @@ int main(int argc, char* argv[]) {
             SkillsEditor::applyTraitSupports(one, game.skills, game.traits);
             std::printf("  only the log's %s: %.4gT\n", part, tob::buildDps(game, one) / 1e12);
         }
+    }
+
+    {
+        // Loading a build through the tabs (as the window's applyBuild does) tidies older files; loading the tidied
+        // build again must leave it as it is, or Undo back to the opened build shows "unsaved changes" (bug review,
+        // 2026-11-03).
+        std::cout << "loading twice\n";
+        HeroEditor heroTab(game.traits, data.crafting);
+        TalentEditor talents(game.boards, data.prisms);
+        SlateEditor slateTabs(data.slates);
+        PactEditor pacts(data.pactspirits, data.fates);
+        FollowerEditor followers(data.followers, game.skills);
+        SkillsEditor skillTabs(game.skills, game.traits);
+        GearEditor gearTabs(data);
+        UpgradesPage upgrades(game);
+        auto load = [&](nlohmann::json& b, bool keepView) {
+            heroTab.setBuild(&b);
+            talents.setBuild(&b);
+            slateTabs.setBuild(&b, keepView);
+            pacts.setBuild(&b);
+            followers.setBuild(&b, keepView);
+            skillTabs.setBuild(&b, keepView);
+            gearTabs.setBuild(&b, keepView);
+            if (SkillsEditor::applyGrantedMain(b, game.skills)) skillTabs.setBuild(&b, keepView);
+            upgrades.setBuild(&b);
+        };
+        for (const auto& entry : std::filesystem::directory_iterator(dataDir / "builds")) {
+            if (entry.path().extension() != ".json") continue;
+            nlohmann::json once = readJson(entry.path());
+            load(once, false);
+            nlohmann::json twice = once;
+            load(twice, true);
+            if (once != twice) std::cout << "  changed by the second load: " << nlohmann::json::diff(once, twice).dump().substr(0, 600) << "\n";
+            check(once == twice, entry.path().filename().string() + " is unchanged by loading it again");
+        }
+        // An older file: slates saved before kinds, a Z shape and a turned Space Rift.
+        nlohmann::json older = readJson(dataDir / "builds" / "youga_ultimate_one.json");
+        for (auto& s : older["slates"]) s.erase("kind");
+        older["slates"].push_back({{"name", "Old slate (Z, Lv86)"}, {"lines", {"+10% Spell Damage"}}});
+        older["slates"].push_back({{"name", "Old rift"}, {"shape", "Space Rift"}, {"rotation", 1}, {"lines", nlohmann::json::array()}});
+        load(older, false);
+        nlohmann::json olderAgain = older;
+        load(olderAgain, true);
+        check(older == olderAgain && older["slates"][older["slates"].size() - 2].value("shape", "") == "S",
+              "an older build file is tidied once and unchanged by loading it again");
     }
 
     std::cout << (failures ? "FAILED" : "all passed") << "\n";
