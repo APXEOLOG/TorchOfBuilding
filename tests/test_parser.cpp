@@ -1935,6 +1935,13 @@ TEST_CASE("Set 2 rulings: the lines they read (owner, 2026-11-03)") {
     CHECK(one("Consumes 1 stack of Agility Blessing when casting an Attack Skill").at(0).stat == "BlessingConsumePerCast");
     CHECK(one("+50% Numbed Effect if Agility Blessing was consumed recently").at(0).conditions.at(0).flag ==
           "agility blessing consumed recently");
+    // S7: the part each Terra canvas support names takes the bonus ("Area Damage": all of it).
+    const std::string burst = "if Spell Burst is at max stacks, you can consume Spell Burst. +100% additional Hit Damage for ";
+    CHECK(one(("When the supported skill drops Comets, " + burst + "this wave of Comets for each stack consumed").c_str()).at(0).group == "comet");
+    CHECK(one(("When the supported skill erupts Fire Bombs, " + burst + "these Fire Bombs for each stack consumed").c_str()).at(0).group == "fire bomb");
+    CHECK(one(("When the supported skill erupts Torrents, " + burst + "these Torrents for each stack consumed").c_str()).at(0).group == "torrent");
+    CHECK(one(("When the supported skill generates Currents, " + burst + "this Thunderstrike for each stack consumed").c_str()).at(0).group == "thunderstrike");
+    CHECK(one(("When the supported skill deals Area Damage, " + burst + "this Area Damage for each stack consumed").c_str()).at(0).group.empty());
     // S8: follower Origin mods.
     CHECK(one("Elemental Intensification : +12% Elemental Damage for this unit and nearby allies for 4s when this skill hits").at(0).stat ==
           "Damage");

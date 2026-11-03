@@ -3858,11 +3858,17 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         // Eruption supports: "When the supported skill drops Comets, if Spell Burst is at max stacks, you can consume
         // Spell Burst. +100% additional Hit Damage for this wave of Comets for each stack consumed" (Fire Bombs, Torrents,
-        // Currents, Area Damage). Owner, 2026-11-03: a wave that finds Spell Burst full takes the bonus per stack (SkillDps).
+        // Currents, Area Damage). Owner, 2026-11-03: each eruption (wave) that finds Spell Burst full spends it, and the
+        // part the card names takes the bonus per stack: all a wave's Comets, the Fire Bombs, the Torrents, the
+        // Thunderstrike; "Area Damage" is all of it. Group: that part (SkillDps).
         r.push_back(Rule{re(R"(^when the supported skill (?:drops comets|erupts fire bombs|erupts torrents|generates currents|deals area damage), )"
-                            R"(if spell burst is at max stacks, you can consume spell burst\. \+?([\d.]+)% additional hit damage for (?:this|these) .+? for each stack consumed$)"),
+                            R"(if spell burst is at max stacks, you can consume spell burst\. \+?([\d.]+)% additional hit damage for )"
+                            R"((?:this wave of (comet)s|these (fire bomb)s|these (torrent)s|this (thunderstrike)|this area damage) for each stack consumed$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             out.push_back(make("WaveSpellBurst", ModType::Base, std::stod(m[1].str())));
+                             Mod mod = make("WaveSpellBurst", ModType::Base, std::stod(m[1].str()));
+                             for (int i = 2; i <= 5; ++i)
+                                 if (m[i].matched) mod.group = m[i].str();
+                             out.push_back(std::move(mod));
                              return true;
                          }});
         // Double, Triple and Quadruple Damage (owner, 2026-11-03): "+5% chance to deal Triple Damage for Attack Skills"

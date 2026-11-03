@@ -6355,10 +6355,11 @@ TEST_CASE("Set 2 rulings: granted buffs, Triple and Quadruple Damage, Spell Burs
                "For every 1% overflown Double Damage Chance, there is a 1% chance to deal Quadruple Damage instead"}).hitDps ==
           Approx(plain.hitDps * 3.0));
 
-    // Spell Burst spent by eruption waves: Flame Jet erupts twice a second, Spell Burst (3) fills every 2 s, so a
-    // quarter of the waves take +100% x 3.
+    // Spell Burst spent by eruptions (owner: per eruption; only the part the card names): Flame Jet erupts twice a
+    // second, Spell Burst (3) fills every 2 s, so a quarter of the eruptions' Fire Bombs take +100% x 3. The eruption's
+    // own hit (10) does not: (10 + 200 x 1.75) / 210.
     const double jet = skillWith("Test Jet", {"+3 Max Spell Burst"}).hitDps;
     CHECK(skillWith("Test Jet", {"+3 Max Spell Burst", "When the supported skill erupts Fire Bombs, if Spell Burst is at max "
                                  "stacks, you can consume Spell Burst. +100% additional Hit Damage for these Fire Bombs for "
-                                 "each stack consumed"}).hitDps == Approx(jet * 1.75));
+                                 "each stack consumed"}).hitDps == Approx(jet * (10.0 + 200.0 * 1.75) / 210.0));
 }

@@ -1833,19 +1833,29 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Speed", std::format("Erupts every {:.3g} s{}: {:.3g} per second", interval,
                                              s.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
     }
-    // A wave (eruption) that finds Spell Burst full spends it for "+100% additional Hit Damage ... for each stack
-    // consumed" (owner, 2026-11-03). Spell Burst fills in 2 s at base Charge Speed, so 1 / recharge waves a second get
-    // Max Spell Burst x the bonus, out of the waves a second. ASSUMED: only the waves spend it.
-    if (const double wave = base("WaveSpellBurst"); wave > 0.0 && r.castsPerSecond > 0.0) {
+    // An eruption (a wave) that finds Spell Burst full spends it for "+100% additional Hit Damage for these Fire Bombs
+    // for each stack consumed" (owner, 2026-11-03): every hit of the part the card names in that wave (all its Comets,
+    // the Fire Bombs, the Torrents, the Thunderstrike; "Area Damage": all of it). Spell Burst never casts the Terra
+    // skill (owner), so only the waves spend it. It fills in 2 s at base Charge Speed: 1 / recharge waves a second
+    // take Max Spell Burst x the bonus. Averaged over the waves, a multiplier on that part (waveBurstPart, "" = all).
+    double waveBurst = 1.0;
+    std::string waveBurstPart;
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "WaveSpellBurst" || m.value <= 0.0 || r.castsPerSecond <= 0.0 || !db.applies(m, ctx)) continue;
         const double stacks = std::floor(base("MaxSpellBurst"));
         const double recharge = kSpellBurstRechargeSeconds / ((1.0 + db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) / 100.0) *
                                                               db.more({"SpellBurstChargeSpeed"}, ctx));
         const double share = stacks >= 1.0 ? std::min(1.0, 1.0 / recharge / r.castsPerSecond) : 0.0;
-        if (share > 0.0) db.add(builtin("HitDamage", ModType::Additional, wave * stacks * share, "Spell Burst on waves"));
-        r.breakdown.add("Spell Burst", std::format("Waves spend full Spell Burst: {:.0f}% of {:.3g} waves a second, +{:g}% "
-                                                   "additional Hit Damage each ({:g} stacks)", share * 100.0, r.castsPerSecond,
-                                                   wave * stacks, stacks));
+        waveBurst = 1.0 + share * m.value * stacks / 100.0;
+        waveBurstPart = m.group;
+        r.breakdown.add("Spell Burst", std::format("Eruptions spend full Spell Burst: {:.0f}% of {:.3g} a second, +{:g}% "
+                                                   "additional Hit Damage for {} ({:g} stacks)", share * 100.0, r.castsPerSecond,
+                                                   m.value * stacks, m.group.empty() ? "all its hits" : m.group, stacks));
     }
+    auto waveBurstFor = [&](std::string part) {
+        std::ranges::transform(part, part.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return waveBurstPart.empty() || part == waveBurstPart ? waveBurst : 1.0;
+    };
 
     // Spell Sentries: each casts every sentryInterval s, sped up by Cast Frequency.
     if (sentry && !s.sentryWeaponSpeed) {
@@ -3396,10 +3406,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // True Flame Immolation: its base damage per stack consumed. ASSUMED: flat added damage counts once per hit.
     const double perHitBase = s.damagePerBlessingConsumed ? blessingsConsumed : 1.0;
     auto baseAverage = [&](const EvalContext& c) {
-        double avg = rollAverage(s.baseMin * perHitBase + addedMin, s.baseMax * perHitBase + addedMax, c);
+        double avg = rollAverage(s.baseMin * perHitBase + addedMin, s.baseMax * perHitBase + addedMax, c) *
+                     waveBurstFor(s.spellParts.empty() ? std::string("hit") : s.spellParts.front().name);
         for (const MainSkill::ExtraHit& e : s.extraHits)
             if (e.minTargets <= 0.0 || cfg.var("currents targets").value_or(0.0) >= e.minTargets)
-                avg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, c);
+                avg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, c) * waveBurstFor(e.name);
         return avg;
     };
     double baseAvg = baseAverage(hitCtx);
