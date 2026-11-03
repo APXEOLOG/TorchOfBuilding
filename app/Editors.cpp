@@ -507,7 +507,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         name->setObjectName(QString("pickActive_%1").arg(i));
         name->setStyleSheet("text-align: left; padding: 5px 10px;");
         name->setMinimumWidth(200);
-        connect(name, &QPushButton::clicked, this, [this, i] { openSkillPicker("active", i); });
+        // Myth, 2026-11-03: the left side only picks the slot; its skill is changed on the board.
+        connect(name, &QPushButton::clicked, this, [this, i] { activeHex_[i]->click(); });
         activePick_[i] = name;
         activeGrid->addWidget(pick, i, 0);
         activeGrid->addWidget(combo, i, 1);
@@ -560,7 +561,6 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         const std::string kind = id < kActiveSlots ? "active" : "passive";
         const int index = id < kActiveSlots ? id : id - kActiveSlots;
         selectSkill(kind, index);
-        if (!selectedSkill() && build_) openSkillPicker(kind, index);   // an empty slot: pick its skill
     });
     layout->addWidget(activeBox);
 
@@ -609,7 +609,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         name->setObjectName(QString("pickPassive_%1").arg(i));
         name->setStyleSheet("text-align: left; padding: 5px 10px;");
         name->setMinimumWidth(200);
-        connect(name, &QPushButton::clicked, this, [this, i] { openSkillPicker("passive", i); });
+        connect(name, &QPushButton::clicked, this, [this, i] { passiveHex_[i]->click(); });
         passivePick_[i] = name;
         auto* enabled = new QCheckBox("Enabled");
         passiveGrid->addWidget(pick, i, 0);
@@ -655,8 +655,25 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     board_ = new SkillBoard;
     centreHex_ = new HexButton(92, true, board_);
     centreHex_->setFocusPolicy(Qt::NoFocus);
+    centreHex_->setObjectName("skillCentre");
     centreHex_->setOnDark(true);
     watchCardHover(centreHex_, "centre");
+    // The board's skill hexagon picks the selected slot's skill (Myth, 2026-11-03: all on the right side).
+    connect(centreHex_, &QAbstractButton::clicked, this, [this] {
+        if (selIndex_ >= 0) openSkillPicker(selKind_, selIndex_);
+    });
+    centreHex_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(centreHex_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        if (selIndex_ < 0 || !build_) return;
+        QMenu menu;
+        QAction* change = menu.addAction(selectedSkill() ? "Change skill..." : "Select skill...");
+        change->setEnabled(!skillLocked(selKind_, selIndex_));
+        QAction* remove = menu.addAction("Remove skill");
+        remove->setEnabled(selectedSkill() && !skillLocked(selKind_, selIndex_));
+        QAction* chosen = menu.exec(centreHex_->mapToGlobal(at));
+        if (chosen == change) openSkillPicker(selKind_, selIndex_);
+        else if (chosen == remove) setSkillAt(selKind_, selIndex_, QString());
+    });
     supportGroup_ = new QButtonGroup(this);
     for (int k = 0; k < kSupportSlots; ++k) {
         auto* cell = new QWidget(board_);
@@ -1354,15 +1371,12 @@ bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::ToolTip:
         showCardAt(widget, static_cast<QHelpEvent*>(event)->pos());
         return true;
-    // Double-click a hexagon: change what is in it.
+    // Double-click a support hexagon: change what is in it.
     case QEvent::MouseButtonDblClick: {
         const QString at = where.toString();
         SkillCard::hideNow();
         if (at.startsWith("support:")) openSupportPicker(at.section(':', 1).toInt());
-        else if (at.startsWith("active:") || at.startsWith("passive:"))
-            openSkillPicker(at.section(':', 0, 0).toStdString(), at.section(':', 1).toInt());
-        else if (at == "centre" && selectedSkill()) openSkillPicker(selKind_, selIndex_);
-        return true;
+        return at.startsWith("support:") || at == "centre";   // the centre's click opens the picker already
     }
     default:
         return QWidget::eventFilter(watched, event);
