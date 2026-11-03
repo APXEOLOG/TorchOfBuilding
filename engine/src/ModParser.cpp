@@ -3864,7 +3864,8 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("AfflictionPerSecond", ModType::Base, std::stod(m[1].str()) / std::stod(m[2].str())));
                              return true;
                          }});
-        r.push_back(Rule{re(R"(^affliction grants an additional (\d+(?:\.\d+)?)% effect(?: to the supported skill)?$)"),
+        // Cataclysm's card writes its even levels "+36%" and its odd ones "35.5%".
+        r.push_back(Rule{re(R"(^affliction grants an additional \+?(\d+(?:\.\d+)?)% effect(?: to the supported skill)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("AfflictionEffect", ModType::Additional, std::stod(m[1].str())));
                              return true;

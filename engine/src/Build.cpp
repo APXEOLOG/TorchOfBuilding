@@ -644,8 +644,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill,
                   int minions = 1) {
     // A support gains the levels of every tag on its card, besides Support Skill Level and All Skills' levels: "+1
-    // Fire Skill Level" raises Fire Explosion, "+1 Spell Skill Level" Overload (owner, 2026-10-29). Gear's "Main
-    // Skill is supported by Lv. 39 Cataclysm" gives that level as it is (owner: level mods do not raise it).
+    // Fire Skill Level" raises Fire Explosion, "+1 Spell Skill Level" Overload (owner, 2026-10-29), and so does gear's
+    // "Main Skill is supported by Lv. 39 Cataclysm" (owner, 2026-11-03). A support marked fixed_level keeps its level.
     auto levelOf = [&](const nlohmann::json& sup) {
         const nlohmann::json* card = data.skill(sup.value("name", ""));
         return sup.value("fixed_level", false) ? sup.value("level", kBaseSkillLevel)
@@ -1232,13 +1232,13 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             if (card) loadMainSkillCard(b, *card);
         }
         nlohmann::json supports = s.value("supports", nlohmann::json::array());
-        // Gear: "Main Skill is supported by Lv. 39 Cataclysm" adds that support to the main skill.
+        // Gear: "Main Skill is supported by Lv. 39 Cataclysm" adds that support to the main skill. It gains level bonuses
+        // as a socketed support does (owner, 2026-11-03, tested in game; granted auras do not).
         if (name == realMain)
             for (const Mod& m : b.mods.mods())
                 if (m.stat == "SupportMainSkill")
                     if (const nlohmann::json* sup = data.skill(m.group))
-                        supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)},
-                                            {"fixed_level", true}});
+                        supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)}});
         // A Module's card: "This skill summons up to 4 Minions".
         int minions = 1;
         if (card && (tags & bit(SkillTag::Summon))) {
@@ -1504,7 +1504,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (loadAura(b, data, name, skillLevel(b, tags, p.value("level", kBaseSkillLevel)), "Aura: " + name)) ++auras;
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }
-    // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level.
+    // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level (owner,
+    // 2026-11-03, tested in game: level bonuses do not reach them, unlike gear-granted supports).
     // "You have a Lv. 22 Spell Amplification when at Full Mana": the aura's lines keep the condition. ASSUMED: it still
     // counts toward "affected by N Auras".
     std::vector<std::tuple<std::string, int, std::vector<Condition>>> granted;

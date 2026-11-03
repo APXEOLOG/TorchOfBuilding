@@ -376,8 +376,9 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
 }
 
 // Mia's Sage, second setup (True Flame Immolation with no supports, Secret Origin Unleash, Ishtar): her sheet matches
-// row for row and her dummy read 3.86T; the engine gives 3.87T (35% Aura Effect, as her sheet) at 15 casts a second with the Module's Weakness
-// Infiltration minion bug (3.51T without it). Her hits were 61.3-67.2B and 594.1-648.2B, the engine's 62.3B and 599B.
+// row for row and her dummy read 3.86T; the engine gives 3.92T (35% Aura Effect, as her sheet) at 15 casts a second with the Module's Weakness
+// Infiltration minion bug. Her hits were 61.3-67.2B and 594.1-648.2B. It read 3.87T until her wand's Lv. 25 Control
+// Spell took level bonuses (Lv. 34; owner, 2026-11-03: gear-granted supports gain them, tested in game).
 // A regression check: the DPS should not change unasked. (Her first setup, Mia_Sage.json, is no longer pinned.)
 TEST_CASE("Mia's second Sage setup against its dummy run") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
@@ -391,12 +392,12 @@ TEST_CASE("Mia's second Sage setup against its dummy run") {
     CHECK(failures == 0);
     const SkillDpsResult r = calculateMainSkillDps(b);
     describe(r);
-    CHECK(r.dps == Approx(3.868e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.920e12).epsilon(0.005));
 }
 
 // Core talents do not stack (owner, 2026-10-31): Mia's Magister page already has Bunch, so a belt reblended to Bunch
 // adds nothing (it read 7.29T before the rule) and its two lines are listed as inactive. Her Affliction blend only
-// reaches her Ignite, so the DPS stays at the pinned 3.868T.
+// reaches her Ignite, so the DPS stays at the pinned 3.920T.
 TEST_CASE("A belt's Blending Ritual does not stack with the same core talent") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
     nlohmann::json build = nlohmann::json::parse(in);
@@ -414,7 +415,7 @@ TEST_CASE("A belt's Blending Ritual does not stack with the same core talent") {
     for (const LineReport& l : b.lines)
         if (l.source.starts_with("Gear: Belt") && l.error.find("core talents do not stack") != std::string::npos) ++inactive;
     CHECK(inactive == 2);
-    CHECK(calculateMainSkillDps(b).dps == Approx(3.868e12).epsilon(0.005));
+    CHECK(calculateMainSkillDps(b).dps == Approx(3.920e12).epsilon(0.005));
 }
 
 // The wand's Spell Amp Advanced Sequence (alpha feedback 5, Mia): "+120% Spell Amplification Aura" reaches her boots'
@@ -3501,6 +3502,9 @@ TEST_CASE("Gear-triggered curses, Grudge's Paralysis, Mystic Spread and the Sage
     CHECK(stats("When the supported skill deals Damage Over Time, it inflicts 8 Affliction on the enemy. Effect Cooldown: 1 s") ==
           "AfflictionPerSecond ");
     CHECK(stats("Affliction grants an additional 45.5% effect to the supported skill") == "AfflictionEffect ");
+    // Cataclysm's even levels have a "+": "+36%" at Lv. 20, "+46%" at Lv. 40.
+    CHECK(stats("Affliction grants an additional +46% effect to the supported skill") == "AfflictionEffect ");
+    CHECK(parseModLine("Affliction grants an additional +36% effect to the supported skill", "test").mods.at(0).value == 36.0);
     CHECK(stats("+4% additional Ailment Damage dealt by Area Skills when there are at least 5 enemies within 10 m") ==
           "AilmentDamage ");
     CHECK(stats("Gains Blur per 5 stacks of Wilt inflicted") == "BlurSource ");
@@ -4946,6 +4950,15 @@ TEST_CASE("Passive skills: Passive Skill Level reaches them, Active Skill Level 
     CHECK(auraValue(build({"+2 Aura Skill Level"})) == Approx(22));
     CHECK(auraValue(build({"+2 Fire Skill Level"})) == Approx(20));
     CHECK(auraValue(build({"+2 Support Skill Level"})) == Approx(20));
+    // An Aura granted by gear keeps its written level: no level bonus reaches it (owner, 2026-11-03, tested in game).
+    auto grantedValue = [](const BuildState& b) {
+        for (const Mod& m : b.mods.mods())
+            if (m.source.starts_with("Granted: ") && m.stat == "Damage") return m.value;
+        return -1.0;
+    };
+    CHECK(grantedValue(build({"You have a Lv. 15 Test Wrath"})) == Approx(15));
+    CHECK(grantedValue(build({"You have a Lv. 15 Test Wrath", "+2 Skill Level", "+2 Aura Skill Level", "+2 Passive Skill Level"})) ==
+          Approx(15));
     // Spirit Magus skills' compensation reaches "Summon ... Magus".
     const Defences d = calculateDefences(build({"+25% Sealed Mana Compensation for Spirit Magus Skills"}));
     for (const Defences::Seal& s : d.seals)
@@ -4959,7 +4972,7 @@ TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
         rows.push_back({{"level", i}, {"text", {std::format("+{}% additional damage for the supported skill", i)}}});
     data.skills["Test Fire Support"] = {{"name", "Test Fire Support"}, {"tags", {"Fire", "Support"}},
                                         {"stats", nlohmann::json::object()}, {"levels", rows}};
-    auto level = [&](std::initializer_list<const char*> lines, bool socketed = true) {
+    auto level = [&](std::initializer_list<const char*> lines, bool socketed = true, bool onWeapon = false) {
         nlohmann::json b = attackBuild(false, false);
         b["skills"]["main"] = "Test Bolt";
         const nlohmann::json support = {{"name", "Test Fire Support"}};
@@ -4967,7 +4980,7 @@ TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
         if (socketed) bolt["supports"] = nlohmann::json::array({support});
         b["skills"]["active"] = nlohmann::json::array({bolt});
         nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
-        for (const char* l : lines) ring["lines"].push_back(l);
+        for (const char* l : lines) (onWeapon ? b["items"][0]["lines"] : ring["lines"]).push_back(l);   // [0]: the Main Hand
         b["items"].push_back(ring);
         const BuildState state = loadBuild(data, b);
         for (const Mod& m : state.mods.mods())
@@ -4979,8 +4992,12 @@ TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
     CHECK(level({"+2 Fire Skill Level"}) == Approx(22));
     CHECK(level({"+2 Fire Skill Level", "+1 Support Skill Level", "+1 Skill Level"}) == Approx(24));
     CHECK(level({"+2 Cold Skill Level"}) == Approx(20));
-    // Gear's "Main Skill is supported by Lv. 30 ..." keeps that level (owner, 2026-10-29).
-    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level"}, false) == Approx(30));
+    // Gear's "Main Skill is supported by Lv. 30 ..." gains level bonuses as a socketed support does, on a weapon or any
+    // other gear (owner, 2026-11-03, tested in game; this replaced the 2026-10-29 ruling).
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level", "+1 Support Skill Level"}, false, true) ==
+          Approx(33));
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Cold Skill Level"}, false, true) == Approx(30));
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level"}, false) == Approx(32));
 
     // The Skills tab shows these levels (BuildState::skillLevels): the skill by name, a support as "<skill>|<support>".
     nlohmann::json b = attackBuild(false, false);
