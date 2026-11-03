@@ -1892,4 +1892,8 @@ TEST_CASE("Owner's answers of 2026-11-03: return, Legendary units, Stab In The B
     CHECK(stab.stat == "StabInTheBack");
     CHECK(stab.requiredTags == bit(SkillTag::Main));
     CHECK(parseModLine("The beams fired by the skill can hit the same enemy.").inert);
+    // Focus Effect, Focus Buff's "buff effect" and Focus Buff Effect: the Focus buff's own stat.
+    CHECK(one("+20% Focus Effect").stat == "FocusEffect");
+    CHECK(one("+55% buff effect for the supported skill").stat == "FocusEffect");
+    CHECK(one("+30% Focus Buff Effect").stat == "FocusEffect");
 }

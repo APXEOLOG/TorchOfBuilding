@@ -145,7 +145,7 @@ const std::set<std::string> kDerivedFlags = {
     "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
     "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
     "moving while attacking", "main hand", "off hand", "crimson tide", "marked", "spectral slash mark",
-    "enemy at low life or full life",
+    "enemy at low life or full life", "focus skill in passive slot", "focus skill in active slot",
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",

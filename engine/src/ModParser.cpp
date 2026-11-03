@@ -209,6 +209,11 @@ constexpr StatWords kPercentStats[] = {
     {"paralysis effect", "ParalysisEffect", ModType::Increased},
     // Empower Skill buffs (tlidb Empower manual): base value x (1 + all non-additional bonuses) x additional ones.
     {"empower effect", "EmpowerEffect", ModType::Increased},
+    // A Focus skill's buff (owner, 2026-11-03: its lines take Focus Effect). "+55% buff effect for the supported skill" is
+    // on Focus Buff supports only.
+    {"focus buff effect", "FocusEffect", ModType::Increased},
+    {"focus effect", "FocusEffect", ModType::Increased},
+    {"buff effect", "FocusEffect", ModType::Increased},
     // Warcry buffs (tlidb Warcry manual): the same form as Empower Effect, a stat of its own.
     {"warcry skill effect", "WarcryEffect", ModType::Increased},
     {"warcry effect", "WarcryEffect", ModType::Increased},
@@ -256,6 +261,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"cast frequency", "SentryCastFrequency", ModType::Additional},
     {"warcry skill effect", "WarcryEffect", ModType::Additional},
     {"empower effect", "EmpowerEffect", ModType::Additional},
+    {"focus buff effect", "FocusEffect", ModType::Additional},
+    {"focus effect", "FocusEffect", ModType::Additional},
     // Precise: Disciplined's "The supported skill -17.9% additional Aura Effect": its own multiplier, as for Warcry.
     {"aura effect", "AuraEffect", ModType::Additional},
     // Judgment: "+25% additional Critical Strike Damage against Paralyzed enemies": a multiplier on the whole crit
@@ -4102,6 +4109,19 @@ const std::vector<Rule>& wholeLineRules() {
                          [flagMod](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("BlurSourceReaping", out); }});
         r.push_back(Rule{re(R"(^gains [\d.]+ points? of blur rating for every [\d.]+ ?m of movement$)"),
                          [flagMod](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("BlurSource", out, "moved recently"); }});
+        // "When Focus Skills are equipped in the Passive Skill Slot: -70% additional Focus Skill Damage, +70% Focus Buff
+        // Effect" (and the Active Skill Slot form): while a Focus skill sits in that kind of slot (Build.cpp).
+        r.push_back(Rule{re(R"(^when focus skills are equipped in the (passive|active) skill slot: ([+-]?[\d.]+)% additional focus skill damage, ([+-]?[\d.]+)% focus buff effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const std::string slot = "focus skill in " + m[1].str() + " slot";
+                             Mod damage = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             damage.requiredTags = bit(SkillTag::Focus);
+                             Mod effect = make("FocusEffect", ModType::Increased, std::stod(m[3].str()));
+                             for (Mod* mod : {&damage, &effect}) mod->conditions.push_back({slot});
+                             out.push_back(std::move(damage));
+                             out.push_back(std::move(effect));
+                             return true;
+                         }});
         // Lich's Stab In The Back: a Main Skill cast while Blur is active spends it for its bonus. How many casts get it
         // depends on how Blur comes back (owner, 2026-11-03; SkillDps).
         r.push_back(Rule{re(R"(^while blur is active, loses blur after casting a main skill, and \+?([\d.]+)% additional damage for that cast$)"),

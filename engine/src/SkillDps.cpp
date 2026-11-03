@@ -97,7 +97,7 @@ bool isModelledStat(std::string_view stat) {
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
         "CannotInflictTrauma", "CannotInflictNumbed", "NoCritDamage", "NoPhysicalConversion", "NoEmpowerSkills", "SelfIgnited",
         "WiltDurationBelow", "WeaponFixedAttackSpeed", "WeaponFixedCritRating",
-        "FocusSpeed",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "FocusSpeed", "FocusEffect",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }

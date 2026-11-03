@@ -6251,3 +6251,33 @@ TEST_CASE("Owner's answers of 2026-11-03: beams, returns, cooldown limits, Stab 
     CHECK(skillWith("Test Bolt", {"Gains Blur for 1 s after losing Blur", stab}).hitDps == Approx(plain.hitDps * (1.0 + 0.3 * share)));
     CHECK(skillWith("Test Bolt", {stab}).hitDps == Approx(plain.hitDps));   // no Blur
 }
+
+// A Focus skill's buff takes Focus Effect (owner, 2026-11-03); the card's "for this skill" lines stay the skill's own.
+TEST_CASE("Focus Effect scales a Focus skill's buff (owner, 2026-11-03)") {
+    auto run = [](std::initializer_list<const char*> lines) {
+        GameData data = attackData();
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i)
+            rows.push_back({{"level", i},
+                            {"text", {"Activates Focus and gains a buff:", "+20% additional Physical Damage",
+                                      "This skill gains 25 Focus Pts on Melee hits. Interval: 0.2 s",
+                                      "+4% additional damage for this skill", "Test Spikes:", "Deals 100% Weapon Attack Damage."}}});
+        data.skills["Test Focus"] = {{"name", "Test Focus"}, {"tags", {"Area", "Focus", "Physical", "Attack"}},
+                                     {"stats", {{"Sealed Mana", "20%"}}}, {"levels", rows}};
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Focus"}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), attackBuild(false, false))).hitDps;
+    const SkillDpsResult focused = run({});
+    CHECK(focused.hitDps == Approx(plain * 1.2));   // the buff; "+4% ... for this skill" is the Focus skill's only
+    CHECK(focused.focusDps > 0.0);
+    CHECK(run({"+100% Focus Effect"}).hitDps == Approx(plain * 1.4));
+    CHECK(run({"When Focus Skills are equipped in the Passive Skill Slot: -70% additional Focus Skill Damage, +70% Focus "
+               "Buff Effect"}).hitDps == Approx(plain * 1.34));
+    CHECK(run({"When Focus Skills are equipped in the Active Skill Slot: +30% additional Focus Skill Damage, -10% Focus "
+               "Buff Effect"}).hitDps == Approx(plain * 1.2));
+}

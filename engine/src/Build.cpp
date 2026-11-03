@@ -848,7 +848,7 @@ void loadFocus(BuildState& b, const nlohmann::json& card, int level, const std::
         if ((!norm.empty() && norm.back() == ':') || norm.find("focus pts") != std::string::npos) inBuff = false;
         (inBuff ? buff : own).push_back(l);
     }
-    addLines(b, buff, source, {.effectStat = "EmpowerEffect", .effectScope = name});
+    addLines(b, buff, source, {.effectStat = "FocusEffect", .effectScope = name});
     addLines(b, own, source, {.scope = name});
 }
 
@@ -1362,6 +1362,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         // A Focus skill worked out for its strike stays a Passive skill.
         TagMask tags = (card ? cardTags(*card) : 0) | bit(s.value("passive", false) ? SkillTag::Passive : SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
+        if ((tags & bit(SkillTag::Focus)) && !s.value("passive", false)) b.config.flags.try_emplace("focus skill in active slot", true);
         // "The supported skill gains the Cold Tag" (Chromatic Shot: Condensed Cold and its Fire, Lightning and Erosion
         // forms): on the support's card only, not in its rolled lines, so read from there. The tag counts for the
         // skill's level ("+3 Cold Skill Level") and every "Cold Skill" line.
@@ -1673,6 +1674,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         const int level = skillLevel(b, tags, p.value("level", kBaseSkillLevel));
         if (card && (tags & bit(SkillTag::Focus))) {
+            b.config.flags.try_emplace("focus skill in passive slot", true);
             loadFocus(b, *card, level, "Focus: " + name);
             if (auto strike = focusStrike(*card, level)) focusPassives.push_back({p, level, *strike});
             // Worked out for its strike (below), its supports come with it as the skill's.
