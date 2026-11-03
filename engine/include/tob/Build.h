@@ -236,6 +236,10 @@ struct BuildState {
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
     std::shared_ptr<const BuildState> coldPulse;
+    // "Chance to gain Spell Burst Charge when using a skill" (owner, 2026-11-03): the other skills ticked for Full DPS
+    // (and the build's main skill, in another skill's pass) are used too. Each is the build with that skill worked out,
+    // for its casts a second (SkillDps). Empty without such a line, and in these passes themselves.
+    std::vector<std::shared_ptr<const BuildState>> otherSkillUses;
     // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and
     // spends them on a strike that is the Focus skill's own damage (its card, level and supports). `state` is the build
     // with the Focus skill as the skill worked out; SkillDps sets how often it strikes from the main skill's result.

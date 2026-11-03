@@ -1935,6 +1935,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             f.state = std::move(state);
             b.focusStrikes.push_back(std::move(f));
         }
+    if (!skills.value("uses_only", false) &&
+        std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "SpellBurstChargeOnCast"; })) {
+        std::vector<std::string> others;
+        if (!realMain.empty() && realMain != b.main.name) others.push_back(realMain);
+        for (const auto& slot : skills.value("active", nlohmann::json::array())) {
+            if (!slot.is_object() || !slot.value("full_dps", false)) continue;
+            const std::string name = slot.value("name", "");
+            if (!name.empty() && name != b.main.name && std::ranges::find(others, name) == others.end()) others.push_back(name);
+        }
+        for (const std::string& name : others) {
+            nlohmann::json other = build;
+            other["skills"] = skills;
+            other["skills"]["main"] = name;
+            other["skills"]["real_main"] = realMain;
+            other["skills"]["uses_only"] = true;
+            b.otherSkillUses.push_back(std::make_shared<BuildState>(loadBuild(data, other)));
+        }
+    }
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
     b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");
     // Two weapons held: dual wielding, whatever the Config says (as SkillDps), so its block and "while Dual Wielding"

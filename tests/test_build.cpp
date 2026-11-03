@@ -6362,4 +6362,29 @@ TEST_CASE("Set 2 rulings: granted buffs, Triple and Quadruple Damage, Spell Burs
     CHECK(skillWith("Test Jet", {"+3 Max Spell Burst", "When the supported skill erupts Fire Bombs, if Spell Burst is at max "
                                  "stacks, you can consume Spell Burst. +100% additional Hit Damage for these Fire Bombs for "
                                  "each stack consumed"}).hitDps == Approx(jet * (10.0 + 200.0 * 1.75) / 210.0));
+    // "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill" (owner, 2026-11-03): the
+    // Terra skill's recasts and the casts of the other skills ticked for Full DPS (a fast Path of Flames; here Test
+    // Bolt) fill it faster. Stacks a second: 3 / 2 s + 0.5 x uses; the share of the 2 eruptions a second that find it full.
+    auto withBolt = [](bool ticked) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Jet";
+        build["skills"]["active"][0]["name"] = "Test Jet";
+        build["skills"]["active"][1] = {{"name", "Test Bolt"}, {"supports", nlohmann::json::array()}, {"full_dps", ticked}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines",
+            {"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill",
+             "When the supported skill erupts Fire Bombs, if Spell Burst is at max stacks, you can consume Spell Burst. +100% "
+             "additional Hit Damage for these Fire Bombs for each stack consumed"}}});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    auto share = [](const SkillDpsResult& r, double uses) { return std::min(1.0, (1.5 + 0.5 * uses) / 3.0 / r.castsPerSecond); };
+    const SkillDpsResult alone = withBolt(false);
+    const SkillDpsResult ticked = withBolt(true);
+    nlohmann::json boltBuild = attackBuild(false, false);
+    boltBuild["skills"]["main"] = "Test Bolt";
+    boltBuild["skills"]["active"][0]["name"] = "Test Bolt";
+    const double bolt = calculateMainSkillDps(loadBuild(attackData(), boltBuild)).castsPerSecond;
+    REQUIRE(bolt > 0.0);
+    const double terra = (alone.hitDps / jet * 210.0 - 10.0) / 200.0 - 1.0;   // the share the Terra recasts alone give, x 3
+    CHECK(ticked.hitDps == Approx(jet * (10.0 + 200.0 * (1.0 + terra + 3.0 * (share(ticked, bolt) - share(ticked, 0.0)))) / 210.0));
+    CHECK(ticked.hitDps > alone.hitDps);
 }

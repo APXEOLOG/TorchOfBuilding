@@ -290,6 +290,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     Config cfg = build.config;
     const std::vector<Mod> elixirs = elixirEffects(build, cfg, r.breakdown);
     for (const Mod& m : elixirs) db.add(m);
+    // The other skills' uses a second (owner, 2026-11-03): the casts of the skills ticked for Full DPS, each worked out
+    // as the main skill. ASSUMED: a skill is used once per cast. Only builds with "chance to gain Spell Burst Charge when
+    // using a skill" have them (BuildState::otherSkillUses).
+    std::optional<double> otherUsesCache;
+    auto otherUses = [&] {
+        if (!otherUsesCache) {
+            otherUsesCache = 0.0;
+            for (const auto& other : build.otherSkillUses) {
+                const SkillDpsResult o = calculateMainSkillDps(*other);
+                *otherUsesCache += o.castsPerSecond;
+                r.breakdown.add("Spell Burst", std::format("{} used {:.3g} times a second (Full DPS)", other->main.name, o.castsPerSecond));
+            }
+        }
+        return *otherUsesCache;
+    };
     // Unsullied Blade: "Bonus and additional bonus to Spell Damage also apply to Attack Damage": every Spell Damage line,
     // increased and additional, counts for attacks too (owner, 2026-10-31).
     if (std::any_of(db.mods().begin(), db.mods().end(), [](const Mod& m) { return m.stat == "SpellDamageAlsoAttack"; })) {
@@ -1836,8 +1851,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // An eruption (a wave) that finds Spell Burst full spends it for "+100% additional Hit Damage for these Fire Bombs
     // for each stack consumed" (owner, 2026-11-03): every hit of the part the card names in that wave (all its Comets,
     // the Fire Bombs, the Torrents, the Thunderstrike; "Area Damage": all of it). Spell Burst never casts the Terra
-    // skill (owner), so only the waves spend it. It fills in 2 s at base Charge Speed: 1 / recharge waves a second
-    // take Max Spell Burst x the bonus. Averaged over the waves, a multiplier on that part (waveBurstPart, "" = all).
+    // skill (owner), so only the waves spend it. It fills in 2 s at base Charge Speed, plus "chance to gain Spell Burst
+    // Charge when using a skill" on every skill use (owner, 2026-11-03): the Terra skill's recasts and the casts of the
+    // other skills ticked for Full DPS (such as a fast Path of Flames). Fills a second / waves a second take Max
+    // Spell Burst x the bonus. Averaged over the waves, a multiplier on that part (waveBurstPart, "" = all).
     double waveBurst = 1.0;
     std::string waveBurstPart;
     for (const Mod& m : db.mods()) {
@@ -1845,7 +1862,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double stacks = std::floor(base("MaxSpellBurst"));
         const double recharge = kSpellBurstRechargeSeconds / ((1.0 + db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) / 100.0) *
                                                               db.more({"SpellBurstChargeSpeed"}, ctx));
-        const double share = stacks >= 1.0 ? std::min(1.0, 1.0 / recharge / r.castsPerSecond) : 0.0;
+        const double uses = terraCastRate + otherUses();
+        const double fills = stacks >= 1.0 ? (stacks / recharge + base("SpellBurstChargeOnCast") * uses) / stacks : 0.0;
+        const double share = std::min(1.0, fills / r.castsPerSecond);
         waveBurst = 1.0 + share * m.value * stacks / 100.0;
         waveBurstPart = m.group;
         r.breakdown.add("Spell Burst", std::format("Eruptions spend full Spell Burst: {:.0f}% of {:.3g} a second, +{:g}% "
@@ -3327,9 +3346,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Activation Medium: Burst Activation is the exception for triggered skills (owner, 2026-10-30; Activation Medium:
     // Spell Burst only triggers a skill when Spell Burst activates). Burst Activation's own rate (a trigger each time Spell Burst is full) is not modelled: the
     // skill keeps its cast rate.
-    const bool burstBlocked = (s.cardCooldown > 0.0 || (s.autoCast && !s.triggerCanBurst) ||
-                               (s.tags & bit(SkillTag::Combo))) &&
-                              !flagSet("CanActivateSpellBurst");
+    // Spell Burst never casts a Terra skill (owner, 2026-11-03); their eruptions can spend it instead (Terra canvas
+    // supports, above).
+    const bool burstBlocked = ((s.cardCooldown > 0.0 || (s.autoCast && !s.triggerCanBurst) ||
+                                (s.tags & bit(SkillTag::Combo))) &&
+                               !flagSet("CanActivateSpellBurst")) ||
+                              (s.tags & bit(SkillTag::Terra));
     const bool bursts = (s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !tangled && !burstBlocked &&
                         base("MaxSpellBurst") >= 1.0 && r.castsPerSecond > 0.0;
     double burstRecharge = 0.0, castsPerBurst = 0.0;
@@ -3362,7 +3384,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             burstRecharge = 1.0 / triggers;
             r.castsPerSecond = triggers;
         } else if (perCast > 0.0) {
-            burstRecharge = r.spellBurstCasts / (r.spellBurstCasts / burstRecharge + perCast * r.castsPerSecond);
+            // The other Full DPS skills' casts roll it too (owner, 2026-11-03).
+            const double uses = r.castsPerSecond + otherUses();
+            burstRecharge = r.spellBurstCasts / (r.spellBurstCasts / burstRecharge + perCast * uses);
         }
         // The burst fires on the first cast after the recharge completes; a cast landing exactly as it completes bursts
         // (owner, 2026-10-30).
