@@ -14,6 +14,7 @@ struct GameData {
     nlohmann::json alternateYouga;  // alternate_spacetime_youga.json: skill name -> lines
     nlohmann::json moduleAffixes;   // module_affixes.json: Synthetic Troop Module affix -> {lines, ultimate_only}
     nlohmann::json keystones;       // keystones.json: named effects (e.g. Vorax grafts "Wield My Sword") -> lines
+    nlohmann::json minions;         // minions.json: Synthetic Troop minion skills and stat table (scraper "minions")
 
     // Throws std::runtime_error if a required file is missing or malformed.
     static GameData load(const std::string& dataDir);

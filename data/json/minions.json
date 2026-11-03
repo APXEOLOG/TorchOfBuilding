@@ -1,0 +1,1454 @@
+{
+ "synthetic_troop": {
+  "fixed": {
+   "mana": 1000.0,
+   "shield": 0.0,
+   "ad": 0.0,
+   "cd": 0.0,
+   "fd": 0.0,
+   "ld": 0.0,
+   "td": 0.0,
+   "hit": 10000.0,
+   "dodge": 0.0,
+   "attack_block": 0.0,
+   "spell_block": 0.0,
+   "Fire Resistance": 60.0,
+   "Cold Resistance": 60.0,
+   "Lightning Resistance": 60.0,
+   "Erosion Resistance": 60.0,
+   "Critical strike rating": 500.0,
+   "Critical strike damage": 150.0,
+   "hp_recovery": 0.0,
+   "mana_recovery": 5.0,
+   "move_speed": 900.0,
+   "defend_range": 600.0,
+   "teleport_range": 900.0
+  },
+  "levels": [
+   {
+    "hp": 50,
+    "damage": 10,
+    "armour": 18750,
+    "level": 1
+   },
+   {
+    "hp": 60,
+    "damage": 12,
+    "armour": 19533,
+    "level": 2
+   },
+   {
+    "hp": 80,
+    "damage": 16,
+    "armour": 20339,
+    "level": 3
+   },
+   {
+    "hp": 100,
+    "damage": 20,
+    "armour": 21170,
+    "level": 4
+   },
+   {
+    "hp": 120,
+    "damage": 24,
+    "armour": 22028,
+    "level": 5
+   },
+   {
+    "hp": 140,
+    "damage": 28,
+    "armour": 22913,
+    "level": 6
+   },
+   {
+    "hp": 170,
+    "damage": 34,
+    "armour": 23827,
+    "level": 7
+   },
+   {
+    "hp": 200,
+    "damage": 40,
+    "armour": 24771,
+    "level": 8
+   },
+   {
+    "hp": 240,
+    "damage": 48,
+    "armour": 25746,
+    "level": 9
+   },
+   {
+    "hp": 290,
+    "damage": 58,
+    "armour": 26755,
+    "level": 10
+   },
+   {
+    "hp": 330,
+    "damage": 66,
+    "armour": 27799,
+    "level": 11
+   },
+   {
+    "hp": 370,
+    "damage": 74,
+    "armour": 28880,
+    "level": 12
+   },
+   {
+    "hp": 420,
+    "damage": 84,
+    "armour": 30000,
+    "level": 13
+   },
+   {
+    "hp": 480,
+    "damage": 96,
+    "armour": 31161,
+    "level": 14
+   },
+   {
+    "hp": 540,
+    "damage": 108,
+    "armour": 32365,
+    "level": 15
+   },
+   {
+    "hp": 620,
+    "damage": 124,
+    "armour": 33615,
+    "level": 16
+   },
+   {
+    "hp": 750,
+    "damage": 150,
+    "armour": 34914,
+    "level": 17
+   },
+   {
+    "hp": 900,
+    "damage": 180,
+    "armour": 36264,
+    "level": 18
+   },
+   {
+    "hp": 1100,
+    "damage": 220,
+    "armour": 37668,
+    "level": 19
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 39130,
+    "level": 20
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 43649,
+    "level": 21
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 48768,
+    "level": 22
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 54617,
+    "level": 23
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 61364,
+    "level": 24
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 69231,
+    "level": 25
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 72152,
+    "level": 26
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 75244,
+    "level": 27
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 78523,
+    "level": 28
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 82007,
+    "level": 29
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 30
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 31
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 32
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 33
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 34
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 35
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 36
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 37
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 38
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 39
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 40
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 41
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 42
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 43
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 44
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 45
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 46
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 47
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 48
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 49
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 50
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 51
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 52
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 53
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 54
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 55
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 56
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 57
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 58
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 59
+   },
+   {
+    "hp": 1500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 60
+   }
+  ]
+ },
+ "troops": {
+  "Summon Machine Guard": {
+   "minion_skills": [
+    "Overpower",
+    "Onslaught Punch"
+   ]
+  },
+  "Summon Spider Tank": {
+   "minion_skills": [
+    "Aimed Shot"
+   ]
+  },
+  "Summon Grim Phantom": {
+   "minion_skills": [
+    "High Energy Beam",
+    "Destructive Light Cannon"
+   ]
+  },
+  "Module: Goblin Priest": {
+   "minion_skills": [
+    "Frostclaw",
+    "Firebird"
+   ]
+  },
+  "Module: Trog 2nd General": {
+   "minion_skills": [
+    "Earthshatter"
+   ]
+  },
+  "Module: Dwarven Automaton": {
+   "minion_skills": [
+    "Molten Barrage",
+    "All-Out Volley"
+   ]
+  },
+  "Module: Trog Mage": {
+   "minion_skills": [
+    "Rockfall"
+   ]
+  },
+  "Module: Goblin Priest of Elements": {
+   "minion_skills": [
+    "Thunderfall"
+   ]
+  },
+  "Module: Medium Ember Automaton": {
+   "minion_skills": [
+    "Kinetic Thrust",
+    "Groundslam"
+   ]
+  },
+  "Module: Huge Ember Automaton": {
+   "minion_skills": [
+    "Overstrike",
+    "Searing Crush"
+   ]
+  },
+  "Module: Ent Great Elder": {
+   "minion_skills": [
+    "Sweep",
+    "Rootsurge"
+   ]
+  },
+  "Module: Ratlin Stormer Captain": {
+   "minion_skills": [
+    "Blitz Strike",
+    "Burst Hammer"
+   ]
+  },
+  "Module: Chief Machinist": {
+   "minion_skills": [
+    "Firebomb",
+    "Pyromania"
+   ]
+  },
+  "Module: Lean Phantom": {
+   "minion_skills": [
+    "Flickering Shadow",
+    "Sin of the Fallen"
+   ]
+  },
+  "Module: God of Swords": {
+   "minion_skills": [
+    "Blade of Glory",
+    "High Court Covenant"
+   ]
+  },
+  "Module: Tyrant": {
+   "minion_skills": [
+    "Ravaging Slash"
+   ]
+  },
+  "Module: Ichi Storm": {
+   "minion_skills": [
+    "Auric Shot"
+   ]
+  },
+  "Module: Sand Giant": {
+   "minion_skills": [
+    "Gravelshot"
+   ]
+  },
+  "Module: Einherjar Elder Sage": {
+   "minion_skills": [
+    "Divine Judgment",
+    "Javelin of Judgment"
+   ]
+  },
+  "Module: Aember Winged Beast": {
+   "minion_skills": [
+    "Spikeburst",
+    "Tailsweep"
+   ]
+  },
+  "Module: Punisher": {
+   "minion_skills": [
+    "Impaling Thrust",
+    "Twinstrike"
+   ]
+  }
+ },
+ "skills": {
+  "Overpower": {
+   "slug": "Overpower",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1.43",
+    "Effectiveness of added damage": "54%"
+   },
+   "description": [
+    [
+     "Casts the skill and pummels the ground in front, dealing Attack Physical Damage equal to 54% Base Damage on hit."
+    ],
+    [
+     "Overpower:",
+     "Deals Attack Physical Damage equal to 54% Base Damage"
+    ]
+   ],
+   "id": 7183,
+   "added_damage_effectiveness": 54.0
+  },
+  "Onslaught Punch": {
+   "slug": "Onslaught_Punch",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1.25",
+    "Cooldown": "0.1 s",
+    "Effectiveness of added damage": "83%"
+   },
+   "description": [
+    [
+     "Casts the skill and dashes to the target enemy. Stops before the enemy and attacks the square area in front, dealing Attack Physical Damage equal to 83% Base Damage."
+    ],
+    [
+     "Onslaught Punch:",
+     "Deals Attack Physical Damage equal to 83% Base Damage"
+    ]
+   ],
+   "id": 7184,
+   "added_damage_effectiveness": 83.0
+  },
+  "Aimed Shot": {
+   "slug": "Aimed_Shot",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Projectile",
+    "Ranged",
+    "Horizontal"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "1.43",
+    "Effectiveness of added damage": "67%"
+   },
+   "description": [
+    [
+     "Casts the skill and fires 1 Projectile forward, dealing Attack Physical Damage equal to 67% Base Damage. The Projectile Penetrates 2 times."
+    ],
+    [
+     "Aimed Shot:",
+     "Deals Attack Physical Damage equal to 67% Base Damage",
+     "+2 Penetration for this skill"
+    ]
+   ],
+   "id": 7185,
+   "added_damage_effectiveness": 67.0
+  },
+  "High Energy Beam": {
+   "slug": "High_Energy_Beam",
+   "tags": [
+    "Spell",
+    "Lightning",
+    "Area",
+    "Beam"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "1.25",
+    "Effectiveness of added damage": "46%"
+   },
+   "description": [
+    [
+     "Casts the skill and fires 1 Beam to attack the square area in front, dealing Spell Physical Damage equal to 46% of Base Damage on hit."
+    ],
+    [
+     "High Energy Beam:",
+     "Deals Spell Physical Damage equal to 46% Base Damage.",
+     "The skill fires 1 beam in its base state.",
+     "100% of the bonuses and additional bonuses for the skill's Beam Length is also applied to the skill's Skill Area",
+     "Beams fired by the skill are not affected by beam length bonuses."
+    ],
+    [
+     "The beams fired by the skill can hit the same enemy.",
+     "The skill's Shotgun Effect falloff coefficient is 70%."
+    ]
+   ],
+   "id": 7198,
+   "added_damage_effectiveness": 46.0
+  },
+  "Destructive Light Cannon": {
+   "slug": "Destructive_Light_Cannon",
+   "tags": [
+    "Spell",
+    "Lightning",
+    "Area",
+    "Beam"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "1",
+    "Effectiveness of added damage": "157%"
+   },
+   "description": [
+    [
+     "Casts the skill and fires a Beam to the target spot, causing an explosion there and dealing Spell Physical damage equal to 157% Base Damage."
+    ],
+    [
+     "Destructive Light Cannon:",
+     "Deals Spell Physical Damage equal to 157% Base Damage.",
+     "Beams fired by the skill are not affected by any bonuses.",
+     "100% of the bonuses and additional bonuses for the skill's Beam Length is also applied to the skill's Skill Area",
+     "For every 1 Beam(s), this skill 21.5% additional damage"
+    ]
+   ],
+   "id": 7199,
+   "added_damage_effectiveness": 157.0
+  },
+  "Frostclaw": {
+   "slug": "Frostclaw",
+   "tags": [
+    "Spell",
+    "Cold",
+    "Fire",
+    "Area"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1",
+    "Effectiveness of added damage": "62%"
+   },
+   "description": [
+    [
+     "Casts this skill and attacks in a circular area after a brief delay, dealing Spell Cold Damage equal to 62% of Base Damage on hit.",
+     "Converts 99% of this skill's Cold Damage to Fire Damage."
+    ],
+    [
+     "Frostclaw:",
+     "Deals Spell Cold Damage equal to 62% of Base Damage",
+     "Converts 99% of the skill's Cold Damage to Fire Damage"
+    ]
+   ],
+   "id": 7252,
+   "added_damage_effectiveness": 62.0
+  },
+  "Firebird": {
+   "slug": "Firebird",
+   "tags": [
+    "Spell",
+    "Cold",
+    "Fire",
+    "Horizontal",
+    "Projectile"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "121%"
+   },
+   "description": [
+    [
+     "Casts this skill and fires 5 Projectiles forward, dealing Spell Fire Damage equal to 121% of Base Damage on hit. Grants a buff when the Projectiles fired by this skill hit an enemy: Adds a percentage of Cold Damage as Fire Damage."
+    ],
+    [
+     "Firebird:",
+     "Deals Spell Fire Damage equal to 121% of Base Damage",
+     "Projectiles fired by this skill will return after reaching their max range",
+     "For every enemy hit by the Projectiles fired by this skill, gains 1 stack of a buff: Adds 10% of Cold Damage as Fire Damage. Stacks up to 8 time(s). Lasts for 4s"
+    ]
+   ],
+   "id": 7253,
+   "added_damage_effectiveness": 121.0
+  },
+  "Earthshatter": {
+   "slug": "Earthshatter",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.56",
+    "Effectiveness of added damage": "63%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a fan-shaped area in front, dealing Attack Physical Damage equal to 63% of Base Damage on hit."
+    ],
+    [
+     "Earthshatter:",
+     "Deals Attack Physical Damage equal to 63% of Base Damage"
+    ]
+   ],
+   "id": 7255,
+   "added_damage_effectiveness": 63.0
+  },
+  "Molten Barrage": {
+   "slug": "Molten_Barrage",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Fire",
+    "Ranged",
+    "Horizontal",
+    "Projectile"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "1",
+    "Cooldown": "12 s",
+    "Effectiveness of added damage": "104%"
+   },
+   "description": [
+    [
+     "Casts this skill and fires 12 Projectiles in a spiral nearby within 1s, dealing Attack Physical Damage equal to 104% of Base Damage on hit.",
+     "The Projectiles fired by this skill are not affected by Projectile Quantity bonuses."
+    ],
+    [
+     "Molten Barrage:",
+     "Deals Attack Physical Damage equal to 104% of Base Damage"
+    ]
+   ],
+   "id": 7257,
+   "added_damage_effectiveness": 104.0
+  },
+  "All-Out Volley": {
+   "slug": "All-Out_Volley",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Fire",
+    "Ranged",
+    "Horizontal",
+    "Projectile"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "1",
+    "Effectiveness of added damage": "87%"
+   },
+   "description": [
+    [
+     "Casts this skill and fires 3 Projectiles forward, dealing Attack Physical Damage equal to 87% Base Damage on hit."
+    ],
+    [
+     "All-Out Volley:",
+     "Deals Attack Physical Damage equal to 87% of Base Damage"
+    ]
+   ],
+   "id": 7258,
+   "added_damage_effectiveness": 87.0
+  },
+  "Rockfall": {
+   "slug": "Rockfall",
+   "tags": [
+    "Spell",
+    "Physical",
+    "Area",
+    "Barrage"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "1.25",
+    "Effectiveness of added damage": "34%"
+   },
+   "description": [
+    [
+     "Casts this skill and rains down a volley of boulders at the target location to attack in a circular area in front, dealing Spell Physical Damage equal to 34% of Base Damage."
+    ],
+    [
+     "Rockfall:",
+     "Deals Spell Physical Damage equal to 34% of Base Damage"
+    ]
+   ],
+   "id": 7259,
+   "added_damage_effectiveness": 34.0
+  },
+  "Thunderfall": {
+   "slug": "Thunderfall",
+   "tags": [
+    "Spell",
+    "Lightning",
+    "Persistent",
+    "Area"
+   ],
+   "stats": {
+    "Cast Speed": "0.83",
+    "Effectiveness of added damage": "83%"
+   },
+   "description": [
+    [
+     "Casts this skill to make multiple bolts of lightning rain down in a circular area at the target location, dealing Spell Lightning Damage equal to 83% of Base Damage. The location of the lightning strikes will gradually move forward."
+    ],
+    [
+     "Thunderfall:",
+     "Deals Spell Lightning Damage equal to 83% of Base Damage",
+     "The lightning bolts caused by this skill can hit the same enemy.",
+     "This skill's Shotgun Effect falloff coefficient is 95%"
+    ]
+   ],
+   "id": 7260,
+   "added_damage_effectiveness": 83.0
+  },
+  "Kinetic Thrust": {
+   "slug": "Kinetic_Thrust",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1.43",
+    "Effectiveness of added damage": "47%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a fan-shaped area in front, dealing Attack Physical Damage equal to 47% of Base Damage on hit."
+    ],
+    [
+     "Kinetic Thrust:",
+     "Deals Attack Physical Damage equal to 47% of Base Damage"
+    ]
+   ],
+   "id": 7261,
+   "added_damage_effectiveness": 47.0
+  },
+  "Groundslam": {
+   "slug": "Groundslam",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.67",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "90%"
+   },
+   "description": [
+    [
+     "Casts this skill and leaps forward to attack in a circular area when landing, dealing Attack Physical Damage equal to 90% of Base Damage on hit, and additionally reducing the damage dealt by enemies within a certain area nearby."
+    ],
+    [
+     "Groundslam:",
+     "Deals Attack Physical Damage equal to 90% of Base Damage",
+     "Gains a buff when casting this skill: -25% additional damage dealt by enemies within 10m nearby. Lasts for 5 s"
+    ]
+   ],
+   "id": 7262,
+   "added_damage_effectiveness": 90.0
+  },
+  "Overstrike": {
+   "slug": "Overstrike",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Fire",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1.43",
+    "Effectiveness of added damage": "54%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a square area in front, dealing Attack Physical Damage equal to 54% of Base Damage on hit."
+    ],
+    [
+     "Overstrike:",
+     "Deals Attack Physical Damage equal to 54% of Base Damage"
+    ]
+   ],
+   "id": 7263,
+   "added_damage_effectiveness": 54.0
+  },
+  "Searing Crush": {
+   "slug": "Searing_Crush",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Fire",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.42",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "149%"
+   },
+   "description": [
+    [
+     "Casts this skill and charges forward, dealing Attack Physical Damage equal to 149% of Base Damage to enemies in the path and additionally increasing own damage dealt"
+    ],
+    [
+     "Searing Crush:",
+     "Deals Attack Physical Damage equal to 149% of Base Damage",
+     "Gains a buff when casting this skill: +50% additional damage dealt. Lasts 5 s"
+    ]
+   ],
+   "id": 7264,
+   "added_damage_effectiveness": 149.0
+  },
+  "Sweep": {
+   "slug": "Sweep",
+   "tags": [
+    "Spell",
+    "Erosion",
+    "Area"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "1.25",
+    "Effectiveness of added damage": "56%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a fan-shaped area in front, dealing Spell Erosion Damage equal to 56% of Base Damage on hit."
+    ],
+    [
+     "Sweep:",
+     "Deals Spell Erosion Damage equal to 56% of Base Damage"
+    ]
+   ],
+   "id": 7265,
+   "added_damage_effectiveness": 56.0
+  },
+  "Rootsurge": {
+   "slug": "Rootsurge",
+   "tags": [
+    "Spell",
+    "Erosion",
+    "Persistent",
+    "Area",
+    "Horizontal",
+    "Projectile"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "1",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "87%"
+   },
+   "description": [
+    [
+     "Casts this skill and fires 5 Projectiles that always Penetrate forward, dealing Spell Erosion Damage equal to 87% of Base Damage on hit."
+    ],
+    [
+     "Rootsurge:",
+     "Deals Spell Erosion Damage equal to 87% of Base Damage",
+     "+100% chance for this skill to inflict Slow on hit",
+     "The Projectiles fired by this skill are not affected by Projectile Quantity bonuses.",
+     "The Projectiles fired by this skill cannot return."
+    ]
+   ],
+   "id": 7266,
+   "added_damage_effectiveness": 87.0
+  },
+  "Blitz Strike": {
+   "slug": "Blitz_Strike",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Fire",
+    "Projectile",
+    "Horizontal"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.83",
+    "Cooldown": "8 s",
+    "Effectiveness of added damage": "75%"
+   },
+   "description": [
+    [
+     "Casts this skill, teleports to the target enemy, and fires 3 Projectiles that always Penetrate, dealing Attack Physical Damage equal to 75% of Base Damage on hit and additionally increases the damage of the next Burst Hammer."
+    ],
+    [
+     "Blitz Strike:",
+     "Deals Attack Physical Damage equal to 75% of Base Damage",
+     "+100% additional damage for the next Burst Hammer cast after casting this skill"
+    ]
+   ],
+   "id": 7267,
+   "added_damage_effectiveness": 75.0
+  },
+  "Burst Hammer": {
+   "slug": "Burst_Hammer",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Fire",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.83",
+    "Effectiveness of added damage": "64%"
+   },
+   "description": [
+    [
+     "Casts this skill and generates 3 consecutive waves of explosions in a circular area in front, dealing Attack Physical Damage equal to 64% of Base Damage on hit. If you have at least 1 stack of Tenacity Blessing, this skill consumes 1 stack of Tenacity Blessing to deal additional damage."
+    ],
+    [
+     "Burst Hammer:",
+     "Deals Attack Physical Damage equal to 64% of Base Damage",
+     "If the summoner has Tenacity Blessing stacks when casting this skill, consumes 1 stack of Tenacity Blessing to make this cast deal +30% additional damage",
+     "The pummel and explosion caused by this skill can hit the same enemy.",
+     "This skill's Shotgun Effect falloff coefficient is 64%"
+    ]
+   ],
+   "id": 7268,
+   "added_damage_effectiveness": 64.0
+  },
+  "Firebomb": {
+   "slug": "Firebomb",
+   "tags": [
+    "Spell",
+    "Fire",
+    "Area"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "0.81",
+    "Cooldown": "15 s",
+    "Effectiveness of added damage": "73%"
+   },
+   "description": [
+    [
+     "Casts this skill and summons a bomb-throwing Drone to attack many circular areas, dealing Spell Fire Damage equal to 73% of Base Damage on hit."
+    ],
+    [
+     "Firebomb:",
+     "Deals Spell Fire Damage equal to 73% of Base Damage"
+    ]
+   ],
+   "id": 7269,
+   "added_damage_effectiveness": 73.0
+  },
+  "Pyromania": {
+   "slug": "Pyromania",
+   "tags": [
+    "Spell",
+    "Fire",
+    "Persistent",
+    "Area"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "0.83",
+    "Effectiveness of added damage": "68%"
+   },
+   "description": [
+    [
+     "Casts this skill to generate a Flame Terra in a square area in front, dealing Persistent Fire Damage equal to 68% of Base Damage to enemies inside it."
+    ],
+    [
+     "Pyromania:",
+     "Deals Persistent Fire Damage equal to 68% of Base Damage"
+    ]
+   ],
+   "id": 7270,
+   "added_damage_effectiveness": 45.0
+  },
+  "Flickering Shadow": {
+   "slug": "Flickering_Shadow",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Erosion",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "1",
+    "Effectiveness of added damage": "68%"
+   },
+   "description": [
+    [
+     "Casts this skill, teleports to the target enemy, and attacks in a circular area, dealing Attack Physical Damage equal to 68% of Base Damage on hit. Additionally increases this skill's damage dealt to Wilted enemies but consumes their Wilt stacks."
+    ],
+    [
+     "Flickering Shadow:",
+     "Deals Attack Physical Damage equal to 68% of Base Damage",
+     "Removes 1 stack of Wilt and +75% additional damage for this skill when hitting a Wilted enemy",
+     "This skill cannot inflict Wilt"
+    ]
+   ],
+   "id": 7271,
+   "added_damage_effectiveness": 68.0
+  },
+  "Sin of the Fallen": {
+   "slug": "Sin_of_the_Fallen",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Erosion",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "0.83",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "72%"
+   },
+   "description": [
+    [
+     "Casts this skill and attacks many circular areas after a brief delay, dealing Attack Physical Damage equal to 72% of Base Damage and inflicting Wilt on hit."
+    ],
+    [
+     "Sin of the Fallen:",
+     "Deals Attack Physical Damage equal to 72% of Base Damage",
+     "+100% Wilt Chance for this skill and adds 5 - 5 Base Wilt Damage"
+    ]
+   ],
+   "id": 7272,
+   "added_damage_effectiveness": 72.0
+  },
+  "Blade of Glory": {
+   "slug": "Blade_of_Glory",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "1.25",
+    "Effectiveness of added damage": "37%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a fan-shaped area in front, dealing Attack Physical Damage equal to 37% of Base Damage on hit."
+    ],
+    [
+     "Blade of Glory:",
+     "Deals Attack Physical Damage equal to 37% of Base Damage"
+    ]
+   ],
+   "id": 7273,
+   "added_damage_effectiveness": 37.0
+  },
+  "High Court Covenant": {
+   "slug": "High_Court_Covenant",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "0.87",
+    "Cooldown": "8 s",
+    "Effectiveness of added damage": "104%"
+   },
+   "description": [
+    [
+     "Casts this skill and generates many Phantoms, then charges forward after a brief delay, dealing Attack Physical Damage equal to 104% of Base Damage to enemies in the path. Also gains a Critical Strike Rating and Critical Strike Damage buff."
+    ],
+    [
+     "High Court Covenant:",
+     "Deals Attack Physical Damage equal to 104% of Base Damage",
+     "Gains a buff when casting this skill: +300 Critical Strike Rating and +75% Critical Strike Damage for 4 s"
+    ]
+   ],
+   "id": 7274,
+   "added_damage_effectiveness": 104.0
+  },
+  "Ravaging Slash": {
+   "slug": "Ravaging_Slash",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.83",
+    "Effectiveness of added damage": "74%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a square area in front, dealing Attack Physical Damage equal to 74% of Base Damage on hit."
+    ],
+    [
+     "Ravaging Slash:",
+     "Deals Attack Physical Damage equal to 74% of Base Damage"
+    ]
+   ],
+   "id": 7275,
+   "added_damage_effectiveness": 74.0
+  },
+  "Auric Shot": {
+   "slug": "Auric_Shot",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Projectile",
+    "Horizontal",
+    "Ranged"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "0.83",
+    "Effectiveness of added damage": "41%"
+   },
+   "description": [
+    [
+     "Casts this skill and consecutively fires 3 Projectile(s) forward, each dealing Attack Physical Damage equal to 41% of Base Damage on hit."
+    ],
+    [
+     "Auric Shot:",
+     "Deals Attack Physical Damage equal to 41% of Base Damage"
+    ]
+   ],
+   "id": 7276,
+   "added_damage_effectiveness": 41.0
+  },
+  "Gravelshot": {
+   "slug": "Gravelshot",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Projectile",
+    "Parabolic"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.91",
+    "Effectiveness of added damage": "38%"
+   },
+   "description": [
+    [
+     "Casts this skill and hurls a huge rock Projectile forward that explodes upon landing, dealing Attack Physical Damage equal to 38% of Base Damage."
+    ],
+    [
+     "Gravelshot:",
+     "Deals Attack Physical Damage equal to 38% of Base Damage",
+     "The skill's Projectiles' effect after splitting -50% additional damage"
+    ]
+   ],
+   "id": 7278,
+   "added_damage_effectiveness": 38.0
+  },
+  "Divine Judgment": {
+   "slug": "Divine_Judgment",
+   "tags": [
+    "Spell",
+    "Lightning",
+    "Area"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "0.83",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "104%"
+   },
+   "description": [
+    [
+     "Casts this skill and attacks many circular areas nearby the target after a brief delay, dealing Spell Lightning Damage equal to 104% of Base Damage on hit, gaining Lucky Damage, and additionally increasing Max Damage."
+    ],
+    [
+     "Divine Judgment:",
+     "Deals Spell Lightning Damage equal to 104% of Base Damage",
+     "Gains a buff when casting this skill: Lucky Damage and +60% additional Max Damage for 4 s"
+    ]
+   ],
+   "id": 7279,
+   "added_damage_effectiveness": 104.0
+  },
+  "Javelin of Judgment": {
+   "slug": "Javelin_of_Judgment",
+   "tags": [
+    "Spell",
+    "Lightning",
+    "Projectile",
+    "Horizontal"
+   ],
+   "stats": {
+    "Main Stat": "Intelligence",
+    "Cast Speed": "0.83",
+    "Effectiveness of added damage": "62%"
+   },
+   "description": [
+    [
+     "Casts this skill and fires 1 Javelin Projectile that always Penetrates, dealing Spell Lightning Damage equal to 62% of Base Damage. The Projectiles fired by this skill are not affected by Projectile Quantity bonuses."
+    ],
+    [
+     "Javelin of Judgment:",
+     "Deals Spell Lightning Damage equal to 62% of Base Damage"
+    ]
+   ],
+   "id": 7280,
+   "added_damage_effectiveness": 62.0
+  },
+  "Spikeburst": {
+   "slug": "Spikeburst",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Cold",
+    "Area",
+    "Projectile",
+    "Horizontal"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "0.91",
+    "Effectiveness of added damage": "75%"
+   },
+   "description": [
+    [
+     "Casts this skill and fires 5 Projectile(s) at the target, dealing Attack Physical Damage equal to 75% of Base Damage on hit."
+    ],
+    [
+     "Spikeburst:",
+     "Deals Attack Physical Damage equal to 75% of Base Damage",
+     "Projectiles from this skill always Penetrate",
+     "The Projectiles fired by this skill are not affected by Projectile Quantity bonuses.",
+     "The Projectiles fired by this skill can hit the same enemy.",
+     "This skill's Shotgun Effect falloff coefficient is 64%"
+    ]
+   ],
+   "id": 7281,
+   "added_damage_effectiveness": 75.0
+  },
+  "Tailsweep": {
+   "slug": "Tailsweep",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Cold",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Dexterity, Intelligence",
+    "Cast Speed": "1",
+    "Cooldown": "4 s",
+    "Effectiveness of added damage": "73%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack enemies in a fan-shaped area in front, knocking them back and dealing Attack Physical Damage equal to 73% of Base Damage."
+    ],
+    [
+     "Tailsweep:",
+     "Deals Attack Physical Damage equal to 73% of Base Damage"
+    ]
+   ],
+   "id": 7282,
+   "added_damage_effectiveness": 73.0
+  },
+  "Impaling Thrust": {
+   "slug": "Impaling_Thrust",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "0.83",
+    "Cooldown": "10 s",
+    "Effectiveness of added damage": "111%"
+   },
+   "description": [
+    [
+     "Casts this skill and charges forward to attack in a fan-shaped area in front, dealing Attack Physical Damage equal to 111% of Base Damage on hit. Also grants a buff that increases Skill Area and Area Damage."
+    ],
+    [
+     "Impaling Thrust:",
+     "Deals Attack Physical Damage equal to 111% of Base Damage",
+     "Gains a buff when casting this skill: +60% Skill Area and +40% additional Area Damage for 4 s"
+    ]
+   ],
+   "id": 7283,
+   "added_damage_effectiveness": 111.0
+  },
+  "Twinstrike": {
+   "slug": "Twinstrike",
+   "tags": [
+    "Attack",
+    "Physical",
+    "Area",
+    "Melee"
+   ],
+   "stats": {
+    "Main Stat": "Strength, Intelligence",
+    "Cast Speed": "1.25",
+    "Effectiveness of added damage": "23%"
+   },
+   "description": [
+    [
+     "Casts this skill to attack in a fan-shaped area in front twice, dealing Attack Physical Damage equal to 23% of Base Damage each time."
+    ],
+    [
+     "Twinstrike:",
+     "Deals Attack Physical Damage equal to 23% of Base Damage"
+    ]
+   ],
+   "id": 7284,
+   "added_damage_effectiveness": 23.0
+  }
+ }
+}

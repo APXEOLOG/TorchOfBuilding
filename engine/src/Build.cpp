@@ -282,6 +282,92 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
     return text;
 }
 
+// Synthetic Troops a troop skill summons (owner, 2026-11-03): the "summons up to N" of its level, plus "+N to Max
+// Summonable Synthetic Troops", or the "fixed at N"; at most 6 in a map (tlidb Synthetic Troop manual). Mechanical
+// Modification halves the count once, rounding up. ASSUMED: never fewer than 1, and the halving comes after the bonuses
+// and before the map's cap.
+constexpr int kMaxSyntheticTroopsInMap = 6;
+// A troop skill's lines at its level; Summon Grim Phantom has no level table on tlidb, only its card's last block.
+nlohmann::json troopText(const nlohmann::json& card, int level) {
+    nlohmann::json text = levelText(card, level);
+    const auto& description = card.value("description", nlohmann::json::array());
+    if (text.empty() && !description.empty() && description.back().is_array()) text = description.back();
+    return text;
+}
+int troopCount(const BuildState& b, const nlohmann::json& card, int level) {
+    static const std::regex kUpTo(R"(summons up to (\d+) minions)", std::regex::icase);
+    int count = 1;
+    for (const auto& l : troopText(card, level)) {
+        std::smatch m;
+        const std::string text = l.is_string() ? l.get<std::string>() : "";
+        if (std::regex_search(text, m, kUpTo)) count = std::max(count, std::stoi(m[1].str()));
+    }
+    const EvalContext character{0, 0, &b.config, "", nullptr};
+    if (const double fixed = b.mods.sum(ModType::Base, {"SyntheticTroopsFixed"}, character); fixed > 0.0)
+        count = static_cast<int>(fixed);
+    else count = std::max(1, count + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSyntheticTroops"}, character)));
+    // Mechanical Modification's line is on whichever troop skill it supports, and halves all of them.
+    if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "HalveSyntheticTroops"; })) count = (count + 1) / 2;
+    return std::min(count, kMaxSyntheticTroopsInMap);
+}
+
+// Command (tlidb Synthetic Troop manual; owner, 2026-11-03: worked out from its sources): from -100 to 100, it returns
+// toward 0 by 13 a second, +7 for every 10 points. A steady gain holds it where the return catches up: at 10k, the
+// first k with 13 + 7k >= the gain (none at a gain of 13 or less). ASSUMED: "every 10 points" counts whole tens.
+double steadyCommand(double gainPerSecond, double cap) {
+    constexpr double kReturn = 13.0, kReturnPerTen = 7.0;
+    if (gainPerSecond <= kReturn || cap <= 0.0) return 0.0;
+    return std::min(cap, 10.0 * std::ceil((gainPerSecond - kReturn) / kReturnPerTen));
+}
+
+// A troop skill's minions (minions.json) on the main skill: their skills, the table's damage at the skill's level and
+// crit, and the troop count. A minion skill cast only when you cast the troop skill (Grim Phantom's "cast Destructive
+// Light Cannon") is left out. ASSUMED: the troop skill is not recast.
+void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card) {
+    MainSkill& s = b.main;
+    const nlohmann::json& minions = data.minions;
+    const nlohmann::json troops = minions.value("troops", nlohmann::json::object());
+    const auto troop = troops.find(card.value("name", ""));
+    if (troop == troops.end()) return;
+    const nlohmann::json table = minions.value("synthetic_troop", nlohmann::json::object());
+    const nlohmann::json fixed = table.value("fixed", nlohmann::json::object());
+    s.minionCritRating = fixed.value("Critical strike rating", 0.0);
+    s.minionCritDamage = fixed.value("Critical strike damage", 150.0);
+    for (const auto& row : table.value("levels", nlohmann::json::array()))
+        if (row.value("level", 0) == std::clamp(s.level, 1, kBaseSkillLevel)) s.minionBaseDamage = row.value("damage", 0.0);
+    std::string cardText;
+    for (const auto& block : card.value("description", nlohmann::json::array()))
+        for (const auto& l : block.is_array() ? block : nlohmann::json::array({block}))
+            if (l.is_string()) cardText += normalizeText(l.get<std::string>()) + " | ";
+    static const std::regex kDeals(R"(deals (?:attack |spell |persistent )?(physical|fire|cold|lightning|erosion) damage equal to ([\d.]+)% (?:of )?base damage)",
+                                   std::regex::icase);
+    const nlohmann::json skills = minions.value("skills", nlohmann::json::object());
+    for (const auto& n : troop->value("minion_skills", nlohmann::json::array())) {
+        const std::string name = n.get<std::string>();
+        const auto it = skills.find(name);
+        if (it == skills.end() || cardText.find("and cast " + normalizeText(name)) != std::string::npos) continue;
+        MainSkill::MinionSkill m{name, cardTags(*it)};
+        const nlohmann::json stats = it->value("stats", nlohmann::json::object());
+        if (stats.contains("Cast Speed")) m.castSpeed = std::stod(stats["Cast Speed"].get<std::string>());
+        if (stats.contains("Cooldown")) m.cooldown = std::atof(stats["Cooldown"].get<std::string>().c_str());
+        m.addedDamageEffectiveness = it->value("added_damage_effectiveness", 100.0) / 100.0;
+        for (const auto& block : it->value("description", nlohmann::json::array()))
+            for (const auto& l : block) {
+                std::smatch dm;
+                const std::string text = l.is_string() ? l.get<std::string>() : "";
+                if (m.baseDamagePct <= 0.0 && std::regex_search(text, dm, kDeals)) {
+                    if (const auto t = damageTypeMaskFromString(normalizeText(dm[1].str())))
+                        for (DamageType d : kAllDamageTypeList)
+                            if (*t == bit(d)) m.damageType = d;
+                    m.baseDamagePct = std::stod(dm[2].str());
+                }
+            }
+        if (m.baseDamagePct > 0.0) s.minionSkills.push_back(m);
+    }
+    s.troops = troopCount(b, card, s.level);
+    if (levelText(card, s.level).empty()) addLines(b, troopText(card, s.level), "Skill: " + s.name, {.scope = s.name});
+}
+
 // Talent pages. Each allocated node adds its lines times its points. An Ethereal Prism replaces the
 // talent in its slot and adds (owner):
 //   "core_add" lines to the page's core talent, or "core_replace" lines instead of it (the replacement is then
@@ -1453,8 +1539,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         loadSupports(b, data, supports, name, name.starts_with("Module:") ? minions : 1);
         // A Synthetic Troop Module's affixes (set in the Skills tab; tlidb hover text in module_affixes.json): what its
-        // minions give you and their Infiltration on the enemy count for you; the minions' own stats have no effect on
-        // your damage (their damage is not counted).
+        // minions give you and their Infiltration on the enemy count for you, and the minions' own stats count for this
+        // skill's troops (SkillDps).
         nlohmann::json moduleAffixes = s.value("module_affixes", nlohmann::json::array());
         if (moduleAffixes.empty() && data.moduleAffixes.is_object())   // straight from a game import: the log's ids
             for (const auto& id : s.value("module_affix_ids", nlohmann::json::array()))
@@ -1473,8 +1559,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 const std::string line = l.get<std::string>(), n = normalizeText(line);
                 const bool forYou = n.find("you and allies") != std::string::npos || n.find("the summoner") != std::string::npos ||
                                     n.find("infiltration") != std::string::npos;
-                if (forYou) addLine(b, line, "Module: " + affixName);
-                else b.lines.push_back({"Module: " + affixName, line, true, true, ""});   // the minions' own stat
+                // The minions' own stats count for this skill's minions (owner, 2026-11-03).
+                addLine(b, line, "Module: " + affixName, forYou ? LineOptions{} : LineOptions{.scope = name});
             }
         }
 
@@ -1842,6 +1928,36 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
         if (b.mods.flag("CrimsonTide", mainCtx)) b.config.flags["crimson tide"] = true;
         if (b.mods.flag("TerraCurse", mainCtx)) b.config.flags["cursed"] = true;
+    }
+
+    // Synthetic Troops (owner, 2026-11-03). Command is the build's, from its gains a second (Config "command" sets it).
+    // The troops' Max Life is the table's hp x increased x additional Minion Life, as any Life; the nearest troop's (Spell
+    // Tangle) is the main skill's, else the first troop skill's (Config "synthetic troop max life" sets it).
+    if (b.config.flag("has synthetic troops")) {
+        const EvalContext character{0, 0, &b.config, "", nullptr};
+        b.config.vars.try_emplace("command", steadyCommand(b.mods.sum(ModType::Base, {"CommandPerSecond"}, character),
+                                                            100.0 + b.mods.sum(ModType::Base, {"MaxCommand"}, character)));
+        std::string troopName = (b.main.tags & bit(SkillTag::SyntheticTroop)) ? b.main.name : "";
+        for (const std::string& name : b.activeSkills)
+            if (const nlohmann::json* card = data.skill(name); troopName.empty() && card && (cardTags(*card) & bit(SkillTag::SyntheticTroop)))
+                troopName = name;
+        const nlohmann::json* troopCard = data.skill(troopName);
+        if (troopCard && data.minions.is_object()) {
+            const int level = std::clamp(b.skillLevels.contains(troopName) ? b.skillLevels[troopName] : kBaseSkillLevel, 1, kBaseSkillLevel);
+            double hp = 0.0;
+            for (const auto& row : data.minions.value("synthetic_troop", nlohmann::json::object()).value("levels", nlohmann::json::array()))
+                if (row.value("level", 0) == level) hp = row.value("hp", 0.0);
+            const EvalContext troopCtx{cardTags(*troopCard) | bit(SkillTag::Minion), 0, &b.config, troopName, nullptr};
+            double inc = 0.0, more = 1.0;
+            for (const Mod& m : b.mods.mods()) {
+                if (m.stat != "MaxLife" || !(m.requiredTags & bit(SkillTag::Minion)) || !b.mods.applies(m, troopCtx)) continue;
+                if (m.type == ModType::Increased) inc += b.mods.effectiveValue(m, troopCtx);
+                else if (m.type == ModType::Additional) more *= 1.0 + b.mods.effectiveValue(m, troopCtx) / 100.0;
+            }
+            if (hp > 0.0) b.config.vars.try_emplace("synthetic troop max life", hp * (1.0 + inc / 100.0) * more);
+        }
+        if ((b.main.tags & bit(SkillTag::SyntheticTroop)) && data.minions.is_object())
+            if (const nlohmann::json* card = data.skill(b.main.name)) loadTroops(b, data, *card);
     }
 
     // Flags the user switched off, applied last so they also override flags set while loading (e.g. "cursed").

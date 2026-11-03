@@ -2906,7 +2906,7 @@ TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and line
     CHECK(stat("[Joined Force] Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon") ==
           "OffHandMerge");
     for (const char* line : {"[Joined Force] Off-Hand Weapons do not participate in Attacks while Dual Wielding",
-                             "Enemies +20% Injury Buffer", "+ 4 Command per second",
+                             "Enemies +20% Injury Buffer",
                              "[Centralize] Gains additional Fervor Rating equal to 25% of the current Fervor Rating on hit. "
                              "Cooldown: 0.3 s",
                              "Consumes half of current Fervor Rating when hit. -0.8% additional damage per 1 point consumed",
@@ -2916,6 +2916,8 @@ TEST_CASE("Blends and core talents: Fervor sources, Origin, inert lines and line
         CHECK(r.ok);
         CHECK(r.inert);
     }
+    // Command is worked out now (owner, 2026-11-03): the core talent's gain feeds the troops' Command (Build.cpp).
+    CHECK(stat("+ 4 Command per second") == "CommandPerSecond");
     // Sentry lines read now (owner, 2026-10-30): Max Sentry Quantity, and Cast Speed for Sentry skills only places them.
     CHECK(stat("[Sentry] Max Sentry Quantity +1") == "MaxSentryQuantity");
     CHECK(parseModLine("+100% additional Cast Speed for Sentry Skills", "test").inert);
@@ -6387,4 +6389,76 @@ TEST_CASE("Set 2 rulings: granted buffs, Triple and Quadruple Damage, Spell Burs
     const double terra = (alone.hitDps / jet * 210.0 - 10.0) / 200.0 - 1.0;   // the share the Terra recasts alone give, x 3
     CHECK(ticked.hitDps == Approx(jet * (10.0 + 200.0 * (1.0 + terra + 3.0 * (share(ticked, bolt) - share(ticked, 0.0)))) / 210.0));
     CHECK(ticked.hitDps > alone.hitDps);
+}
+
+TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
+    const GameData& data = gameData();
+    auto troopBuild = [](const char* main, int level = 20, std::initializer_list<const char*> supports = {},
+                         std::initializer_list<const char*> lines = {}) {
+        nlohmann::json skill = {{"name", main}, {"level", level}, {"supports", nlohmann::json::array()}};
+        for (const char* sup : supports) skill["supports"].push_back({{"name", sup}, {"level", 20}});
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", main}, {"active", {skill}}}}, {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return build;
+    };
+    auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
+
+    // Machine Guard: 4 troops; Onslaught Punch (83% of the Lv. 20 Base Damage 300, cast speed 1.25, cooldown 0.1 s) is
+    // always ready, so Overpower never fills in. The dummy's armor takes half; 500 Critical Strike Rating is 5% at x1.5.
+    const double guard = 4 * 1.25 * 300 * 0.83 * 0.5 * (0.95 + 0.05 * 1.5);
+    CHECK(dps(troopBuild("Summon Machine Guard")) == Approx(guard));
+    // Above Lv. 20 the Base Damage stays and each level adds +10% additional damage (multiplies) up to Lv. 30.
+    CHECK(dps(troopBuild("Summon Machine Guard", 25)) == Approx(guard * std::pow(1.1, 5)));
+
+    // Your lines reach the troops only when they name Minions; debuffs on the enemy count for them.
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+100% damage"})) == Approx(guard));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+20% Minion Damage"})) == Approx(guard * 1.2));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"Enemies take +20% additional damage"})) == Approx(guard * 1.2));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+50% Minion Critical Strike Damage"})) ==
+          Approx(guard / (0.95 + 0.05 * 1.5) * (0.95 + 0.05 * 2.0)));
+
+    // Command, one multiplier of +3% a point, settles where its return (13 a second, +7 for every 10 points) catches up
+    // with the gains: 5.5 a second holds none, 15 holds 10, 21 holds 20.
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+ 5.5 Command per second"})).config.var("command") == 0.0);
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 15 Command per second"})) == Approx(guard * 1.3));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 21 Command per second"})) == Approx(guard * 1.6));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 21 Command per second", "-90 Max Command"})) == Approx(guard * 1.3));
+
+    // Mechanical Modification: half the troops (rounding up), +150% additional damage for each.
+    const BuildState halved = loadBuild(data, troopBuild("Summon Machine Guard", 20, {"Mechanical Modification"}));
+    CHECK(halved.main.troops == 2);
+    CHECK(calculateMainSkillDps(halved).dps == Approx(guard / 2 * 2.5));
+    // At most 6 Synthetic Troops in a map.
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+4 to Max Summonable Synthetic Troops"})).main.troops == 6);
+
+    // Grim Phantom: its Destructive Light Cannon comes only with your casts of the skill (left out); High Energy Beam's
+    // Physical Damage is converted to Lightning, taken through the dummy's 30% resistance and 30% non-Physical armor.
+    const BuildState phantom = loadBuild(data, troopBuild("Summon Grim Phantom"));
+    REQUIRE(phantom.main.minionSkills.size() == 1);
+    CHECK(phantom.main.minionSkills[0].name == "High Energy Beam");
+    CHECK(calculateMainSkillDps(phantom).dps ==
+          Approx(phantom.main.troops * 1.25 * 300 * 0.46 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5)));
+
+    // A Module's affixes for its own minions: Damage Boost Program: Fire on Ratlin Stormer Captains, whose damage is Fire.
+    nlohmann::json ratlin = troopBuild("Module: Ratlin Stormer Captain");
+    const double plainRatlin = dps(ratlin);
+    CHECK(plainRatlin > 0.0);
+    ratlin["skills"]["active"][0]["module_affixes"] = {"Damage Boost Program: Fire"};
+    CHECK(dps(ratlin) == Approx(plainRatlin * 1.15));
+    ratlin["skills"]["active"][0]["module_affixes"] = {"Damage Boost Program: Cold"};
+    CHECK(dps(ratlin) == Approx(plainRatlin));
+
+    // Max Life, as any Life: base x increased x additional (the nearest troop's, for Spell Tangle).
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard")).config.var("synthetic troop max life") == Approx(1500));
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {"Defense Form"}, {"+20% Minion Max Life"}))
+              .config.var("synthetic troop max life") == Approx(1500 * 1.2 * 1.1475));
+
+    // Full DPS: a second troop skill ticked adds its troops' damage.
+    nlohmann::json both = troopBuild("Summon Machine Guard");
+    both["skills"]["active"].push_back({{"name", "Summon Spider Tank"}, {"level", 20}, {"supports", nlohmann::json::array()}, {"full_dps", true}});
+    nlohmann::json tank = troopBuild("Summon Spider Tank");
+    const FullDpsResult full = calculateFullDps(data, both);
+    CHECK(full.dps == Approx(dps(both) + dps(tank)));
 }

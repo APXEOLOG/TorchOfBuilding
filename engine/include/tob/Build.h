@@ -129,6 +129,24 @@ struct MainSkill {
     // grants this share of their max stacks for every 1% Cooldown Recovery Speed.
     bool damagePerBlessingConsumed = false;
     double blessingRefillPerRecovery = 0.0;
+
+    // Synthetic Troop skills (tlidb Summon and Synthetic Troop manuals; owner, 2026-11-03): the damage is the troops',
+    // each casting its minion skills on its own (minions.json). A minion skill deals "X% of Base Damage", the Synthetic
+    // Troop table's damage at the skill's level (it stops changing above Lv. 20, where the level multiplier takes over).
+    struct MinionSkill {
+        std::string name;
+        TagMask tags = 0;
+        DamageType damageType = DamageType::Physical;
+        double baseDamagePct = 0.0;
+        double castSpeed = 1.0;
+        double cooldown = 0.0;
+        double addedDamageEffectiveness = 1.0;
+    };
+    std::vector<MinionSkill> minionSkills;
+    double minionBaseDamage = 0.0;
+    double minionCritRating = 0.0;     // the table's "Critical strike rating" (500)
+    double minionCritDamage = 150.0;   // its "Critical strike damage", the crit multiplier in % (150)
+    int troops = 0;                    // troops summoned, after Max Summonable, the map's 6 and halving
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:

@@ -6,6 +6,7 @@
 #include <format>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <regex>
 #include <set>
 #include <tuple>
@@ -583,11 +584,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(during (?:\w+ )?corrosion|when already corroded|without rendering this gear bound)\b)"),
         // Blend / core talent lines with no DPS effect on the dummy: Joined Force's first line (its second carries the
         // merge), Blunt's enemy Injury Buffer (tlidb hover: "Delays a portion of Hit Damage taken in the next 4s", so
-        // the damage still lands), Command (tlidb hover: Synthetic Troop minions only), Centralize (the dummy sits at
-        // max Fervor Rating and never hits you), Resistance's ailment avoidance (tlidb writes "avoidElemental"), and
+        // the damage still lands), Centralize (the dummy sits at max Fervor Rating and never hits you), Resistance's ailment avoidance (tlidb writes "avoidElemental"), and
         // Rotted Taboo's self damage.
         re(R"(^(off-hand weapons do not participate in attacks(?: while dual wielding)?|enemies [+-]?[\d.]+% injury buffer|)"
-           R"(\+ ?\d+ command per second|gains additional fervor rating equal to .*|)"
+           R"(gains additional fervor rating equal to .*|)"
            R"([+-]?[\d.]+% chance to avoid ?elemental ailments(?: for every .*)?|takes \d+ true damage when casting a skill.*|)"
            // Perpetual Motion's trigger (the medium casts the skill), the player's chance to be Ignited (the dummy never
            // hits), Blind's duration, and Warlord's Ignite chance against enemies not yet Ignited (ASSUMED: the dummy is
@@ -4287,6 +4287,32 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("SyntheticTroopsFixed", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Mechanical Modification: "Halve the max number of Synthetic Troop Minions that can be summoned by you, rounding
+        // up to at least 1. This effect will take effect once" (Build.cpp halves the troop count).
+        r.push_back(Rule{re(R"(^halve the max number of synthetic troop minions that can be summoned by you\b.*$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("HalveSyntheticTroops", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        // Command (tlidb Synthetic Troop manual; owner, 2026-11-03: worked out from its sources, Build.cpp). Gains a second
+        // and the cap ("-20 Max Command"). Maniacal Army: "Whenever a Minion summoned by the supported skill deals damage,
+        // gains 15 Command per second for 5 s. Interval: 1 s": the troops always hit the dummy, so ASSUMED one 15 a second,
+        // refreshed (not five overlapping ones).
+        r.push_back(Rule{re(std::string("^") + kNum + R"( command per second$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CommandPerSecond", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^whenever a minion summoned by the supported skill deals damage, gains ([\d.]+) command per second for [\d.]+ ?s\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CommandPerSecond", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string("^") + kNum + R"( max command$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("MaxCommand", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         // Blur sources (owner, 2026-11-03): a Terra Skill's cast with a Terra skill in the build; Reaping when the build
         // reaps; moving with the Config's "moved recently".
         r.push_back(Rule{re(R"(^\+?[\d.]+% chance to gain blur when casting a terra skill$)"),
@@ -5924,6 +5950,31 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
 
 // Parsing is a pure function of the line text, and the UI reloads the whole build on every edit, so
 // results are cached by line; only the source label differs between uses.
+// Lines for the minions a skill summons (owner, 2026-11-03: player lines reach minions only when they say so). The text
+// the line has without its minion words, or nothing: "+15% additional Physical Damage for Minions summoned by this
+// skill" is its minions' "+15% additional Physical Damage", "Converts 100% of Physical Damage dealt by Minions summoned
+// by this skill to Fire Damage" their conversion, "+29% Minion Max Life" their Max Life.
+static std::optional<std::string> minionLine(const std::string& s) {
+    static const std::regex kConvert =
+        re(R"(^converts ([\d.]+)% of (\w+) damage dealt by (?:the )?minions summoned by (?:this|the supported) skill to (\w+) damage$)");
+    static const std::regex kSummoned = re(R"(^(.+) for (?:the )?minions summoned by (?:this|the supported) skill((?: .+)?)$)");
+    static const std::regex kLife = re(R"(^([+-]?[\d.]+% (?:additional )?)minion max life$)");
+    std::smatch m;
+    if (std::regex_match(s, m, kConvert)) return "converts " + m[1].str() + "% of " + m[2].str() + " damage to " + m[3].str() + " damage";
+    if (std::regex_match(s, m, kSummoned)) {
+        // "14.75% additional Life" is their Max Life; "Attack, Cast, and Movement Speed" their speeds (Movement does
+        // nothing on the dummy).
+        static const std::regex kOwnLife = re(R"(^\+?([\d.]+)% (additional )?life$)");
+        std::string own = m[1].str() + m[2].str();
+        if (std::smatch lm; std::regex_match(own, lm, kOwnLife)) own = "+" + lm[1].str() + "% " + lm[2].str() + "max life";
+        static const std::regex kSpeeds = re(R"(attack, cast, and movement speed)");
+        own = std::regex_replace(own, kSpeeds, "attack and cast speed");
+        return own;
+    }
+    if (std::regex_match(s, m, kLife)) return m[1].str() + "max life";
+    return std::nullopt;
+}
+
 ParseResult parseModLine(std::string_view line, const std::string& source) {
     static std::mutex mutex;
     static std::unordered_map<std::string, ParseResult> cache;
@@ -5939,6 +5990,15 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
     }
     if (!cached) {   // parsed outside the lock, so threads ranking builds do not wait on each other's lines
         result = parseUncached(line, {});
+        // A minion line's mods need the Minion tag, which only the minions' skills carry (SkillDps).
+        if (const std::optional<std::string> own = minionLine(normalizeText(key))) {
+            ParseResult minion = parseUncached(*own, {});
+            if (minion.ok && !minion.inert) {
+                for (Mod& mod : minion.mods) mod.requiredTags |= bit(SkillTag::Minion);
+                minion.line = result.line;
+                result = std::move(minion);
+            }
+        }
         // The per clause in front, when nothing reads the line as written: "For every +40% Spell Burst Charge Speed,
         // +30% additional Hit Damage for skills cast by Spell Burst, up to +180%" is read as "+30% additional ... for
         // every +40% spell burst charge speed, up to +180%"; a cap that repeats the stat ("up to +16% additional Spell

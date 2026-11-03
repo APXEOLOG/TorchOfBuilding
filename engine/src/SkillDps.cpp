@@ -93,7 +93,7 @@ bool isModelledStat(std::string_view stat) {
         "DivineRealmMaxShareOutside", "DivineRealmMaxShareInside", "InflictDesecration", "BlessingToDesecration",
         "ExtremeDesecration", "BlessingTrigger",
         // The owner's rulings of 2026-11-03; MaxSyntheticTroops, SyntheticTroopsFixed and SelfIgnited are read in Build.cpp.
-        "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed",
+        "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand",
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
         "CannotInflictTrauma", "CannotInflictNumbed", "NoCritDamage", "NoPhysicalConversion", "NoEmpowerSkills", "SelfIgnited",
         "WiltDurationBelow", "WeaponFixedAttackSpeed", "WeaponFixedCritRating",
@@ -1717,6 +1717,111 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                     "rating {:g}", count, list, curses > 0.0 ? std::format(", {:g} Curses", curses) : "",
                                                     bonus, r.frostbiteRating));
         }
+    }
+
+    // --- Synthetic Troops (owner, 2026-11-03) ------------------------------------------------------
+    // A troop skill's damage is its troops' (Build.cpp loadTroops), and every troop hits the dummy. Every debuff on the
+    // enemy counts for their hits; your own lines reach them only when they say so (Minion-tagged mods). Command is one
+    // multiplier, +3% additional damage a point. Each troop casts its cooldown skills whenever they are ready and its
+    // other skill in between. ASSUMED: a cooldown starts when its skill is used, two skills without one share the time
+    // equally, a minion skill hits once per use, and the troops' ailments, Double Damage and their skills' own buffs are
+    // not counted yet.
+    if ((s.tags & bit(SkillTag::SyntheticTroop)) && !s.minionSkills.empty()) {
+        ModDB troopDb;
+        for (const Mod& m : db.mods())
+            if ((m.requiredTags & bit(SkillTag::Minion)) || m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
+                m.stat == "CritDamageTaken")
+                troopDb.add(m);
+        const double command = std::clamp(cfg.var("command").value_or(0.0), -100.0, 100.0);
+        if (command > 0.0) {
+            Mod m = builtin("Damage", ModType::Additional, 3.0 * command, std::format("Command ({:g})", command));
+            m.requiredTags = bit(SkillTag::SyntheticTroop) | bit(SkillTag::Minion);
+            troopDb.add(std::move(m));
+        }
+        const double levelFactor = skillLevelDamageMultiplier(s.level);
+        r.breakdown.add("Troops", std::format("{} troops, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Command {:g}",
+                                              s.troops, s.minionBaseDamage, s.level, levelFactor, command));
+        struct TroopSkill {
+            const MainSkill::MinionSkill* skill;
+            double hit, speed, cooldown;
+        };
+        std::vector<TroopSkill> uses;
+        for (const MainSkill::MinionSkill& ms : s.minionSkills) {
+            const EvalContext mc{ms.tags | bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop), 0, &cfg, s.name, &resolver};
+            std::vector<Conversion> conv;
+            for (const Mod& m : troopDb.mods()) {
+                if (m.stat != "ConvertDamage" || !troopDb.applies(m, mc)) continue;
+                const auto sep = m.group.find('>');
+                const auto from = damageTypeMaskFromString(m.group.substr(0, sep));
+                const auto to = damageTypeMaskFromString(m.group.substr(sep + 1));
+                if (!from || !to) continue;
+                Conversion c{DamageType::Physical, DamageType::Physical, troopDb.effectiveValue(m, mc)};
+                for (DamageType d : kAllDamageTypeList) {
+                    if (*from == bit(d)) c.from = d;
+                    if (*to == bit(d)) c.to = d;
+                }
+                conv.push_back(c);
+            }
+            EvalContext tc = mc;
+            tc.damageTypes = bit(ms.damageType);
+            const double baseDamage = s.minionBaseDamage * ms.baseDamagePct / 100.0;
+            DamageByType raw{};
+            raw[index(ms.damageType)] = {baseDamage + troopDb.sum(ModType::Base, {"AddedDamageMin"}, tc) * ms.addedDamageEffectiveness,
+                                         baseDamage + troopDb.sum(ModType::Base, {"AddedDamageMax"}, tc) * ms.addedDamageEffectiveness};
+            double hit = 0.0;
+            for (const DamagePortion& p : applyConversions(raw, conv)) {
+                const DamageType t = mitigatedAs(p.type);
+                EvalContext hc = mc, fc = mc;
+                hc.damageTypes = p.history;
+                fc.damageTypes = bit(t);
+                double v = p.damage.avg() * (1.0 + troopDb.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
+                           troopDb.more({"Damage", "HitDamage"}, hc) * troopDb.more({"DamageTaken", "HitDamageTaken"}, fc);
+                if (cfg.flag("frostbitten") && t == DamageType::Cold) v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(fc);
+                if (t != DamageType::Physical)
+                    v *= 1.0 - (build.enemyResistance - troopDb.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
+                v *= 1.0 - (enemyArmor(t, fc) - troopDb.sum(ModType::Base, {"ArmorPenetration"}, fc)) / 100.0;
+                hit += v;
+            }
+            const double rating = (s.minionCritRating + troopDb.sum(ModType::Base, {"CritRating"}, mc)) *
+                                  (1.0 + troopDb.sum(ModType::Increased, {"CritRating"}, mc) / 100.0) * troopDb.more({"CritRating"}, mc);
+            const double chance = std::clamp(rating * kCritChancePerRating, 0.0, kMaxCritChance);
+            const double critMultiplier = (s.minionCritDamage + troopDb.sum(ModType::Base, {"CritDamage"}, mc)) / 100.0 *
+                                          troopDb.more({"CritHitDamage", "CritDamageTaken"}, mc);
+            hit *= levelFactor * ((1.0 - chance) + chance * critMultiplier);
+            const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
+            const double speed = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
+                                                                    troopDb.more({speedStat, "Speed"}, mc));
+            const double cooldown = ms.cooldown / ((1.0 + troopDb.sum(ModType::Increased, {"CooldownRecoverySpeed"}, mc) / 100.0) *
+                                                   troopDb.more({"CooldownRecoverySpeed"}, mc));
+            uses.push_back({&ms, hit, speed, cooldown});
+            if (uses.size() == 1) {
+                r.averageHit = hit;
+                r.critChance = chance;
+                r.critMultiplier = critMultiplier;
+            }
+            r.breakdown.add("Troops", std::format("{}: {:g}% of Base Damage, {:.4g} a hit with crit ({:.1f}% crit, x{:.2f}), "
+                                                  "{:.3g} uses a second{}", ms.name, ms.baseDamagePct, hit, chance * 100.0,
+                                                  critMultiplier, speed, cooldown > 0.0 ? std::format(", cooldown {:.3g} s", cooldown) : ""));
+        }
+        double busy = 0.0, perTroop = 0.0;
+        for (const TroopSkill& u : uses)
+            if (u.cooldown > 0.0) {
+                const double perSecond = 1.0 / std::max(u.cooldown, 1.0 / u.speed);
+                busy += perSecond / u.speed;
+                perTroop += perSecond * u.hit;
+                r.breakdown.add("Troops", std::format("{} whenever ready: {:.3g} a second", u.skill->name, perSecond));
+            }
+        const auto fillers = std::ranges::count_if(uses, [](const TroopSkill& u) { return u.cooldown <= 0.0; });
+        for (const TroopSkill& u : uses)
+            if (u.cooldown <= 0.0) {
+                const double perSecond = std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * u.speed;
+                perTroop += perSecond * u.hit;
+                r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", u.skill->name, perSecond));
+            }
+        r.hitDps = r.dps = perTroop * s.troops;
+        r.castsPerSecond = 0.0;
+        r.breakdown.add("DPS", std::format("{} troops x {:.4g} = {:.4g} DPS", s.troops, perTroop, r.dps));
+        return r;
     }
 
     // --- Speed and projectiles ---------------------------------------------------------------------

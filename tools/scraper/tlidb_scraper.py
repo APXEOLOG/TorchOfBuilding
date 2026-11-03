@@ -12,6 +12,7 @@ Usage:
     python tlidb_scraper.py tables Talent            # generic table dump of any index page
     python tlidb_scraper.py --delay 6 ids            # game ids of bases, legendaries, affixes -> data/json/item_ids.json
     python tlidb_scraper.py --delay 6 canvas         # Noble/Magnificent support tiers -> skills.json "tiers"
+    python tlidb_scraper.py minions                  # Synthetic Troop minion skills + stat table -> data/json/minions.json
 """
 
 from __future__ import annotations
@@ -1121,6 +1122,67 @@ def cmd_modules(f: Fetcher) -> None:
     write_json("module_affixes.json", affixes)
 
 
+def parse_minion_table(html: str) -> dict | None:
+    """A summon skill page's "Minion" tab: the minion's fixed stats ("Critical strike rating: 500") and its per-level
+    table (skill_level, hp, damage, armour). None when the page has no such tab (the Modules)."""
+    soup = BeautifulSoup(html, "html.parser")
+    pane = soup.select_one("div#Minion")
+    if pane is None:
+        return None
+    fixed: dict[str, float] = {}
+    for span in pane.select("span.btn"):
+        if m := re.fullmatch(r"([A-Za-z_ ]+):\s*(-?[\d.]+)", span.get_text(strip=True)):
+            fixed[m.group(1).strip()] = float(m.group(2))
+    levels = []
+    for table in pane.find_all("table"):
+        heads = [th.get_text(strip=True).lower() for th in table.select("thead th")]
+        if not heads:   # tlidb puts the header row in the body
+            first = table.find("tr")
+            heads = [td.get_text(strip=True).lower() for td in first.find_all(["td", "th"])] if first else []
+        if heads[:1] != ["skill_level"]:
+            continue
+        for tr in table.find_all("tr"):
+            cells = [td.get_text(strip=True) for td in tr.find_all("td")]
+            if len(cells) == len(heads) and cells[0].isdigit():
+                levels.append({h: float(c) if "." in c else int(c) for h, c in zip(heads, cells)})
+    for row in levels:
+        row["level"] = row.pop("skill_level")
+    return {"fixed": fixed, "levels": levels}
+
+
+def cmd_minions(f: Fetcher) -> None:
+    """Synthetic Troop minions: each troop skill's minion skills (its card's "Minion Skill:" links) and the minion
+    stat table. Only Summon Machine Guard, Spider Tank and Grim Phantom have a Minion tab on tlidb; the owner
+    (2026-11-03, in game) found the Modules' troops scale the same, so one Synthetic Troop table serves all."""
+    skills = json.loads((JSON_DIR / "skills.json").read_text(encoding="utf-8"))
+    troops: dict[str, dict] = {}
+    minion_skills: dict[str, dict] = {}
+    tables: list[tuple[str, dict]] = []
+    for name, card in skills.items():
+        if card.get("category") != "active" or "Synthetic Troop" not in card.get("tags", []):
+            continue
+        html = f.get(card["slug"])
+        block = re.search(r"Minion Skill:(.*?)</div>\s*</div>", html, re.S)
+        links = re.findall(r'href="([^"#/?]+)"[^>]*>([^<]+)</a>', block.group(1)) if block else []
+        troops[name] = {"minion_skills": [n.strip() for _, n in links]}
+        for slug, n in links:
+            if n.strip() not in minion_skills:
+                s = parse_skill(slug, f.get(slug))
+                minion_skills[s["name"]] = {k: s[k] for k in ("slug", "tags", "stats", "description", "id") if k in s}
+                if s["levels"] and "added_damage_effectiveness" in s["levels"][0]:
+                    minion_skills[s["name"]]["added_damage_effectiveness"] = s["levels"][0]["added_damage_effectiveness"]
+        if table := parse_minion_table(html):
+            tables.append((name, table))
+    if not tables:
+        raise RuntimeError("no Minion tab on any troop skill page")
+    for other, table in tables[1:]:
+        if table["levels"] != tables[0][1]["levels"]:
+            print(f"  warning: {other}'s Minion table differs from {tables[0][0]}'s", file=sys.stderr)
+    stats = tables[0][1]
+    print(f"  {len(troops)} troop skills, {len(minion_skills)} minion skills, {len(stats['levels'])} table levels")
+    write_json("minions.json", {"synthetic_troop": stats, "troops": troops, "skills": minion_skills})
+
+
 def cmd_skilltypes(f: Fetcher) -> None:
     """Marks each skill in skills.json "active" or "passive" from tlidb's Active Skill and Passive Skill index
     pages (each row's own link; links inside a row, such as a Spirit Magus's minion skills, are not rows)."""
@@ -1376,6 +1438,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("followers")
     sub.add_parser("skilltypes")
     sub.add_parser("modules")
+    sub.add_parser("minions")
     sub.add_parser("images")
     ic = sub.add_parser("icons"); ic.add_argument("--size", type=int, default=96, help="icon size in px (default 96)")
     args = ap.parse_args(argv)
@@ -1411,6 +1474,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_skilltypes(f)
     elif args.cmd == "modules":
         cmd_modules(f)
+    elif args.cmd == "minions":
+        cmd_minions(f)
     elif args.cmd == "slates":
         cmd_slates(f)
     elif args.cmd == "prisms":

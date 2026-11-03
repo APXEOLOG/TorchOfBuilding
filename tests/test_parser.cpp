@@ -1365,8 +1365,11 @@ TEST_CASE("Defence lines: resistances, Max Resistance, Block Ratio, Armor's non-
     CHECK(max.mods[0].stat == "MaxColdResistance");
     CHECK(parseModLine("+5% Block Ratio Upper Limit").mods[0].stat == "MaxBlockRatio");
     CHECK(parseModLine("+12% Armor Effective Rate against non-Physical Damage").mods[0].stat == "ArmorNonPhysicalRate");
-    // Minions' lines are still not the player's.
-    CHECK(parseModLine("+26% Minion Max Life").inert);
+    // Minions' lines are not the player's: their mods need the Minion tag, which only troops' skills carry.
+    const ParseResult minionLife = parseModLine("+26% Minion Max Life");
+    REQUIRE(minionLife.ok);
+    CHECK(minionLife.mods[0].stat == "MaxLife");
+    CHECK((minionLife.mods[0].requiredTags & bit(SkillTag::Minion)) != 0);
 }
 
 TEST_CASE("Clear-cut wordings: gear crit, additional Skill Effect Duration, unarmed, card facts") {
