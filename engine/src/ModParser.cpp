@@ -1313,6 +1313,34 @@ const std::vector<Rule>& rules() {
                              out.push_back(make("InflictParalysis", ModType::Flag, std::stod(m[1].str())));
                              return true;
                          }});
+        // Granted Focus buffs and Origins (owner, 2026-11-03: the card's buff or Origin lines at that level, which count
+        // as being affected by Focus or Origin of Spirit Magus): "Gains Lv. 20 Precise: Acuteness Focus Buff", "Has Lv. 20
+        // Precise: Corrosion Focus Buff", "Gains the Origin of Spirit Magus Effect of a Lv. 20 Fire Magus", "Has Lv. 20
+        // Erosion Magus Origin of Spirit Magus Effect" (Build.cpp).
+        r.push_back(Rule{re(R"(^(?:gains|has) lv\. (\d+) (.+ focus) buff$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("GrantFocusBuff", ModType::Flag, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(?:gains the origin of spirit magus effect of a lv\. (\d+) (\w+) magus|has lv\. (\d+) (\w+) magus origin of spirit magus effect)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("GrantOrigin", ModType::Flag, std::stod(m[1].matched ? m[1].str() : m[3].str()));
+                             mod.group = "summon " + (m[2].matched ? m[2].str() : m[4].str()) + " magus";
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Three-Eyed Cat: "+30% additional damage when simultaneously affected by Aura, Focus, and Origin of Spirit Magus".
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage when simultaneously affected by aura, focus, and origin of spirit magus$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"", false, "auras", 1.0});
+                             mod.conditions.push_back({"affected by focus"});
+                             mod.conditions.push_back({"affected by origin of spirit magus"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Granted skills: "You have a Lv. 20 Precise Spell Amplification."
         r.push_back(Rule{re(R"(^you have a lv\. (\d+) (.+)$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -1606,14 +1634,25 @@ const std::vector<Rule>& rules() {
                              return true;
                          }});
         // "Gains 10% - 20% of the added Flat Damage's value as Base Ignite Damage".
-        r.push_back(Rule{re(std::string("^gains ") + kNum + "% ?- ?" + kNum +
-                            R"(% of the added flat damage's (?:base )?(?:value as )?base (ignite|wilt|trauma) damage$)"),
+        // Confusion Elemental Belt: "When Strength is greater than Dexterity, gains 25% - 60% of the added Flat Damage's
+        // value as Base Trauma Damage" (the attributes as SkillDps works them out). King Lionheart's Ambition: "... Base
+        // value as Ailment Damage": all three. The added Flat Damage is the "Adds X-Y" lines before the skill's
+        // effectiveness (owner, 2026-11-03, ASSUMED: needs an in-game test).
+        r.push_back(Rule{re(std::string(R"(^(?:when (strength|dexterity|intelligence) is greater than (strength|dexterity|intelligence), )?gains )") +
+                            kNum + "% ?- ?" + kNum +
+                            R"(% of the added flat damage's (?:base )?(?:value as )?(?:base )?(ignite|wilt|trauma|ailment) damage$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                             Mod lo = make("AilmentFromFlatMin", ModType::Base, std::stod(m[1].str()));
-                             Mod hi = make("AilmentFromFlatMax", ModType::Base, std::stod(m[2].str()));
-                             lo.group = hi.group = m[3].str();
-                             out.push_back(std::move(lo));
-                             out.push_back(std::move(hi));
+                             const std::string which = m[5].str();
+                             for (const char* ailment : {"ignite", "wilt", "trauma"}) {
+                                 if (which != "ailment" && which != ailment) continue;
+                                 Mod lo = make("AilmentFromFlatMin", ModType::Base, std::stod(m[3].str()));
+                                 Mod hi = make("AilmentFromFlatMax", ModType::Base, std::stod(m[4].str()));
+                                 lo.group = hi.group = ailment;
+                                 for (Mod* mod : {&lo, &hi})
+                                     if (m[1].matched) mod->conditions.push_back({"", false, m[1].str() + " over " + m[2].str(), 1e-9});
+                                 out.push_back(std::move(lo));
+                                 out.push_back(std::move(hi));
+                             }
                              return true;
                          }});
         // Chances: "+3% Wilt chance", "+3% chance to inflict Trauma", "+3% chance to Ignite targets",
@@ -2345,7 +2384,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         s.find("records") == std::string::npos)
         result.effectStat = "RealmOfMercuryEffect";
     // A Spirit Magus summon's Origin, a buff on the summoner, scaled by "Origin of Spirit Magus effect".
-    static const std::regex kOrigin = re(R"(^gains origin of [a-z ]+?: (.+?)(?: to the summoner)?$)");
+    // Fire Magus words it "Gains Origin of Fire, giving the summoner +115 Attack and Spell Critical Strike Rating".
+    static const std::regex kOrigin = re(R"(^gains origin of [a-z ]+?(?::|, giving the summoner) (.+?)(?: to the summoner)?$)");
     if (std::smatch om; std::regex_match(s, om, kOrigin)) {
         s = std::string(om[1].str());
         result.playerBuff = true;
@@ -2445,9 +2485,32 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         const std::string pct = m[1].matched ? m[1].str() : (m[2].matched ? m[2].str() : m[3].str()) + "% additional damage";
         s = pct + " for every terra charge consumed";
     }
+    // A follower Origin mod's name ahead of its text: "Elemental Intensification : +12% Elemental Damage ...".
+    static const std::regex kModName = re(R"(^[a-z' -]+ : (.+)$)");
+    s = std::regex_replace(s, kModName, "$1");
     // Selena, Storm Field and Tidewell lines whose "up to" / "for every" / "stacks up to" are not a cap or a per-stat
     // on another line: rewritten whole so the condition splitting leaves them alone.
     static const std::vector<std::pair<std::regex, std::string>> kWhole = {
+        // Follower Origin Tartarus mods (owner, 2026-11-03: their buffs to allies and debuffs on the target are always up
+        // while the follower uses that skill).
+        {re(R"(^(.+) for (?:this unit and |the follower and )?(?:nearby )?allies for [\d.]+ ?s(?: when this skill hits(?: an enemy)?)?$)"), "$1"},
+        {re(R"(^(.+) for (?:this unit and )?allies when a steep strike from this skill hits an enemy\. lasts [\d.]+ ?s$)"), "$1"},
+        {re(R"(^(.+) for allies against enemies affected by this skill for [\d.]+ ?s after casting this skill$)"), "$1"},
+        {re(R"(^(.+) for you when this skill deals damage\. lasts [\d.]+ ?s$)"), "$1"},
+        {re(R"(^(.+) for the follower and you$)"), "$1"},
+        {re(R"(^\+?([\d.]+)% infiltration effect taken for the target for [\d.]+ ?s when this skill hits an enemy$)"),
+         "+$1% infiltration effect taken by enemies for 4 s when the supported skill deals damage"},
+        {re(R"(^this skill inflicts (fire|cold|lightning) infiltration upon dealing damage$)"), "inflicts $1 infiltration when this skill hits"},
+        {re(R"(^inflicts (fire|cold|lightning) infiltration when this skill deals damage to enemies with 1 or more frostbite rating$)"),
+         "inflicts $1 infiltration when this skill hits"},
+        {re(R"(^(?:the follower and nearby allies|this unit and allies) gain hasten for [\d.]+ ?s (?:when casting this skill|when this skill is used)$)"),
+         "has hasten"},
+        {re(R"(^the follower and nearby allies gain attack aggression for [\d.]+ ?s for every \d+ steep strikes cast by this skill$)"),
+         "gains attack aggression on hit"},
+        {re(R"(^there is a \+?[\d.]+% chance for this unit and allies to gain spell aggression for [\d.]+ ?s when this skill is cast$)"),
+         "has spell aggression"},
+        {re(R"(^generates a shocked terra when casting this skill\. allies on the ground gain lucky damage for [\d.]+ ?s$)"), "lucky damage"},
+        {re(R"(^enemies within [\d.]+ ?m take (.+)$)"), "enemies take $1"},
         // Gear wordings of lines the parser reads in another form. "Nearby enemies within 15 m have Frail" is Frail on
         // the dummy (in range of every area, as elsewhere); "when channeling" is "while channeling"; Paralyze is
         // Paralysis; "every 5% of Attack Block" is Attack Block Chance.
@@ -3037,6 +3100,21 @@ const std::vector<Rule>& wholeLineRules() {
                              Mod mod = make("BlessingCastBonus", ModType::Base, std::stod(m[3].str()));
                              mod.group = capitalised(m[1].str()) + "|" + m[2].str();
                              if (m[4].matched) mod.damageTypes = damageTypeMaskFromString(m[4].str()).value_or(0);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Bladerunner: "Consumes 1 stack of Agility Blessing when casting an Attack Skill" (SkillDps: the stacks held, and
+        // "consumed recently").
+        r.push_back(Rule{re(R"(^consumes (\d+) stacks? of (focus|agility|tenacity) blessing when casting an? (\w+) skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& error) {
+                             const auto tag = skillTagFromString(m[3].str());
+                             if (!tag) {
+                                 error = "unknown skill tag '" + m[3].str() + "'";
+                                 return false;
+                             }
+                             Mod mod = make("BlessingConsumePerCast", ModType::Base, std::stod(m[1].str()));
+                             mod.group = capitalised(m[2].str());
+                             mod.requiredTags = bit(*tag);
                              out.push_back(std::move(mod));
                              return true;
                          }});
@@ -3763,6 +3841,108 @@ const std::vector<Rule>& wholeLineRules() {
                              return true;
                          }});
         // "Main Skill is supported by Lv. 39 Cataclysm" (gear): the loader adds that support to the main skill.
+        // Follower Origin mods with two parts (owner, 2026-11-03: always up while the follower uses the skill).
+        // "Inflicts Frail on enemies and +50% Frail Effect taken by enemies when casting this skill".
+        r.push_back(Rule{re(R"(^inflicts frail on enemies and \+?([\d.]+)% frail effect taken by enemies when casting this skill$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("InflictFrail", ModType::Flag, 1.0));
+                             out.push_back(make("FrailEffect", ModType::Increased, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "This skill will grant +5% Warcry Effect to allies for every time a Warcry Skill was cast recently. Stacks up to
+        // 6 times": the follower's own Warcries, at max stacks (ASSUMED: it casts them often enough).
+        r.push_back(Rule{re(R"(^this skill will grant \+?([\d.]+)% warcry effect to allies for every time a warcry skill was cast recently\. stacks up to (\d+) times?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("WarcryEffect", ModType::Increased, std::stod(m[1].str()) * std::stod(m[2].str())));
+                             return true;
+                         }});
+        // Eruption supports: "When the supported skill drops Comets, if Spell Burst is at max stacks, you can consume
+        // Spell Burst. +100% additional Hit Damage for this wave of Comets for each stack consumed" (Fire Bombs, Torrents,
+        // Currents, Area Damage). Owner, 2026-11-03: a wave that finds Spell Burst full takes the bonus per stack (SkillDps).
+        r.push_back(Rule{re(R"(^when the supported skill (?:drops comets|erupts fire bombs|erupts torrents|generates currents|deals area damage), )"
+                            R"(if spell burst is at max stacks, you can consume spell burst\. \+?([\d.]+)% additional hit damage for (?:this|these) .+? for each stack consumed$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("WaveSpellBurst", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Double, Triple and Quadruple Damage (owner, 2026-11-03): "+5% chance to deal Triple Damage for Attack Skills"
+        // (rolled first), "For every 1% overflown Double Damage Chance, there is a 1% chance to deal Quadruple Damage
+        // instead", "+100% chance to deal Double Damage after inflicting 10 stack(s) of Deterioration. Lasts for 10s" (up
+        // while the build inflicts that many in 10 s), "+4% Attack and Cast Speed when dealing Double Damage recently, up
+        // to +4 stack(s)" (a stack per Double Damage hit of the last 4 s). SkillDps.
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to deal (double|triple) damage for (\w+) skills( when holding a two-handed weapon)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& error) {
+                             const auto tag = skillTagFromString(m[3].str());
+                             if (!tag) {
+                                 error = "unknown skill tag '" + m[3].str() + "'";
+                                 return false;
+                             }
+                             Mod mod = make(m[2].str() == "triple" ? "TripleDamageChance" : "DoubleDamageChance", ModType::Base,
+                                            std::stod(m[1].str()));
+                             mod.requiredTags = bit(*tag);
+                             if (m[4].matched) mod.conditions.push_back({"holding a two-handed weapon"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to deal triple damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TripleDamageChance", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^for every 1% overflown double damage chance, there is a 1% chance to deal quadruple damage instead$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("QuadrupleFromOverflow", ModType::Flag, 1.0));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% chance to deal double damage after inflicting (\d+) stacks? of deterioration\. lasts for ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("DoubleDamageChance", ModType::Base, std::stod(m[1].str()));
+                             mod.conditions.push_back({"", false, "deterioration stacks in " + m[3].str() + " s", std::stod(m[2].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% attack and cast speed when dealing double damage recently, up to \+?(\d+) stacks?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                                 Mod mod = make(stat, ModType::Increased, std::stod(m[1].str()));
+                                 mod.per = PerStat{.var = "double damage hits recently", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        // Gear that supports other skills (owner, 2026-11-03: these gain level bonuses like a socketed support; "first"
+        // and "last" are the Skills tab's slot order). Lonesome: "If only 1 Ring is equipped, the Main Skill is supported
+        // by a Lv. 10 Added Cold Damage". Headless Crown: "The first 2 Passive Skill slots are supported by Lv. 40 Precise:
+        // Restrain" ("last 2", "All Passive Skill slots"). "Demolisher Skills are supported by Lv. 35 Quick Return".
+        r.push_back(Rule{re(R"(^if only 1 ring is equipped, the main skill is supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SupportMainSkill", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             mod.conditions.push_back({"only 1 ring equipped"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(?:the )?(first (\d+)|last (\d+)|all) passive skill slots are supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SupportPassiveSlots", ModType::Base, std::stod(m[4].str()));
+                             const std::string which = m[2].matched ? "first " + m[2].str() : m[3].matched ? "last " + m[3].str() : "all";
+                             mod.group = which + "|" + m[5].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(\w+) skills are supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& error) {
+                             const auto tag = skillTagFromString(m[1].str());
+                             if (!tag) {
+                                 error = "unknown skill tag '" + m[1].str() + "'";
+                                 return false;
+                             }
+                             Mod mod = make("SupportTaggedSkills", ModType::Base, std::stod(m[2].str()));
+                             mod.group = m[3].str();
+                             mod.requiredTags = bit(*tag);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^(?:the |your )?main skill is supported by (?:a )?lv\. (\d+) (.+?)\.?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              Mod mod = make("SupportMainSkill", ModType::Base, std::stod(m[1].str()));
@@ -4121,6 +4301,86 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(std::move(damage));
                              out.push_back(std::move(effect));
                              return true;
+                         }});
+        // Focus skills, set 2 (owner, 2026-11-03). "+30 Focus Pts required to trigger the supported skill": what a strike
+        // spends (SkillDps).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+) focus pts required to trigger(?: the supported skill)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("FocusPtsRequired", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // "+40% additional Thunder Focus Damage": that Focus skill's strikes (and its Precise form's).
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional (acuteness|corrosion|ice|thunder|flame) focus damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             std::string name = m[2].str();
+                             name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                             for (const std::string& skill : {name + " Focus", "Precise: " + name + " Focus"}) {
+                                 Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                                 mod.skillScope = skill;
+                                 out.push_back(std::move(mod));
+                             }
+                             return true;
+                         }});
+        // Mortal's Reverie: Transcendence for 4 s per N Focus Pts one skill spends; its "while Transcendence is active"
+        // lines and the extra trigger chance (SkillDps works out the uptime per Focus skill).
+        r.push_back(Rule{re(R"(^for every ([\d.]+) focus pts of the same skill consumed, gain transcendence for ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("TranscendencePer", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional focus speed and \+?[\d.]+% focus skill area while transcendence is active$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("FocusSpeed", ModType::Additional, std::stod(m[1].str()));
+                             mod.conditions.push_back({"transcendence"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage for focus skills while transcendence is active$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Focus);
+                             mod.conditions.push_back({"transcendence"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^in transcendence, when a focus skill is triggered, there is a ([\d.]+)% chance to trigger it an additional time\. )"
+                            R"(([\d.]+)% of the focus speed bonus is also applied to the additional trigger chance$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("TranscendenceRetrigger", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // "For every 100 Focus Pts gained by the supported skill recently, +3.3% additional damage. Stacks up to 20 times"
+        // (its Pts of the last 4 s) and "For every 10 Focus Pts consumed by the supported skill, +4% additional damage"
+        // (what one strike spends): vars SkillDps sets for the strike.
+        r.push_back(Rule{re(R"(^for every ([\d.]+) focus pts gained(?: by the supported skill)? recently, \+ ?([\d.]+)% additional damage\.? stacks up to (\d+) times?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             mod.per = PerStat{.var = "focus pts gained recently", .per = std::stod(m[1].str()),
+                                               .maxSteps = std::stod(m[3].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^for every ([\d.]+) focus pts consumed(?: by the supported skill)?, \+?([\d.]+)% additional damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             mod.per = PerStat{.var = "focus pts consumed", .per = std::stod(m[1].str())};
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Flame Focus: Flint: Melting Strike in place of the explosion, set off by other skills' hits (Build.cpp).
+        r.push_back(Rule{re(R"(^(?:the supported skill )?no longer causes explosions, but will cast melting strike on enemies instead$)"),
+                         [flagMod](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("MeltingStrike", out); }});
+        r.push_back(Rule{re(R"(^when the supported skill's focus pts reach 100 ?, other skills consume 100 focus pts on hit and trigger the supported skill$)"),
+                         [flagMod](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("FocusOnHit", out); }});
+        // tlidb runs the two together with a literal backslash-n on the support's card.
+        r.push_back(Rule{re(R"(^(?:the supported skill )?no longer causes explosions, but will cast melting strike on enemies instead\\n)"
+                            R"(when the supported skill's focus pts reach 100 ?, other skills consume 100 focus pts on hit and trigger the supported skill$)"),
+                         [flagMod](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             return flagMod("MeltingStrike", out) && flagMod("FocusOnHit", out);
                          }});
         // Lich's Stab In The Back: a Main Skill cast while Blur is active spends it for its bonus. How many casts get it
         // depends on how Blur comes back (owner, 2026-11-03; SkillDps).
@@ -4911,6 +5171,23 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         R"(after this skill reaches 100 focus pts, .*|upon reaching 100 focus pts, creates an ice storm .*|)"
         R"(when corrosion orb is active, casting other skills will consume [\d.]+ focus pts .*|)"
         R"(for every 1% focus speed, \+1% focus pts gained, up to \+[\d.]+%.*|projectile duration: [\d.]+ ?s|)"
+        // "+30 Max Focus Pts" comes with "+30 Focus Pts required" (Dull Pain, Piercing Agony, Overflow): only that counts.
+        R"([+-]?[\d.]+ max focus pts(?: for the supported skill)?|)"
+        // Flint ends the defeat trigger (the dummy never dies anyway).
+        R"((?:the supported skill )?no longer consumes focus pts or triggers the supported skill upon defeating an enemy|)"
+        // More Numbed stacks: the dummy already sits at its max 10 (owner).
+        R"((?:for every [\d.]+ focus pts consumed by the supported skill, (?:the supported skill )?)?inflicts [\d.]+ additional stacks? of numbed on hit|)"
+        // Follower Origin mods that only change the follower's own skill (its damage is not counted; its buffs are always
+        // up while it uses the skill, owner 2026-11-03).
+        R"(black hole now affects four directions: front, back, left, and right|this skill fires projectiles in a ring|)"
+        R"(steep strikes from this skill (?:affect 8 directions simultaneously|hit \d+ additional areas?)|)"
+        R"(\+[\d.]+ ?s cooldown(?: for this skill)?, and it cannot trigger spell burst|this skill explodes after [\d.]+ ?s|)"
+        R"((?:silences|disarms) this unit for [\d.]+ ?s after casting this skill\. .*|)"
+        R"(when casting this skill, there is a [\d.]+% chance to trigger it one additional time.*|)"
+        R"(projectiles from this skill return to the caster and always penetrate|)"
+        R"(\+\d+ max projectile amplification stacks|projectile amplification gains an additional base effect: .*|)"
+        R"(followers gain \+[\d.]+% reaping duration for every .*|triggers a random follower warcry when casting this skill|)"
+        R"(adds [\d.]+-[\d.]+ ailment base damage(?: to this skill)?|)"
         // Flame Focus strikes only on a defeat.
         R"(this skill gains [\d.]+ focus pts when inflicting ignite\b.*|)"
         // The dummy is an Elite: effects that only pick Elites as targets.
@@ -5283,6 +5560,10 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     static const std::regex kLifeConsumedPct =
         re(R"(^(.*) if you have consumed more than \+?([\d.]+)% (?:of max )?life recently$)");
     static const std::regex kLifeConsumedPoints = re(R"(^(.*) if more than ([\d.]+) life has been consumed recently$)");
+    // "+50% Numbed Effect if Agility Blessing was consumed recently" (owner, 2026-11-03: up while something consumes that
+    // Blessing; SkillDps sets the flag).
+    static const std::regex kBlessingConsumed = re(R"(^(.*) if (focus|agility|tenacity) blessing was consumed recently$)");
+    static const std::regex kBlessingConsumedFirst = re(R"(^if (focus|agility|tenacity) blessing was consumed recently, (.*)$)");
     static const std::regex kIfYouHave = re(R"(^(.*) if you have (.+)$)");
     static const std::regex kComboConsumed =
         re(R"(^(.*) if the combo finisher cast recently consumes at least (\d+) combo points?$)");
@@ -5461,6 +5742,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         } else if (std::regex_match(s, m, kTriggered)) {
             conditions.push_back({"skill triggered"});
             s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kBlessingConsumed)) {
+            conditions.push_back({m[2].str() + " blessing consumed recently"});
+            s = m[1].str();
+            changed = true;
+        } else if (std::regex_match(s, m, kBlessingConsumedFirst)) {
+            conditions.push_back({m[1].str() + " blessing consumed recently"});
+            s = m[2].str();
             changed = true;
         } else if (std::regex_match(s, m, kLifeConsumedPct)) {
             conditions.push_back({{}, false, "life consumed recently", std::stod(m[2].str()) + 1e-6});

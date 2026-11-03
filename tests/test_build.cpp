@@ -6281,3 +6281,84 @@ TEST_CASE("Focus Effect scales a Focus skill's buff (owner, 2026-11-03)") {
     CHECK(run({"When Focus Skills are equipped in the Active Skill Slot: +30% additional Focus Skill Damage, -10% Focus "
                "Buff Effect"}).hitDps == Approx(plain * 1.2));
 }
+
+// The owner's answers to the second set of coverage questions (2026-11-03).
+TEST_CASE("Set 2 rulings: Focus supports, Transcendence, Melting Strike (owner, 2026-11-03)") {
+    auto girth = [](const char* focus, nlohmann::json supports, std::initializer_list<const char*> extra = {}) {
+        std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Girth_Rosa.json");
+        nlohmann::json build = nlohmann::json::parse(in);
+        build["skills"]["main"] = "Berserking Blade";
+        build["skills"]["passive"][3] = {{"name", focus}, {"supports", supports}};
+        for (const char* l : extra) build["extra_lines"].push_back(l);
+        build["config"]["vars"]["metres moved per second"] = 8.0;   // Thunder Focus: 20 Pts a second
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    auto said = [](const SkillDpsResult& r, const std::string& text) {
+        return std::ranges::any_of(r.breakdown.sections.at("DPS"), [&](const std::string& l) { return l.find(text) != std::string::npos; });
+    };
+    const nlohmann::json none = nlohmann::json::array();
+    // "+30 Focus Pts required to trigger the supported skill" (Dull Pain): each Acute Strike spends 130 of the 125 a second.
+    CHECK(said(girth("Acuteness Focus", none, {"+30 Focus Pts required to trigger the supported skill"}),
+               "Acuteness Focus: 125 Focus Pts a second, 0.962 strikes a second"));
+    // "+40% additional Thunder Focus Damage": that Focus skill's strikes only.
+    const SkillDpsResult thunder = girth("Thunder Focus", none, {});
+    const SkillDpsResult boosted = girth("Thunder Focus", none, {"+40% additional Thunder Focus Damage"});
+    CHECK(boosted.focusDps > thunder.focusDps);
+    CHECK(boosted.hitDps == Approx(thunder.hitDps));
+    // Mortal's Reverie: Transcendence 4 s per 1000 Pts spent: Acuteness spends 125 a second, so it is up half the time.
+    CHECK(said(girth("Acuteness Focus", none, {"For every 1000 Focus Pts of the same skill consumed, gain Transcendence for 4 s"}),
+               "Transcendence up 50%"));
+    // Flame Focus: Flint: Melting Strike on hit, 15 Pts per Ignite inflicted.
+    const SkillDpsResult flame = girth("Flame Focus", none, {"+100% chance to Ignite targets"});
+    CHECK(flame.focusDps == 0.0);   // a defeat sets it off
+    const SkillDpsResult flint = girth("Flame Focus", {{{"name", "Flame Focus: Flint (Magnificent)"}}}, {"+100% chance to Ignite targets"});
+    CHECK(flint.focusDps > 0.0);
+    CHECK(said(flint, "Flame Focus: 90.1 Focus Pts a second, 0.901 strikes a second"));   // 6.01 hits x 15 Pts
+}
+
+TEST_CASE("Set 2 rulings: granted buffs, Triple and Quadruple Damage, Spell Burst on waves (owner, 2026-11-03)") {
+    // "Gains Lv. 20 Precise: Acuteness Focus Buff": its +15.6% additional Physical Damage, no strikes.
+    GameData data = attackData();
+    data.skills["Precise: Acuteness Focus"] = *gameData().skill("Precise: Acuteness Focus");
+    data.skills["Summon Thunder Magus"] = *gameData().skill("Summon Thunder Magus");
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const SkillDpsResult plain = run({});
+    const SkillDpsResult focus = run({"Gains Lv. 20 Precise: Acuteness Focus Buff"});
+    CHECK(focus.hitDps == Approx(plain.hitDps * 1.156));
+    CHECK(focus.focusDps == 0.0);
+    // "Gains the Origin of Spirit Magus Effect of a Lv. 20 Thunder Magus": +7.25% additional damage per hit.
+    CHECK(run({"Gains the Origin of Spirit Magus Effect of a Lv. 20 Thunder Magus"}).averageHit == Approx(plain.averageHit * 1.0725));
+    // Three-Eyed Cat needs an Aura, Focus and an Origin at once; the granted ones count.
+    const char* cat = "+30% additional damage when simultaneously affected by Aura, Focus, and Origin of Spirit Magus";
+    CHECK(run({cat, "Gains Lv. 20 Precise: Acuteness Focus Buff"}).hitDps == Approx(focus.hitDps));
+    nlohmann::json withAura = attackBuild(false, false);
+    withAura["config"]["vars"]["auras"] = 1;
+    withAura["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                 {"lines", {cat, "Gains Lv. 20 Precise: Acuteness Focus Buff",
+                                            "Has Lv. 20 Thunder Magus Origin of Spirit Magus Effect"}}});
+    nlohmann::json noCat = withAura;
+    noCat["items"].back()["lines"].erase(0);
+    CHECK(calculateMainSkillDps(loadBuild(data, withAura)).hitDps ==
+          Approx(calculateMainSkillDps(loadBuild(data, noCat)).hitDps * 1.3));
+
+    // Triple Damage rolled first: 50% Triple, else Double at 50%: 0.5 x 3 + 0.5 x 1.5 = 2.25 against 1.
+    CHECK(run({"+50% chance to deal Triple Damage", "+50% chance to deal Double Damage"}).hitDps ==
+          Approx(plain.hitDps * 2.25));
+    // The Double chance past 100% is the Quadruple chance: 150% gives half the hits x4, half x2.
+    CHECK(run({"+150% chance to deal Double Damage",
+               "For every 1% overflown Double Damage Chance, there is a 1% chance to deal Quadruple Damage instead"}).hitDps ==
+          Approx(plain.hitDps * 3.0));
+
+    // Spell Burst spent by eruption waves: Flame Jet erupts twice a second, Spell Burst (3) fills every 2 s, so a
+    // quarter of the waves take +100% x 3.
+    const double jet = skillWith("Test Jet", {"+3 Max Spell Burst"}).hitDps;
+    CHECK(skillWith("Test Jet", {"+3 Max Spell Burst", "When the supported skill erupts Fire Bombs, if Spell Burst is at max "
+                                 "stacks, you can consume Spell Burst. +100% additional Hit Damage for these Fire Bombs for "
+                                 "each stack consumed"}).hitDps == Approx(jet * 1.75));
+}

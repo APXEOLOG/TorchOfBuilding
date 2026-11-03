@@ -131,12 +131,16 @@ struct SkillDpsResult {
     double critMultiplier = 1.0;
     double critHitRatio = 1.0;      // a crit hit over a non-crit one (crit multiplier x "on crit" multipliers)
     double doubleDamageChance = 0.0;
+    double tripleDamageChance = 0.0;     // rolled before Double Damage (owner, 2026-11-03)
+    double quadrupleShare = 0.0;         // of the Double Damage hits, the share that deal Quadruple instead
+    double deteriorationStacksPerSecond = 0.0;
     double cappedWindows = 0.0;     // share of 0.2 s windows over the damage cap (Config "damage cap per window")
     double unfiredBolts = 0.0;
     double multistrikeAttacks = 1.0;     // expected attacks per Multistrike chain (1 = no Multistrike)
     double spellBurstsPerSecond = 0.0;   // activations; each casts the spell Max Spell Burst times
     double spellBurstCasts = 0.0;        // casts per activation
     double frostbiteRating = 0.0;
+    double igniteChance = 0.0;      // per hit, 0-1 (Flame Focus gains Focus Pts per Ignite inflicted)
     double blurRating = 0.0;   // time-average Blur Rating (or the Config value)
     double blurCycle = 0.0;    // seconds between Blur ending or being refreshed (0 = no Blur)
     bool blurRefreshed = false;   // Valerie's refresh: lost and gained each cycle, never gone

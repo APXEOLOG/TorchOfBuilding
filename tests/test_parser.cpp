@@ -1897,3 +1897,47 @@ TEST_CASE("Owner's answers of 2026-11-03: return, Legendary units, Stab In The B
     CHECK(one("+55% buff effect for the supported skill").stat == "FocusEffect");
     CHECK(one("+30% Focus Buff Effect").stat == "FocusEffect");
 }
+
+TEST_CASE("Set 2 rulings: the lines they read (owner, 2026-11-03)") {
+    auto one = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << " -> " << r.error);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.inert);
+        return r.mods;
+    };
+    // S1: Focus.
+    CHECK(one("+30 Focus Pts required to trigger the supported skill").at(0).stat == "FocusPtsRequired");
+    CHECK(parseModLine("+30 Max Focus Pts for the supported skill").inert);
+    CHECK(one("+40% additional Thunder Focus Damage").at(1).skillScope == "Precise: Thunder Focus");
+    CHECK(one("For every 100 Focus Pts gained by the supported skill recently, +3.3% additional damage. Stacks up to 20 times")
+              .at(0).per->var == "focus pts gained recently");
+    CHECK(one("For every 10 Focus Pts consumed by the supported skill, +4% additional damage").at(0).per->var == "focus pts consumed");
+    // S2: granted buffs.
+    CHECK(one("Gains Lv. 20 Precise: Acuteness Focus Buff").at(0).stat == "GrantFocusBuff");
+    CHECK(one("Has Lv. 20 Erosion Magus Origin of Spirit Magus Effect").at(0).group == "summon erosion magus");
+    // S3: gear-granted supports.
+    const Mod lonesome = one("If only 1 Ring is equipped, the Main Skill is supported by a Lv. 10 Added Cold Damage").at(0);
+    CHECK(lonesome.stat == "SupportMainSkill");
+    CHECK(lonesome.conditions.at(0).flag == "only 1 ring equipped");
+    CHECK(one("The first 2 Passive Skill slots are supported by Lv. 40 Precise: Restrain").at(0).group == "first 2|precise: restrain");
+    CHECK(one("Demolisher Skills are supported by Lv. 35 Quick Return.").at(0).requiredTags == bit(SkillTag::Demolisher));
+    // S4: Triple Damage for Attack Skills with a two-handed weapon.
+    const Mod triple = one("+5% chance to deal Triple Damage for Attack Skills when holding a Two-Handed Weapon").at(0);
+    CHECK(triple.stat == "TripleDamageChance");
+    CHECK(triple.conditions.at(0).flag == "holding a two-handed weapon");
+    // S5: the attribute comparison.
+    const auto belt = one("When Strength is greater than Dexterity, gains 25% - 60% of the added Flat Damage's value as Base Trauma Damage");
+    CHECK(belt.at(0).group == "trauma");
+    CHECK(belt.at(0).conditions.at(0).var == "strength over dexterity");
+    CHECK(one("Gains 10% - 10% of the added Flat Damage's Base value as Ailment Damage").size() == 6);
+    // S6: Blessings consumed.
+    CHECK(one("Consumes 1 stack of Agility Blessing when casting an Attack Skill").at(0).stat == "BlessingConsumePerCast");
+    CHECK(one("+50% Numbed Effect if Agility Blessing was consumed recently").at(0).conditions.at(0).flag ==
+          "agility blessing consumed recently");
+    // S8: follower Origin mods.
+    CHECK(one("Elemental Intensification : +12% Elemental Damage for this unit and nearby allies for 4s when this skill hits").at(0).stat ==
+          "Damage");
+    CHECK(one("The Follower and nearby allies gain Hasten for 4s when casting this skill").at(0).stat == "Hasten");
+    CHECK(parseModLine("Steep Strikes from this skill affect 8 directions simultaneously").inert);
+}

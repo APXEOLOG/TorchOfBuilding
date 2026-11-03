@@ -97,7 +97,7 @@ bool isModelledStat(std::string_view stat) {
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
         "CannotInflictTrauma", "CannotInflictNumbed", "NoCritDamage", "NoPhysicalConversion", "NoEmpowerSkills", "SelfIgnited",
         "WiltDurationBelow", "WeaponFixedAttackSpeed", "WeaponFixedCritRating",
-        "FocusSpeed", "FocusEffect",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "FocusSpeed", "FocusEffect", "FocusPtsRequired", "TranscendencePer", "TranscendenceRetrigger", "MeltingStrike", "FocusOnHit", "GrantFocusBuff", "GrantOrigin", "SupportPassiveSlots", "SupportTaggedSkills", "TripleDamageChance", "QuadrupleFromOverflow", "BlessingConsumePerCast", "WaveSpellBurst",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -554,6 +554,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         return db.sum(ModType::Base, {stat}, ctx) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0) *
                db.more({stat}, ctx);
     };
+    // "When Strength is greater than Dexterity": each attribute less each other one.
+    for (const char* a : {"Strength", "Dexterity", "Intelligence"})
+        for (const char* b : {"Strength", "Dexterity", "Intelligence"}) {
+            std::string var = std::string(a) + " over " + b;
+            std::ranges::transform(var, var.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (a != b && !cfg.var(var)) cfg.vars[var] = attribute(a) - attribute(b);
+        }
 
     // Where the average damage roll sits in the range: n rolls keeping the best average n/(n+1) of it. Lucky rolls
     // twice (2/3), Very Lucky three times (tlidb hover: "Roll damage three times and take the most favorable result",
@@ -810,6 +817,26 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
             r.breakdown.add("Buffs", std::format("{} Blessing spent per cast: {:.2f} stacks/s gained against {:.2f} needed, "
                                                  "{:.0f}% of casts get the bonus", t, rate, demand, share * 100.0));
+        }
+        // "Consumes 1 stack of Agility Blessing when casting an Attack Skill": with the gain keeping up, the stacks stay
+        // as they are; otherwise each gained stack goes at once (ASSUMED). Any consumption makes "<Type> Blessing was
+        // consumed recently" true (owner, 2026-11-03).
+        double spentPerCast = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "BlessingConsumePerCast" && m.group == t && db.applies(m, ctx)) spentPerCast += m.value;
+        if (spentPerCast > 0.0 && !configured) {
+            const double demand = spentPerCast * castsPerSecond.value_or(0.0);
+            if (rate < demand) regular = 0.0;
+            r.breakdown.add("Buffs", std::format("{} Blessing spent on each cast: {:.2f} stacks/s gained against {:.2f} "
+                                                 "spent, {:.2f} held", t, rate, demand, regular));
+        }
+        bool consumes = spentPerCast > 0.0 || perCast > 0.0 || (t == "Focus" && base("GodsBoon") > 0.0);
+        for (const Mod& m : db.mods())
+            consumes = consumes || (m.stat == "BlessingPeriodicConsume" && m.group.starts_with(t + "|") && db.applies(m, ctx));
+        if (consumes && (rate > 0.0 || regular > 0.0)) {
+            std::string flag = t + " blessing consumed recently";
+            flag[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(flag[0])));
+            cfg.flags.try_emplace(flag, true);
         }
         for (const Mod& m : db.mods()) {
             if (m.stat != "BlessingPeriodicConsume" || !m.group.starts_with(t + "|") || !db.applies(m, ctx)) continue;
@@ -1400,6 +1427,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // "for every +1% Ignite Chance above 100%": all of that ailment's chance past 100% (owner, 2026-11-01).
     for (const char* ailment : {"ignite", "wilt", "trauma"})
         cfg.vars[std::string(ailment) + " chance above 100"] = std::max(0.0, groupSum("AilmentChance", ailment) - 100.0);
+    r.igniteChance = std::clamp(groupSum("AilmentChance", "ignite") / 100.0, 0.0, 1.0);
     // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
     // reduction does nothing here).
     if (enemyGets("InflictFireInfiltration")) {
@@ -1805,6 +1833,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Speed", std::format("Erupts every {:.3g} s{}: {:.3g} per second", interval,
                                              s.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
     }
+    // A wave (eruption) that finds Spell Burst full spends it for "+100% additional Hit Damage ... for each stack
+    // consumed" (owner, 2026-11-03). Spell Burst fills in 2 s at base Charge Speed, so 1 / recharge waves a second get
+    // Max Spell Burst x the bonus, out of the waves a second. ASSUMED: only the waves spend it.
+    if (const double wave = base("WaveSpellBurst"); wave > 0.0 && r.castsPerSecond > 0.0) {
+        const double stacks = std::floor(base("MaxSpellBurst"));
+        const double recharge = kSpellBurstRechargeSeconds / ((1.0 + db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) / 100.0) *
+                                                              db.more({"SpellBurstChargeSpeed"}, ctx));
+        const double share = stacks >= 1.0 ? std::min(1.0, 1.0 / recharge / r.castsPerSecond) : 0.0;
+        if (share > 0.0) db.add(builtin("HitDamage", ModType::Additional, wave * stacks * share, "Spell Burst on waves"));
+        r.breakdown.add("Spell Burst", std::format("Waves spend full Spell Burst: {:.0f}% of {:.3g} waves a second, +{:g}% "
+                                                   "additional Hit Damage each ({:g} stacks)", share * 100.0, r.castsPerSecond,
+                                                   wave * stacks, stacks));
+    }
 
     // Spell Sentries: each casts every sentryInterval s, sped up by Cast Frequency.
     if (sentry && !s.sentryWeaponSpeed) {
@@ -1934,6 +1975,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                              shotgun ? std::format(" (Shotgun Effect, later ones at {:g}%)", 100.0 - falloffPct)
                                                      : " (no Shotgun Effect)"));
     r.doubleDamageChance = std::min(1.0, base("DoubleDamageChance") / 100.0);
+    r.tripleDamageChance = std::clamp(base("TripleDamageChance") / 100.0, 0.0, 1.0);
+    r.quadrupleShare = flagSet("QuadrupleFromOverflow") ? std::clamp(base("DoubleDamageChance") / 100.0 - 1.0, 0.0, 1.0) : 0.0;
+    // Triple Damage is rolled first; a hit that is not Triple can be Double, and with the overflow line a Double is
+    // Quadruple at the Double chance past 100% (owner, 2026-11-03).
+    const double multipleDamage = r.tripleDamageChance * 3.0 + (1.0 - r.tripleDamageChance) *
+                                  (1.0 + r.doubleDamageChance * (1.0 + 2.0 * r.quadrupleShare));
 
     // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
     // docs/mechanics/homing_frost_bolt.md). ASSUMED (owner, 2026-10-27, to test further): a dummy test with 2
@@ -2197,6 +2244,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                        afflictionFactor;
             // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
             if (s.dotRandomRoll) v *= 0.5 + rollShare(ctx);
+            // Damage over time that lasts a while after each cast (Melting Strike's 1 s): up that share of the time.
+            if (s.dotDuration > 0.0) v *= std::min(1.0, r.castsPerSecond * s.dotDuration);
             if (s.damageType != DamageType::Physical)
                 v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
             r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
@@ -2310,6 +2359,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             cfg.vars["wilt stacks recently"] = hitsPerSecond * std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0) *
                                                (1.0 + groupSum("AilmentExtraStacks", "wilt")) * kRecentlySeconds;
         const double stacksPerHit = chance * (1.0 + base("DeteriorationExtraStacks"));
+        r.deteriorationStacksPerSecond = hitsPerSecond * stacksPerHit;
         const double duration = 1.0 * (1.0 + db.sum(ModType::Increased, {"DeteriorationDuration"}, ctx) / 100.0) *
                                 db.more({"DeteriorationDuration"}, ctx);
         const double active = hitsPerSecond * stacksPerHit * duration;
@@ -2726,7 +2776,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double mainStat = 0.0;
             for (const std::string& name : s.mainStats) mainStat += attribute(name);
             const double common = skillLevelDamageMultiplier(s.level) * (1.0 + mainStatPerPoint * mainStat / 100.0) *
-                                  (1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
+                                  multipleDamage;
             const bool noCritDamage = flagSet("NoCritDamage");   // crits at x1 (owner, 2026-11-03)
             const double critMultiplier = noCritDamage ? 1.0 : 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
             const double onCrit = noCritDamage ? 1.0 : db.more({"CritHitDamage", "CritDamageTaken"}, ctx);
@@ -3461,7 +3511,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const double onCrit = r.critHitRatio / r.critMultiplier;
     factor(std::format("Crit ({:.1f}% chance, x{:.2f}, x{:.2f} on crit)", r.critChance * 100.0, r.critMultiplier, onCrit),
            (1.0 - r.critChance) + r.critChance * r.critMultiplier * onCrit);
-    factor("Double Damage", 1.0 + std::min(1.0, base("DoubleDamageChance") / 100.0));
+    factor(r.tripleDamageChance > 0.0 || r.quadrupleShare > 0.0 ? "Double, Triple and Quadruple Damage" : "Double Damage", multipleDamage);
     // A chance to hit again (Deep Chill's nova of secondary Icy Blades, owner): one more hit of the same damage, at most
     // once per cast, shared by the cast's hits.
     // It fires only while the target is Frost-Sealed (owner's recording, 2026-10-25): 1 s in every 3 s by default,
@@ -3616,8 +3666,10 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
     const int hits = std::max(1, static_cast<int>(std::lround(r.projectiles * r.tangles)));
     const int spread = std::max(1, static_cast<int>(std::lround(cfg.var("cast spread frames").value_or(1.0))));
     const double c = std::clamp(r.critChance, 0.0, 1.0), d = std::clamp(r.doubleDamageChance, 0.0, 1.0);
+    const double t = r.tripleDamageChance, q = r.quadrupleShare;
     const double perAction = rate > 0.0 ? (r.hitDps + r.rippleDps) / rate : 0.0;
-    const double unit = perAction / hits / (((1.0 - c) + c * r.critHitRatio) * (1.0 + d));   // a non-crit single hit
+    const double multiple = t * 3.0 + (1.0 - t) * (1.0 + d * (1.0 + 2.0 * q));
+    const double unit = perAction / hits / (((1.0 - c) + c * r.critHitRatio) * multiple);   // a non-crit single hit
 
     std::vector<double> frame(frames, 0.0);
     std::mt19937_64 rng(20261027);
@@ -3628,7 +3680,8 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
         for (int j = 0; j < hits; ++j) {
             double v = unit;
             if (rolls(c)) v *= r.critHitRatio;
-            if (rolls(d)) v *= 2.0;
+            if (rolls(t)) v *= 3.0;
+            else if (rolls(d)) v *= rolls(q) ? 4.0 : 2.0;
             if (const int f = first + j * spread / hits; f < frames) frame[f] += v;
         }
     }
@@ -3810,9 +3863,12 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
         numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
+                     m.stat == "BlessingConsumePerCast" ||
                      m.stat == "BanquetLoss" || m.stat == "MysticMercurySource" ||   // Rosa's Mercury cycle counts attacks
                      (m.per && m.per->var == "hits recently") || m.stat == "LifeConsumedPerCast" ||
-                     m.stat == "StabInTheBack";   // its share of casts with Blur needs casts per second
+                     m.stat == "StabInTheBack" ||   // its share of casts with Blur needs casts per second
+                     (m.per && m.per->var == "double damage hits recently") ||
+                     std::ranges::any_of(m.conditions, [](const Condition& c) { return c.var.starts_with("deterioration stacks in "); });
     }
     // Husk gives Elixirs Charging Progress on Critical Strike.
     const bool husk = std::any_of(build.elixirs.begin(), build.elixirs.end(), [](const auto& e) { return e.huskProgress > 0.0; });
@@ -3829,6 +3885,12 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
     again.config.vars["crit chance"] = r.critChance;
     again.config.vars["hits per second"] = hits;
     again.config.vars["casts per second"] = r.castsPerSecond;
+    // Double Damage hits of the last 4 s, and Deterioration stacks inflicted over "Lasts for N s" (owner, 2026-11-03).
+    again.config.vars.try_emplace("double damage hits recently", hits * r.doubleDamageChance * constants::kRecentlySeconds);
+    for (const Mod& m : build.mods.mods())
+        for (const Condition& c : m.conditions)
+            if (c.var.starts_with("deterioration stacks in ") && !build.config.var(c.var))
+                again.config.vars[c.var] = r.deteriorationStacksPerSecond * std::stod(c.var.substr(24));
     SkillDpsResult second = calculateOnce(again);
     for (double secs : critBuffs)
         second.breakdown.add("Buffs", std::format("On Critical Strike for {:g} s: a crit lands within it {:.0f}% of the time "
@@ -3873,25 +3935,79 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
             gains = frostbitten && r.dps > 0.0 ? (hitsPerSecond > 0.0 ? std::min(hitsPerSecond, 1.0 / f.per) : 1.0 / f.per) : 0.0;
         } else if (f.gain == "time") gains = 1.0 / f.per;
         else if (f.gain == "moving") gains = build.config.var("metres moved per second").value_or(0.0) / f.per;
+        // Flame Focus: 15 Pts per Ignite inflicted (the main skill's hits x its Ignite chance).
+        else if (f.gain == "ignite") gains = hitsPerSecond * r.igniteChance;
+        // "+30 Focus Pts required to trigger the supported skill" (owner, 2026-11-03): what a strike that spends them
+        // all spends (Acuteness, Thunder, Flint's Flame Focus); Ice's and Corrosion's spends are their own.
+        double cost = f.cost;
+        if (f.trigger == "melee hit" || f.trigger == "attack" || f.trigger == "hit")
+            cost = std::max(1.0, cost + own.mods.sum(ModType::Base, {"FocusPtsRequired"}, ctx));
+        auto rate = [&](double gainSpeed) {
+            double strikes = f.pts * gains * gainSpeed / cost;
+            if (f.trigger == "melee hit" || f.trigger == "hit") strikes = std::min(strikes, hitsPerSecond);
+            else if (f.trigger == "cast") strikes = std::min(strikes, r.castsPerSecond);
+            else if (f.trigger == "attack")
+                strikes = (mainTags & bit(SkillTag::Attack)) && !(mainTags & bit(SkillTag::Mobility)) ? std::min(strikes, r.castsPerSecond) : 0.0;
+            else if (f.trigger == "defeat") strikes = 0.0;
+            if (f.minInterval > 0.0) strikes = std::min(strikes, 1.0 / f.minInterval);
+            return strikes;
+        };
         const double ptsPerSecond = f.pts * gains * speed;
-        double strikes = ptsPerSecond / f.cost;
-        if (f.trigger == "melee hit") strikes = std::min(strikes, hitsPerSecond);
-        else if (f.trigger == "cast") strikes = std::min(strikes, r.castsPerSecond);
-        else if (f.trigger == "attack")
-            strikes = (mainTags & bit(SkillTag::Attack)) && !(mainTags & bit(SkillTag::Mobility)) ? std::min(strikes, r.castsPerSecond) : 0.0;
-        if (f.minInterval > 0.0) strikes = std::min(strikes, 1.0 / f.minInterval);
+        const double strikes = rate(speed);
         if (strikes <= 0.0) {
             r.breakdown.add("DPS", std::format("{}: no strikes ({:.3g} Focus Pts a second)", f.name, ptsPerSecond));
             continue;
         }
-        BuildState triggered = own;
-        triggered.config.vars["triggered casts per second"] = strikes;
-        const SkillDpsResult strike = calculateMainOnly(triggered);
-        r.focusDps += strike.dps;
-        r.dps += strike.dps;
-        r.uncappedDps += strike.dps;
+        // The strike's own vars: Pts gained in the last 4 s, Pts one strike spends.
+        auto strikeDps = [&](double count, double gained, bool transcendent) {
+            BuildState triggered = own;
+            triggered.config.vars["triggered casts per second"] = count;
+            triggered.config.vars.try_emplace("focus pts gained recently", gained * constants::kRecentlySeconds);
+            triggered.config.vars.try_emplace("focus pts consumed", cost);
+            triggered.config.flags["transcendence"] = transcendent;
+            return calculateMainOnly(triggered);
+        };
+        SkillDpsResult strike = strikeDps(strikes, ptsPerSecond, false);
+        double dps = strike.dps, shown = strikes;
+        // Mortal's Reverie (owner, 2026-11-03: its roll sets the Pts): Transcendence lasts D s per N Pts this skill
+        // spends, so it is up u = D x spent a second / N of the time, and while up Focus Speed (and the strikes) rise:
+        // u = D/N x cost x ((1 - u) S0 + u S1), solved for u. In it each strike has a chance to come again for free:
+        // the line's chance plus its share of the Focus Speed bonus. The DPS is the two states' blend.
+        double per = 0.0, duration = 0.0, retrigger = 0.0, retriggerShare = 0.0;
+        for (const Mod& m : own.mods.mods()) {
+            if (!own.mods.applies(m, ctx)) continue;
+            if (m.stat == "TranscendencePer" && m.value > 0.0) {
+                per = m.value;
+                duration = std::stod(m.group);
+            } else if (m.stat == "TranscendenceRetrigger") {
+                retrigger += m.value / 100.0;
+                retriggerShare = std::stod(m.group) / 100.0;
+            }
+        }
+        if (per > 0.0 && duration > 0.0) {
+            BuildState inside = own;
+            inside.config.flags["transcendence"] = true;
+            const EvalContext insideCtx{inside.main.tags, 0, &inside.config, inside.main.name, nullptr};
+            const double inc = inside.mods.sum(ModType::Increased, {"FocusSpeed"}, insideCtx);
+            double insideSpeed = (1.0 + inc / 100.0) * inside.mods.more({"FocusSpeed"}, insideCtx);
+            if (f.gainCap > 0.0) insideSpeed = std::min(insideSpeed, 1.0 + f.gainCap);
+            const double s1 = rate(insideSpeed);
+            const double k = duration / per * cost;
+            const double denominator = 1.0 - k * (s1 - strikes);
+            const double uptime = denominator > 0.0 ? std::clamp(k * strikes / denominator, 0.0, 1.0) : 1.0;
+            const double again = std::clamp(retrigger + retriggerShare * inc / 100.0, 0.0, 1.0);
+            const SkillDpsResult boosted = strikeDps(s1 * (1.0 + again), f.pts * gains * insideSpeed, true);
+            dps = (1.0 - uptime) * strike.dps + uptime * boosted.dps;
+            shown = (1.0 - uptime) * strikes + uptime * s1 * (1.0 + again);
+            r.breakdown.add("DPS", std::format("{}: Transcendence up {:.0f}% ({:g} s per {:g} Pts spent), {:.3g} strikes a "
+                                               "second in it ({:.0f}% come again)", f.name, uptime * 100.0, duration, per,
+                                               s1 * (1.0 + again), again * 100.0));
+        }
+        r.focusDps += dps;
+        r.dps += dps;
+        r.uncappedDps += dps;
         r.breakdown.add("DPS", std::format("{}: {:.3g} Focus Pts a second, {:.3g} strikes a second, {:.4g} per hit, {:.4g} DPS",
-                                           f.name, ptsPerSecond, strikes, strike.averageHit, strike.dps));
+                                           f.name, ptsPerSecond, shown, strike.averageHit, dps));
     }
     return r;
 }

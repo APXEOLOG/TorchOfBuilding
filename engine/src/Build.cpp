@@ -835,7 +835,7 @@ bool loadAura(BuildState& b, const GameData& data, const std::string& name, int 
 // A Focus skill's card (tlidb Focus manual): "Activates Focus and gains a buff:" heads the buff's lines, which Focus
 // Effect scales; they end at the first line about Focus Pts or a "Name:" heading. The card's other lines ("+4% additional
 // damage for this skill", Thunder Focus's conversion) are the skill's own. The Focus Pts lines are read by focusStrike.
-void loadFocus(BuildState& b, const nlohmann::json& card, int level, const std::string& source) {
+void loadFocus(BuildState& b, const nlohmann::json& card, int level, const std::string& source, bool buffOnly = false) {
     const std::string name = card.value("name", "");
     nlohmann::json buff = nlohmann::json::array(), own = nlohmann::json::array();
     bool inBuff = false;
@@ -849,7 +849,26 @@ void loadFocus(BuildState& b, const nlohmann::json& card, int level, const std::
         (inBuff ? buff : own).push_back(l);
     }
     addLines(b, buff, source, {.effectStat = "FocusEffect", .effectScope = name});
-    addLines(b, own, source, {.scope = name});
+    if (!buffOnly) addLines(b, own, source, {.scope = name});
+    b.config.flags.try_emplace("affected by focus", true);
+}
+
+// A Spirit Magus summon's Origin: the lines under "Origin of Spirit Magus:" up to the next heading (the parser scales them
+// by Origin of Spirit Magus Effect when worded "Gains Origin of ..."; the others get it here).
+void loadOrigin(BuildState& b, const nlohmann::json& card, int level, const std::string& source) {
+    nlohmann::json origin = nlohmann::json::array();
+    bool in = false;
+    for (const auto& l : levelText(card, level)) {
+        const std::string norm = normalizeText(l.get<std::string>());
+        if (norm == "origin of spirit magus:") {
+            in = true;
+            continue;
+        }
+        if (!norm.empty() && norm.back() == ':') in = false;
+        if (in) origin.push_back(l);
+    }
+    addLines(b, origin, source, {.effectStat = "OriginEffect"});
+    b.config.flags.try_emplace("affected by origin of spirit magus", true);
 }
 
 // How a Focus skill gains and spends its Focus Pts, from its card (owner, 2026-11-03, from the cards):
@@ -871,6 +890,8 @@ std::optional<BuildState::FocusStrike> focusStrike(const nlohmann::json& card, i
     static const std::regex kTime(R"(every ([\d.]+) ?s, the skill gains ([\d.]+) focus pts)");
     static const std::regex kOrb(R"(casting other skills will consume ([\d.]+) focus pts.*?interval: ([\d.]+) ?s)");
     static const std::regex kMoving(R"(for every ([\d.]+) ?m moved, the skill gains ([\d.]+) focus pts)");
+    static const std::regex kIgnite(R"(gains ([\d.]+) focus pts when inflicting ignite)");
+    static const std::regex kTriggerCap(R"(can be triggered up to (\d+) time(?:\(s\))? every ([\d.]+) ?s)");
     if (std::regex_search(text, m, kMelee)) {
         f.gain = f.trigger = "melee hit";
         f.pts = std::stod(m[1].str());
@@ -897,6 +918,12 @@ std::optional<BuildState::FocusStrike> focusStrike(const nlohmann::json& card, i
         f.per = std::stod(m[1].str());
         f.pts = std::stod(m[2].str());
         f.trigger = "attack";
+    } else if (std::regex_search(text, m, kIgnite)) {
+        // Flame Focus: a defeat sets it off, which the dummy never gives (Flint's "on hit" changes it, loadBuild).
+        f.gain = "ignite";
+        f.pts = std::stod(m[1].str());
+        f.trigger = "defeat";
+        if (std::regex_search(text, m, kTriggerCap)) f.minInterval = std::stod(m[2].str()) / std::stod(m[1].str());
     } else {
         return std::nullopt;
     }
@@ -934,6 +961,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (type.ends_with("Wand") || type.ends_with("Tin Staff")) b.config.flags["wielding a wand or tin staff"] = true;
     }
     if (!offHandWorn) b.config.flags["off-hand slot empty"] = true;   // "when your off-hand weapon slot is empty"
+    // Lonesome: "If only 1 Ring is equipped".
+    if (std::ranges::count_if(build.value("items", nlohmann::json::array()), [](const nlohmann::json& item) {
+            return item.value("slot", "").starts_with("Ring");
+        }) == 1)
+        b.config.flags["only 1 ring equipped"] = true;
     if (cfg.contains("enemy")) {
         b.enemyResistance = cfg["enemy"].value("resistance", 30.0);
         b.enemyArmorPhysical = cfg["enemy"].value("armor_physical", 50.0);
@@ -1398,11 +1430,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         nlohmann::json supports = s.value("supports", nlohmann::json::array());
         // Gear: "Main Skill is supported by Lv. 39 Cataclysm" adds that support to the main skill. It gains level bonuses
         // as a socketed support does (owner, 2026-11-03, tested in game; granted auras do not).
-        if (name == realMain)
-            for (const Mod& m : b.mods.mods())
-                if (m.stat == "SupportMainSkill")
-                    if (const nlohmann::json* sup = data.skill(m.group))
-                        supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)}});
+        // "Demolisher Skills are supported by Lv. 35 Quick Return": every skill with that tag (owner, 2026-11-03: with
+        // level bonuses). Lonesome's line holds only with one Ring worn.
+        for (const Mod& m : b.mods.mods()) {
+            const bool forMain = m.stat == "SupportMainSkill" && name == realMain;
+            const bool forTag = m.stat == "SupportTaggedSkills" && (tags & m.requiredTags) == m.requiredTags;
+            if (!(forMain || forTag) || !b.mods.applies(m, EvalContext{tags, 0, &b.config, name, nullptr})) continue;
+            if (const nlohmann::json* sup = data.skill(m.group))
+                supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)}});
+        }
         // A Module's card: "This skill summons up to 4 Minions".
         int minions = 1;
         if (card && (tags & bit(SkillTag::Summon))) {
@@ -1656,8 +1692,31 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         BuildState::FocusStrike strike;
     };
     std::vector<FocusPassive> focusPassives;
-    for (const auto& p : skills.value("passive", nlohmann::json::array())) {
+    // Headless Crown (owner, 2026-11-03): "The first 2 / last 2 / All Passive Skill slots are supported by Lv. 40
+    // Precise: Restrain", by the Skills tab's slot order, with level bonuses.
+    const nlohmann::json passiveSlots = skills.value("passive", nlohmann::json::array());
+    std::vector<nlohmann::json> slotSupports(passiveSlots.size(), nlohmann::json::array());
+    for (const Mod& m : b.mods.mods()) {
+        if (m.stat != "SupportPassiveSlots") continue;
+        const auto bar = m.group.find('|');
+        const std::string which = m.group.substr(0, bar);
+        const nlohmann::json* sup = data.skill(m.group.substr(bar + 1));
+        if (!sup) continue;
+        const std::size_t n = passiveSlots.size();
+        std::size_t from = 0, to = n;
+        if (which.starts_with("first ")) to = std::min<std::size_t>(n, std::stoul(which.substr(6)));
+        else if (which.starts_with("last ")) from = n - std::min<std::size_t>(n, std::stoul(which.substr(5)));
+        for (std::size_t i = from; i < to; ++i)
+            slotSupports[i].push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)}});
+    }
+    std::size_t passiveIndex = 0;
+    for (nlohmann::json p : passiveSlots) {
+        const std::size_t slot = passiveIndex++;
         if (!p.is_object() || p.value("name", "").empty()) continue;   // empty skill slot
+        if (!slotSupports[slot].empty()) {
+            if (!p["supports"].is_array()) p["supports"] = nlohmann::json::array();
+            for (const auto& sup : slotSupports[slot]) p["supports"].push_back(sup);
+        }
         const std::string name = p.value("name", "");
         const nlohmann::json* card = data.skill(name);
         // Passive skills are tagged Passive, not Active: "+X Active Skill Level" does not reach them (owner).
@@ -1682,7 +1741,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         } else if (loadAura(b, data, name, level, "Aura: " + name)) {
             ++auras;
         }
+        if (card && card->value("tags", nlohmann::json::array()).dump().find("Spirit Magus") != std::string::npos)
+            b.config.flags.try_emplace("affected by origin of spirit magus", true);
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
+    }
+    // Granted Focus buffs and Spirit Magus Origins (owner, 2026-11-03): the card's buff (no strikes) or Origin lines at
+    // the line's level, which stays fixed like a granted skill's.
+    std::vector<std::pair<std::string, int>> grantedFocus, grantedOrigins;
+    for (const Mod& m : b.mods.mods()) {
+        if (m.stat == "GrantFocusBuff") grantedFocus.emplace_back(m.group, static_cast<int>(m.value));
+        else if (m.stat == "GrantOrigin") grantedOrigins.emplace_back(m.group, static_cast<int>(m.value));
+    }
+    for (const auto& [name, level] : grantedFocus) {
+        if (const nlohmann::json* card = data.skill(name)) loadFocus(b, *card, level, "Granted: " + name + " Buff", true);
+        else b.lines.push_back({"Granted", name + " Buff", false, false, "unknown Focus skill"});
+    }
+    for (const auto& [name, level] : grantedOrigins) {
+        if (const nlohmann::json* card = data.skill(name)) loadOrigin(b, *card, level, "Granted: " + card->value("name", name) + " Origin");
+        else b.lines.push_back({"Granted", name, false, false, "unknown Spirit Magus"});
     }
     // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level (owner,
     // 2026-11-03, tested in game: level bonuses do not reach them, unlike gear-granted supports).
@@ -1826,8 +1902,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
     // Focus strikes (owner, 2026-11-03: "part of the focus skill's damage"): each worked out like a Full DPS skill, the
     // Focus skill in the main skill's place with its own level and supports, cast only by its Focus Pts (SkillDps).
+    // Flame Focus: Flint (tlidb hover): "other skills consume 100 Focus Pts on hit and trigger the supported skill",
+    // which casts Melting Strike: "Rains down 1 meteor on enemies, dealing 20 - 20 Spell Fire Damage ..., then dealing
+    // 498 Fire Damage Over Time per second to them for 1s. The skill's Base Critical Strike Rating is 0." ASSUMED: those
+    // are its Lv. 20 values, scaled by level as a card's are, and a new strike refreshes the 1 s of damage over time.
+    if (b.mods.flag("MeltingStrike", EvalContext{b.main.tags, 0, &b.config, b.main.name, nullptr})) {
+        b.main.spellParts = {{"melting strike", 20.0, 20.0}};
+        b.main.baseMin = b.main.baseMax = 20.0;
+        b.main.damageType = DamageType::Fire;
+        b.main.dotPerSecond = 498.0;
+        b.main.dotDuration = 1.0;
+    }
     if (!skills.contains("real_main"))
-        for (const FocusPassive& fp : focusPassives) {
+        for (FocusPassive& fp : focusPassives) {
+            if (fp.strike.trigger == "defeat" &&
+                std::ranges::any_of(b.mods.mods(), [&](const Mod& m) { return m.stat == "FocusOnHit" && m.skillScope == fp.strike.name; })) {
+                fp.strike.trigger = "hit";
+                fp.strike.cost = 100.0;
+            }
             nlohmann::json strike = build;
             strike["skills"] = skills;
             strike["skills"]["main"] = fp.strike.name;

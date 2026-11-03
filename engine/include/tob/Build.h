@@ -65,6 +65,7 @@ struct MainSkill {
     // The skill's own damage over time: "Deals 981 Spell Erosion Damage every second" (level-20 card value, of
     // damageType). One instance, refreshed while the skill keeps it up (SkillDps).
     double dotPerSecond = 0.0;
+    double dotDuration = 0.0;   // > 0: each cast's damage over time lasts this long (Melting Strike's 1 s), refreshed
 
     // Projectiles (owner, 2026-10-27): base count from the card ("fires 2 Projectiles in its base state"), +1 per +1
     // Projectile Quantity unless the card says the skill's projectiles ignore it (or the skill counts its own: see
