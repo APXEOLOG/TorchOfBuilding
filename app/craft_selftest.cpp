@@ -1631,6 +1631,9 @@ int main(int argc, char* argv[]) {
         cards.rankSupportsForTest(3);
         check(!uncached.isEmpty() && cards.supportTooltip(3, "Projectile Penetration") == uncached,
               "a ranked dropdown's DPS note matches a new calculation's");
+        // A card of its own: opening a picker above closes any card.
+        SkillCard::showFor(&game.skills["Spell Tangle"], "Spell Tangle", 28, QString(), QRect(100, 100, 40, 40));
+        QApplication::processEvents();
         SkillCard::hideCard();
         check(SkillCard::instance()->isVisible(), "leaving keeps the card a moment, for the next hover");
         {
