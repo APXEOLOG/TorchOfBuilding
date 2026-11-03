@@ -43,6 +43,7 @@ inline constexpr double kMarkDamageTaken = 30.0;       // Spectral Slash's Mark:
 inline constexpr double kFerocityPhysical = 10.0;      // Ferocity: +10% additional Physical Damage (tlidb)
 inline constexpr double kShadowLaterHit = 0.3;        // Shadows after the first on one enemy: -70% additional (tlidb)
 inline constexpr double kMarkCritDamageTaken = 10.0;   // Mark (owner): +10% additional Critical Strike Damage taken
+inline constexpr double kScorchResistanceCut = 20.0;   // Scorch in place of Ignite (owner, 2026-11-03): -20% resistances
 inline constexpr int kUnfiredBoltHoldCap = 10;
 inline constexpr double kRippleInterval = 0.03;   // Spell Ripple's "Interval: 0.03s": one timer for all Pulses (owner)
 inline constexpr double kMaxActionsPerSecond = 30.0;   // the game's attack and cast speed cap (owner)
@@ -116,6 +117,7 @@ struct SkillDpsResult {
     double realmUptime = 0.0;   // Rosa's Realm of Mercury: share of the time it is up
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps
+    double focusDps = 0.0;      // Focus skills' strikes (Acute Strike, Glacial Spikes, ...), in dps
     double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;
     double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)

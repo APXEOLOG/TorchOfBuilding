@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <optional>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -144,6 +145,9 @@ void loadWeaponItem(BuildState& b, const nlohmann::json& lines, const std::strin
     DamageByType base{}, added{};
     std::array<double, kDamageTypeCount> damageInc{};
     double speedBase = 0.0, speedInc = 0.0, critBase = 0.0, critInc = 0.0;
+    // "Weapon Attack Speed is fixed at 1.35" (Demons' Touch), "The Critical Strike Rating is fixed at 500 for the Weapon"
+    // (Death's Touch): the weapon's base, still scaled by its bonuses (owner, 2026-11-03).
+    std::optional<double> fixedSpeed, fixedCrit;
     // The weapon's implicit crit is written without a sign ("500 Critical Strike Rating"); global
     // crit rating on the same item always has one ("+55 Spell Critical Strike Rating").
     static const std::regex kBaseCrit(R"(^\s*(\d+(?:\.\d+)?) critical strike rating\s*$)", std::regex::icase);
@@ -166,6 +170,8 @@ void loadWeaponItem(BuildState& b, const nlohmann::json& lines, const std::strin
             }
             if (mod.stat == "WeaponAttackSpeed") (mod.type == ModType::Base ? speedBase : speedInc) += mod.value;
             if (mod.stat == "WeaponCritRating") (mod.type == ModType::Base ? critBase : critInc) += mod.value;
+            if (mod.stat == "WeaponFixedAttackSpeed") fixedSpeed = mod.value;
+            if (mod.stat == "WeaponFixedCritRating") fixedCrit = mod.value;
             // "Elemental" adds the same roll to each of fire, cold and lightning (confirmed).
             for (DamageType t : kAllDamageTypeList) {
                 if (!(mod.damageTypes & bit(t))) continue;
@@ -179,6 +185,8 @@ void loadWeaponItem(BuildState& b, const nlohmann::json& lines, const std::strin
         }
     }
     if (speedBase <= 0.0) return;   // not a weapon base (e.g. only modifiers were entered)
+    if (fixedSpeed) speedBase = *fixedSpeed;
+    if (fixedCrit) critBase = *fixedCrit;
 
     WeaponStats w;
     w.slot = slot;
@@ -418,6 +426,32 @@ void loadTraits(BuildState& b, const GameData& data, const nlohmann::json& trait
     }
 }
 
+// "Cooldown cannot be reduced below 0.2s" (Supreme Descent) / "Cooldown cannot be increased above 24s" (Selves of All
+// Realms), anywhere on the card: the cooldown after Cooldown Recovery Speed stays within them (owner, 2026-11-03).
+std::pair<double, double> cooldownLimits(const nlohmann::json& card) {
+    static const std::regex kFloor(R"(cooldown cannot be reduced below (\d+(?:\.\d+)?) ?s)");
+    static const std::regex kCeiling(R"(cooldown cannot be increased above (\d+(?:\.\d+)?) ?s)");
+    double floor = 0.0, ceiling = 0.0;
+    auto scan = [&](const nlohmann::json& lines) {
+        for (const auto& l : lines) {
+            if (!l.is_string()) continue;
+            const std::string text = normalizeText(l.get<std::string>());
+            std::smatch m;
+            if (std::regex_search(text, m, kFloor)) floor = std::stod(m[1].str());
+            if (std::regex_search(text, m, kCeiling)) ceiling = std::stod(m[1].str());
+        }
+    };
+    for (const auto& block : card.value("description", nlohmann::json::array()))
+        if (block.is_array()) scan(block);
+    return {floor, ceiling};
+}
+
+double limitCooldown(double cooldown, double floor, double ceiling) {
+    if (floor > 0.0) cooldown = std::max(cooldown, floor);
+    if (ceiling > 0.0) cooldown = std::min(cooldown, ceiling);
+    return cooldown;
+}
+
 void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     MainSkill& s = b.main;
     const auto& stats = card.value("stats", nlohmann::json::object());
@@ -572,6 +606,7 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         const std::string cd = stats["Cooldown"].get<std::string>();
         if (std::smatch cm; std::regex_search(cd, cm, kNumber)) s.cardCooldown = std::stod(cm[1].str());
     }
+    std::tie(s.cooldownFloor, s.cooldownCeiling) = cooldownLimits(card);
     // Flame Jet (owner): each eruption fires 2 Fire Bombs and both hit the dummy; ASSUMED the eruption's own hit lands
     // too. Storm Field: a Thunderstrike when the Currents hit 3 or more targets. Nether Grasp: a hit every 0.5 s that
     // Cast Speed does not shorten (owner). Voltaic Ripple: its damage rolls 50%-150% (average 100%, Lucky 116.7%).
@@ -627,11 +662,24 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     // Dawn (forks).
     static const std::regex kBaseProjectiles(R"(fires (\d+) projectile(?:s|\(s\))? (?:in its base state|in a row))");
     if (std::regex_search(text, m, kBaseProjectiles)) s.baseProjectiles = std::stod(m[1].str());
+    static const std::regex kCannotReturn(
+        R"((?:projectiles|projectiles fired by this skill|projectiles of this skill) cannot (?:penetrate, jump, (?:or )?)?return|)"
+        R"(projectiles launched by this skill are not affected by penetrate, jump, or return effects|)"
+        R"(the projectiles fired by this skill cannot return|projectiles from this skill cannot return)");
+    s.cannotReturn = std::regex_search(text, kCannotReturn);
+    static const std::regex kBeamsHitSame(R"(the beams fired (?:and explosions caused )?by the skill can hit the same enemy)");
+    static const std::regex kBaseBeams(R"(fires (\d+) beams? in its base state)");
+    if (std::regex_search(text, kBeamsHitSame)) {
+        s.beamsHitSame = true;
+        if (std::regex_search(text, m, kBaseBeams)) s.baseProjectiles = std::stod(m[1].str());
+    }
     static const std::regex kNoQuantity(
         R"(not affected by projectile quantity bonuses|projectile quantity is not affected by bonuses|)"
         R"(projectile quantity of this skill is not affected|projectile quantity does not increase)");
+    // Corrosion Focus: "Orb Quantity is not affected by Projectile Quantity" (its summary).
     static const std::set<std::string> kOwnCount = {"Ring of Blades", "Icebound Beam", "Inexhaustible Barrage",
-                                                    "Forking Thunder", "Moon's Dawn"};
+                                                    "Forking Thunder", "Moon's Dawn", "Corrosion Focus",
+                                                    "Precise: Corrosion Focus"};
     s.projectileQuantityApplies = (s.tags & bit(SkillTag::Projectile)) && !std::regex_search(text, kNoQuantity) &&
                                   !kOwnCount.contains(s.name);
     static const std::regex kCondense(R"(base condensation time: (\d+(?:\.\d+)?)s)");
@@ -784,6 +832,77 @@ bool loadAura(BuildState& b, const GameData& data, const std::string& name, int 
     return (cardTags(*card) & bit(SkillTag::Aura)) != 0;
 }
 
+// A Focus skill's card (tlidb Focus manual): "Activates Focus and gains a buff:" heads the buff's lines, which Focus
+// Effect scales; they end at the first line about Focus Pts or a "Name:" heading. The card's other lines ("+4% additional
+// damage for this skill", Thunder Focus's conversion) are the skill's own. The Focus Pts lines are read by focusStrike.
+void loadFocus(BuildState& b, const nlohmann::json& card, int level, const std::string& source) {
+    const std::string name = card.value("name", "");
+    nlohmann::json buff = nlohmann::json::array(), own = nlohmann::json::array();
+    bool inBuff = false;
+    for (const auto& l : levelText(card, level)) {
+        const std::string norm = normalizeText(l.get<std::string>());
+        if (norm == "activates focus and gains a buff:") {
+            inBuff = true;
+            continue;
+        }
+        if ((!norm.empty() && norm.back() == ':') || norm.find("focus pts") != std::string::npos) inBuff = false;
+        (inBuff ? buff : own).push_back(l);
+    }
+    addLines(b, buff, source, {.effectStat = "EmpowerEffect", .effectScope = name});
+    addLines(b, own, source, {.scope = name});
+}
+
+// How a Focus skill gains and spends its Focus Pts, from its card (owner, 2026-11-03, from the cards):
+// Acuteness: 25 Pts per Melee hit at most every 0.2 s; the next Melee hit at 100 Pts strikes.
+// Ice: 30 Pts every 0.4 s while hitting a Frostbitten enemy; at 100 Pts its storm spends 45 every 0.5 s on Glacial Spikes.
+// Corrosion: 6.5 Pts every 0.1 s; at 100 Pts each cast of another skill spends 50 on an orb explosion, at most every 0.15 s.
+// Thunder: 5 Pts per 2 m moved; at 100 Pts a non-Mobility Attack spends 100 on a Thunderstrike.
+// Flame: only a defeat sets it off, so it never strikes the dummy (none returned).
+std::optional<BuildState::FocusStrike> focusStrike(const nlohmann::json& card, int level) {
+    std::string text;
+    for (const auto& l : levelText(card, level)) text += normalizeText(l.get<std::string>()) + "\n";
+    BuildState::FocusStrike f;
+    f.name = card.value("name", "");
+    std::smatch m;
+    static const std::regex kMelee(R"(gains ([\d.]+) focus pts on melee hits\. interval: ([\d.]+) ?s)");
+    static const std::regex kFrostbitten(R"(gains ([\d.]+) focus pts when dealing damage to frostbitten enemies\. interval: ([\d.]+) ?s)");
+    static const std::regex kStorm(R"(consumes ([\d.]+) focus pts every ([\d.]+) ?s)");
+    static const std::regex kCap(R"(for every 1% focus speed, \+1% focus pts gained, up to \+([\d.]+)%)");
+    static const std::regex kTime(R"(every ([\d.]+) ?s, the skill gains ([\d.]+) focus pts)");
+    static const std::regex kOrb(R"(casting other skills will consume ([\d.]+) focus pts.*?interval: ([\d.]+) ?s)");
+    static const std::regex kMoving(R"(for every ([\d.]+) ?m moved, the skill gains ([\d.]+) focus pts)");
+    if (std::regex_search(text, m, kMelee)) {
+        f.gain = f.trigger = "melee hit";
+        f.pts = std::stod(m[1].str());
+        f.per = std::stod(m[2].str());
+    } else if (std::regex_search(text, m, kFrostbitten)) {
+        f.gain = "frostbitten hit";
+        f.pts = std::stod(m[1].str());
+        f.per = std::stod(m[2].str());
+        if (!std::regex_search(text, m, kStorm)) return std::nullopt;
+        f.trigger = "storm";
+        f.cost = std::stod(m[1].str());
+        f.minInterval = std::stod(m[2].str());
+        if (std::regex_search(text, m, kCap)) f.gainCap = std::stod(m[1].str()) / 100.0;
+    } else if (std::regex_search(text, m, kTime)) {
+        f.gain = "time";
+        f.per = std::stod(m[1].str());
+        f.pts = std::stod(m[2].str());
+        if (!std::regex_search(text, m, kOrb)) return std::nullopt;
+        f.trigger = "cast";
+        f.cost = std::stod(m[1].str());
+        f.minInterval = std::stod(m[2].str());
+    } else if (std::regex_search(text, m, kMoving)) {
+        f.gain = "moving";
+        f.per = std::stod(m[1].str());
+        f.pts = std::stod(m[2].str());
+        f.trigger = "attack";
+    } else {
+        return std::nullopt;
+    }
+    return f;
+}
+
 } // namespace
 
 BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
@@ -830,9 +949,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     double energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
     b.characterLevel = static_cast<int>(b.config.var("character level").value_or(build.value("character_level", 100.0)));
     const nlohmann::json wornItems = build.value("items", nlohmann::json::array());
+    int plainRings = 0;
     for (const auto& item : wornItems) {
         energy += item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");
+        const int ringSlotSide = slot == "Ring 1" ? 1 : slot == "Ring 2" ? 2 : slot == "Ring" ? ++plainRings : 0;
         const std::string source = "Gear: " + slot + ": " + item.value("name", "");   // "Gear: Main Hand: Headless Cleric Wand"
         // A line that is just a named effect (a Vorax graft's "Wield My Sword") stands for that effect's lines.
         // A belt's Blending Ritual named after a core talent ("[Bunch] +1 to Max Focus Blessing Stacks | +3% ...") is
@@ -893,8 +1014,20 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             }
             // "<Aura> gains an additional effect: <line>": the Aura's line, added with its own when it is in use.
             static const std::regex kAuraExtra(R"(^(.+?) gains an additional effect: (.+)$)", std::regex::icase);
+            // "... when equipped in the right Ring slot" (Folklore of Locking Fingers): only in that slot. ASSUMED: Ring 1
+            // is the left ring and Ring 2 the right (two plain "Ring" slots: the first is the left).
+            static const std::regex kRingSide(R"(^(.+?) when equipped in the (left|right) ring slot$)", std::regex::icase);
             for (const auto& e : expanded) {
                 const std::string line = e.get<std::string>();
+                if (std::smatch rm; std::regex_match(line, rm, kRingSide)) {
+                    const bool right = normalizeText(rm[2].str()) == "right";
+                    if (ringSlotSide != (right ? 2 : 1)) {
+                        b.lines.push_back({source, line, true, true, std::format("inactive: only in the {} ring slot", rm[2].str())});
+                        continue;
+                    }
+                    lines.push_back(rm[1].str());
+                    continue;
+                }
                 if (std::smatch am; std::regex_match(line, am, kAuraExtra) && data.skill(am[1].str())) {
                     b.auraExtras.emplace(looseKey(am[1].str()), am[2].str());
                     b.lines.push_back({source, line, true, false, "added to " + am[1].str() + "'s lines while it is in use"});
@@ -1052,6 +1185,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         std::string condition;   // a gear trigger's ("while standing still")
         bool warcry = false;     // a Warcry's buff ("Casts the skill and lets out a Warcry:")
         double minInterval = 0.0;   // a gear trigger's cooldown or interval: the buff comes back no sooner
+        double cooldownFloor = 0.0, cooldownCeiling = 0.0;   // the card's limits (cooldownLimits)
         // Harmonious Field: "+33% additional Empower Effect for this skill for every 1 channeled stack" and "+3s
         // duration" when channelled to max (owner, 2026-10-30: always to max, 5 + Max Channeled Stacks).
         double effectPerStack = 0.0, durationAtMax = 0.0;
@@ -1095,6 +1229,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
         const std::string cd = card.value("stats", nlohmann::json::object()).value("Cooldown", "");
         if (std::smatch m; std::regex_search(cd, m, kNumber)) buff.cooldown = std::stod(m[1].str());
+        std::tie(buff.cooldownFloor, buff.cooldownCeiling) = cooldownLimits(card);
         return buff;
     };
     // Gear-triggered curses ("Triggers Lv. 20 Timid Curse upon dealing damage to enemies"): the curse at that level
@@ -1116,6 +1251,16 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 if (tag.is_string() && tag.get<std::string>() == "Synthetic Troop")
                     b.config.flags.try_emplace("has synthetic troops", true);
         }
+    // Synthetic Troops (owner, 2026-11-03): "+2 to Max Summonable Synthetic Troops" adds to a Synthetic Troop skill's
+    // "summons up to N", and "The number of Max Synthetic Troops In Map is fixed at 1" holds it at 1. ASSUMED: never
+    // fewer than 1.
+    auto troops = [&](const nlohmann::json& card, int count) {
+        if (!(cardTags(card) & bit(SkillTag::SyntheticTroop))) return count;
+        const EvalContext character{0, 0, &b.config, "", nullptr};
+        if (const double fixed = b.mods.sum(ModType::Base, {"SyntheticTroopsFixed"}, character); fixed > 0.0)
+            return static_cast<int>(fixed);
+        return std::max(1, count + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSyntheticTroops"}, character)));
+    };
     // Allies an aura affects ("+5% Aura Effect for each ally affected", Precise: Safety in Numbers): your minions and
     // your follower (owner, 2026-11-02). A Summon skill's "summons up to N Minions" or "Summons N ...", else 1.
     // Config "allies affected" sets it.
@@ -1132,12 +1277,27 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                     const std::string text = l.is_string() ? l.get<std::string>() : "";
                     if (std::regex_search(text, sm, kSummons)) count = std::max(count, std::stoi(sm[1].str()));
                 }
-            allies += count;
+            allies += troops(*card, count);
         }
         b.config.vars.try_emplace("allies affected", allies);
     }
     // "Triggers ... while standing still": the player stops now and then to trigger it (owner, 2026-11-02).
     b.config.flags.try_emplace("stands still to trigger gear skills", true);
+    // Flags the gear triggers and Blur sources read (owner, 2026-11-03): a Terra skill in the build ("chance to gain Blur
+    // when casting a Terra Skill"), a way to gain Tenacity Blessing ("Gaining Tenacity Blessing triggers Lv. 25 Scorch"),
+    // being Ignited yourself (Dragon Breath Armor), and moving: "moved recently" is on when a line reads it, as below.
+    for (const auto& s : skills.value("active", nlohmann::json::array()))
+        if (const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
+            card && (cardTags(*card) & bit(SkillTag::Terra)))
+            b.config.flags.try_emplace("has terra skill", true);
+    for (const Mod& m : b.mods.mods()) {
+        if (m.stat.starts_with("TenacityBlessingSource") && !m.stat.ends_with("OffDummy"))
+            b.config.flags.try_emplace("gains tenacity blessing", true);
+        if (m.stat == "SelfIgnited") b.config.flags.try_emplace("you are ignited", true);
+        if (m.stat == "TriggeredSkill" &&
+            std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; }))
+            b.config.flags.try_emplace("moved recently", true);
+    }
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
     for (const Mod& m : b.mods.mods()) {
@@ -1171,7 +1331,9 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             continue;
         }
         // Only while its condition holds (Onslaughter's Dirge: "while you are wielding a Two-Handed weapon").
-        if (!condition.empty() && !b.config.flag(condition)) {
+        // The Config's switched-off flags are applied at the end, so they are checked here too.
+        const bool switchedOff = std::ranges::any_of(arr(cfg, "flags_off"), [&](const nlohmann::json& f) { return f == condition; });
+        if (!condition.empty() && (!b.config.flag(condition) || switchedOff)) {
             b.lines.push_back({"Triggered curse: " + name, "Curses enemies with " + name, true, true, "inactive: needs " + condition});
             continue;
         }
@@ -1197,7 +1359,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const std::string name = s.value("name", "");
         b.activeSkills.push_back(name);
         const nlohmann::json* card = data.skill(name);
-        TagMask tags = (card ? cardTags(*card) : 0) | bit(SkillTag::Active);
+        // A Focus skill worked out for its strike stays a Passive skill.
+        TagMask tags = (card ? cardTags(*card) : 0) | bit(s.value("passive", false) ? SkillTag::Passive : SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
         // "The supported skill gains the Cold Tag" (Chromatic Shot: Condensed Cold and its Fire, Lightning and Erosion
         // forms): on the support's card only, not in its rolled lines, so read from there. The tag counts for the
@@ -1249,6 +1412,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                     const std::string text = l.is_string() ? l.get<std::string>() : "";
                     if (std::regex_search(text, mm, kUpTo)) minions = std::max(minions, std::stoi(mm[1].str()));
                 }
+            minions = troops(*card, minions);
         }
         loadSupports(b, data, supports, name, name.starts_with("Module:") ? minions : 1);
         // A Synthetic Troop Module's affixes (set in the Skills tab; tlidb hover text in module_affixes.json): what its
@@ -1485,6 +1649,12 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         }
     }
     int auras = 0;
+    struct FocusPassive {
+        nlohmann::json slot;
+        int level;
+        BuildState::FocusStrike strike;
+    };
+    std::vector<FocusPassive> focusPassives;
     for (const auto& p : skills.value("passive", nlohmann::json::array())) {
         if (!p.is_object() || p.value("name", "").empty()) continue;   // empty skill slot
         const std::string name = p.value("name", "");
@@ -1501,7 +1671,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                     multipliers.push_back(percentStat(data.skill(sup.value("name", "")), "Mana Cost Multiplier", 100.0) / 100.0);
             b.sealedSkills.push_back({card ? card->value("name", name) : name, tags, sealed, multipliers});
         }
-        if (loadAura(b, data, name, skillLevel(b, tags, p.value("level", kBaseSkillLevel)), "Aura: " + name)) ++auras;
+        const int level = skillLevel(b, tags, p.value("level", kBaseSkillLevel));
+        if (card && (tags & bit(SkillTag::Focus))) {
+            loadFocus(b, *card, level, "Focus: " + name);
+            if (auto strike = focusStrike(*card, level)) focusPassives.push_back({p, level, *strike});
+            // Worked out for its strike (below), its supports come with it as the skill's.
+            if (card->value("name", name) == b.main.name) continue;
+        } else if (loadAura(b, data, name, level, "Aura: " + name)) {
+            ++auras;
+        }
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }
     // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level (owner,
@@ -1525,8 +1703,15 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
     // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
     double warcriesRecently = 0.0;
+    // "Unable to use Empower Skills" / "Unable to trigger Empower Skills" (Tyrant's Smoldering Hold): no Empower buffs
+    // (owner, 2026-11-03: a restriction removes what it names). Warcries are not Empower skills.
+    const bool noEmpower = b.mods.flag("NoEmpowerSkills", EvalContext{0, 0, &b.config, "", nullptr});
     for (const EmpowerBuff& buff : empowerBuffs) {
         const EvalContext ctx{buff.tags, 0, &b.config, buff.name, nullptr};
+        if (noEmpower && !buff.warcry) {
+            b.lines.push_back({"Empower: " + buff.name, buff.name, true, true, "inactive: unable to use Empower Skills"});
+            continue;
+        }
         if (buff.effectPerStack > 0.0) {
             const double stacks = 5.0 + b.mods.sum(ModType::Base, {"MaxChanneledStacks"}, ctx);
             addLines(b, nlohmann::json::array({std::format("+{:g}% additional Empower Effect", buff.effectPerStack * stacks)}),
@@ -1551,7 +1736,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
              (buff.warcry ? b.mods.sum(ModType::Increased, {"WarcryCooldownRecoverySpeed"}, ctx) / 100.0 : 0.0)) *
             b.mods.more({"CooldownRecoverySpeed"}, ctx);
         double uptime = 1.0;
-        const double cycle = std::max(recovery > 0.0 ? buff.cooldown / recovery : 0.0, buff.minInterval);
+        const double cycle = std::max(
+            recovery > 0.0 ? limitCooldown(buff.cooldown / recovery, buff.cooldownFloor, buff.cooldownCeiling) : 0.0, buff.minInterval);
         if (duration > 0.0 && cycle > 0.0) uptime = std::clamp(duration / cycle, 0.0, 1.0);
         uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
         b.buffUptimes.push_back({buff.name, uptime, duration, cycle});
@@ -1636,6 +1822,25 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             }
         }
     }
+    // Focus strikes (owner, 2026-11-03: "part of the focus skill's damage"): each worked out like a Full DPS skill, the
+    // Focus skill in the main skill's place with its own level and supports, cast only by its Focus Pts (SkillDps).
+    if (!skills.contains("real_main"))
+        for (const FocusPassive& fp : focusPassives) {
+            nlohmann::json strike = build;
+            strike["skills"] = skills;
+            strike["skills"]["main"] = fp.strike.name;
+            strike["skills"]["real_main"] = realMain;
+            if (!strike["skills"]["active"].is_array()) strike["skills"]["active"] = nlohmann::json::array();
+            strike["skills"]["active"].push_back({{"name", fp.strike.name}, {"level", fp.level}, {"fixed_level", true},
+                                                  {"passive", true}, {"supports", fp.slot.value("supports", nlohmann::json::array())}});
+            strike["config"]["vars"]["triggered casts per second"] = 0.0;   // set by SkillDps
+            auto state = std::make_shared<BuildState>(loadBuild(data, strike));
+            state->main.autoCast = true;
+            state->config.flags["skill triggered"] = true;
+            BuildState::FocusStrike f = fp.strike;
+            f.state = std::move(state);
+            b.focusStrikes.push_back(std::move(f));
+        }
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
     b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");
     // Two weapons held: dual wielding, whatever the Config says (as SkillDps), so its block and "while Dual Wielding"

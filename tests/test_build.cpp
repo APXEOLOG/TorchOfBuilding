@@ -6045,3 +6045,209 @@ TEST_CASE("Pantheon's Elegy: the owner's answers for Elementalist, Shadowdancer,
     CHECK(run({"Goddess of Hunting's Dirge", "+50% Aura Effect"}, "", true).castsPerSecond ==
           Approx(run({"+180% Attack and Cast Speed", "+50% Aura Effect"}, "", true).castsPerSecond));
 }
+
+TEST_CASE("Owner's rulings of 2026-11-03: fixed values, restrictions, returning projectiles, moving") {
+    auto run = [](const char* skill, std::initializer_list<const char*> lines, std::initializer_list<const char*> flags = {},
+                  std::initializer_list<const char*> flagsOff = {}) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = skill;
+        b["skills"]["active"] = nlohmann::json::array({{{"name", skill}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        for (const char* f : flags) b["config"]["flags"].push_back(f);
+        for (const char* f : flagsOff) b["config"]["flags_off"].push_back(f);
+        return loadBuild(attackData(), b);
+    };
+    const SkillDpsResult plain = calculateMainSkillDps(run("Test Strike", {}));
+
+    // "Fixed at" sets the weapon's base; its bonuses still scale it (Demons' Touch, Death's Touch).
+    {
+        nlohmann::json b = attackBuild(false, false);
+        b["items"][0]["lines"].push_back("Weapon Attack Speed is fixed at 1.35");
+        b["items"][0]["lines"].push_back("The Critical Strike Rating is fixed at 600 for the Weapon");
+        const BuildState fixed = loadBuild(attackData(), b);
+        REQUIRE(fixed.weapons.size() == 1);
+        CHECK(fixed.weapons[0].attackSpeed == Approx(1.35 * 1.2));
+        CHECK(fixed.weapons[0].critRating == Approx(600 * 1.5));
+    }
+    // "Critical Strikes cannot deal additional damage": a crit hits for x1.
+    CHECK(calculateMainSkillDps(run("Test Strike", {"Critical Strikes cannot deal additional damage"})).averageHit == Approx(240));
+    // "Physical Damage can't be converted to other types of damage": the conversion is dropped.
+    const char* toLightning = "Converts 100% of Physical Damage to Lightning Damage";
+    const SkillDpsResult converted = calculateMainSkillDps(run("Test Strike", {toLightning}));
+    CHECK(converted.hitDps != Approx(plain.hitDps));
+    CHECK(calculateMainSkillDps(run("Test Strike", {toLightning, "Physical Damage can't be converted to other types of damage"}))
+              .hitDps == Approx(plain.hitDps));
+    // "+30% Attack Speed for 2 s upon hitting an Elite": the dummy is an Elite.
+    CHECK(calculateMainSkillDps(run("Test Strike", {"+30% Attack Speed for 2 s upon hitting an Elite. Effect cannot stack"}))
+              .castsPerSecond == Approx(1.8 * 1.3));
+    // A Fervor Rating gain is a Fervor source: max Fervor's +200% Critical Strike Rating.
+    CHECK(calculateMainSkillDps(run("Test Strike", {"Gains 3 Fervor Rating on a Critical Strike"})).critChance ==
+          Approx(plain.critChance * 3));
+
+    // Returning Projectiles that hit again: the cast's hits come twice, the returning ones scaled by their own bonus.
+    const SkillDpsResult arrows = calculateMainSkillDps(run("Test Arrows", {}));
+    const char* back = "Normal Projectiles will return after reaching their max range and will hit enemies on their path again";
+    CHECK(calculateMainSkillDps(run("Test Arrows", {back})).hitDps == Approx(arrows.hitDps * 2));
+    CHECK(calculateMainSkillDps(run("Test Arrows", {back, "+100% additional Returning Projectile Damage"})).hitDps ==
+          Approx(arrows.hitDps * 3));
+    CHECK(calculateMainSkillDps(run("Test Strike", {back})).hitDps == Approx(plain.hitDps));   // not a Projectile skill
+    // "Projectile Quantity is fixed at 1": one projectile, whatever the Quantity bonuses (owner, 2026-11-03).
+    const char* spread = "Has Shotgun Effect";
+    CHECK(calculateMainSkillDps(run("Test Arrows", {spread, "+2 Projectile Quantity"})).projectiles == Approx(3));
+    CHECK(calculateMainSkillDps(run("Test Arrows", {spread, "+2 Projectile Quantity", "Projectile Quantity is fixed at 1"}))
+              .projectiles == Approx(1));
+
+    // "Unable to use Empower Skills": a gear-triggered Aim gives nothing.
+    const char* aim = "Triggers Lv. 20 Test Aim while standing still. Interval: 1 s";
+    CHECK(calculateMainSkillDps(run("Test Arrows", {aim})).averageHit > arrows.averageHit);
+    CHECK(calculateMainSkillDps(run("Test Arrows", {aim, "Unable to use Empower Skills"})).averageHit == Approx(arrows.averageHit));
+
+    // Gear triggered by moving: the curse is up while the Config says the player moved recently (on when a line reads it).
+    const char* moving = "Triggers Lv. 20 Timid when moving. Cooldown: 5 s";
+    const BuildState mover = run("Test Strike", {moving});
+    CHECK(std::ranges::find(mover.curses, "Timid") != mover.curses.end());
+    CHECK(run("Test Strike", {moving}, {}, {"moved recently"}).curses.empty());
+    // "For every Mobility Skill cast recently ... Stacks up to 4 time(s)": at its cap with "used mobility skill recently".
+    const char* elegy = "+20% additional Channeled Skill Damage and Ailment Damage dealt by Channeled Skills for every Mobility "
+                        "Skill cast recently (multiplies). Stacks up to 4 time(s)";
+    const double channel = calculateMainSkillDps(run("Test Channel", {})).hitDps;
+    CHECK(calculateMainSkillDps(run("Test Channel", {elegy})).hitDps == Approx(channel));
+    CHECK(calculateMainSkillDps(run("Test Channel", {elegy}, {"used mobility skill recently"})).hitDps ==
+          Approx(channel * std::pow(1.2, 4)));
+
+    // Lines for one ring slot: kept only there (Ring 1 is the left ring, ASSUMED).
+    const BuildState left = run("Test Strike", {"Grants 10 Blur Rating per second when equipped in the right Ring slot"});
+    CHECK(std::ranges::any_of(left.lines, [](const LineReport& l) { return l.error == "inactive: only in the right ring slot"; }));
+    CHECK(std::ranges::none_of(left.mods.mods(), [](const Mod& m) { return m.stat == "BlurRatingPerSecond"; }));
+
+    // Dragon Breath Armor: no Fire Damage unless you are Ignited; its own line Ignites you on the dummy.
+    CHECK(run("Test Strike", {"You always receive +3 Ignite Damage when there are enemies nearby"}).config.flag("you are ignited"));
+    const ParseResult noFire = parseModLine("You cannot deal Fire Damage unless you are Ignited");
+    REQUIRE(noFire.mods.size() == 1);
+    CHECK(noFire.mods[0].conditions.at(0).flag == "you are ignited");
+    CHECK(noFire.mods[0].conditions.at(0).negate);
+
+    // Scorch in place of Ignite: on an Ignited dummy, -20% Elemental and Erosion Resistance (30% -> 10%).
+    const double rot = calculateMainSkillDps(run("Test Rot", {}, {"ignited"})).hitDps;
+    CHECK(calculateMainSkillDps(run("Test Rot", {"Inflicts Scorch instead of Ignite"}, {"ignited"})).hitDps ==
+          Approx(rot * 0.9 / 0.7));
+}
+
+TEST_CASE("Synthetic Troops: more summonable troops add Module minions; fixed at 1 holds one (owner, 2026-11-03)") {
+    const nlohmann::json weakness = {{"name", "Weakness Infiltration"}, {"stars", 1},
+                                     {"lines", {"+30% Infiltration Effect taken by enemies for 4 s when the supported skill deals damage"}}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}},
+                                     {{"name", "Module: Test Squad"}, {"module_affixes", {"Cold Protocol"}},
+                                      {"supports", nlohmann::json::array({weakness})}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    // The minion bug: +30% Infiltration Effect per minion. 4 minions, then 6, then 1.
+    const double four = run({});
+    CHECK(run({"+2 to Max Summonable Synthetic Troops"}) == Approx(four / (1.0 + 0.13 * 2.2) * (1.0 + 0.13 * 2.8)));
+    CHECK(run({"The number of Max Synthetic Troops In Map is fixed at 1"}) == Approx(four / (1.0 + 0.13 * 2.2) * (1.0 + 0.13 * 1.3)));
+    // "+1 Synthetic Troop Skill Level" reaches skills tagged Synthetic Troop.
+    const Mod level = parseModLine("+1 Synthetic Troop Skill Level").mods.at(0);
+    CHECK(level.stat == "SkillLevel");
+    CHECK(level.requiredTags == bit(SkillTag::SyntheticTroop));
+}
+
+// Focus skills (owner, 2026-11-03): each gains Focus Pts its own way (its card) and spends them on a strike, worked out
+// as the Focus skill with its own supports and added to the main skill's DPS.
+TEST_CASE("Focus skills strike from their Focus Pts (owner, 2026-11-03)") {
+    auto withFocus = [](const char* buildFile, const char* main, const char* focus, nlohmann::json supports,
+                        double metres = -1.0) {
+        std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/" + buildFile);
+        nlohmann::json build = nlohmann::json::parse(in);
+        build["skills"]["main"] = main;
+        build["skills"]["passive"][3] = {{"name", focus}, {"supports", supports}};
+        if (metres >= 0.0) build["config"]["vars"]["metres moved per second"] = metres;
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const nlohmann::json none = nlohmann::json::array();
+    const nlohmann::json faster = {{{"name", "Focus Acceleration"}}};
+    // Corrosion Focus: 65 Pts a second, 50 per orb explosion, set off by casts of the main skill (at most every 0.15 s).
+    const SkillDpsResult corrosion = withFocus("Mia_Sage_2.json", "True Flame Immolation", "Corrosion Focus", none);
+    INFO("casts " << corrosion.castsPerSecond << " focus " << corrosion.focusDps);
+    CHECK(corrosion.focusDps > 0.0);
+    // Focus Acceleration's +75% Focus Speed: 75% more Focus Pts, so 75% more explosions while casts keep up.
+    const SkillDpsResult quicker = withFocus("Mia_Sage_2.json", "True Flame Immolation", "Corrosion Focus", faster);
+    const double rate = std::min(corrosion.castsPerSecond, 65.0 / 50.0), quickRate = std::min(corrosion.castsPerSecond, 65.0 * 1.75 / 50.0);
+    // (Within 2%: effects that last a while after a hit, as Weakness Infiltration's, are up a little more often.)
+    CHECK(quicker.focusDps == Approx(corrosion.focusDps * quickRate / rate).epsilon(0.02));
+    // Flame Focus strikes only on a defeat.
+    CHECK(withFocus("Mia_Sage_2.json", "True Flame Immolation", "Flame Focus", none).focusDps == 0.0);
+    // Acuteness Focus: 25 Pts per Melee hit at most every 0.2 s, so 1.25 Acute Strikes a second at most.
+    const SkillDpsResult acute = withFocus("Girth_Rosa.json", "Berserking Blade", "Acuteness Focus", none);
+    INFO("hits " << acute.castsPerSecond * acute.hitsPerCast << " focus " << acute.focusDps);
+    CHECK(acute.focusDps > 0.0);
+    // Thunder Focus: 5 Pts per 2 m moved, from Config "metres moved per second"; none when standing still.
+    CHECK(withFocus("Girth_Rosa.json", "Berserking Blade", "Thunder Focus", none).focusDps == 0.0);
+    const SkillDpsResult thunder = withFocus("Girth_Rosa.json", "Berserking Blade", "Thunder Focus", none, 8.0);
+    const SkillDpsResult thunderFast = withFocus("Girth_Rosa.json", "Berserking Blade", "Thunder Focus", none, 16.0);
+    CHECK(thunder.focusDps > 0.0);
+    // 2.5 Pts a metre: 20 then 40 Pts a second, 0.2 then 0.4 Thunderstrikes a second. (Its DPS does not quite double on
+    // this build: Rosa's Realm of Mercury fills from the strike's own attacks, as for a Full DPS skill.)
+    auto said = [](const SkillDpsResult& r, const std::string& text) {
+        return std::ranges::any_of(r.breakdown.sections.at("DPS"), [&](const std::string& l) { return l.find(text) != std::string::npos; });
+    };
+    CHECK(said(corrosion, "Corrosion Focus: 65 Focus Pts a second, 1.3 strikes a second"));
+    CHECK(said(acute, "Acuteness Focus: 125 Focus Pts a second, 1.25 strikes a second"));   // 6 hits a second, gains at 5
+    // Ice Focus: 30 Pts every 0.4 s on the Frostbitten dummy, 45 per Glacial Spike every 0.5 s at most.
+    CHECK(said(withFocus("Girth_Rosa.json", "Berserking Blade", "Ice Focus", none), "Ice Focus: 75 Focus Pts a second, 1.67 strikes a second"));
+    CHECK(said(withFocus("Girth_Rosa.json", "Berserking Blade", "Ice Focus", faster), "Ice Focus: 138 Focus Pts a second, 2 strikes a second"));   // +84% at its level
+    CHECK(said(thunder, "Thunder Focus: 20 Focus Pts a second, 0.2 strikes a second"));
+    CHECK(said(thunderFast, "Thunder Focus: 40 Focus Pts a second, 0.4 strikes a second"));
+}
+
+// The owner's answers of 2026-11-03 to the open coverage questions.
+TEST_CASE("Owner's answers of 2026-11-03: beams, returns, cooldown limits, Stab In The Back") {
+    // High Energy Beam: all its beams hit the dummy, later ones at its 70% Shotgun falloff (+2 Beams: 1 + 2 x 30%).
+    auto beam = [](std::initializer_list<const char*> lines) {
+        std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Girth_Rosa.json");
+        nlohmann::json build = nlohmann::json::parse(in);
+        build["skills"]["main"] = "High Energy Beam";
+        build["skills"]["active"][0] = {{"name", "High Energy Beam"}, {"supports", nlohmann::json::array()}};
+        build["skills"].erase("real_main");
+        for (const char* l : lines) build["extra_lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    CHECK(beam({"+2 Beams"}).hitsPerCast == Approx(beam({}).hitsPerCast * 1.6));
+
+    // A return chance: that share of the projectiles hit again.
+    CHECK(parseModLine("14% chance for Attack Horizontal Projectiles to return").mods.at(0).stat == "ReturnChance");
+
+    // "Cooldown cannot be increased above 24s" (Selves of All Realms' card) / "cannot be reduced below 0.2s": the
+    // cooldown after Cooldown Recovery Speed stays within them. (Selves itself is taken as always up.)
+    auto aimCooldown = [](const char* limit, const char* recovery) {
+        GameData data = attackData();
+        data.skills["Test Aim"]["description"] = nlohmann::json::array({nlohmann::json::array({limit})});
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Shot";
+        build["skills"]["active"] = nlohmann::json::array({{{"name", "Test Shot"}}, {{"name", "Test Aim"}}});
+        build["items"][0]["lines"].push_back(recovery);
+        const BuildState b = loadBuild(data, build);
+        const auto aim = std::ranges::find_if(b.buffUptimes, [](const auto& u) { return u.name == "Test Aim"; });
+        return aim == b.buffUptimes.end() ? -1.0 : aim->cooldown;
+    };
+    CHECK(aimCooldown("Cooldown cannot be increased above 24s.", "-50% additional Cooldown Recovery Speed") == Approx(20.0));
+    CHECK(aimCooldown("Cooldown cannot be increased above 12s.", "-50% additional Cooldown Recovery Speed") == Approx(12.0));
+    CHECK(aimCooldown("Cooldown cannot be reduced below 8s", "+100% Cooldown Recovery Speed") == Approx(8.0));
+
+    // Stab In The Back: every Main Skill cast spends Blur for +30% when a source gives it back at once; with only "Gains
+    // Blur for 1 s after losing Blur", one cast in ceil(1 s x casts a second).
+    const char* stab = "While Blur is active, loses Blur after casting a Main Skill, and +30% additional damage for that cast";
+    const SkillDpsResult plain = skillWith("Test Bolt", {});
+    CHECK(skillWith("Test Bolt", {"Has Blur"}).hitDps == Approx(plain.hitDps));
+    CHECK(skillWith("Test Bolt", {"Has Blur", stab}).hitDps == Approx(plain.hitDps * 1.3));
+    const double share = 1.0 / std::ceil(plain.castsPerSecond - 1e-9);
+    CHECK(skillWith("Test Bolt", {"Gains Blur for 1 s after losing Blur", stab}).hitDps == Approx(plain.hitDps * (1.0 + 0.3 * share)));
+    CHECK(skillWith("Test Bolt", {stab}).hitDps == Approx(plain.hitDps));   // no Blur
+}

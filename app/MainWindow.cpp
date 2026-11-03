@@ -159,7 +159,7 @@ const char* kEngineVars[] = {
     "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
     "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
     "projectiles hitting the dummy", "ring of blades hits per blade", "terra recast interval",
-    "icy blades hitting the dummy", "mobility cast time",
+    "icy blades hitting the dummy", "mobility cast time", "metres moved per second",
 };
 
 QDoubleSpinBox* autoSpin(double value) {

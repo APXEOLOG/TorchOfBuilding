@@ -73,6 +73,10 @@ struct MainSkill {
     std::string projectileComponent;   // the attack part the card's projectiles belong to (Frost Spike's "icy blade")
     bool projectileQuantityApplies = false;
     bool hasShotgun = false;
+    // "The beams fired by the skill can hit the same enemy" (High Energy Beam, Scorching Beam): every beam hits the dummy,
+    // later ones at the Shotgun falloff (owner, 2026-11-03), so "+N Beams" adds hits.
+    bool beamsHitSame = false;
+    bool cannotReturn = false;   // "Projectiles from this skill cannot return" and the like (the card)
 
     // Homing Frost Bolt style multi-projectile casts (0 = not used).
     double extraProjectilePer = 0.0;    // +1 projectile per this much Projectile Quantity
@@ -94,6 +98,8 @@ struct MainSkill {
     bool eruptionMoreCastSpeed = false;
     bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
     double cardCooldown = 0.0;          // the card's "Cooldown", seconds before Cooldown Recovery Speed
+    // "Cooldown cannot be reduced below 0.2s" / "cannot be increased above 24s" (the card; owner, 2026-11-03: applied).
+    double cooldownFloor = 0.0, cooldownCeiling = 0.0;   // 0: none
     // Sentry skills (tlidb Sentry manual): each Sentry casts every sentryInterval s ("Deals damage once every 1s"), or at
     // the weapons' attack speed (Einherjars), sped up by Cast Frequency; the card's base Sentry quantity.
     double sentryInterval = 0.0;
@@ -229,6 +235,21 @@ struct BuildState {
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
     std::shared_ptr<const BuildState> coldPulse;
+    // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and
+    // spends them on a strike that is the Focus skill's own damage (its card, level and supports). `state` is the build
+    // with the Focus skill as the skill worked out; SkillDps sets how often it strikes from the main skill's result.
+    struct FocusStrike {
+        std::string name;
+        std::string gain;          // "melee hit", "frostbitten hit", "time" or "moving"
+        double pts = 0.0;          // Focus Pts gained per `per`
+        double per = 1.0;          // seconds between gains (a hit's interval, or time), or metres moved
+        double cost = 100.0;       // Focus Pts each strike spends
+        std::string trigger;       // "melee hit", "storm", "cast" or "attack": what sets the strike off
+        double minInterval = 0.0;  // strikes come no more often than this
+        double gainCap = 0.0;      // Ice Focus: Focus Speed raises Focus Pts gained by up to this much (2 = +200%)
+        std::shared_ptr<const BuildState> state;
+    };
+    std::vector<FocusStrike> focusStrikes;
 };
 
 BuildState loadBuild(const GameData& data, const nlohmann::json& build);

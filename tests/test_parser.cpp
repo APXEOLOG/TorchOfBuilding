@@ -291,8 +291,14 @@ TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy d
     CHECK(trade.mods[0].value == Approx(230));
     CHECK(trade.mods[1].stat == "Strength");
     CHECK(trade.mods[2].value == Approx(-100));
-    // The first sentence is not a stat: the line is reported, not half read.
-    CHECK_FALSE(parseModLine("The base main stat no longer additionally increases damage. -99% additional Dexterity and Intelligence").ok);
+    // Magnus' Scar (owner, 2026-11-03: a restriction removes what it names): no main stat damage, and the two stats.
+    const ParseResult scar = parseModLine("The base main stat no longer additionally increases damage. -99% additional Dexterity and Intelligence");
+    REQUIRE(scar.ok);
+    REQUIRE(scar.mods.size() == 3);
+    CHECK(scar.mods[0].stat == "NoMainStatDamage");
+    CHECK(scar.mods[1].stat == "Dexterity");
+    CHECK(scar.mods[2].stat == "Intelligence");
+    CHECK(scar.mods[2].value == Approx(-99));
 
     ParseResult melee = parseModLine("+80% Critical Strike Rating for Melee Skills");
     REQUIRE(melee.ok);
@@ -1000,12 +1006,16 @@ TEST_CASE("Blessing sources: dummy-test triggers count, others are recognised wi
     CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s").mods.size() == 3);
     CHECK(parseModLine("Gain a Divine Blessing every 3s in the following order: Focus Blessing - Agility Blessing - Tenacity Blessing")
               .mods.size() == 3);
-    // More sources: on hit and on Critical Strike count; Mobility Skills, Blocking, Barrier and taking hits do not.
+    // More sources: on hit and on Critical Strike count; Blocking, Barrier and taking hits do not. Mobility Skills count
+    // with the Config's "used mobility skill recently" (owner, 2026-11-03).
     CHECK(parseModLine("+100% chance to gain 1 stack of Focus Blessing on hit").mods.at(0).stat == "FocusBlessingSource");
     CHECK(parseModLine("100% chance to gain Agility Blessing on Critical Strike").mods.at(0).stat == "AgilityBlessingSource");
     CHECK(parseModLine("+80% chance to gain 1 stack of Agility Blessing on Critical Strike. Interval: 0.1 s.").mods.at(0).stat ==
           "AgilityBlessingSource");
-    CHECK(parseModLine("Gains a stack Agility Blessing when using Mobility Skills").mods.at(0).stat == "AgilityBlessingSourceOffDummy");
+    const Mod mobility = parseModLine("Gains a stack Agility Blessing when using Mobility Skills").mods.at(0);
+    CHECK(mobility.stat == "AgilityBlessingSource");
+    REQUIRE(mobility.conditions.size() == 1);
+    CHECK(mobility.conditions[0].flag == "used mobility skill recently");
     CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently").mods.at(0).stat ==
           "TenacityBlessingSourceOffDummy");
     CHECK(parseModLine("Gains 1 stack(s) of Tenacity Blessing every 1 s when having Barrier").mods.at(0).stat ==
@@ -1782,4 +1792,104 @@ TEST_CASE("A Spirit Magus' own Enhanced Skill and Ultimate damage has no effect 
     CHECK(parseModLine("+68% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills").inert);
     CHECK(parseModLine("+53% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate when any two of "
                        "Strength, Dexterity, and Intelligence are equal").inert);
+}
+
+TEST_CASE("Owner's rulings of 2026-11-03: the lines they settle") {
+    auto stat = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << " -> " << r.error);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.inert);
+        return r.mods.at(0);
+    };
+    auto inert = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << " -> " << r.error);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    };
+    // 1. Moving and Mobility Skills: with their Config switches.
+    CHECK(stat("Triggers Lv. 20 Fire Burst when using a Mobility Skill. Interval: 1 s").conditions.at(0).flag ==
+          "used mobility skill recently");
+    CHECK(stat("Triggers Lv. 30 Black Hole when moving. Interval: 1.5 s").conditions.at(0).flag == "moved recently");
+    CHECK(stat("When moving, triggers a Lv. 30 Split Shot every 0.4s").conditions.at(0).flag == "moved recently");
+    CHECK(stat("Gains a stack of Agility Blessing per 0.5 s when moving").conditions.at(0).flag == "moved recently");
+    CHECK(stat("Every 1m moved adds +20% damage to the next auto used supported skill, up to +65% . During Multistrike, the "
+               "bonus persists until the multistrike ends").value == Approx(65));
+    inert("+30% Cooldown Recovery Speed for Mobility Skills");
+    // 2. Returning Projectiles.
+    CHECK(stat("After reaching their max range, Projectiles will return and travel an additional 75% of that distance, "
+               "hitting the enemies on their path again").stat == "ReturningProjectiles");
+    CHECK(stat("+80% additional Returning Projectile Damage").stat == "ReturningProjectileDamage");
+    // 3. Beams: a count read only by the lines that read it.
+    CHECK(stat("+2 Beams").value == Approx(2));
+    CHECK(stat("+2 additional Beams for the supported Beam Skill").stat == "Beams");
+    CHECK(stat("For every 1 Beam(s), this skill 21.5% additional damage").per->var == "additional beams");
+    inert("Additionally generates a Beam that shoots in the opposite direction when channeling the supported skill");
+    // 4. Synthetic Troops.
+    CHECK(stat("Max Synthetic Troop Quantity +1").stat == "MaxSyntheticTroops");
+    inert("+1 to the initial Multistrike Count for Synthetic Troops");
+    // 5. Blur sources.
+    CHECK(stat("+75% chance to gain Blur when casting a Terra Skill").conditions.at(0).flag == "has terra skill");
+    CHECK(stat("+50% chance to gain Blur when Reaping").stat == "BlurSourceReaping");
+    CHECK(stat("Gains 5 points of Blur Rating for every 5 m of movement").conditions.at(0).flag == "moved recently");
+    CHECK(stat("Grants Blur 0.5s after losing Blur").stat == "BlurRegainAfterLoss");
+    CHECK(stat("Weaken Nearby enemies when Blur is removed").stat == "WeakenOnBlurEnd");
+    // 6. Fervor Rating: gains are a source; losing it while the skill is unused never happens.
+    CHECK(stat("Gains 3 points of Fervor Rating for Non-Critical Strikes").stat == "FervorSource");
+    inert("If the supported skill is not used within 1 s, lose 10 Fervor Rating every 0.1s");
+    const Mod building = stat("The supported skill +5% additional damage every 0.2 s when you have at least 50 Fervor Rating, "
+                              "stacking up to 10 time(s)");
+    CHECK(building.value == Approx(50));
+    CHECK(building.conditions.at(0).atLeast == Approx(50));
+    CHECK(stat("While having 100 Fervor Rating, +8% additional damage for the supported skill every time it is used. Stacks "
+               "up to 6 time(s). The damage bonus is lost when Fervor Rating is lower than 50").value == Approx(48));
+    // 7. Scorch in place of Ignite; a curse on you does nothing to the dummy.
+    CHECK(stat("The Ignite inflicted is replaced with Scorch").stat == "ScorchIgnite");
+    CHECK(stat("The inflicted Ignite is replaced with Scorch while having at least 10 stack(s) of Tenacity Blessing")
+              .conditions.at(0).atLeast == Approx(10));
+    CHECK(stat("Gaining Tenacity Blessing triggers Lv. 25 Scorch. Interval: 0.2 s").conditions.at(0).flag ==
+          "gains tenacity blessing");
+    inert("You are cursed with a Lv. 15 Scorch");
+    // 8. Fixed values.
+    CHECK(stat("Projectile Quantity is fixed at 1").stat == "BaseProjectilesFixed");
+    inert("The time before Combo Sequence resets is fixed at 0.3s");
+    // 9. Restrictions.
+    CHECK(stat("Unable to inflict Ignite, Numbed, Wilt, and Trauma").stat == "CannotInflictIgnite");
+    CHECK(stat("This skill cannot inflict Wilt").stat == "CannotInflictWilt");
+    CHECK(stat("Unable to trigger Empower Skills").stat == "NoEmpowerSkills");
+    inert("This skill cannot be triggered");
+    // 13. Small ones: card cooldown labels, Elites, Wilt Duration, spreading.
+    inert("Cooldown: 3s");
+    inert("Cooldown: 3.3s. Unaffected by Charges");
+    CHECK(stat("+4% additional damage for 6 s if there are Elites within the area").stat == "Damage");
+    CHECK(stat("The supported skill +30% Aura Effect if there is an Elite within 10 m. Otherwise, -15% additional Aura Effect")
+              .stat == "AuraEffect");
+    CHECK(stat("+150% additional Wilt Duration if enemies' Wilt stacks are less than 30").group == "30");
+    inert("When Ignite is inflicted, it spreads to enemies within 10m. Interval: 0.3s");
+    CHECK(stat("When Ignite is inflicted, Ignite spreads and +60% additional Ignite Damage taken by Nearby enemies").stat ==
+          "IgniteDamage");
+}
+
+TEST_CASE("Owner's answers of 2026-11-03: return, Legendary units, Stab In The Back") {
+    auto one = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << " -> " << r.error);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.inert);
+        return r.mods.at(0);
+    };
+    CHECK(one("Projectiles fired by this skill will return after reaching their max range").stat == "ReturningProjectiles");
+    const Mod chance = one("14% chance for Attack Horizontal Projectiles to return");
+    CHECK(chance.value == Approx(14));
+    CHECK(chance.requiredTags == (bit(SkillTag::Attack) | bit(SkillTag::Horizontal) | bit(SkillTag::Projectile)));
+    // Legendary is Elite here: the dummy is one.
+    const Mod legendary = one("+30% Wilt Duration against Legendary enemy units");
+    const Mod elite = one("+30% Wilt Duration against Elites");
+    CHECK(legendary.stat == elite.stat);
+    CHECK(legendary.conditions.size() == elite.conditions.size());
+    const Mod stab = one("While Blur is active, loses Blur after casting a Main Skill, and +30% additional damage for that cast");
+    CHECK(stab.stat == "StabInTheBack");
+    CHECK(stab.requiredTags == bit(SkillTag::Main));
+    CHECK(parseModLine("The beams fired by the skill can hit the same enemy.").inert);
 }
