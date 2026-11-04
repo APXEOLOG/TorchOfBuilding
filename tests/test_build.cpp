@@ -6421,12 +6421,18 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+50% Minion Critical Strike Damage"})) ==
           Approx(guard / (0.95 + 0.05 * 1.5) * (0.95 + 0.05 * 2.0)));
 
-    // Command, one multiplier of +3% a point, settles where its return (13 a second, +7 for every 10 points) catches up
-    // with the gains: 5.5 a second holds none, 15 holds 10, 21 holds 20.
+    // Command, one multiplier of +3% a point, settles where its return (13 a second, +7 for every whole 10 points) catches
+    // up with the gains. It moves in 0.1 s ticks, return then gain, and shows the lower value two thirds of a tick (the
+    // owner's recording, 2026-11-04): 5.5 a second holds none, 15 averages 8.9, 21 averages 18.3.
     CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+ 5.5 Command per second"})).config.var("command") == 0.0);
-    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 15 Command per second"})) == Approx(guard * 1.3));
-    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 21 Command per second"})) == Approx(guard * 1.6));
-    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 21 Command per second", "-90 Max Command"})) == Approx(guard * 1.3));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 15 Command per second"})) == Approx(guard * (1 + 0.03 * 8.9)).epsilon(0.002));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 21 Command per second"})) == Approx(guard * (1 + 0.03 * 18.3)).epsilon(0.002));
+    // The recording: 38 a second flickers 40, 36, 39, 36 and averages 37.6; 42 climbs past 40 and averages 46.9.
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+ 38 Command per second"})).config.var("command").value_or(0.0) ==
+          Approx(37.57).epsilon(0.005));
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+ 42 Command per second"})).config.var("command").value_or(0.0) ==
+          Approx(46.9).epsilon(0.005));
+    CHECK(dps(troopBuild("Summon Machine Guard", 20, {}, {"+ 21 Command per second", "-90 Max Command"})) == Approx(guard * (1 + 0.03 * 8.67)).epsilon(0.002));
 
     // Mechanical Modification: half the troops (rounding up), +150% additional damage for each.
     const BuildState halved = loadBuild(data, troopBuild("Summon Machine Guard", 20, {"Mechanical Modification"}));
@@ -6522,11 +6528,10 @@ TEST_CASE("Synthetic Troops, set 3: Dark Gate's Command, halving after the cap, 
               .main.troops == 3);
 
     // Dark Gate's Euphoria "Gains 19.5 Command" once per its 5 s cooldown: Command falls back at 20 a second down to 10,
-    // then 13 a second, so it averages (19.5 + 10) / 2 x 0.475 s + 10 / 2 x 0.769 s over 5 s, about 2.17.
+    // then 13 a second, in 0.1 s ticks: it averages about 1.95 over 5 s.
     nlohmann::json gate = troopBuild("Summon Machine Guard");
     gate["skills"]["active"].push_back({{"name", "Dark Gate"}, {"level", 20}, {"supports", nlohmann::json::array()}});
-    const double expected = ((19.5 + 10.0) / 2.0 * 9.5 / 20.0 + 10.0 / 2.0 * 10.0 / 13.0) / 5.0;
-    CHECK(loadBuild(data, gate).config.var("command").value_or(0.0) == Approx(expected).epsilon(0.01));
+    CHECK(loadBuild(data, gate).config.var("command").value_or(0.0) == Approx(1.95).epsilon(0.01));
 
     // Double Damage, as yours: a 20% chance is x1.2.
     const double guard = dps(troopBuild("Summon Machine Guard"));
@@ -6646,10 +6651,10 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     // Its "+30% additional Overload Effect": +78%.
     CHECK(dps(with({program, defeated, "+30% additional Overload Effect"})) == Approx(plain * 1.78));
 
-    // Charge Forward: +18% Overload Effect for every whole 5 Command; 21 Command a second holds 20, four steps.
+    // Charge Forward: +18% Overload Effect for every whole 5 Command; 21 Command a second averages 18.3, three steps.
     const char* command = "+ 21 Command per second";
     CHECK(dps(with({program, defeated, command, "+18% Overload Effect for every 5 Command owned, up to +180%"})) ==
-          Approx(dps(with({program, defeated, command})) / 1.6 * (1 + 0.6 * 1.72)));
+          Approx(dps(with({program, defeated, command})) / 1.6 * (1 + 0.6 * 1.54)));
 
     // Summon Grim Phantom, cast on its 5 s cooldown, gives Overload every 15 s: up 4 s of every 15.
     const double phantom = dps(troopBuild("Summon Grim Phantom"));
@@ -6668,7 +6673,58 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     // Dark Gate, a Summon skill cast on its 5 s cooldown, counts.
     nlohmann::json gate = troopBuild("Summon Machine Guard", {orderCalling, grants});
     gate["skills"]["active"].push_back({{"name", "Dark Gate"}, {"level", 20}, {"supports", nlohmann::json::array()}});
-    CHECK(loadBuild(data, gate).config.var("other summon skill casts per second").value_or(0.0) == Approx(0.2));
+    CHECK(loadBuild(data, gate).summonCycles == std::vector{5.0});
+    // Its cooldown decides when Order Calling comes: the first cast after 12 s is the one at 15 s, Overload up 4 s of
+    // 15. Its own buff lasts the 3 s of its card: +7.8% additional Minion Damage up 3 s of 5, its Command as before.
+    const BuildState gated = loadBuild(data, gate);
+    REQUIRE(gated.buffUptimes.size() == 1);
+    CHECK(gated.buffUptimes[0].uptime == Approx(0.6));
+    nlohmann::json gateOnly = gate;
+    gateOnly["items"][0]["lines"] = nlohmann::json::array();
+    CHECK(dps(gate) == Approx(dps(gateOnly) * (1 + 4.0 / 15 * 0.6)).epsilon(0.005));
+
+    // "+N Minion Skill Level" raises skills that summon Minions, not Dark Gate or Machine Army (owner, 2026-11-04).
+    nlohmann::json levelled = gate;
+    levelled["items"][0]["lines"] = nlohmann::json::array({"+2 Minion Skill Level"});
+    levelled["skills"]["active"][1]["level"] = 16;
+    levelled["skills"]["active"].push_back({{"name", "Machine Army"}, {"level", 16}, {"supports", nlohmann::json::array()}});
+    const BuildState levelledState = loadBuild(data, levelled);
+    CHECK(levelledState.skillLevels.at("Dark Gate") == 16);
+    CHECK(levelledState.skillLevels.at("Machine Army") == 16);
+    CHECK(levelledState.skillLevels.at("Summon Machine Guard") == 22);
+
+    // Maniacal Army's 15 Command a second, a support's line scoped to its skill, averages 8.9 Command.
+    nlohmann::json maniacal = troopBuild("Summon Machine Guard");
+    maniacal["skills"]["active"][0]["supports"].push_back({{"name", "Maniacal Army"}, {"level", 20}});
+    CHECK(loadBuild(data, maniacal).config.var("command").value_or(0.0) == Approx(8.9).epsilon(0.002));
+
+    // A support on the troop skill applies to the minions' skills by their tags (owner, 2026-11-04), without Minion
+    // words: Aimed Shot takes Quick Decision's speed and Wind Projectiles' and Multiple Projectiles' damage. Overpower
+    // is no Projectile skill.
+    auto supported = [&](const char* main, const char* support) {
+        nlohmann::json build = troopBuild(main);
+        build["skills"]["active"][0]["supports"].push_back({{"name", support}, {"level", 20}});
+        return dps(build);
+    };
+    const double tank = dps(troopBuild("Summon Spider Tank"));
+    CHECK(supported("Summon Spider Tank", "Quick Decision") == Approx(tank * 1.245));
+    CHECK(supported("Summon Spider Tank", "Wind Projectiles") == Approx(tank * 1.25));
+    CHECK(supported("Summon Spider Tank", "Multiple Projectiles") == Approx(tank * 1.15));
+    CHECK(supported("Summon Machine Guard", "Wind Projectiles") == Approx(guardPlain));
+
+    // Bond is up on the dummy once the build can obtain it (owner, 2026-11-04).
+    CHECK(dps(troopBuild("Summon Machine Guard", {"Can obtain Bond", "+5% additional Minion Damage while having Bond"})) == Approx(guardPlain * 1.05));
+    CHECK(dps(troopBuild("Summon Machine Guard", {"+5% additional Minion Damage while having Bond"})) == Approx(guardPlain));
+
+    // Veteran's +20% Attack and Cast Speed with Overload: up the whole time with Overload Program, x1.2 on Machine Guards.
+    const std::vector<const char*> overloaded = {orderCalling, grants, rhythm, program, defeated};
+    std::vector<const char*> veteran = overloaded;
+    veteran.push_back("Minions +20% Attack and Cast Speed when they have Overload");
+    CHECK(dps(troopBuild("Summon Machine Guard", veteran)) == Approx(dps(troopBuild("Summon Machine Guard", overloaded)) * 1.2));
+
+    // Your main stats reach the skill's damage (owner, 2026-11-04): Aimed Shot's Dexterity and Intelligence as one sum,
+    // +0.5% additional a point; Strength is not its main stat.
+    CHECK(dps(troopBuild("Summon Spider Tank", {"+100 Intelligence", "+10 Dexterity", "+50 Strength"})) == Approx(tank * 1.55));
 
     // Moto1_Test's minion lines (owner, 2026-11-04), on Machine Guards (4 troops).
     const double guard4 = guardPlain;

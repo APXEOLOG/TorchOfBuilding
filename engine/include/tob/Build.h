@@ -150,9 +150,13 @@ struct MainSkill {
         std::string nextSkill;
         std::vector<Mod> own;            // the card's own conversion and ailment lines (Frostclaw, Sin of the Fallen)
         bool withSummon = false;         // cast when you cast the troop skill (Grim Phantom's Destructive Light Cannon)
+        std::vector<std::string> mainStats;   // the card's Main Stat: yours add damage, as to your own skills
         bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
     };
     std::vector<MinionSkill> minionSkills;
+    // A support on the troop skill applies to the minions' skills by their tags (owner, 2026-11-04): by its source, the
+    // tag its "Supports Projectile Skills." names.
+    std::map<std::string, TagMask> troopSupportTags;
     double minionBaseDamage = 0.0;
     double minionCritRating = 0.0;     // the table's "Critical strike rating" (500)
     double minionCritDamage = 150.0;   // its "Critical strike damage", the crit multiplier in % (150)
@@ -246,6 +250,7 @@ struct BuildState {
         double cooldown;    // seconds, after Cooldown Recovery Speed
     };
     std::vector<BuffUptime> buffUptimes;
+    std::vector<double> summonCycles;   // seconds between casts of the Summon skills cast on their cooldowns (Dark Gate)
     // Defences (Defence.cpp). Character level: the Config tab's, else the build's (Talents tab, game-log import),
     // else 100.
     int characterLevel = 100;
