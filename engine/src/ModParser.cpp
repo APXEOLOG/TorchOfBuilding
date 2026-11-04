@@ -715,8 +715,11 @@ const std::vector<std::regex>& inertPatterns() {
         // binding.
         re(R"(^[+-]?\d+(?:\.\d+)?% (?:additional )?damage dealt by (?:[a-z]+ )?enemies$|^does not render this gear bound|)"
            R"(^[+-]?\d+(?:\.\d+)?% curse effect against you$)"),
-        // Iris's base traits: the Skills tab offers a Magus in the Active slots for her; "the Trait Skill" has no DPS part yet.
-        re(R"(^spirit magus skills can be equipped to active skill slots$|)"
+        // Iris's base traits: the Skills tab offers a Magus in the Active slots for her. Windrider is left out (owner), and the
+        // Trait Skill is taken as used on its cooldown.
+        re(R"(^always attempts to auto-trigger the trait skill, growing breeze$|^allows movement(?: while channeling windrider)?$|)"
+           R"(^changes the base trait to holding a trait skill or spirit magus skill to use windrider$|)"
+           R"(^spirit magus skills can be equipped to active skill slots$|)"
            R"(^when a spirit magus skill is set as an active skill, casting the active skill is considered as casting the trait skill as well$)"),
         // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
         re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate |enhanced skill )?)"
@@ -4410,6 +4413,38 @@ const std::vector<Rule>& wholeLineRules() {
         r.push_back(Rule{re(R"(^\+?(\d+) to max summonable minions(?: for the supported skill| for)?$)"), addBase("MaxSummonableMinions", ModType::Base, 1)});
         // Growth (owner, 2026-11-04): every Magus starts at 100, items and Empower Skills add to it (Build.cpp loadMagus).
         r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)? initial growth for spirit magi$)"), magusMod("MagusGrowth", ModType::Base, 0, std::nullopt)});
+        // Iris's Growing Breeze (owner, 2026-11-04; SkillDps works out the share of uses with Nourishment).
+        r.push_back(Rule{re(R"(^grant (\d+) additional stack of nourishment to all spirit magi when casting a trait skill$)"), magusMod("NourishmentGain", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^when a spirit magus casts a skill, \+?([\d.]+)% chance for it to lose 1 stack of nourishment$)"), magusMod("NourishmentLoss", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^for every stack of nourishment a spirit magus has, when it uses a skill, \+?([\d.]+)% chance for it to lose a stack of nourishment$)"),
+                         magusMod("NourishmentLossPerStack", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^([\d.]+)% of your empower skill effect bonus is also applied to spirit magi's nourishment$)"), magusMod("NourishmentEmpowerShare", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^([\d.]+)% of the bonus applied to origin of spirit magus is also applied to spirit magi's nourishment$)"), magusMod("NourishmentOriginShare", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^\+(\d+) to max spirit magi in map$)"), magusMod("MaxSpiritMagi", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^max summonable spirit magi of spirit magus skills \+(\d+)$)"), magusMod("MagusSummonable", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^the chance for spirit magi to use an enhanced skill is fixed at (0)%$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("EnhancedChanceZero", ModType::Base, 1.0);
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^spirit magi do not lose nourishment when casting non-ultimates but do not gain nourishment bonuses$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("NoNourishmentBonus", ModType::Base, 1.0);
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^for every 1% fire, cold, lightning resistance, or erosion resistance, or every (\d+) armor, \+1% chance for the corresponding spirit magi to use an enhanced skill, up to \+(\d+)%$)"),
+                         [magusMod](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (!magusMod("WorldWithinArmor", ModType::Base, 0, std::nullopt)(m, out, err)) return false;
+                             Mod cap = out.back();
+                             cap.stat = "WorldWithinCap";
+                             cap.value = std::stod(m[2].str());
+                             out.push_back(cap);
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^if you have recently moved more than \(?(?:[\d.]+–)?[\d.]+\)? ?m, spirit magi \+?\(?(?:[\d.]+–)?([\d.]+)\)? initial growth$)"),
                          [magusMod](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                              if (!magusMod("MagusGrowth", ModType::Base, 0, std::nullopt)(m, out, err)) return false;
@@ -5240,6 +5275,25 @@ std::string canonicalFlag(std::string f) {
 static ParseResult parseUncached(std::string_view line, const std::string& source) {
     ParseResult result;
     result.line = std::string(line);
+    // Iris's Nourishment: two sentences each, which preprocess() would part (Growing Breeze; SkillDps works out its uptime).
+    {
+        static const std::regex kGain = re(R"(^grants (\d+) stack\(s\) of nourishment to all spirit magi when using trait skills\. cooldown: ([\d.]+) ?s$)");
+        static const std::regex kDamage = re(R"(^nourishment: when using a skill, \+?([\d.]+)% additional damage dealt by this skill\. lasts [\d.]+ ?s and stacks up to (\d+) time\(s\)\.?$)");
+        const std::string whole = normalizeText(std::string(line));
+        std::smatch nm;
+        const bool gain = std::regex_match(whole, nm, kGain);
+        if (gain || std::regex_match(whole, nm, kDamage)) {
+            for (int i = 1; i <= 2; ++i) {
+                Mod mod = make(i == 1 ? (gain ? "NourishmentGain" : "NourishmentDamage") : (gain ? "NourishmentCooldown" : "NourishmentMaxStacks"),
+                               ModType::Base, std::stod(nm[i].str()));
+                mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                mod.source = std::string(source);
+                result.mods.push_back(std::move(mod));
+            }
+            result.ok = true;
+            return result;
+        }
+    }
     std::string s = preprocess(line, result);
     if (s.empty()) {
         result.error = "empty line";

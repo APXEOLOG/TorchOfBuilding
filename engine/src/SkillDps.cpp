@@ -93,6 +93,9 @@ bool isModelledStat(std::string_view stat) {
         "DivineRealmMaxShareOutside", "DivineRealmMaxShareInside", "InflictDesecration", "BlessingToDesecration",
         "ExtremeDesecration", "BlessingTrigger",
         // The owner's rulings of 2026-11-03; MaxSyntheticTroops, SyntheticTroopsFixed and SelfIgnited are read in Build.cpp.
+        "NourishmentGain", "NourishmentCooldown", "NourishmentLoss", "NourishmentLossPerStack", "NourishmentDamage",
+        "NourishmentMaxStacks", "NourishmentEmpowerShare", "NourishmentOriginShare", "MaxSpiritMagi", "MagusSummonable",
+        "EnhancedChanceZero", "NoNourishmentBonus", "WorldWithinArmor", "WorldWithinCap",
         "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
@@ -111,6 +114,35 @@ double skillLevelDamageMultiplier(int level) {
 }
 
 namespace {
+// The share of a Magus' uses that have Nourishment: `gain` stacks every `interval` seconds, up to `maxStacks`, and each use at
+// n stacks loses one at chance `loss` + n x `perStack`, after it has dealt its damage. Stepped use by use on the chance of each
+// stack count, so it is the same every time.
+double nourishedShare(double usesPerSecond, double interval, int gain, int maxStacks, double loss, double perStack) {
+    if (usesPerSecond <= 0.0 || interval <= 0.0 || maxStacks <= 0 || gain <= 0) return 0.0;
+    std::vector<double> stacks(static_cast<std::size_t>(maxStacks) + 1, 0.0), next(stacks.size(), 0.0);
+    stacks[0] = 1.0;
+    constexpr int kWarmup = 2000, kUses = 8000;
+    double clock = 0.0, nourished = 0.0;
+    for (int use = 0; use < kWarmup + kUses; ++use) {
+        clock += 1.0 / usesPerSecond;
+        for (; clock >= interval; clock -= interval) {
+            std::ranges::fill(next, 0.0);
+            for (int k = 0; k <= maxStacks; ++k) next[static_cast<std::size_t>(std::min(maxStacks, k + gain))] += stacks[static_cast<std::size_t>(k)];
+            stacks.swap(next);
+        }
+        if (use >= kWarmup) nourished += 1.0 - stacks[0];
+        std::ranges::fill(next, 0.0);
+        next[0] = stacks[0];
+        for (int k = 1; k <= maxStacks; ++k) {
+            const double chance = std::min(1.0, loss + perStack * k);
+            next[static_cast<std::size_t>(k - 1)] += stacks[static_cast<std::size_t>(k)] * chance;
+            next[static_cast<std::size_t>(k)] += stacks[static_cast<std::size_t>(k)] * (1.0 - chance);
+        }
+        stacks.swap(next);
+    }
+    return nourished / kUses;
+}
+
 
 // Demolisher Charge (tlidb manual, owner 2026-10-27): a charge restores in `restore` seconds, counted only while the
 // skill has none. Each cycle (a cast, or a channel and its release) can consume one at its start; a release-checked
@@ -1774,8 +1806,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             m.requiredTags = troopTags;
             troopDb.add(std::move(m));
         }
-        const double enhancedChance = !magus ? 0.0 : std::clamp((s.magusStage >= 2 ? 30.0 : 0.0) +
-            troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, EvalContext{troopTags, 0, &cfg, s.name, &resolver}), 0.0, 100.0) / 100.0;
+        const EvalContext magusCtx{troopTags, 0, &cfg, s.name, &resolver};
+        auto magusStat = [&](const char* stat) { return db.sum(ModType::Base, {stat}, magusCtx); };
+        // World Within (owner, 2026-11-04): the Magus' element's uncapped Resistance, Armor for Rock.
+        double worldWithin = 0.0;
+        if (magus && magusStat("WorldWithinCap") > 0.0) {
+            double from = r.defences.armor / std::max(1.0, magusStat("WorldWithinArmor"));
+            if (s.tags & bit(SkillTag::Fire)) from = db.sum(ModType::Base, {"FireResistance"}, ctx);
+            else if (s.tags & bit(SkillTag::Cold)) from = db.sum(ModType::Base, {"ColdResistance"}, ctx);
+            else if (s.tags & bit(SkillTag::Lightning)) from = db.sum(ModType::Base, {"LightningResistance"}, ctx);
+            else if (s.tags & bit(SkillTag::Erosion)) from = db.sum(ModType::Base, {"ErosionResistance"}, ctx);
+            worldWithin = std::clamp(std::floor(from), 0.0, magusStat("WorldWithinCap"));
+        }
+        const double enhancedChance = !magus || magusStat("EnhancedChanceZero") > 0.0 ? 0.0 : std::clamp((s.magusStage >= 2 ? 30.0 : 0.0) + worldWithin +
+            troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, magusCtx), 0.0, 100.0) / 100.0;
         if (magus) r.breakdown.add("Troops", std::format("Enhanced Skill chance {:.0f}%", enhancedChance * 100.0));
         // Back-to-back Enhanced procs share a use (dummy clips, 2026-11-04): k in a row land the hits of k + 1 uses, so a proc
         // lands its hits less a use's for the chance that the one before it was Enhanced too. ASSUMED for Thunderlight Arrow.
@@ -1984,6 +2028,31 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 troopDb.add(std::move(m));
             }
         if (magus) rotate(false);   // an Empower Skill's speed buff
+        // Nourishment (owner, 2026-11-04): while a Magus has any stack, each use, an Empower's Persistent damage too, deals the
+        // +30% additional: stacks are charges, and only the share of uses with one counts. ASSUMED: Empower and Origin Effect
+        // add up, and the Trait Skill is on its cooldown, shortened by your Cooldown Recovery Speed.
+        if (magus && magusStat("NourishmentGain") > 0.0 && magusStat("NourishmentDamage") > 0.0 && magusStat("NoNourishmentBonus") <= 0.0) {
+            double uses = 0.0;
+            for (std::size_t i = 0; i < n; ++i) {
+                const MainSkill::MinionSkill& ms = s.minionSkills[i];
+                uses += perSecond[i] * (ms.enhanced ? useHits(ms) / ms.sharedHits : 1.0);
+            }
+            const double interval = magusStat("NourishmentCooldown") /
+                                    ((1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) * db.more({"CooldownRecoverySpeed"}, ctx));
+            const double share = nourishedShare(uses, interval, static_cast<int>(magusStat("NourishmentGain")),
+                                                static_cast<int>(magusStat("NourishmentMaxStacks")), magusStat("NourishmentLoss") / 100.0,
+                                                magusStat("NourishmentLossPerStack") / 100.0);
+            EvalContext empowerCtx = ctx;
+            empowerCtx.skillTags |= bit(SkillTag::Empower);
+            const double effect = 1.0 + magusStat("NourishmentEmpowerShare") / 100.0 * db.sum(ModType::Increased, {"EmpowerEffect"}, empowerCtx) / 100.0 +
+                                  magusStat("NourishmentOriginShare") / 100.0 * db.sum(ModType::Increased, {"OriginEffect"}, ctx) / 100.0;
+            const double bonus = magusStat("NourishmentDamage") * effect * share;
+            Mod m = builtin("Damage", ModType::Additional, bonus, "Nourishment");
+            m.requiredTags = troopTags;
+            troopDb.add(std::move(m));
+            r.breakdown.add("Troops", std::format("Nourishment: {:g} stacks every {:.3g} s, on {:.0f}% of uses: +{:.1f}% additional damage on average",
+                                                  magusStat("NourishmentGain"), interval, share * 100.0, bonus));
+        }
         // Each skill's own lines (Frostclaw's conversion, Sin of the Fallen's Wilt) count for it alone.
         std::vector<ModDB> skillDbs(n, troopDb);
         for (std::size_t i = 0; i < n; ++i)

@@ -6825,6 +6825,36 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     // Enhanced Skill damage reaches only the Enhanced Skill.
     CHECK(magus("Summon Thunder Magus", 200.0, {"+100% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills"}).dps ==
           Approx(thunderOne * (0.7 * 232.0 + 0.3 * 378.0 * 2.7) / 232.0));
+    // Nourishment (owner, 2026-11-04): +30% additional while any stack is left, whatever the count. A stack every 0.1 s, never
+    // lost, is on every use; one every 5 s, always lost on the next use, on 1 use in 5 x 1.2727 a second.
+    const char* nourishment = "Nourishment: When using a skill, +30% additional damage dealt by this skill. Lasts 15 s and stacks up to 10 time(s).";
+    const double rockOne = magus("Summon Rock Magus", 100.0).dps;
+    CHECK(magus("Summon Rock Magus", 100.0, {nourishment, "Grants 4 stack(s) of Nourishment to all Spirit Magi when using Trait Skills. Cooldown: 0.1 s"}).dps == Approx(rockOne * 1.3));
+    CHECK(magus("Summon Rock Magus", 100.0, {nourishment, "Grants 1 stack(s) of Nourishment to all Spirit Magi when using Trait Skills. Cooldown: 5 s",
+                                             "When a Spirit Magus casts a skill, +100% chance for it to lose 1 stack of Nourishment"}).dps ==
+          Approx(rockOne * (1.0 + 0.3 / (5.0 * (10.4 / 11.0 * 1.25 + 1.0 / 11.0)))).epsilon(0.002));
+    // Cooldown Recovery Speed shortens the gain: +100% makes it every 2.5 s.
+    CHECK(said(magus("Summon Rock Magus", 100.0, {nourishment, "Grants 1 stack(s) of Nourishment to all Spirit Magi when using Trait Skills. Cooldown: 5 s",
+                                                  "+100% Cooldown Recovery Speed"}), "every 2.5 s"));
+    // Empower Effect and Origin Effect add to it (ASSUMED): 100% of +50% and 60% of +50%: x1.8.
+    CHECK(magus("Summon Rock Magus", 100.0, {nourishment, "Grants 4 stack(s) of Nourishment to all Spirit Magi when using Trait Skills. Cooldown: 0.1 s",
+                                             "100% of your Empower Skill Effect bonus is also applied to Spirit Magi's Nourishment", "+50% Empower Skill Effect",
+                                             "60% of the bonus applied to Origin of Spirit Magus is also applied to Spirit Magi's Nourishment",
+                                             "+50% Origin of Spirit Magus Effect"}).dps == Approx(rockOne * (1.0 + 0.3 * 1.8)));
+    // Gentle Zephyr: no Nourishment bonus and Enhanced chance fixed at 0%.
+    const SkillDpsResult zephyr = magus("Summon Rock Magus", 200.0, {nourishment, "Grants 4 stack(s) of Nourishment to all Spirit Magi when using Trait Skills. Cooldown: 0.1 s",
+                                                                     "Spirit Magi do not lose Nourishment when casting non-Ultimates but do not gain Nourishment bonuses",
+                                                                     "The chance for Spirit Magi to use an Enhanced Skill is fixed at 0%"});
+    CHECK(zephyr.dps == Approx(rockOne));
+    // Socialite: a second Magus, and with Elemental Duo a third, the map's cap raised to 3.
+    const char* socialite[2] = {"+1 to Max Spirit Magi In Map", "Max Summonable Spirit Magi of Spirit Magus Skills +1"};
+    CHECK(magus("Summon Rock Magus", 100.0, {socialite[0], socialite[1]}).dps == Approx(rockOne * 2.0));
+    CHECK(magus("Summon Rock Magus", 100.0, {socialite[0], socialite[1]}, {{{"name", "Elemental Duo"}}}).dps == Approx(rockOne * 3.0 * 1.25));
+    // World Within: the Magus' own element, 1% a point up to its cap; Armor for Rock.
+    const char* within = "For every 1% Fire, Cold, Lightning Resistance, or Erosion Resistance, or every 500 Armor, +1% chance for the corresponding Spirit Magi to use an Enhanced Skill, up to +28%";
+    CHECK(said(magus("Summon Frost Magus", 100.0, {within, "+10% Cold Resistance", "+40% Fire Resistance"}), "Enhanced Skill chance 10%"));
+    CHECK(said(magus("Summon Frost Magus", 100.0, {within, "+40% Cold Resistance"}), "Enhanced Skill chance 28%"));
+    CHECK(said(magus("Summon Rock Magus", 100.0, {within, "+5000 Armor"}), "Enhanced Skill chance 10%"));
     // Elemental Duo: a second Magus and +25% additional damage.
     CHECK(magus("Summon Frost Magus", 100.0, {}, {{{"name", "Elemental Duo"}}}).dps == Approx(one.dps * 2.5));
     // Thunder: an Empower buff on speed, no damage of its own, Physical converted to Lightning.

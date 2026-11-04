@@ -512,10 +512,13 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     s.magusStage = std::min(5, static_cast<int>(growth / 100.0));
     b.config.vars["spirit magus stage"] = s.magusStage;
     s.troopsAutoSummon = true;
-    double extra = 0.0;
+    // Socialite: +1 Summonable and +1 to the map's cap (owner, 2026-11-04).
+    const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, s.name, nullptr};
+    double extra = b.mods.sum(ModType::Base, {"MagusSummonable"}, magusCtx);
     for (const Mod& m : b.mods.mods())
         if (m.stat == "MaxSummonableMinions" && m.skillScope == s.name) extra += m.value;
-    s.troops = std::clamp(1 + static_cast<int>(extra), 1, kMaxSpiritMagiInMap);
+    const int inMap = kMaxSpiritMagiInMap + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSpiritMagi"}, magusCtx));
+    s.troops = std::clamp(1 + static_cast<int>(extra), 1, inMap);
     b.config.vars.try_emplace("spirit magi", s.troops);
 
     static const std::regex kNamed(R"(^(Base Skill|Enhanced Skill|Empower Skill): (.+?)\.?$)");
