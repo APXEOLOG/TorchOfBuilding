@@ -81,6 +81,12 @@ bool applyQualifiers(const std::string& words, Mod& mod, std::string& error) {
         if (w == "skill" || w == "skills" || w == "all" || w == "and" || w == "the") continue;
         // "Shadow Strike (Skill) Damage" is the skill's tag (two words); "Shadow Damage" reaches only the Shadows'
         // hits (owner).
+        // "Spirit Magus Skill Level", as "Synthetic Troop Skill Level" (owner, 2026-11-04).
+        if (w == "spirit" && words.compare(i, 5, "magus") == 0) {
+            mod.requiredTags |= bit(SkillTag::SpiritMagus);
+            i += 6;
+            continue;
+        }
         // "Synthetic Troop Skill Level": the skill's tag (two words).
         if (w == "synthetic" && words.compare(i, 5, "troop") == 0) {
             mod.requiredTags |= bit(SkillTag::SyntheticTroop);
@@ -709,6 +715,9 @@ const std::vector<std::regex>& inertPatterns() {
         // binding.
         re(R"(^[+-]?\d+(?:\.\d+)?% (?:additional )?damage dealt by (?:[a-z]+ )?enemies$|^does not render this gear bound|)"
            R"(^[+-]?\d+(?:\.\d+)?% curse effect against you$)"),
+        // Iris's base traits: the Skills tab offers a Magus in the Active slots for her; "the Trait Skill" has no DPS part yet.
+        re(R"(^spirit magus skills can be equipped to active skill slots$|)"
+           R"(^when a spirit magus skill is set as an active skill, casting the active skill is considered as casting the trait skill as well$)"),
         // A Spirit Magus' own damage and skills (like "spirit magi" above; its Origin buff on you is parsed).
         re(R"(^[+-]?\d+(?:\.\d+)?%? (?:additional )?spirit magus (?:skill |ultimate |enhanced skill )?)"
            R"((?:damage|cooldown recovery speed|skill level)(?: and ailment damage dealt by (?:ultimate|enhanced skills))?)"
@@ -4366,6 +4375,67 @@ const std::vector<Rule>& wholeLineRules() {
                          addBase("OverloadOnSpawn", ModType::Base, 1)});
         r.push_back(Rule{re(R"(^synthetic troop minions will be defeated ([\d.]+) ?s after spawning$)"),
                          addBase("TroopLifetime", ModType::Base, 1)});
+        // Spirit Magi (owner, 2026-11-04: as Synthetic Troops; Build.cpp loadMagus). Their damage, the Enhanced chance, and
+        // the Stage lines of Harvest Time. "Prepare the Empower Skill every 5 s" stays out until ruled.
+        auto magusMod = [](const char* stat, ModType type, int stage, std::optional<std::string> per) {
+            return [=](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                Mod mod = make(stat, type, std::stod(m[1].str()));
+                mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                if (stage > 0) {
+                    Condition c;
+                    c.var = "spirit magus stage";
+                    c.atLeast = stage;
+                    mod.conditions.push_back(c);
+                }
+                if (per) mod.per = PerStat{*per, 1.0};
+                out.push_back(mod);
+                return true;
+            };
+        };
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional spirit magus skill damage$)"), magusMod("Damage", ModType::Additional, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional spirit magi damage for every spirit magus you have$)"),
+                         magusMod("Damage", ModType::Additional, 0, "spirit magi")});
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% chance for spirit magi to use an enhanced skill$)"), magusMod("EnhancedSkillChance", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^when minions summoned by the supported skill are at stage 2 or higher, \+?\(?(?:[\d.]+–)?([\d.]+)\)?% chance to use an enhanced skill$)"),
+                         magusMod("EnhancedSkillChance", ModType::Base, 2, std::nullopt)});
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional damage for every 1 points? of growth minions summoned by the supported skill have$)"),
+                         magusMod("Damage", ModType::Additional, 0, "spirit magus growth")});
+        r.push_back(Rule{re(R"(^when minions summoned by the supported skill are at stage 3 or higher and empowered, \+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional damage for them$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MagusEmpoweredDamage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?(\d+) to max summonable minions(?: for the supported skill| for)?$)"), addBase("MaxSummonableMinions", ModType::Base, 1)});
+        // Growth (owner, 2026-11-04): every Magus starts at 100, items and Empower Skills add to it (Build.cpp loadMagus).
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)? initial growth for spirit magi$)"), magusMod("MagusGrowth", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^if you have recently moved more than \(?(?:[\d.]+–)?[\d.]+\)? ?m, spirit magi \+?\(?(?:[\d.]+–)?([\d.]+)\)? initial growth$)"),
+                         [magusMod](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (!magusMod("MagusGrowth", ModType::Base, 0, std::nullopt)(m, out, err)) return false;
+                             out.back().conditions.push_back({"moved recently"});
+                             return true;
+                         }});
+        // "For every 20 Growth a Spirit Magus has, it deals +1% additional damage, up to +10% additional damage"; "For
+        // every 100 Growth ..., it deals +18% additional damage and -3% additional Attack and Cast Speed".
+        r.push_back(Rule{re(R"(^for every (\d+) growth a spirit magus has, it deals \+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional damage)"
+                            R"((?:, up to \+?([\d.]+)% additional damage| and ([+-]?[\d.]+)% additional attack and cast speed)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             const TagMask tags = bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             PerStat per{"spirit magus growth", std::stod(m[1].str())};
+                             if (m[3].matched) per.limit = std::stod(m[3].str());
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                             mod.requiredTags |= tags;
+                             mod.per = per;
+                             out.push_back(mod);
+                             if (m[4].matched) {
+                                 Mod speed = make("Speed", ModType::Additional, std::stod(m[4].str()));
+                                 speed.requiredTags |= tags;
+                                 speed.per = PerStat{"spirit magus growth", std::stod(m[1].str())};
+                                 out.push_back(speed);
+                             }
+                             return true;
+                         }});
         // Moto1_Test's minion lines (owner, 2026-11-04), read in SkillDps "Synthetic Troops". Each is the minions' (Minion
         // tag). Machine Army: "For each Minion on the field, all Minions +4.4% additional damage" (its troops; its
         // "Stacks up to 7" never binds at the map's 6).
@@ -5175,12 +5245,14 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         result.error = "empty line";
         return result;
     }
-    // A Spirit Magus' own Enhanced Skill damage, as its other damage in inertPatterns() (before the fixed patterns, which
-    // would stop at "enhanced").
-    static const std::regex kSpiritMagusEnhanced = re(R"(^[+-]?[\d.]+% additional (?:\w+ )?spirit magus enhanced skill damage\b.*$)");
-    if (std::regex_match(s, kSpiritMagusEnhanced)) {
+    // A Spirit Magus' own Enhanced Skill damage (before the fixed patterns, which would stop at "enhanced").
+    static const std::regex kSpiritMagusEnhanced = re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional (?:\w+ )?spirit magus enhanced skill damage\b.*$)");
+    if (std::smatch em; std::regex_match(s, em, kSpiritMagusEnhanced)) {
+        Mod mod = make("Damage", ModType::Additional, std::stod(em[1].str()));
+        mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) | bit(SkillTag::EnhancedSkill);
+        mod.source = std::string(source);
+        result.mods.push_back(std::move(mod));
         result.ok = true;
-        result.inert = true;
         return result;
     }
     if (tryFixed(s, result, source)) return result;

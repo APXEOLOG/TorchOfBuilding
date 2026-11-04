@@ -1152,7 +1152,7 @@ def parse_minion_table(html: str) -> dict | None:
 
 def cmd_minions(f: Fetcher) -> None:
     """Synthetic Troop minions: each troop skill's minion skills (its card's "Minion Skill:" links) and the minion
-    stat table. Only Summon Machine Guard, Spider Tank and Grim Phantom have a Minion tab on tlidb; the owner
+    stat table, and the Spirit Magus table. Only Summon Machine Guard, Spider Tank and Grim Phantom have a Minion tab on tlidb; the owner
     (2026-11-03, in game) found the Modules' troops scale the same, so one Synthetic Troop table serves all."""
     skills = json.loads((JSON_DIR / "skills.json").read_text(encoding="utf-8"))
     troops: dict[str, dict] = {}
@@ -1180,7 +1180,16 @@ def cmd_minions(f: Fetcher) -> None:
             print(f"  warning: {other}'s Minion table differs from {tables[0][0]}'s", file=sys.stderr)
     stats = tables[0][1]
     print(f"  {len(troops)} troop skills, {len(minion_skills)} minion skills, {len(stats['levels'])} table levels")
-    write_json("minions.json", {"synthetic_troop": stats, "troops": troops, "skills": minion_skills})
+    # Spirit Magi have their own table (more Life); their skills are ordinary cards in skills.json.
+    magi = [(n, parse_minion_table(f.get(c["slug"]))) for n, c in skills.items()
+            if re.fullmatch(r"Summon \w+ Magus", n)]
+    magi = [(n, t) for n, t in magi if t]
+    if not magi:
+        raise RuntimeError("no Minion tab on any Spirit Magus skill page")
+    for other, table in magi[1:]:
+        if table["levels"] != magi[0][1]["levels"]:
+            print(f"  warning: {other}'s Minion table differs from {magi[0][0]}'s", file=sys.stderr)
+    write_json("minions.json", {"synthetic_troop": stats, "spirit_magus": magi[0][1], "troops": troops, "skills": minion_skills})
 
 
 def cmd_skilltypes(f: Fetcher) -> None:

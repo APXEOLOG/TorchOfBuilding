@@ -784,7 +784,7 @@ TEST_CASE("Defence and utility lines have no DPS effect, unless they mention dam
                              "+10% Projectile Size", "+20% Projectile Range", "Cannot block Attacks",
                              "+120 Fire Damage Reflection",
                              "+4% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
-                             "+3% additional Spirit Magus Skill Damage", "+1 Spirit Magus Skill Level"}) {
+                             }) {
         INFO(line);
         const ParseResult r = parseModLine(line);
         CHECK(r.ok);
@@ -1792,7 +1792,8 @@ TEST_CASE("Prophet: Mind Blade's lines read the Wand or Tin Staff switch") {
 }
 
 TEST_CASE("A Spirit Magus' own Enhanced Skill and Ultimate damage has no effect on yours") {
-    CHECK(parseModLine("+68% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills").inert);
+    CHECK(parseModLine("+68% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills").mods.at(0).requiredTags &
+          bit(SkillTag::Minion));
     CHECK(parseModLine("+53% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate when any two of "
                        "Strength, Dexterity, and Intelligence are equal").inert);
 }
@@ -1950,4 +1951,31 @@ TEST_CASE("Set 2 rulings: the lines they read (owner, 2026-11-03)") {
           "Damage");
     CHECK(one("The Follower and nearby allies gain Hasten for 4s when casting this skill").at(0).stat == "Hasten");
     CHECK(parseModLine("Steep Strikes from this skill affect 8 directions simultaneously").inert);
+}
+
+TEST_CASE("Spirit Magus lines (owner, 2026-11-04)") {
+    auto one = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << " -> " << r.error);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.inert);
+        return r.mods;
+    };
+    CHECK(one("+30% additional Spirit Magus Skill Damage").at(0).requiredTags == (bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus)));
+    CHECK(one("+(14–16)% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills").at(0).requiredTags & bit(SkillTag::EnhancedSkill));
+    CHECK(one("+(3–4)% additional Spirit Magi Damage for every Spirit Magus you have").at(0).per->var == "spirit magi");
+    CHECK(one("+30% chance for Spirit Magi to use an Enhanced Skill").at(0).stat == "EnhancedSkillChance");
+    CHECK(one("When Minions summoned by the supported skill are at Stage 2 or higher, +15% chance to use an Enhanced Skill").at(0).conditions.at(0).var ==
+          "spirit magus stage");
+    CHECK(one("0.02% additional damage for every 1 point(s) of Growth Minions summoned by the supported skill have").at(0).per->var == "spirit magus growth");
+    CHECK(one("When Minions summoned by the supported skill are at Stage 3 or higher and Empowered, 15.6% additional damage for them").at(0).stat ==
+          "MagusEmpoweredDamage");
+    CHECK(one("+1 to Max Summonable Minions for the supported skill").at(0).stat == "MaxSummonableMinions");
+    CHECK(one("+60 initial Growth for Spirit Magi").at(0).stat == "MagusGrowth");
+    CHECK(one("If you have recently moved more than (10–20) m, Spirit Magi +(36–60) initial Growth").at(0).conditions.at(0).flag == "moved recently");
+    const auto perHundred = one("For every 100 Growth a Spirit Magus has, it deals +(16–18)% additional damage and -3% additional Attack and Cast Speed");
+    CHECK(perHundred.at(0).per->per == 100.0);
+    CHECK(perHundred.at(1).stat == "Speed");
+    CHECK(one("+1 Spirit Magus Skill Level").at(0).requiredTags == bit(SkillTag::SpiritMagus));
+    CHECK(parseModLine("Spirit Magus Skills can be equipped to Active Skill slots").inert);
 }

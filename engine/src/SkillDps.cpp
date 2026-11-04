@@ -93,7 +93,7 @@ bool isModelledStat(std::string_view stat) {
         "DivineRealmMaxShareOutside", "DivineRealmMaxShareInside", "InflictDesecration", "BlessingToDesecration",
         "ExtremeDesecration", "BlessingTrigger",
         // The owner's rulings of 2026-11-03; MaxSyntheticTroops, SyntheticTroopsFixed and SelfIgnited are read in Build.cpp.
-        "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
+        "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
@@ -1740,7 +1740,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // own cooldown (a Module's 4 s, 0.1 s with Order Calling) limits a Medium's triggers as it does your casts, a cooldown starts
     // when its skill is used, two skills without one share the time equally, all the troops share one dummy's ailment
     // stack limits (owner: for now), and Burst Hammer's use of your Tenacity Blessing is not counted yet.
-    if ((s.tags & bit(SkillTag::SyntheticTroop)) && !s.minionSkills.empty()) {
+    // Spirit Magi follow the same rules (owner, 2026-11-04; Build.cpp loadMagus): a Magus casts its Empower Skill on its
+    // cooldown and uses its Base Skill in between, each use an Enhanced Skill by the Enhanced chance (+30% from Stage 2).
+    // Its Empower buff is up for its share of the time. Stage 5: +50% additional damage. ASSUMED: no base Enhanced chance.
+    if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minionSkills.empty()) {
+        const bool magus = s.magusStage > 0;
         ModDB troopDb;
         for (const Mod& m : db.mods())
             if ((m.requiredTags & bit(SkillTag::Minion)) || m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
@@ -1760,9 +1764,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             troopDb.add(std::move(m));
         }
         const double levelFactor = skillLevelDamageMultiplier(s.level);
-        r.breakdown.add("Troops", std::format("{} troops, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Command {:g}",
-                                              s.troops, s.minionBaseDamage, s.level, levelFactor, command));
-        const TagMask troopTags = bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop);
+        if (magus) r.breakdown.add("Troops", std::format("{} Spirit Magi, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Stage {}",
+                                                         s.troops, s.minionBaseDamage, s.level, levelFactor, s.magusStage));
+        else r.breakdown.add("Troops", std::format("{} troops, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Command {:g}",
+                                                   s.troops, s.minionBaseDamage, s.level, levelFactor, command));
+        const TagMask troopTags = bit(SkillTag::Minion) | bit(magus ? SkillTag::SpiritMagus : SkillTag::SyntheticTroop);
+        if (s.magusStage >= 5) {
+            Mod m = builtin("Damage", ModType::Additional, 50.0, "Spirit Magus Stage 5");
+            m.requiredTags = troopTags;
+            troopDb.add(std::move(m));
+        }
+        const double enhancedChance = !magus ? 0.0 : std::clamp((s.magusStage >= 2 ? 30.0 : 0.0) +
+            troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, EvalContext{troopTags, 0, &cfg, s.name, &resolver}), 0.0, 100.0) / 100.0;
+        if (magus) r.breakdown.add("Troops", std::format("Enhanced Skill chance {:.0f}%", enhancedChance * 100.0));
         auto skillCtx = [&](const MainSkill::MinionSkill& ms) { return EvalContext{ms.tags | troopTags, 0, &cfg, s.name, &resolver}; };
         double recasts = 0.0;
         const bool withSummon = std::ranges::any_of(s.minionSkills, [](const MainSkill::MinionSkill& ms) { return ms.withSummon; });
@@ -1908,9 +1922,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         auto filler = [](const MainSkill::MinionSkill& ms) { return ms.cooldown <= 0.0 && !ms.withSummon; };
         const auto fillers = std::ranges::count_if(s.minionSkills, filler);
+        // A Magus' uses split by the Enhanced chance, each at its own cast speed.
+        double useTime = 0.0;
+        auto useShare = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? enhancedChance : 1.0 - enhancedChance; };
+        if (magus)
+            for (std::size_t i = 0; i < n; ++i)
+                if (filler(s.minionSkills[i])) useTime += useShare(s.minionSkills[i]) / speeds[i];
         for (std::size_t i = 0; i < n; ++i)
             if (filler(s.minionSkills[i])) {
-                perSecond[i] = std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * speeds[i];
+                perSecond[i] = magus ? (useTime > 0.0 ? std::max(0.0, 1.0 - busy) / useTime * useShare(s.minionSkills[i]) : 0.0)
+                                     : std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * speeds[i];
                 if (report) r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", s.minionSkills[i].name, perSecond[i]));
             }
         };
@@ -1946,6 +1967,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time", s.minionSkills[i].name, m.stat, uptime * 100.0));
                 troopDb.add(std::move(m));
             }
+        if (magus) rotate(false);   // an Empower Skill's speed buff
         // Each skill's own lines (Frostclaw's conversion, Sin of the Fallen's Wilt) count for it alone.
         std::vector<ModDB> skillDbs(n, troopDb);
         for (std::size_t i = 0; i < n; ++i)
@@ -2007,6 +2029,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     dot += v;
                 }
                 dot *= levelFactor * mainStatFactor(ms);
+                if (ms.persistentSeconds > 0.0) dot *= std::min(1.0, perSecond[i] * ms.persistentSeconds);
                 if (perSecond[i] > 0.0) perTroop += dot;
                 r.breakdown.add("Troops", std::format("{}: {:g}% of Base Damage a second while it is cast, {:.4g} a second", ms.name,
                                                       ms.baseDamagePct, dot));
@@ -4330,6 +4353,23 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
 
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     SkillDpsResult r = calculateMainOnly(build);
+    // A Spirit Magus with an Empower Skill's Growth: the time up and the time down, each at its own Stage (owner, 2026-11-04).
+    if (build.magusEmpowerDown) {
+        const SkillDpsResult down = calculateMainOnly(*build.magusEmpowerDown);
+        const double up = build.magusEmpowerUptime;
+        auto blend = [&](double a, double b) { return up * a + (1.0 - up) * b; };
+        r.breakdown.add("Troops", std::format("Empower Growth up {:.0f}% of the time: Growth {:g} (Stage {}) {:.4g} DPS; down: Growth {:g} (Stage {}) {:.4g} DPS",
+                                              up * 100.0, build.config.var("spirit magus growth").value_or(0.0), build.main.magusStage, r.dps,
+                                              build.magusEmpowerDown->config.var("spirit magus growth").value_or(0.0),
+                                              build.magusEmpowerDown->main.magusStage, down.dps));
+        r.hitDps = blend(r.hitDps, down.hitDps);
+        r.dps = blend(r.dps, down.dps);
+        r.uncappedDps = blend(r.uncappedDps, down.uncappedDps);
+        for (AilmentDps& a : r.ailments) {
+            const auto low = std::ranges::find(down.ailments, a.name, &AilmentDps::name);
+            a.dps = blend(a.dps, low != down.ailments.end() ? low->dps : 0.0);
+        }
+    }
     // Gemma's Cold Pulse (Build.cpp): its own hits, added on top. ASSUMED: left out of the damage cap (a few hundred
     // million at most against the cap's 15T).
     if (build.coldPulse) {
@@ -4447,13 +4487,20 @@ FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build
         out.dps += result.dps;
         out.parts.push_back({main, result.dps, true, std::move(result)});
     }
-    const nlohmann::json active = skills.value("active", nlohmann::json::array());
-    for (const auto& skill : active) {
+    // A Spirit Magus sits in a Passive slot and is ticked there (owner, 2026-11-04).
+    nlohmann::json ticked = skills.value("active", nlohmann::json::array());
+    for (nlohmann::json skill : skills.value("passive", nlohmann::json::array()))
+        if (skill.is_object()) {
+            skill["passive"] = true;
+            ticked.push_back(std::move(skill));
+        }
+    for (const auto& skill : ticked) {
         if (!skill.is_object() || !skill.value("full_dps", false)) continue;
         const std::string name = skill.value("name", "");
         if (name.empty() || name == main) continue;
         nlohmann::json other = build;
         other["skills"]["main"] = name;
+        if (skill.value("passive", false)) other["skills"]["active"].push_back(skill);   // it stays a Passive skill
         // The build's main skill stays the main skill: "Main Skill" lines are not this skill's (owner, 2026-11-01).
         other["skills"]["real_main"] = main;
         SkillDpsResult result = calculateMainSkillDps(loadBuild(data, other));

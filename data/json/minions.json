@@ -387,6 +387,394 @@
    }
   ]
  },
+ "spirit_magus": {
+  "fixed": {
+   "mana": 1000.0,
+   "shield": 0.0,
+   "ad": 0.0,
+   "cd": 0.0,
+   "fd": 0.0,
+   "ld": 0.0,
+   "td": 0.0,
+   "hit": 10000.0,
+   "dodge": 0.0,
+   "attack_block": 0.0,
+   "spell_block": 0.0,
+   "Fire Resistance": 60.0,
+   "Cold Resistance": 60.0,
+   "Lightning Resistance": 60.0,
+   "Erosion Resistance": 60.0,
+   "Critical strike rating": 500.0,
+   "Critical strike damage": 150.0,
+   "hp_recovery": 0.0,
+   "mana_recovery": 5.0,
+   "move_speed": 1200.0,
+   "defend_range": 900.0,
+   "teleport_range": 1200.0
+  },
+  "levels": [
+   {
+    "hp": 150,
+    "damage": 10,
+    "armour": 18750,
+    "level": 1
+   },
+   {
+    "hp": 180,
+    "damage": 12,
+    "armour": 19533,
+    "level": 2
+   },
+   {
+    "hp": 240,
+    "damage": 16,
+    "armour": 20339,
+    "level": 3
+   },
+   {
+    "hp": 300,
+    "damage": 20,
+    "armour": 21170,
+    "level": 4
+   },
+   {
+    "hp": 360,
+    "damage": 24,
+    "armour": 22028,
+    "level": 5
+   },
+   {
+    "hp": 420,
+    "damage": 28,
+    "armour": 22913,
+    "level": 6
+   },
+   {
+    "hp": 510,
+    "damage": 34,
+    "armour": 23827,
+    "level": 7
+   },
+   {
+    "hp": 600,
+    "damage": 40,
+    "armour": 24771,
+    "level": 8
+   },
+   {
+    "hp": 720,
+    "damage": 48,
+    "armour": 25746,
+    "level": 9
+   },
+   {
+    "hp": 870,
+    "damage": 58,
+    "armour": 26755,
+    "level": 10
+   },
+   {
+    "hp": 990,
+    "damage": 66,
+    "armour": 27799,
+    "level": 11
+   },
+   {
+    "hp": 1110,
+    "damage": 74,
+    "armour": 28880,
+    "level": 12
+   },
+   {
+    "hp": 1260,
+    "damage": 84,
+    "armour": 30000,
+    "level": 13
+   },
+   {
+    "hp": 1440,
+    "damage": 96,
+    "armour": 31161,
+    "level": 14
+   },
+   {
+    "hp": 1620,
+    "damage": 108,
+    "armour": 32365,
+    "level": 15
+   },
+   {
+    "hp": 1860,
+    "damage": 124,
+    "armour": 33615,
+    "level": 16
+   },
+   {
+    "hp": 2250,
+    "damage": 150,
+    "armour": 34914,
+    "level": 17
+   },
+   {
+    "hp": 2700,
+    "damage": 180,
+    "armour": 36264,
+    "level": 18
+   },
+   {
+    "hp": 3300,
+    "damage": 220,
+    "armour": 37668,
+    "level": 19
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 39130,
+    "level": 20
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 43649,
+    "level": 21
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 48768,
+    "level": 22
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 54617,
+    "level": 23
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 61364,
+    "level": 24
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 69231,
+    "level": 25
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 72152,
+    "level": 26
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 75244,
+    "level": 27
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 78523,
+    "level": 28
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 82007,
+    "level": 29
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 30
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 31
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 32
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 33
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 34
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 35
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 36
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 37
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 38
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 39
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 40
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 41
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 42
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 43
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 44
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 45
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 46
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 47
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 48
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 49
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 50
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 51
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 52
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 53
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 54
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 55
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 56
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 57
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 58
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 59
+   },
+   {
+    "hp": 4500,
+    "damage": 300,
+    "armour": 85714,
+    "level": 60
+   }
+  ]
+ },
  "troops": {
   "Summon Machine Guard": {
    "minion_skills": [

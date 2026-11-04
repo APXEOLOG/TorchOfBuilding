@@ -5914,7 +5914,6 @@ TEST_CASE("tlidb lookups, 2026-11-01: Torment sources and effect, Meditate, Crow
     CHECK(cc.mods[0].damageTypes == bit(DamageType::Erosion));
     // Minion mechanics: no effect on the player's damage.
     for (const char* inert : {"+1 Max Bond Stacks", "Can obtain Bond",
-                              "For every 20 Growth a Spirit Magus has, it deals +1% additional damage",
                               "Upon reaching the cap of Meditate, Critical Strikes can lose no more than 10 Fervor Rating, with an interval of 3 s"})
         CHECK(parseModLine(inert).inert);
 }
@@ -6759,4 +6758,116 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     nlohmann::json guard = troopBuild("Summon Machine Guard", {"+8% additional damage for every Aura affecting you and your Minions"});
     guard["config"]["vars"]["auras"] = 2;
     CHECK(dps(guard) == Approx(dps(troopBuild("Summon Machine Guard")) * 1.16));
+}
+
+// Spirit Magi: the same rules as Synthetic Troops (owner, 2026-11-04).
+TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
+    GameData data = attackData();
+    data.minions = gameData().minions;
+    for (const char* n : {"Summon Frost Magus", "Glacier Ripples", "Permafrost Cast", "Frost Release", "Summon Thunder Magus", "Lightning Star",
+                          "Thunderlight Arrow", "Thundercloud Surge", "Summon Fire Magus", "Blazing Dance", "Blazing Incineration", "Blazing Spin",
+                          "Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Elemental Duo", "Nourishment of Life"})
+        data.skills[n] = *gameData().skill(n);
+    auto magus = [&](const char* name, double growth, std::initializer_list<const char*> lines = {}, nlohmann::json supports = nlohmann::json::array()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = name;
+        build["skills"]["active"][0] = {{"name", name}, {"level", 20}, {"supports", supports}};
+        if (growth > 0.0) build["config"]["vars"]["spirit magus growth"] = growth;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    auto said = [](const SkillDpsResult& r, const std::string& text) {
+        return std::ranges::any_of(r.breakdown.sections.at("Troops"), [&](const std::string& l) { return l.find(text) != std::string::npos; });
+    };
+    // Stage 1: Frost Release every 10 s at 1.67 casts a second, Glacier Ripples (110%) in the time left at 1.25.
+    const SkillDpsResult one = magus("Summon Frost Magus", 100.0);
+    REQUIRE(one.dps > 0.0);
+    CHECK(said(one, "Stage 1"));
+    CHECK(said(one, "Enhanced Skill chance 0%"));
+    CHECK(said(one, "Frost Release whenever ready"));
+    const double uses = (1.0 - 0.1 / 1.67) * 1.25;
+    const double release = 0.1 * 72.0;
+    // Stage 2: 30% of the uses are Permafrost Cast (300%).
+    CHECK(magus("Summon Frost Magus", 200.0).dps == Approx(one.dps * (uses * (0.7 * 110.0 + 0.3 * 300.0) + release) / (uses * 110.0 + release)));
+    // Stage 5: +50% additional damage on Stage 4.
+    CHECK(magus("Summon Frost Magus", 500.0).dps == Approx(magus("Summon Frost Magus", 400.0).dps * 1.5));
+    // Growth starts at 100 and items add to it: +100 is Stage 2, +400 Stage 5; Config sets it.
+    CHECK(said(magus("Summon Frost Magus", 0.0), "Stage 1"));
+    CHECK(said(magus("Summon Frost Magus", 0.0, {"+100 initial Growth for Spirit Magi"}), "Stage 2"));
+    CHECK(said(magus("Summon Frost Magus", 0.0, {"+400 initial Growth for Spirit Magi"}), "Stage 5"));
+    CHECK(said(magus("Summon Frost Magus", 300.0, {"+400 initial Growth for Spirit Magi"}), "Stage 3"));
+    // "For every 20 Growth ... +1% additional damage, up to +10% additional damage": 100 Growth is +5%, 500 stops at +10%.
+    const char* perGrowth = "For every 20 Growth a Spirit Magus has, it deals +1% additional damage, up to +10% additional damage";
+    CHECK(magus("Summon Frost Magus", 100.0, {perGrowth}).dps == Approx(one.dps * 1.05));
+    CHECK(magus("Summon Frost Magus", 500.0, {perGrowth}).dps == Approx(magus("Summon Frost Magus", 500.0).dps * 1.1));
+    // Spirit Magus and Minion Skill Level raise it, past Lv. 20 by the level multiplier.
+    CHECK(said(magus("Summon Frost Magus", 100.0, {"+1 Spirit Magus Skill Level"}), "Lv. 21"));
+    CHECK(said(magus("Summon Frost Magus", 100.0, {"+2 Minion Skill Level"}), "Lv. 22"));
+    // The Summon card's tags count, not its minion skills' (owner, 2026-11-04): Lightning Star is an Attack.
+    CHECK(said(magus("Summon Frost Magus", 100.0, {"+1 Spell Skill Level"}), "Lv. 21"));
+    CHECK(said(magus("Summon Thunder Magus", 100.0, {"+1 Lightning Skill Level"}), "Lv. 21"));
+    CHECK(said(magus("Summon Thunder Magus", 100.0, {"+1 Attack Skill Level"}), "Lv. 20"));
+    // Only the Magus' own lines reach it.
+    CHECK(magus("Summon Frost Magus", 100.0, {"+30% additional Spirit Magus Skill Damage"}).dps == Approx(one.dps * 1.3));
+    CHECK(magus("Summon Frost Magus", 100.0, {"+100% additional damage"}).dps == Approx(one.dps));
+    CHECK(said(magus("Summon Frost Magus", 100.0, {"+50% chance for Spirit Magi to use an Enhanced Skill"}), "Enhanced Skill chance 50%"));
+    // Enhanced Skill damage reaches only the Enhanced Skill.
+    CHECK(magus("Summon Frost Magus", 200.0, {"+100% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills"}).dps ==
+          Approx(one.dps * (uses * (0.7 * 110.0 + 0.3 * 600.0) + release) / (uses * 110.0 + release)));
+    // Elemental Duo: a second Magus and +25% additional damage.
+    CHECK(magus("Summon Frost Magus", 100.0, {}, {{{"name", "Elemental Duo"}}}).dps == Approx(one.dps * 2.5));
+    // Thunder: an Empower buff on speed, no damage of its own, Physical converted to Lightning.
+    const SkillDpsResult thunder = magus("Summon Thunder Magus", 100.0);
+    CHECK(thunder.dps > 0.0);
+    CHECK(said(thunder, "Thundercloud Surge buff"));
+    // Rock: Rock Blast lands 6 strikes of 47% a use at half the card's speed (the owner's clip), so 1.25 uses a second as
+    // Shattered Stone: Stage 2 against Stage 1 is the 30% of uses at 282% in place of 107%.
+    CHECK(magus("Summon Rock Magus", 200.0).dps == Approx(magus("Summon Rock Magus", 100.0).dps * (0.7 * 107.0 + 0.3 * 282.0) / 107.0));
+    // Gold Rush: +6% for each of the Elite dummy's 5 enemies, up 6 s of each 10 s: +18% on average, against +3.6% for 1.
+    {
+        nlohmann::json rock = attackBuild(false, false);
+        rock["skills"]["main"] = "Summon Rock Magus";
+        rock["skills"]["active"][0] = {{"name", "Summon Rock Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        const double elite = calculateMainSkillDps(loadBuild(data, rock)).dps;
+        rock["config"]["vars"]["enemy count"] = 1.0;
+        CHECK(elite == Approx(calculateMainSkillDps(loadBuild(data, rock)).dps * 1.18 / 1.036));
+    }
+    // Fire: Blazing Spin's Persistent damage for the 6 s of each 10 s.
+    CHECK(said(magus("Summon Fire Magus", 100.0), "Blazing Spin: 136% of Base Damage a second"));
+
+    // In a Passive slot, ticked for Full DPS, it is one more part.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["passive"] = {{{"name", "Summon Frost Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}}};
+    CHECK(calculateFullDps(data, build).parts.size() == 1);
+    build["skills"]["passive"][0]["full_dps"] = true;
+    const FullDpsResult full = calculateFullDps(data, build);
+    REQUIRE(full.parts.size() == 2);
+    CHECK(full.parts[1].dps > 0.0);
+
+    // An Empower Skill's Growth: Nourishment of Life's 107.5 at Lv. 20 is Stage 2 for its 6 s of each 10 s, and it drops
+    // back to Stage 1 after: the DPS of each, by the time.
+    nlohmann::json nourished = attackBuild(false, false);
+    nourished["skills"]["main"] = "Summon Frost Magus";
+    nourished["skills"]["active"][0] = {{"name", "Summon Frost Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+    nourished["skills"]["active"][1] = {{"name", "Nourishment of Life"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+    const SkillDpsResult nourishedDps = calculateMainSkillDps(loadBuild(data, nourished));
+    CHECK(said(nourishedDps, "Empower Growth up 60% of the time"));
+    CHECK(nourishedDps.dps == Approx(0.6 * magus("Summon Frost Magus", 207.5).dps + 0.4 * one.dps));
+    // A Config Growth holds it.
+    nourished["config"]["vars"]["spirit magus growth"] = 100.0;
+    CHECK(calculateMainSkillDps(loadBuild(data, nourished)).dps == Approx(one.dps));
+
+    // Iris's Active slot: the Origin counts for your own skill as in a Passive slot.
+    nlohmann::json passive = attackBuild(false, false);
+    passive["skills"]["passive"] = {{{"name", "Summon Fire Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}}};
+    nlohmann::json activeSlot = attackBuild(false, false);
+    activeSlot["skills"]["active"][1] = {{"name", "Summon Fire Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+    auto rating = [&](const nlohmann::json& j) {
+        const BuildState state = loadBuild(data, j);
+        return state.mods.sum(ModType::Base, {"CritRating"}, EvalContext{bit(SkillTag::Attack) | bit(SkillTag::Spell), 0, &state.config});
+    };
+    CHECK(rating(passive) > rating(attackBuild(false, false)));
+    CHECK(rating(activeSlot) == Approx(rating(passive)));
 }

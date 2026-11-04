@@ -152,6 +152,8 @@ struct MainSkill {
         bool withSummon = false;         // cast when you cast the troop skill (Grim Phantom's Destructive Light Cannon)
         std::vector<std::string> mainStats;   // the card's Main Stat: yours add damage, as to your own skills
         bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
+        double persistentSeconds = 0.0;  // an Empower Skill's: only while its buff lasts (0: while it is cast)
+        bool enhanced = false;           // a Spirit Magus' Enhanced Skill, its Base Skill's use by the Enhanced chance
     };
     std::vector<MinionSkill> minionSkills;
     // A support on the troop skill applies to the minions' skills by their tags (owner, 2026-11-04): by its source, the
@@ -162,6 +164,7 @@ struct MainSkill {
     double minionCritDamage = 150.0;   // its "Critical strike damage", the crit multiplier in % (150)
     int troops = 0;                    // troops summoned, after Max Summonable, the map's 6 and halving
     bool troopsAutoSummon = false;     // "automatically summons" (Grim Phantom): recasts never resummon them
+    int magusStage = 0;                // a Spirit Magus' Stage from its Growth (0: not a Spirit Magus)
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:
@@ -274,6 +277,11 @@ struct BuildState {
     // (and the build's main skill, in another skill's pass) are used too. Each is the build with that skill worked out,
     // for its casts a second (SkillDps). Empty without such a line, and in these passes themselves.
     std::vector<std::shared_ptr<const BuildState>> otherSkillUses;
+    // A Spirit Magus with an Empower Skill's Growth (Nourishment of Life), which drops when it runs out (owner,
+    // 2026-11-04): this state is the build with it down, and the DPS is averaged over the time up and down. An average
+    // Growth would miss the Stage thresholds. Empty without such a skill.
+    std::shared_ptr<const BuildState> magusEmpowerDown;
+    double magusEmpowerUptime = 1.0;
     // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and
     // spends them on a strike that is the Focus skill's own damage (its card, level and supports). `state` is the build
     // with the Focus skill as the skill worked out; SkillDps sets how often it strikes from the main skill's result.

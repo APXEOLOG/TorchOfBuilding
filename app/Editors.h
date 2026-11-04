@@ -157,6 +157,8 @@ private:
     nlohmann::json* build_ = nullptr;
     QStringList activeNames_;
     QStringList passiveNames_;
+    QStringList magusNames_;   // the "Summon ... Magus" skills: Iris's base traits let them in the Active slots too
+    bool magiInActiveSlots() const;
     QStringList supportNames_;
     std::string selKind_ = "active";
     int selIndex_ = 0;
@@ -171,6 +173,7 @@ private:
     QSpinBox* activeLevel_[5];
     QCheckBox* activeFullDps_[5];   // "Include in full DPS"; the main skill (slot 1) always is
     QSpinBox* passiveLevel_[4];
+    QCheckBox* passiveFullDps_[4];   // a Spirit Magus' damage in the full DPS; other passive skills deal none
     QSpinBox* supportLevel_[5];
     HexButton* activeHex_[5];
     HexButton* passiveHex_[4];

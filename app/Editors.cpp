@@ -475,6 +475,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         if (support) supportNames_ << name;
         else if (category == "active") activeNames_ << name;
         else if (category == "passive") passiveNames_ << name;
+        if (!support && std::find(tags.begin(), tags.end(), "Spirit Magus") != tags.end()) magusNames_ << name;
     }
     activeNames_.sort();
     passiveNames_.sort();
@@ -541,7 +542,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         connect(combo, &QComboBox::currentIndexChanged, this, [this, i, combo] {
             if (updating_ || !build_) return;
             const QString name = combo->currentText();
-            if (name != "(empty)" && !activeNames_.contains(name)) return;
+            if (name != "(empty)" && !activeNames_.contains(name) && !(magiInActiveSlots() && magusNames_.contains(name))) return;
             nlohmann::json& skills = (*build_)["skills"];
             nlohmann::json& active = arrayAt(skills, "active");
             while (active.size() < kActiveSlots) active.push_back(nullptr);
@@ -622,6 +623,19 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         });
         passiveGrid->addWidget(withModifiedLevel(passiveLevel_[i]), i, 2);
         passiveGrid->addWidget(enabled, i, 3);
+        auto* magusFull = new QCheckBox("Full DPS");
+        magusFull->setObjectName(QString("passiveFullDps_%1").arg(i));
+        magusFull->setToolTip("Include this Spirit Magus' damage in the full DPS.");
+        passiveGrid->addWidget(magusFull, i, 4);
+        passiveFullDps_[i] = magusFull;
+        connect(magusFull, &QCheckBox::toggled, this, [this, i](bool on) {
+            if (updating_ || !build_) return;
+            nlohmann::json& passive = arrayAt((*build_)["skills"], "passive");
+            if (i >= static_cast<int>(passive.size()) || !passive[i].is_object()) return;
+            if (on) passive[i]["full_dps"] = true;
+            else passive[i].erase("full_dps");
+            emit changed();
+        });
         passiveGrid->setColumnStretch(1, 1);
         skillGroup_->addButton(pick, kActiveSlots + i);
         passiveSlots_[i] = combo;
@@ -1000,7 +1014,11 @@ void SkillsEditor::refresh() {
             const QString shown = filled ? qs(active[i].value("name", "")) : "(empty)";
             QComboBox* combo = activeSlots_[i];
             for (int k = combo->count() - 1; k > 0; --k)
-                if (!activeNames_.contains(combo->itemText(k)) && combo->itemText(k) != shown) combo->removeItem(k);
+                if (!activeNames_.contains(combo->itemText(k)) && combo->itemText(k) != shown &&
+                    !(magiInActiveSlots() && magusNames_.contains(combo->itemText(k)))) combo->removeItem(k);
+            if (magiInActiveSlots())
+                for (const QString& magus : magusNames_)
+                    if (combo->findText(magus) < 0) combo->addItem(magus);
             if (granted && combo->findText(shown) < 0) combo->addItem(shown);
             combo->setCurrentIndex(std::max(0, combo->findText(shown)));
             combo->setEnabled(!granted);
@@ -1030,6 +1048,9 @@ void SkillsEditor::refresh() {
             passiveEnabled_[i]->setChecked(filled && passive[i].value("enabled", true));
             showLevel(passiveLevel_[i], filled ? &passive[i] : nullptr, true, filled ? passive[i].value("name", "") : "");
             const nlohmann::json* card = filled ? cardFor(skillData_, passive[i].value("name", "")) : nullptr;
+            const bool magus = card && card->value("tags", nlohmann::json::array()).dump().find("Spirit Magus") != std::string::npos;
+            passiveFullDps_[i]->setVisible(magus);
+            passiveFullDps_[i]->setChecked(magus && passive[i].value("full_dps", false));
             passiveHex_[i]->setSkill(filled ? qs(passive[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
             passivePick_[i]->setText(filled ? qs(passive[i].value("name", "")) : QString("Select skill"));
             passivePick_[i]->setToolTip("Click to choose this slot's skill");
@@ -2701,7 +2722,8 @@ SkillCard::Roll SkillsEditor::supportRoll(const nlohmann::json& sup) const {
 // ---- Pickers (owner, 2026-11-02: in place of the dropdowns, as the game's skill shop) ----
 
 std::unique_ptr<SkillPicker> SkillsEditor::skillPicker(const std::string& kind, int index) {
-    const QStringList& names = kind == "active" ? activeNames_ : passiveNames_;
+    QStringList names = kind == "active" ? activeNames_ : passiveNames_;
+    if (kind == "active" && magiInActiveSlots()) names += magusNames_;
     std::vector<SkillPicker::Option> options;
     for (const QString& n : names) options.push_back({n});
     auto picker = std::make_unique<SkillPicker>(skillData_, kind == "active" ? QString("Active skill %1").arg(index + 1)
@@ -2718,6 +2740,10 @@ std::unique_ptr<SkillPicker> SkillsEditor::skillPicker(const std::string& kind, 
         return it != skillLevels_.end() ? it->second : 20;
     };
     return picker;
+}
+
+bool SkillsEditor::magiInActiveSlots() const {
+    return build_ && build_->value("hero", "").find("Iris") != std::string::npos;
 }
 
 bool SkillsEditor::setSkillAt(const std::string& kind, int index, const QString& name) {

@@ -356,6 +356,23 @@ double averageCommand(double gainPerSecond, double cap, const std::vector<Comman
 // cooldown under 1 s. Skills with a long cooldown are cast when ready, the other skill in between, gap closer or not.
 // The card's own conversion and ailment lines count for that skill (Frostclaw's 99% Cold to Fire, Sin of the Fallen's
 // Wilt).
+void loadMinionSupports(BuildState& b, const GameData& data) {
+    MainSkill& s = b.main;
+    static const std::regex kSupports(R"(^supports (\w+) skills\.?$)");
+    for (const Mod& mod : b.mods.mods()) {
+        if (!mod.source.starts_with("Support: ") || mod.skillScope != s.name || s.troopSupportTags.contains(mod.source)) continue;
+        const std::string name = mod.source.substr(9, mod.source.rfind(" (") - 9);
+        TagMask tag = 0;
+        if (const nlohmann::json* support = data.skill(name))
+            for (const auto& block : support->value("description", nlohmann::json::array()))
+                for (const auto& l : block)
+                    if (const std::string text = l.is_string() ? normalizeText(l.get<std::string>()) : ""; !text.empty())
+                        if (std::smatch sm; std::regex_match(text, sm, kSupports))
+                            if (const auto t = skillTagFromString(sm[1].str())) tag = bit(*t);
+        s.troopSupportTags[mod.source] = tag;
+    }
+}
+
 void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card) {
     MainSkill& s = b.main;
     const nlohmann::json& minions = data.minions;
@@ -446,22 +463,181 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
         constexpr double kGapCloserCooldown = 1.0;
         if (m.baseDamagePct > 0.0 && !(m.cooldown > 0.0 && m.cooldown < kGapCloserCooldown)) s.minionSkills.push_back(m);
     }
-    static const std::regex kSupports(R"(^supports (\w+) skills\.?$)");
-    for (const Mod& mod : b.mods.mods()) {
-        if (!mod.source.starts_with("Support: ") || mod.skillScope != s.name || s.troopSupportTags.contains(mod.source)) continue;
-        const std::string name = mod.source.substr(9, mod.source.rfind(" (") - 9);
-        TagMask tag = 0;
-        if (const nlohmann::json* support = data.skill(name))
-            for (const auto& block : support->value("description", nlohmann::json::array()))
-                for (const auto& l : block)
-                    if (const std::string text = l.is_string() ? normalizeText(l.get<std::string>()) : ""; !text.empty())
-                        if (std::smatch sm; std::regex_match(text, sm, kSupports))
-                            if (const auto t = skillTagFromString(sm[1].str())) tag = bit(*t);
-        s.troopSupportTags[mod.source] = tag;
-    }
+    loadMinionSupports(b, data);
     s.troops = troopCount(b, card, s.level);
     s.troopsAutoSummon = cardText.find("automatically summons") != std::string::npos;
     if (levelText(card, s.level).empty()) addLines(b, troopText(card, s.level), "Skill: " + s.name, {.scope = s.name});
+}
+
+// A Spirit Magus on the main skill (tlidb Spirit Magus manual; owner, 2026-11-04: the same rules as Synthetic Troops): its
+// Base, Enhanced and Empower Skills from their cards at the Summon skill's level (as troops; Spirit Magus and Minion Skill
+// Level lines raise it, owner), the Spirit Magus table's Base Damage. Growth starts at 100 and items and Empower Skills add
+// to it (owner, 2026-11-04), at most 1000; Config "spirit magus growth" sets it. It sets the Stage, 1 at 100 up to 5 at 500;
+// "When at Stage N" card lines count from that Stage. An Empower Skill's Growth (Nourishment of Life) lasts as long as the
+// skill and drops after it (owner): `empowerDown` works the build out without it (BuildState::magusEmpowerDown). The
+// card's strikes and a spike's explosion all land, and Elemental Duo adds a second Magus (owner, 2026-11-04). ASSUMED: at
+// most 2 in a map; Empower Effect scales the Growth, as the Euphoria's other lines; the Ultimate stays out until Iris's
+// Full Bloom is modelled. Left out until ruled: Savage Growth's buff, Frost Release's
+// "next 5 skills", Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
+// Cast's Frostbite Rating bonus, Bleak Grass's Erosion taken, Thunderlight Arrow's Projectile Quantity bonus.
+constexpr double kBaseMagusGrowth = 100.0, kMaxMagusGrowth = 1000.0;
+constexpr int kMaxSpiritMagiInMap = 2;
+void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, bool empowerDown) {
+    MainSkill& s = b.main;
+    const nlohmann::json table = data.minions.value("spirit_magus", nlohmann::json::object());
+    const nlohmann::json fixed = table.value("fixed", nlohmann::json::object());
+    s.minionCritRating = fixed.value("Critical strike rating", 0.0);
+    s.minionCritDamage = fixed.value("Critical strike damage", 150.0);
+    for (const auto& row : table.value("levels", nlohmann::json::array()))
+        if (row.value("level", 0) == std::clamp(s.level, 1, kBaseSkillLevel)) s.minionBaseDamage = row.value("damage", 0.0);
+    double fromLines = kBaseMagusGrowth + b.mods.sum(ModType::Base, {"MagusGrowth"},
+                                                     EvalContext{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, s.name, nullptr});
+    static const std::regex kEmpowerGrowth(R"(^while the skill lasts, spirit magi within range \+?([\d.]+) initial growth$)");
+    for (const BuildState::BuffUptime& buff : b.buffUptimes) {
+        const nlohmann::json* other = data.skill(buff.name);
+        if (!other || !(cardTags(*other) & bit(SkillTag::Empower)) || buff.uptime <= 0.0) continue;
+        const EvalContext ctx{cardTags(*other), 0, &b.config, buff.name, nullptr};
+        const double effect = (1.0 + b.mods.sum(ModType::Increased, {"EmpowerEffect"}, ctx) / 100.0) * b.mods.more({"EmpowerEffect"}, ctx);
+        for (const auto& l : levelText(*other, b.skillLevels.contains(buff.name) ? b.skillLevels[buff.name] : kBaseSkillLevel)) {
+            const std::string n = l.is_string() ? normalizeText(l.get<std::string>()) : "";
+            if (std::smatch sm; std::regex_match(n, sm, kEmpowerGrowth)) {
+                b.magusEmpowerUptime = buff.uptime;
+                if (!empowerDown) fromLines += std::stod(sm[1].str()) * effect;
+            }
+        }
+    }
+    const double growth = std::clamp(b.config.var("spirit magus growth").value_or(fromLines), kBaseMagusGrowth, kMaxMagusGrowth);
+    b.config.vars["spirit magus growth"] = growth;
+    s.magusStage = std::min(5, static_cast<int>(growth / 100.0));
+    b.config.vars["spirit magus stage"] = s.magusStage;
+    s.troopsAutoSummon = true;
+    double extra = 0.0;
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "MaxSummonableMinions" && m.skillScope == s.name) extra += m.value;
+    s.troops = std::clamp(1 + static_cast<int>(extra), 1, kMaxSpiritMagiInMap);
+    b.config.vars.try_emplace("spirit magi", s.troops);
+
+    static const std::regex kNamed(R"(^(Base Skill|Enhanced Skill|Empower Skill): (.+?)\.?$)");
+    static const std::regex kConverts(R"(^converts 100% of (?:spirit magi's )?physical damage to (\w+) damage(?: for spirit magi)?\.?$)");
+    static const std::regex kDeals(R"(deals (?:attack |spell |persistent )?(physical|fire|cold|lightning|erosion) damage equal to ([\d.]+)% (?:of )?base damage)");
+    static const std::regex kStage(R"(^(?:while the skill lasts, )?when at stage (\d) or higher, (.+)$)");
+    static const std::regex kLasts(R"(^lasts (?:for )?([\d.]+) ?s\.?$)");
+    static const std::regex kStrikes(R"(launches (\d+) strike)");
+    static const std::regex kFalloff(R"(shotgun effect falloff coefficient of this skill is ([\d.]+)%)");
+    static const std::regex kBaseProjectile(R"(^\+(\d+) base projectile quantity for this skill$)");
+    static const std::regex kPerEnemy(R"(^(?:for each enemy within [\d.]+ ?m, )?\+?([\d.]+)% additional damage(?: for each enemy affected\. stacks up to \d+ times?| and .+)$)");
+    std::vector<Mod> converts;
+    std::vector<std::pair<std::string, std::string>> named;
+    for (const auto& block : card.value("description", nlohmann::json::array()))
+        for (const auto& l : block) {
+            const std::string raw = l.is_string() ? l.get<std::string>() : "";
+            const std::string n = normalizeText(raw);
+            std::smatch sm;
+            if (std::regex_match(raw, sm, kNamed)) named.emplace_back(normalizeText(sm[1].str()), sm[2].str());
+            if (std::regex_match(n, sm, kConverts) && converts.empty())
+                converts = parseModLine("Converts 100% of Physical Damage to " + sm[1].str() + " Damage", "Minion skill: " + s.name).mods;
+        }
+    for (const auto& [kind, name] : named) {
+        const nlohmann::json* skill = data.skill(name);
+        if (!skill) continue;
+        MainSkill::MinionSkill m{skill->value("name", name), cardTags(*skill)};
+        m.enhanced = kind == "enhanced skill";
+        const bool empower = kind == "empower skill";
+        const nlohmann::json stats = skill->value("stats", nlohmann::json::object());
+        if (stats.contains("Cast Speed")) m.castSpeed = std::stod(stats["Cast Speed"].get<std::string>());
+        if (stats.contains("Cooldown")) m.cooldown = std::atof(stats["Cooldown"].get<std::string>().c_str());
+        if (stats.contains("Main Stat")) {
+            static const std::regex kStat(R"([A-Za-z]+)");
+            const std::string text = stats["Main Stat"].get<std::string>();
+            for (std::sregex_iterator i(text.begin(), text.end(), kStat), end; i != end; ++i) m.mainStats.push_back(i->str());
+        }
+        m.addedDamageEffectiveness = 1.0;
+        nlohmann::json text = levelText(*skill, s.level);
+        if (text.empty())   // an Empower Skill with no level table: its card's blocks after the summary
+            for (std::size_t i = 1; i < skill->value("description", nlohmann::json::array()).size(); ++i)
+                for (const auto& l : (*skill)["description"][i]) text.push_back(l);
+        double count = 1.0, falloff = -1.0, duration = 0.0;
+        std::vector<Mod> lines;
+        for (const auto& l : text) {
+            if (!l.is_string()) continue;
+            std::string n = normalizeText(l.get<std::string>());
+            std::smatch sm;
+            if (std::regex_search(n, sm, kDeals)) {
+                const double pct = std::stod(sm[2].str());
+                if (m.baseDamagePct <= 0.0) {
+                    if (const auto t = damageTypeMaskFromString(sm[1].str()))
+                        for (DamageType d : kAllDamageTypeList)
+                            if (*t == bit(d)) m.damageType = d;
+                    m.baseDamagePct = pct;
+                } else {
+                    m.hits += pct / m.baseDamagePct;   // Bleak Grass's Spike Explosion
+                    m.rolls += 1.0;
+                }
+                if (n.find("persistent") != std::string::npos) m.persistent = true;
+                continue;
+            }
+            if (std::regex_match(n, sm, kLasts)) {
+                duration = std::stod(sm[1].str());
+                continue;
+            }
+            if (std::regex_search(n, sm, kStrikes)) count = std::stod(sm[1].str());
+            if (std::regex_search(n, sm, kFalloff)) falloff = std::stod(sm[1].str());
+            if (std::regex_match(n, sm, kStage)) {
+                if (s.magusStage < std::stoi(sm[1].str())) continue;
+                n = sm[2].str();
+            }
+            if (std::regex_match(n, sm, kBaseProjectile)) count += std::stod(sm[1].str());
+            if (n.starts_with("each stack of the buff")) continue;
+            // Gold Rush: "+6% additional damage for each enemy affected. Stacks up to 10 time(s)": the Elite dummy counts as
+            // 5 (owner's clip, 2026-11-04: x1.31 while it is up).
+            static const std::regex kPerAffected(R"(^\+?([\d.]+)% additional damage for each enemy affected\. stacks up to (\d+) time(?:\(s\)|s)?$)");
+            if (std::regex_match(n, sm, kPerAffected)) {
+                const double enemies = b.config.var("enemy count").value_or(b.config.flag("not fighting an elite") ? 1.0 : constants::kEliteEnemyCount);
+                n = std::format("+{:g}% additional damage", std::stod(sm[1].str()) * std::min(enemies, std::stod(sm[2].str())));
+            }
+            if (std::regex_match(n, sm, kPerEnemy)) n = "+" + sm[1].str() + "% additional damage";   // one dummy
+            static const std::regex kLasting(R"( while the skill lasts$)");
+            static const std::regex kThisSkill(R"( for this skill$)");
+            n = std::regex_replace(std::regex_replace(n, kLasting, ""), kThisSkill, "");
+            for (const Mod& mod : parseModLine(n, "Minion skill: " + m.name).mods) {
+                const bool damage = (mod.stat == "Damage" || mod.stat == "HitDamage") && !mod.per && mod.conditions.empty();
+                const bool buff = mod.stat == "CritRating" || mod.stat == "AttackSpeed" || mod.stat == "CastSpeed" ||
+                                  mod.stat == "Speed" || mod.stat == "Penetration";
+                if (damage || (empower && buff)) lines.push_back(mod);
+            }
+        }
+        if (falloff >= 0.0 && count > 1.0) {
+            m.hits = 1.0 + (count - 1.0) * (1.0 - falloff / 100.0);
+            m.rolls = count;
+        } else if (count > 1.0) {
+            // Rock Blast: a use lands its strikes twice and takes twice the card's cast time (owner's clip, 2026-11-04: 6
+            // hits 0.133 s apart over 0.8 s, never 3 alone).
+            m.hits = m.rolls = 2.0 * count;
+            m.castSpeed /= 2.0;
+        }
+        for (Mod& mod : lines) {
+            if (!empower) {
+                m.own.push_back(std::move(mod));
+                continue;
+            }
+            mod.castBuffSeconds = duration;
+            m.buffs.push_back(std::move(mod));
+        }
+        if (empower) {
+            if (m.persistent) m.persistentSeconds = duration;
+            // Harvest Time: "When ... at Stage 3 or higher and Empowered, 15.6% additional damage for them".
+            for (Mod mod : b.mods.mods())
+                if (mod.stat == "MagusEmpoweredDamage" && mod.skillScope == s.name && s.magusStage >= 3) {
+                    mod.stat = "Damage";
+                    mod.castBuffSeconds = duration;
+                    m.buffs.push_back(std::move(mod));
+                }
+        }
+        m.own.insert(m.own.end(), converts.begin(), converts.end());
+        // A buff-only Empower Skill (Thundercloud Surge) deals nothing; its cast still takes its time.
+        s.minionSkills.push_back(std::move(m));
+    }
+    loadMinionSupports(b, data);
 }
 
 // Talent pages. Each allocated node adds its lines times its points. An Ethereal Prism replaces the
@@ -1446,6 +1622,12 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 for (const auto& l : block)
                     if (const std::string line = l.is_string() ? l.get<std::string>() : ""; line.find("Euphoria") != std::string::npos)
                         if (std::smatch m; std::regex_search(line, m, kLasts)) buff.duration = std::stod(m[1].str());
+        // Nourishment of Life: "Casts the skill and creates an area that follows the caster for 6s."
+        static const std::regex kAreaFor(R"(creates an area that follows the caster for ([\d.]+) ?s)");
+        if (buff.duration == 0.0)
+            for (const auto& l : levelText(card, level))
+                if (const std::string line = l.is_string() ? l.get<std::string>() : ""; !line.empty())
+                    if (std::smatch m; std::regex_search(line, m, kAreaFor)) buff.duration = std::stod(m[1].str());
         static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
         const std::string cd = card.value("stats", nlohmann::json::object()).value("Cooldown", "");
         if (std::smatch m; std::regex_search(cd, m, kNumber)) buff.cooldown = std::stod(m[1].str());
@@ -1583,6 +1765,9 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         TagMask tags = (card ? cardTags(*card) : 0) | bit(s.value("passive", false) ? SkillTag::Passive : SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
         if ((tags & bit(SkillTag::Focus)) && !s.value("passive", false)) b.config.flags.try_emplace("focus skill in active slot", true);
+        // Iris puts a Spirit Magus in an Active slot (her base traits): its Origin counts there as in a Passive slot.
+        if (card && (tags & bit(SkillTag::SpiritMagus)) && (tags & bit(SkillTag::Summon)) && !s.value("passive", false))
+            loadOrigin(b, *card, skillLevel(b, tags, s.value("level", kBaseSkillLevel)), "Origin: " + name);
         // "The supported skill gains the Cold Tag" (Chromatic Shot: Condensed Cold and its Fire, Lightning and Erosion
         // forms): on the support's card only, not in its rolled lines, so read from there. The tag counts for the
         // skill's level ("+3 Cold Skill Level") and every "Cold Skill" line.
@@ -1929,8 +2114,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         } else if (loadAura(b, data, name, level, "Aura: " + name)) {
             ++auras;
         }
-        if (card && card->value("tags", nlohmann::json::array()).dump().find("Spirit Magus") != std::string::npos)
+        if (card && card->value("tags", nlohmann::json::array()).dump().find("Spirit Magus") != std::string::npos) {
             b.config.flags.try_emplace("affected by origin of spirit magus", true);
+            // Worked out for its damage (Full DPS), its supports come with it as the skill's.
+            if (card->value("name", name) == b.main.name) continue;
+        }
         loadSupports(b, data, p.value("supports", nlohmann::json::array()), card ? card->value("name", name) : name);
     }
     // Granted Focus buffs and Spirit Magus Origins (owner, 2026-11-03): the card's buff (no strikes) or Origin lines at
@@ -2084,6 +2272,19 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if ((b.main.tags & bit(SkillTag::SyntheticTroop)) && data.minions.is_object())
             if (const nlohmann::json* card = data.skill(b.main.name)) loadTroops(b, data, *card);
     }
+
+    if ((b.main.tags & bit(SkillTag::SpiritMagus)) && (b.main.tags & bit(SkillTag::Summon)) && data.minions.is_object())
+        if (const nlohmann::json* card = data.skill(b.main.name)) {
+            const bool empowerDown = skills.value("magus_empower_down", false);
+            const bool growthSet = b.config.var("spirit magus growth").has_value();
+            loadMagus(b, data, *card, empowerDown);
+            if (!empowerDown && !growthSet && b.magusEmpowerUptime < 1.0) {
+                nlohmann::json down = build;
+                down["skills"] = skills;
+                down["skills"]["magus_empower_down"] = true;
+                b.magusEmpowerDown = std::make_shared<BuildState>(loadBuild(data, down));
+            }
+        }
 
     // Flags the user switched off, applied last so they also override flags set while loading (e.g. "cursed").
     // Movement (owner, 2026-10-27): "standing still while attacking" is on by default; "moved recently" is on when the
