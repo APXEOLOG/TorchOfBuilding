@@ -1777,6 +1777,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double enhancedChance = !magus ? 0.0 : std::clamp((s.magusStage >= 2 ? 30.0 : 0.0) +
             troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, EvalContext{troopTags, 0, &cfg, s.name, &resolver}), 0.0, 100.0) / 100.0;
         if (magus) r.breakdown.add("Troops", std::format("Enhanced Skill chance {:.0f}%", enhancedChance * 100.0));
+        // Back-to-back Enhanced procs share a hit (dummy clips, 2026-11-04): k in a row of a 2-hit skill land k + 1 hits, so a
+        // use lands its hits less the chance that the use before it was Enhanced too. ASSUMED for Rock Blast and Thunderlight Arrow.
+        auto useHits = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? ms.hits - enhancedChance : ms.hits; };
+        auto useRolls = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? ms.rolls - enhancedChance : ms.rolls; };
         auto skillCtx = [&](const MainSkill::MinionSkill& ms) { return EvalContext{ms.tags | troopTags, 0, &cfg, s.name, &resolver}; };
         double recasts = 0.0;
         const bool withSummon = std::ranges::any_of(s.minionSkills, [](const MainSkill::MinionSkill& ms) { return ms.withSummon; });
@@ -1899,12 +1903,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         auto rotate = [&](bool report) {
         std::ranges::fill(perSecond, 0.0);
         double busy = 0.0;
+        double baseUse = 0.0;   // a Magus' Base Skill: seconds a use
         for (std::size_t i = 0; i < n; ++i) {
             const MainSkill::MinionSkill& ms = s.minionSkills[i];
             const EvalContext mc = skillCtx(ms);
             const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
             speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
                                                            troopDb.more({speedStat, "Speed"}, mc));
+            if (ms.cooldown <= 0.0 && !ms.withSummon && !ms.enhanced) baseUse = 1.0 / speeds[i];
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            const EvalContext mc = skillCtx(ms);
             if (ms.withSummon) {
                 perSecond[i] = std::min(recasts, speeds[i]);
                 busy += perSecond[i] / speeds[i];
@@ -1915,7 +1925,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (ms.cooldown <= 0.0) continue;
             const double cooldown = ms.cooldown / ((1.0 + troopDb.sum(ModType::Increased, {"CooldownRecoverySpeed"}, mc) / 100.0) *
                                                    troopDb.more({"CooldownRecoverySpeed"}, mc));
-            perSecond[i] = 1.0 / std::max(cooldown, 1.0 / speeds[i]);
+            // A Magus' Empower Skill comes round after its cooldown, its cast and about half a use (dummy clips, 2026-11-04,
+            // ASSUMED: 11 s at 0.8 s uses, 10.55 s with 54% cast speed).
+            perSecond[i] = 1.0 / (magus ? cooldown + 1.0 / speeds[i] + 0.5 * baseUse : std::max(cooldown, 1.0 / speeds[i]));
             if (life > 0.0 && cooldown > 0.0) perSecond[i] = std::min(speeds[i], std::ceil(life / cooldown - 1e-9) / life);
             busy += perSecond[i] / speeds[i];
             if (report) r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));
@@ -1944,7 +1956,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (!onDouble.empty()) {
             double doubles = 0.0;
             for (std::size_t i = 0; i < n; ++i)
-                doubles += s.troops * alive * perSecond[i] * s.minionSkills[i].hits *
+                doubles += s.troops * alive * perSecond[i] * useHits(s.minionSkills[i]) *
                            std::clamp(troopDb.sum(ModType::Base, {"DoubleDamageChance"}, skillCtx(s.minionSkills[i])) / 100.0, 0.0, 1.0);
             for (const Mod& m : onDouble) {
                 const double uptime = std::min(1.0, doubles * m.castBuffSeconds);
@@ -1982,6 +1994,33 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 }
                 skillDbs[i].add(std::move(m));
             }
+        // Euphoria (Frost Release; owner's clip, 2026-11-04): each hit of the Magus' other skills takes a step, x1.81 down to
+        // x1.21 at Lv. 20's 81% and 15, so the bonus is the steps' sum over the hits of a cycle. They all land inside its
+        // Cold Penetration, which the average buff counts at its uptime: `together` puts that right.
+        for (std::size_t i = 0; i < n; ++i) {
+            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            if (ms.euphoriaUses <= 0 || perSecond[i] <= 0.0) continue;
+            double hitsPerSecond = 0.0, pen = 0.0;
+            for (std::size_t j = 0; j < n; ++j)
+                if (j != i) hitsPerSecond += perSecond[j] * useHits(s.minionSkills[j]);
+            const int steps = std::min(ms.euphoriaUses, static_cast<int>(hitsPerSecond * ms.euphoriaSeconds));
+            double sum = 0.0;
+            for (int k = 0; k < steps; ++k) sum += std::max(0.0, ms.euphoriaPct - ms.euphoriaStep * k);
+            for (const Mod& m : ms.buffs)
+                if (m.stat == "Penetration") pen += m.value;
+            const double uptime = std::min(1.0, perSecond[i] * ms.euphoriaSeconds);
+            const double left = 100.0 - build.enemyResistance;
+            const double together = left > 0.0 ? (left + pen) / (left + pen * uptime) : 1.0;
+            const double average = sum / (hitsPerSecond / perSecond[i]) * together;
+            r.breakdown.add("Troops", std::format("Euphoria: {} hits a cycle take {:g}% of steps: +{:.1f}% additional Hit Damage on average",
+                                                  std::lround(hitsPerSecond / perSecond[i]), sum, average));
+            for (std::size_t j = 0; j < n; ++j)
+                if (j != i) {
+                    Mod m = builtin("HitDamage", ModType::Additional, average, ms.name);
+                    m.requiredTags = troopTags;
+                    skillDbs[j].add(std::move(m));
+                }
+        }
         // Your main stats reach the skill's damage (owner, 2026-11-04): one sum, +0.5% additional a point, as your own
         // skills. ASSUMED: the Main Stat of the minion's skill, the one that deals the damage.
         auto mainStatFactor = [&](const MainSkill::MinionSkill& ms) {
@@ -2061,7 +2100,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 if (s.minionSkills[j].nextBonusPct > 0.0 && perSecond[i] > 0.0 &&
                     normalizeText(s.minionSkills[j].nextSkill) == normalizeText(ms.name))
                     next *= 1.0 + s.minionSkills[j].nextBonusPct / 100.0 * std::min(1.0, perSecond[j] / perSecond[i]);
-            perTroop += perSecond[i] * hit * ms.hits * next;
+            perTroop += perSecond[i] * hit * useHits(ms) * next;
             if (i == 0) {
                 r.averageHit = hit;
                 r.critChance = chance;
@@ -2069,7 +2108,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
             r.breakdown.add("Troops", std::format("{}: {:g}% of Base Damage, {:.4g} a hit with crit ({:.1f}% crit, x{:.2f}), "
                                                   "{:.3g} hits a use{}", ms.name, ms.baseDamagePct, hit, chance * 100.0,
-                                                  critMultiplier, ms.hits, next > 1.0 ? std::format(", x{:.3f} after Blitz Strike", next) : ""));
+                                                  critMultiplier, useHits(ms), next > 1.0 ? std::format(", x{:.3f} after Blitz Strike", next) : ""));
             if (doubleChance > 0.0) r.breakdown.add("Troops", std::format("{}: {:.0f}% Double Damage", ms.name, doubleChance * 100.0));
         }
         r.hitDps = r.dps = perTroop * s.troops * alive;
@@ -2109,7 +2148,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     if (m.type == ModType::Additional) durationMore *= 1.0 + own.effectiveValue(m, mc) / 100.0;
                     else durationInc += own.effectiveValue(m, mc) / 100.0;
                 }
-                applied[i] = s.troops * alive * perSecond[i] * s.minionSkills[i].rolls * chance * a.duration * durationInc * durationMore;
+                applied[i] = s.troops * alive * perSecond[i] * useRolls(s.minionSkills[i]) * chance * a.duration * durationInc * durationMore;
                 total += applied[i];
                 EvalContext dot = mc;
                 dot.damageTypes = bit(a.type);

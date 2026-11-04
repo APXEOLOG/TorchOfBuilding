@@ -6768,10 +6768,10 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
                           "Thunderlight Arrow", "Thundercloud Surge", "Summon Fire Magus", "Blazing Dance", "Blazing Incineration", "Blazing Spin",
                           "Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Elemental Duo", "Nourishment of Life"})
         data.skills[n] = *gameData().skill(n);
-    auto magus = [&](const char* name, double growth, std::initializer_list<const char*> lines = {}, nlohmann::json supports = nlohmann::json::array()) {
+    auto magus = [&](const char* name, double growth, std::initializer_list<const char*> lines = {}, nlohmann::json supports = nlohmann::json::array(), int level = 20) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = name;
-        build["skills"]["active"][0] = {{"name", name}, {"level", 20}, {"supports", supports}};
+        build["skills"]["active"][0] = {{"name", name}, {"level", level}, {"supports", supports}};
         if (growth > 0.0) build["config"]["vars"]["spirit magus growth"] = growth;
         nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
         for (const char* l : lines) ring["lines"].push_back(l);
@@ -6787,10 +6787,19 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(said(one, "Stage 1"));
     CHECK(said(one, "Enhanced Skill chance 0%"));
     CHECK(said(one, "Frost Release whenever ready"));
-    const double uses = (1.0 - 0.1 / 1.67) * 1.25;
-    const double release = 0.1 * 72.0;
-    // Stage 2: 30% of the uses are Permafrost Cast (300%).
-    CHECK(magus("Summon Frost Magus", 200.0).dps == Approx(one.dps * (uses * (0.7 * 110.0 + 0.3 * 300.0) + release) / (uses * 110.0 + release)));
+    // The Empower cycle (dummy clips, 2026-11-04, ASSUMED): 10 s, its cast and half a use: 11 s at 0.8 s uses, and cast speed
+    // shortens the last two. Euphoria's 5 steps come to 255% over the cycle's 13 hits.
+    const double cycle = 10.0 + 1.0 / 1.67 + 0.5 / 1.25;
+    CHECK(said(one, "(cooldown 10 s): 0.0909 a second"));
+    CHECK(said(magus("Summon Frost Magus", 100.0, {"+54% Minion Cast Speed"}), "(cooldown 10 s): 0.0939 a second"));
+    CHECK(said(one, "Euphoria: 13 hits a cycle take 255% of steps"));
+    // The owner's dummy clips (2026-11-04): a hit is Base Damage x card %, so Lv. 16 (124, Shattered Stone 102%) against Lv. 20
+    // (300, 107%); increased damage adds up (81%, then 27% more: 1.81 to 2.08).
+    CHECK(magus("Summon Rock Magus", 100.0, {}, nlohmann::json::array(), 16).dps == Approx(magus("Summon Rock Magus", 100.0).dps * (124.0 * 102.0) / (300.0 * 107.0)));
+    CHECK(magus("Summon Rock Magus", 100.0, {"+108% Minion Damage"}).dps == Approx(magus("Summon Rock Magus", 100.0, {"+81% Minion Damage"}).dps * 2.08 / 1.81));
+    // Stage 2: 30% of the uses are Thunderlight Arrow (189%), 3 hits a proc less the one back-to-back procs share.
+    const double thunderOne = magus("Summon Thunder Magus", 100.0).dps;
+    CHECK(magus("Summon Thunder Magus", 200.0).dps == Approx(thunderOne * (0.7 * 232.0 + 0.3 * 189.0 * 2.7) / 232.0));
     // Stage 5: +50% additional damage on Stage 4.
     CHECK(magus("Summon Frost Magus", 500.0).dps == Approx(magus("Summon Frost Magus", 400.0).dps * 1.5));
     // Growth starts at 100 and items add to it: +100 is Stage 2, +400 Stage 5; Config sets it.
@@ -6814,8 +6823,8 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(magus("Summon Frost Magus", 100.0, {"+100% additional damage"}).dps == Approx(one.dps));
     CHECK(said(magus("Summon Frost Magus", 100.0, {"+50% chance for Spirit Magi to use an Enhanced Skill"}), "Enhanced Skill chance 50%"));
     // Enhanced Skill damage reaches only the Enhanced Skill.
-    CHECK(magus("Summon Frost Magus", 200.0, {"+100% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills"}).dps ==
-          Approx(one.dps * (uses * (0.7 * 110.0 + 0.3 * 600.0) + release) / (uses * 110.0 + release)));
+    CHECK(magus("Summon Thunder Magus", 200.0, {"+100% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills"}).dps ==
+          Approx(thunderOne * (0.7 * 232.0 + 0.3 * 378.0 * 2.7) / 232.0));
     // Elemental Duo: a second Magus and +25% additional damage.
     CHECK(magus("Summon Frost Magus", 100.0, {}, {{{"name", "Elemental Duo"}}}).dps == Approx(one.dps * 2.5));
     // Thunder: an Empower buff on speed, no damage of its own, Physical converted to Lightning.
@@ -6823,18 +6832,21 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(thunder.dps > 0.0);
     CHECK(said(thunder, "Thundercloud Surge buff"));
     // Rock: Rock Blast lands 6 strikes of 47% a use at half the card's speed (the owner's clip), so 1.25 uses a second as
-    // Shattered Stone: Stage 2 against Stage 1 is the 30% of uses at 282% in place of 107%.
-    CHECK(magus("Summon Rock Magus", 200.0).dps == Approx(magus("Summon Rock Magus", 100.0).dps * (0.7 * 107.0 + 0.3 * 282.0) / 107.0));
-    // Gold Rush: +6% for each of the Elite dummy's 5 enemies, up 6 s of each 10 s: +18% on average, against +3.6% for 1.
+    // Shattered Stone: Stage 2 against Stage 1 is the 30% of uses at 5.7 strikes in place of 107%.
+    CHECK(magus("Summon Rock Magus", 200.0).dps == Approx(magus("Summon Rock Magus", 100.0).dps * (0.7 * 107.0 + 0.3 * 47.0 * 5.7) / 107.0));
+    // Permafrost Cast and Blazing Incineration: 2 hits a proc, 1.7 a use at 30%.
+    CHECK(said(magus("Summon Frost Magus", 200.0), "Permafrost Cast: 300% of Base Damage"));
+    CHECK(said(magus("Summon Frost Magus", 200.0), "1.7 hits a use"));
+    // Gold Rush: +6% for each of the Elite dummy's 5 enemies, up 6 s of each cycle, against 1 enemy.
     {
         nlohmann::json rock = attackBuild(false, false);
         rock["skills"]["main"] = "Summon Rock Magus";
         rock["skills"]["active"][0] = {{"name", "Summon Rock Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
         const double elite = calculateMainSkillDps(loadBuild(data, rock)).dps;
         rock["config"]["vars"]["enemy count"] = 1.0;
-        CHECK(elite == Approx(calculateMainSkillDps(loadBuild(data, rock)).dps * 1.18 / 1.036));
+        CHECK(elite == Approx(calculateMainSkillDps(loadBuild(data, rock)).dps * (1.0 + 0.3 * 6.0 / cycle) / (1.0 + 0.06 * 6.0 / cycle)));
     }
-    // Fire: Blazing Spin's Persistent damage for the 6 s of each 10 s.
+    // Fire: Blazing Spin's Persistent damage for the 6 s of each cycle.
     CHECK(said(magus("Summon Fire Magus", 100.0), "Blazing Spin: 136% of Base Damage a second"));
 
     // In a Passive slot, ticked for Full DPS, it is one more part.

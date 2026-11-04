@@ -154,6 +154,11 @@ struct MainSkill {
         bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
         double persistentSeconds = 0.0;  // an Empower Skill's: only while its buff lasts (0: while it is cast)
         bool enhanced = false;           // a Spirit Magus' Enhanced Skill, its Base Skill's use by the Enhanced chance
+        // Frost Release's Euphoria: the next N hits of the Magus' other skills deal +X% additional Hit Damage, Y less each.
+        int euphoriaUses = 0;
+        double euphoriaPct = 0.0;
+        double euphoriaStep = 0.0;
+        double euphoriaSeconds = 0.0;
     };
     std::vector<MinionSkill> minionSkills;
     // A support on the troop skill applies to the minions' skills by their tags (owner, 2026-11-04): by its source, the

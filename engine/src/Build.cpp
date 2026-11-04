@@ -477,8 +477,9 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
 // skill and drops after it (owner): `empowerDown` works the build out without it (BuildState::magusEmpowerDown). The
 // card's strikes and a spike's explosion all land, and Elemental Duo adds a second Magus (owner, 2026-11-04). ASSUMED: at
 // most 2 in a map; Empower Effect scales the Growth, as the Euphoria's other lines; the Ultimate stays out until Iris's
-// Full Bloom is modelled. Left out until ruled: Savage Growth's buff, Frost Release's
-// "next 5 skills", Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
+// Full Bloom is modelled. An Enhanced proc lands its hits across one use's time (dummy clips, 2026-11-04, ASSUMED): twice
+// the card's hits, three for Thunderlight Arrow; SkillDps takes off the hit that back-to-back procs share. Left out until
+// ruled: Savage Growth's buff, Permafrost Cast's Frostbite, Frost Release's Stage 4 trigger, Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
 // Cast's Frostbite Rating bonus, Bleak Grass's Erosion taken, Thunderlight Arrow's Projectile Quantity bonus.
 constexpr double kBaseMagusGrowth = 100.0, kMaxMagusGrowth = 1000.0;
 constexpr int kMaxSpiritMagiInMap = 2;
@@ -557,6 +558,7 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             for (std::size_t i = 1; i < skill->value("description", nlohmann::json::array()).size(); ++i)
                 for (const auto& l : (*skill)["description"][i]) text.push_back(l);
         double count = 1.0, falloff = -1.0, duration = 0.0;
+        bool repeats = false;   // Thunderlight Arrow: "The Projectiles fired by this skill can hit the same enemy."
         std::vector<Mod> lines;
         for (const auto& l : text) {
             if (!l.is_string()) continue;
@@ -581,6 +583,14 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
                 continue;
             }
             if (std::regex_search(n, sm, kStrikes)) count = std::stod(sm[1].str());
+            static const std::regex kEuphoria(R"(^the next (\d+) use\(s\) of other non-channeled skills deal \+([\d.]+)% additional hit damage while the skill lasts\. -([\d.]+)% to this damage bonus after casting another skill$)");
+            if (std::regex_match(n, sm, kEuphoria)) {
+                m.euphoriaUses = std::stoi(sm[1].str());
+                m.euphoriaPct = std::stod(sm[2].str());
+                m.euphoriaStep = std::stod(sm[3].str());
+                continue;
+            }
+            if (n.find("can hit the same enemy") != std::string::npos) repeats = true;
             if (std::regex_search(n, sm, kFalloff)) falloff = std::stod(sm[1].str());
             if (std::regex_match(n, sm, kStage)) {
                 if (s.magusStage < std::stoi(sm[1].str())) continue;
@@ -614,6 +624,13 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             // hits 0.133 s apart over 0.8 s, never 3 alone).
             m.hits = m.rolls = 2.0 * count;
             m.castSpeed /= 2.0;
+        } else if (m.enhanced && !repeats) {
+            m.hits *= 2.0;      // Permafrost Cast, Blazing Incineration: a hit at each end of the use
+            m.rolls *= 2.0;
+        }
+        if (repeats) {          // Thunderlight Arrow: 3 full hits, half a use apart
+            m.hits *= m.enhanced ? 3.0 : 1.0;
+            m.rolls *= m.enhanced ? 3.0 : 1.0;
         }
         for (Mod& mod : lines) {
             if (!empower) {
@@ -625,6 +642,7 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
         }
         if (empower) {
             if (m.persistent) m.persistentSeconds = duration;
+            m.euphoriaSeconds = duration;
             // Harvest Time: "When ... at Stage 3 or higher and Empowered, 15.6% additional damage for them".
             for (Mod mod : b.mods.mods())
                 if (mod.stat == "MagusEmpoweredDamage" && mod.skillScope == s.name && s.magusStage >= 3) {
