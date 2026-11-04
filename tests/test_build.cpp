@@ -6692,6 +6692,15 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     CHECK(levelledState.skillLevels.at("Dark Gate") == 16);
     CHECK(levelledState.skillLevels.at("Machine Army") == 16);
     CHECK(levelledState.skillLevels.at("Summon Machine Guard") == 22);
+    // Nor Radical Order, a Summon-tagged Aura: Lv. 15 stays +30% in game with +3 Minion Skill Level (owner, 2026-11-04).
+    nlohmann::json order = troopBuild("Summon Machine Guard");
+    order["items"][0]["lines"] = nlohmann::json::array({"+3 Minion Skill Level"});
+    order["skills"]["passive"] = nlohmann::json::array({{{"name", "Radical Order"}, {"level", 15}, {"supports", nlohmann::json::array()}}});
+    const BuildState orderState = loadBuild(data, order);
+    CHECK(orderState.skillLevels.at("Radical Order") == 15);
+    nlohmann::json noOrder = order;
+    noOrder["skills"]["passive"] = nlohmann::json::array();
+    CHECK(dps(order) == Approx(dps(noOrder) * 1.30));
 
     // Maniacal Army's 15 Command a second, a support's line scoped to its skill, averages 8.9 Command.
     nlohmann::json maniacal = troopBuild("Summon Machine Guard");

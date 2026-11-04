@@ -268,10 +268,11 @@ TagMask cardTags(const nlohmann::json& card) {
 
 // `base` is the gem's own level (20 unless the build says otherwise), before "+X Skill Level" mods.
 // "+N Minion Skill Level" is the level of skills that summon Minions (tlidb /cn/: 召唤召唤物的技能等级), so a Summon skill
-// takes the Minion lines too. Not a Summon Empower skill, which summons nothing: Dark Gate and Machine Army stay Lv. 16 in
-// game with +3 Minion Skill Level (owner, 2026-11-04).
+// takes the Minion lines too. Not a Summon skill that summons nothing: Dark Gate, Machine Army and Radical Order stay at
+// their own level in game with +3 Minion Skill Level (owner, 2026-11-04).
 int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
-    if ((tags & bit(SkillTag::Summon)) && !(tags & (bit(SkillTag::Support) | bit(SkillTag::Empower)))) tags |= bit(SkillTag::Minion);
+    constexpr TagMask kSummonsNothing = bit(SkillTag::Support) | bit(SkillTag::Empower) | bit(SkillTag::Aura);
+    if ((tags & bit(SkillTag::Summon)) && !(tags & kSummonsNothing)) tags |= bit(SkillTag::Minion);
     EvalContext ctx{tags, 0, &b.config};
     return base + static_cast<int>(b.mods.sum(ModType::Base, {"SkillLevel"}, ctx));
 }
