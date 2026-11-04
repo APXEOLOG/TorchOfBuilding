@@ -1777,10 +1777,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double enhancedChance = !magus ? 0.0 : std::clamp((s.magusStage >= 2 ? 30.0 : 0.0) +
             troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, EvalContext{troopTags, 0, &cfg, s.name, &resolver}), 0.0, 100.0) / 100.0;
         if (magus) r.breakdown.add("Troops", std::format("Enhanced Skill chance {:.0f}%", enhancedChance * 100.0));
-        // Back-to-back Enhanced procs share a hit (dummy clips, 2026-11-04): k in a row of a 2-hit skill land k + 1 hits, so a
-        // use lands its hits less the chance that the use before it was Enhanced too. ASSUMED for Rock Blast and Thunderlight Arrow.
-        auto useHits = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? ms.hits - enhancedChance : ms.hits; };
-        auto useRolls = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? ms.rolls - enhancedChance : ms.rolls; };
+        // Back-to-back Enhanced procs share a use (dummy clips, 2026-11-04): k in a row land the hits of k + 1 uses, so a proc
+        // lands its hits less a use's for the chance that the one before it was Enhanced too. ASSUMED for Thunderlight Arrow.
+        auto useHits = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? ms.hits - enhancedChance * ms.sharedHits : ms.hits; };
+        auto useRolls = [&](const MainSkill::MinionSkill& ms) { return ms.rolls * useHits(ms) / ms.hits; };
         auto skillCtx = [&](const MainSkill::MinionSkill& ms) { return EvalContext{ms.tags | troopTags, 0, &cfg, s.name, &resolver}; };
         double recasts = 0.0;
         const bool withSummon = std::ranges::any_of(s.minionSkills, [](const MainSkill::MinionSkill& ms) { return ms.withSummon; });
@@ -1899,7 +1899,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         // Uses a second: cooldown skills whenever ready, the others in the time left.
         const std::size_t n = s.minionSkills.size();
-        std::vector<double> perSecond(n, 0.0), speeds(n, 0.0);
+        std::vector<double> perSecond(n, 0.0), speeds(n, 0.0), magusCycle(n, 0.0);
         auto rotate = [&](bool report) {
         std::ranges::fill(perSecond, 0.0);
         double busy = 0.0;
@@ -1910,6 +1910,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
             speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
                                                            troopDb.more({speedStat, "Speed"}, mc));
+            // A Magus' uses round to whole frames (dummy clips, 2026-11-04: 0.8 / 1.54 lands 0.533 s apart), as your own skills.
+            if (magus) speeds[i] = kFramesPerSecond / std::max(1.0, std::round(kFramesPerSecond / speeds[i]));
             if (ms.cooldown <= 0.0 && !ms.withSummon && !ms.enhanced) baseUse = 1.0 / speeds[i];
         }
         for (std::size_t i = 0; i < n; ++i) {
@@ -1925,9 +1927,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (ms.cooldown <= 0.0) continue;
             const double cooldown = ms.cooldown / ((1.0 + troopDb.sum(ModType::Increased, {"CooldownRecoverySpeed"}, mc) / 100.0) *
                                                    troopDb.more({"CooldownRecoverySpeed"}, mc));
-            // A Magus' Empower Skill comes round after its cooldown, its cast and about half a use (dummy clips, 2026-11-04,
-            // ASSUMED: 11 s at 0.8 s uses, 10.55 s with 54% cast speed).
-            perSecond[i] = 1.0 / (magus ? cooldown + 1.0 / speeds[i] + 0.5 * baseUse : std::max(cooldown, 1.0 / speeds[i]));
+            // A Magus fills its Empower Skill's cooldown with whole uses, then casts it (dummy clips, 2026-11-04, ASSUMED: 11.0 s
+            // at 0.8 s uses, 10.53 s at 0.533 s). From the speeds without the Empower's own buff: Thundercloud Surge's clip is 11 s too.
+            if (magus && magusCycle[i] <= 0.0)
+                magusCycle[i] = baseUse > 0.0 ? std::ceil(cooldown / baseUse - 1e-9) * baseUse + 1.0 / speeds[i] : cooldown + 1.0 / speeds[i];
+            perSecond[i] = 1.0 / (magus ? magusCycle[i] : std::max(cooldown, 1.0 / speeds[i]));
             if (life > 0.0 && cooldown > 0.0) perSecond[i] = std::min(speeds[i], std::ceil(life / cooldown - 1e-9) / life);
             busy += perSecond[i] / speeds[i];
             if (report) r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));

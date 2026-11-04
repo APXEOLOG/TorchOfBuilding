@@ -154,6 +154,7 @@ struct MainSkill {
         bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
         double persistentSeconds = 0.0;  // an Empower Skill's: only while its buff lasts (0: while it is cast)
         bool enhanced = false;           // a Spirit Magus' Enhanced Skill, its Base Skill's use by the Enhanced chance
+        double sharedHits = 1.0;         // an Enhanced Skill's hits a use: back-to-back procs share one use (dummy clips, ASSUMED)
         // Frost Release's Euphoria: the next N hits of the Magus' other skills deal +X% additional Hit Damage, Y less each.
         int euphoriaUses = 0;
         double euphoriaPct = 0.0;

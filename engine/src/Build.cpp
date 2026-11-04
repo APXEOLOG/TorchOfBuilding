@@ -478,7 +478,7 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
 // card's strikes and a spike's explosion all land, and Elemental Duo adds a second Magus (owner, 2026-11-04). ASSUMED: at
 // most 2 in a map; Empower Effect scales the Growth, as the Euphoria's other lines; the Ultimate stays out until Iris's
 // Full Bloom is modelled. An Enhanced proc lands its hits across one use's time (dummy clips, 2026-11-04, ASSUMED): twice
-// the card's hits, three for Thunderlight Arrow; SkillDps takes off the hit that back-to-back procs share. Left out until
+// the card's hits, three for Thunderlight Arrow; SkillDps takes off the use that back-to-back procs share. Left out until
 // ruled: Savage Growth's buff, Permafrost Cast's Frostbite, Frost Release's Stage 4 trigger, Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
 // Cast's Frostbite Rating bonus, Bleak Grass's Erosion taken, Thunderlight Arrow's Projectile Quantity bonus.
 constexpr double kBaseMagusGrowth = 100.0, kMaxMagusGrowth = 1000.0;
@@ -622,13 +622,16 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
         } else if (count > 1.0) {
             // Rock Blast: a use lands its strikes twice and takes twice the card's cast time (owner's clip, 2026-11-04: 6
             // hits 0.133 s apart over 0.8 s, never 3 alone).
+            m.sharedHits = count;
             m.hits = m.rolls = 2.0 * count;
             m.castSpeed /= 2.0;
         } else if (m.enhanced && !repeats) {
-            m.hits *= 2.0;      // Permafrost Cast, Blazing Incineration: a hit at each end of the use
+            m.sharedHits = m.hits;
+            m.hits *= 2.0;      // Permafrost Cast, Blazing Incineration: a hit at each end of the use; Bleak Grass a spike and its explosion
             m.rolls *= 2.0;
         }
         if (repeats) {          // Thunderlight Arrow: 3 full hits, half a use apart
+            m.sharedHits = m.hits;
             m.hits *= m.enhanced ? 3.0 : 1.0;
             m.rolls *= m.enhanced ? 3.0 : 1.0;
         }

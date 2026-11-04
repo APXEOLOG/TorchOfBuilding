@@ -6787,11 +6787,11 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(said(one, "Stage 1"));
     CHECK(said(one, "Enhanced Skill chance 0%"));
     CHECK(said(one, "Frost Release whenever ready"));
-    // The Empower cycle (dummy clips, 2026-11-04, ASSUMED): 10 s, its cast and half a use: 11 s at 0.8 s uses, and cast speed
-    // shortens the last two. Euphoria's 5 steps come to 255% over the cycle's 13 hits.
-    const double cycle = 10.0 + 1.0 / 1.67 + 0.5 / 1.25;
+    // The Empower cycle (dummy clips, 2026-11-04, ASSUMED): whole uses fill the 10 s, then its cast: 13 x 0.8 + 0.6 = 11 s, and
+    // 19 x 0.533 + 0.4 with 54% cast speed, whose 0.519 s uses round to 16 frames. Euphoria's 5 steps come to 255% over 13 hits.
+    const double cycle = 11.0;
     CHECK(said(one, "(cooldown 10 s): 0.0909 a second"));
-    CHECK(said(magus("Summon Frost Magus", 100.0, {"+54% Minion Cast Speed"}), "(cooldown 10 s): 0.0939 a second"));
+    CHECK(said(magus("Summon Frost Magus", 100.0, {"+54% Minion Cast Speed"}), "(cooldown 10 s): 0.0949 a second"));
     CHECK(said(one, "Euphoria: 13 hits a cycle take 255% of steps"));
     // The owner's dummy clips (2026-11-04): a hit is Base Damage x card %, so Lv. 16 (124, Shattered Stone 102%) against Lv. 20
     // (300, 107%); increased damage adds up (81%, then 27% more: 1.81 to 2.08).
@@ -6832,8 +6832,8 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(thunder.dps > 0.0);
     CHECK(said(thunder, "Thundercloud Surge buff"));
     // Rock: Rock Blast lands 6 strikes of 47% a use at half the card's speed (the owner's clip), so 1.25 uses a second as
-    // Shattered Stone: Stage 2 against Stage 1 is the 30% of uses at 5.7 strikes in place of 107%.
-    CHECK(magus("Summon Rock Magus", 200.0).dps == Approx(magus("Summon Rock Magus", 100.0).dps * (0.7 * 107.0 + 0.3 * 47.0 * 5.7) / 107.0));
+    // Shattered Stone: Stage 2 against Stage 1 is the 30% of uses at 5.1 strikes (6, less the 3 of a shared use) in place of 107%.
+    CHECK(magus("Summon Rock Magus", 200.0).dps == Approx(magus("Summon Rock Magus", 100.0).dps * (0.7 * 107.0 + 0.3 * 47.0 * 5.1) / 107.0));
     // Permafrost Cast and Blazing Incineration: 2 hits a proc, 1.7 a use at 30%.
     CHECK(said(magus("Summon Frost Magus", 200.0), "Permafrost Cast: 300% of Base Damage"));
     CHECK(said(magus("Summon Frost Magus", 200.0), "1.7 hits a use"));
