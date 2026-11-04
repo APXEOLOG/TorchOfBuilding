@@ -177,6 +177,10 @@ constexpr StatWords kPercentStats[] = {
     {"ill omen cumulative efficiency", "IllOmenEfficiency", ModType::Increased},
     // Read by lines like Endless Frenzy's "for every +1% Knockback distance".
     {"knockback distance", "KnockbackDistance", ModType::Increased},
+    // Moto's Overload buff on Minions (SkillDps "Synthetic Troops"): Skill Effect Duration and Empower Effect bonuses
+    // count for it too (tlidb Overload hover).
+    {"overload duration", "OverloadDuration", ModType::Increased},
+    {"overload effect", "OverloadEffect", ModType::Increased},
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
     {"duration", "SkillEffectDuration", ModType::Increased},
     {"cooldown recovery speed", "CooldownRecoverySpeed", ModType::Increased},
@@ -262,6 +266,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"cast frequency", "SentryCastFrequency", ModType::Additional},
     {"warcry skill effect", "WarcryEffect", ModType::Additional},
     {"empower effect", "EmpowerEffect", ModType::Additional},
+    {"overload duration", "OverloadDuration", ModType::Additional},   // Moto's Veteran, All In, Overload Program
+    {"overload effect", "OverloadEffect", ModType::Additional},
     {"focus buff effect", "FocusEffect", ModType::Additional},
     {"focus effect", "FocusEffect", ModType::Additional},
     // Precise: Disciplined's "The supported skill -17.9% additional Aura Effect": its own multiplier, as for Warcry.
@@ -4308,6 +4314,105 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("CommandPerSecond", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // "Gains 8 Command every second for 3 s when Minions land a Critical Strike": the troops land crits all the time,
+        // so ASSUMED a steady 8 a second, as Maniacal Army. "Gains 19.5 Command" (Dark Gate's Euphoria) is a burst once
+        // per its cooldown (owner, 2026-11-03; Build.cpp reads the Euphoria).
+        r.push_back(Rule{re(R"(^gains ([\d.]+) command every second for [\d.]+ ?s when minions land a critical strike$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CommandPerSecond", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^gains ([\d.]+) command$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("CommandBurst", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Activation Media that trigger the skill every few seconds ("Triggers the supported skill on the closest enemy within
+        // 20m every 0.5s", Rhythm): read for Synthetic Troop skills, whose troops it resummons (SkillDps); "Synthetic Troop
+        // Minions summoned at a time +1" (Rally) resummons more at once (owner, 2026-11-03).
+        r.push_back(Rule{re(R"(^triggers the supported skill (?:on the closest enemy within [\d.]+ ?m )?every ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TriggerEvery", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Moto's Order Calling: "The cooldown of Modularization Skills is reduced to 0.1s" (the Modules' 4 s, owner
+        // 2026-11-04).
+        r.push_back(Rule{re(R"(^the cooldown of modularization skills is reduced to ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("ModuleCooldownSet", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Moto's Overload (owner, 2026-11-04; SkillDps "Synthetic Troops"): a buff on Minions, 4 s at base.
+        auto addBase = [](const char* stat, ModType type, int group) {
+            return [stat, type, group](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                out.push_back(make(stat, type, std::stod(m[group].str())));
+                return true;
+            };
+        };
+        r.push_back(Rule{re(R"(^within ([\d.]+) ?s after a summon skill is cast, all your minions will gain overload\. cooldown: ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("OverloadOnSummon", ModType::Base, std::stod(m[2].str())));
+                             out.push_back(make("OverloadWindow", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^overload grants \+?([\d.]+)% additional damage$)"), addBase("OverloadGrantsDamage", ModType::Base, 1)});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage when minions have overload(?: and are not at low life)?$)"),
+                         addBase("OverloadDamage", ModType::Additional, 1)});
+        r.push_back(Rule{re(R"(^minions \+?([\d.]+)% attack and cast speed when they have overload$)"),
+                         addBase("OverloadSpeed", ModType::Increased, 1)});
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional overload effect when a minion gains overload for the first time$)"),
+                         addBase("OverloadFirstEffect", ModType::Additional, 1)});
+        r.push_back(Rule{re(R"(^gains overload for ([\d.]+) ?s after a synthetic troop minion is spawned$)"),
+                         addBase("OverloadOnSpawn", ModType::Base, 1)});
+        r.push_back(Rule{re(R"(^synthetic troop minions will be defeated ([\d.]+) ?s after spawning$)"),
+                         addBase("TroopLifetime", ModType::Base, 1)});
+        // Moto1_Test's minion lines (owner, 2026-11-04), read in SkillDps "Synthetic Troops". Each is the minions' (Minion
+        // tag). Machine Army: "For each Minion on the field, all Minions +4.4% additional damage" (its troops; its
+        // "Stacks up to 7" never binds at the map's 6).
+        auto minionDamage = [](std::optional<std::string> var) {
+            return [var](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                mod.requiredTags |= bit(SkillTag::Minion);
+                if (var) mod.per = PerStat{*var, 1.0};
+                out.push_back(mod);
+                return true;
+            };
+        };
+        r.push_back(Rule{re(R"(^for each minion on the field, all minions \+?([\d.]+)% additional damage\.?$)"),
+                         minionDamage("minions on the field")});
+        // Reflection: "Minions +6% additional damage for each type of Aura they are affected by" (the auras affecting
+        // them, owner 2026-11-04; ASSUMED: yours, Config "auras").
+        r.push_back(Rule{re(R"(^minions \+?([\d.]+)% additional damage for each type of aura they are affected by$)"),
+                         minionDamage("auras")});
+        // Steel Vanguard: "Minions deal 8% additional damage to Life" (ASSUMED: the dummy has no Energy Shield).
+        r.push_back(Rule{re(R"(^minions deal \+?([\d.]+)% additional damage to life$)"), minionDamage(std::nullopt)});
+        // Summon Spider Tank: "+3% additional Spider Tank Damage for every Spider Tank summoned by this skill".
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional ([a-z ]+) damage for every \2 summoned by this skill$)"),
+                         minionDamage("troops summoned")});
+        // Mechanical Throne, Winter Darer: "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal
+        // Double Damage": up for its share of the time (SkillDps).
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% minion attack and cast speed for ([\d.]+) ?s when your synthetic troops?(?: minions)? deal double damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SpeedOnTroopDoubleDamage", ModType::Increased, std::stod(m[1].str()));
+                             mod.castBuffSeconds = std::stod(m[2].str());
+                             out.push_back(mod);
+                             return true;
+                         }});
+        // Radiation Field: "+10% additional Attack and Cast Speed when you or your Minions are affected by an Aura".
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional attack and cast speed when you or your minions are affected by an aura$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                                 Mod mod = make(stat, ModType::Additional, std::stod(m[1].str()));
+                                 mod.conditions.push_back({"", false, "auras", 1.0});
+                                 out.push_back(mod);
+                             }
+                             return true;
+                         }});
+        r.push_back(Rule{re(std::string(R"(^synthetic troop minions summoned at a time )") + kNum + "$"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("TroopsSummonedAtATime", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
         r.push_back(Rule{re(std::string("^") + kNum + R"( max command$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              out.push_back(make("MaxCommand", ModType::Base, std::stod(m[1].str())));
@@ -5959,6 +6064,8 @@ static std::optional<std::string> minionLine(const std::string& s) {
         re(R"(^converts ([\d.]+)% of (\w+) damage dealt by (?:the )?minions summoned by (?:this|the supported) skill to (\w+) damage$)");
     static const std::regex kSummoned = re(R"(^(.+) for (?:the )?minions summoned by (?:this|the supported) skill((?: .+)?)$)");
     static const std::regex kLife = re(R"(^([+-]?[\d.]+% (?:additional )?)minion max life$)");
+    static const std::regex kDouble = re(R"(^(\+?[\d.]+%) chance for (?:synthetic troop )?minions to deal double damage(.*)$)");
+    static const std::regex kWhenDeal = re(R"(^when minions (?:summoned by this skill )?deal damage, ([+-]?[\d.]+% .+)$)");
     std::smatch m;
     if (std::regex_match(s, m, kConvert)) return "converts " + m[1].str() + "% of " + m[2].str() + " damage to " + m[3].str() + " damage";
     if (std::regex_match(s, m, kSummoned)) {
@@ -5972,6 +6079,8 @@ static std::optional<std::string> minionLine(const std::string& s) {
         return own;
     }
     if (std::regex_match(s, m, kLife)) return m[1].str() + "max life";
+    if (std::regex_match(s, m, kDouble)) return m[1].str() + " chance to deal double damage" + m[2].str();
+    if (std::regex_match(s, m, kWhenDeal)) return m[1].str();
     return std::nullopt;
 }
 
@@ -5999,6 +6108,27 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
                 result = std::move(minion);
             }
         }
+        // "... you and your Minions" / "you or your Minions" (Radiation Field): yours, and your minions' with the auras
+        // affecting them (owner, 2026-11-04; ASSUMED: the auras affecting you).
+        if (const std::string text = normalizeText(key); result.ok && !result.inert &&
+                                                          (text.find("you and your minions") != std::string::npos ||
+                                                           text.find("you or your minions") != std::string::npos)) {
+            const std::size_t n = result.mods.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                // Its damage and speed lines; a trigger "when you or your Minions deal damage" is yours once.
+                if (result.mods[i].stat != "Damage" && result.mods[i].stat != "AttackSpeed" && result.mods[i].stat != "CastSpeed") continue;
+                Mod mod = result.mods[i];
+                mod.requiredTags |= bit(SkillTag::Minion);
+                result.mods.push_back(std::move(mod));
+            }
+        }
+        // A cut to the enemy's resistance read as Penetration ("-35% Elemental Resistance for enemies within 20m") is a
+        // debuff on the enemy, so it reaches minions' hits too (owner, 2026-11-03); "Damage penetrates ..." is yours.
+        if (const std::string text = normalizeText(key); text.find("resistance") != std::string::npos &&
+                                                          text.find("penetrat") == std::string::npos &&
+                                                          (text.find("enem") != std::string::npos || text.find("the target") != std::string::npos))
+            for (Mod& mod : result.mods)
+                if (mod.stat == "Penetration" && mod.group.empty()) mod.group = kEnemyDebuffGroup;
         // The per clause in front, when nothing reads the line as written: "For every +40% Spell Burst Charge Speed,
         // +30% additional Hit Damage for skills cast by Spell Burst, up to +180%" is read as "+30% additional ... for
         // every +40% spell burst charge speed, up to +180%"; a cap that repeats the stat ("up to +16% additional Spell

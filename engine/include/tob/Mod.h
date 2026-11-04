@@ -52,6 +52,10 @@ struct Condition {
     double atLeast = 0.0;
 };
 
+// `group` of a Penetration mod that is really a debuff on the enemy ("-35% Elemental Resistance for enemies within
+// 20m", Scorch): it lowers the enemy's resistance for everyone hitting it, minions too (owner, 2026-11-03).
+inline constexpr const char* kEnemyDebuffGroup = "enemy debuff";
+
 struct Mod {
     std::string stat;           // e.g. "Damage", "HitDamage", "CritRating", "Penetration"
     ModType type = ModType::Base;

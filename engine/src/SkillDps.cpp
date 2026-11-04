@@ -93,7 +93,9 @@ bool isModelledStat(std::string_view stat) {
         "DivineRealmMaxShareOutside", "DivineRealmMaxShareInside", "InflictDesecration", "BlessingToDesecration",
         "ExtremeDesecration", "BlessingTrigger",
         // The owner's rulings of 2026-11-03; MaxSyntheticTroops, SyntheticTroopsFixed and SelfIgnited are read in Build.cpp.
-        "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand",
+        "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
+        "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
+        "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
         "CannotInflictTrauma", "CannotInflictNumbed", "NoCritDamage", "NoPhysicalConversion", "NoEmpowerSkills", "SelfIgnited",
         "WiltDurationBelow", "WeaponFixedAttackSpeed", "WeaponFixedCritRating",
@@ -1436,6 +1438,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (flagSet("ScorchIgnite") && cfg.flag("ignited")) {
         Mod m = builtin("Penetration", ModType::Base, kScorchResistanceCut, "Scorch (in place of Ignite)");
         m.damageTypes = kElementalMask | bit(DamageType::Erosion);
+        m.group = kEnemyDebuffGroup;
         db.add(m);
         r.breakdown.add("Ailments", std::format("Scorch in place of Ignite: -{:g}% enemy resistances", kScorchResistanceCut));
     }
@@ -1721,16 +1724,28 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
     // --- Synthetic Troops (owner, 2026-11-03) ------------------------------------------------------
     // A troop skill's damage is its troops' (Build.cpp loadTroops), and every troop hits the dummy. Every debuff on the
-    // enemy counts for their hits; your own lines reach them only when they say so (Minion-tagged mods). Command is one
-    // multiplier, +3% additional damage a point. Each troop casts its cooldown skills whenever they are ready and its
-    // other skill in between. ASSUMED: a cooldown starts when its skill is used, two skills without one share the time
-    // equally, a minion skill hits once per use, and the troops' ailments, Double Damage and their skills' own buffs are
-    // not counted yet.
+    // enemy counts for their hits, resistance cuts included; your own lines reach them only when they say so
+    // (Minion-tagged mods). Command is one multiplier, +3% additional damage a point. Each troop casts its cooldown skills
+    // whenever they are ready and its other skill in between. A skill's buff on casting ("Gains a buff when casting this
+    // skill") is up for its share of the time, for all the troop's skills; Blitz Strike's "+100% for the next Burst
+    // Hammer" reaches as many Burst Hammers as there are Blitz Strikes. A skill cast when you cast the troop skill
+    // (Destructive Light Cannon) comes once per recast. Troops
+    // deal Double Damage and inflict Ignite, Wilt and Trauma as you do, from their own lines (owner, 2026-11-03).
+    // Recasts (owner, 2026-11-03): Summon Grim Phantom is cast on its cooldown; another troop skill is cast by its
+    // Activation Medium every few seconds (Rhythm), at your Cast Speed with Config "recast troop skills at cast speed", or
+    // never once its troops are up (Config "troop skill casts per second" sets the rate). Each cast resummons troops in
+    // order, one at a time (+N with Rally), so each troop is replaced once every troops / N casts, and its cooldowns start
+    // over: a cooldown skill is used ceil(time between resummons / cooldown) times per resummon. Pyromania's Persistent
+    // Fire Damage is that much a second, as damage over time (no crit, Double Damage or armor). ASSUMED: the troop skill's
+    // own cooldown (a Module's 4 s, 0.1 s with Order Calling) limits a Medium's triggers as it does your casts, a cooldown starts
+    // when its skill is used, two skills without one share the time equally, all the troops share one dummy's ailment
+    // stack limits (owner: for now), and Burst Hammer's use of your Tenacity Blessing is not counted yet.
     if ((s.tags & bit(SkillTag::SyntheticTroop)) && !s.minionSkills.empty()) {
         ModDB troopDb;
         for (const Mod& m : db.mods())
             if ((m.requiredTags & bit(SkillTag::Minion)) || m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
-                m.stat == "CritDamageTaken")
+                m.stat == "CritDamageTaken" || (m.stat == "Penetration" && m.group == kEnemyDebuffGroup) ||
+                m.stat.starts_with("MinionAilment"))
                 troopDb.add(m);
         const double command = std::clamp(cfg.var("command").value_or(0.0), -100.0, 100.0);
         if (command > 0.0) {
@@ -1741,15 +1756,197 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         const double levelFactor = skillLevelDamageMultiplier(s.level);
         r.breakdown.add("Troops", std::format("{} troops, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Command {:g}",
                                               s.troops, s.minionBaseDamage, s.level, levelFactor, command));
-        struct TroopSkill {
-            const MainSkill::MinionSkill* skill;
-            double hit, speed, cooldown;
+        const TagMask troopTags = bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop);
+        auto skillCtx = [&](const MainSkill::MinionSkill& ms) { return EvalContext{ms.tags | troopTags, 0, &cfg, s.name, &resolver}; };
+        double recasts = 0.0;
+        const bool withSummon = std::ranges::any_of(s.minionSkills, [](const MainSkill::MinionSkill& ms) { return ms.withSummon; });
+        if (const double every = base("TriggerEvery"); every > 0.0) recasts = 1.0 / every;
+        else if (withSummon || cfg.flag("recast troop skills at cast speed")) {
+            recasts = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx) / 100.0) *
+                                                         db.more({"CastSpeed", "Speed"}, ctx));
+        }
+        // A Module's 4 s cooldown is 0.1 s with Moto's Order Calling (owner, 2026-11-04).
+        double troopCooldown = s.cardCooldown;
+        if (s.name.starts_with("Module: "))
+            for (const Mod& m : db.mods())
+                if (m.stat == "ModuleCooldownSet" && db.applies(m, ctx)) troopCooldown = std::min(troopCooldown, m.value);
+        if (troopCooldown > 0.0 && characterRecovery > 0.0) recasts = std::min(recasts, characterRecovery / troopCooldown);
+        recasts = std::max(0.0, cfg.var("troop skill casts per second").value_or(recasts));
+        const double atATime = std::max(1.0, 1.0 + base("TroopsSummonedAtATime"));
+        const double resummonCycle = recasts > 0.0 && !s.troopsAutoSummon && s.troops > 0
+                                         ? std::ceil(s.troops / atATime) / recasts : 0.0;
+        if (recasts > 0.0)
+            r.breakdown.add("Troops", std::format("{} cast {:.3g} times a second{}", s.name, recasts,
+                                                  resummonCycle > 0.0 ? std::format(": each troop resummoned every {:.3g} s ({:g} at a time)",
+                                                                                    resummonCycle, atATime) : ""));
+        // Overload Program: troops are defeated 6 s after spawning unless resummoned before (owner, 2026-11-04). A troop
+        // lives `life` s (0: until the end), its slot filled `alive` of the time.
+        double life = resummonCycle, alive = 1.0;
+        if (const double lifetime = base("TroopLifetime"); lifetime > 0.0) {
+            life = resummonCycle > 0.0 ? std::min(resummonCycle, lifetime) : lifetime;
+            if (!s.troopsAutoSummon) alive = resummonCycle > 0.0 ? life / resummonCycle : 0.0;
+            r.breakdown.add("Troops", std::format("Defeated {:g} s after spawning: each troop up {:.0f}% of the time", lifetime, alive * 100.0));
+        }
+        // "For every Spider Tank summoned by this skill", Machine Army's "For each Minion on the field": the troops up.
+        cfg.vars.try_emplace("troops summoned", s.troops * alive);
+        cfg.vars.try_emplace("minions on the field", s.troops * alive);
+        // Moto's Overload (owner, 2026-11-04): a buff on all your minions, 4 s at base with Skill Effect Duration
+        // bonuses, whose "+60% additional damage" takes Overload Effect and Empower Effect bonuses (tlidb hover). Order
+        // Calling gives it when you cast any minion (Summon) skill, at most once per its 12 s cooldown: the troop skill's
+        // recasts and the Summon skills cast on their cooldowns (Dark Gate, Machine Army; Config "other summon skill
+        // casts per second"), to the troops summoned within 4 s after too; Overload Program at spawning. A new Overload refreshes the old. All In's
+        // bonus is for a troop's first Overload only, so resummoned troops keep it. The "when Minions have Overload"
+        // lines count for its uptime, as multipliers of their own. ASSUMED: Order Calling's 12 s cooldown takes no
+        // Cooldown Recovery Speed, Overload Program's 6 s takes the duration bonuses, the uptime averages the bonus, and the Summon casts of several skills come evenly spaced, at a random time from
+        // the troop's spawns.
+        if (const double grants = base("OverloadGrantsDamage"); grants > 0.0) {
+            constexpr double kOverloadSeconds = 4.0, kOverloadSettle = 240.0;
+            const double durationScale = (1.0 + db.sum(ModType::Increased, {"OverloadDuration", "SkillEffectDuration"}, ctx) / 100.0) *
+                                         db.more({"OverloadDuration", "SkillEffectDuration"}, ctx);
+            const double cooldown = base("OverloadOnSummon"), window = base("OverloadWindow");
+            const double others = std::max(0.0, cfg.var("other summon skill casts per second").value_or(0.0));
+            const double summons = recasts + others;
+            const double period = cooldown > 0.0 && summons > 0.0 ? std::ceil(cooldown * summons - 1e-9) / summons : 0.0;
+            const double spawn = base("OverloadOnSpawn") * durationScale;
+            const double span = life > 0.0 ? life : kOverloadSettle;
+            // With only the troop skill's recasts, each spawn falls on one of the casts between two Order Callings (the
+            // time since the last one is k casts); with other Summon skills, anywhere between them.
+            constexpr int kOverloadPhases = 240;
+            const bool ownCasts = others <= 0.0;
+            const int casts = period <= 0.0 ? 1 : ownCasts ? std::max(1, static_cast<int>(std::lround(period * recasts))) : kOverloadPhases;
+            double first = 0.0, later = 0.0;
+            for (int k = 0; k < casts; ++k) {
+                std::vector<std::pair<double, double>> gains;   // (time after spawning, duration)
+                if (spawn > 0.0) gains.emplace_back(0.0, spawn);
+                if (period > 0.0) {
+                    const double since = ownCasts ? k / recasts : (k + 0.5) / casts * period;
+                    if (since <= window + 1e-9) gains.emplace_back(0.0, kOverloadSeconds * durationScale);
+                    for (double t = period - since; t < span; t += period)
+                        gains.emplace_back(t, kOverloadSeconds * durationScale);
+                }
+                std::ranges::sort(gains);
+                double at = 0.0, end = 0.0;
+                bool any = false, isFirst = false;
+                for (const auto& [t, d] : gains) {
+                    if (any) (isFirst ? first : later) += std::max(0.0, std::min(end, t) - at);
+                    if (any && t <= at) {
+                        end = std::max(end, t + d);   // at the same moment: one gain
+                        continue;
+                    }
+                    isFirst = !any;
+                    any = true;
+                    at = t;
+                    end = t + d;
+                }
+                if (any) (isFirst ? first : later) += std::max(0.0, std::min(end, span) - at);
+            }
+            first /= casts * span;
+            later /= casts * span;
+            const double effect = grants * (1.0 + db.sum(ModType::Increased, {"OverloadEffect", "EmpowerEffect"}, ctx) / 100.0) *
+                                  db.more({"OverloadEffect", "EmpowerEffect"}, ctx);
+            const double firstEffect = effect * db.more({"OverloadFirstEffect"}, ctx);
+            const double withOverload = db.more({"OverloadDamage"}, ctx);
+            const double average = 1.0 - first - later + (first * (1.0 + firstEffect / 100.0) + later * (1.0 + effect / 100.0)) * withOverload;
+            r.breakdown.add("Troops", std::format("Overload up {:.0f}% of the time ({:.0f}% the first), +{:.4g}% additional damage "
+                                                  "(+{:.4g}% the first) x{:.3f} with it: x{:.4f} on average",
+                                                  (first + later) * 100.0, first * 100.0, effect, firstEffect, withOverload, average));
+            Mod m = builtin("Damage", ModType::Additional, (average - 1.0) * 100.0, "Overload");
+            m.requiredTags = troopTags;
+            troopDb.add(std::move(m));
+            if (const double speed = base("OverloadSpeed"); speed > 0.0) {
+                Mod sm = builtin("Speed", ModType::Increased, speed * (first + later), "Overload");
+                sm.requiredTags = troopTags;
+                troopDb.add(std::move(sm));
+            }
+        }
+        // Uses a second: cooldown skills whenever ready, the others in the time left.
+        const std::size_t n = s.minionSkills.size();
+        std::vector<double> perSecond(n, 0.0), speeds(n, 0.0);
+        auto rotate = [&](bool report) {
+        std::ranges::fill(perSecond, 0.0);
+        double busy = 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            const EvalContext mc = skillCtx(ms);
+            const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
+            speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
+                                                           troopDb.more({speedStat, "Speed"}, mc));
+            if (ms.withSummon) {
+                perSecond[i] = std::min(recasts, speeds[i]);
+                busy += perSecond[i] / speeds[i];
+                if (report) r.breakdown.add("Troops", std::format("{} with each cast of {} ({:.3g} a second): {:.3g} a second", ms.name, s.name,
+                                                      recasts, perSecond[i]));
+                continue;
+            }
+            if (ms.cooldown <= 0.0) continue;
+            const double cooldown = ms.cooldown / ((1.0 + troopDb.sum(ModType::Increased, {"CooldownRecoverySpeed"}, mc) / 100.0) *
+                                                   troopDb.more({"CooldownRecoverySpeed"}, mc));
+            perSecond[i] = 1.0 / std::max(cooldown, 1.0 / speeds[i]);
+            if (life > 0.0 && cooldown > 0.0) perSecond[i] = std::min(speeds[i], std::ceil(life / cooldown - 1e-9) / life);
+            busy += perSecond[i] / speeds[i];
+            if (report) r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));
+        }
+        auto filler = [](const MainSkill::MinionSkill& ms) { return ms.cooldown <= 0.0 && !ms.withSummon; };
+        const auto fillers = std::ranges::count_if(s.minionSkills, filler);
+        for (std::size_t i = 0; i < n; ++i)
+            if (filler(s.minionSkills[i])) {
+                perSecond[i] = std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * speeds[i];
+                if (report) r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", s.minionSkills[i].name, perSecond[i]));
+            }
         };
-        std::vector<TroopSkill> uses;
-        for (const MainSkill::MinionSkill& ms : s.minionSkills) {
-            const EvalContext mc{ms.tags | bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop), 0, &cfg, s.name, &resolver};
+        // "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal Double Damage" (Mechanical Throne):
+        // up min(1, Double Damage hits a second of all the troops x 4 s), from their speeds without it (ASSUMED).
+        std::vector<Mod> onDouble;
+        for (const Mod& m : db.mods())
+            if (m.stat == "SpeedOnTroopDoubleDamage" && db.applies(m, ctx)) onDouble.push_back(m);
+        rotate(onDouble.empty());
+        if (!onDouble.empty()) {
+            double doubles = 0.0;
+            for (std::size_t i = 0; i < n; ++i)
+                doubles += s.troops * alive * perSecond[i] * s.minionSkills[i].hits *
+                           std::clamp(troopDb.sum(ModType::Base, {"DoubleDamageChance"}, skillCtx(s.minionSkills[i])) / 100.0, 0.0, 1.0);
+            for (const Mod& m : onDouble) {
+                const double uptime = std::min(1.0, doubles * m.castBuffSeconds);
+                Mod sm = builtin("Speed", ModType::Increased, m.value * uptime, m.source);
+                sm.requiredTags = troopTags;
+                troopDb.add(std::move(sm));
+                r.breakdown.add("Troops", std::format("+{:g}% Minion Attack and Cast Speed for {:g} s on Double Damage ({:.3g} a second): "
+                                                      "up {:.0f}% of the time", m.value, m.castBuffSeconds, doubles, uptime * 100.0));
+            }
+            rotate(true);
+        }
+        // The skills' buffs on the troop, up min(1, uses a second x duration) of the time.
+        for (std::size_t i = 0; i < n; ++i)
+            for (Mod m : s.minionSkills[i].buffs) {
+                const double uptime = std::min(1.0, perSecond[i] * m.castBuffSeconds);
+                m.value *= uptime;
+                m.castBuffSeconds = 0.0;
+                m.requiredTags |= troopTags;
+                m.skillScope = s.name;
+                r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time", s.minionSkills[i].name, m.stat, uptime * 100.0));
+                troopDb.add(std::move(m));
+            }
+        // Each skill's own lines (Frostclaw's conversion, Sin of the Fallen's Wilt) count for it alone.
+        std::vector<ModDB> skillDbs(n, troopDb);
+        for (std::size_t i = 0; i < n; ++i)
+            for (Mod m : s.minionSkills[i].own) {
+                m.requiredTags |= troopTags;
+                m.skillScope = s.name;
+                // "For every 1 Beam(s)": the troop's +N Beams (owner, 2026-11-03), steps adding into one bonus.
+                if (m.per && m.per->var == "additional beams") {
+                    const double beams = std::max(0.0, troopDb.sum(ModType::Base, {"Beams"}, skillCtx(s.minionSkills[i])));
+                    m.value *= std::floor(beams / std::max(1.0, m.per->per));
+                    m.per.reset();
+                }
+                skillDbs[i].add(std::move(m));
+            }
+        double perTroop = 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            const ModDB& own = skillDbs[i];
+            const EvalContext mc = skillCtx(ms);
             std::vector<Conversion> conv;
-            for (const Mod& m : troopDb.mods()) {
+            for (const Mod& m : own.mods()) {
                 if (m.stat != "ConvertDamage" || !troopDb.applies(m, mc)) continue;
                 const auto sep = m.group.find('>');
                 const auto from = damageTypeMaskFromString(m.group.substr(0, sep));
@@ -1769,13 +1966,32 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             raw[index(ms.damageType)] = {baseDamage + troopDb.sum(ModType::Base, {"AddedDamageMin"}, tc) * ms.addedDamageEffectiveness,
                                          baseDamage + troopDb.sum(ModType::Base, {"AddedDamageMax"}, tc) * ms.addedDamageEffectiveness};
             double hit = 0.0;
+            if (ms.persistent) {
+                // Damage over time while the troop keeps casting it: no crit, Double Damage or armor.
+                double dot = 0.0;
+                for (const DamagePortion& p : applyConversions(raw, conv)) {
+                    const DamageType t = mitigatedAs(p.type);
+                    EvalContext hc = mc, fc = mc;
+                    hc.damageTypes = p.history;
+                    fc.damageTypes = bit(t);
+                    double v = p.damage.avg() * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage"}, hc) / 100.0) *
+                               own.more({"Damage", "DotDamage"}, hc) * own.more({"DamageTaken"}, fc);
+                    if (t != DamageType::Physical) v *= 1.0 - (build.enemyResistance - own.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
+                    dot += v;
+                }
+                dot *= levelFactor;
+                if (perSecond[i] > 0.0) perTroop += dot;
+                r.breakdown.add("Troops", std::format("{}: {:g}% of Base Damage a second while it is cast, {:.4g} a second", ms.name,
+                                                      ms.baseDamagePct, dot));
+                continue;
+            }
             for (const DamagePortion& p : applyConversions(raw, conv)) {
                 const DamageType t = mitigatedAs(p.type);
                 EvalContext hc = mc, fc = mc;
                 hc.damageTypes = p.history;
                 fc.damageTypes = bit(t);
-                double v = p.damage.avg() * (1.0 + troopDb.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
-                           troopDb.more({"Damage", "HitDamage"}, hc) * troopDb.more({"DamageTaken", "HitDamageTaken"}, fc);
+                double v = p.damage.avg() * (1.0 + own.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
+                           own.more({"Damage", "HitDamage"}, hc) * own.more({"DamageTaken", "HitDamageTaken"}, fc);
                 if (cfg.flag("frostbitten") && t == DamageType::Cold) v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(fc);
                 if (t != DamageType::Physical)
                     v *= 1.0 - (build.enemyResistance - troopDb.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
@@ -1787,40 +2003,83 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double chance = std::clamp(rating * kCritChancePerRating, 0.0, kMaxCritChance);
             const double critMultiplier = (s.minionCritDamage + troopDb.sum(ModType::Base, {"CritDamage"}, mc)) / 100.0 *
                                           troopDb.more({"CritHitDamage", "CritDamageTaken"}, mc);
-            hit *= levelFactor * ((1.0 - chance) + chance * critMultiplier);
-            const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
-            const double speed = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
-                                                                    troopDb.more({speedStat, "Speed"}, mc));
-            const double cooldown = ms.cooldown / ((1.0 + troopDb.sum(ModType::Increased, {"CooldownRecoverySpeed"}, mc) / 100.0) *
-                                                   troopDb.more({"CooldownRecoverySpeed"}, mc));
-            uses.push_back({&ms, hit, speed, cooldown});
-            if (uses.size() == 1) {
+            const double doubleChance = std::clamp(own.sum(ModType::Base, {"DoubleDamageChance"}, mc) / 100.0, 0.0, 1.0);
+            hit *= levelFactor * ((1.0 - chance) + chance * critMultiplier) * (1.0 + doubleChance);
+            // Blitz Strike's bonus on the next Burst Hammer: the share of Burst Hammers that follow one.
+            double next = 1.0;
+            for (std::size_t j = 0; j < n; ++j)
+                if (s.minionSkills[j].nextBonusPct > 0.0 && perSecond[i] > 0.0 &&
+                    normalizeText(s.minionSkills[j].nextSkill) == normalizeText(ms.name))
+                    next *= 1.0 + s.minionSkills[j].nextBonusPct / 100.0 * std::min(1.0, perSecond[j] / perSecond[i]);
+            perTroop += perSecond[i] * hit * ms.hits * next;
+            if (i == 0) {
                 r.averageHit = hit;
                 r.critChance = chance;
                 r.critMultiplier = critMultiplier;
             }
             r.breakdown.add("Troops", std::format("{}: {:g}% of Base Damage, {:.4g} a hit with crit ({:.1f}% crit, x{:.2f}), "
-                                                  "{:.3g} uses a second{}", ms.name, ms.baseDamagePct, hit, chance * 100.0,
-                                                  critMultiplier, speed, cooldown > 0.0 ? std::format(", cooldown {:.3g} s", cooldown) : ""));
+                                                  "{:.3g} hits a use{}", ms.name, ms.baseDamagePct, hit, chance * 100.0,
+                                                  critMultiplier, ms.hits, next > 1.0 ? std::format(", x{:.3f} after Blitz Strike", next) : ""));
+            if (doubleChance > 0.0) r.breakdown.add("Troops", std::format("{}: {:.0f}% Double Damage", ms.name, doubleChance * 100.0));
         }
-        double busy = 0.0, perTroop = 0.0;
-        for (const TroopSkill& u : uses)
-            if (u.cooldown > 0.0) {
-                const double perSecond = 1.0 / std::max(u.cooldown, 1.0 / u.speed);
-                busy += perSecond / u.speed;
-                perTroop += perSecond * u.hit;
-                r.breakdown.add("Troops", std::format("{} whenever ready: {:.3g} a second", u.skill->name, perSecond));
+        r.hitDps = r.dps = perTroop * s.troops * alive;
+        // The troops' Ignite, Wilt and Trauma, as yours (addAilments): base ailment damage from their lines, a chance per
+        // hit landing, stacks over the ailment's duration up to the dummy's limit, scaled by the level and the troops'
+        // damage, DoT and ailment lines (not Spell or Hit ones), the enemy's damage taken and resistance.
+        struct TroopAilment {
+            const char* name;
+            const char* damageStat;
+            DamageType type;
+            double duration, maxStacks;
+        };
+        static constexpr TroopAilment kTroopAilments[] = {
+            {"ignite", "IgniteDamage", DamageType::Fire, 4.0, 1.0},
+            {"wilt", "WiltDamage", DamageType::Erosion, 1.5, 30.0},
+            {"trauma", "TraumaDamage", DamageType::Physical, 4.0, 1.0},
+        };
+        for (const TroopAilment& a : kTroopAilments) {
+            std::vector<double> applied(n, 0.0), perStack(n, 0.0);
+            double total = 0.0;
+            for (std::size_t i = 0; i < n; ++i) {
+                const ModDB& own = skillDbs[i];
+                const EvalContext mc = skillCtx(s.minionSkills[i]);
+                if (std::string_view(a.name) == "wilt" && own.flag("CannotInflictWilt", mc)) continue;
+                auto group = [&](std::string_view stat) {
+                    double v = 0.0;
+                    for (const Mod& m : own.mods())
+                        if (m.stat == stat && m.group == a.name && own.applies(m, mc)) v += own.effectiveValue(m, mc);
+                    return v;
+                };
+                const double base = (group("AilmentBaseMin") + group("AilmentBaseMax")) / 2.0 + group("MinionAilmentBase");
+                const double chance = std::clamp((group("AilmentChance") + group("MinionAilmentChance")) / 100.0, 0.0, 1.0);
+                if (base <= 0.0 || chance <= 0.0) continue;
+                double durationInc = 1.0, durationMore = 1.0;
+                for (const Mod& m : own.mods()) {
+                    if (m.stat != "AilmentDuration" || (!m.group.empty() && m.group != a.name) || !own.applies(m, mc)) continue;
+                    if (m.type == ModType::Additional) durationMore *= 1.0 + own.effectiveValue(m, mc) / 100.0;
+                    else durationInc += own.effectiveValue(m, mc) / 100.0;
+                }
+                applied[i] = s.troops * alive * perSecond[i] * s.minionSkills[i].rolls * chance * a.duration * durationInc * durationMore;
+                total += applied[i];
+                EvalContext dot = mc;
+                dot.damageTypes = bit(a.type);
+                dot.skillTags &= ~bit(SkillTag::Spell);
+                double v = base * levelFactor * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) / 100.0) *
+                           own.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) * own.more({"DamageTaken"}, dot);
+                if (a.type != DamageType::Physical)
+                    v *= 1.0 - (build.enemyResistance - own.sum(ModType::Base, {"Penetration"}, dot)) / 100.0;
+                perStack[i] = v;
             }
-        const auto fillers = std::ranges::count_if(uses, [](const TroopSkill& u) { return u.cooldown <= 0.0; });
-        for (const TroopSkill& u : uses)
-            if (u.cooldown <= 0.0) {
-                const double perSecond = std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * u.speed;
-                perTroop += perSecond * u.hit;
-                r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", u.skill->name, perSecond));
-            }
-        r.hitDps = r.dps = perTroop * s.troops;
+            if (total <= 0.0) continue;
+            const double share = std::min(1.0, a.maxStacks / total);
+            double v = 0.0;
+            for (std::size_t i = 0; i < n; ++i) v += applied[i] * share * perStack[i];
+            r.ailments.push_back({a.name, v, total * share, 0.0});
+            r.dps += v;
+            r.breakdown.add("Troops", std::format("{}: {:.2f} stacks on the dummy -> {:.4g} DPS", a.name, total * share, v));
+        }
         r.castsPerSecond = 0.0;
-        r.breakdown.add("DPS", std::format("{} troops x {:.4g} = {:.4g} DPS", s.troops, perTroop, r.dps));
+        r.breakdown.add("DPS", std::format("{:.3g} troops x {:.4g} = {:.4g} DPS", s.troops * alive, perTroop, r.dps));
         return r;
     }
 

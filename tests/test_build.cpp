@@ -6405,9 +6405,11 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     };
     auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
 
-    // Machine Guard: 4 troops; Onslaught Punch (83% of the Lv. 20 Base Damage 300, cast speed 1.25, cooldown 0.1 s) is
-    // always ready, so Overpower never fills in. The dummy's armor takes half; 500 Critical Strike Rating is 5% at x1.5.
-    const double guard = 4 * 1.25 * 300 * 0.83 * 0.5 * (0.95 + 0.05 * 1.5);
+    // Machine Guard: 4 troops using Overpower (54% of the Lv. 20 Base Damage 300, cast speed 1.43); Onslaught Punch is a
+    // gap closer, used only when far from the enemy, never on the dummy (owner). The dummy's armor takes half; 500
+    // Critical Strike Rating is 5% at x1.5.
+    REQUIRE(loadBuild(data, troopBuild("Summon Machine Guard")).main.minionSkills.size() == 1);
+    const double guard = 4 * 1.43 * 300 * 0.54 * 0.5 * (0.95 + 0.05 * 1.5);
     CHECK(dps(troopBuild("Summon Machine Guard")) == Approx(guard));
     // Above Lv. 20 the Base Damage stays and each level adds +10% additional damage (multiplies) up to Lv. 30.
     CHECK(dps(troopBuild("Summon Machine Guard", 25)) == Approx(guard * std::pow(1.1, 5)));
@@ -6433,13 +6435,17 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     // At most 6 Synthetic Troops in a map.
     CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+4 to Max Summonable Synthetic Troops"})).main.troops == 6);
 
-    // Grim Phantom: its Destructive Light Cannon comes only with your casts of the skill (left out); High Energy Beam's
-    // Physical Damage is converted to Lightning, taken through the dummy's 30% resistance and 30% non-Physical armor.
-    const BuildState phantom = loadBuild(data, troopBuild("Summon Grim Phantom"));
-    REQUIRE(phantom.main.minionSkills.size() == 1);
-    CHECK(phantom.main.minionSkills[0].name == "High Energy Beam");
+    // Grim Phantom: its Destructive Light Cannon (157%, cast speed 1) comes with each of your casts of the skill, High
+    // Energy Beam (46%, 1.25) in between. Their Physical Damage is converted to Lightning, taken through the dummy's 30%
+    // resistance and 30% non-Physical armor. At 0.5 recasts a second each phantom spends half its time on the Cannon.
+    nlohmann::json phantomBuild = troopBuild("Summon Grim Phantom");
+    phantomBuild["config"]["vars"]["troop skill casts per second"] = 0.5;
+    const BuildState phantom = loadBuild(data, phantomBuild);
+    REQUIRE(phantom.main.minionSkills.size() == 2);
     CHECK(calculateMainSkillDps(phantom).dps ==
-          Approx(phantom.main.troops * 1.25 * 300 * 0.46 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5)));
+          Approx(phantom.main.troops * 300 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5) * (0.5 * 1.57 + 0.5 * 1.25 * 0.46)));
+    phantomBuild["config"]["vars"]["troop skill casts per second"] = 0.0;
+    CHECK(dps(phantomBuild) == Approx(phantom.main.troops * 1.25 * 300 * 0.46 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5)));
 
     // A Module's affixes for its own minions: Damage Boost Program: Fire on Ratlin Stormer Captains, whose damage is Fire.
     nlohmann::json ratlin = troopBuild("Module: Ratlin Stormer Captain");
@@ -6461,4 +6467,231 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     nlohmann::json tank = troopBuild("Summon Spider Tank");
     const FullDpsResult full = calculateFullDps(data, both);
     CHECK(full.dps == Approx(dps(both) + dps(tank)));
+}
+
+TEST_CASE("Synthetic Troops, set 2: shotguns, cast buffs, Blitz Strike, resistance cuts, Minion Skill Level (owner, 2026-11-03)") {
+    const GameData& data = gameData();
+    auto troopBuild = [](const char* main, std::initializer_list<const char*> lines = {}) {
+        nlohmann::json skill = {{"name", main}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", main}, {"active", {skill}}}}, {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return build;
+    };
+    auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
+    const double crit = 0.95 + 0.05 * 1.5;
+    const double fire = 0.7 * 0.7;   // the dummy's 30% resistance and 30% non-Physical armor
+
+    // "+N Minion Skill Level" raises the skills that summon Minions (tlidb /cn/): Lv. 25 is x1.1^5.
+    const double guard = 4 * 1.43 * 300 * 0.54 * 0.5 * crit;
+    CHECK(dps(troopBuild("Summon Machine Guard", {"+5 Minion Skill Level"})) == Approx(guard * std::pow(1.1, 5)));
+
+    // Ratlin Stormer Captain (all Fire): Blitz Strike every 8 s; Burst Hammer in between, its 3 waves hitting with the
+    // Shotgun Effect (later ones at 36%), and the Burst Hammer after each Blitz Strike at +100%.
+    const double hammers = (1.0 - 0.125 / 0.83) * 0.83;
+    const double ratlin = 4 * 300 * crit * fire * (0.125 * 0.75 + hammers * 0.64 * (1 + 2 * 0.36) * (1 + 0.125 / hammers));
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain")) == Approx(ratlin));
+    // A cut to the enemy's resistance is a debuff, so it reaches the troops: 30% becomes -5%.
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain", {"-35% Elemental Resistance for enemies within 20m"})) ==
+          Approx(ratlin / 0.7 * 1.05));
+
+    // Huge Ember Automaton: Searing Crush every 10 s gains "+50% additional damage dealt. Lasts 5 s", up half the time,
+    // for both its skills.
+    const double crushes = 0.1, strikes = (1.0 - 0.1 / 0.42) * 1.43;
+    CHECK(dps(troopBuild("Module: Huge Ember Automaton")) ==
+          Approx(4 * 300 * crit * fire * 1.25 * (crushes * 1.49 + strikes * 0.54)));
+}
+
+TEST_CASE("Synthetic Troops, set 3: Dark Gate's Command, halving after the cap, Double Damage, ailments (owner, 2026-11-03)") {
+    const GameData& data = gameData();
+    auto troopBuild = [](const char* main, std::initializer_list<const char*> supports = {},
+                         std::initializer_list<const char*> lines = {}) {
+        nlohmann::json skill = {{"name", main}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        for (const char* sup : supports) skill["supports"].push_back({{"name", sup}, {"level", 20}});
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", main}, {"active", {skill}}}}, {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return build;
+    };
+    auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
+
+    // Mechanical Modification halves after the map's cap: 4 + 4 troops are 6, then 3.
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", {"Mechanical Modification"}, {"+4 to Max Summonable Synthetic Troops"}))
+              .main.troops == 3);
+
+    // Dark Gate's Euphoria "Gains 19.5 Command" once per its 5 s cooldown: Command falls back at 20 a second down to 10,
+    // then 13 a second, so it averages (19.5 + 10) / 2 x 0.475 s + 10 / 2 x 0.769 s over 5 s, about 2.17.
+    nlohmann::json gate = troopBuild("Summon Machine Guard");
+    gate["skills"]["active"].push_back({{"name", "Dark Gate"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+    const double expected = ((19.5 + 10.0) / 2.0 * 9.5 / 20.0 + 10.0 / 2.0 * 10.0 / 13.0) / 5.0;
+    CHECK(loadBuild(data, gate).config.var("command").value_or(0.0) == Approx(expected).epsilon(0.01));
+
+    // Double Damage, as yours: a 20% chance is x1.2.
+    const double guard = dps(troopBuild("Summon Machine Guard"));
+    CHECK(dps(troopBuild("Summon Machine Guard", {}, {"+20% chance for Minions to deal Double Damage"})) == Approx(guard * 1.2));
+
+    // Ailments, as yours: Ratlin Stormer Captains landing many hits keep the one Ignite up, 10 Base Ignite Damage a
+    // second through the dummy's 30% Fire Resistance.
+    const double ratlin = dps(troopBuild("Module: Ratlin Stormer Captain"));
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain", {}, {"+30% Ignite chance for Minions", "Adds 10 - 10 Base Ignite Damage to Minions"})) ==
+          Approx(ratlin + 10 * 0.7));
+    // Lean Phantom's Sin of the Fallen (every 10 s) Wilts with its own "+100% Wilt Chance ... adds 5 - 5 Base Wilt
+    // Damage": 4 troops x 0.1 a second x 1.5 s = 0.6 stacks of 5 Erosion a second.
+    const SkillDpsResult lean = calculateMainSkillDps(loadBuild(data, troopBuild("Module: Lean Phantom")));
+    REQUIRE(lean.ailments.size() == 1);
+    CHECK(lean.ailments[0].name == "wilt");
+    CHECK(lean.ailments[0].dps == Approx(0.6 * 5 * 0.7));
+}
+
+TEST_CASE("Synthetic Troops, set 4: recasts and resummons, Pyromania, Destructive Light Cannon's beams (owner, 2026-11-03)") {
+    const GameData& data = gameData();
+    auto troopBuild = [](const char* main, std::initializer_list<const char*> lines = {}) {
+        nlohmann::json skill = {{"name", main}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", main}, {"active", {skill}}}}, {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return build;
+    };
+    auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
+    const double crit = 0.95 + 0.05 * 1.5;
+    const double fire = 0.7 * 0.7;   // the dummy's 30% resistance and 30% non-Physical armor
+
+    // Summon Grim Phantom is cast on its 5 s cooldown (it summons the phantoms by itself): each phantom's Destructive
+    // Light Cannon comes 0.2 times a second, High Energy Beam fills the rest.
+    const BuildState phantom = loadBuild(data, troopBuild("Summon Grim Phantom"));
+    const double cannon = 0.2 * 1.57, beam = 0.8 * 1.25 * 0.46;
+    CHECK(calculateMainSkillDps(phantom).dps == Approx(phantom.main.troops * 300 * fire * crit * (cannon + beam)));
+    // "For every 1 Beam(s), this skill +21.5% additional damage": the phantoms' +2 Beams make it +43%.
+    CHECK(dps(troopBuild("Summon Grim Phantom", {"+2 Beams for minions summoned by this skill"})) ==
+          Approx(phantom.main.troops * 300 * fire * crit * (cannon * 1.43 + beam)));
+
+    // Without a recast the troops stay: Ratlin Stormer Captains use Blitz Strike every 8 s (set 2).
+    const double hammerHit = 0.64 * (1 + 2 * 0.36);
+    auto ratlin = [&](double blitz) {   // Blitz Strikes a second; Burst Hammers (0.83 a second) fill the rest
+        const double hammers = (1.0 - blitz / 0.83) * 0.83;
+        return 4 * 300 * crit * fire * (blitz * 0.75 + hammers * hammerHit * (1 + std::min(1.0, blitz / std::max(hammers, 1e-9))));
+    };
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain")) == Approx(ratlin(0.125)));
+    // Recast twice a second (Config "troop skill casts per second"), they are resummoned one at a time: each troop is new
+    // every 2 s, its cooldown starting over, so it uses Blitz Strike once every 2 s.
+    nlohmann::json recast = troopBuild("Module: Ratlin Stormer Captain");
+    recast["config"]["vars"]["troop skill casts per second"] = 2.0;
+    CHECK(dps(recast) == Approx(ratlin(0.5)));
+    // Rally's +1 at a time: each troop is new every second, Blitz Strike as often as its 0.83 cast speed allows.
+    recast["items"][0]["lines"].push_back("Synthetic Troop Minions summoned at a time +1");
+    CHECK(dps(recast) == Approx(4 * 300 * crit * fire * 0.83 * 0.75));
+    // An Activation Medium every 0.5 s, or Config "recast troop skills at cast speed", is held to the Module's own 4 s
+    // cooldown (ASSUMED): each troop is new every 16 s, two Blitz Strikes a cycle, as often as without recasts.
+    const char* rhythm = "Triggers the supported skill on the closest enemy within 20m every 0.5s";
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain", {rhythm})) == Approx(ratlin(0.125)));
+    nlohmann::json fast = troopBuild("Module: Ratlin Stormer Captain");
+    fast["config"]["flags"] = {"recast troop skills at cast speed"};
+    CHECK(dps(fast) == Approx(ratlin(0.125)));
+    // Moto's Order Calling cuts the Modules' cooldown to 0.1 s (owner, 2026-11-04): the 0.5 s Medium recasts it every
+    // 0.5 s, each troop is new every 2 s and uses Blitz Strike once in that time.
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain", {rhythm, "The cooldown of Modularization Skills is reduced to 0.1s"})) ==
+          Approx(ratlin(0.5)));
+    // A Firebomb every 15 s becomes two every 16 s once Chief Machinists are resummoned every 16 s.
+    const double machinist = dps(troopBuild("Module: Chief Machinist"));
+    CHECK(dps(troopBuild("Module: Chief Machinist", {rhythm})) > machinist);
+
+    // Chief Machinist: Firebomb every 15 s; Pyromania's Flame Terra in between deals 68% of Base Damage a second as
+    // Persistent Fire Damage, through the dummy's resistance, without crit or armor.
+    CHECK(machinist == Approx(4 * 300 * (1.0 / 15 * 0.73 * fire * crit + 0.68 * 0.7)));
+}
+
+TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Radiation Field (owner, 2026-11-04)") {
+    const GameData& data = gameData();
+    auto troopBuild = [](const char* main, std::vector<const char*> lines = {}) {
+        nlohmann::json skill = {{"name", main}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", main}, {"active", {skill}}}}, {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return build;
+    };
+    auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
+    const char* orderCalling = "Within 4 s after a Summon Skill is cast, all your Minions will gain Overload. Cooldown: 12 s";
+    const char* grants = "Overload grants +60% additional damage";
+    const char* fast = "The cooldown of Modularization Skills is reduced to 0.1s";
+    const char* rhythm = "Triggers the supported skill on the closest enemy within 20m every 0.5s";
+    const char* allIn = "+140% additional Overload Effect when a Minion gains Overload for the first time";
+    const char* program = "Gains Overload for 6 s after a Synthetic Troop Minion is spawned";
+    const char* defeated = "Synthetic Troop Minions will be defeated 6 s after spawning";
+    const std::vector<const char*> moto = {orderCalling, grants, fast, rhythm};
+    auto with = [&](std::initializer_list<const char*> more) {
+        std::vector<const char*> v = moto;
+        v.insert(v.end(), more);
+        return troopBuild("Module: Ratlin Stormer Captain", v);
+    };
+    const double plain = dps(troopBuild("Module: Ratlin Stormer Captain", {fast, rhythm}));
+
+    // Recast every 0.5 s, each Ratlin lives 2 s. Order Calling comes every 12 s (24 casts); the troops summoned within
+    // 4 s of it (9 of the 24 casts) gain its 4 s Overload, which outlasts them, and those summoned in the last 1.5 s
+    // before the next one gain it for 0.5, 1 and 1.5 s: up (9 x 2 + 3) / 48 = 43.75% of the time, at +60%.
+    const double up = (9 * 2 + 3) / 48.0;
+    CHECK(dps(with({})) == Approx(plain * (1 + up * 0.6)));
+    // "+22% additional damage when Minions have Overload" counts for the same share; All In's +140% for a first one.
+    CHECK(dps(with({"+22% additional damage when Minions have Overload"})) == Approx(plain * (1 + up * (1.6 * 1.22 - 1))));
+    CHECK(dps(with({allIn})) == Approx(plain * (1 + up * 1.44)));
+
+    // Overload Program: every troop spawns with a first Overload and lives 6 s unless resummoned first; with All In
+    // it is +144%, until an Order Calling refreshes it (3 of the 48 s, as above) to +60%. Never resummoned, the
+    // troops are gone.
+    CHECK(dps(with({program, defeated, allIn})) == Approx(plain * (45.0 / 48 * 2.44 + 3.0 / 48 * 1.6)));
+    CHECK(dps(troopBuild("Module: Ratlin Stormer Captain", {orderCalling, grants, program, defeated})) == 0.0);
+    // Its "+30% additional Overload Effect": +78%.
+    CHECK(dps(with({program, defeated, "+30% additional Overload Effect"})) == Approx(plain * 1.78));
+
+    // Charge Forward: +18% Overload Effect for every whole 5 Command; 21 Command a second holds 20, four steps.
+    const char* command = "+ 21 Command per second";
+    CHECK(dps(with({program, defeated, command, "+18% Overload Effect for every 5 Command owned, up to +180%"})) ==
+          Approx(dps(with({program, defeated, command})) / 1.6 * (1 + 0.6 * 1.72)));
+
+    // Summon Grim Phantom, cast on its 5 s cooldown, gives Overload every 15 s: up 4 s of every 15.
+    const double phantom = dps(troopBuild("Summon Grim Phantom"));
+    CHECK(dps(troopBuild("Summon Grim Phantom", {orderCalling, grants})) == Approx(phantom * (1 + 4.0 / 15 * 0.6)).epsilon(0.005));
+    // Veteran's +180% additional Overload Duration: 11.2 s of every 15.
+    CHECK(dps(troopBuild("Summon Grim Phantom", {orderCalling, grants, "+180% additional Overload Duration"})) ==
+          Approx(phantom * (1 + 11.2 / 15 * 0.6)).epsilon(0.005));
+
+    // Any minion skill's cast gives it, not only the troop skill's: Machine Guards never resummoned, with a Summon skill
+    // cast every 4 s on its cooldown, are under Overload 4 s of every 12.
+    nlohmann::json others = troopBuild("Summon Machine Guard", {orderCalling, grants});
+    others["config"]["vars"]["other summon skill casts per second"] = 0.25;
+    const double guardPlain = dps(troopBuild("Summon Machine Guard"));
+    CHECK(dps(others) == Approx(guardPlain * (1 + 4.0 / 12 * 0.6)).epsilon(0.005));
+    CHECK(dps(troopBuild("Summon Machine Guard", {orderCalling, grants})) == Approx(guardPlain));
+    // Dark Gate, a Summon skill cast on its 5 s cooldown, counts.
+    nlohmann::json gate = troopBuild("Summon Machine Guard", {orderCalling, grants});
+    gate["skills"]["active"].push_back({{"name", "Dark Gate"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+    CHECK(loadBuild(data, gate).config.var("other summon skill casts per second").value_or(0.0) == Approx(0.2));
+
+    // Moto1_Test's minion lines (owner, 2026-11-04), on Machine Guards (4 troops).
+    const double guard4 = guardPlain;
+    CHECK(dps(troopBuild("Summon Machine Guard", {"+20% chance for Synthetic Troop Minions to deal Double Damage"})) == Approx(guard4 * 1.2));
+    CHECK(dps(troopBuild("Summon Machine Guard", {"Minions deal 8% additional damage to Life"})) == Approx(guard4 * 1.08));
+    // Machine Army: +4.4% additional damage for each of the 4 troops on the field.
+    CHECK(dps(troopBuild("Summon Machine Guard", {"For each Minion on the field, all Minions +4.4% additional damage."})) ==
+          Approx(guard4 * (1 + 4 * 0.044)));
+    // Reflection: +6% for each type of Aura affecting them (Config "auras").
+    nlohmann::json reflection = troopBuild("Summon Machine Guard", {"Minions +6% additional damage for each type of Aura they are affected by"});
+    reflection["config"]["vars"]["auras"] = 2;
+    CHECK(dps(reflection) == Approx(guard4 * 1.12));
+    // Mechanical Throne: +20% Attack and Cast Speed for 4 s on Double Damage, up the whole time at a 100% chance.
+    CHECK(dps(troopBuild("Summon Machine Guard", {"+100% chance for Synthetic Troop Minions to deal Double Damage",
+                                                  "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal Double Damage"})) ==
+          Approx(guard4 * 2 * 1.2));
+    // Summon Spider Tank's own "+3% additional Spider Tank Damage for every Spider Tank summoned by this skill": 4 tanks.
+    nlohmann::json noTanks = troopBuild("Summon Spider Tank");
+    noTanks["config"]["vars"]["troops summoned"] = 0;
+    CHECK(dps(troopBuild("Summon Spider Tank")) == Approx(dps(noTanks) * 1.12));
+
+    // Radiation Field: +8% additional damage for every Aura affecting you, and your minions for those affecting them.
+    nlohmann::json guard = troopBuild("Summon Machine Guard", {"+8% additional damage for every Aura affecting you and your Minions"});
+    guard["config"]["vars"]["auras"] = 2;
+    CHECK(dps(guard) == Approx(dps(troopBuild("Summon Machine Guard")) * 1.16));
 }

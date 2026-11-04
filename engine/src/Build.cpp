@@ -267,7 +267,10 @@ TagMask cardTags(const nlohmann::json& card) {
 }
 
 // `base` is the gem's own level (20 unless the build says otherwise), before "+X Skill Level" mods.
+// "+N Minion Skill Level" is the level of skills that summon Minions (tlidb /cn/: 召唤召唤物的技能等级), so a Summon skill
+// takes the Minion lines too.
 int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
+    if ((tags & bit(SkillTag::Summon)) && !(tags & bit(SkillTag::Support))) tags |= bit(SkillTag::Minion);
     EvalContext ctx{tags, 0, &b.config};
     return base + static_cast<int>(b.mods.sum(ModType::Base, {"SkillLevel"}, ctx));
 }
@@ -284,8 +287,8 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 
 // Synthetic Troops a troop skill summons (owner, 2026-11-03): the "summons up to N" of its level, plus "+N to Max
 // Summonable Synthetic Troops", or the "fixed at N"; at most 6 in a map (tlidb Synthetic Troop manual). Mechanical
-// Modification halves the count once, rounding up. ASSUMED: never fewer than 1, and the halving comes after the bonuses
-// and before the map's cap.
+// Modification halves the count once, rounding up, after the map's cap (owner, 2026-11-03: 6 becomes 3). ASSUMED: never
+// fewer than 1.
 constexpr int kMaxSyntheticTroopsInMap = 6;
 // A troop skill's lines at its level; Summon Grim Phantom has no level table on tlidb, only its card's last block.
 nlohmann::json troopText(const nlohmann::json& card, int level) {
@@ -306,23 +309,51 @@ int troopCount(const BuildState& b, const nlohmann::json& card, int level) {
     if (const double fixed = b.mods.sum(ModType::Base, {"SyntheticTroopsFixed"}, character); fixed > 0.0)
         count = static_cast<int>(fixed);
     else count = std::max(1, count + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSyntheticTroops"}, character)));
+    count = std::min(count, kMaxSyntheticTroopsInMap);
     // Mechanical Modification's line is on whichever troop skill it supports, and halves all of them.
     if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "HalveSyntheticTroops"; })) count = (count + 1) / 2;
-    return std::min(count, kMaxSyntheticTroopsInMap);
+    return count;
 }
 
 // Command (tlidb Synthetic Troop manual; owner, 2026-11-03: worked out from its sources): from -100 to 100, it returns
 // toward 0 by 13 a second, +7 for every 10 points. A steady gain holds it where the return catches up: at 10k, the
-// first k with 13 + 7k >= the gain (none at a gain of 13 or less). ASSUMED: "every 10 points" counts whole tens.
+// first k with 13 + 7k >= the gain (none at a gain of 13 or less), counting whole tens (owner, 2026-11-03). Bursts
+// ("Gains 19.5 Command", Dark Gate's Euphoria) come once per their skill's cooldown (owner): then Command is its average
+// over time, worked out step by step.
+constexpr double kCommandReturn = 13.0, kCommandReturnPerTen = 7.0;
 double steadyCommand(double gainPerSecond, double cap) {
-    constexpr double kReturn = 13.0, kReturnPerTen = 7.0;
-    if (gainPerSecond <= kReturn || cap <= 0.0) return 0.0;
-    return std::min(cap, 10.0 * std::ceil((gainPerSecond - kReturn) / kReturnPerTen));
+    if (gainPerSecond <= kCommandReturn || cap <= 0.0) return 0.0;
+    return std::min(cap, 10.0 * std::ceil((gainPerSecond - kCommandReturn) / kCommandReturnPerTen));
+}
+struct CommandBurst {
+    double amount, interval;
+};
+double averageCommand(double gainPerSecond, double cap, const std::vector<CommandBurst>& bursts) {
+    if (bursts.empty()) return steadyCommand(gainPerSecond, cap);
+    constexpr double kStep = 0.001, kSettle = 120.0, kSpan = 240.0;
+    double command = steadyCommand(gainPerSecond, cap), total = 0.0;
+    std::vector<double> next(bursts.size(), 0.0);
+    for (double t = 0.0; t < kSettle + kSpan; t += kStep) {
+        for (std::size_t i = 0; i < bursts.size(); ++i)
+            if (bursts[i].interval > 0.0 && t >= next[i]) {
+                command += bursts[i].amount;
+                next[i] += bursts[i].interval;
+            }
+        command = std::min(command, cap);
+        const double back = command > 0.0 ? kCommandReturn + kCommandReturnPerTen * std::floor(command / 10.0) : 0.0;
+        command = std::clamp(command + (gainPerSecond - back) * kStep, 0.0, cap);
+        if (t >= kSettle) total += command * kStep;
+    }
+    return total / kSpan;
 }
 
 // A troop skill's minions (minions.json) on the main skill: their skills, the table's damage at the skill's level and
-// crit, and the troop count. A minion skill cast only when you cast the troop skill (Grim Phantom's "cast Destructive
-// Light Cannon") is left out. ASSUMED: the troop skill is not recast.
+// crit, and the troop count. A minion skill cast when you cast the troop skill (Grim Phantom's "cast Destructive Light
+// Cannon") counts at your recasts (owner, 2026-11-03; SkillDps). A gap closer is left out, used only when far from the
+// enemy, never on the dummy (owner, 2026-11-03: Machine Guards only use Overpower): by the owner's rule of thumb, a
+// cooldown under 1 s. Skills with a long cooldown are cast when ready, the other skill in between, gap closer or not.
+// The card's own conversion and ailment lines count for that skill (Frostclaw's 99% Cold to Fire, Sin of the Fallen's
+// Wilt).
 void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card) {
     MainSkill& s = b.main;
     const nlohmann::json& minions = data.minions;
@@ -345,16 +376,55 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
     for (const auto& n : troop->value("minion_skills", nlohmann::json::array())) {
         const std::string name = n.get<std::string>();
         const auto it = skills.find(name);
-        if (it == skills.end() || cardText.find("and cast " + normalizeText(name)) != std::string::npos) continue;
+        if (it == skills.end()) continue;
         MainSkill::MinionSkill m{name, cardTags(*it)};
+        m.withSummon = cardText.find("and cast " + normalizeText(name)) != std::string::npos;
+        static const std::regex kPersistent(R"(deals persistent \w+ damage equal to)");
         const nlohmann::json stats = it->value("stats", nlohmann::json::object());
         if (stats.contains("Cast Speed")) m.castSpeed = std::stod(stats["Cast Speed"].get<std::string>());
         if (stats.contains("Cooldown")) m.cooldown = std::atof(stats["Cooldown"].get<std::string>().c_str());
         m.addedDamageEffectiveness = it->value("added_damage_effectiveness", 100.0) / 100.0;
+        static const std::regex kCount(R"((\d+) (?:consecutive )?(?:waves|projectiles?|beams?)(?![a-z]))");
+        static const std::regex kFalloff(R"(shotgun effect falloff coefficient is ([\d.]+)%)");
+        static const std::regex kBuffLasts(R"(\. lasts (?:for )?([\d.]+) ?s$)");
+        static const std::regex kDealt(" damage dealt");
+        static const std::regex kNext(R"(^\+([\d.]+)% additional damage for the next (.+?) cast after casting this skill$)");
+        double count = 1.0, falloff = -1.0;
         for (const auto& block : it->value("description", nlohmann::json::array()))
             for (const auto& l : block) {
                 std::smatch dm;
                 const std::string text = l.is_string() ? l.get<std::string>() : "";
+                const std::string n = normalizeText(text);
+                if (std::regex_search(n, dm, kFalloff)) falloff = std::stod(dm[1].str());
+                if (count <= 1.0 && std::regex_search(n, dm, kCount)) count = std::stod(dm[1].str());
+                if (std::regex_match(n, dm, kNext)) {
+                    m.nextBonusPct = std::stod(dm[1].str());
+                    m.nextSkill = dm[2].str();
+                }
+                // "Gains a buff when casting this skill: +50% additional damage dealt. Lasts 5 s": on the troop for its
+                // share of the time (owner, 2026-11-03). Its damage and crit lines; Skill Area and Max Damage do nothing.
+                if (n.starts_with("gains a buff when casting this skill:")) {
+                    std::string buff = std::regex_replace(n, kBuffLasts, " for $1 s");
+                    buff = std::regex_replace(buff, kDealt, " damage");
+                    for (const Mod& mod : parseModLine(buff, "Minion skill: " + name).mods)
+                        if (mod.castBuffSeconds > 0.0 && (mod.stat == "Damage" || mod.stat == "HitDamage" ||
+                                                          mod.stat == "CritRating" || mod.stat == "CritDamage"))
+                            m.buffs.push_back(mod);
+                }
+                // Its own lines: "+100% Wilt Chance for this skill and adds 5 - 5 Base Wilt Damage" is two.
+                static const std::regex kAndAdds(R"( and (adds .+)$)");
+                if (!n.ends_with(":") && !n.starts_with("gains a buff") && !std::regex_search(text, kDeals)) {
+                    std::vector<std::string> parts{n};
+                    if (std::regex_search(n, dm, kAndAdds)) parts = {n.substr(0, dm.position(0)), dm[1].str()};
+                    for (const std::string& part : parts)
+                        for (const Mod& mod : parseModLine(part, "Minion skill: " + name).mods)
+                            if (mod.stat == "ConvertDamage" || mod.stat == "AilmentChance" || mod.stat == "AilmentBaseMin" ||
+                                mod.stat == "AilmentBaseMax" || mod.stat == "CannotInflictWilt" ||
+                                // Destructive Light Cannon: "For every 1 Beam(s), this skill +21.5% additional damage".
+                                (mod.stat == "Damage" && mod.per && mod.per->var == "additional beams"))
+                                m.own.push_back(mod);
+                }
+                if (std::regex_search(n, kPersistent)) m.persistent = true;
                 if (m.baseDamagePct <= 0.0 && std::regex_search(text, dm, kDeals)) {
                     if (const auto t = damageTypeMaskFromString(normalizeText(dm[1].str())))
                         for (DamageType d : kAllDamageTypeList)
@@ -362,9 +432,15 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
                     m.baseDamagePct = std::stod(dm[2].str());
                 }
             }
-        if (m.baseDamagePct > 0.0) s.minionSkills.push_back(m);
+        if (falloff >= 0.0 && count > 1.0) {
+            m.hits = 1.0 + (count - 1.0) * (1.0 - falloff / 100.0);
+            m.rolls = count;
+        }
+        constexpr double kGapCloserCooldown = 1.0;
+        if (m.baseDamagePct > 0.0 && !(m.cooldown > 0.0 && m.cooldown < kGapCloserCooldown)) s.minionSkills.push_back(m);
     }
     s.troops = troopCount(b, card, s.level);
+    s.troopsAutoSummon = cardText.find("automatically summons") != std::string::npos;
     if (levelText(card, s.level).empty()) addLines(b, troopText(card, s.level), "Skill: " + s.name, {.scope = s.name});
 }
 
@@ -1866,7 +1942,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
     // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
     // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
-    double warcriesRecently = 0.0;
+    double warcriesRecently = 0.0, summonCasts = 0.0;
+    std::vector<CommandBurst> commandBursts;   // "Gains 19.5 Command" in a Euphoria: once per cycle (owner, 2026-11-03)
     // "Unable to use Empower Skills" / "Unable to trigger Empower Skills" (Tyrant's Smoldering Hold): no Empower buffs
     // (owner, 2026-11-03: a restriction removes what it names). Warcries are not Empower skills.
     const bool noEmpower = b.mods.flag("NoEmpowerSkills", EvalContext{0, 0, &b.config, "", nullptr});
@@ -1905,6 +1982,18 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (duration > 0.0 && cycle > 0.0) uptime = std::clamp(duration / cycle, 0.0, 1.0);
         uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
         b.buffUptimes.push_back({buff.name, uptime, duration, cycle});
+        // ASSUMED: Empower Effect scales the Command gained, as it does the Euphoria's other lines.
+        if (!buff.warcry && cycle > 0.0) {
+            static const std::regex kGainsCommand(R"(^gains ([\d.]+) command$)");
+            const double effect = (1.0 + b.mods.sum(ModType::Increased, {"EmpowerEffect"}, ctx) / 100.0) * b.mods.more({"EmpowerEffect"}, ctx);
+            for (const auto& l : buff.lines) {
+                const std::string text = l.is_string() ? normalizeText(l.get<std::string>()) : "";
+                if (std::smatch cm; std::regex_match(text, cm, kGainsCommand)) commandBursts.push_back({std::stod(cm[1].str()) * effect, cycle});
+            }
+        }
+        // A Summon skill cast on its cooldown (Dark Gate, Machine Army) gives Moto's Order Calling Overload (owner,
+        // 2026-11-04: any minion skill's cast, SkillDps).
+        if (!buff.warcry && cycle > 0.0 && (buff.tags & bit(SkillTag::Summon))) summonCasts += 1.0 / cycle;
         // "For each time Warcry has been cast recently" (owner, 2026-11-01): each Warcry's casts of the last 4 s.
         if (buff.warcry && cycle > 0.0) warcriesRecently += constants::kRecentlySeconds / cycle;
         if (buff.warcry)
@@ -1916,6 +2005,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
 
     b.config.vars.try_emplace("warcries cast recently", warcriesRecently);
+    b.config.vars.try_emplace("other summon skill casts per second", summonCasts);
 
     // Selena (owner, 2026-10-28). Silencing Severance: the Main Terra Skill is supported by Activation Medium: Terra
     // (+30% additional damage, seals 20% Mana, or Life with Drenched Hem). The Terra follows you, so the dummy is always
@@ -1935,8 +2025,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Tangle) is the main skill's, else the first troop skill's (Config "synthetic troop max life" sets it).
     if (b.config.flag("has synthetic troops")) {
         const EvalContext character{0, 0, &b.config, "", nullptr};
-        b.config.vars.try_emplace("command", steadyCommand(b.mods.sum(ModType::Base, {"CommandPerSecond"}, character),
-                                                            100.0 + b.mods.sum(ModType::Base, {"MaxCommand"}, character)));
+        b.config.vars.try_emplace("command", averageCommand(b.mods.sum(ModType::Base, {"CommandPerSecond"}, character),
+                                                             100.0 + b.mods.sum(ModType::Base, {"MaxCommand"}, character), commandBursts));
         std::string troopName = (b.main.tags & bit(SkillTag::SyntheticTroop)) ? b.main.name : "";
         for (const std::string& name : b.activeSkills)
             if (const nlohmann::json* card = data.skill(name); troopName.empty() && card && (cardTags(*card) & bit(SkillTag::SyntheticTroop)))

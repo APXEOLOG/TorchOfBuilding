@@ -141,12 +141,23 @@ struct MainSkill {
         double castSpeed = 1.0;
         double cooldown = 0.0;
         double addedDamageEffectiveness = 1.0;
+        // Hits per use: with a Shotgun Effect all the card's waves or projectiles hit, later ones at the falloff;
+        // without one, a single projectile hits (owner, 2026-11-03).
+        double hits = 1.0;
+        double rolls = 1.0;              // hits landing a use, each rolling for ailments (the waves or projectiles)
+        std::vector<Mod> buffs;          // "Gains a buff when casting this skill: ...", castBuffSeconds its duration
+        double nextBonusPct = 0.0;       // Blitz Strike: "+100% additional damage for the next Burst Hammer cast ..."
+        std::string nextSkill;
+        std::vector<Mod> own;            // the card's own conversion and ailment lines (Frostclaw, Sin of the Fallen)
+        bool withSummon = false;         // cast when you cast the troop skill (Grim Phantom's Destructive Light Cannon)
+        bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
     };
     std::vector<MinionSkill> minionSkills;
     double minionBaseDamage = 0.0;
     double minionCritRating = 0.0;     // the table's "Critical strike rating" (500)
     double minionCritDamage = 150.0;   // its "Critical strike damage", the crit multiplier in % (150)
     int troops = 0;                    // troops summoned, after Max Summonable, the map's 6 and halving
+    bool troopsAutoSummon = false;     // "automatically summons" (Grim Phantom): recasts never resummon them
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:
