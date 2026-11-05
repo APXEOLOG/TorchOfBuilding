@@ -173,7 +173,7 @@ TEST_CASE("Card tags Focus, Barrage, Elixir and Terra scope lines to those skill
     // Hero Trait Level is already in the trait levels the build has (the game shows them raised, owner).
     CHECK(parseModLine("+2 to Hero Trait Level").inert);
     // Kismet: Deeproot gives a Life Regeneration Aura.
-    CHECK(parseModLine("Obtain a Lv. 20 Precise: Rejuvenation buff").inert);
+    CHECK(parseModLine("Obtain a Lv. 20 Precise: Rejuvenation buff").mods.at(0).stat == "ExtraAura");
     // Warlord's Fire Infiltration node holds only while the enemy is Ignited.
     const ParseResult infiltrate = parseModLine("Inflicts Fire Infiltration when dealing Fire Damage to Ignited enemies");
     CHECK(infiltrate.mods.at(0).stat == "InflictFireInfiltration");

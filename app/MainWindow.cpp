@@ -162,6 +162,7 @@ const char* kEngineVars[] = {
     "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
     "projectiles hitting the dummy", "ring of blades hits per blade", "terra recast interval",
     "icy blades hitting the dummy", "mobility cast time", "metres moved per second", "spirit magus growth",
+    "metres from the dummy", "laceration stacks",
 };
 
 QDoubleSpinBox* autoSpin(double value) {

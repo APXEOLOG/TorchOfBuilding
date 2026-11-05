@@ -5305,7 +5305,7 @@ TEST_CASE("Standing still: hammer lines, The Brave: Static and a gear-triggered 
     CHECK(run("Test Strike", {brave}).hitDps == Approx(plain.hitDps * 1.48));
     CHECK(run("Test Strike", {brave}, false).hitDps == Approx(plain.hitDps));
     CHECK(parseModLine("Removes the effect when no longer standing still", "test").inert);
-    CHECK(parseModLine("Has Lv. 25 Precise: Rejuvenation while standing still", "test").inert);
+    CHECK(parseModLine("Has Lv. 25 Precise: Rejuvenation while standing still", "test").mods.at(0).stat == "ExtraAura");
     // Aim triggered while standing still: Euphoria is up 6 s of its 10 s cooldown, so +35% x 0.6 for a Projectile skill;
     // +50% Cooldown Recovery Speed makes it 6 s of 6.67 s (x 0.9). Moving too: the player stops now and then to trigger
     // it (owner, 2026-11-02); Config "stands still to trigger gear skills" off, no Aim.
@@ -7079,6 +7079,428 @@ TEST_CASE("Legendary rulings of 2026-11-05: resistance, armor and being Ignited"
     // Ignored resistance counts as 0: neither Penetration nor cuts do anything.
     CHECK(hit({toFire, ignores, "Damage penetrates 20% Fire Resistance"}, {"you are ignited"}) == Approx(fire / 0.7));
     CHECK(hit({toFire, ignores, cut}, {"you are ignited"}) == Approx(fire / 0.7));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: conditions") {
+    auto run = [](const char* skill, std::initializer_list<const char*> lines, nlohmann::json config = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        for (auto& [key, value] : config.items()) build["config"]["vars"][key] = value;
+        return loadBuild(attackData(), build);
+    };
+    auto dps = [&](const char* skill, std::initializer_list<const char*> lines, nlohmann::json config = nlohmann::json::object()) {
+        return calculateMainSkillDps(run(skill, lines, std::move(config)));
+    };
+
+    // Vow's Grasp: exactly 1 Aura, and Precise: Rejuvenation counts as one, for every line reading the Auras on you.
+    const char* vow = "+20% additional Melee Physical Damage when the character is only affected by 1 Aura";
+    const char* rejuvenation = "Obtain a Lv. 20 Precise: Rejuvenation buff";
+    const double strike = dps("Test Strike", {}).hitDps;
+    CHECK(dps("Test Strike", {vow}).hitDps == Approx(strike));
+    CHECK(dps("Test Strike", {vow, rejuvenation}).hitDps == Approx(strike * 1.2));
+    CHECK(run("Test Strike", {rejuvenation}).config.var("auras").value_or(0.0) == 1.0);
+    CHECK(dps("Test Strike", {vow}, {{"auras", 1}}).hitDps == Approx(strike * 1.2));
+    CHECK(dps("Test Strike", {vow, rejuvenation}, {{"auras", 2}}).hitDps == Approx(strike));
+    // "while standing still": not with the Config's switch off.
+    nlohmann::json moving = attackBuild(false, false);
+    moving["config"]["flags_off"].push_back("standing still while attacking");
+    moving["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Has Lv. 25 Precise: Rejuvenation while standing still"}}});
+    CHECK(loadBuild(attackData(), moving).config.var("auras").value_or(0.0) == 0.0);
+    moving["config"]["flags_off"] = nlohmann::json::array();
+    CHECK(loadBuild(attackData(), moving).config.var("auras").value_or(0.0) == 1.0);
+
+    // Magmaskull: the dummy is at Max Affliction unless Affliction per second is 0 or less; Config "affliction" overrides.
+    const char* fire = "Converts 100% of Cold Damage to Fire Damage";
+    const char* afflict = "+30 Affliction inflicted per second";
+    const char* skull = "+12% additional Hit Fire Damage to enemies with Max Affliction";
+    const double bolt = dps("Test Bolt", {fire, afflict}).hitDps;
+    CHECK(dps("Test Bolt", {fire, afflict, skull}).hitDps == Approx(bolt * 1.12));
+    CHECK(dps("Test Bolt", {fire, skull}).hitDps == Approx(dps("Test Bolt", {fire}).hitDps));
+    CHECK(dps("Test Bolt", {fire, "-30 Affliction inflicted per second", skull}).hitDps == Approx(dps("Test Bolt", {fire}).hitDps));
+    CHECK(dps("Test Bolt", {fire, afflict, skull}, {{"affliction", 99}}).hitDps == Approx(bolt));
+    CHECK(dps("Test Bolt", {fire, skull}, {{"affliction", 100}}).hitDps == Approx(dps("Test Bolt", {fire}).hitDps * 1.12));
+    CHECK(dps("Test Bolt", {afflict, skull}).hitDps == Approx(dps("Test Bolt", {afflict}).hitDps));   // Cold: not Fire Damage
+    // Over a 60 s fight it reaches 100 after 3.33 s.
+    CHECK(dps("Test Bolt", {fire, afflict, skull}, {{"fight duration", 60}}).hitDps ==
+          Approx(dps("Test Bolt", {fire, afflict}, {{"fight duration", 60}}).hitDps * (1.0 + 0.12 * (1.0 - 100.0 / 30.0 / 60.0))));
+
+    // Vajra Handguards: the Infiltrations add, so all three are +75%, on the Finisher only.
+    const char* vajra = "+25% additional Combo Finisher Damage to an enemy for every Infiltration Effect the enemy has";
+    auto stage = [](const SkillDpsResult& r, std::string_view name) {
+        for (const auto& c : r.components)
+            if (c.name == name) return c.dps;
+        return 0.0;
+    };
+    const SkillDpsResult combo = dps("Test Combo", {});
+    REQUIRE(stage(combo, "combo finisher") > 0.0);
+    const char* fireInfiltration = "Inflicts Fire Infiltration when this skill hits";
+    const char* coldInfiltration = "Inflicts Cold Infiltration when this skill hits";
+    const char* lightningInfiltration = "Inflicts Lightning Infiltration when this skill hits";
+    CHECK(stage(dps("Test Combo", {vajra}), "combo finisher") == Approx(stage(combo, "combo finisher")));
+    CHECK(stage(dps("Test Combo", {vajra, fireInfiltration}), "combo finisher") == Approx(stage(combo, "combo finisher") * 1.25));
+    CHECK(stage(dps("Test Combo", {vajra, fireInfiltration, coldInfiltration, lightningInfiltration}), "combo finisher") ==
+          Approx(stage(combo, "combo finisher") * 1.75));
+    CHECK(stage(dps("Test Combo", {vajra, fireInfiltration}), "combo starter 1") == Approx(stage(combo, "combo starter 1")));
+    CHECK(stage(dps("Test Combo", {vajra}, {{"infiltration effects", 2}}), "combo finisher") == Approx(stage(combo, "combo finisher") * 1.5));
+
+    // Devouring Tide: on a chain's extra attacks; with an initial count, on every attack of the chain.
+    const char* tide = "Adds 30% of Physical Damage as Fire Damage during Multistrike";
+    const char* always = "Adds 30% of Physical Damage as Fire Damage";
+    const char* multistrike = "+100% Multistrike Chance";
+    const char* moved = "+1 to the initial Multistrike Count";
+    CHECK(dps("Test Strike", {tide}).hitDps == Approx(strike));
+    const double hitPlain = dps("Test Strike", {}).averageHit;
+    const double gain = dps("Test Strike", {always}).averageHit / hitPlain;
+    REQUIRE(gain > 1.0);
+    const double chain = dps("Test Strike", {multistrike}).hitDps;
+    CHECK(dps("Test Strike", {multistrike, tide}).hitDps == Approx(chain * (1.0 + gain) / 2.0));
+    CHECK(dps("Test Strike", {multistrike, moved, tide}).hitDps == Approx(chain * gain));
+    // A Combo skill's chain: the Finisher gains only where it is an extra attack.
+    CHECK(dps("Test Combo", {multistrike, tide}).hitDps > dps("Test Combo", {multistrike}).hitDps);
+    CHECK(dps("Test Combo", {tide}).hitDps == Approx(combo.hitDps));
+
+    // Strayed Healer's Waistguard: true unless the build has a Restoration Skill; Config turns it around.
+    const char* healer = "+25% additional Wilt Damage if you haven't used any Restoration Skills recently";
+    const char* extraStack = "+40% chance to inflict an additional stack of Wilt if you haven't used any Restoration Skills recently";
+    const char* wilt = "Adds 10 - 30 Base Wilt Damage";
+    const char* chance = "+100% Wilt chance";
+    const double rot = ailmentDps(dps("Test Strike", {wilt, chance}), "wilt");
+    REQUIRE(rot > 0.0);
+    CHECK(ailmentDps(dps("Test Strike", {wilt, chance, healer}), "wilt") == Approx(rot * 1.25));
+    CHECK(ailmentDps(dps("Test Strike", {wilt, chance, extraStack}), "wilt") == Approx(rot * 1.4));
+    CHECK_FALSE(run("Test Strike", {healer}).config.flag("used restoration skill recently"));
+    CHECK(run("Test Strike", {healer}).config.flags.contains("used restoration skill recently"));
+
+    GameData data = attackData();
+    data.skills["Test Tonic"] = {{"name", "Test Tonic"}, {"tags", {"Restoration"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", nlohmann::json::array()}};
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["active"].push_back({{"name", "Test Tonic"}, {"level", 20}});
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {wilt, chance, healer}}});
+    CHECK(loadBuild(data, build).config.flag("used restoration skill recently"));
+    CHECK(ailmentDps(calculateMainSkillDps(loadBuild(data, build)), "wilt") == Approx(rot));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: named effects") {
+    GameData data = attackData();
+    data.keystones = gameData().keystones;
+    auto run = [&](const char* skill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    auto bolt = [&](std::initializer_list<const char*> lines) { return run("Test Bolt", lines).hitDps; };
+    const double plain = bolt({});
+    REQUIRE(plain > 0.0);
+
+    // The Three Saints: equal levels pick each element a third of the time.
+    const char* oracle = "Oracle of the Saints";
+    CHECK(bolt({oracle}) == Approx(plain));
+    // Levels multiply their element's hit, the lower levels are picked more: 1, 2 and 0 levels pick 1/3, 1/6 and 1/2.
+    CHECK(bolt({oracle, "+1 Fire Skill Level", "+2 Cold Skill Level"}) ==
+          Approx(plain * (1.39 / 3.0 + 1.39 * 1.39 / 6.0 + 0.5)));
+    CHECK(bolt({"Mantra of the Saints", "+1 Fire Skill Level", "+2 Cold Skill Level"}) ==
+          Approx(plain * (1.36 / 3.0 + 1.36 * 1.36 / 6.0 + 0.5)));
+    // They no longer raise the skill's level: Test Bolt's own +2 Cold is the one element never picked.
+    CHECK(bolt({"+2 Cold Skill Level"}) > plain);
+    CHECK(bolt({oracle, "+2 Cold Skill Level"}) == Approx(plain));
+    // Up to 9 levels each.
+    CHECK(bolt({oracle, "+12 Fire Skill Level", "+12 Cold Skill Level", "+12 Lightning Skill Level"}) == Approx(plain * std::pow(1.39, 9)));
+    // Forced conversion: only the element picked gets its bonuses, whatever the skill's type; conversions are ignored.
+    CHECK(bolt({oracle, "+50% Fire Damage"}) == Approx(plain * (1.5 / 3.0 + 2.0 / 3.0)));
+    CHECK(bolt({oracle, "+50% Cold Damage"}) == Approx(plain * (1.5 / 3.0 + 2.0 / 3.0)));
+    CHECK(bolt({oracle, "Converts 100% of Cold Damage to Fire Damage"}) == Approx(plain));
+    // Levels from resistance: 60% is 3 steps of 20% and 50% is 2, in whole levels. 3 and 1 levels pick 1/8, 3/8 and 1/2.
+    const char* perResistance = "+1 to corresponding Elemental Skill Level for every 20% Effective Elemental Resistance you have";
+    CHECK(bolt({oracle, perResistance, "+60% Fire Resistance", "+1 Cold Skill Level"}) ==
+          Approx(plain * (std::pow(1.39, 3) / 8.0 + 1.39 * 3.0 / 8.0 + 0.5)));
+    CHECK(bolt({oracle, perResistance, "+50% Fire Resistance", "+1 Cold Skill Level"}) ==
+          Approx(plain * (1.39 * 1.39 / 6.0 + 1.39 / 3.0 + 0.5)));
+    // Attacks are not converted.
+    CHECK(run("Test Strike", {oracle}).hitDps == Approx(run("Test Strike", {}).hitDps));
+
+    // Almighty: the chest's Energy at its max, 122.
+    nlohmann::json chest = attackBuild(false, false);
+    chest["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"}, {"energy", 50}, {"lines", nlohmann::json::array()}});
+    const double rolled = loadBuild(data, chest).config.var("energy").value_or(0.0);
+    chest["items"].back()["lines"].push_back("Almighty");
+    CHECK(loadBuild(data, chest).config.var("energy").value_or(0.0) == Approx(rolled + 72.0));
+    CHECK(parseModLine("Almighty").inert);
+
+    // Supreme Throne: 10 stacks of +1% additional Channeled Skill Damage, at max on the dummy.
+    const char* throne = "Gains 2 stacks of Throne every 0.5 s when channeling, up to 10 stacks";
+    CHECK(run("Test Channel", {throne}).hitDps == Approx(run("Test Channel", {}).hitDps * 1.1));
+    CHECK(run("Test Channel", {"Gains 1 Throne at max channeled stacks, up to 10 stacks"}).hitDps == Approx(run("Test Channel", {}).hitDps * 1.1));
+    CHECK(run("Test Bolt", {throne}).hitDps == Approx(plain));
+    // Frozen Will: a gear trigger, so Shattering's own damage is not counted.
+    CHECK(parseModLine("Hitting a Frostbitten enemy triggers Shattering. Interval: 1 s").inert);
+
+    // Hatred of the Last Dragon stays unimplemented: Ordrak's attack has no value yet.
+    CHECK_FALSE(parseModLine("Hatred of the Last Dragon").ok);
+
+    // Silent Monologue: from 100000 Evasion each hit deals its highest or lowest value. Half each averages the same as a
+    // roll, Lucky keeps the better of two (3/4) and Reap What You Sow's Unlucky Damage the worse (1/4).
+    const char* gray = "No Gray Between";
+    const char* reap = "Reap What You Sow";
+    const char* evasion = "+200000 gear Evasion";
+    const char* lucky = "Lucky Damage";
+    const char* range = "+100% additional Max Damage";   // the test weapon has no range of its own
+    auto strike = [&](std::initializer_list<const char*> lines) { return run("Test Strike", lines).hitDps; };
+    const double even = strike({range, evasion});
+    const double luckyHit = strike({range, evasion, lucky});
+    REQUIRE(luckyHit > even);   // two thirds of the range against a half
+    const double spread = (luckyHit - even) * 6.0;
+    CHECK(strike({range, evasion, gray}) == Approx(even));
+    CHECK(strike({range, evasion, gray, lucky}) == Approx(even + spread / 4.0));
+    CHECK(strike({range, evasion, gray, reap}) == Approx(even - spread / 4.0));
+    CHECK(strike({range, "+1000 gear Evasion", gray, reap}) == Approx(strike({range, "+1000 gear Evasion"})));   // no Extremity
+    CHECK(parseModLine("While having Extremity, gains Lucky Evading and -10% Evade Upper Limit when dealing Max Damage. Lasts 8s").inert);
+    // Power of Conviction reads your Evasion: +1% per 600, up to +200%.
+    const SkillDpsResult some = run("Test Strike", {"+60000 gear Evasion", "Power of Conviction"});
+    const double steps = std::floor(some.defences.evasion / 600.0);
+    const std::string line = std::format("+{:g}% additional Max Damage", steps);
+    CHECK(some.hitDps == Approx(run("Test Strike", {"+60000 gear Evasion", line.c_str()}).hitDps));
+    CHECK(strike({range, evasion, "Power of Conviction"}) == Approx(strike({range, evasion, "+200% additional Max Damage"})));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: cast shares") {
+    auto run = [](const char* skill, std::initializer_list<const char*> lines, nlohmann::json vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        // Fast enough that a 0.5 s interval misses some casts.
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+100% Attack and Cast Speed"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        for (auto& [key, value] : vars.items()) build["config"]["vars"][key] = value;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    auto every = [](double casts, double interval) { return casts * interval > 1.0 ? 1.0 / (casts * interval) : 1.0; };
+
+    // Shamed: one cast in each 0.5 s. A Multistrike's attacks each count as a cast.
+    const char* momentum = "[Momentum] +30% additional Attack Damage for the next Main Skill every 0.5 s. Refreshes the interval on defeat.";
+    const SkillDpsResult strike = run("Test Strike", {});
+    REQUIRE(strike.castsPerSecond > 2.0);
+    CHECK(run("Test Strike", {momentum}).hitDps == Approx(strike.hitDps * (1.0 + 0.3 * every(strike.castsPerSecond, 0.5))));
+    const char* multistrike = "+100% Multistrike Chance";
+    const SkillDpsResult chain = run("Test Strike", {multistrike});
+    REQUIRE(chain.castsPerSecond > strike.castsPerSecond);
+    CHECK(run("Test Strike", {multistrike, momentum}).hitDps == Approx(chain.hitDps * (1.0 + 0.3 * every(chain.castsPerSecond, 0.5))));
+    CHECK(run("Test Bolt", {momentum}).hitDps == Approx(run("Test Bolt", {}).hitDps));   // Attack Damage only
+
+    // Golden Touch: the Elixir still needs its charges, so nothing changes.
+    CHECK(parseModLine("Triggers the Elixir Skill in the second slot when casting a Main Skill. Interval: 1.5 s").inert);
+
+    // Ruinous Star: one cast in each 0.5 s is converted to Erosion, the others deal their usual damage.
+    const char* obliterate = "Every 0.5 s, your next non-Channeled Main Skill is enhanced by Obliterate";
+    const char* toErosion = "Converts 100% of Physical Damage to Erosion Damage";
+    const double share = every(strike.castsPerSecond, 0.5);
+    const double converted = run("Test Strike", {toErosion}).hitDps;
+    REQUIRE(converted != Approx(strike.hitDps));
+    CHECK(run("Test Strike", {obliterate}).hitDps == Approx((1.0 - share) * strike.hitDps + share * converted));
+    CHECK(run("Test Strike", {"Every 0.1 s, your next non-Channeled Main Skill is enhanced by Obliterate"}).hitDps == Approx(converted));
+    CHECK(run("Test Channel", {obliterate}).hitDps == Approx(run("Test Channel", {}).hitDps));   // not Channeled
+    CHECK(run("Test Terra", {obliterate}).hitDps == Approx(run("Test Terra", {}).hitDps));       // not Terra
+
+    // Only enhanced casts inflict Deterioration, and each stack ticks: 3 ticks in 1 s, 5 with Duration, the increments adding.
+    const char* chance = "+50% Deterioration Chance";
+    const char* needs = "Skills not enhanced by Obliterate cannot inflict Deterioration";
+    const char* ticks = "Deterioration no longer deals True Damage when it expires. Instead, it deals True Damage once every 0.33s while "
+                        "it lasts. The damage gains a 30% additional damage increment each time, up to 5 time(s)";
+    const SkillDpsResult rot = run("Test Rot", {});
+    const double rotShare = every(rot.castsPerSecond, 0.5);
+    CHECK(run("Test Rot", {chance, needs}).deteriorationDps == 0.0);
+    CHECK(run("Test Rot", {chance, needs, obliterate}).deteriorationDps == Approx(rot.hitDps * rotShare * 0.5 * 0.6));
+    CHECK(run("Test Rot", {chance, ticks}).deteriorationDps == Approx(rot.hitDps * 0.5 * 0.6 * 3.9));
+    CHECK(run("Test Rot", {chance, ticks, "+70% Deterioration Duration"}).deteriorationDps == Approx(rot.hitDps * 0.5 * 0.6 * 8.0));
+    CHECK(run("Test Rot", {chance, ticks, "+300% Deterioration Duration"}).deteriorationDps == Approx(rot.hitDps * 0.5 * 0.6 * 8.0));
+    // A Spell converted to Erosion by Obliterate inflicts it too.
+    CHECK(run("Test Bolt", {chance, needs, obliterate}).deteriorationDps > 0.0);
+
+    // Heart of the Storm: up 8 s of each 10 s; +125% at 10 m, growing evenly, 4 m unless set.
+    const char* windfield = "Automatically generates a windfield centered on yourself for 8 s. Cooldown: 10 s";
+    const char* storm = "You gain Storm while inside the windfield";
+    const SkillDpsResult arrow = run("Test Arrow", {});
+    REQUIRE(arrow.hitDps > 0.0);
+    CHECK(run("Test Arrow", {windfield}).hitDps == Approx(arrow.hitDps));
+    CHECK(run("Test Arrow", {windfield, storm}).hitDps == Approx(arrow.hitDps * (1.0 + 0.8 * 0.5)));
+    CHECK(run("Test Arrow", {windfield, storm}, {{"metres from the dummy", 10}}).hitDps == Approx(arrow.hitDps * (1.0 + 0.8 * 1.25)));
+    CHECK(run("Test Arrow", {windfield, storm}, {{"metres from the dummy", 20}}).hitDps == Approx(arrow.hitDps * (1.0 + 0.8 * 1.25)));
+    // Cooldown Recovery Speed and Duration change the share of the time.
+    CHECK(run("Test Arrow", {windfield, storm, "+25% Cooldown Recovery Speed"}).hitDps == Approx(arrow.hitDps * 1.5));
+    CHECK(run("Test Arrow", {windfield, storm, "+25% Skill Effect Duration"}).hitDps == Approx(arrow.hitDps * 1.5));
+    // Storm Effect: the skill's uses of the last 4 s, up to 10.
+    const char* effect = "For each Attack Horizontal Projectile Skill used recently, +10% Storm Effect. Stacks up to 10 time(s)";
+    const double uses = std::min(10.0, arrow.castsPerSecond * 4.0);
+    CHECK(run("Test Arrow", {windfield, storm, effect}).hitDps == Approx(arrow.hitDps * (1.0 + 0.8 * 0.5 * (1.0 + 0.1 * uses))));
+    CHECK(run("Test Strike", {windfield, storm}).hitDps == Approx(strike.hitDps));   // Attack Horizontal Projectiles only
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: Arena and Laceration") {
+    auto run = [](std::initializer_list<const char*> lines, bool mobility = false, nlohmann::json vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        if (mobility) build["skills"]["active"].push_back({{"name", "Test Leap"}, {"level", 20}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        for (auto& [key, value] : vars.items()) build["config"]["vars"][key] = value;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Legendary Soldier Spectacles: inside the Arena all the time with a Mobility Skill: 1 Notoriety and 4 stacks of Renown,
+    // which ignores the enemy's Armor. No doubling: the dummy is not Low-Life.
+    const char* arena = "Creates an Arena after using a Mobility Skill. Interval: 2 s";
+    const char* renown = "Gains 1 stack of Renown every 1 s while inside the Arena. Renown lasts for 10 s";
+    const char* armor = "Ignores enemy Armor when you have at least 4 stack(s) of Renown";
+    const double plain = run({}, true).hitDps;
+    REQUIRE(plain > 0.0);
+    const SkillDpsResult same = run({"+2000 Critical Strike Rating", "+100% Critical Strike Damage", "+20% Attack and Cast Speed",
+                                     "+80 Attack Critical Strike Rating", "+96% Critical Strike Damage", "+28% additional damage",
+                                     "Ignores Armor when an Elite is Nearby"}, true);
+    REQUIRE(same.hitDps > plain);
+    CHECK(run({arena, renown, armor}, true).hitDps == Approx(same.hitDps));
+    CHECK(run({arena, renown, armor}).hitDps == Approx(run({}).hitDps));   // no Mobility Skill, no Arena
+    // Under 4 stacks the Armor counts.
+    const SkillDpsResult three = run({"+2000 Critical Strike Rating", "+100% Critical Strike Damage", "+20% Attack and Cast Speed",
+                                      "+60 Attack Critical Strike Rating", "+72% Critical Strike Damage", "+21% additional damage"}, true);
+    CHECK(run({arena, renown, armor}, true, {{"renown stacks", 3}}).hitDps == Approx(three.hitDps));
+    // Aura Statuses: Aura Effect raises them.
+    CHECK(run({arena, "+50% Aura Effect"}, true).castsPerSecond == Approx(run({"+30% Attack and Cast Speed"}, true).castsPerSecond));
+    CHECK(parseModLine("Enemies with Notoriety have Giantism").inert);
+
+    // Ralph's Dreadcrest: 30 stacks of +8% additional Physical Damage add up, and the Effect counts Trauma's stacks.
+    const char* inflict = "Adds 10 - 30 Base Trauma Damage";
+    const char* chance = "+100% Trauma chance";
+    const char* laceration = "Gains 1 stack of Laceration when inflicting Trauma";
+    const char* effect = "+34% Laceration Effect for each stack of Trauma";
+    const double hit = run({inflict, chance}).hitDps;
+    CHECK(run({laceration}).hitDps == Approx(run({}).hitDps));   // no Trauma, no Laceration
+    CHECK(run({inflict, chance, laceration}).hitDps == Approx(hit * 3.4));
+    CHECK(run({inflict, chance, laceration}, false, {{"laceration stacks", 10}}).hitDps == Approx(hit * 1.8));
+    CHECK(run({inflict, chance, laceration, effect}).hitDps == Approx(hit * (1.0 + 2.4 * 1.34)));
+    CHECK(run({inflict, chance, laceration, effect, "+1 Trauma limit"}).hitDps == Approx(hit * (1.0 + 2.4 * 1.68)));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: Gash and Finisher Combo Points") {
+    // Crimson Gash: 21 charges at most. Each cast's Gash slows the next charges: at 7 stacks -280% is 3.8 times as long, so 3 s
+    // restores 1 charge and the last 3 s of a 6 s Terra 6: 7 charges, and 7 stacks again, up for half the Terra.
+    const char* charges = "Max Terra Charge Stacks +20";
+    const double perCharge = skillWith("Test Terra", {}, {{"terra charges consumed", 0}}).dps;
+    CHECK(skillWith("Test Terra", {charges, "When consuming Terra Charge, gains 1 stack(s) of Gash for every 1 stack(s) of Terra Charge consumed"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 7) * (1 + 0.5 * (std::pow(1.12, 7) - 1))));
+    CHECK(skillWith("Test Terra", {charges, "When consuming Terra Charge, gains 4 stack(s) of Gash for every 3 stack(s) of Terra Charge consumed"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 7) * (1 + 0.5 * (std::pow(1.12, 8) - 1))));
+
+    // Stacks add and keep their own timers. 3 charges every 1 s: the stacks of the last 3 s, 8 at most, so 8 all the time. Every 2 s:
+    // 6 for the first second, then 3 once the older ones run out. At 8 a new stack replaces the oldest.
+    const char* gashLine = "When consuming Terra Charge, gains 1 stack(s) of Gash for every 1 stack(s) of Terra Charge consumed";
+    auto every = [&](double seconds) {
+        return skillWith("Test Terra", {"Max Terra Charge Stacks +2", "+1000% Terra Charge Recovery Speed", gashLine},
+                         {{"terra recast interval", seconds}}).dps;
+    };
+    CHECK(every(1.0) == Approx(perCharge * (1 + 0.26 * 3) * std::pow(1.12, 8)));
+    CHECK(every(2.0) == Approx(perCharge * (1 + 0.26 * 3) * (std::pow(1.12, 6) + std::pow(1.12, 3)) / 2.0));
+
+    // Config "cast terra at full charges": at +300% and 8 stacks (-20%, so 0.6 s a charge) 21 charges fill in 5 s, not the Terra's 6 s,
+    // so Gash is up 3 s of each 5 s. The switch is off by default and listed for Terra skills.
+    auto terra = [](bool atFull) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Terra";
+        build["skills"]["active"][0]["name"] = "Test Terra";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"Max Terra Charge Stacks +20", "+300% Terra Charge Recovery Speed",
+                                             "When consuming Terra Charge, gains 1 stack(s) of Gash for every 1 stack(s) of Terra Charge consumed"}}});
+        if (atFull) build["config"]["flags"].push_back("cast terra at full charges");
+        return loadBuild(attackData(), build);
+    };
+    CHECK(terra(false).config.flags.contains("cast terra at full charges"));
+    CHECK_FALSE(terra(false).config.flag("cast terra at full charges"));
+    const double gashUp = std::pow(1.12, 8) - 1;
+    CHECK(calculateMainSkillDps(terra(false)).dps == Approx(perCharge * (1 + 0.26 * 21) * (1 + 0.5 * gashUp)));
+    CHECK(calculateMainSkillDps(terra(true)).dps == Approx(perCharge * (1 + 0.26 * 21) * (1 + 0.6 * gashUp)));
+
+    // Heart of Animitta: a Finisher's crit puts a point into the next Finisher, averaged by the share of Finishers that have it.
+    // Test Combo's Finisher has 3 hits and x1.6 Amplification with 2 points, 4 and x1.9 with 3.
+    auto finisher = [](std::initializer_list<const char*> lines) {
+        const SkillDpsResult r = skillWith("Test Combo", lines);
+        for (const auto& c : r.components)
+            if (c.name == "combo finisher") return std::pair{c.dps, r.critChance};
+        return std::pair{0.0, 0.0};
+    };
+    const char* point = "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. "
+                        "During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated";
+    const auto [plain, crit] = finisher({});
+    REQUIRE(plain > 0.0);
+    REQUIRE(crit > 0.0);
+    REQUIRE(crit < 1.0);
+    const double chance = 1.0 - std::pow(1.0 - crit, 3.0);
+    CHECK(finisher({point}).first == Approx(plain * ((1.0 - chance) + chance * (4.0 * 1.9) / (3.0 * 1.6))));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: Ash and the constellations") {
+    GameData data = attackData();
+    data.skills["Test Flame"] = data.skills["Test Bolt"];
+    data.skills["Test Flame"]["name"] = "Test Flame";
+    data.skills["Test Flame"]["tags"] = {"Spell", "Fire"};
+    data.skills["Test Dew"] = {{"name", "Test Dew"}, {"tags", {"Persistent", "Elixir"}}, {"stats", nlohmann::json::object()},
+                               {"levels", nlohmann::json::array({nlohmann::json{{"level", 1}, {"text", {"Casts this skill and gains an Elixir Effect:", "+50% Damage", "Lasts for 3s"}}}})}};
+    auto build = [&](const char* skill, std::initializer_list<const char*> lines, int corroded = 0) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = skill;
+        b["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        nlohmann::json purple = nlohmann::json::array();
+        for (int i = 0; i < corroded; ++i) purple.push_back({{"corroded", true}, {"values", nlohmann::json::array()}});
+        purple.push_back({{"corroded", false}, {"values", nlohmann::json::array()}});
+        b["items"].push_back({{"slot", "Belt"}, {"name", "Test Belt"}, {"lines", nlohmann::json::array()},
+                              {"craft", {{"kind", "legendary"}, {"legendary", {{"lines", purple}}}}}});
+        return loadBuild(data, b);
+    };
+    auto dps = [&](const char* skill, std::initializer_list<const char*> lines, int corroded = 0) {
+        return calculateMainSkillDps(build(skill, lines, corroded));
+    };
+
+    // Hot Night's Embrace: every 5 casts, Ash for 1 s, so with c casts a second it starts every max(5 / c, 1 + 1 / c) s.
+    const char* ash = "Every 5 time(s) a Fire Skill is cast, gains Ash for 1 s";
+    const SkillDpsResult flame = dps("Test Flame", {});
+    REQUIRE(flame.hitDps > 0.0);
+    const SkillDpsResult burning = dps("Test Flame", {"Cannot inflict Critical Strike", "+30% additional Fire Damage"});
+    REQUIRE(burning.critChance == 0.0);
+    const double share = 1.0 / std::max(5.0 / flame.castsPerSecond, 1.0 + 1.0 / flame.castsPerSecond);
+    CHECK(dps("Test Flame", {ash}).hitDps == Approx((1.0 - share) * flame.hitDps + share * burning.hitDps));
+    // At 20 casts a second it comes back on the first cast after it drops: 1 s of each 1.05 s.
+    const char* fast = "+1900% Cast Speed";
+    const SkillDpsResult quick = dps("Test Flame", {fast});
+    const SkillDpsResult quickAsh = dps("Test Flame", {fast, "Cannot inflict Critical Strike", "+30% additional Fire Damage"});
+    const double quickShare = 1.0 / (1.0 + 1.0 / quick.castsPerSecond);
+    CHECK(dps("Test Flame", {fast, ash}).hitDps == Approx((1.0 - quickShare) * quick.hitDps + quickShare * quickAsh.hitDps));
+    CHECK(dps("Test Bolt", {ash}).hitDps == Approx(dps("Test Bolt", {}).hitDps));   // not a Fire Skill
+
+    // Realm Beyond Reach: a stack for each purple line. Hercules: -2 Empower Skill Level a stack.
+    const char* hercules = "Gains 1 stack of Hercules for each Corrosion affix on equipped Legendary Gear. Gains Hercules Flash when having at least 8 stack(s) of Hercules";
+    const char* aquarius = "Gains 1 stack of Aquarius for each Corrosion affix on equipped Legendary Gear. Gains Aquarius Flash when having at least 8 stack(s) of Aquarius";
+    const BuildState three = build("Test Strike", {hercules}, 3);
+    CHECK(three.config.var("corrosion affixes").value_or(0.0) == 3.0);
+    CHECK(three.mods.sum(ModType::Base, {"SkillLevel"}, EvalContext{bit(SkillTag::Empower), 0, &three.config}) == -6.0);
+    const BuildState twelve = build("Test Strike", {hercules}, 12);   // up to 10 stacks
+    CHECK(twelve.mods.sum(ModType::Base, {"SkillLevel"}, EvalContext{bit(SkillTag::Empower), 0, &twelve.config}) == -20.0);
+    // Aquarius Flash at 8 stacks: a Dew lasting 3 s x 1.8 in each 6 s, its Effect at -56%, so +50% x 0.9 x 0.44.
+    const double strike = dps("Test Strike", {}).hitDps;
+    CHECK(dps("Test Strike", {aquarius}, 7).hitDps == Approx(strike));
+    CHECK(dps("Test Strike", {aquarius}, 8).hitDps == Approx(strike * (1.0 + 0.5 * 0.9 * 0.44)));
+    // Hercules Flash triggers Empower Skills: Test Aim's buff for Projectile skills.
+    const double arrows = dps("Test Arrows", {}).averageHit;
+    CHECK(dps("Test Arrows", {hercules}, 7).averageHit == Approx(arrows));
+    CHECK(dps("Test Arrows", {hercules}, 8).averageHit > arrows);
 }
 
 TEST_CASE("Legendary rulings of 2026-11-05: minions") {

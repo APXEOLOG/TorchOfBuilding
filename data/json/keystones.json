@@ -115,5 +115,9 @@
   "Gains Mini Tough Guy": ["All Spirit Magi +60 initial Growth, -50% Physique, and gain immunity to damage while Reconjuring"],
   "Gains Big Tough Guy": ["All Spirit Magi +80 initial Growth, +10% Physique, and gain immunity to damage while Reconjuring"],
   "No Gray Between": ["Has Extremity when Evasion is no less than 100000"],
-  "Power of Conviction": ["+1% additional Max Damage for every 600 Evasion you have, up to +200%"]
+  "Power of Conviction": ["+1% additional Max Damage for every 600 Evasion you have, up to +200%"],
+  "Piece for the Crown": ["While having Extremity, gains Lucky Evading and -10% Evade Upper Limit when dealing Max Damage. Lasts 8s"],
+  "Reap What You Sow": ["While having Extremity, gains Unlucky Damage when dealing Min Damage. Lasts 8s"],
+  "Mantra of the Saints": ["Cold, Lightning, and Fire Skill Levels no longer provide Skill Level bonuses.", "+36% additional Spell Hit Damage of the corresponding element for every 1 Cold, Lightning, or Fire Skill Level(s) (multiplies). Stacks up to 9 time(s)", "When casting a Spell, randomly chooses an element and forcibly converts all Hit Damage to that elemental damage. The lower the ratio of a specific element type's skill level to the total level of the three elements, the higher its chance of being chosen"],
+  "Oracle of the Saints": ["Cold, Lightning, and Fire Skill Levels no longer provide Skill Level bonuses.", "+39% additional Spell Hit Damage of the corresponding element for every 1 Cold, Lightning, or Fire Skill Level(s) (multiplies). Stacks up to 9 time(s)", "When casting a Spell, randomly chooses an element and forcibly converts all Hit Damage to that elemental damage. The lower the ratio of a specific element type's skill level to the total level of the three elements, the higher its chance of being chosen"]
 }

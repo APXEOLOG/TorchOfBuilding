@@ -61,7 +61,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ProjectileSpeedToDamage", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "AshEvery", "CannotCrit", "Constellation", "GashPerTerraCharge", "ComboPointOnFinisherCrit", "ArenaSource", "RenownSource", "LacerationSource", "LacerationEffectPerTrauma", "MomentumDamage", "ObliterateInterval", "DeteriorationNeedsObliterate", "DeteriorationTicks", "WindfieldDuration", "StormSource", "StormEffectPerUse", "SaintsConversion", "SaintsDamage", "SaintsLevelPerResistance", "ElementalLevelsNoBonus", "Extremity", "MultistrikeGainAs", "MaxAfflictionHitDamage", "ExtraAura", "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ProjectileSpeedToDamage", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
@@ -407,6 +407,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {
         if (auto plus = name.find(" + "); plus != std::string::npos)
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
+        if (name == "evasion") return cfg.var(name).value_or(r.defences.evasion);   // Config sets it
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
         if (name == "knockback distance") return db.sum(ModType::Increased, {"KnockbackDistance"}, ctx);
         // Crosser / Last Stand's "for every +3% Attack or Spell Block Chance": the two added together (owner, 2026-11-01).
@@ -640,11 +641,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // 3/4, and it replaces Lucky), Unlucky keeps the lower of two (1/3). ASSUMED: Unlucky cancels Lucky, as it does
     // for crits (owner), and cancels Very Lucky the same way.
     // Asked in the hit's context, so a line Lucky only for casts by Spell Burst counts there.
-    auto rollShare = [&](const EvalContext& c) {
+    // Extremity (No Gray Between): a hit deals its highest or lowest value, half each, so the rolls keep the better or worse
+    // of those: 1/4 Unlucky, 3/4 Lucky. ASSUMED: 7/8 Very Lucky (three rolls). It is on Hit Damage only.
+    auto rollShare = [&](const EvalContext& c, bool hit = false) {
         const bool veryLucky = db.flag("VeryLuckyDamage", c);
-        auto share = [veryLucky](bool lucky, bool unlucky) {
+        const bool extreme = hit && db.flag("Extremity", c);
+        auto share = [veryLucky, extreme](bool lucky, bool unlucky) {
             if (lucky == unlucky) return 0.5;
-            if (unlucky) return 1.0 / 3.0;
+            if (unlucky) return extreme ? 1.0 / 4.0 : 1.0 / 3.0;
+            if (extreme) return veryLucky ? 7.0 / 8.0 : 3.0 / 4.0;
             return veryLucky ? 3.0 / 4.0 : 2.0 / 3.0;
         };
         auto [lucky, luckyShare] = timeShared("LuckyDamage", c);
@@ -659,16 +664,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto rollAverage = [&](double min, double max, const EvalContext& c) {
         const double lo = min * db.more({"MinDamage"}, c);
         const double hi = std::max(lo, max * db.more({"MaxDamage"}, c));
-        return lo + (hi - lo) * rollShare(c);
+        return lo + (hi - lo) * rollShare(c, true);
     };
     // "Adds X% of <from> Damage as <to> Damage" (or "to <to> Damage"): extra damage of the new type on top,
     // counting as both types for additional AND increased mods, like converted damage (owner's character-sheet
     // tests with Scarlet Decree: the helmet's gain stayed the same with +41.5% additional Physical, and +81%
     // increased Physical raised the added Fire/Cold/Lightning in one bucket with Damage and Fire Damage Bonus).
+    bool duringMultistrike = false;   // "... during Multistrike" (Devouring Tide): on for a chain's attacks with a count
     auto withGained = [&](std::vector<DamagePortion> portions) {
         const std::size_t original = portions.size();
         for (const Mod& m : db.mods()) {
-            if (m.stat != "GainAs" || !db.applies(m, ctx)) continue;
+            if ((m.stat != "GainAs" && !(duringMultistrike && m.stat == "MultistrikeGainAs")) || !db.applies(m, ctx)) continue;
             const auto sep = m.group.find('>');
             const auto from = damageTypeMaskFromString(m.group.substr(0, sep));
             const auto to = damageTypeMaskFromString(m.group.substr(sep + 1));
@@ -1463,6 +1469,42 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.damageTypes = bit(DamageType::Fire) | bit(DamageType::Cold) | bit(DamageType::Lightning);
         db.add(m);
     }
+    // The Three Saints (tlidb hover; owner, 2026-11-05): each Fire, Cold and Lightning Skill Level, up to 9 each, multiplies that
+    // element's Spell Hit Damage. A Spell's hit is forcibly converted to one element at random, the lower levels picked more
+    // often and all equally when the levels are equal. ASSUMED: chance (1 - share) / 2 of the three levels' total, Law of
+    // Trinity's weighting (the owner: it works like Trinity); levels from resistance count whole.
+    const bool saints = flagSet("SaintsConversion") && (s.tags & bit(SkillTag::Spell));
+    std::array<std::pair<DamageType, double>, 3> saintsPick{{{DamageType::Fire, 1.0 / 3.0}, {DamageType::Cold, 1.0 / 3.0}, {DamageType::Lightning, 1.0 / 3.0}}};
+    if (saints) {
+        constexpr int kMaxSaintsLevels = 9;
+        const SkillTag tags[] = {SkillTag::Fire, SkillTag::Cold, SkillTag::Lightning};
+        const double effective[] = {r.defences.fire.effective, r.defences.cold.effective, r.defences.lightning.effective};
+        const double step = base("SaintsLevelPerResistance");
+        double levels[3] = {}, total = 0.0;
+        for (int i = 0; i < 3; ++i) {
+            if (step > 0.0) levels[i] = std::floor(std::max(0.0, effective[i]) / step + 1e-9);
+            for (const Mod& m : db.mods()) {
+                if (m.stat != "SkillLevel" || m.type != ModType::Base || !((m.requiredTags | m.anyTags) & bit(tags[i]))) continue;
+                EvalContext own = ctx;
+                own.skillTags = m.requiredTags | m.anyTags;
+                own.skillName = m.skillScope;
+                if (db.applies(m, own)) levels[i] += db.effectiveValue(m, own);
+            }
+            levels[i] = std::max(0.0, levels[i]);
+            total += levels[i];
+        }
+        for (int i = 0; i < 3; ++i) {
+            if (total > 0.0) saintsPick[i].second = (1.0 - levels[i] / total) / 2.0;
+            Mod m = builtin("HitDamage", ModType::Additional,
+                            (std::pow(1.0 + base("SaintsDamage") / 100.0, std::min(levels[i], static_cast<double>(kMaxSaintsLevels))) - 1.0) * 100.0,
+                            "The Three Saints");
+            m.damageTypes = bit(saintsPick[i].first);
+            m.requiredTags = bit(SkillTag::Spell);
+            db.add(m);
+            r.breakdown.add("Additional damage", std::format("The Three Saints: {} at {:g} levels, picked {:.1f}% of the time",
+                                                             toString(saintsPick[i].first), levels[i], saintsPick[i].second * 100.0));
+        }
+    }
     // Enemy debuffs.
     if (enemyGets("InflictFrail")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
@@ -1512,6 +1554,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // reduction does nothing here).
     // The types the skill deals in any amount: its own, its added damage, after conversion and gains.
     const auto skillDeals = [&](DamageType type) {
+        if (saints) return std::ranges::any_of(saintsPick, [&](const auto& pick) { return pick.first == type && pick.second > 0.0; });
         DamageByType unit{};
         unit[index(s.damageType)] = {1.0, 1.0};
         for (DamageType t : kAllDamageTypeList) {
@@ -1544,7 +1587,29 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     // Broken Dream reads this for its Cold Infiltration.
     cfg.flags["cursed by biting cold"] = cfg.flag("cursed") && std::ranges::find(build.curses, "Biting Cold") != build.curses.end();
+    // Ralph's Dreadcrest (tlidb hover; owner, 2026-11-05): Laceration's stacks add, +8% additional Physical Damage each, and its
+    // Effect counts each stack of Trauma, which follows "+N Trauma limit". ASSUMED: 30 stacks while the build inflicts Trauma,
+    // Config "laceration stacks" sets them; Trauma at its limit until the ailments are worked out.
+    if (flagSet("LacerationSource") && groupSum("AilmentChance", "trauma") > 0.0 && !flagSet("CannotInflictTrauma")) {
+        constexpr double kLacerationDamage = 8.0, kMaxLaceration = 30.0;
+        const double trauma = cfg.var("trauma stacks").value_or(1.0 + groupSum("AilmentLimit", "trauma"));
+        const double effect = 1.0 + base("LacerationEffectPerTrauma") / 100.0 * trauma;
+        Mod m = builtin("Damage", ModType::Additional, kLacerationDamage * cfg.var("laceration stacks").value_or(kMaxLaceration) * effect, "Laceration");
+        m.damageTypes = bit(DamageType::Physical);
+        db.add(m);
+    }
+    // Infiltrations on the enemy, by type, as the share of the time each is up (Vajra Handguards); Config sets the count.
+    std::map<DamageType, double> infiltrations;
+    const bool infiltrationsSet = cfg.var("infiltration effects").has_value();
+    auto hasInfiltration = [&](DamageType type, double up) {
+        infiltrations[type] = std::max(infiltrations[type], up);
+        if (infiltrationsSet) return;
+        double count = 0.0;
+        for (const auto& [t, share] : infiltrations) count += share;
+        cfg.vars["infiltration effects"] = count;
+    };
     if (enemyGets("InflictFireInfiltration") || dealsInfiltrationType(DamageType::Fire)) {
+        hasInfiltration(DamageType::Fire, 1.0);
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Fire Infiltration");
         m.damageTypes = bit(DamageType::Fire);
         m.effectStat = "FireInfiltrationEffect";
@@ -1555,12 +1620,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (enemyGets("InflictLightningInfiltration") || dealsInfiltrationType(DamageType::Lightning) ||
         build.externalDebuffs.contains("InflictLightningInfiltrationOnCrit") ||
         (flagSet("InflictLightningInfiltrationOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
+        hasInfiltration(DamageType::Lightning, 1.0);
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Lightning Infiltration");
         m.damageTypes = bit(DamageType::Lightning);
         m.effectStat = "LightningInfiltrationEffect";
         db.add(m);
     }
     if (enemyGets("InflictColdInfiltration") || dealsInfiltrationType(DamageType::Cold)) {
+        hasInfiltration(DamageType::Cold, 1.0);
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Cold Infiltration");
         m.damageTypes = bit(DamageType::Cold);
         m.effectStat = "ColdInfiltrationEffect";
@@ -1641,6 +1708,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             else types = {s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType : DamageType::Lightning};
             for (const DamageType t : types) {
                 const char* name = t == DamageType::Cold ? "Cold" : t == DamageType::Fire ? "Fire" : "Lightning";
+                hasInfiltration(t, up);
                 Mod m = builtin("DamageTaken", ModType::Additional, 13.0 * up, std::format("{} Infiltration (Mercury Baptism)", name));
                 m.damageTypes = bit(t);
                 m.effectStat = std::format("{}InfiltrationEffect", name);
@@ -2455,12 +2523,72 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double cooldown = recovery > 0.0 ? s.cardCooldown / recovery : s.cardCooldown;
         if (s.cooldownFloor > 0.0) cooldown = std::max(cooldown, s.cooldownFloor);   // the card's limits
         if (s.cooldownCeiling > 0.0) cooldown = std::min(cooldown, s.cooldownCeiling);
-        const bool castAtFull = flagSet("TerraMedium") || reapPct > 0.0 || duration <= 0.0;
+        // Config "cast terra at full charges" (owner, 2026-11-05) casts every Terra skill that way.
+        const bool castAtFull = cfg.flag("cast terra at full charges") || flagSet("TerraMedium") || reapPct > 0.0 || duration <= 0.0;
         double recast = castAtFull ? std::max(cooldown, maxCharges * restore) : duration;
         recast = std::max(1e-3, cfg.var("terra recast interval").value_or(recast));
         terraCastRate = 1.0 / recast;
         double consumed = maxCharges;
         if (restore > 0.0) consumed = std::min(maxCharges, std::floor(recast / restore + 1e-9));
+        // Crimson Gash (tlidb hover; owner, 2026-11-05): consuming charges gives Gash for 3 s, each stack -40% Terra Charge Recovery
+        // Speed and +12% additional Terra Skill Damage (multiplies), so the charges restored and the stacks settle over the casts.
+        // Stacks add and each keeps its own timer; at 8 a new stack replaces the oldest (owner, 2026-11-05).
+        // Below 0 the speed makes a charge take longer. ASSUMED: base x (1 + what is below 0), so -320% is 4.2 times as long; the
+        // cast that consumes the charges has the stacks, and the Terra deals their bonus for the 3 s.
+        const Mod* gashLine = nullptr;
+        for (const Mod& m : db.mods())
+            if (m.stat == "GashPerTerraCharge" && db.applies(m, ctx)) gashLine = &m;
+        if (gashLine && restore > 0.0 && !db.findOverride("TerraChargeSpeed", ctx)) {
+            constexpr double kGashSeconds = 3.0, kGashStacks = 8.0, kGashSpeed = 40.0, kGashDamage = 12.0;
+            constexpr int kSettle = 32, kAverage = 32;
+            const double perCharges = std::stod(gashLine->group), bonuses = db.sum(ModType::Increased, {"TerraChargeSpeed"}, ctx);
+            auto stacksFrom = [&](double charges) { return std::floor(charges / perCharges + 1e-9) * gashLine->value; };
+            auto chargeTime = [&](std::size_t stacks) {
+                if (stacks == 0) return restore;
+                const double bonus = bonuses - kGashSpeed * static_cast<double>(stacks);
+                return bonus >= 0.0 ? s.terraChargeRestore / (1.0 + bonus / 100.0) : s.terraChargeRestore * (1.0 - bonus / 100.0);
+            };
+            const bool fixedGap = !castAtFull || cfg.var("terra recast interval").has_value();
+            std::vector<double> timers;   // each stack's seconds left, the oldest first
+            double gained = stacksFrom(cfg.var("terra charges consumed").value_or(maxCharges));
+            double totalCharges = 0.0, totalRecast = 0.0, totalWeighted = 0.0, totalStacks = 0.0;
+            for (int i = 0; i < kSettle + kAverage; ++i) {
+                for (double k = 0; k < gained; ++k) timers.push_back(kGashSeconds);
+                if (timers.size() > static_cast<std::size_t>(kGashStacks))
+                    timers.erase(timers.begin(), timers.end() - static_cast<std::ptrdiff_t>(kGashStacks));
+                const std::size_t held = timers.size();
+                // To the next cast, in steps between stacks running out.
+                double now = 0.0, restored = 0.0, weighted = 0.0;
+                for (;;) {
+                    const auto next = std::ranges::find_if(timers, [&](double left) { return left > now + 1e-9; });
+                    const std::size_t stacks = static_cast<std::size_t>(timers.end() - next);
+                    const double each = chargeTime(stacks);
+                    const double target = fixedGap ? recast : std::max(cooldown, now + std::max(0.0, maxCharges - restored) * each);
+                    const double end = stacks > 0 ? std::min(*next, target) : target;
+                    restored = std::min(maxCharges, restored + (end - now) / each);
+                    weighted += (end - now) * std::pow(1.0 + kGashDamage / 100.0, static_cast<double>(stacks));
+                    now = end;
+                    if (now >= target - 1e-9) break;
+                }
+                const double gap = std::max(now, 1e-3);
+                const double charges = std::floor(restored + 1e-9);
+                std::erase_if(timers, [&](double& left) { left -= gap; return left <= 1e-9; });
+                if (i >= kSettle) {
+                    totalCharges += charges;
+                    totalRecast += gap;
+                    totalWeighted += now > 0.0 ? weighted / now : 1.0;
+                    totalStacks += static_cast<double>(held);
+                }
+                gained = stacksFrom(cfg.var("terra charges consumed").value_or(charges));
+            }
+            consumed = totalCharges / kAverage;
+            recast = totalRecast / kAverage;
+            terraCastRate = 1.0 / recast;
+            Mod gash = builtin("Damage", ModType::Additional, (totalWeighted / kAverage - 1.0) * 100.0, "Gash");
+            gash.requiredTags = bit(SkillTag::Terra);
+            db.add(gash);
+            r.breakdown.add("Terra", std::format("Gash: {:.1f} stacks after each cast, for {:g} s", totalStacks / kAverage, kGashSeconds));
+        }
         if (!cfg.var("terra charges consumed")) cfg.vars["terra charges consumed"] = consumed;
         r.breakdown.add("Terra", std::format("{:g} max Terra Charge, one restored every {:.3g} s{}, cast every {:.3g} s: {:g} "
                                              "consumed per cast",
@@ -2811,6 +2939,26 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         for (Mod& m : extra) db.add(std::move(m));
     }
+    // Magmaskull (owner, 2026-11-05): "+12% additional Hit Fire Damage to enemies with Max Affliction". The dummy is at max
+    // unless Affliction per second is 0 or less; Config "affliction" sets its stacks. ASSUMED: over a timed fight it counts
+    // once Affliction has built up, for that share of the fight.
+    {
+        const double rate = base("AfflictionPerSecond");
+        double atMax = cfg.var("affliction").value_or(rate > 0.0 ? 100.0 : 0.0) >= 100.0 ? 1.0 : 0.0;
+        if (atMax > 0.0 && fight > 0.0 && !cfg.var("affliction") && base("AfflictionInitial") < 100.0)
+            atMax = std::max(0.0, 1.0 - 100.0 / rate / fight);
+        std::vector<Mod> extra;
+        for (const Mod& m : db.mods()) {
+            EvalContext own = ctx;   // its damage type is checked where the bonus applies, not here
+            if (m.damageTypes) own.damageTypes = m.damageTypes;
+            if (m.stat == "MaxAfflictionHitDamage" && atMax > 0.0 && db.applies(m, own)) {
+                Mod hit = builtin("HitDamage", ModType::Additional, m.value * atMax, m.source);
+                hit.damageTypes = m.damageTypes;
+                extra.push_back(hit);
+            }
+        }
+        for (Mod& m : extra) db.add(std::move(m));
+    }
     // True Flame (core talent, 2026-10-28): "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time
     // taken from Affliction is also applied to your Fire Hit Damage". Affliction's bonus is +1% per point (100 held)
     // times Affliction Effect; 65% of it is a separate additional Fire Hit Damage multiplier (owner). The enemy is Ignited
@@ -3038,6 +3186,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto addDeterioration = [&](double erosionHitDps, double hitsPerSecond) {
         const double chance = std::clamp(base("DeteriorationChance") / 100.0, 0.0, 1.0);
         if (erosionHitDps <= 0.0 || chance <= 0.0) return;
+        // Ruinous Star: "Skills not enhanced by Obliterate cannot inflict Deterioration". This pass is blended by the share of
+        // casts enhanced, so the stacks on the enemy come from that share of the hits.
+        if (flagSet("DeteriorationNeedsObliterate") && !cfg.flag("enhanced by obliterate")) return;
+        const double enhanced = cfg.var("obliterate share").value_or(1.0);
         // "For every stack of Wilt inflicted recently" (Evanescence): the Wilt stacks of the last 4 s, from the hits'
         // Wilt chance and extra stacks (owner).
         if (!cfg.var("wilt stacks recently"))
@@ -3047,7 +3199,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.deteriorationStacksPerSecond = hitsPerSecond * stacksPerHit;
         const double duration = 1.0 * (1.0 + db.sum(ModType::Increased, {"DeteriorationDuration"}, ctx) / 100.0) *
                                 db.more({"DeteriorationDuration"}, ctx);
-        const double active = hitsPerSecond * stacksPerHit * duration;
+        const double active = hitsPerSecond * stacksPerHit * duration * enhanced;
+        // Ruinous Star (owner, 2026-11-05): instead of paying out at the end, a stack deals its 60% once per tick while it lasts,
+        // each tick's increment adding: 1, 1.3, 1.6, 1.9 and 2.2 times at +30%. 1 s is 3 ticks; Duration lines reach the rest.
+        double ticks = 1.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "DeteriorationTicks" && db.applies(m, ctx)) {
+                const auto bar = m.group.find('|');
+                const int count = std::min(static_cast<int>(std::floor(duration / std::stod(m.group.substr(0, bar)) + 1e-9)),
+                                           std::stoi(m.group.substr(bar + 1)));
+                ticks = 0.0;
+                for (int k = 0; k < count; ++k) ticks += 1.0 + m.value / 100.0 * k;
+            }
         const double capFactor = active > 99.0 ? 99.0 / active : 1.0;   // stacks beyond 99 are not applied
         // "+10% additional Deterioration Damage taken per stack of Deterioration the enemy has": the stacks on it.
         if (!cfg.var("deterioration stacks")) cfg.vars["deterioration stacks"] = std::min(active, 99.0);
@@ -3055,7 +3218,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                              db.more({"DeteriorationDamage"}, ctx);
         // Each stack pays out when it expires, so a timed fight loses its first `duration` seconds.
         const double delayFactor = fight > 0.0 ? std::max(0.0, fight - duration) / fight : 1.0;
-        r.deteriorationDps = erosionHitDps * stacksPerHit * capFactor * 0.6 * scale * delayFactor;
+        r.deteriorationDps = erosionHitDps * stacksPerHit * capFactor * 0.6 * scale * delayFactor * ticks;
         r.dps += r.deteriorationDps;
         r.breakdown.add("Deterioration", std::format("{:.4g} erosion hit DPS x {:.3f} stacks/hit x 60% x {:.3f} = {:.4g} DPS ({:.1f} active stacks)",
                                                      erosionHitDps, stacksPerHit * capFactor, scale, r.deteriorationDps,
@@ -3536,6 +3699,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                            0.0, constants::kMaxCritChance);
                 chance = luckyCrit(chance);
                 if (flagSet("GuaranteedCrit")) chance = 1.0;
+                if (flagSet("CannotCrit")) chance = 0.0;
                 const double elemental =
                     trinity > 0.0 ? hit
                                   : typeHit[index(DamageType::Fire)] + typeHit[index(DamageType::Cold)] + typeHit[index(DamageType::Lightning)];
@@ -3605,6 +3769,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // rule). The increment does not apply to ailments (owner's best guess, untested).
         // Increment mods from several sources add (owner's sheet: talent +16 and slate +32 = 48%).
         double msDamage = 1.0, msTime = 1.0;
+        // A hit with the "during Multistrike" gains, over the same hit without them.
+        auto multistrikeGain = [&](double without) {
+            if (without <= 0.0 || std::ranges::none_of(db.mods(), [&](const Mod& m) { return m.stat == "MultistrikeGainAs" && db.applies(m, ctx); }))
+                return 1.0;
+            duringMultistrike = true;
+            const double with = strike(false).damage;
+            duringMultistrike = false;
+            return with / without;
+        };
         // The damage multipliers of a chain's attacks at its max Multistrike Count, summed (on average): Ghost Blade
         // explodes on each (owner, 2026-10-30; one, the last, without an initial count).
         double msAtMax = 1.0;
@@ -3633,7 +3806,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // those a chance to deal the chain's last count's damage (ASSUMED: not the first attack at count 0).
             const double initial = std::max(0.0, std::floor(base("MultistrikeInitialCount")));
             const double dive = std::clamp(base("MultistrikeMaxCountChance") * movementSpeed / 100.0, 0.0, 1.0);
-            const double during = db.more({"MultistrikeExtraDamage"}, ctx);
+            // Devouring Tide (owner, 2026-11-05): "Adds 30% of Physical Damage as Fire Damage during Multistrike" counts on
+            // the same attacks: only the extra ones, or every one when an initial count moves the chain up.
+            const double during = db.more({"MultistrikeExtraDamage"}, ctx) * multistrikeGain(plain.damage);
             auto attack = [&](double count, double last) {
                 const double at = std::pow(1.0 + increment, count) * (count >= 1 ? during : 1.0);
                 if (count < 1 || count >= last) return at;
@@ -3695,7 +3870,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Each Starter gains 1 Combo Point before "+N Combo Points gained from Combo Starters" (owner: a plain
             // Crescent Slash Finisher shows exactly 3 damage numbers, 1 + 2 points).
             const double points = starters * (1.0 + base("ComboPointsPerStarter"));
-            cfg.vars["combo points consumed"] = points;
+            // Heart of Animitta (owner, 2026-11-05): a Finisher's Critical Strike puts Combo Points into the next Finisher, so
+            // that share of the Finishers has them, averaged in below. ASSUMED: any of its hits can crit, once a cast.
+            const double finisherPoints = base("ComboPointOnFinisherCrit");
+            double finisherChance = 0.0;
+            if (finisherPoints > 0.0)
+                for (const auto& st : stages)
+                    if (!st.name.starts_with("combo starter")) {
+                        const double more = st.hitsPerPointCap > 0 ? st.baseExtraHits + std::min(points, static_cast<double>(st.hitsPerPointCap)) : 0.0;
+                        finisherChance = 1.0 - std::pow(1.0 - r.critChance, st.hits + more);
+                    }
+            cfg.vars["combo points consumed"] = points + finisherChance * finisherPoints;
 
             // Mark (Spectral Slash, owner's tooltip): +30% additional damage taken from this skill for 5 s, put on by
             // a stage's hit and removed when the combo ends, so it covers the later stages of every combo.
@@ -3713,7 +3898,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
             const bool markedAnyway = cfg.flag("marked");   // plain or Enhanced Mark from another source
 
-            std::vector<double> damage(n), time(n), hits(n), extra(n);
+            std::vector<double> damage(n), time(n), hits(n), extra(n), gained(n, 1.0);
             for (std::size_t i = 0; i < n; ++i) {
                 const auto& st = stages[i];
                 const bool starter = st.name.starts_with("combo starter");
@@ -3723,21 +3908,33 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 cfg.flags["spectral slash mark"] = i >= markedFrom;
                 cfg.flags["marked"] = markedAnyway || i >= markedFrom;
                 const Strike one = strike(false);
+                gained[i] = multistrikeGain(one.damage);
                 hits[i] = st.hits;
-                double perHit = st.hits;
+                // The stage's weapon damage times its hits with these points, and the hits gained from them.
+                auto withPoints = [&](double consumed) {
+                double perHit = st.hits, gainedHits = 0.0;
                 if (st.hitsPerPointCap > 0) {
                     // Spectral Slash (owner's dummy numbers 268, ~268, 80, 81 with 2 points): the base Clone hits as hard
                     // as the Finisher; the Clones gained from points hit for (100 - falloff)% (30% at 70%). The card's
                     // cap counts only the Clones from points (recording with 4 points: 455, 455 and four 136/137s).
                     const double always = st.baseExtraHits;
-                    const double more = std::min(points, static_cast<double>(st.hitsPerPointCap));
-                    hits[i] += always + more;
+                    const double more = std::min(consumed, static_cast<double>(st.hitsPerPointCap));
+                    gainedHits = always + more;
                     perHit += always + more * (1.0 - st.extraHitFalloffPct / 100.0);
                 }
                 double scale = st.weaponDamagePct / 100.0 * perHit;
                 // Combo Finisher Amplification counts once per Combo Point consumed (owner's dummy: Spectral Slash's
                 // Finisher hit for 268 = 167.3 x (1 + 30% x 2 points)).
-                if (!starter) scale *= 1.0 + base("ComboFinisherAmplification") / 100.0 * points;
+                if (!starter) scale *= 1.0 + base("ComboFinisherAmplification") / 100.0 * consumed;
+                return std::pair{scale, gainedHits};
+                };
+                auto [scale, gainedHits] = withPoints(points);
+                if (!starter && finisherChance > 0.0) {
+                    const auto [moreScale, moreHits] = withPoints(points + finisherPoints);
+                    scale += finisherChance * (moreScale - scale);
+                    gainedHits += finisherChance * (moreHits - gainedHits);
+                }
+                hits[i] += gainedHits;
                 damage[i] = one.damage * scale * r.hitsPerCast * r.tangles;
                 time[i] = one.time;
                 extra[i] = extraTime(one.speedInc);
@@ -3778,13 +3975,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 at = std::move(next);
             }
             double chainTime = 0.0, chainAttacks = 0.0, chainHits = 0.0, chainDamage = 0.0;
+            const int initialCount = static_cast<int>(std::max(0.0, std::floor(base("MultistrikeInitialCount"))));
             std::vector<double> stageDamage(n, 0.0);
             for (std::size_t i = 0; i < len; ++i) {
                 for (auto [chain, p] : lengths) {
                     for (int k = 0; k < chain; ++k) {
                         const std::size_t j = order[(i + static_cast<std::size_t>(k)) % len];
                         const double w = share[i] * p;
-                        stageDamage[j] += w * damage[j] * std::pow(1.0 + increment, k);
+                        const bool counted = std::min(k + initialCount, chain - 1) >= 1;
+                        stageDamage[j] += w * damage[j] * std::pow(1.0 + increment, k) * (counted ? gained[j] : 1.0);
                         chainTime += w * time[j] * (k == 0 ? 1.0 : extra[j]);
                         chainHits += w * hits[j];
                         chainAttacks += w;
@@ -4153,9 +4352,19 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         };
         DamageByType unit{};
         unit[index(s.damageType)] = {1.0, 1.0};
-        const auto portions = withGained(applyConversions(unit, conversions));
+        const auto portions = withGained(applyConversions(unit, saints ? std::vector<Conversion>{} : conversions));
         double total = 0.0;
-        if (trinity > 0.0) {
+        if (saints) {
+            // Forced conversion (tlidb "Compulsory Damage Type Conversion"): all of it becomes the element picked, conventional
+            // conversions are ignored, and only that element's bonuses apply. ASSUMED: "Adds X% as" gains count before it.
+            double amount = 0.0;
+            for (const DamagePortion& p : portions) amount += p.damage.min;
+            for (const auto& [element, chance] : saintsPick) {
+                const double part = chance * amount * typeFactor(element, bit(element));
+                total += part;
+                hitShares.emplace_back(part, bit(element));
+            }
+        } else if (trinity > 0.0) {
             // Law of Trinity on a spell: its damage is one type, so its own type is never picked (chance 0) and the other two
             // have nothing to deal (trinityHit; owner: one type alone deals next to nothing).
             hitShares.emplace_back(0.0, bit(s.damageType));
@@ -4166,7 +4375,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             hitShares.emplace_back(part, p.history);
         }
         const double own = typeFactor(s.damageType, bit(s.damageType));
-        if (portions.size() > 1 || portions.empty() || portions[0].type != s.damageType)
+        if (saints) factor("The Three Saints: forced conversion", own > 0.0 ? total / own : 0.0);
+        else if (portions.size() > 1 || portions.empty() || portions[0].type != s.damageType)
             factor(conversions.empty() ? "Damage gained as other types" : "Conversion and damage gained as other types",
                    own > 0.0 ? total / own : 0.0);
     }
@@ -4178,6 +4388,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Lucky (tlidb): the check is rolled twice and the better result is kept; Unlucky the worse (owner).
     r.critChance = luckyCrit(r.critChance);
     if (flagSet("GuaranteedCrit")) r.critChance = 1.0;   // "This skill is guaranteed to land Critical Strikes"
+    if (flagSet("CannotCrit")) r.critChance = 0.0;
     // Crit damage of the types each portion has been, weighted by its share of the hit.
     double shareTotal = 0.0, critDamageSum = 0.0, onCritSum = 0.0;
     for (const auto& [share, history] : hitShares) {
@@ -4294,7 +4505,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.actionsPerSecond = castsLanding;
     // Hits landing per second, each rolling for ailments.
     const double landingHits = castsLanding * (firstHits < r.hitsPerCast ? 1.0 : projectiles) + extraHits;
-    addDeterioration(s.damageType == DamageType::Erosion ? r.hitDps : 0.0, landingHits * r.tangles);
+    addDeterioration(s.damageType == DamageType::Erosion || cfg.flag("enhanced by obliterate") ? r.hitDps : 0.0, landingHits * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
     // In a Tangle build every spell is cast by the Tangles; their copies of a hit roll the chance once between them,
@@ -4590,8 +4801,122 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
 
 } // namespace
 
+// Lines worked out from the main skill's casts a second, so a first pass finds those (owner, 2026-11-05). A Multistrike's
+// attacks each count as a cast.
+//   Momentum (Shamed): one cast in each interval gets its additional Attack Damage.
+//   Storm (Heart of the Storm): up for the windfield's share of its cooldown, with Cooldown Recovery Speed and Skill Effect
+//     Duration; its Effect stacks count the skill's uses of the last 4 s. Its +125% at 10 m grows evenly with distance (owner's
+//     assumption); Config "metres from the dummy" sets it, 4 m unless set, the Proximity the player is assumed to stand in.
+//   Obliterate (Ruinous Star): one cast in each interval is converted to Erosion, the rest deal their usual damage.
+//   Ash (Hot Night's Embrace): every Nth Fire Skill cast, no crits and +30% additional Fire Damage, as a share of the time. Casts
+//     during Ash count, but it cannot refresh, so the next one starts on the first cast after it drops. ASSUMED: the main skill's
+//     casts are the Fire Skill casts counted.
+static SkillDpsResult calculateWithCastShares(const BuildState& build) {
+    constexpr double kStormDamage = 125.0, kStormDistance = 10.0, kStormProjectileSpeed = 30.0, kProximity = 4.0;
+    constexpr TagMask kStormTags = bit(SkillTag::Attack) | bit(SkillTag::Horizontal) | bit(SkillTag::Projectile);
+    constexpr TagMask kNotObliterated = bit(SkillTag::Channeled) | bit(SkillTag::Sentry) | bit(SkillTag::Terra) | bit(SkillTag::Tangle);
+    const TagMask tags = build.main.tags;
+    const EvalContext ctx{tags, 0, &build.config, build.main.name, nullptr};
+    auto first = [&](std::string_view stat) -> const Mod* {
+        for (const Mod& m : build.mods.mods())
+            if (m.stat == stat && build.mods.applies(m, ctx)) return &m;
+        return nullptr;
+    };
+    const bool isMain = (tags & bit(SkillTag::Main)) != 0;
+    const Mod* momentum = isMain && (tags & bit(SkillTag::Attack)) ? first("MomentumDamage") : nullptr;
+    const Mod* windfield = (tags & kStormTags) == kStormTags && build.mods.flag("StormSource", ctx) ? first("WindfieldDuration") : nullptr;
+    const Mod* obliterate = isMain && !(tags & kNotObliterated) ? first("ObliterateInterval") : nullptr;
+    const Mod* ash = (tags & bit(SkillTag::Fire)) ? first("AshEvery") : nullptr;
+    if (!momentum && !windfield && !obliterate && !ash) return calculateMainOnly(build);
+
+    const double casts = calculateMainOnly(build).castsPerSecond;
+    auto oneCastEvery = [casts](double interval) { return casts * interval > 1.0 ? 1.0 / (casts * interval) : 1.0; };
+    BuildState state = build;
+    std::string notes;
+    if (momentum) {
+        const double share = oneCastEvery(std::stod(momentum->group));
+        Mod m;
+        m.stat = "HitDamage";
+        m.type = ModType::Additional;
+        m.value = momentum->value * share;
+        m.requiredTags = bit(SkillTag::Attack);
+        m.source = momentum->source + " (Momentum)";
+        state.mods.add(std::move(m));
+        notes += std::format("Momentum on {:.0f}% of {:.2f} casts a second. ", share * 100.0, casts);
+    }
+    if (windfield) {
+        const double lasts = windfield->value * (1.0 + build.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
+                             build.mods.more({"SkillEffectDuration"}, ctx);
+        const double cooldown = std::stod(windfield->group) /
+                                ((1.0 + build.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *
+                                 build.mods.more({"CooldownRecoverySpeed"}, ctx));
+        const double up = cooldown > 0.0 ? std::min(1.0, lasts / cooldown) : 1.0;
+        double effect = 1.0;
+        for (const Mod& e : build.mods.mods())
+            if (e.stat == "StormEffectPerUse" && build.mods.applies(e, ctx))
+                effect += e.value / 100.0 * std::min(std::stod(e.group), casts * constants::kRecentlySeconds);
+        const double metres = std::clamp(build.config.var("metres from the dummy").value_or(kProximity), 0.0, kStormDistance);
+        Mod damage;
+        damage.stat = "Damage";
+        damage.type = ModType::Additional;
+        damage.value = kStormDamage * metres / kStormDistance * effect * up;
+        damage.requiredTags = kStormTags;
+        damage.source = windfield->source + " (Storm)";
+        state.mods.add(std::move(damage));
+        Mod speed;
+        speed.stat = "ProjectileSpeed";
+        speed.type = ModType::Increased;
+        speed.value = kStormProjectileSpeed * effect * up;
+        speed.requiredTags = kStormTags;
+        speed.source = windfield->source + " (Storm)";
+        state.mods.add(std::move(speed));
+        notes += std::format("Storm up {:.0f}% of the time, x{:.2f} effect, {:g} m from the dummy. ", up * 100.0, effect, metres);
+    }
+    SkillDpsResult r = calculateMainOnly(state);
+    if (obliterate) {
+        const double share = oneCastEvery(obliterate->value);
+        BuildState enhanced = state;
+        enhanced.config.flags["enhanced by obliterate"] = true;
+        enhanced.config.vars["obliterate share"] = share;
+        for (const char* from : {"physical", "fire", "cold", "lightning"}) {
+            Mod m;
+            m.stat = "ConvertDamage";
+            m.type = ModType::Base;
+            m.value = 100.0;
+            m.group = std::string(from) + ">erosion";
+            m.source = "Obliterate";
+            enhanced.mods.add(std::move(m));
+        }
+        blendResults(r, calculateMainOnly(enhanced), share);
+        notes += std::format("Obliterate on {:.0f}% of {:.2f} casts a second. ", share * 100.0, casts);
+    }
+    if (ash && casts > 0.0) {
+        constexpr double kAshDamage = 30.0;
+        const double lasts = std::stod(ash->group);
+        const double share = lasts / std::max(ash->value / casts, lasts + 1.0 / casts);
+        BuildState burning = state;
+        Mod noCrit;
+        noCrit.stat = "CannotCrit";
+        noCrit.type = ModType::Flag;
+        noCrit.value = 1.0;
+        noCrit.source = "Ash";
+        burning.mods.add(std::move(noCrit));
+        Mod fire;
+        fire.stat = "Damage";
+        fire.type = ModType::Additional;
+        fire.value = kAshDamage;
+        fire.damageTypes = bit(DamageType::Fire);
+        fire.source = "Ash";
+        burning.mods.add(std::move(fire));
+        blendResults(r, calculateMainOnly(burning), share);
+        notes += std::format("Ash up {:.0f}% of the time. ", share * 100.0);
+    }
+    r.breakdown.add("DPS", notes);
+    return r;
+}
+
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
-    SkillDpsResult r = calculateMainOnly(build);
+    SkillDpsResult r = calculateWithCastShares(build);
     // A Spirit Magus with an Empower Skill's Growth: the time up and the time down, each at its own Stage (owner, 2026-11-04).
     if (build.magusEmpowerDown) {
         const SkillDpsResult down = calculateMainOnly(*build.magusEmpowerDown);

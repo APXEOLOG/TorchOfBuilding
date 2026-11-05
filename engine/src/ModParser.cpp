@@ -377,6 +377,7 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"the supported skill cannot inflict wilt", "CannotInflictWilt"},
         {"this skill cannot inflict wilt", "CannotInflictWilt"},
         {"cannot inflict wilt", "CannotInflictWilt"},
+        {"cannot inflict critical strike", "CannotCrit"},
         // "Critical Strikes cannot deal additional damage": a crit hits for x1 (owner, 2026-11-03).
         {"critical strikes cannot deal additional damage", "NoCritDamage"},
         // The Coward's Counterfire: the dummy is an Elite, so its armor is ignored (owner, 2026-11-05).
@@ -484,8 +485,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(skill cost|minion|minions|barrier|defense|xp|avoid|immune|regenerates|restores|blessing duration|)"
            R"(parabolic|knockback|movement distance|refractions?|blind|slow|max charges|damage over time taken|damage taken|crowd control|ailment duration|)"
            R"(beam length|spirit magi|spirit magi's|harmonious field)\b)"),
-        // Precise: Rejuvenation only regenerates Life, and does not count as one of your Auras (owner, 2026-10-29).
-        re(R"(^(homing frost bolt:|has lv\. [\d.]+ precise: rejuvenation|removes the effect when no longer standing still|)"
+        re(R"(^(homing frost bolt:|removes the effect when no longer standing still|)"
            R"(deals \d+-\d+ |generates \d+ additional|base condensation time|cast speed affects|)"
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
@@ -527,10 +527,10 @@ const std::vector<std::regex>& inertPatterns() {
            R"(when defeating an enemy outside the divine realm|when there are no enemies in the divine realm|)"
            R"(desecration only affects elites|up to \d+ elites within|when inflicting desecration on an elite for the first time|)"
            R"(inflicts desecration on yourself|desecration gains an additional base effect: .* for every [\d.]+% of life the target loses|)"
+           // Almighty ("Own massive Energy"): the chest's Energy, read by the loader (owner, 2026-11-05).
+           R"(almighty$|)"
            // Hero Trait Level: the trait levels in a build are the game's, already raised by it (owner, 2026-10-29).
            R"(\+?\d+ to hero trait level$|)"
-           // Kismet: Deeproot. tlidb: an Aura of 8% Life Regeneration a second (counted by no Aura-count line yet).
-           R"(obtain a lv\. \d+ precise: rejuvenation buff$|)"
            // True Flame Immolation's refill, read from its card by the loader.
            R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
@@ -1735,6 +1735,14 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
+        // Strayed Healer's Waistguard: a chance of one more stack is that share of a stack on each application.
+        r.push_back(Rule{re(std::string("^") + kNum + R"(% chance to inflict an additional stack of (ignite|wilt|trauma)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("AilmentExtraStacks", ModType::Base, std::stod(m[1].str()) / 100.0);
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // "+50% Ignite Duration": Ailment Duration for that ailment only (owner); "+15% additional Ignite Duration"
         // (Burning Shot: Combustion) is its own multiplier.
         r.push_back(Rule{re(std::string("^") + kNum + R"(% (additional )?(ignite|wilt|trauma) duration$)"),
@@ -2131,7 +2139,7 @@ const std::vector<Rule>& rules() {
         // "Adds 12% of Elemental Damage as Erosion Damage": each of Fire, Cold and Lightning gains it.
         // Prophet: Mind Blade leaves out the "of" ("Adds 30% Physical Damage as Cold Damage when not wielding ...").
         r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% (?:of )?(physical|fire|cold|lightning|erosion|elemental) damage (?:as|to) )"
-                                                          R"(((?:physical|fire|cold|lightning|erosion)(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion))*) damage$)"),
+                                                          R"(((?:physical|fire|cold|lightning|erosion)(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion))*) damage( during multistrike)?$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              static const std::regex kType(R"(physical|fire|cold|lightning|erosion)");
                              const std::string to = m[3].str();
@@ -2140,7 +2148,8 @@ const std::vector<Rule>& rules() {
                                                                        : std::vector<std::string>{m[2].str()};
                              for (const std::string& f : from)
                                  for (auto it = std::sregex_iterator(to.begin(), to.end(), kType); it != std::sregex_iterator(); ++it) {
-                                     Mod mod = make("GainAs", ModType::Base, std::stod(m[1].str()));
+                                     // "... during Multistrike" (Devouring Tide): only on a chain's attacks with a count (SkillDps).
+                                     Mod mod = make(m[4].matched ? "MultistrikeGainAs" : "GainAs", ModType::Base, std::stod(m[1].str()));
                                      mod.group = f + ">" + it->str();
                                      out.push_back(std::move(mod));
                                  }
@@ -5377,6 +5386,7 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "unfired frost bolt")) return "unfired bolts";
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
     if (contains(v, "aura")) return "auras";
+    if (v == "evasion you have") return "evasion";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
     if (v == "stack of buffs" || v == "stack of buff" || v == "stacks of buffs") return "skill buff stacks";
@@ -5436,6 +5446,233 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         static const std::regex kDamage = re(R"(^nourishment: when using a skill, \+?([\d.]+)% additional damage dealt by this skill\. lasts [\d.]+ ?s and stacks up to (\d+) time\(s\)\.?$)");
         const std::string whole = normalizeText(std::string(line));
         std::smatch nm;
+        // Shamed, Ruinous Star and Heart of the Storm (owner, 2026-11-05): SkillDps works out each from the casts a second.
+        static const std::regex kMomentum = re(
+            R"(^(?:\[momentum\] )?\+?([\d.]+)% additional attack damage for the next main skill every ([\d.]+) ?s\. refreshes the interval on defeat\.?$)");
+        if (std::regex_match(whole, nm, kMomentum)) {
+            Mod mod = make("MomentumDamage", ModType::Base, std::stod(nm[1].str()));
+            mod.group = nm[2].str();
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        static const std::regex kObliterate = re(R"(^every ([\d.]+) ?s, your next non-channeled main skill is enhanced by obliterate$)");
+        static const std::regex kWindfield = re(R"(^automatically generates a windfield centered on yourself for ([\d.]+) ?s\. cooldown: ?([\d.]+) ?s$)");
+        static const std::regex kStormEffect = re(R"(^for each attack horizontal projectile skill used recently, \+?([\d.]+)% storm effect\. stacks up to (\d+) times?(?:\(s\))?$)");
+        static const std::regex kDeteriorationTicks = re(
+            R"(^deterioration no longer deals true damage when it expires\. instead, it deals true damage once every ([\d.]+) ?s while it lasts\. the damage gains a ([\d.]+)% additional damage increment each time, up to (\d+) times?(?:\(s\))?$)");
+        static const std::regex kNeedsObliterate = re(R"(^skills not enhanced by obliterate cannot inflict deterioration$)");
+        static const std::regex kGainStorm = re(R"(^you gain storm while inside the windfield$)");
+        if (std::regex_match(whole, nm, kObliterate)) {
+            Mod mod = make("ObliterateInterval", ModType::Base, std::stod(nm[1].str()));
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        if (std::regex_match(whole, nm, kWindfield) || std::regex_match(whole, nm, kStormEffect)) {
+            const bool windfield = whole.find("windfield") != std::string::npos;
+            Mod mod = make(windfield ? "WindfieldDuration" : "StormEffectPerUse", ModType::Base, std::stod(nm[1].str()));
+            mod.group = nm[2].str();
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        if (std::regex_match(whole, nm, kDeteriorationTicks)) {
+            Mod mod = make("DeteriorationTicks", ModType::Base, std::stod(nm[2].str()));
+            mod.group = nm[1].str() + "|" + nm[3].str();
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        const bool needsObliterate = std::regex_match(whole, nm, kNeedsObliterate);
+        if (needsObliterate || std::regex_match(whole, nm, kGainStorm)) {
+            Mod mod = make(needsObliterate ? "DeteriorationNeedsObliterate" : "StormSource", ModType::Flag, 1.0);
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Golden Touch (owner, 2026-11-05): the Elixir still needs its charges, this only automates it, and the engine already
+        // has Elixirs used as they charge.
+        static const std::regex kGoldenTouch = re(R"(^triggers the elixir skill in the second slot when casting a main skill\. interval: ?[\d.]+ ?s$)");
+        if (std::regex_match(whole, nm, kGoldenTouch)) {
+            result.ok = true;
+            result.inert = true;
+            return result;
+        }
+        // Hot Night's Embrace (tlidb hover; owner, 2026-11-05): SkillDps works out Ash's share of the time.
+        static const std::regex kAsh = re(R"(^every (\d+) times?(?:\(s\))? a fire skill is cast, gains ash for ([\d.]+) ?s$)");
+        if (std::regex_match(whole, nm, kAsh)) {
+            Mod mod = make("AshEvery", ModType::Base, std::stod(nm[1].str()));
+            mod.group = nm[2].str();
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Realm Beyond Reach (tlidb hovers; owner, 2026-11-05): Build.cpp counts the stacks. group = the constellation.
+        static const std::regex kConstellation = re(
+            R"(^gains 1 stack of (aquarius|hercules|scutum) for each corrosion affix on equipped legendary gear\. gains \1 flash when having at least (\d+) stacks?(?:\(s\))? of \1$)");
+        if (std::regex_match(whole, nm, kConstellation)) {
+            Mod mod = make("Constellation", ModType::Base, std::stod(nm[2].str()));
+            mod.group = nm[1].str();
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Crimson Gash and Heart of Animitta (owner, 2026-11-05): SkillDps works out each over the casts.
+        static const std::regex kGash = re(R"(^when consuming terra charge, gains (\d+) stacks?(?:\(s\))? of gash for every (\d+) stacks?(?:\(s\))? of terra charge consumed$)");
+        if (std::regex_match(whole, nm, kGash)) {
+            Mod mod = make("GashPerTerraCharge", ModType::Base, std::stod(nm[1].str()));
+            mod.group = nm[2].str();
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        static const std::regex kFinisherPoints = re(R"(^gains (\d+) combo points?(?:\(s\))? on critical strike from combo finishers\..*$)");
+        if (std::regex_match(whole, nm, kFinisherPoints)) {
+            Mod mod = make("ComboPointOnFinisherCrit", ModType::Base, std::stod(nm[1].str()));
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Legendary Soldier Spectacles (tlidb hovers; owner, 2026-11-05): Build.cpp adds Notoriety and Renown. Giantism is only size.
+        static const std::regex kArena = re(R"(^creates an arena after using a mobility skill\. interval: ?[\d.]+ ?s$)");
+        static const std::regex kRenown = re(R"(^gains 1 stack of renown every [\d.]+ ?s while inside the arena\. renown lasts for [\d.]+ ?s$)");
+        static const std::regex kRenownArmor = re(R"(^ignores enemy armor when you have at least (\d+) stacks?(?:\(s\))? of renown$)");
+        // Ralph's Dreadcrest (tlidb hover; owner, 2026-11-05): SkillDps works out Laceration.
+        static const std::regex kLaceration = re(R"(^gains 1 stack of laceration when inflicting trauma$)");
+        static const std::regex kLacerationEffect = re(R"(^\+?([\d.]+)% laceration effect for each stack of trauma$)");
+        if (whole == "enemies with notoriety have giantism") {
+            result.ok = true;
+            result.inert = true;
+            return result;
+        }
+        const bool arena = std::regex_match(whole, nm, kArena), renown = !arena && std::regex_match(whole, nm, kRenown);
+        if (arena || renown || std::regex_match(whole, nm, kLaceration)) {
+            Mod mod = make(arena ? "ArenaSource" : renown ? "RenownSource" : "LacerationSource", ModType::Flag, 1.0);
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        if (std::regex_match(whole, nm, kRenownArmor)) {
+            Mod mod = make("IgnoreEnemyArmor", ModType::Flag, 1.0);
+            mod.conditions.push_back({"", false, "renown stacks", std::stod(nm[1].str())});
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        if (std::regex_match(whole, nm, kLacerationEffect)) {
+            Mod mod = make("LacerationEffectPerTrauma", ModType::Base, std::stod(nm[1].str()));
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Supreme Throne (tlidb hover): Throne is +1% additional Channeled Skill Damage per stack. ASSUMED: at max on the dummy.
+        static const std::regex kThrone = re(R"(^gains \d+ (?:stacks? of )?throne (?:at max channeled stacks|every [\d.]+ ?s when channeling), up to (\d+) stacks$)");
+        if (std::regex_match(whole, nm, kThrone)) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Channeled);
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Frozen Will: like the other gear triggers, Shattering's own damage is not counted (owner, 2026-11-03).
+        static const std::regex kShattering = re(R"(^hitting a frostbitten enemy triggers shattering\. interval: ?[\d.]+ ?s$)");
+        if (std::regex_match(whole, nm, kShattering)) {
+            result.ok = true;
+            result.inert = true;
+            return result;
+        }
+        // The Three Saints (tlidb hover; owner, 2026-11-05): SkillDps works out the levels, the pick and the forced conversion.
+        static const std::regex kSaintsLevels = re(R"(^cold, lightning,? and fire skill levels no longer provide skill level bonuses\.?$)");
+        static const std::regex kSaintsDamage = re(
+            R"(^\+?([\d.]+)% additional spell hit damage of the corresponding element for every 1 cold, lightning,? or fire skill level(?:\(s\))? \(multiplies\)\. stacks up to 9 times?(?:\(s\))?$)");
+        static const std::regex kSaintsPick = re(R"(^when casting a spell, randomly chooses an element and forcibly converts all hit damage to that elemental damage\..*$)");
+        static const std::regex kSaintsResistance = re(R"(^\+1 to corresponding elemental skill level for every ([\d.]+)% effective elemental resistance you have$)");
+        const bool saintsLevels = std::regex_match(whole, nm, kSaintsLevels), saintsPick = !saintsLevels && std::regex_match(whole, nm, kSaintsPick);
+        if (saintsLevels || saintsPick) {
+            Mod mod = make(saintsLevels ? "ElementalLevelsNoBonus" : "SaintsConversion", ModType::Flag, 1.0);
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        const bool saintsDamage = std::regex_match(whole, nm, kSaintsDamage);
+        if (saintsDamage || std::regex_match(whole, nm, kSaintsResistance)) {
+            Mod mod = make(saintsDamage ? "SaintsDamage" : "SaintsLevelPerResistance", ModType::Base, std::stod(nm[1].str()));
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Silent Monologue (tlidb hover; owner, 2026-11-05): Extremity's hits deal only their highest or lowest value.
+        // ASSUMED: Reap What You Sow's Unlucky Damage is always up, as a Min Damage hit comes well within its 8 s. Piece for
+        // the Crown changes Evade only.
+        static const std::regex kExtremity = re(R"(^has extremity when evasion is no less than (\d+)$)");
+        static const std::regex kReap = re(R"(^while having extremity, gains unlucky damage when dealing min damage\. lasts [\d.]+ ?s$)");
+        static const std::regex kCrown = re(R"(^while having extremity, gains lucky evading and -[\d.]+% evade upper limit when dealing max damage\. lasts [\d.]+ ?s$)");
+        if (std::regex_match(whole, nm, kCrown)) {
+            result.ok = true;
+            result.inert = true;
+            return result;
+        }
+        const bool extremity = std::regex_match(whole, nm, kExtremity);
+        if (extremity || std::regex_match(whole, nm, kReap)) {
+            Mod mod = make(extremity ? "Extremity" : "UnluckyDamage", ModType::Flag, 1.0);
+            mod.conditions.push_back({"", false, "evasion", extremity ? std::stod(nm[1].str()) : 100000.0});
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Precise: Rejuvenation (Kismet: Deeproot and gear) only regenerates Life, and counts as an Aura affecting you
+        // (owner, 2026-11-05).
+        static const std::regex kRejuvenation = re(R"(^(?:obtain|has) a? ?lv\. \d+ precise: rejuvenation(?: buff| (while standing still))$)");
+        if (std::regex_match(whole, nm, kRejuvenation)) {
+            Mod mod = make("ExtraAura", ModType::Flag, 1.0);
+            if (nm[1].matched) mod.conditions.push_back({"standing still while attacking"});
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Magmaskull (owner, 2026-11-05): SkillDps works out when the enemy is at Max Affliction.
+        static const std::regex kMaxAffliction = re(R"(^\+?([\d.]+)% additional hit fire damage to enemies with max affliction$)");
+        if (std::regex_match(whole, nm, kMaxAffliction)) {
+            Mod mod = make("MaxAfflictionHitDamage", ModType::Additional, std::stod(nm[1].str()));
+            mod.damageTypes = bit(DamageType::Fire);
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
+        // Vajra Handguards (owner, 2026-11-05): the Infiltrations add up, +25% each is +75% with all three. Exact: one that
+        // is up part of the time counts for that share.
+        static const std::regex kVajra = re(R"(^\+?([\d.]+)% additional combo finisher damage to an enemy for every infiltration effect the enemy has$)");
+        if (std::regex_match(whole, nm, kVajra)) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(nm[1].str()));
+            mod.conditions.push_back({"combo finisher"});
+            PerStat per;
+            per.var = "infiltration effects";
+            per.exact = true;
+            mod.per = per;
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
         // Contained Mind (owner, 2026-11-05; the same on the cn page): each troop skill summons 1, the map's max unchanged,
         // and the multiplier counts the troops those skills have out. Read whole, before preprocess().
         static const std::regex kContained = re(
@@ -5684,6 +5921,20 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // "Damage penetrates 35% Elemental Resistance of Frostbitten enemies": a condition on the target.
     static const std::regex kPenOf = re(R"(^(damage penetrates .*resistance) of (\w+) enemies$)");
     if (std::regex_match(s, m, kPenOf)) s = m[1].str() + " against " + m[2].str() + " enemies";
+
+    // Vow's Grasp (owner, 2026-11-05): exactly 1 Aura.
+    static const std::regex kOneAura = re(R"( when the character is only affected by 1 aura$)");
+    if (std::regex_search(s, m, kOneAura)) {
+        conditions.push_back({"", false, "auras", 1.0});
+        conditions.push_back({"", true, "auras", 2.0});
+        s = trim(m.prefix().str());
+    }
+    // Strayed Healer's Waistguard (owner, 2026-11-05): true unless the build has a Restoration Skill (Build.cpp).
+    static const std::regex kNoRestoration = re(R"( if you haven't used any restoration skills recently$)");
+    if (std::regex_search(s, m, kNoRestoration)) {
+        conditions.push_back({"used restoration skill recently", true});
+        s = trim(m.prefix().str());
+    }
 
     // "for combo <stage>", left by preprocess wherever it sits in the line: true while that stage is worked out.
     static const std::regex kComboStage = re(R"( for combo (starter \d|starter|finisher)\b)");

@@ -274,7 +274,15 @@ int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
     constexpr TagMask kSummonsNothing = bit(SkillTag::Support) | bit(SkillTag::Empower) | bit(SkillTag::Aura);
     if ((tags & bit(SkillTag::Summon)) && !(tags & kSummonsNothing)) tags |= bit(SkillTag::Minion);
     EvalContext ctx{tags, 0, &b.config};
-    return base + static_cast<int>(b.mods.sum(ModType::Base, {"SkillLevel"}, ctx));
+    double levels = b.mods.sum(ModType::Base, {"SkillLevel"}, ctx);
+    // The Three Saints: "Cold, Lightning, and Fire Skill Levels no longer provide Skill Level bonuses".
+    if (b.mods.flag("ElementalLevelsNoBonus", ctx)) {
+        constexpr TagMask kElements = bit(SkillTag::Fire) | bit(SkillTag::Cold) | bit(SkillTag::Lightning);
+        for (const Mod& m : b.mods.mods())
+            if (m.stat == "SkillLevel" && m.type == ModType::Base && ((m.requiredTags | m.anyTags) & kElements) && b.mods.applies(m, ctx))
+                levels -= b.mods.effectiveValue(m, ctx);
+    }
+    return base + static_cast<int>(levels);
 }
 
 // Level-table text for a skill at `level` (tables stop at 40; damaging skills repeat level 20 above 20).
@@ -292,6 +300,7 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 // Modification halves the count once, rounding up, after the map's cap (owner, 2026-11-03: 6 becomes 3). ASSUMED: never
 // fewer than 1.
 constexpr int kMaxSyntheticTroopsInMap = 6;
+constexpr double kMaxChestEnergy = 122.0;
 constexpr int kSupportSlots = 5;
 // A troop skill's lines at its level; Summon Grim Phantom has no level table on tlidb, only its card's last block.
 nlohmann::json troopText(const nlohmann::json& card, int level) {
@@ -1395,7 +1404,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     const nlohmann::json wornItems = build.value("items", nlohmann::json::array());
     int plainRings = 0;
     for (const auto& item : wornItems) {
-        energy += item.value("energy", 0.0);
+        // Almighty ("Own massive Energy"): the chest's Energy at its max (owner, 2026-11-05).
+        const nlohmann::json itemLines = item.value("lines", nlohmann::json::array());
+        const bool almighty = std::ranges::any_of(itemLines, [](const nlohmann::json& l) { return l.is_string() && l.get<std::string>() == "Almighty"; });
+        energy += almighty ? kMaxChestEnergy : item.value("energy", 0.0);
         const std::string slot = item.value("slot", "");
         const int ringSlotSide = slot == "Ring 1" ? 1 : slot == "Ring 2" ? 2 : slot == "Ring" ? ++plainRings : 0;
         const std::string source = "Gear: " + slot + ": " + item.value("name", "");   // "Gear: Main Hand: Headless Cleric Wand"
@@ -1771,6 +1783,77 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     for (const Mod& m : b.mods.mods())
         if (std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "you are ignited"; }))
             b.config.flags.try_emplace("you are ignited", false);
+    // Realm Beyond Reach (tlidb hovers; owner, 2026-11-05): a stack for each Corrosion affix, the purple lines of the Legendary Gear
+    // worn, up to 10. Config "corrosion affixes" sets the count. At its threshold a Flash triggers every Lv. 20 skill of its kind in
+    // the game. ASSUMED: the player's own, not the followers' Tartarus ones; a Dew is up for its duration in each Interval;
+    // Scutum and Defensive Skills change no damage; each stack's "additional" Elixir Skill Effect adds.
+    std::vector<std::pair<std::string, double>> constellations;
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "Constellation") constellations.emplace_back(m.group, m.value);
+    if (!constellations.empty()) {
+        constexpr double kMaxConstellationStacks = 10.0, kFlashLevel = 20.0;
+        double purple = 0.0;
+        for (const auto& item : wornItems) {
+            const nlohmann::json legendary = item.value("craft", nlohmann::json::object()).value("legendary", nlohmann::json::object());
+            for (const char* part : {"lines", "choices"})
+                for (const auto& line : legendary.value(part, nlohmann::json::array()))
+                    if (line.is_object() && line.value("corroded", false)) purple += 1.0;
+        }
+        b.config.vars.try_emplace("corrosion affixes", purple);
+        const double stacks = std::min(kMaxConstellationStacks, b.config.var("corrosion affixes").value_or(0.0));
+        auto flash = [&](const char* tag, double interval) {
+            for (const auto& [key, card] : data.skills.items()) {
+                const std::string name = card.value("name", key);
+                const nlohmann::json cardTagNames = card.value("tags", nlohmann::json::array());
+                if (std::ranges::find(cardTagNames, nlohmann::json(tag)) == cardTagNames.end() || (cardTags(card) & bit(SkillTag::Support)) ||
+                    name.find("Tartarus") != std::string::npos)
+                    continue;
+                Mod trigger;
+                trigger.stat = "TriggeredSkill";
+                trigger.value = kFlashLevel;
+                trigger.group = name;
+                trigger.source = "Flash";
+                b.mods.add(trigger);
+                trigger.stat = "TriggeredSkillInterval";
+                trigger.value = interval;
+                b.mods.add(trigger);
+            }
+        };
+        for (const auto& [name, threshold] : constellations) {
+            if (name == "aquarius") {
+                addLine(b, "+10% Elixir Skill Duration", "Aquarius", {.multiplier = stacks});
+                addLine(b, "-7% additional Elixir Skill Effect", "Aquarius", {.multiplier = stacks});
+                if (stacks < threshold) continue;
+                constexpr double kDewInterval = 6.0;
+                static const std::regex kLasts(R"(^Lasts for ([\d.]+) ?s\.?$)");
+                const EvalContext elixir{bit(SkillTag::Elixir), 0, &b.config};
+                const double longer = (1.0 + b.mods.sum(ModType::Increased, {"SkillEffectDuration"}, elixir) / 100.0) *
+                                      b.mods.more({"SkillEffectDuration"}, elixir);
+                const double effect = (1.0 + b.mods.sum(ModType::Increased, {"ElixirEffect"}, elixir) / 100.0) * b.mods.more({"ElixirEffect"}, elixir);
+                for (const auto& [key, card] : data.skills.items()) {
+                    const std::string skill = card.value("name", key);
+                    if (!skill.ends_with(" Dew") || !(cardTags(card) & bit(SkillTag::Elixir))) continue;
+                    const nlohmann::json text = levelText(card, static_cast<int>(kFlashLevel));
+                    double lasts = 0.0;
+                    std::smatch dm;
+                    for (const auto& l : text)
+                        if (const std::string line = l.is_string() ? l.get<std::string>() : ""; std::regex_match(line, dm, kLasts)) lasts = std::stod(dm[1].str());
+                    const double up = std::min(1.0, lasts * longer / kDewInterval);
+                    for (const auto& l : text) {
+                        // The Elixir Effect's lines: those of its "+N" or "-N" form.
+                        const std::string line = l.is_string() ? l.get<std::string>() : "";
+                        if (line.starts_with("+") || line.starts_with("-")) addLine(b, line, "Aquarius Flash: " + skill, {.multiplier = up * effect});
+                    }
+                }
+            } else if (name == "hercules") {
+                addLine(b, "+10% Empower Skill Duration", "Hercules", {.multiplier = stacks});
+                addLine(b, "-2 to Empower Skill Level", "Hercules", {.multiplier = stacks});
+                if (stacks >= threshold) flash("Empower", 12.0);
+            } else if (stacks >= threshold) {
+                flash("Defensive", 10.0);
+            }
+        }
+    }
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
     for (const Mod& m : b.mods.mods()) {
@@ -2220,9 +2303,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         for (std::size_t i = first; i < b.mods.mods().size(); ++i)
             b.mods.mutableMods()[i].conditions.insert(b.mods.mutableMods()[i].conditions.end(), conditions.begin(), conditions.end());
     }
-    // "When affected by 5 or more Auras": your own Auras, from the passive slots and items. ASSUMED: no other source
-    // (a follower's or ally's Aura) counts; Config "auras" sets the count.
-    if (!b.config.var("auras")) b.config.vars["auras"] = auras;
+    // "When affected by 5 or more Auras" counts all Auras (owner, 2026-11-05): those of the passive slots and items here,
+    // Precise: Rejuvenation once the Config's flags are in (below). No follower's skill pool has an Aura; one a follower's
+    // line grants counts as an item's. Config "auras" sets the count.
+    const bool aurasSet = b.config.var("auras").has_value();
+    if (!aurasSet) b.config.vars["auras"] = auras;
 
     // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
     // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
@@ -2386,6 +2471,39 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Movement (owner, 2026-10-27): "standing still while attacking" is on by default; "moved recently" is on when the
     // build has lines that read it (players with on-move effects move). The Config turns either off.
     b.config.flags.try_emplace("standing still while attacking", true);
+    if (b.main.tags & bit(SkillTag::Terra)) b.config.flags.try_emplace("cast terra at full charges", false);
+    // Legendary Soldier Spectacles (tlidb hovers; owner, 2026-11-05): with a Mobility Skill the build is inside the Arena all the
+    // time. The dummy, an Elite, has 1 stack of Notoriety, not Low-Life, so no doubling. Renown sits at its 3 stacks plus the
+    // Arena's 1, Config "renown stacks" sets it. Both are Aura Statuses. ASSUMED: neither counts as an Aura affecting you.
+    const auto hasStat = [&](std::string_view stat) {
+        return std::ranges::any_of(b.mods.mods(), [&](const Mod& m) { return m.stat == stat; });
+    };
+    if (b.mobility && hasStat("ArenaSource")) {
+        for (const char* line : {"+2000 Critical Strike Rating", "+100% Critical Strike Damage", "+20% Attack and Cast Speed"})
+            addLine(b, line, "Notoriety", {.effectStat = "AuraEffect"});
+        if (hasStat("RenownSource")) {
+            b.config.vars.try_emplace("renown stacks", 4.0);
+            const std::size_t first = b.mods.mods().size();
+            for (const char* line : {"+20 Attack Critical Strike Rating", "+24% Critical Strike Damage", "+7% additional damage"})
+                addLine(b, line, "Renown", {.effectStat = "AuraEffect"});
+            for (std::size_t i = first; i < b.mods.mods().size(); ++i) {
+                PerStat per;
+                per.var = "renown stacks";
+                b.mods.mutableMods()[i].per = per;
+            }
+        }
+    }
+    // "if you haven't used any Restoration Skills recently" holds unless the build has one (owner, 2026-11-05).
+    if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
+            return std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "used restoration skill recently"; });
+        })) {
+        bool restoration = false;
+        for (const auto& s : skills.value("active", nlohmann::json::array()))
+            if (const nlohmann::json* card = s.is_object() && s.value("enabled", true) ? data.skill(s.value("name", "")) : nullptr;
+                card && (cardTags(*card) & bit(SkillTag::Restoration)))
+                restoration = true;
+        b.config.flags.try_emplace("used restoration skill recently", restoration);
+    }
     // Sentry builds keep casting their Sentry skill (owner, 2026-10-30): on unless switched off, shown when a line reads it.
     if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
             return std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "sentry skill cast recently"; });
@@ -2493,6 +2611,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
     b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");
+    if (!aurasSet)
+        for (const Mod& m : b.mods.mods())
+            if (m.stat == "ExtraAura" &&
+                std::ranges::all_of(m.conditions, [&](const Condition& c) { return b.config.flag(c.flag) != c.negate; }))
+                b.config.vars["auras"] += 1.0;
     // Two weapons held: dual wielding, whatever the Config says (as SkillDps), so its block and "while Dual Wielding"
     // lines reach the defences too.
     if (b.weapons.size() >= 2) b.config.flags["dual wielding"] = true;
