@@ -379,6 +379,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"cannot inflict wilt", "CannotInflictWilt"},
         // "Critical Strikes cannot deal additional damage": a crit hits for x1 (owner, 2026-11-03).
         {"critical strikes cannot deal additional damage", "NoCritDamage"},
+        // The Coward's Counterfire: the dummy is an Elite, so its armor is ignored (owner, 2026-11-05).
+        {"ignores armor when an elite is nearby", "IgnoreEnemyArmor"},
         {"physical damage can't be converted to other types of damage", "NoPhysicalConversion"},
         {"physical damage cannot be converted to other types of damage", "NoPhysicalConversion"},
         {"unable to use empower skills", "NoEmpowerSkills"},
@@ -2261,6 +2263,10 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kColdPulseStacks = re(
         R"(^enemies \+?([\d.]+)% additional cold damage taken for every cold pulse hit they took recently\. lasts for [\d.]+ ?s\. stacks up to (\d+) time(?:\(s\)|s)?\.?$)");
     s = std::regex_replace(s, kColdPulseStacks, "cold pulse hit cold damage taken $1 cap $2");
+    // When Winter Comes (whole, before its "stacks" and "lasts" are split off).
+    static const std::regex kWinterStacks = re(
+        R"(^-([\d.]+)% elemental resistance for enemies when a barrage skill hits\. stacks up to (\d+) time(?:\(s\)|s)?\. lasts for [\d.]+ ?s\.?$)");
+    s = std::regex_replace(s, kWinterStacks, "barrage hit elemental resistance cut $1 cap $2");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
@@ -4812,6 +4818,94 @@ const std::vector<Rule>& wholeLineRules() {
                          }});
         r.push_back(Rule{re(R"(^you always receive \+?[\d.]+ ignite damage when there are enemies nearby$)"),
                          [flagMod](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("SelfIgnited", out); }});
+        // Dragon Breath Armor, corroded (owner, 2026-11-05): with Config "you are ignited". Your own line: troops keep the
+        // enemy's resistance.
+        r.push_back(Rule{re(R"(^damage ignores enemy fire resistance when you are ignited$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("IgnoreEnemyResistance", ModType::Flag, 1.0);
+                             mod.damageTypes = bit(DamageType::Fire);
+                             mod.conditions.push_back(Condition{"you are ignited"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Sun's Embrace (owner, 2026-11-05): multiplies the enemy's resistance after its "-X% Resistance" cuts, so negative
+        // resistance goes further negative; Penetration comes after (SkillDps enemyRes).
+        r.push_back(Rule{re(R"(^additionally increases ignited enemies'? fire resistance by ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("EnemyResistanceIncrease", ModType::Base, std::stod(m[1].str()));
+                             mod.damageTypes = bit(DamageType::Fire);
+                             mod.conditions.push_back(Condition{"ignited"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Sage's Insight (owner, 2026-11-05): each line counts when the Spell deals its type in any amount (SkillDps).
+        r.push_back(Rule{re(R"(^when a spell hit inflicts (fire|cold|lightning|erosion) damage, -([\d.]+)% (.+) resistance for the target for [\d.]+ ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("SpellHitResistanceCut", ModType::Base, std::stod(m[2].str()));
+                             mod.group = m[1].str();
+                             mod.requiredTags = bit(SkillTag::Spell);
+                             const std::string types = m[3].str();
+                             for (const auto& [name, type] : {std::pair{"fire", DamageType::Fire}, std::pair{"cold", DamageType::Cold},
+                                                              std::pair{"lightning", DamageType::Lightning},
+                                                              std::pair{"erosion", DamageType::Erosion}})
+                                 if (types.find(name) != std::string::npos) mod.damageTypes |= bit(type);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // When Winter Comes: at its max stacks on Barrage Skills (owner, 2026-11-05).
+        r.push_back(Rule{re(R"(^barrage hit elemental resistance cut ([\d.]+) cap (\d+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Penetration", ModType::Base, std::stod(m[1].str()) * std::stod(m[2].str()));
+                             mod.damageTypes = kElementalMask;
+                             mod.requiredTags = bit(SkillTag::Barrage);
+                             mod.group = kEnemyDebuffGroup;
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Alloy Covenant: always at Max Bond stacks (owner, 2026-11-05).
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional minion damage at max bond stacks$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Minion);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Each empty Support slot of a troop skill that is not the main skill (Build.cpp). No "(multiplies)", so they add.
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage for a non-main synthetic troop skill for each empty support skill slot this skill has$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make("NonMainTroopEmptySlotDamage", ModType::Base, std::stod(m[1].str())));
+                             return true;
+                         }});
+        // Minions' Multistrike (SkillDps troop block). Iron and Bloom: "additional" multiplies the increment, as yours
+        // (owner, 2026-11-05).
+        r.push_back(Rule{re(R"(^\+?([\d.]+)% minion multistrike chance$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MultistrikeChance", ModType::Base, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Minion);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^minions'? multistrikes deal ([\d.]+)% increasing damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MultistrikeIncrement", ModType::Base, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Minion);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^the damage of minion multistrikes increments by an additional ([\d.]+)%$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MultistrikeIncrement", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Minion);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+?(\d+) to the initial multistrike count for (synthetic troops|spirit magi)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MultistrikeInitialCount", ModType::Base, std::stod(m[1].str()));
+                             mod.requiredTags = bit(SkillTag::Minion) | bit(m[2].str() == "spirit magi" ? SkillTag::SpiritMagus : SkillTag::SyntheticTroop);
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // The dummy is an Elite (owner): "upon hitting an Elite" and "Elites nearby" effects are up while the build hits.
         r.push_back(Rule{re(std::string("^") + kNum + R"(% attack speed for [\d.]+ ?s upon hitting an elite\. effect cannot stack$)"),
                          [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
@@ -5342,6 +5436,24 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         static const std::regex kDamage = re(R"(^nourishment: when using a skill, \+?([\d.]+)% additional damage dealt by this skill\. lasts [\d.]+ ?s and stacks up to (\d+) time\(s\)\.?$)");
         const std::string whole = normalizeText(std::string(line));
         std::smatch nm;
+        // Contained Mind (owner, 2026-11-05; the same on the cn page): each troop skill summons 1, the map's max unchanged,
+        // and the multiplier counts the troops those skills have out. Read whole, before preprocess().
+        static const std::regex kContained = re(
+            R"(^the max minion quantity for each synthetic troop skill is 1, but \+?([\d.]+)% additional synthetic troop minion damage for each synthetic troop minion \(multiplies\)$)");
+        if (std::regex_match(whole, nm, kContained)) {
+            Mod one = make("OneMinionPerTroopSkill", ModType::Flag, 1.0);
+            Mod mod = make("Damage", ModType::Additional, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop);
+            PerStat per;
+            per.var = "synthetic troop minions";
+            per.multiplies = true;
+            mod.per = per;
+            one.source = mod.source = std::string(source);
+            result.mods.push_back(std::move(one));
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
         const bool bloom = std::regex_match(whole, nm, kBloomCooldown);
         if (bloom || std::regex_match(whole, nm, kUltimateDamage)) {
             Mod mod = make(bloom ? "FullBloomUltimateCooldown" : "Damage", bloom ? ModType::Base : ModType::Additional, std::stod(nm[1].str()));
@@ -5480,8 +5592,6 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         R"([+-]?[\d.]+% chance for the combo finisher of the supported skill to fire an additional beam per \+1 beams?\b.*|)"
         R"(the beams fired (?:and explosions caused )?by the skill can hit the same enemy\.?|)"   // read by Build.cpp
         // The minions' own damage and attacks are not counted.
-        R"([+-]?[\d.]+% additional damage for a non-main synthetic troop skill for each empty support skill slot this skill has|)"
-        R"([+-]?\d+ to the initial multistrike count for synthetic troops|)"
         // Losing Fervor Rating when the skill is unused: the main skill is always in use.
         R"(if the supported skill is not used within [\d.]+ ?s, lose [\d.]+ fervor rating every [\d.]+ ?s|)"
         // Curses on you have no damage effect (none of the items counts them yet).

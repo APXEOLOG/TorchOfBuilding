@@ -46,7 +46,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
-        "InflictColdInfiltration", "InflictDealtInfiltration", "OnlyDealDamage", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
+        "InflictColdInfiltration", "InflictDealtInfiltration", "OnlyDealDamage", "SpellHitResistanceCut", "EnemyResistanceIncrease", "IgnoreEnemyResistance", "IgnoreEnemyArmor", "OneMinionPerTroopSkill", "NonMainTroopEmptySlotDamage", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
         "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "GainAttackAggression", "AttackAggressionEffect", "Hasten",
         "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "NoMainStatDamage", "PhysicalTakenAsLightning", "HastenEffect", "LowestAttributeDamage", "Conspire", "JoinedForces", "AttackSpeed",
@@ -451,9 +451,28 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     };
     // The enemy's armor mitigation for a damage type, lowered by Juggernaut's "-10% additional Armor" stacks, which add
     // up (owner, 2026-11-02). ASSUMED: the mitigation scales with the Armor (exact at -100%, where it is gone).
-    auto enemyArmor = [&](DamageType t, const EvalContext& c) {
+    // After Armor Penetration from `d`. "Ignores Armor" (The Coward's Counterfire): the armor counts as 0 and Penetration
+    // does nothing (owner, 2026-11-05). It is your own line, so it is not in the troops' `d`.
+    auto enemyArmor = [&](const ModDB& d, DamageType t, const EvalContext& c) {
+        if (d.flag("IgnoreEnemyArmor", c)) return 0.0;
         return (t == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) *
-               std::max(0.0, 1.0 + db.sum(ModType::Increased, {"EnemyArmor"}, c) / 100.0);
+                   std::max(0.0, 1.0 + db.sum(ModType::Increased, {"EnemyArmor"}, c) / 100.0) -
+               d.sum(ModType::Base, {"ArmorPenetration"}, c);
+    };
+    // The enemy's resistance after Penetration. "-X% Resistance" cuts are read as Penetration, except where a line sets
+    // them apart: Sun's Embrace multiplies the resistance after the cuts and before true Penetration (owner, 2026-11-05).
+    // "ignores enemy Fire Resistance" (Dragon Breath Armor): it counts as 0 and Penetration does nothing (owner, 2026-11-05;
+    // needs a dummy check). Sun's Embrace has no cap (owner, 2026-11-05).
+    auto enemyRes = [&](const ModDB& d, const EvalContext& c) {
+        if (d.flag("IgnoreEnemyResistance", c)) return 0.0;
+        const double all = d.sum(ModType::Base, {"Penetration"}, c);
+        const double increase = d.sum(ModType::Base, {"EnemyResistanceIncrease"}, c);
+        if (increase == 0.0) return build.enemyResistance - all;
+        double cuts = 0.0;
+        for (const Mod& m : d.mods())
+            if (m.stat == "Penetration" && m.type == ModType::Base && m.group == kEnemyDebuffGroup && d.applies(m, c))
+                cuts += d.effectiveValue(m, c);
+        return (build.enemyResistance - cuts) * (1.0 + increase / 100.0) - (all - cuts);
     };
     // Goddess of Knowledge's Dirge: "The base main attribute no longer additionally increases damage".
     // Chromatic Shot: Lightchaser's "+25% additional damage ratio granted by the supported skill's main attribute".
@@ -1491,14 +1510,38 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.igniteChance = std::clamp(groupSum("AilmentChance", "ignite") / 100.0, 0.0, 1.0);
     // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
     // reduction does nothing here).
-    // Grasp of Truth: each Infiltration for a type the skill deals, after conversion and gains.
-    const auto dealsInfiltrationType = [&](DamageType type) {
-        if (!enemyGets("InflictDealtInfiltration")) return false;
+    // The types the skill deals in any amount: its own, its added damage, after conversion and gains.
+    const auto skillDeals = [&](DamageType type) {
         DamageByType unit{};
         unit[index(s.damageType)] = {1.0, 1.0};
+        for (DamageType t : kAllDamageTypeList) {
+            EvalContext tc = ctx;
+            tc.damageTypes = bit(t);
+            if (db.sum(ModType::Base, {"AddedDamageMax"}, tc) > 0.0) unit[index(t)] = {1.0, 1.0};
+        }
         const auto portions = withGained(applyConversions(unit, conversions));
         return std::ranges::any_of(portions, [&](const DamagePortion& p) { return p.type == type; });
     };
+    // Grasp of Truth: each Infiltration for a type the skill deals.
+    const auto dealsInfiltrationType = [&](DamageType type) { return enemyGets("InflictDealtInfiltration") && skillDeals(type); };
+    // Sage's Insight (owner, 2026-11-05): each line whose type the Spell deals cuts its three other types, so a skill
+    // dealing Fire and Cold cuts Fire once, Cold once, Lightning and Erosion twice. Cuts, read as Penetration. The Spell is
+    // yours: a troop skill's hits are its troops'.
+    if (!(s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus)))) {
+        EvalContext anyType = ctx;
+        anyType.damageTypes = kElementalMask | bit(DamageType::Erosion);
+        std::vector<Mod> cuts;
+        for (const Mod& m : db.mods())
+            if (m.stat == "SpellHitResistanceCut" && db.applies(m, anyType))
+                for (DamageType t : kAllDamageTypeList)
+                    if (damageTypeMaskFromString(m.group) == bit(t) && skillDeals(t)) {
+                        Mod cut = builtin("Penetration", ModType::Base, m.value, m.source);
+                        cut.damageTypes = m.damageTypes;
+                        cut.group = kEnemyDebuffGroup;
+                        cuts.push_back(std::move(cut));
+                    }
+        for (Mod& cut : cuts) db.add(std::move(cut));
+    }
     // Broken Dream reads this for its Cold Infiltration.
     cfg.flags["cursed by biting cold"] = cfg.flag("cursed") && std::ranges::find(build.curses, "Biting Cold") != build.curses.end();
     if (enemyGets("InflictFireInfiltration") || dealsInfiltrationType(DamageType::Fire)) {
@@ -1803,6 +1846,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         for (const Mod& m : db.mods())
             if ((m.requiredTags & bit(SkillTag::Minion)) || m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
                 m.stat == "CritDamageTaken" || (m.stat == "Penetration" && m.group == kEnemyDebuffGroup) ||
+                m.stat == "EnemyResistanceIncrease" ||
                 m.stat.starts_with("MinionAilment"))
                 troopDb.add(m);
             else if (const auto support = s.troopSupportTags.find(m.source); support != s.troopSupportTags.end()) {
@@ -2203,7 +2247,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     fc.damageTypes = bit(t);
                     double v = p.damage.avg() * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage"}, hc) / 100.0) *
                                own.more({"Damage", "DotDamage"}, hc) * own.more({"DamageTaken"}, fc);
-                    if (t != DamageType::Physical) v *= 1.0 - (build.enemyResistance - own.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
+                    if (t != DamageType::Physical) v *= 1.0 - (enemyRes(own, fc)) / 100.0;
                     dot += v;
                 }
                 dot *= levelFactor * mainStatFactor(ms);
@@ -2222,8 +2266,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                            own.more({"Damage", "HitDamage"}, hc) * own.more({"DamageTaken", "HitDamageTaken"}, fc);
                 if (cfg.flag("frostbitten") && t == DamageType::Cold) v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(fc);
                 if (t != DamageType::Physical)
-                    v *= 1.0 - (build.enemyResistance - troopDb.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
-                v *= 1.0 - (enemyArmor(t, fc) - troopDb.sum(ModType::Base, {"ArmorPenetration"}, fc)) / 100.0;
+                    v *= 1.0 - (enemyRes(troopDb, fc)) / 100.0;
+                v *= 1.0 - enemyArmor(troopDb, t, fc) / 100.0;
                 hit += v;
             }
             const double rating = (s.minionCritRating + troopDb.sum(ModType::Base, {"CritRating"}, mc)) *
@@ -2239,7 +2283,27 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 if (s.minionSkills[j].nextBonusPct > 0.0 && perSecond[i] > 0.0 &&
                     normalizeText(s.minionSkills[j].nextSkill) == normalizeText(ms.name))
                     next *= 1.0 + s.minionSkills[j].nextBonusPct / 100.0 * std::min(1.0, perSecond[j] / perSecond[i]);
-            perTroop += perSecond[i] * hit * useHits(ms) * next;
+            // Minions' Multistrike works as yours (owner, 2026-11-05): a chain's extra attacks deal (1 + increment)^count at
+            // +20% Attack Speed, on Attack skills, with no chance unless a line gives it. A cooldown skill's chain costs no time.
+            double chainFactor = 1.0;
+            if (const double msChance = std::max(0.0, own.sum(ModType::Base, {"MultistrikeChance"}, mc) / 100.0);
+                msChance > 0.0 && (ms.tags & bit(SkillTag::Attack))) {
+                const double increment = own.sum(ModType::Base, {"MultistrikeIncrement"}, mc) / 100.0 * own.more({"MultistrikeIncrement"}, mc);
+                const double initial = std::floor(std::max(0.0, own.sum(ModType::Base, {"MultistrikeInitialCount"}, mc)));
+                const double full = std::floor(msChance), extra = msChance - full;
+                auto chain = [&](double length) {
+                    double total = 0.0;
+                    for (double k = 0; k < length; ++k) total += std::pow(1.0 + increment, std::min(k + initial, length - 1.0));
+                    return total;
+                };
+                const double damage = (1.0 - extra) * chain(full + 1.0) + extra * chain(full + 2.0);
+                const double speedInc = own.sum(ModType::Increased, {"AttackSpeed", "Speed"}, mc);
+                const double time = 1.0 + msChance * (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed) / 100.0);
+                chainFactor = ms.cooldown > 0.0 ? damage : damage / time;
+                r.breakdown.add("Troops", std::format("{}: Multistrike {:.0f}%, +{:.1f}% increment: x{:.3f}", ms.name, msChance * 100.0,
+                                                      increment * 100.0, chainFactor));
+            }
+            perTroop += perSecond[i] * hit * useHits(ms) * next * chainFactor;
             if (i == 0) {
                 r.averageHit = hit;
                 r.critChance = chance;
@@ -2295,7 +2359,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 double v = base * levelFactor * mainStatFactor(s.minionSkills[i]) * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) / 100.0) *
                            own.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) * own.more({"DamageTaken"}, dot);
                 if (a.type != DamageType::Physical)
-                    v *= 1.0 - (build.enemyResistance - own.sum(ModType::Base, {"Penetration"}, dot)) / 100.0;
+                    v *= 1.0 - (enemyRes(own, dot)) / 100.0;
                 perStack[i] = v;
             }
             if (total <= 0.0) continue;
@@ -2843,7 +2907,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double v = baseAvg * stacks * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                        afflictionFactor * (std::string_view(a.name) == "wilt" ? shotgunShare : 1.0);
             if (a.type != DamageType::Physical)
-                v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
+                v *= 1.0 - (enemyRes(db, dotCtx)) / 100.0;
             r.ailments.push_back({a.name, v, stacks, baseAvg});
             r.breakdown.add("Ailments", std::format("{}: base {:.4g}/s, {:.2f} stacks, +{:.0f}% inc, x{:.3f} additional, "
                                                     "affliction x{:.2f} -> {:.4g} DPS",
@@ -2868,7 +2932,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Damage over time that lasts a while after each cast (Melting Strike's 1 s): up that share of the time.
             if (s.dotDuration > 0.0) v *= std::min(1.0, r.castsPerSecond * s.dotDuration);
             if (s.damageType != DamageType::Physical)
-                v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, dotCtx)) / 100.0;
+                v *= 1.0 - (enemyRes(db, dotCtx)) / 100.0;
             r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
             r.breakdown.add("Damage over time", std::format("{}: {:.4g}/s, +{:.0f}% inc, x{:.3f} additional, affliction "
                                                             "x{:.2f} -> {:.4g} DPS",
@@ -3447,9 +3511,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     if (cfg.flag("frostbitten") && taken == DamageType::Cold)
                         v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(finalCtx);
                     if (taken != DamageType::Physical)
-                        v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, finalCtx)) / 100.0;
-                    v *= 1.0 - (enemyArmor(taken, finalCtx) -
-                                db.sum(ModType::Base, {"ArmorPenetration"}, finalCtx)) / 100.0;
+                        v *= 1.0 - (enemyRes(db, finalCtx)) / 100.0;
+                    v *= 1.0 - enemyArmor(db, taken, finalCtx) / 100.0;
                     const double onCritV = noCritDamage ? v
                                                         : v * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, historyCtx)) / 100.0) *
                                                               db.more({"CritHitDamage", "CritDamageTaken"}, historyCtx);
@@ -4062,11 +4125,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                1.0 + r.frostbiteRating / 100.0 * effect);
     }
     if (takenType != DamageType::Physical) {
-        const double res = build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, takenCtx);
+        const double res = enemyRes(db, takenCtx);
         factor(std::format("Enemy resistance {:.1f}%", res), 1.0 - res / 100.0);
     }
-    const double armor = enemyArmor(takenType, takenCtx) -
-                         db.sum(ModType::Base, {"ArmorPenetration"}, takenCtx);
+    const double armor = enemyArmor(db, takenType, takenCtx);
     factor(std::format("Enemy armor mitigation {:.1f}%", armor), 1.0 - armor / 100.0);
 
     // Converted and gained damage: each portion goes through its own type's scaling and mitigation, shown as one
@@ -4085,9 +4147,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (cfg.flag("frostbitten") && t == DamageType::Cold)
                 v *= 1.0 + r.frostbiteRating / 100.0 * frostbiteEffect(fc);
             if (t != DamageType::Physical)
-                v *= 1.0 - (build.enemyResistance - db.sum(ModType::Base, {"Penetration"}, fc)) / 100.0;
-            v *= 1.0 - (enemyArmor(t, fc) -
-                        db.sum(ModType::Base, {"ArmorPenetration"}, fc)) / 100.0;
+                v *= 1.0 - (enemyRes(db, fc)) / 100.0;
+            v *= 1.0 - enemyArmor(db, t, fc) / 100.0;
             return v;
         };
         DamageByType unit{};

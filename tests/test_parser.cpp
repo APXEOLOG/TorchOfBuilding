@@ -1831,7 +1831,7 @@ TEST_CASE("Owner's rulings of 2026-11-03: the lines they settle") {
     inert("Additionally generates a Beam that shoots in the opposite direction when channeling the supported skill");
     // 4. Synthetic Troops.
     CHECK(stat("Max Synthetic Troop Quantity +1").stat == "MaxSyntheticTroops");
-    inert("+1 to the initial Multistrike Count for Synthetic Troops");
+    CHECK(stat("+1 to the initial Multistrike Count for Synthetic Troops").stat == "MultistrikeInitialCount");
     // 5. Blur sources.
     CHECK(stat("+75% chance to gain Blur when casting a Terra Skill").conditions.at(0).flag == "has terra skill");
     CHECK(stat("+50% chance to gain Blur when Reaping").stat == "BlurSourceReaping");
@@ -2019,4 +2019,26 @@ TEST_CASE("Legendary lines of 2026-11-05") {
     CHECK(parseModLine("Inflicts Frostbites when dealing Cold Damage").ok);
     CHECK(parseModLine("Always Penetrates").inert);
     CHECK(parseModLine("+35% additional Returning Projectile Speed").inert);
+}
+
+TEST_CASE("Legendary lines read as no effect until 2026-11-05") {
+    for (const char* line : {
+             "When a Spell hit inflicts Fire Damage, -20% Cold, Lightning, and Erosion Resistance for the target for 3 s",
+             "-2% Elemental Resistance for enemies when a Barrage Skill hits. Stacks up to 6 time(s). Lasts for 2 s",
+             "Ignores Armor when an Elite is Nearby",
+             "Additionally increases Ignited enemies' Fire Resistance by 150%",
+             "Damage ignores enemy Fire Resistance when you are Ignited",
+             "+20% additional Minion Damage at Max Bond stacks",
+             "The damage of Minion Multistrikes increments by an additional 60%",
+             "The Max Minion Quantity for each Synthetic Troop Skill is 1, but +45% additional Synthetic Troop Minion Damage for each Synthetic Troop Minion (multiplies)",
+             "+50% additional damage for a Non-Main Synthetic Troop Skill for each empty Support Skill slot this skill has",
+             "+6% Minion Multistrike chance",
+             "Minions' Multistrikes deal 55% increasing damage(Max Active Divinity: 1)",
+             "+1 to the initial Multistrike Count for Spirit Magi"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+        CHECK_FALSE(r.mods.empty());
+    }
 }

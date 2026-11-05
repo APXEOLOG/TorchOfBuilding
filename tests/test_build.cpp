@@ -7007,3 +7007,127 @@ TEST_CASE("Legendary effects read from their cards and hover cards (2026-11-05)"
     const BuildState barefoot = run({legless});
     CHECK(std::ranges::any_of(barefoot.lines, [](const LineReport& l) { return l.error == "inactive: only with Boots equipped"; }));
 }
+
+TEST_CASE("Legendary rulings of 2026-11-05: resistance, armor and being Ignited") {
+    GameData data = attackData();
+    data.keystones = gameData().keystones;
+    auto run = [&](const char* skill, std::initializer_list<const char*> lines, std::initializer_list<const char*> flags = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return loadBuild(data, build);
+    };
+    auto hit = [&](std::initializer_list<const char*> lines, std::initializer_list<const char*> flags = {}) {
+        return calculateMainSkillDps(run("Test Bolt", lines, flags)).hitDps;
+    };
+    const double plain = hit({});
+    REQUIRE(plain > 0.0);
+
+    // Sage's Insight: each line counts when the Spell deals its type in any amount, and cuts the other three, so Test Bolt
+    // (Cold) with Fire added cuts Cold once, Fire once and Lightning twice.
+    const char* onFire = "When a Spell hit inflicts Fire Damage, -20% Cold, Lightning, and Erosion Resistance for the target for 3 s";
+    const char* onCold = "When a Spell hit inflicts Cold Damage, -20% Fire, Lightning, and Erosion Resistance for the target for 3 s";
+    const char* asFire = "Adds 30% of Cold Damage as Fire Damage";
+    const char* asLightning = "Adds 30% of Cold Damage as Lightning Damage";
+    CHECK(hit({onFire}) == Approx(plain));
+    CHECK(hit({onCold}) == Approx(plain));
+    CHECK(hit({asFire, onFire, onCold}) ==
+          Approx(hit({asFire, "Damage penetrates 20% Cold Resistance", "Damage penetrates 20% Fire Resistance"})));
+    CHECK(hit({asFire, asLightning, onFire, onCold}) ==
+          Approx(hit({asFire, asLightning, "Damage penetrates 20% Cold Resistance", "Damage penetrates 20% Fire Resistance",
+                      "Damage penetrates 40% Lightning Resistance"})));
+    // Added damage is a type the skill deals.
+    const char* flatFire = "Adds 10 - 10 Fire Damage to Spells";
+    CHECK(hit({flatFire, onFire}) > hit({flatFire}));
+
+    // When Winter Comes: 30% on a Barrage Skill at max stacks; nothing on other skills.
+    const char* winter = "-3% Elemental Resistance for enemies when a Barrage Skill hits. Stacks up to 10 time(s). Lasts for 2 s";
+    const char* starFire = "Converts 100% of Physical Damage to Fire Damage";
+    CHECK(calculateMainSkillDps(run("Test Star", {starFire, winter})).dps ==
+          Approx(calculateMainSkillDps(run("Test Star", {starFire, "Damage penetrates 30% Fire Resistance"})).dps));
+    CHECK(hit({winter}) == Approx(plain));
+
+    // The Coward's Counterfire: the dummy's armor (30% against Cold) is ignored, also joined to its named effect.
+    const char* noArmor = "Ignores Armor when an Elite is Nearby";
+    CHECK(hit({noArmor}) == Approx(plain / 0.7));
+    CHECK(hit({noArmor, "+16% Armor DMG Mitigation Penetration"}) == Approx(plain / 0.7));   // counts as 0: Penetration does nothing
+    CHECK(hit({"Corroded Heart | Ignores Armor when an Elite is Nearby"}) == Approx(hit({"Corroded Heart"}) / 0.7));
+
+    // Sun's Embrace: the resistance x3 on an Ignited enemy, after "-X% Resistance" cuts and before Penetration.
+    const char* toFire = "Converts 100% of Cold Damage to Fire Damage";
+    const char* sun = "Additionally increases Ignited enemies' Fire Resistance by 200%";
+    const char* cut = "-50% Elemental and Erosion Resistance for enemies within 15m";
+    const double fire = hit({toFire});
+    CHECK(hit({toFire, sun}) == Approx(fire));
+    CHECK(hit({toFire, sun}, {"ignited"}) == Approx(fire * 0.1 / 0.7));
+    CHECK(hit({toFire, sun, cut}, {"ignited"}) == Approx(fire * 1.6 / 0.7));
+    CHECK(hit({toFire, sun, "Damage penetrates 20% Fire Resistance"}, {"ignited"}) == Approx(fire * 0.3 / 0.7));
+
+    // Dragon Breath Armor: its lines read Config "you are ignited"; a line that Ignites you turns it on.
+    const char* ignores = "Damage ignores enemy Fire Resistance when you are Ignited";
+    const char* ignitesYou = "You always receive +1 Ignite Damage when there are enemies nearby";
+    CHECK(run("Test Bolt", {ignores}).config.flags.contains("you are ignited"));
+    CHECK_FALSE(run("Test Bolt", {ignores}).config.flag("you are ignited"));
+    CHECK_FALSE(run("Test Bolt", {}).config.flags.contains("you are ignited"));
+    CHECK(hit({toFire, ignores}) == Approx(fire));
+    CHECK(hit({toFire, ignores}, {"you are ignited"}) == Approx(fire / 0.7));
+    CHECK(hit({toFire, ignores, ignitesYou}) == Approx(fire / 0.7));
+    // Ignored resistance counts as 0: neither Penetration nor cuts do anything.
+    CHECK(hit({toFire, ignores, "Damage penetrates 20% Fire Resistance"}, {"you are ignited"}) == Approx(fire / 0.7));
+    CHECK(hit({toFire, ignores, cut}, {"you are ignited"}) == Approx(fire / 0.7));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-05: minions") {
+    const GameData& data = gameData();
+    auto guardBuild = [](std::initializer_list<const char*> lines) {
+        nlohmann::json skill = {{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", "Summon Machine Guard"}, {"active", {skill}}}}, {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return build;
+    };
+    auto dps = [&](const nlohmann::json& build) { return calculateMainSkillDps(loadBuild(data, build)).dps; };
+    const double guard = dps(guardBuild({}));
+    REQUIRE(guard > 0.0);
+
+    // Alloy Covenant: always at Max Bond stacks.
+    CHECK(dps(guardBuild({"+25% additional Minion Damage at Max Bond stacks"})) == Approx(guard * 1.25));
+
+    // Contained Mind: 1 minion a troop skill (Machine Guard's 4 become 1), +55% (multiplies) for each troop out.
+    const char* contained = "The Max Minion Quantity for each Synthetic Troop Skill is 1, but +55% additional Synthetic Troop Minion "
+                            "Damage for each Synthetic Troop Minion (multiplies)";
+    CHECK(dps(guardBuild({contained})) == Approx(guard / 4 * 1.55));
+    nlohmann::json two = guardBuild({contained});
+    two["skills"]["active"].push_back({{"name", "Summon Spider Tank"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+    CHECK(dps(two) == Approx(guard / 4 * 1.55 * 1.55));
+
+    // A troop skill that is not the main skill: +65% for each empty Support slot, added up; never the main skill.
+    const char* empty = "+65% additional damage for a Non-Main Synthetic Troop Skill for each empty Support Skill slot this skill has";
+    auto tankPart = [&](std::initializer_list<const char*> lines, bool support) {
+        nlohmann::json both = guardBuild(lines);
+        nlohmann::json tank = {{"name", "Summon Spider Tank"}, {"level", 20}, {"supports", nlohmann::json::array()}, {"full_dps", true}};
+        if (support) tank["supports"].push_back({{"name", "Defense Form"}, {"level", 20}});
+        both["skills"]["active"].push_back(tank);
+        return calculateFullDps(data, both).dps - dps(both);
+    };
+    CHECK(dps(guardBuild({empty})) == Approx(guard));
+    CHECK(tankPart({empty}, false) == Approx(tankPart({}, false) * (1.0 + 0.65 * 5)));
+    CHECK(tankPart({empty}, true) == Approx(tankPart({}, true) * (1.0 + 0.65 * 4)));
+
+    // Iron and Bloom: an additional increment multiplies the minions' Multistrike increment. Chance 100%: two attacks a
+    // chain, the second at (1 + increment) and +20% Attack Speed.
+    const char* chance = "+100% Minion Multistrike chance";
+    const char* increasing = "Minions' Multistrikes deal 50% increasing damage";
+    const char* iron = "The damage of Minion Multistrikes increments by an additional 100%";
+    const double time = 1.0 + 1.0 / 1.2;
+    CHECK(dps(guardBuild({iron})) == Approx(guard));
+    CHECK(dps(guardBuild({chance, increasing})) == Approx(guard * 2.5 / time));
+    CHECK(dps(guardBuild({chance, increasing, iron})) == Approx(guard * 3.0 / time));
+    CHECK(dps(guardBuild({chance, increasing, iron, "+1 to the initial Multistrike Count for Synthetic Troops"})) ==
+          Approx(guard * 4.0 / time));
+}

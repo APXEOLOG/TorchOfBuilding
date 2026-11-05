@@ -292,6 +292,7 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
 // Modification halves the count once, rounding up, after the map's cap (owner, 2026-11-03: 6 becomes 3). ASSUMED: never
 // fewer than 1.
 constexpr int kMaxSyntheticTroopsInMap = 6;
+constexpr int kSupportSlots = 5;
 // A troop skill's lines at its level; Summon Grim Phantom has no level table on tlidb, only its card's last block.
 nlohmann::json troopText(const nlohmann::json& card, int level) {
     nlohmann::json text = levelText(card, level);
@@ -314,6 +315,7 @@ int troopCount(const BuildState& b, const nlohmann::json& card, int level) {
     count = std::min(count, kMaxSyntheticTroopsInMap);
     // Mechanical Modification's line is on whichever troop skill it supports, and halves all of them.
     if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "HalveSyntheticTroops"; })) count = (count + 1) / 2;
+    if (b.mods.flag("OneMinionPerTroopSkill", character)) count = 1;   // Contained Mind
     return count;
 }
 
@@ -1723,6 +1725,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     auto troops = [&](const nlohmann::json& card, int count) {
         if (!(cardTags(card) & bit(SkillTag::SyntheticTroop))) return count;
         const EvalContext character{0, 0, &b.config, "", nullptr};
+        if (b.mods.flag("OneMinionPerTroopSkill", character)) return 1;   // Contained Mind
         if (const double fixed = b.mods.sum(ModType::Base, {"SyntheticTroopsFixed"}, character); fixed > 0.0)
             return static_cast<int>(fixed);
         return std::max(1, count + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSyntheticTroops"}, character)));
@@ -1764,6 +1767,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; }))
             b.config.flags.try_emplace("moved recently", true);
     }
+    // A line reading "you are Ignited" gets the Config switch (owner, 2026-11-05), off unless a line Ignites you.
+    for (const Mod& m : b.mods.mods())
+        if (std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "you are ignited"; }))
+            b.config.flags.try_emplace("you are ignited", false);
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
     for (const Mod& m : b.mods.mods()) {
@@ -2306,6 +2313,31 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Tangle) is the main skill's, else the first troop skill's (Config "synthetic troop max life" sets it).
     if (b.config.flag("has synthetic troops")) {
         const EvalContext character{0, 0, &b.config, "", nullptr};
+        // Contained Mind: the troops out, one for each troop skill (owner, 2026-11-05), up to the map's max.
+        int troopSkills = 0;
+        for (const std::string& name : b.activeSkills)
+            if (const nlohmann::json* card = data.skill(name); card && (cardTags(*card) & bit(SkillTag::SyntheticTroop))) ++troopSkills;
+        int inMap = kMaxSyntheticTroopsInMap;
+        if (const double fixed = b.mods.sum(ModType::Base, {"SyntheticTroopsFixed"}, character); fixed > 0.0) inMap = static_cast<int>(fixed);
+        b.config.vars.try_emplace("synthetic troop minions", std::min(troopSkills, inMap));
+        // Contained Mind: a troop skill that is not the main skill, worked out for Full DPS, by its empty Support slots.
+        if (const double perSlot = b.mods.sum(ModType::Base, {"NonMainTroopEmptySlotDamage"}, character);
+            perSlot > 0.0 && (b.main.tags & bit(SkillTag::SyntheticTroop)) && !(b.main.tags & bit(SkillTag::Main))) {
+            int empty = kSupportSlots;
+            for (const auto& s : skills.value("active", nlohmann::json::array()))
+                if (s.is_object() && s.value("name", "") == b.main.name)
+                    for (const auto& sup : s.value("supports", nlohmann::json::array()))
+                        if (sup.is_object() && !sup.value("name", "").empty()) --empty;
+            if (empty > 0) {
+                Mod m;
+                m.stat = "Damage";
+                m.type = ModType::Additional;
+                m.value = perSlot * empty;
+                m.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop);
+                m.source = "Contained Mind: empty Support slots";
+                b.mods.add(std::move(m));
+            }
+        }
         // A support's gain (Maniacal Army) is scoped to its skill, and counts all the same.
         double commandGain = 0.0;
         for (const Mod& m : b.mods.mods())
