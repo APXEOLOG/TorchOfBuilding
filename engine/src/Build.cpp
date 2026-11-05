@@ -479,7 +479,7 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
 // most 2 in a map; Empower Effect scales the Growth, as the Euphoria's other lines; the Ultimate stays out until Iris's
 // Full Bloom is modelled. An Enhanced proc lands its hits across one use's time (dummy clips, 2026-11-04, ASSUMED): twice
 // the card's hits, three for Thunderlight Arrow; SkillDps takes off the use that back-to-back procs share. Left out until
-// ruled: Savage Growth's buff, Permafrost Cast's Frostbite, Frost Release's Stage 4 trigger, Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
+// ruled: Savage Growth's buff, Permafrost Cast's Frostbite, Towering Mountains' Attack Speed line, Frost Release's Stage 4 trigger, Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
 // Cast's Frostbite Rating bonus, Bleak Grass's Erosion taken, Thunderlight Arrow's Projectile Quantity bonus.
 constexpr double kBaseMagusGrowth = 100.0, kMaxMagusGrowth = 1000.0;
 constexpr int kMaxSpiritMagiInMap = 2;
@@ -521,7 +521,7 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     s.troops = std::clamp(1 + static_cast<int>(extra), 1, inMap);
     b.config.vars.try_emplace("spirit magi", s.troops);
 
-    static const std::regex kNamed(R"(^(Base Skill|Enhanced Skill|Empower Skill): (.+?)\.?$)");
+    static const std::regex kNamed(R"(^(Base Skill|Enhanced Skill|Empower Skill|Ultimate): (.+?)\.?$)");
     static const std::regex kConverts(R"(^converts 100% of (?:spirit magi's )?physical damage to (\w+) damage(?: for spirit magi)?\.?$)");
     static const std::regex kDeals(R"(deals (?:attack |spell |persistent )?(physical|fire|cold|lightning|erosion) damage equal to ([\d.]+)% (?:of )?base damage)");
     static const std::regex kStage(R"(^(?:while the skill lasts, )?when at stage (\d) or higher, (.+)$)");
@@ -541,11 +541,17 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             if (std::regex_match(n, sm, kConverts) && converts.empty())
                 converts = parseModLine("Converts 100% of Physical Damage to " + sm[1].str() + " Damage", "Minion skill: " + s.name).mods;
         }
+    // Only Full Bloom unlocks the Ultimate, and only Gentle Zephyr gives Full Bloom (owner, 2026-11-04). On the dummy it stays up:
+    // the count of 10 stacks does not reset and keeps building.
+    const bool fullBloom = b.mods.sum(ModType::Base, {"FullBloom"}, magusCtx) > 0.0;
     for (const auto& [kind, name] : named) {
-        const nlohmann::json* skill = data.skill(name);
+        if (kind == "ultimate" && !fullBloom) continue;
+        // The Fire Magus card says "Rising Molten", its own card "Molten Rising".
+        const nlohmann::json* skill = data.skill(name == "Rising Molten" ? "Molten Rising" : name);
         if (!skill) continue;
         MainSkill::MinionSkill m{skill->value("name", name), cardTags(*skill)};
         m.enhanced = kind == "enhanced skill";
+        m.ultimate = kind == "ultimate";
         const bool empower = kind == "empower skill";
         const nlohmann::json stats = skill->value("stats", nlohmann::json::object());
         if (stats.contains("Cast Speed")) m.castSpeed = std::stod(stats["Cast Speed"].get<std::string>());
@@ -603,7 +609,16 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             if (n.starts_with("each stack of the buff")) continue;
             // Gold Rush: "+6% additional damage for each enemy affected. Stacks up to 10 time(s)": the Elite dummy counts as
             // 5 (owner's clip, 2026-11-04: x1.31 while it is up).
-            static const std::regex kPerAffected(R"(^\+?([\d.]+)% additional damage for each enemy affected\. stacks up to (\d+) time(?:\(s\)|s)?$)");
+            static const std::regex kPerAffected(R"(^(?:when this skill deals damage, )?\+?([\d.]+)% additional damage for each enemy (?:affected|in the area of effect)\. stacks up to (\d+) time(?:\(s\)|s)?$)");
+            // Withering Payback at Stage 4: "+50% additional Ultimate Damage".
+            static const std::regex kUltimateBuff(R"(^\+?([\d.]+)% additional ultimate damage$)");
+            if (std::regex_match(n, sm, kUltimateBuff)) {
+                for (Mod mod : parseModLine("+" + sm[1].str() + "% additional damage", "Minion skill: " + m.name).mods) {
+                    mod.requiredTags |= bit(SkillTag::Ultimate);
+                    lines.push_back(std::move(mod));
+                }
+                continue;
+            }
             if (std::regex_match(n, sm, kPerAffected)) {
                 const double enemies = b.config.var("enemy count").value_or(b.config.flag("not fighting an elite") ? 1.0 : constants::kEliteEnemyCount);
                 n = std::format("+{:g}% additional damage", std::stod(sm[1].str()) * std::min(enemies, std::stod(sm[2].str())));
@@ -618,6 +633,19 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
                                   mod.stat == "Speed" || mod.stat == "Penetration";
                 if (damage || (empower && buff)) lines.push_back(mod);
             }
+        }
+        if (m.ultimate) {
+            // Hits on the dummy (owner, 2026-11-04): Molten Rising's 4 pillars, Towering Mountains 2, Lightning Surge about 8 Chains
+            // a cast (his clip, ASSUMED), World of Thorns one number a cast (his clip, ASSUMED), Ice Earthshaker 1.
+            if (m.baseDamagePct <= 0.0)   // "Deals 637% of Base Damage as Spell Fire Damage", Lightning Surge's Chains
+                for (const auto& row : skill->value("levels", nlohmann::json::array()))
+                    if (row.value("level", 0) == s.level) m.baseDamagePct = row.value("added_damage_effectiveness", 0.0);
+            if (m.tags & bit(SkillTag::Fire)) m.damageType = DamageType::Fire;
+            if (m.name == "Molten Rising") m.hits = m.rolls = 4.0;
+            if (m.name == "Towering Mountains") m.hits = m.rolls = 2.0;
+            if (m.name == "Lightning Surge") m.hits = m.rolls = 8.0;
+            count = 1.0;
+            falloff = -1.0;
         }
         if (falloff >= 0.0 && count > 1.0) {
             m.hits = 1.0 + (count - 1.0) * (1.0 - falloff / 100.0);

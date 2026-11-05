@@ -4420,6 +4420,8 @@ const std::vector<Rule>& wholeLineRules() {
                          magusMod("NourishmentLossPerStack", ModType::Base, 0, std::nullopt)});
         r.push_back(Rule{re(R"(^([\d.]+)% of your empower skill effect bonus is also applied to spirit magi's nourishment$)"), magusMod("NourishmentEmpowerShare", ModType::Base, 0, std::nullopt)});
         r.push_back(Rule{re(R"(^([\d.]+)% of the bonus applied to origin of spirit magus is also applied to spirit magi's nourishment$)"), magusMod("NourishmentOriginShare", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^after gaining a total of (10) stacks of nourishment, spirit magi enter full bloom for [\d.]+ ?s$)"), magusMod("FullBloom", ModType::Base, 0, std::nullopt)});
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% spirit magus ultimate cooldown recovery speed$)"), magusMod("UltimateCooldownRecovery", ModType::Base, 0, std::nullopt)});
         r.push_back(Rule{re(R"(^\+(\d+) to max spirit magi in map$)"), magusMod("MaxSpiritMagi", ModType::Base, 0, std::nullopt)});
         r.push_back(Rule{re(R"(^max summonable spirit magi of spirit magus skills \+(\d+)$)"), magusMod("MagusSummonable", ModType::Base, 0, std::nullopt)});
         r.push_back(Rule{re(R"(^the chance for spirit magi to use an enhanced skill is fixed at (0)%$)"),
@@ -5278,9 +5280,20 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
     // Iris's Nourishment: two sentences each, which preprocess() would part (Growing Breeze; SkillDps works out its uptime).
     {
         static const std::regex kGain = re(R"(^grants (\d+) stack\(s\) of nourishment to all spirit magi when using trait skills\. cooldown: ([\d.]+) ?s$)");
+        static const std::regex kBloomCooldown = re(R"(^when a spirit magus casts the ultimate while having full bloom, \+?([\d.]+)% additional ultimate cooldown recovery speed for every stack of nourishment$)");
+        static const std::regex kUltimateDamage = re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional spirit magus ultimate damage and ailment damage dealt by ultimate\.?$)");
         static const std::regex kDamage = re(R"(^nourishment: when using a skill, \+?([\d.]+)% additional damage dealt by this skill\. lasts [\d.]+ ?s and stacks up to (\d+) time\(s\)\.?$)");
         const std::string whole = normalizeText(std::string(line));
         std::smatch nm;
+        const bool bloom = std::regex_match(whole, nm, kBloomCooldown);
+        if (bloom || std::regex_match(whole, nm, kUltimateDamage)) {
+            Mod mod = make(bloom ? "FullBloomUltimateCooldown" : "Damage", bloom ? ModType::Base : ModType::Additional, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) | (bloom ? 0 : bit(SkillTag::Ultimate));
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        }
         const bool gain = std::regex_match(whole, nm, kGain);
         if (gain || std::regex_match(whole, nm, kDamage)) {
             for (int i = 1; i <= 2; ++i) {

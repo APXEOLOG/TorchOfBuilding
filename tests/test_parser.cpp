@@ -783,7 +783,6 @@ TEST_CASE("Defence and utility lines have no DPS effect, unless they mention dam
                              "Restoration Skills: +20% Restoration Effect", "+10% Bond gaining speed",
                              "+10% Projectile Size", "+20% Projectile Range", "Cannot block Attacks",
                              "+120 Fire Damage Reflection",
-                             "+4% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.",
                              }) {
         INFO(line);
         const ParseResult r = parseModLine(line);
@@ -1954,6 +1953,14 @@ TEST_CASE("Set 2 rulings: the lines they read (owner, 2026-11-03)") {
 }
 
 TEST_CASE("Spirit Magus lines (owner, 2026-11-04)") {
+    // Ultimate damage reaches only the Ultimate (Full Bloom, Build.cpp).
+    {
+        const ParseResult r = parseModLine("+4% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.");
+        REQUIRE(r.ok);
+        REQUIRE(r.mods.size() == 1);
+        CHECK(r.mods[0].stat == "Damage");
+        CHECK((r.mods[0].requiredTags & bit(SkillTag::Ultimate)) != 0);
+    }
     auto one = [](const char* line) {
         const ParseResult r = parseModLine(line);
         INFO(line << " -> " << r.error);

@@ -15,7 +15,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(SkillTag::Count)
     "Channeled", "Summon", "Sentry", "Persistent", "Warcry", "Demolisher",
     "Physical", "Fire", "Cold", "Lightning", "Erosion",
     "Strength", "Dexterity", "Intelligence",
-    "Curse", "Aura", "Empower", "Support", "Combo", "Beam",
+    "Curse", "Aura", "Empower", "Ultimate", "Support", "Combo", "Beam",
     "Focus", "Barrage", "Elixir", "Chain", "Parabolic", "Vertical", "Terra", "Restoration", "Slash-Strike", "Shadow Strike",
     "Synthetic Troop", "Spirit Magus", "Enhanced Skill",
     "Tangle", "ClockworkCore", "Active", "Minion", "Main", "Passive",

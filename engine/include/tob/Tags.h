@@ -47,7 +47,7 @@ enum class SkillTag : std::uint8_t {
     Channeled, Summon, Sentry, Persistent, Warcry, Demolisher,
     Physical, Fire, Cold, Lightning, Erosion,
     Strength, Dexterity, Intelligence,
-    Curse, Aura, Empower, Support, Combo, Beam,
+    Curse, Aura, Empower, Ultimate, Support, Combo, Beam,
     Focus, Barrage, Elixir, Chain, Parabolic, Vertical, Terra, Restoration, SlashStrike, ShadowStrike, SyntheticTroop,
     SpiritMagus, EnhancedSkill,
     // Not tlidb card tags, set by the engine:

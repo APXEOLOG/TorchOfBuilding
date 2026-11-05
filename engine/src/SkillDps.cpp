@@ -95,7 +95,8 @@ bool isModelledStat(std::string_view stat) {
         // The owner's rulings of 2026-11-03; MaxSyntheticTroops, SyntheticTroopsFixed and SelfIgnited are read in Build.cpp.
         "NourishmentGain", "NourishmentCooldown", "NourishmentLoss", "NourishmentLossPerStack", "NourishmentDamage",
         "NourishmentMaxStacks", "NourishmentEmpowerShare", "NourishmentOriginShare", "MaxSpiritMagi", "MagusSummonable",
-        "EnhancedChanceZero", "NoNourishmentBonus", "WorldWithinArmor", "WorldWithinCap",
+        "EnhancedChanceZero", "NoNourishmentBonus", "WorldWithinArmor", "WorldWithinCap", "FullBloom", "FullBloomUltimateCooldown",
+        "UltimateCooldownRecovery",
         "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
@@ -117,12 +118,12 @@ namespace {
 // The share of a Magus' uses that have Nourishment: `gain` stacks every `interval` seconds, up to `maxStacks`, and each use at
 // n stacks loses one at chance `loss` + n x `perStack`, after it has dealt its damage. Stepped use by use on the chance of each
 // stack count, so it is the same every time.
-double nourishedShare(double usesPerSecond, double interval, int gain, int maxStacks, double loss, double perStack) {
+double nourishedShare(double usesPerSecond, double interval, int gain, int maxStacks, double loss, double perStack, double* averageStacks = nullptr) {
     if (usesPerSecond <= 0.0 || interval <= 0.0 || maxStacks <= 0 || gain <= 0) return 0.0;
     std::vector<double> stacks(static_cast<std::size_t>(maxStacks) + 1, 0.0), next(stacks.size(), 0.0);
     stacks[0] = 1.0;
     constexpr int kWarmup = 2000, kUses = 8000;
-    double clock = 0.0, nourished = 0.0;
+    double clock = 0.0, nourished = 0.0, held = 0.0;
     for (int use = 0; use < kWarmup + kUses; ++use) {
         clock += 1.0 / usesPerSecond;
         for (; clock >= interval; clock -= interval) {
@@ -130,7 +131,10 @@ double nourishedShare(double usesPerSecond, double interval, int gain, int maxSt
             for (int k = 0; k <= maxStacks; ++k) next[static_cast<std::size_t>(std::min(maxStacks, k + gain))] += stacks[static_cast<std::size_t>(k)];
             stacks.swap(next);
         }
-        if (use >= kWarmup) nourished += 1.0 - stacks[0];
+        if (use >= kWarmup) {
+            nourished += 1.0 - stacks[0];
+            for (int k = 1; k <= maxStacks; ++k) held += k * stacks[static_cast<std::size_t>(k)];
+        }
         std::ranges::fill(next, 0.0);
         next[0] = stacks[0];
         for (int k = 1; k <= maxStacks; ++k) {
@@ -140,6 +144,7 @@ double nourishedShare(double usesPerSecond, double interval, int gain, int maxSt
         }
         stacks.swap(next);
     }
+    if (averageStacks) *averageStacks = held / kUses;
     return nourished / kUses;
 }
 
@@ -1944,6 +1949,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Uses a second: cooldown skills whenever ready, the others in the time left.
         const std::size_t n = s.minionSkills.size();
         std::vector<double> perSecond(n, 0.0), speeds(n, 0.0), magusCycle(n, 0.0);
+        auto nourishInterval = [&] {
+            return magusStat("NourishmentCooldown") /
+                   ((1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) * db.more({"CooldownRecoverySpeed"}, ctx));
+        };
         auto rotate = [&](bool report) {
         std::ranges::fill(perSecond, 0.0);
         double busy = 0.0;
@@ -1973,6 +1982,20 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                    troopDb.more({"CooldownRecoverySpeed"}, mc));
             // A Magus fills its Empower Skill's cooldown with whole uses, then casts it (dummy clips, 2026-11-04, ASSUMED: 11.0 s
             // at 0.8 s uses, 10.53 s at 0.533 s). From the speeds without the Empower's own buff: Thundercloud Surge's clip is 11 s too.
+            if (magus && magusCycle[i] <= 0.0 && ms.ultimate) {
+                // The Ultimate (owner, 2026-11-04): 8 s from each use, with Cooldown Recovery, and Gentle Zephyr's +14% additional for
+                // every stack it holds. ASSUMED: whole uses fill it, with no time added for its cast (his clips: 3.4-3.8 s at 10 stacks).
+                const double recovery = cooldown / (1.0 + magusStat("UltimateCooldownRecovery") / 100.0);
+                double cycle = recovery;
+                for (int pass = 0; pass < 4; ++pass) {
+                    double held = 0.0;
+                    nourishedShare(1.0 / cycle, nourishInterval(), static_cast<int>(magusStat("NourishmentGain")), static_cast<int>(magusStat("NourishmentMaxStacks")),
+                                   magusStat("NourishmentLoss") / 100.0, magusStat("NourishmentLossPerStack") / 100.0, &held);
+                    cycle = recovery / (1.0 + magusStat("FullBloomUltimateCooldown") * held / 100.0);
+                    if (baseUse > 0.0) cycle = std::ceil(cycle / baseUse - 1e-9) * baseUse;
+                }
+                magusCycle[i] = std::max(cycle, 1.0 / speeds[i]);
+            }
             if (magus && magusCycle[i] <= 0.0)
                 magusCycle[i] = baseUse > 0.0 ? std::ceil(cooldown / baseUse - 1e-9) * baseUse + 1.0 / speeds[i] : cooldown + 1.0 / speeds[i];
             perSecond[i] = 1.0 / (magus ? magusCycle[i] : std::max(cooldown, 1.0 / speeds[i]));
@@ -2031,14 +2054,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // Nourishment (owner, 2026-11-04): while a Magus has any stack, each use, an Empower's Persistent damage too, deals the
         // +30% additional: stacks are charges, and only the share of uses with one counts. ASSUMED: Empower and Origin Effect
         // add up, and the Trait Skill is on its cooldown, shortened by your Cooldown Recovery Speed.
-        if (magus && magusStat("NourishmentGain") > 0.0 && magusStat("NourishmentDamage") > 0.0 && magusStat("NoNourishmentBonus") <= 0.0) {
+        // With Gentle Zephyr only Ultimates lose stacks, and only they get the bonus (owner, 2026-11-04).
+        const bool onlyUltimates = magusStat("NoNourishmentBonus") > 0.0;
+        double ultimateBonus = 0.0;
+        if (magus && magusStat("NourishmentGain") > 0.0 && magusStat("NourishmentDamage") > 0.0) {
             double uses = 0.0;
             for (std::size_t i = 0; i < n; ++i) {
                 const MainSkill::MinionSkill& ms = s.minionSkills[i];
-                uses += perSecond[i] * (ms.enhanced ? useHits(ms) / ms.sharedHits : 1.0);
+                if (!onlyUltimates || ms.ultimate) uses += perSecond[i] * (ms.enhanced ? useHits(ms) / ms.sharedHits : 1.0);
             }
-            const double interval = magusStat("NourishmentCooldown") /
-                                    ((1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) * db.more({"CooldownRecoverySpeed"}, ctx));
+            const double interval = nourishInterval();
             const double share = nourishedShare(uses, interval, static_cast<int>(magusStat("NourishmentGain")),
                                                 static_cast<int>(magusStat("NourishmentMaxStacks")), magusStat("NourishmentLoss") / 100.0,
                                                 magusStat("NourishmentLossPerStack") / 100.0);
@@ -2047,9 +2072,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             const double effect = 1.0 + magusStat("NourishmentEmpowerShare") / 100.0 * db.sum(ModType::Increased, {"EmpowerEffect"}, empowerCtx) / 100.0 +
                                   magusStat("NourishmentOriginShare") / 100.0 * db.sum(ModType::Increased, {"OriginEffect"}, ctx) / 100.0;
             const double bonus = magusStat("NourishmentDamage") * effect * share;
-            Mod m = builtin("Damage", ModType::Additional, bonus, "Nourishment");
-            m.requiredTags = troopTags;
-            troopDb.add(std::move(m));
+            if (onlyUltimates) {
+                ultimateBonus = bonus;
+            } else {
+                Mod m = builtin("Damage", ModType::Additional, bonus, "Nourishment");
+                m.requiredTags = troopTags;
+                troopDb.add(std::move(m));
+            }
             r.breakdown.add("Troops", std::format("Nourishment: {:g} stacks every {:.3g} s, on {:.0f}% of uses: +{:.1f}% additional damage on average",
                                                   magusStat("NourishmentGain"), interval, share * 100.0, bonus));
         }
@@ -2066,6 +2095,26 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     m.per.reset();
                 }
                 skillDbs[i].add(std::move(m));
+            }
+        // Full Bloom (owner, 2026-11-04): 50% of the Magus' speed gain over its card is additional damage, by the skill's Attack or
+        // Cast Speed: x1.54 speed is +27%. The Ultimate also gets Nourishment under Gentle Zephyr.
+        if (magus && magusStat("FullBloom") > 0.0)
+            for (std::size_t i = 0; i < n; ++i) {
+                const MainSkill::MinionSkill& ms = s.minionSkills[i];
+                const EvalContext mc = skillCtx(ms);
+                const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
+                const double gain = (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) * troopDb.more({speedStat, "Speed"}, mc) - 1.0;
+                if (gain > 0.0) {
+                    Mod m = builtin("Damage", ModType::Additional, 50.0 * gain, "Full Bloom");
+                    m.requiredTags = troopTags;
+                    skillDbs[i].add(std::move(m));
+                    r.breakdown.add("Troops", std::format("Full Bloom: +{:.1f}% additional damage for {}", 50.0 * gain, ms.name));
+                }
+                if (ms.ultimate && ultimateBonus > 0.0) {
+                    Mod m = builtin("Damage", ModType::Additional, ultimateBonus, "Nourishment");
+                    m.requiredTags = troopTags;
+                    skillDbs[i].add(std::move(m));
+                }
             }
         // Euphoria (Frost Release; owner's clip, 2026-11-04): each hit of the Magus' other skills takes a step, x1.81 down to
         // x1.21 at Lv. 20's 81% and 15, so the bonus is the steps' sum over the hits of a cycle. They all land inside its

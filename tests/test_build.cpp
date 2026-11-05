@@ -6766,7 +6766,8 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     data.minions = gameData().minions;
     for (const char* n : {"Summon Frost Magus", "Glacier Ripples", "Permafrost Cast", "Frost Release", "Summon Thunder Magus", "Lightning Star",
                           "Thunderlight Arrow", "Thundercloud Surge", "Summon Fire Magus", "Blazing Dance", "Blazing Incineration", "Blazing Spin",
-                          "Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Elemental Duo", "Nourishment of Life"})
+                          "Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Elemental Duo", "Nourishment of Life",
+                          "Ice Earthshaker", "Molten Rising", "Lightning Surge", "Towering Mountains", "World of Thorns"})
         data.skills[n] = *gameData().skill(n);
     auto magus = [&](const char* name, double growth, std::initializer_list<const char*> lines = {}, nlohmann::json supports = nlohmann::json::array(), int level = 20) {
         nlohmann::json build = attackBuild(false, false);
@@ -6846,6 +6847,35 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
                                                                      "Spirit Magi do not lose Nourishment when casting non-Ultimates but do not gain Nourishment bonuses",
                                                                      "The chance for Spirit Magi to use an Enhanced Skill is fixed at 0%"});
     CHECK(zephyr.dps == Approx(rockOne));
+    // Full Bloom (owner, 2026-11-04): Gentle Zephyr's Magus casts its Ultimate; 10 stacks x 14% take 8 s to 3.33 s, 5 whole uses of
+    // 0.8 s. Hits: Molten Rising 4, Towering Mountains 2, Lightning Surge 8. 54% speed is +27% additional damage.
+    auto bloom = [&](const char* name, std::initializer_list<const char*> more = {}) {
+        std::vector<const char*> lines{nourishment, "Grants 4 stack(s) of Nourishment to all Spirit Magi when using Trait Skills. Cooldown: 5 s",
+                                       "When a Spirit Magus casts a skill, +30% chance for it to lose 1 stack of Nourishment",
+                                       "Spirit Magi do not lose Nourishment when casting non-Ultimates but do not gain Nourishment bonuses",
+                                       "The chance for Spirit Magi to use an Enhanced Skill is fixed at 0%",
+                                       "After gaining a total of 10 stacks of Nourishment, Spirit Magi enter Full Bloom for 12 s",
+                                       "When a Spirit Magus casts the Ultimate while having Full Bloom, +14% additional Ultimate Cooldown Recovery Speed for every stack of Nourishment"};
+        lines.insert(lines.end(), more);
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = name;
+        build["skills"]["active"][0] = {{"name", name}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const SkillDpsResult iceBloom = bloom("Summon Frost Magus");
+    CHECK(said(iceBloom, "Ice Earthshaker whenever ready (cooldown 8 s): 0.25 a second"));
+    CHECK(said(iceBloom, "Ice Earthshaker: 2064% of Base Damage"));
+    CHECK(said(bloom("Summon Fire Magus"), "Molten Rising: 637% of Base Damage"));
+    CHECK(said(bloom("Summon Fire Magus"), "4 hits a use"));
+    CHECK(said(bloom("Summon Rock Magus"), "2 hits a use"));
+    CHECK(said(bloom("Summon Thunder Magus"), "Lightning Surge: 301% of Base Damage"));
+    CHECK(said(bloom("Summon Thunder Magus"), "8 hits a use"));
+    CHECK(said(bloom("Summon Frost Magus", {"+54% Minion Cast Speed"}), "Full Bloom: +27.0% additional damage"));
+    CHECK(!said(magus("Summon Frost Magus", 100.0), "Ice Earthshaker"));
+    CHECK(bloom("Summon Frost Magus", {"+100% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate."}).dps > iceBloom.dps);
     // Socialite: a second Magus, and with Elemental Duo a third, the map's cap raised to 3.
     const char* socialite[2] = {"+1 to Max Spirit Magi In Map", "Max Summonable Spirit Magi of Spirit Magus Skills +1"};
     CHECK(magus("Summon Rock Magus", 100.0, {socialite[0], socialite[1]}).dps == Approx(rockOne * 2.0));
