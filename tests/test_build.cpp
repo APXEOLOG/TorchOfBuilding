@@ -6943,3 +6943,67 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(rating(passive) > rating(attackBuild(false, false)));
     CHECK(rating(activeSlot) == Approx(rating(passive)));
 }
+
+TEST_CASE("Legendary effects read from their cards and hover cards (2026-11-05)") {
+    GameData data = attackData();
+    data.keystones = gameData().keystones;
+    data.skills["Biting Cold"] = *gameData().skill("Biting Cold");
+    auto run = [&](std::initializer_list<const char*> lines, bool boots = false, std::initializer_list<const char*> flags = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (boots) build["items"].push_back({{"slot", "Boots"}, {"name", "Test Boots"}, {"lines", nlohmann::json::array()}});
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return loadBuild(data, build);
+    };
+    auto hit = [&](std::initializer_list<const char*> lines, bool boots = false, std::initializer_list<const char*> flags = {}) {
+        return calculateMainSkillDps(run(lines, boots, flags)).hitDps;
+    };
+    const char* toFire = "Converts 100% of Physical Damage to Fire Damage";
+    const char* toCold = "Converts 100% of Physical Damage to Cold Damage";
+    const char* frostbite = "Inflicts Frostbite when dealing Hit Cold Damage";
+    const double plain = hit({});
+    REQUIRE(plain > 0.0);
+
+    // A restriction removes what it names (owner, 2026-11-03): only the named type is left, after conversion.
+    CHECK(hit({"Only Fire Damage can be dealt"}) == Approx(0.0));
+    CHECK(hit({"Only Physical Damage can be dealt"}) == Approx(plain));
+    CHECK(hit({toFire, "Only Fire Damage can be dealt"}) == Approx(hit({toFire})));
+    CHECK(hit({"Extreme Coldness"}) == Approx(0.0));
+    CHECK(hit({toCold, "Extreme Coldness"}) == Approx(hit({toCold, "+50 to Max Frostbite Rating"})));
+    // A named effect with a line joined on: both count.
+    CHECK(hit({"Extreme Coldness | +20 to Max Frostbite Rating"}) == Approx(0.0));
+    CHECK(hit({toFire, "Corroded Heart | +10% additional damage"}) == Approx(hit({toFire, "Corroded Heart"}) * 1.1));
+
+    // Corroded Heart: the cut works as Penetration, like the Elementalist's Dirge (owner, 2026-11-01).
+    CHECK(hit({toFire, "Corroded Heart"}) == Approx(hit({toFire, "Damage penetrates 40% Elemental and Erosion Resistance"})));
+    CHECK(hit({toFire, "Corroded Heart"}) > hit({toFire}));
+
+    // Cage: 4 stacks of +14% (multiplies) on Cold Damage, while Frostbite is inflicted.
+    const char* cage = "Gains 1 stack(s) of Cage when inflicting Frostbite. Interval: 1 s";
+    CHECK(hit({toCold, frostbite, cage}) == Approx(hit({toCold, frostbite}) * std::pow(1.14, 4)));
+    CHECK(hit({toCold, cage}) == Approx(hit({toCold})));
+    CHECK(hit({toFire, frostbite, cage}) == Approx(hit({toFire, frostbite})));
+
+    // Infiltrations are +13% additional damage taken of their type.
+    const char* grasp = "[Penetrating] When dealing Fire, Lightning, or Cold Damage, inflicts Fire Infiltration, Lightning Infiltration, or Cold Infiltration respectively.";
+    CHECK(hit({toFire, grasp}) == Approx(hit({toFire}) * 1.13));
+    CHECK(hit({toCold, grasp}) == Approx(hit({toCold}) * 1.13));
+    CHECK(hit({grasp}) == Approx(plain));
+    CHECK(hit({toCold, frostbite, "Inflicts Cold Infiltration when dealing damage to enemies with a Frostbite Rating of 1 or above"}) ==
+          Approx(hit({toCold, frostbite}) * 1.13));
+    CHECK(hit({toCold, frostbite, "Inflicts Cold Infiltration when dealing damage to enemies with a Frostbite Rating of 1000 or above"}) ==
+          Approx(hit({toCold, frostbite})));
+    const char* biting = "Triggers Lv. 20 Biting Cold when moving. Cooldown: 5 s";
+    const char* dream = "Inflicts Cold Infiltration on enemies cursed by Biting Cold";
+    CHECK(hit({toCold, dream}) == Approx(hit({toCold})));
+    CHECK(hit({toCold, biting, dream}, false, {"moved recently"}) == Approx(hit({toCold, biting}, false, {"moved recently"}) * 1.13));
+
+    // Legless Bird's Lament: the line counts only with Boots worn.
+    const char* legless = "+5% additional damage and Minion Damage when equipped with Boots";
+    CHECK(hit({legless}, true) == Approx(plain * 1.05));
+    CHECK(hit({legless}) == Approx(plain));
+    const BuildState barefoot = run({legless});
+    CHECK(std::ranges::any_of(barefoot.lines, [](const LineReport& l) { return l.error == "inactive: only with Boots equipped"; }));
+}

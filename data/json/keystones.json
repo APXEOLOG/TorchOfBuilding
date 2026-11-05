@@ -1,5 +1,5 @@
 {
- "_comment": "Named effects that items refer to by name only (Vorax grafts, legendary keywords), with their lines. Source: tlidb hover cards (/cache/en/Torchlight_Hyperlink_hover/...), read from the Silent Avowal page on 2026-10-25. Pantheon's Elegy's 24 Dirges: read from the Pantheons_Elegy page's hover cards on 2026-11-01.",
+ "_comment": "Named effects that items refer to by name only (Vorax grafts, legendary keywords), with their lines. Source: tlidb hover cards (/cache/en/Torchlight_Hyperlink_hover/...), read from the Silent Avowal page on 2026-10-25. Pantheon's Elegy's 24 Dirges: read from the Pantheons_Elegy page's hover cards on 2026-11-01. Troublemaker's Tough Guys, Extreme Coldness, Stray Bird, Corroded Heart and Silent Monologue's effects: read from those items' pages on 2026-11-05.",
  "Wield My Sword": [
   "+10% Block Ratio and Block Ratio Upper Limit",
   "+1% additional damage for you and your Minions for every +4% Attack or Spell Block Chance"
@@ -108,5 +108,12 @@
  "Alchemist's Dirge": [
   "Enemies defeated by Spirit Magi have a 20% chance to explode, dealing True Damage equal to 300% of their own Max Life to enemies within a 6m radius",
   "+8% Spirit Magus Skill Area and -8% Spirit Magus Damage for every 5 levels"
- ]
+ ],
+  "Extreme Coldness": ["+50 to Max Frostbite Rating", "You can only deal Cold Damage"],
+  "Stray Bird": ["Always Penetrates", "-15% additional Projectile Speed", "+35% additional Returning Projectile Speed", "+30% additional Returning Projectile Damage"],
+  "Corroded Heart": ["-40% Elemental and Erosion Resistance for enemies within 15m"],
+  "Gains Mini Tough Guy": ["All Spirit Magi +60 initial Growth, -50% Physique, and gain immunity to damage while Reconjuring"],
+  "Gains Big Tough Guy": ["All Spirit Magi +80 initial Growth, +10% Physique, and gain immunity to damage while Reconjuring"],
+  "No Gray Between": ["Has Extremity when Evasion is no less than 100000"],
+  "Power of Conviction": ["+1% additional Max Damage for every 600 Evasion you have, up to +200%"]
 }

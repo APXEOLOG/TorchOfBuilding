@@ -1451,6 +1451,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             } else if (std::regex_match(text, dm, kDirgeAndLine) && data.keystone(dm[1].str())) {
                 expanded = *data.keystone(dm[1].str());
                 expanded.push_back(dm[2].str());
+            } else if (const std::size_t bar = text.find(" | "); bar != std::string::npos && data.keystone(text.substr(0, bar))) {
+                // A named effect with a line joined on ("Stray Bird | +50% additional Returning Projectile Damage").
+                expanded = *data.keystone(text.substr(0, bar));
+                expanded.push_back(text.substr(bar + 3));
             } else {
                 expanded.push_back(l);
             }
@@ -1459,8 +1463,16 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             // "... when equipped in the right Ring slot" (Folklore of Locking Fingers): only in that slot. ASSUMED: Ring 1
             // is the left ring and Ring 2 the right (two plain "Ring" slots: the first is the left).
             static const std::regex kRingSide(R"(^(.+?) when equipped in the (left|right) ring slot$)", std::regex::icase);
+            // Legless Bird's Lament: "... when equipped with Boots" counts only with Boots worn.
+            static const std::regex kWithBoots(R"(^(.+?) when equipped with boots$)", std::regex::icase);
             for (const auto& e : expanded) {
                 const std::string line = e.get<std::string>();
+                if (std::smatch rm; std::regex_match(line, rm, kWithBoots)) {
+                    const bool boots = std::ranges::any_of(wornItems, [](const nlohmann::json& w) { return w.value("slot", "") == "Boots"; });
+                    if (boots) lines.push_back(rm[1].str());
+                    else b.lines.push_back({source, line, true, true, "inactive: only with Boots equipped"});
+                    continue;
+                }
                 if (std::smatch rm; std::regex_match(line, rm, kRingSide)) {
                     const bool right = normalizeText(rm[2].str()) == "right";
                     if (ringSlotSide != (right ? 2 : 1)) {

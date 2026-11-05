@@ -46,7 +46,7 @@ bool isModelledStat(std::string_view stat) {
         "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
-        "InflictColdInfiltration", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
+        "InflictColdInfiltration", "InflictDealtInfiltration", "OnlyDealDamage", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
         "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "GainAttackAggression", "AttackAggressionEffect", "Hasten",
         "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "NoMainStatDamage", "PhysicalTakenAsLightning", "HastenEffect", "LowestAttributeDamage", "Conspire", "JoinedForces", "AttackSpeed",
@@ -662,6 +662,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                         portions.push_back({t, static_cast<DamageTypeMask>(portions[i].history | *to),
                                             {portions[i].damage.min * share, portions[i].damage.max * share}});
             }
+        }
+        // "You can only deal Cold Damage": what is left of any other type is lost, after conversion and gains.
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "OnlyDealDamage" || !db.applies(m, ctx)) continue;
+            const auto only = damageTypeMaskFromString(m.group);
+            if (only) std::erase_if(portions, [&](const DamagePortion& p) { return !(bit(p.type) & *only); });
         }
         return portions;
     };
@@ -1485,7 +1491,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     r.igniteChance = std::clamp(groupSum("AilmentChance", "ignite") / 100.0, 0.0, 1.0);
     // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
     // reduction does nothing here).
-    if (enemyGets("InflictFireInfiltration")) {
+    // Grasp of Truth: each Infiltration for a type the skill deals, after conversion and gains.
+    const auto dealsInfiltrationType = [&](DamageType type) {
+        if (!enemyGets("InflictDealtInfiltration")) return false;
+        DamageByType unit{};
+        unit[index(s.damageType)] = {1.0, 1.0};
+        const auto portions = withGained(applyConversions(unit, conversions));
+        return std::ranges::any_of(portions, [&](const DamagePortion& p) { return p.type == type; });
+    };
+    // Broken Dream reads this for its Cold Infiltration.
+    cfg.flags["cursed by biting cold"] = cfg.flag("cursed") && std::ranges::find(build.curses, "Biting Cold") != build.curses.end();
+    if (enemyGets("InflictFireInfiltration") || dealsInfiltrationType(DamageType::Fire)) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Fire Infiltration");
         m.damageTypes = bit(DamageType::Fire);
         m.effectStat = "FireInfiltrationEffect";
@@ -1493,14 +1509,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
     // Lightning Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Lightning Damage taken (its Attack
     // Speed reduction is the enemy's). On-crit sources need the skill to crit.
-    if (enemyGets("InflictLightningInfiltration") || build.externalDebuffs.contains("InflictLightningInfiltrationOnCrit") ||
+    if (enemyGets("InflictLightningInfiltration") || dealsInfiltrationType(DamageType::Lightning) ||
+        build.externalDebuffs.contains("InflictLightningInfiltrationOnCrit") ||
         (flagSet("InflictLightningInfiltrationOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Lightning Infiltration");
         m.damageTypes = bit(DamageType::Lightning);
         m.effectStat = "LightningInfiltrationEffect";
         db.add(m);
     }
-    if (enemyGets("InflictColdInfiltration")) {
+    if (enemyGets("InflictColdInfiltration") || dealsInfiltrationType(DamageType::Cold)) {
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Cold Infiltration");
         m.damageTypes = bit(DamageType::Cold);
         m.effectStat = "ColdInfiltrationEffect";

@@ -387,6 +387,10 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         // Unlucky: the damage roll is made twice and the lower one kept.
         {"unlucky damage", "UnluckyDamage"},
         {"inflicts cold infiltration when dealing damage", "InflictColdInfiltration"},
+        // Grasp of Truth: each Infiltration for the damage types the skill deals (SkillDps).
+        {"when dealing fire, lightning, or cold damage, inflicts fire infiltration, lightning infiltration, or cold infiltration respectively", "InflictDealtInfiltration"},
+        {"[penetrating] when dealing fire, lightning, or cold damage, inflicts fire infiltration, lightning infiltration, or cold infiltration respectively", "InflictDealtInfiltration"},
+        {"inflicts frostbites when dealing cold damage", "InflictFrostbite"},   // Chaotic Ending
         {"inflicts fire infiltration when dealing damage", "InflictFireInfiltration"},
         {"inflicts lightning infiltration when dealing damage", "InflictLightningInfiltration"},
         // The gear wording the other way round ("When dealing damage, inflicts Fire Infiltration").
@@ -483,7 +487,7 @@ const std::vector<std::regex>& inertPatterns() {
            R"(deals \d+-\d+ |generates \d+ additional|base condensation time|cast speed affects|)"
            R"(this skill's shotgun effect|casts the skill|casts this skill|lasts \d|activates the aura|supports |)"
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
-           R"(spacetime overlord|you can only deal|nearby enemies are guaranteed|consumes \d+% of current mana|)"
+           R"(spacetime overlord|nearby enemies are guaranteed|consumes \d+% of current mana|)"
            R"(automatically summons|)"
            // "The supported skill gains the Cold Tag": Build.cpp reads it from the support's card and tags the skill.
            R"((?:the supported skill )?gains the \w+ tag$|)"
@@ -2536,6 +2540,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Elementalist's Dirge: "-35% Elemental Resistance for enemies within 20m" lowers the dummy's resistance as
         // Penetration does (owner, 2026-11-01: 30% becomes -5%).
         {re(R"(^-([\d.]+)% elemental resistance for enemies within [\d.]+ ?m$)"), "penetrates $1% of elemental resistance"},
+        // Corroded Heart (The Coward's Counterfire), the same cut with Erosion.
+        {re(R"(^-([\d.]+)% elemental and erosion resistance for enemies within [\d.]+ ?m$)"), "penetrates $1% of elemental and erosion resistance"},
         {re(R"(^(.+) when channeling$)"), "$1 while channeling"},
         // Mammoth follower Slash-Strike skills (owner, 2026-11-01): the follower's own Steep Strikes and Sweep Slashes,
         // counted by its editor ("follower steep strikes recently", "follower sweep slashes recently"). A buff "for 4 s
@@ -4195,6 +4201,11 @@ const std::vector<Rule>& wholeLineRules() {
                          [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                              return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out);
                          }});
+        // Boom Gloves, Frozen Sight: like the other gear triggers, their own damage is not counted (owner, 2026-11-03).
+        r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) (?:when inflicting paralysis|if you have inflicted frostbite recently)(?:\. cooldown: ?([\d.]+) ?s)?$)"),
+                         [triggered](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             return triggered(m[2].str(), std::stod(m[1].str()), m[3].str(), out);
+                         }});
         // Triggered by a Mobility Skill or by moving (owner, 2026-11-03): only while the Config's "used mobility skill
         // recently" / "moved recently" is on, like other gear triggers otherwise. (The interval was rewritten to a cooldown.)
         r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) when using a mobility skill(?:\. cooldown: ?([\d.]+) ?s)?$)"),
@@ -4411,7 +4422,53 @@ const std::vector<Rule>& wholeLineRules() {
                              return true;
                          }});
         r.push_back(Rule{re(R"(^\+?(\d+) to max summonable minions(?: for the supported skill| for)?$)"), addBase("MaxSummonableMinions", ModType::Base, 1)});
+        // "You can only deal Cold Damage" (Extreme Coldness), "Only Fire Damage can be dealt" (Scorching Tempo): damage of any
+        // other type is lost after conversion (owner's rule of 2026-11-03: a restriction removes what it names).
+        r.push_back(Rule{re(R"(^(?:you can only deal|only) (fire|cold|lightning|physical|erosion) damage(?: can be dealt)?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("OnlyDealDamage", ModType::Flag, 1.0);
+                             mod.group = m[1].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Cage (Iced Drinker's Cage's hover card): +14% additional Cold Damage (multiplies), up to 4 stacks for 5 s, a stack a
+        // second at most while Frostbite is inflicted: ASSUMED at max on the dummy, like other buffs.
+        r.push_back(Rule{re(R"(^gains \d+ stacks?(?:\(s\))? of cage when inflicting frostbite(?:\. cooldown: ?[\d.]+ ?s)?$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, (std::pow(1.14, 4.0) - 1.0) * 100.0);
+                             mod.damageTypes = bit(DamageType::Cold);
+                             mod.conditions.push_back({"frostbitten"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Flying Bird: only with the Config's "moved recently" (owner, 2026-11-03).
+        r.push_back(Rule{re(R"(^if you have recently moved more than [\d.]+ ?m, \+?([\d.]+)% additional mobility damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Mobility);
+                             mod.conditions.push_back({"moved recently"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Varagon's Lament, against the dummy's Frostbite Rating; Broken Dream, while Biting Cold is on it (SkillDps).
+        r.push_back(Rule{re(R"(^inflicts cold infiltration when dealing damage to enemies with a frostbite rating of (\d+) or above$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("InflictColdInfiltration", ModType::Flag, 1.0);
+                             mod.conditions.push_back({"", false, "frostbite rating", std::stod(m[1].str())});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^inflicts cold infiltration on enemies cursed by biting cold$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("InflictColdInfiltration", ModType::Flag, 1.0);
+                             mod.conditions.push_back({"cursed by biting cold"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
         // Growth (owner, 2026-11-04): every Magus starts at 100, items and Empower Skills add to it (Build.cpp loadMagus).
+        // Troublemaker's Mini and Big Tough Guy: the Growth counts; Physique and immunity deal no damage.
+        r.push_back(Rule{re(R"(^all spirit magi \+?(\d+) initial growth, [+-]\d+% physique, and gain immunity to damage while reconjuring$)"),
+                         magusMod("MagusGrowth", ModType::Base, 0, std::nullopt)});
         r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)? initial growth for spirit magi$)"), magusMod("MagusGrowth", ModType::Base, 0, std::nullopt)});
         // Iris's Growing Breeze (owner, 2026-11-04; SkillDps works out the share of uses with Nourishment).
         r.push_back(Rule{re(R"(^grant (\d+) additional stack of nourishment to all spirit magi when casting a trait skill$)"), magusMod("NourishmentGain", ModType::Base, 0, std::nullopt)});
@@ -5381,6 +5438,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         R"((?:the )?projectiles (?:fired by|from|of) this skill cannot (?:penetrate|jump|return|recall|, |,? or )+|)"
         R"((?:secondary moonblades|small fireballs) launched by this skill cannot return or be recalled|)"
         R"(projectiles (?:fired by this skill|from the supported skill) always penetrate|)"
+        R"(always penetrates|[+-]?[\d.]+% additional returning projectile speed|)"   // Stray Bird: nothing on one dummy
         R"([+-]?\d+ penetration for the small fireballs split off from this skill|)"
         R"([+-]?\d+ projectile penetrations?(?:\(s\))? for the skill when having fervor|)"
         R"(when nether king: projection reaches max stacks, horizontal projectiles always penetrate targets|)"

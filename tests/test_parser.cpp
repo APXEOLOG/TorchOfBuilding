@@ -1986,3 +1986,37 @@ TEST_CASE("Spirit Magus lines (owner, 2026-11-04)") {
     CHECK(one("+1 Spirit Magus Skill Level").at(0).requiredTags == bit(SkillTag::SpiritMagus));
     CHECK(parseModLine("Spirit Magus Skills can be equipped to Active Skill slots").inert);
 }
+
+TEST_CASE("Legendary lines of 2026-11-05") {
+    const ParseResult only = parseModLine("You can only deal Cold Damage");
+    REQUIRE(only.ok);
+    CHECK_FALSE(only.inert);
+    REQUIRE(only.mods.size() == 1);
+    CHECK(only.mods[0].stat == "OnlyDealDamage");
+
+    const ParseResult bird = parseModLine("If you have recently moved more than 60 m, +60% additional damage dealt by Mobility Skills");
+    REQUIRE(bird.ok);
+    REQUIRE(bird.mods.size() == 1);
+    CHECK(bird.mods[0].value == Approx(60.0));
+    CHECK((bird.mods[0].requiredTags & bit(SkillTag::Mobility)) != 0);
+    REQUIRE(bird.mods[0].conditions.size() == 1);
+    CHECK(bird.mods[0].conditions[0].flag == "moved recently");
+
+    const ParseResult guy = parseModLine("All Spirit Magi +80 initial Growth, +10% Physique, and gain immunity to damage while Reconjuring");
+    REQUIRE(guy.ok);
+    REQUIRE(guy.mods.size() == 1);
+    CHECK(guy.mods[0].stat == "MagusGrowth");
+    CHECK(guy.mods[0].value == Approx(80.0));
+
+    // Gear triggers: their own damage is not counted (owner, 2026-11-03).
+    for (const char* line : {"Triggers Lv. 30 Groundshaker when inflicting Paralysis. Interval: 1.5s.",
+                             "Triggers Lv. 30 Ice Shot if you have inflicted Frostbite recently. Interval: 0.3s."}) {
+        const ParseResult r = parseModLine(line);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.mods.empty());
+        CHECK(r.mods[0].stat == "TriggeredSkill");
+    }
+    CHECK(parseModLine("Inflicts Frostbites when dealing Cold Damage").ok);
+    CHECK(parseModLine("Always Penetrates").inert);
+    CHECK(parseModLine("+35% additional Returning Projectile Speed").inert);
+}
