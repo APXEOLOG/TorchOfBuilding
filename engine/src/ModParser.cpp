@@ -975,7 +975,7 @@ const std::vector<Rule>& rules() {
                              out.push_back(std::move(mod));
                              return true;
                          }});
-        // Skill Area: only read by Berserking Blade: Rampage, "29% of the bonuses and additional bonuses to Skill Area is
+        // Skill Area: read by the "X% of the increase/decrease on Skill Area" lines and Berserking Blade: Rampage, "29% of the bonuses and additional bonuses to Skill Area is
         // also applied to the skill's additional Steep Strike Damage" (SkillDps).
         // "Slash-Strike Skill Area" (Blazing Sun), "Attack Skill Area" (Raging Warcry's "+80% Attack Skill Area for
         // allies"): Skill Area for those skills only.
@@ -2789,9 +2789,14 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^\+?([\d.]+)% attack speed and movement speed for every ([\d.]+)% of attack or spell block$)"),
          "+$1% attack speed for every $2% of attack or spell block"},
         {re(R"(^\+?([\d.]+)% cast speed and skill area for every ([\d.]+)% of spell block$)"), "+$1% cast speed for every $2% of spell block"},
-        // "50% of the increase/decrease on Skill Area is also applied to Area Damage, up to +200%".
-        {re(R"(^50% of the increase/decrease on skill area is also applied to area damage, up to \+ ?([\d.]+)%$)"),
-         "+1% area damage for every +2% skill area, up to +$1%"},
+        // "50% of the increase/decrease on Skill Area is also applied to Area Damage, up to +200%" (any share: Pale Mist's
+        // Embrace 25%, Illusory Chimera 60%).
+        {re(R"(^([\d.]+)% of the increase/decrease on skill area is also applied to area damage, up to \+ ?([\d.]+)%$)"),
+         "+$1% area damage for every +100% skill area, up to +$2%"},
+        // Twisted Branch.
+        {re(R"(^([\d.]+)% of the increase/decrease on skill area is also applied to projectile speed$)"), "+$1% projectile speed for every +100% skill area"},
+        // Troublemaker: the plural of "Spirit Magus Critical Strike Rating".
+        {re(R"(^([+-]?[\d.]+) spirit magi critical strike rating$)"), "$1 spirit magus critical strike rating"},
         // "120% of the increase/decrease on Knockback distance is also applied to damage bonuses, up to +100% damage".
         {re(R"(^120% of the increase/decrease on knockback distance is also applied to damage bonuses, up to \+?([\d.]+)% damage$)"),
          "+1.2% damage for every +1% knockback distance, up to +$1%"},
@@ -5387,6 +5392,9 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
     if (contains(v, "aura")) return "auras";
     if (v == "evasion you have") return "evasion";
+    if (contains(v, "different warcry")) return "different warcries cast";
+    if (v == "levels" || v == "level") return "character level";
+    if (v == "type of infiltration effect the enemy has") return "infiltration effects";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
     if (v == "stack of buffs" || v == "stack of buff" || v == "stacks of buffs") return "skill buff stacks";
@@ -5496,6 +5504,181 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             result.ok = true;
             return result;
         }
+        // Rulings of 2026-11-06 (owner), each line by its card; SkillDps and Build.cpp work out the ones with a stat of their own.
+        auto single = [&](Mod mod) {
+            mod.source = std::string(source);
+            result.mods.push_back(std::move(mod));
+            result.ok = true;
+            return result;
+        };
+        auto passOver = [&]() {
+            result.ok = true;
+            result.inert = true;
+            return result;
+        };
+        // Rat King's Escape Show: the dummy does not attack, so 0 stacks unless Config "evasions in the last 10 s" sets them.
+        static const std::regex kEvasions = re(R"(^for every 1 evasions?(?:\(s\))? in the last 10 ?s, \+?([\d.]+)% additional damage \(multiplies\)\. stacks up to (\d+) times?(?:\(s\))?$)");
+        if (std::regex_match(whole, nm, kEvasions)) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(nm[1].str()));
+            mod.per = PerStat{.var = "evasions in the last 10 s", .per = 1.0, .multiplies = true, .maxSteps = std::stod(nm[2].str())};
+            return single(std::move(mod));
+        }
+        // Quantum Convergence: the Life its own line consumes counts as lost, and the damage is the troops'.
+        static const std::regex kTroopConsume = re(R"(^consumes ([\d.]+)% of current life when synthetic troop minions use skills$)");
+        if (std::regex_match(whole, nm, kTroopConsume)) return single(make("TroopLifeConsume", ModType::Base, std::stod(nm[1].str())));
+        static const std::regex kTroopLost = re(R"(^for every 5% life lost by a synthetic troop minion in the last second, \+?([\d.]+)% additional damage\. stacks up to (\d+) times?(?:\(s\))?$)");
+        if (std::regex_match(whole, nm, kTroopLost)) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop);
+            mod.per = PerStat{.var = "troop life lost", .per = 5.0, .maxSteps = std::stod(nm[2].str()), .exact = true};
+            return single(std::move(mod));
+        }
+        // Awakening Skull: from the Life consumed recently, the skill's costs included (SkillDps).
+        static const std::regex kLifeConsumed = re(R"(^\+?([\d.]+)% armor dmg mitigation penetration for attack skills if you have consumed more than ([\d.]+)% of max life recently$)");
+        if (std::regex_match(whole, nm, kLifeConsumed)) {
+            Mod mod = make("ArmorPenetration", ModType::Base, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Attack);
+            mod.conditions.push_back({"", false, "life consumed recently", std::stod(nm[2].str()) + 1e-6});
+            return single(std::move(mod));
+        }
+        static const std::regex kLifeCost = re(R"(^(?:\[arcane\] )?converts 100% of mana cost to life cost$)");
+        if (std::regex_match(whole, nm, kLifeCost)) return single(make("ManaCostToLife", ModType::Flag, 1.0));
+        static const std::regex kSkillCostShare = re(R"(^([+-]?[\d.]+)% (additional )?skill cost$)");
+        if (std::regex_match(whole, nm, kSkillCostShare))
+            return single(make("SkillCost", nm[2].matched ? ModType::Additional : ModType::Increased, std::stod(nm[1].str())));
+        static const std::regex kSkillCostFlat = re(R"(^([+-]?[\d.]+) skill cost$)");
+        if (std::regex_match(whole, nm, kSkillCostFlat)) return single(make("SkillCost", ModType::Base, std::stod(nm[1].str())));
+        // Cover the Sun: the Blessing is on the enemy, which a Curse keeps at its max stacks. ASSUMED: each stack has the cut,
+        // and the enemy's Max Fire Resistance is not reached. Config "tenacity blessing on enemy" sets the stacks.
+        static const std::regex kEnemyTenacity = re(R"(^tenacity blessing applied gains an additional effect: -([\d.]+)% fire resistance, -[\d.]+% max fire resistance$)");
+        if (std::regex_match(whole, nm, kEnemyTenacity)) {
+            Mod mod = make("Penetration", ModType::Base, std::stod(nm[1].str()));
+            mod.damageTypes = bit(DamageType::Fire);
+            mod.group = kEnemyDebuffGroup;
+            mod.conditions.push_back({"cursed"});
+            mod.per = PerStat{.var = "tenacity blessing on enemy"};
+            return single(std::move(mod));
+        }
+        // Grasp of Truth: enemies within reach gain it, by Config "metres from the dummy" (in reach unless set).
+        static const std::regex kEnemyGains = re(R"(^\+?([\d.]+)% elemental resistance for enemies within ([\d.]+) ?m$)");
+        if (std::regex_match(whole, nm, kEnemyGains)) {
+            Mod mod = make("Penetration", ModType::Base, -std::stod(nm[1].str()));
+            mod.damageTypes = bit(DamageType::Fire) | bit(DamageType::Cold) | bit(DamageType::Lightning);
+            mod.group = kEnemyDebuffGroup;
+            mod.conditions.push_back({"", true, "metres from the dummy", std::stod(nm[2].str()) + 1e-6});
+            return single(std::move(mod));
+        }
+        // Warden's Breastpin: X% of your totals on top of the minions' own; a restriction removes what it names.
+        static const std::regex kCritShare = re(R"(^([\d.]+)% of critical strike rating and critical strike damage are also applied to minions$)");
+        if (std::regex_match(whole, nm, kCritShare)) return single(make("MinionCritShare", ModType::Base, std::stod(nm[1].str())));
+        static const std::regex kMinionsOnly = re(R"(^your minions can only deal (physical|elemental|erosion) damage$)");
+        if (std::regex_match(whole, nm, kMinionsOnly)) {
+            Mod mod = make("MinionOnlyDealDamage", ModType::Flag, 1.0);
+            mod.group = nm[1].str();
+            mod.requiredTags = bit(SkillTag::Minion);
+            return single(std::move(mod));
+        }
+        // Fiend Crown: only the Critical Strikes themselves are Lucky.
+        if (whole == "minions gain lucky upon a critical strike") {
+            Mod mod = make("MinionLuckyOnCrit", ModType::Flag, 1.0);
+            mod.requiredTags = bit(SkillTag::Minion);
+            return single(std::move(mod));
+        }
+        // Call of Souls: at its cap on the dummy.
+        static const std::regex kCritGrowth = re(R"(^gains [\d.]+ growth for [\d.]+ ?s when minions land a critical strike, up to ([\d.]+)\.?$)");
+        if (std::regex_match(whole, nm, kCritGrowth)) return single(make("MagusGrowth", ModType::Base, std::stod(nm[1].str())));
+        // Evil Heart Armor: cuts the "Adds X - Y Base Ailment Damage" lines, not the share of added Flat Damage beside it.
+        static const std::regex kBaseAilmentCut = re(R"(^adds -([\d.]+)% additional base ailment damage$)");
+        if (std::regex_match(whole, nm, kBaseAilmentCut)) return single(make("AilmentBaseMore", ModType::Additional, -std::stod(nm[1].str())));
+        // Steel Stagnation: replaces every other Restoration Speed line.
+        static const std::regex kRestoreSet = re(R"(^demolisher charge's restoration speed is set to ([\d.]+)% of the default value$)");
+        if (std::regex_match(whole, nm, kRestoreSet)) return single(make("DemolisherRestoreFixed", ModType::Base, std::stod(nm[1].str())));
+        // Combo Lightning (tlidb hover): "Reduces enemy Lightning Resistance by 10% on hit for 8s, dealing minor damage". ASSUMED:
+        // an attacking build keeps it up, it does not stack, and its minor damage is not counted (a gear trigger).
+        static const std::regex kComboLightning = re(R"(^[\d.]+% for attacks chance to trigger combo lightning$)");
+        if (std::regex_match(whole, nm, kComboLightning)) {
+            Mod mod = make("Penetration", ModType::Base, 10.0);
+            mod.damageTypes = bit(DamageType::Lightning);
+            mod.group = kEnemyDebuffGroup;
+            mod.requiredTags = bit(SkillTag::Attack);
+            return single(std::move(mod));
+        }
+        // Solid River: automates Spell Burst, which the engine already has used as it charges.
+        static const std::regex kBurstAutomation = re(R"(^when burst charge recovery speed is at least .* triggers the main skill .*$)");
+        if (std::regex_match(whole, nm, kBurstAutomation)) return passOver();
+        // Hekate's Vision: the enemy carries at most this many Curses.
+        static const std::regex kCurseCap = re(R"(^you can only cast ([\d.]+) curses?$)");
+        if (std::regex_match(whole, nm, kCurseCap)) return single(make("CurseCap", ModType::Base, std::stod(nm[1].str())));
+        // Mad Doctor's Silver-Plated Lung: averaged over the Defensive Skill's cooldown (Build.cpp).
+        static const std::regex kFallingEffect = re(R"(^when casting a defensive skill, \+?([\d.]+)% empower skill effect and elixir skill effect\. the effect gradually falls off to 0 within ([\d.]+) ?s$)");
+        if (std::regex_match(whole, nm, kFallingEffect)) {
+            Mod mod = make("DefensiveCastEffect", ModType::Base, std::stod(nm[1].str()));
+            mod.group = nm[2].str();
+            return single(std::move(mod));
+        }
+        // Illusory Chimera: the buffs under this header share the time (Build.cpp addLines).
+        static const std::regex kByTurns = re(R"(^gains the following buffs by turns\. each buff lasts for [\d.]+ ?s:.*$)");
+        if (std::regex_match(whole, nm, kByTurns)) return passOver();
+        if (whole == "damage dealt is guaranteed to inflict wilt while an elixir skill is active")
+            return parseUncached("100% chance to inflict Wilt while an Elixir Skill is active", source);
+        if (whole == "lightning damage has luck effect against ignited enemies") {
+            Mod mod = make("LuckyDamage", ModType::Flag, 1.0);
+            mod.damageTypes = bit(DamageType::Lightning);
+            mod.conditions.push_back({"ignited"});
+            return single(std::move(mod));
+        }
+        // Kragol's Roar: each different Warcry in the build counts, as it is cast within the 8 s.
+        static const std::regex kWarcryMinimum = re(R"(^for each different warcry cast, \+?(\d+) to the minimum number of enemies affected by warcry for [\d.]+ ?s$)");
+        if (std::regex_match(whole, nm, kWarcryMinimum)) {
+            Mod mod = make("WarcryMinEnemies", ModType::Base, std::stod(nm[1].str()));
+            mod.per = PerStat{.var = "different warcries cast"};
+            return single(std::move(mod));
+        }
+        // Torturer's Touch: a Reap takes this much Affliction away, which has to build up again (addAilments).
+        static const std::regex kReapRemoves = re(R"(^reaping removes (?:enemy's affliction|([\d.]+)% affliction from enemies)$)");
+        if (std::regex_match(whole, nm, kReapRemoves))
+            return single(make("ReapRemovesAffliction", ModType::Base, nm[1].matched ? std::stod(nm[1].str()) : 100.0));
+        // Fire Lord's Pyric Stride: "Stacks up to 200% time(s)" caps the bonus.
+        static const std::regex kResistTerra = re(R"(^(\+?[\d.]+% terra charge recovery speed) for every \+?([\d.]+)% fire resistance\. stacks up to ([\d.]+)% times?(?:\(s\))?$)");
+        if (std::regex_match(whole, nm, kResistTerra)) {
+            ParseResult recovery = parseUncached(nm[1].str(), source);
+            for (Mod& mod : recovery.mods)
+                mod.per = PerStat{.var = "fire resistance", .per = std::stod(nm[2].str()), .limit = std::stod(nm[3].str()), .exact = true};
+            return recovery;
+        }
+        // Iron and Bloom (owner, 2026-11-07): a proc gives that attack the damage of the chain's last strike (SkillDps).
+        static const std::regex kCommandProc = re(R"(^whenever you have 1 command, \+?([\d.]+)% chance for that attack of synthetic troop minions to deal damage equal to the max multistrike count$)");
+        if (std::regex_match(whole, nm, kCommandProc)) {
+            Mod mod = make("MaxMultistrikeProc", ModType::Base, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SyntheticTroop);
+            mod.per = PerStat{.var = "command"};
+            return single(std::move(mod));
+        }
+        static const std::regex kGrowthProc = re(R"(^\+?([\d.]+)% chance for this attack to deal damage equal to the max multistrike count for every (\d+) growth that spirit magi have$)");
+        if (std::regex_match(whole, nm, kGrowthProc)) {
+            Mod mod = make("MaxMultistrikeProc", ModType::Base, std::stod(nm[1].str()));
+            mod.requiredTags = bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+            mod.per = PerStat{.var = "spirit magus growth", .per = std::stod(nm[2].str())};
+            return single(std::move(mod));
+        }
+        // Beam Length (owner, 2026-11-07): only Lightning Beam's and the troops' beams read it, as Skill Area.
+        static const std::regex kBeamLength = re(R"(^([+-]?[\d.]+)% (additional )?beam length(?: for the supported beam skill)?$)");
+        if (std::regex_match(whole, nm, kBeamLength))
+            return single(make("BeamLength", nm[2].matched ? ModType::Additional : ModType::Increased, std::stod(nm[1].str())));
+        static const std::regex kBeamToArea = re(R"(^([\d.]+)% of the bonuses and additional bonuses for the skill's beam length is also applied to the skill's skill area$)");
+        if (std::regex_match(whole, nm, kBeamToArea)) return single(make("BeamLengthToArea", ModType::Base, std::stod(nm[1].str())));
+        // Shadow Dance: the Wilt is on you and hurts you (owner, 2026-11-06).
+        static const std::regex kWiltOnYou = re(R"(^gains 1 stack of wilt with \d+ base damage every [\d.]+ ?s when there is an elite in proximity$)");
+        if (std::regex_match(whole, nm, kWiltOnYou)) return passOver();
+        // Wind Chasers: the skill Aim's duration (owner, 2026-11-06).
+        static const std::regex kAimDuration = re(R"(^\+?([\d.]+)% aiming skill duration\.?$)");
+        if (std::regex_match(whole, nm, kAimDuration)) {
+            Mod mod = make("SkillEffectDuration", ModType::Increased, std::stod(nm[1].str()));
+            mod.skillScope = "Aim";
+            return single(std::move(mod));
+        }
+        // Banishment: Provision (tlidb hover): the Elixir's effects go to the minions (SkillDps elixirEffects).
+        if (whole == "non-restorative elixir effects apply to minions instead of yourself") return single(make("ElixirsToMinions", ModType::Flag, 1.0));
         // Golden Touch (owner, 2026-11-05): the Elixir still needs its charges, this only automates it, and the engine already
         // has Elixirs used as they charge.
         static const std::regex kGoldenTouch = re(R"(^triggers the elixir skill in the second slot when casting a main skill\. interval: ?[\d.]+ ?s$)");
@@ -6470,7 +6653,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         p.var = canonicalVar(m[4].str());
         // Counts worked out from the build's rates are averages over time (0.5 Warcries cast recently: one, half the
         // time), so they count their fractions.
-        if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mobility skills cast recently" ||
+        if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mana consumed recently" || p.var == "mobility skills cast recently" ||
             p.var == "follower steep strikes recently" || p.var == "follower sweep slashes recently")
             p.exact = true;
         p.limit = limit;
@@ -6624,7 +6807,17 @@ static std::optional<std::string> minionLine(const std::string& s) {
     static const std::regex kLife = re(R"(^([+-]?[\d.]+% (?:additional )?)minion max life$)");
     static const std::regex kDouble = re(R"(^(\+?[\d.]+%) chance for (?:synthetic troop )?minions to deal double damage(.*)$)");
     static const std::regex kWhenDeal = re(R"(^when minions (?:summoned by this skill )?deal damage, ([+-]?[\d.]+% .+)$)");
+    // Lines for every minion: their Penetration, added and converted damage, "+30% additional damage for Minions when ...".
+    static const std::regex kForMinions = re(R"(^(.+ (?:penetration|additional damage|as \w+ damage)) for minions((?: when .+)?)$)");
+    static const std::regex kMinionConvert = re(R"(^(converts [\d.]+% of )minion (\w+ damage to \w+ damage)((?: and adds .+ as \w+ damage)?)(?: for minions)?$)");
     std::smatch m;
+    if (std::regex_match(s, m, kMinionConvert)) return m[1].str() + m[2].str() + m[3].str();
+    // Banishment: Provision: affected while an Elixir is up. Vortex Heart: the full value, as your own line of this wording.
+    static const std::regex kElixirMinions = re(R"(^(.+ additional damage) for minions affected by elixir effect$)");
+    static const std::regex kMinionArea = re(R"(^minions' (area skills deal up to .+)$)");
+    if (std::regex_match(s, m, kElixirMinions)) return m[1].str() + " while an elixir skill is active";
+    if (std::regex_match(s, m, kMinionArea)) return m[1].str();
+    if (std::regex_match(s, m, kForMinions)) return m[1].str() + m[2].str();
     if (std::regex_match(s, m, kConvert)) return "converts " + m[1].str() + "% of " + m[2].str() + " damage to " + m[3].str() + " damage";
     if (std::regex_match(s, m, kSummoned)) {
         // "14.75% additional Life" is their Max Life; "Attack, Cast, and Movement Speed" their speeds (Movement does
@@ -6659,7 +6852,14 @@ ParseResult parseModLine(std::string_view line, const std::string& source) {
         result = parseUncached(line, {});
         // A minion line's mods need the Minion tag, which only the minions' skills carry (SkillDps).
         if (const std::optional<std::string> own = minionLine(normalizeText(key))) {
-            ParseResult minion = parseUncached(*own, {});
+            // Illusory Chimera's "Converts ... and adds ... for Minions" is two lines in one.
+            const std::size_t joined = own->find(" and adds ");
+            ParseResult minion = parseUncached(own->substr(0, joined), {});
+            if (joined != std::string::npos && minion.ok) {
+                const ParseResult added = parseUncached(own->substr(joined + 5), {});
+                minion.ok = added.ok;
+                minion.mods.insert(minion.mods.end(), added.mods.begin(), added.mods.end());
+            }
             if (minion.ok && !minion.inert) {
                 for (Mod& mod : minion.mods) mod.requiredTags |= bit(SkillTag::Minion);
                 minion.line = result.line;

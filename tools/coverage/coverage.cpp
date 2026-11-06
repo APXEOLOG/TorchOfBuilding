@@ -328,7 +328,7 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
 }
 
 // --parse <lines.txt>: one line of text per row -> "status <tab> stats <tab> line" (status ok, inert or fail).
-int parseLines(const std::string& path) {
+int parseLines(const std::string& path, bool vars = false) {
     std::ifstream in(path);
     std::string text;
     while (std::getline(in, text)) {
@@ -336,6 +336,14 @@ int parseLines(const std::string& path) {
         const ParseResult r = parseModLine(resolveRanges(text));
         std::string stats;
         for (const Mod& m : r.mods) stats += (stats.empty() ? "" : ",") + m.stat;
+        if (vars) {   // what the line reads: "per:<var>", "var:<var>", "flag:<flag>"
+            std::set<std::string> reads;
+            for (const Mod& m : r.mods) {
+                if (m.per) reads.insert("per:" + m.per->var);
+                for (const Condition& k : m.conditions) reads.insert(k.var.empty() ? "flag:" + k.flag : "var:" + k.var);
+            }
+            for (const std::string& name : reads) stats += "|" + name;
+        }
         std::cout << (!r.ok ? "fail" : r.inert ? "inert" : "ok") << "\t" << (r.ok ? stats : r.error) << "\t" << text << "\n";
     }
     return 0;
@@ -374,6 +382,7 @@ int main(int argc, char** argv) {
     if (argc == 5 && std::string(argv[2]) == "--check-dps") return checkDps(argv[1], argv[3], argv[4]);
     if (argc == 4 && std::string(argv[2]) == "--pin-dps") return pinDps(argv[1], argv[3]);
     if (argc == 3 && std::string(argv[1]) == "--parse") return parseLines(argv[2]);
+    if (argc == 3 && std::string(argv[1]) == "--parse-vars") return parseLines(argv[2], true);
     if (argc == 4 && std::string(argv[2]) == "--build") return reportBuild(argv[1], argv[3]);
     if (argc == 6 && std::string(argv[2]) == "--build" && std::string(argv[4]) == "--stat")
         return reportBuild(argv[1], argv[3], argv[5]);

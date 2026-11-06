@@ -37,6 +37,9 @@ bool isModelledStat(std::string_view stat) {
     if (stat.starts_with("SealedManaCompensationFor:")) return true;   // Defence.cpp, per named skill
     if (stat.starts_with("AuraEffectFor:")) return true;               // ModDB::effectScale, per named aura
     static const std::set<std::string, std::less<>> kUsed = {
+        "MaxMultistrikeProc", "BeamLength", "BeamLengthToArea", "TroopLifeConsume", "ManaCostToLife", "SkillCost", "MinionLuckyOnCrit", "AilmentBaseMore",
+        "DemolisherRestoreFixed", "CurseCap", "DefensiveCastEffect", "ReapRemovesAffliction", "ElixirsToMinions", "MinionCritShare",
+        "MinionOnlyDealDamage",
         "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CritDamageTaken", "CastSpeed", "Speed",
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
@@ -209,6 +212,8 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
         totalCasts += rate;
     }
     if (!cfg.var("elixir skills cast recently")) cfg.vars["elixir skills cast recently"] = totalCasts * constants::kRecentlySeconds;
+    // "if you have cast an Elixir Skill recently" (owner, 2026-11-06): on while one gets cast.
+    if (!cfg.flags.contains("cast an elixir skill recently")) cfg.flags["cast an elixir skill recently"] = totalCasts > 0.0;
     const double lifeBonus = std::max(db.sum(ModType::Increased, {"MaxLife"}, character),
                                       db.sum(ModType::Increased, {"MaxMana"}, character));
     for (std::size_t i = 0; i < build.elixirs.size(); ++i) {
@@ -243,6 +248,7 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
                                            uptime * 100.0, increased, more, scale, e.scentBottle ? " (Basic Scent Bottle)" : ""));
         for (Mod m : e.effects) {
             m.value *= scale * uptime;
+            if (db.flag("ElixirsToMinions", character)) m.requiredTags |= bit(SkillTag::Minion);
             out.push_back(std::move(m));
         }
         if (e.sporeValue > 0.0) {
@@ -394,6 +400,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     for (const auto& [var, res] : {std::pair{"fire resistance", &r.defences.fire}, {"cold resistance", &r.defences.cold},
                                    {"lightning resistance", &r.defences.lightning}, {"erosion resistance", &r.defences.erosion}})
         if (!cfg.var(var)) cfg.vars[var] = res->total;
+    // Double Rainbow (owner, 2026-11-06): each pair of equal uncapped resistances is a step of "every 2 types", so three equal are 3.
+    {
+        auto steps = [&](std::initializer_list<const char*> kinds) {
+            std::vector<double> values;
+            for (const char* kind : kinds) values.push_back(cfg.var(kind).value_or(0.0));
+            double pairs = 0.0;
+            for (std::size_t i = 0; i < values.size(); ++i)
+                for (std::size_t j = i + 1; j < values.size(); ++j) pairs += std::abs(values[i] - values[j]) < 1e-9 ? 1.0 : 0.0;
+            return 2.0 * pairs;
+        };
+        if (!cfg.var("types of elemental resistance with identical values"))
+            cfg.vars["types of elemental resistance with identical values"] = steps({"fire resistance", "cold resistance", "lightning resistance"});
+        if (!cfg.var("types of resistance with identical values"))
+            cfg.vars["types of resistance with identical values"] = steps({"fire resistance", "cold resistance", "lightning resistance", "erosion resistance"});
+    }
     // Desperation's "for every 5% Life lost": sealed Life counts as lost (owner, 2026-10-31), the rest assumed full;
     // Config "life lost" (%) sets it.
     if (!cfg.var("life lost")) cfg.vars["life lost"] = r.defences.sealedLifePercent;
@@ -410,6 +431,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (name == "evasion") return cfg.var(name).value_or(r.defences.evasion);   // Config sets it
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
         if (name == "knockback distance") return db.sum(ModType::Increased, {"KnockbackDistance"}, ctx);
+        // "X% of the increase/decrease on Skill Area". ASSUMED: additional Skill Area is not part of it (Rampage's line names both).
+        if (name == "skill area")
+            return db.sum(ModType::Increased, {"SkillArea"}, ctx) +
+                   db.sum(ModType::Base, {"BeamLengthToArea"}, ctx) / 100.0 * db.sum(ModType::Increased, {"BeamLength"}, ctx);
         // Crosser / Last Stand's "for every +3% Attack or Spell Block Chance": the two added together (owner, 2026-11-01).
         if (name == "attack or spell block chance") return db.sum(ModType::Base, {"AttackBlock", "SpellBlock"}, ctx);
         if (name == "attack block chance") return db.sum(ModType::Base, {"AttackBlock"}, ctx);
@@ -431,6 +456,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         }
         // The skill being asked about (an Empower skill, for its supports' "for every +1 Charge").
         if (name == "max charges") return db.sum(ModType::Base, {"MaxCharges"}, ctx);
+        // "per 16 of the lowest stat" (False God's Skin), "of the highest stat among ..." (Royal Cycle): of the three attributes.
+        const bool lowest = name == "of the lowest stat", highest = name.starts_with("of the highest stat");
+        if (lowest || highest) {
+            const double str = db.varValue("strength", ctx), dex = db.varValue("dexterity", ctx), intel = db.varValue("intelligence", ctx);
+            return lowest ? std::min({str, dex, intel}) : std::max({str, dex, intel});
+        }
+        // "per stack of Blessing" (Gauze of Phantom Sin): every Blessing you hold.
+        if (name == "stack of blessing")
+            return cfg.var("focus blessing").value_or(0.0) + cfg.var("agility blessing").value_or(0.0) + cfg.var("tenacity blessing").value_or(0.0);
+        // "+5 Max Life per 1 levels" (Born in Fire): the character's level.
+        if (name == "character level") return cfg.var(name).value_or(static_cast<double>(build.characterLevel));
         // "+1% Fire Damage per 12 Strength": the character's attribute after its bonuses.
         for (const auto& [var, stat] : {std::pair{"strength", "Strength"}, {"dexterity", "Dexterity"}, {"intelligence", "Intelligence"}})
             if (name == var) {
@@ -443,6 +479,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const EvalContext ctx{s.tags, 0, &cfg, s.name, &resolver};
     auto base = [&](std::string_view stat) { return db.sum(ModType::Base, {stat}, ctx); };
     auto flagSet = [&](std::string_view stat) { return db.flag(stat, ctx); };
+    // "Demolisher Charge's Restoration Speed is set to 150% of the default value" replaces every other line (owner, 2026-11-06).
+    auto demolisherSpeed = [&] {
+        const double fixed = base("DemolisherRestoreFixed");
+        return fixed > 0.0 ? fixed / 100.0
+                           : (1.0 + db.sum(ModType::Increased, {"DemolisherRestorationSpeed"}, ctx) / 100.0) * db.more({"DemolisherRestorationSpeed"}, ctx);
+    };
     // An enemy debuff from the main skill or from another active skill (owner, 2026-11-01: any source counts).
     auto enemyGets = [&](std::string_view stat) { return flagSet(stat) || build.externalDebuffs.contains(std::string(stat)); };
     // Frostbite Effect scales the Frostbite bonus (confirmed): its increases add up, "additional" ones (Gemma's First
@@ -541,8 +583,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     auto sentryDemolisher = [&](double castsPerSecond) {
         const double every = base("SentryDemolisherInterval");
         if (!sentry || every <= 0.0 || castsPerSecond <= 0.0) return 1.0;
-        const double restore = every / ((1.0 + db.sum(ModType::Increased, {"DemolisherRestorationSpeed"}, ctx) / 100.0) *
-                                         db.more({"DemolisherRestorationSpeed"}, ctx));
+        const double restore = every / demolisherSpeed();
         const double share = std::min(1.0, 1.0 / (restore * castsPerSecond));
         Config demoCfg = cfg;
         demoCfg.flags["consuming demolisher charge"] = true;
@@ -1006,6 +1047,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if (maxFocus >= std::max(maxAgility, maxTenacity)) cfg.flags["focus blessing max highest"] = true;
     if (maxAgility >= std::max(maxFocus, maxTenacity)) cfg.flags["agility blessing max highest"] = true;
     if (maxTenacity >= std::max(maxFocus, maxAgility)) cfg.flags["tenacity blessing max highest"] = true;
+    if (!cfg.var("tenacity blessing on enemy")) cfg.vars["tenacity blessing on enemy"] = maxTenacity;   // Cover the Sun
     // The Blessings' own effects take the exact (possibly time-averaged) stack count.
     // Divine Grace replaces every Blessing's base effect with +X% additional damage per stack: a Blessing's stacks add
     // up, and the three Blessings multiply each other (owner, 2026-11-02: 4 stacks each is 1.16^3).
@@ -1566,6 +1608,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         return std::ranges::any_of(portions, [&](const DamagePortion& p) { return p.type == type; });
     };
     // Grasp of Truth: each Infiltration for a type the skill deals.
+    // "if you have dealt Cold Damage recently" (owner, 2026-11-06): on by itself for what the skill deals (Build.cpp has the other active
+    // skills), and for Critical Strikes unless they cannot happen. A Config switch set off stays off.
+    for (DamageType t : kAllDamageTypeList)
+        if (const std::string key = "dealt " + normalizeText(std::string(toString(t))) + " damage recently"; !cfg.flags.contains(key) && skillDeals(t))
+            cfg.flags[key] = true;
+    if (!cfg.flags.contains("dealt a critical strike recently")) cfg.flags["dealt a critical strike recently"] = !flagSet("CannotCrit");
     const auto dealsInfiltrationType = [&](DamageType type) { return enemyGets("InflictDealtInfiltration") && skillDeals(type); };
     // Sage's Insight (owner, 2026-11-05): each line whose type the Spell deals cuts its three other types, so a skill
     // dealing Fire and Cold cuts Fire once, Cold once, Lightning and Erosion twice. Cuts, read as Penetration. The Spell is
@@ -1929,6 +1977,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             m.requiredTags = bit(SkillTag::SyntheticTroop) | bit(SkillTag::Minion);
             troopDb.add(std::move(m));
         }
+        // Bond (tlidb hover; owner, 2026-11-06): per stack +40% Minion Damage and +10% Minion Attack and Cast Speed, on builds with Bond.
+        if (const double bond = cfg.flag("having bond") ? cfg.var("stack of bond").value_or(0.0) : 0.0; bond > 0.0)
+            for (const auto& [stat, each] : {std::pair{"Damage", 40.0}, {"AttackSpeed", 10.0}, {"CastSpeed", 10.0}}) {
+                Mod m = builtin(stat, ModType::Increased, each * bond, std::format("Bond ({:g})", bond));
+                m.requiredTags = bit(SkillTag::Minion);
+                troopDb.add(std::move(m));
+            }
         const double levelFactor = skillLevelDamageMultiplier(s.level);
         if (magus) r.breakdown.add("Troops", std::format("{} Spirit Magi, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Stage {}",
                                                          s.troops, s.minionBaseDamage, s.level, levelFactor, s.magusStage));
@@ -2279,6 +2334,46 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             for (const std::string& st : ms.mainStats) total += attribute(st);
             return 1.0 + mainStatPerPoint * total / 100.0;
         };
+        // Quantum Convergence (owner, 2026-11-06): the Life its own line consumes is the Life lost. ASSUMED: from full Life, each use
+        // taking its share of what is left in the second. Config "troop life lost" (%) sets it.
+        if (const double consume = base("TroopLifeConsume"); consume > 0.0 && !cfg.var("troop life lost")) {
+            double uses = 0.0;
+            for (const double each : perSecond) uses += each;
+            cfg.vars["troop life lost"] = 100.0 * (1.0 - std::pow(std::max(0.0, 1.0 - consume / 100.0), uses));
+            r.breakdown.add("Troops", std::format("{:.3g} uses a second consume {:.1f}% of a troop's Life", uses, *cfg.var("troop life lost")));
+        }
+        // Warden's Breastpin (owner, 2026-11-06): X% of your totals on top of the minions' own. ASSUMED: your rating is your main-hand
+        // weapon's, or the Spell base without one, with your lines that name no skill.
+        const double critShare = base("MinionCritShare") / 100.0;
+        const EvalContext you{0, 0, &cfg, "", &resolver};
+        const double yourRating = ((build.weapons.empty() ? kBaseSpellCritRating : build.weapons.front().critRating) + db.sum(ModType::Base, {"CritRating"}, you)) *
+                                  (1.0 + db.sum(ModType::Increased, {"CritRating"}, you) / 100.0) * db.more({"CritRating"}, you);
+        const double yourCritDamage = 100.0 + constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, you);
+        // What applyConversions leaves, with the minions' "Adds X% of Physical Damage as Erosion Damage" and "can only deal" lines.
+        auto troopPortions = [&](const DamageByType& raw, const std::vector<Conversion>& conv, const ModDB& own, const EvalContext& mc) {
+            std::vector<DamagePortion> portions = applyConversions(raw, conv);
+            const std::size_t original = portions.size();
+            for (const Mod& m : own.mods()) {
+                if (m.stat != "GainAs" || !own.applies(m, mc)) continue;
+                const auto sep = m.group.find('>');
+                const auto from = damageTypeMaskFromString(m.group.substr(0, sep));
+                const auto to = damageTypeMaskFromString(m.group.substr(sep + 1));
+                if (!from || !to) continue;
+                const double share = own.effectiveValue(m, mc) / 100.0;
+                for (DamageType t : kAllDamageTypeList) {
+                    if (bit(t) != *to) continue;
+                    for (std::size_t k = 0; k < original; ++k)
+                        if (bit(portions[k].type) & *from)
+                            portions.push_back({t, static_cast<DamageTypeMask>(portions[k].history | *to),
+                                                {portions[k].damage.min * share, portions[k].damage.max * share}});
+                }
+            }
+            for (const Mod& m : own.mods())
+                if (m.stat == "MinionOnlyDealDamage" && own.applies(m, mc))
+                    if (const auto only = damageTypeMaskFromString(m.group))
+                        std::erase_if(portions, [&](const DamagePortion& p) { return !(bit(p.type) & *only); });
+            return portions;
+        };
         double perTroop = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
             const MainSkill::MinionSkill& ms = s.minionSkills[i];
@@ -2308,7 +2403,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (ms.persistent) {
                 // Damage over time while the troop keeps casting it: no crit, Double Damage or armor.
                 double dot = 0.0;
-                for (const DamagePortion& p : applyConversions(raw, conv)) {
+                for (const DamagePortion& p : troopPortions(raw, conv, own, mc)) {
                     const DamageType t = mitigatedAs(p.type);
                     EvalContext hc = mc, fc = mc;
                     hc.damageTypes = p.history;
@@ -2325,7 +2420,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                       ms.baseDamagePct, dot));
                 continue;
             }
-            for (const DamagePortion& p : applyConversions(raw, conv)) {
+            for (const DamagePortion& p : troopPortions(raw, conv, own, mc)) {
                 const DamageType t = mitigatedAs(p.type);
                 EvalContext hc = mc, fc = mc;
                 hc.damageTypes = p.history;
@@ -2339,12 +2434,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 hit += v;
             }
             const double rating = (s.minionCritRating + troopDb.sum(ModType::Base, {"CritRating"}, mc)) *
-                                  (1.0 + troopDb.sum(ModType::Increased, {"CritRating"}, mc) / 100.0) * troopDb.more({"CritRating"}, mc);
+                                  (1.0 + troopDb.sum(ModType::Increased, {"CritRating"}, mc) / 100.0) * troopDb.more({"CritRating"}, mc) +
+                                  critShare * yourRating;
             const double chance = std::clamp(rating * kCritChancePerRating, 0.0, kMaxCritChance);
-            const double critMultiplier = (s.minionCritDamage + troopDb.sum(ModType::Base, {"CritDamage"}, mc)) / 100.0 *
+            const double critMultiplier = (s.minionCritDamage + troopDb.sum(ModType::Base, {"CritDamage"}, mc) + critShare * yourCritDamage) / 100.0 *
                                           troopDb.more({"CritHitDamage", "CritDamageTaken"}, mc);
+            // Fiend Crown (owner, 2026-11-06): a Critical Strike's damage roll is Lucky, min + 2/3 of the range.
+            double luckyRoll = 1.0;
+            if (const auto& roll = raw[index(ms.damageType)]; own.flag("MinionLuckyOnCrit", mc) && roll.avg() > 0.0)
+                luckyRoll = (roll.min + (roll.max - roll.min) * 2.0 / 3.0) / roll.avg();
             const double doubleChance = std::clamp(own.sum(ModType::Base, {"DoubleDamageChance"}, mc) / 100.0, 0.0, 1.0);
-            hit *= levelFactor * mainStatFactor(ms) * ((1.0 - chance) + chance * critMultiplier) * (1.0 + doubleChance);
+            hit *= levelFactor * mainStatFactor(ms) * ((1.0 - chance) + chance * critMultiplier * luckyRoll) * (1.0 + doubleChance);
             // Blitz Strike's bonus on the next Burst Hammer: the share of Burst Hammers that follow one.
             double next = 1.0;
             for (std::size_t j = 0; j < n; ++j)
@@ -2359,9 +2459,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 const double increment = own.sum(ModType::Base, {"MultistrikeIncrement"}, mc) / 100.0 * own.more({"MultistrikeIncrement"}, mc);
                 const double initial = std::floor(std::max(0.0, own.sum(ModType::Base, {"MultistrikeInitialCount"}, mc)));
                 const double full = std::floor(msChance), extra = msChance - full;
+                // Iron and Bloom (owner, 2026-11-07): a proc gives a strike the damage of the chain's last strike.
+                const double proc = std::clamp(own.sum(ModType::Base, {"MaxMultistrikeProc"}, mc) / 100.0, 0.0, 1.0);
                 auto chain = [&](double length) {
                     double total = 0.0;
-                    for (double k = 0; k < length; ++k) total += std::pow(1.0 + increment, std::min(k + initial, length - 1.0));
+                    const double last = std::pow(1.0 + increment, length - 1.0);
+                    for (double k = 0; k < length; ++k) {
+                        const double strike = std::pow(1.0 + increment, std::min(k + initial, length - 1.0));
+                        total += strike + proc * (last - strike);
+                    }
                     return total;
                 };
                 const double damage = (1.0 - extra) * chain(full + 1.0) + extra * chain(full + 2.0);
@@ -2727,8 +2833,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Life consumed recently (owner, 2026-11-01): the Life costs of the last 4 s, as % of Max Life: "on skill use" lines
     // per cast of the main skill (casts per second from the first pass), "per second" lines. ASSUMED: current Life stays at Max Life (regeneration keeps it
     // up), and only the main skill's casts count. Config "life consumed recently" (%) sets it.
+    // The skill's cost (owner, 2026-11-06): its Mana Cost is fixed at every level, raised by its supports' multipliers and cost lines.
+    // ASSUMED: (the card's Mana Cost x supports + flat Skill Cost) x Skill Cost bonuses. It is Mana, or Life with "Converts 100% of Mana
+    // Cost to Life Cost". Config "mana consumed recently" sets the Mana of the last 4 s.
+    const double skillCost = std::max(0.0, (s.manaCost + base("SkillCost")) * (1.0 + db.sum(ModType::Increased, {"SkillCost"}, ctx) / 100.0) *
+                                               db.more({"SkillCost"}, ctx));
+    const bool costsLife = flagSet("ManaCostToLife");
+    if (!cfg.var("mana consumed recently"))
+        cfg.vars["mana consumed recently"] = costsLife ? 0.0 : skillCost * cfg.var("casts per second").value_or(r.castsPerSecond) * kRecentlySeconds;
     if (!cfg.var("life consumed recently")) {
         double perCast = 0.0, perSecond = 0.0;
+        if (const double maxLife = cfg.var("max life").value_or(0.0); costsLife && maxLife > 0.0) perCast += skillCost / maxLife * 100.0;
         for (const Mod& m : db.mods()) {
             if (!db.applies(m, ctx)) continue;
             if (m.stat == "LifeConsumedPerCast") perCast += m.value;
@@ -2993,6 +3108,32 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // "Changes the initially inflicted Affliction to 100" (Magmaskull) starts it there.
         if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0 && base("AfflictionInitial") < affliction)
             affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
+        // Torturer's Touch (owner, 2026-11-06): each Reap takes Affliction away and "full Affliction" Reaps wait for it to build up
+        // again, so a low Affliction per second loses both. ASSUMED: Reaps as often as the shortest Recovery Time allows, the
+        // Affliction rising evenly back to 100; Affliction's other lines keep their value. A set "affliction" stays as set.
+        const double reapRemoves = std::min(100.0, base("ReapRemovesAffliction"));
+        const double afflictionRate = base("AfflictionPerSecond");
+        double reapRefill = 0.0;
+        if (reapRemoves > 0.0 && afflictionRate > 0.0 && !cfg.var("affliction") && !flagSet("CannotReap")) {
+            const double speed = base("ReapingRecoveryFixed") > 0.0 ? base("ReapingRecoveryFixed") / 100.0
+                                                                    : (1.0 + db.sum(ModType::Increased, {"ReapingRecoverySpeed"}, ctx) / 100.0) *
+                                                                          db.more({"ReapingRecoverySpeed"}, ctx);
+            double recovery = std::numeric_limits<double>::infinity();
+            for (const Mod& m : db.mods()) {
+                if (m.stat != "ReapSource" || !db.applies(m, ctx)) continue;
+                std::string rec = m.group.substr(m.group.find('|') + 1);
+                rec.resize(std::min(rec.size(), rec.find('|')));
+                if (!rec.empty()) recovery = std::min(recovery, std::stod(rec) / speed);
+            }
+            if (std::isfinite(recovery)) {
+                reapRefill = reapRemoves / afflictionRate;
+                const double cycle = std::max(recovery, reapRefill);
+                const double mean = 100.0 - reapRemoves / 2.0 * reapRefill / cycle;
+                affliction *= mean / 100.0;
+                r.breakdown.add("Damage over time", std::format("Reaping removes {:g}% Affliction: {:.2f} s to build up again, {:.1f} on average",
+                                                                reapRemoves, reapRefill, mean));
+            }
+        }
         const double afflictionFactor =
             1.0 + affliction / 100.0 * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
                       db.more({"AfflictionEffect"}, ctx);
@@ -3008,7 +3149,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if ((noElementalAilments || flagSet("CannotInflictIgnite")) && std::string_view(a.name) == "ignite") continue;
             if (flagSet("CannotInflictWilt") && std::string_view(a.name) == "wilt") continue;
             if (flagSet("CannotInflictTrauma") && std::string_view(a.name) == "trauma") continue;
-            const double baseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 +
+            const double baseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 * db.more({"AilmentBaseMore"}, ctx) +
                                    flatAddedAvg * (groupSum("AilmentFromFlatMin", a.name) +
                                                    groupSum("AilmentFromFlatMax", a.name)) / 200.0;   // average of the A%-B% range (confirmed)
             const double chance = std::clamp(groupSum("AilmentChance", a.name) / 100.0, 0.0, 1.0);
@@ -3158,7 +3299,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     if (what == "any" || what == name) triggerRate = std::max(triggerRate, rate);
             }
             else if (trigger == "dot") triggerRate = std::numeric_limits<double>::infinity();   // DoT ticks continuously
-            else if (trigger == "affliction") triggerRate = affliction >= 100.0 ? std::numeric_limits<double>::infinity() : 0.0;
+            else if (trigger == "affliction")
+                triggerRate = reapRefill > 0.0 ? 1.0 / reapRefill : affliction >= 100.0 ? std::numeric_limits<double>::infinity() : 0.0;
             else if (trigger == "terracast") triggerRate = terraCastRate;
             // Beam reaps happen once per channel cycle: at max channeled stacks the stacks reset (confirmed), so
             // the rate is how fast cast speed rebuilds them, capped by any stated cooldown (owner: Wilting Beam).
@@ -3871,7 +4013,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // Crescent Slash Finisher shows exactly 3 damage numbers, 1 + 2 points).
             const double points = starters * (1.0 + base("ComboPointsPerStarter"));
             // Heart of Animitta (owner, 2026-11-05): a Finisher's Critical Strike puts Combo Points into the next Finisher, so
-            // that share of the Finishers has them, averaged in below. ASSUMED: any of its hits can crit, once a cast.
+            // that share of the Finishers has them, averaged in below. Any of its hits can crit, once a cast (owner, 2026-11-06).
             const double finisherPoints = base("ComboPointOnFinisherCrit");
             double finisherChance = 0.0;
             if (finisherPoints > 0.0)
@@ -4076,8 +4218,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         // bonuses apply to the share of casts (or releases) that consume one.
         double demoShare = 0.0, demoScale = 1.0;
         if (const double interval = base("DemolisherInterval"); interval > 0.0 && attacksPerSecond > 0.0) {
-            const double restore = interval / ((1.0 + db.sum(ModType::Increased, {"DemolisherRestorationSpeed"}, ctx) / 100.0) *
-                                               db.more({"DemolisherRestorationSpeed"}, ctx));
+            const double restore = interval / demolisherSpeed();
             demoShare = demolisherShare(restore, cycleAttacks / attacksPerSecond, released);
             Config demoCfg = cfg;
             demoCfg.flags["consuming demolisher charge"] = true;
@@ -4671,7 +4812,9 @@ static SkillDpsResult calculateMainOnly(const BuildState& build) {
     // curses past the limit overwrite each other. For now the best ones stay (owner): every choice of curses within
     // the limit is calculated and the highest DPS kept.
     const EvalContext character{0, 0, &build.config, "", nullptr};
-    const std::size_t limit = 1 + static_cast<std::size_t>(std::max(0.0, build.mods.sum(ModType::Base, {"MaxCurses"}, character)));
+    std::size_t limit = 1 + static_cast<std::size_t>(std::max(0.0, build.mods.sum(ModType::Base, {"MaxCurses"}, character)));
+    // "You can only cast 1 Curses" (Hekate's Vision, owner, 2026-11-06).
+    if (const double cap = build.mods.sum(ModType::Base, {"CurseCap"}, character); cap > 0.0) limit = std::min(limit, static_cast<std::size_t>(cap));
     if (build.curses.size() > limit && build.curses.size() < 16) {
         std::optional<SkillDpsResult> best;
         std::vector<std::string> bestKept;
@@ -4764,7 +4907,8 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
                      m.stat == "BlessingConsumePerCast" ||
                      m.stat == "BanquetLoss" || m.stat == "MysticMercurySource" ||   // Rosa's Mercury cycle counts attacks
-                     (m.per && m.per->var == "hits recently") || m.stat == "LifeConsumedPerCast" ||
+                     (m.per && m.per->var == "hits recently") || m.stat == "LifeConsumedPerCast" || m.stat == "ManaCostToLife" ||
+                     (m.per && m.per->var == "mana consumed recently") ||
                      m.stat == "StabInTheBack" ||   // its share of casts with Blur needs casts per second
                      (m.per && m.per->var == "double damage hits recently") ||
                      std::ranges::any_of(m.conditions, [](const Condition& c) { return c.var.starts_with("deterioration stacks in "); });
@@ -4992,6 +5136,9 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         auto strikeDps = [&](double count, double gained, bool transcendent) {
             BuildState triggered = own;
             triggered.config.vars["triggered casts per second"] = count;
+            // Exemption Thunderhell (owner, 2026-11-06): "per recent hit with Thunder Focus", the strikes of the last 4 s, with no cap.
+            if (f.name.find("Thunder Focus") != std::string::npos)
+                triggered.config.vars.try_emplace("recent hit with thunder focus", count * constants::kRecentlySeconds);
             triggered.config.vars.try_emplace("focus pts gained recently", gained * constants::kRecentlySeconds);
             triggered.config.vars.try_emplace("focus pts consumed", cost);
             triggered.config.flags["transcendence"] = transcendent;

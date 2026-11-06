@@ -31,6 +31,7 @@ struct MainSkill {
     DamageType damageType = DamageType::Physical;
     double baseMin = 0.0;           // level-20 base damage; higher levels use the per-level multiplier
     double baseMax = 0.0;
+    double manaCost = 0.0;          // the card's Mana Cost x its supports' Mana Cost Multipliers (fixed at every level, owner, 2026-11-06)
     double baseCastSpeed = 1.0;
     double addedDamageEffectiveness = 1.0;  // multiplies flat "Adds X - Y Damage" (level-20 card value)
     std::vector<std::string> mainStats;

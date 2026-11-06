@@ -6721,7 +6721,8 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     CHECK(supported("Summon Machine Guard", "Wind Projectiles") == Approx(guardPlain));
 
     // Bond is up on the dummy once the build can obtain it (owner, 2026-11-04).
-    CHECK(dps(troopBuild("Summon Machine Guard", {"Can obtain Bond", "+5% additional Minion Damage while having Bond"})) == Approx(guardPlain * 1.05));
+    CHECK(dps(troopBuild("Summon Machine Guard", {"Can obtain Bond", "+5% additional Minion Damage while having Bond"})) ==
+          Approx(dps(troopBuild("Summon Machine Guard", {"Can obtain Bond"})) * 1.05));
     CHECK(dps(troopBuild("Summon Machine Guard", {"+5% additional Minion Damage while having Bond"})) == Approx(guardPlain));
 
     // Veteran's +20% Attack and Cast Speed with Overload: up the whole time with Overload Program, x1.2 on Machine Guards.
@@ -6761,6 +6762,63 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
 }
 
 // Spirit Magi: the same rules as Synthetic Troops (owner, 2026-11-04).
+TEST_CASE("Legendary lines for every Minion reach only the minions (2026-11-06)") {
+    const GameData& data = gameData();
+    auto troops = [&](std::initializer_list<const char*> lines, std::optional<double> command = {}) {
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        nlohmann::json build = {{"name", "troops"},
+                                {"skills", {{"main", "Summon Machine Guard"},
+                                            {"active", {{{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}}}}}},
+                                {"items", {ring}}};
+        if (command) build["config"]["vars"]["command"] = *command;
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    for (const char* line : {"+40% Armor DMG Mitigation Penetration for Minions", "+30% Elemental and Erosion Resistance Penetration for Minions",
+                             "+8% Cold Penetration for Minions", "Adds 30% of Physical Damage as Erosion Damage for Minions",
+                             "Converts 100% of Minion Physical Damage to Erosion Damage",
+                             "+40% additional damage for Minions when having at least 70 Command"}) {
+        const ParseResult r = parseModLine(line, "test");
+        INFO(line);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.inert);
+        for (const Mod& mod : r.mods) CHECK((mod.requiredTags & bit(SkillTag::Minion)) != 0);
+    }
+
+    // Iron Nest: at the Command it names, not below it.
+    const char* nest = "+40% additional damage for Minions when having at least 70 Command";
+    CHECK(troops({nest}, 80.0) == Approx(troops({}, 80.0) * 1.4));
+    CHECK(troops({nest}, 60.0) == Approx(troops({}, 60.0)));
+
+    // Illusory Chimera's joined line is Decayed Mind's two lines.
+    const ParseResult chimera = parseModLine("Converts 100% of Minion Physical Damage to Erosion Damage and adds 25% of Physical Damage as Erosion Damage for Minions", "test");
+    REQUIRE(chimera.ok);
+    REQUIRE_FALSE(chimera.inert);
+    CHECK(chimera.mods.size() == 2);
+    CHECK(troops({"Converts 100% of Minion Physical Damage to Erosion Damage and adds 25% of Physical Damage as Erosion Damage for Minions"}) ==
+          Approx(troops({"Converts 100% of Minion Physical Damage to Erosion Damage", "Adds 25% of Physical Damage as Erosion Damage for Minions"})));
+
+    // Troublemaker's rating is the Spirit Magi's.
+    const ParseResult magi = parseModLine("+200 Spirit Magi Critical Strike Rating", "test");
+    REQUIRE(magi.ok);
+    CHECK(magi.mods.at(0).stat == "CritRating");
+    CHECK((magi.mods.at(0).requiredTags & bit(SkillTag::SpiritMagus)) != 0);
+
+    // Pale Mist's Embrace: 25% of Skill Area as Area Damage, with its cap.
+    const ParseResult mist = parseModLine("25% of the increase/decrease on Skill Area is also applied to Area Damage, up to +125%", "test");
+    REQUIRE(mist.ok);
+    REQUIRE_FALSE(mist.inert);
+    CHECK(mist.mods.at(0).value == Approx(25.0));
+    const char* mistLine = "25% of the increase/decrease on Skill Area is also applied to Area Damage, up to +125%";
+    const double area = skillWith("Test Terra", {"+40% Skill Area"}).dps;
+    CHECK(skillWith("Test Terra", {"+40% Skill Area", mistLine}).dps == Approx(area * 1.10));
+    CHECK(skillWith("Test Terra", {"+1000% Skill Area", mistLine}).dps == Approx(skillWith("Test Terra", {"+1000% Skill Area"}).dps * 2.25));
+    const ParseResult branch = parseModLine("25% of the increase/decrease on Skill Area is also applied to Projectile Speed", "test");
+    REQUIRE(branch.ok);
+    REQUIRE_FALSE(branch.inert);
+    CHECK(branch.mods.at(0).stat == "ProjectileSpeed");
+}
+
 TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     GameData data = attackData();
     data.minions = gameData().minions;
@@ -7552,4 +7610,412 @@ TEST_CASE("Legendary rulings of 2026-11-05: minions") {
     CHECK(dps(guardBuild({chance, increasing, iron})) == Approx(guard * 3.0 / time));
     CHECK(dps(guardBuild({chance, increasing, iron, "+1 to the initial Multistrike Count for Synthetic Troops"})) ==
           Approx(guard * 4.0 / time));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-06: your own lines") {
+    const double spark = skillWith("Test Spark", {}).hitDps;
+
+    // Rat King's Escape Show: 0 stacks unless Config sets them, up to 5, and they multiply.
+    const char* evasions = "For every 1 Evasion(s) in the last 10s, +10% additional damage (multiplies). Stacks up to 5 times";
+    CHECK(skillWith("Test Spark", {evasions}).hitDps == Approx(spark));
+    CHECK(skillWith("Test Spark", {evasions}, {{"evasions in the last 10 s", 3}}).hitDps == Approx(spark * std::pow(1.1, 3)));
+    CHECK(skillWith("Test Spark", {evasions}, {{"evasions in the last 10 s", 9}}).hitDps == Approx(spark * std::pow(1.1, 5)));
+
+    // Grasp of Truth: the enemy gains the resistance only within reach, by Config "metres from the dummy".
+    const char* grasp = "+20% Elemental Resistance for enemies within 12m";
+    CHECK(skillWith("Test Spark", {grasp}).hitDps < spark);
+    CHECK(skillWith("Test Spark", {grasp}, {{"metres from the dummy", 12}}).hitDps < spark);
+    CHECK(skillWith("Test Spark", {grasp}, {{"metres from the dummy", 13}}).hitDps == Approx(spark));
+
+    // Combo Lightning: 10% off the enemy's Lightning Resistance, for attackers, whatever the chance.
+    const char* combo = "50% for Attacks chance to trigger Combo Lightning";
+    const char* lightning = "Converts 100% of Physical Damage to Lightning Damage";
+    CHECK(skillWith("Test Strike", {lightning, combo}).hitDps > skillWith("Test Strike", {lightning}).hitDps);
+    CHECK(skillWith("Test Strike", {combo}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+    CHECK(skillWith("Test Spark", {combo}).hitDps == Approx(spark));
+
+    // Cover the Sun: on the enemy, a cut for each stack while it is Cursed.
+    const ParseResult sun = parseModLine("Tenacity Blessing applied gains an additional effect: -8% Fire Resistance, -2% Max Fire Resistance", "test");
+    REQUIRE(sun.ok);
+    REQUIRE_FALSE(sun.inert);
+    CHECK(sun.mods.at(0).stat == "Penetration");
+    CHECK(sun.mods.at(0).value == Approx(8.0));
+    CHECK(sun.mods.at(0).group == kEnemyDebuffGroup);
+    CHECK(sun.mods.at(0).per->var == "tenacity blessing on enemy");
+
+    // Steel Stagnation: every other Restoration Speed line stops counting.
+    const char* set = "Demolisher Charge's Restoration Speed is set to 150% of the default value";
+    CHECK(skillWith("Savage Charge", {set, "-80% Demolisher Charge Restoration Speed"}).hitDps > skillWith("Savage Charge", {"-80% Demolisher Charge Restoration Speed"}).hitDps);
+    CHECK(skillWith("Savage Charge", {set, "+300% Demolisher Charge Restoration Speed"}).hitDps == Approx(skillWith("Savage Charge", {set}).hitDps));
+
+    // Solid River is automation; Evil Heart Armor cuts the Base Ailment Damage lines.
+    const ParseResult river = parseModLine("When Burst Charge Recovery Speed is at least (230–250)% of the base value, reaching the Max Spell Burst Charge triggers the Main Skill on the nearest enemy within 25m and attempts to activate the Main Spell Skill's Spell Burst", "test");
+    CHECK(river.ok);
+    CHECK(river.inert);
+    const char* ignite = "Adds 100 - 100 Base Ignite Damage";
+    const char* always = "+100% Ignite chance";
+    const SkillDpsResult burning = skillWith("Test Spark", {ignite, always});
+    const SkillDpsResult cut = skillWith("Test Spark", {ignite, always, "Adds -99% additional Base Ailment Damage"});
+    REQUIRE(burning.dps > burning.hitDps);
+    CHECK(cut.dps - cut.hitDps == Approx((burning.dps - burning.hitDps) * 0.01));
+
+    // Torturer's Touch: Reaping takes Affliction away, so a low Affliction per second loses DoT and Reaps.
+    const char* reap = "Reaps 1.5 s of Damage Over Time from Nearby enemies within 10 m that have full Affliction. The effect has a 1 s Recovery Time against the same target";
+    const char* removes = "Reaping removes enemy's Affliction";
+    const double slow = skillWith("Test Spark", {ignite, always, reap, removes, "+10 Affliction inflicted per second"}).dps;
+    const double fast = skillWith("Test Spark", {ignite, always, reap, removes, "+1000 Affliction inflicted per second"}).dps;
+    const double kept = skillWith("Test Spark", {ignite, always, reap, "+10 Affliction inflicted per second"}).dps;
+    CHECK(slow < fast);
+    CHECK(slow < kept);
+    CHECK(skillWith("Test Spark", {ignite, always, reap, "Reaping removes 50% Affliction from enemies", "+10 Affliction inflicted per second"}).dps > slow);
+}
+
+TEST_CASE("Legendary rulings of 2026-11-06: gear with a turn, a limit or a cost") {
+    // Illusory Chimera: the three buffs share the time; only the ones of the hit's type count.
+    const double spark = skillWith("Test Spark", {}).hitDps;
+    CHECK(skillWith("Test Spark", {"Gains the following buffs by turns. Each buff lasts for 8 s:", "+50% additional Erosion Damage",
+                                   "+50% additional Elemental Damage", "+50% additional Physical Damage"}).hitDps == Approx(spark * (1.0 + 0.5 / 3.0)));
+
+    // One affix: the game's single line, and the Crafter's, read the same.
+    CHECK(skillWith("Test Spark", {"Gains the following buffs by turns. Each buff lasts for 8 s: | +50% additional Erosion Damage | "
+                                   "+50% additional Elemental Damage | +50% additional Physical Damage"}).hitDps == Approx(spark * (1.0 + 0.5 / 3.0)));
+    CHECK(skillWith("Test Spark", {"Gains the following buffs by turns. Each buff lasts for 8 s: +50% additional Erosion Damage "
+                                   "+50% additional Elemental Damage +50% additional Physical Damage"}).hitDps == Approx(spark * (1.0 + 0.5 / 3.0)));
+
+    // Illusory Chimera: Lucky for Lightning only, against an Ignited enemy.
+    auto luck = [](const char* skill, bool ignited) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Lightning Damage has Luck effect against Ignited enemies"}}});
+        if (ignited) build["config"]["flags"].push_back("ignited");
+        return calculateMainSkillDps(loadBuild(attackData(), build)).averageHit;
+    };
+    CHECK(luck("Test Spark", true) == Approx(luck("Test Spark", false) * 200.0 / 150.0));
+    const ParseResult wilt = parseModLine("Damage dealt is guaranteed to inflict Wilt while an Elixir Skill is active", "test");
+    REQUIRE(wilt.ok);
+    CHECK(wilt.mods.at(0).stat == "AilmentChance");
+
+    // Hekate's Vision: two Curses and an extra slot, cut back to the one that hits hardest.
+    auto curses = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Hex"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    const char* timid = "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s";
+    CHECK(curses({timid, "You can cast 1 additional Curses"}) == Approx(bolt * 1.39 * 1.20));
+    CHECK(curses({timid, "You can cast 1 additional Curses", "You can only cast 1 Curses"}) == Approx(bolt * 1.39));
+
+    // Awakening Skull: from the skill's Life costs, or Config "life consumed recently".
+    const char* skull = "+50% Armor DMG Mitigation Penetration for Attack Skills if you have consumed more than 120% of Max Life recently";
+    const double strike = skillWith("Test Strike", {}).hitDps;
+    CHECK(skillWith("Test Strike", {skull}).hitDps == Approx(strike));
+    CHECK(skillWith("Test Strike", {skull}, {{"life consumed recently", 120}}).hitDps == Approx(strike));
+    CHECK(skillWith("Test Strike", {skull}, {{"life consumed recently", 121}}).hitDps > strike);
+    CHECK(skillWith("Test Strike", {skull, "[Arcane] Converts 100% of Mana Cost to Life Cost", "+100000 Skill Cost"}).hitDps > strike);
+    CHECK(skillWith("Test Strike", {skull, "+100000 Skill Cost"}).hitDps == Approx(strike));   // a Mana cost consumes no Life
+
+    // Mana consumed recently (Tyrant's Iron Fist, Compensatory Life): the skill's cost over the last 4 s, or Config; a Life cost is no Mana.
+    const char* mana = "+6% Spell Damage for every 100 Mana consumed recently, up to 216%";
+    const SkillDpsResult sparks = skillWith("Test Spark", {});
+    CHECK(skillWith("Test Spark", {mana}).hitDps == Approx(sparks.hitDps));
+    CHECK(skillWith("Test Spark", {mana, "+100 Skill Cost"}).hitDps == Approx(sparks.hitDps * (1.0 + 0.06 * 4.0 * sparks.castsPerSecond)));
+    CHECK(skillWith("Test Spark", {mana, "+50 Skill Cost", "+100% Skill Cost"}).hitDps == Approx(sparks.hitDps * (1.0 + 0.06 * 4.0 * sparks.castsPerSecond)));
+    CHECK(skillWith("Test Spark", {mana}, {{"mana consumed recently", 500}}).hitDps == Approx(sparks.hitDps * 1.3));
+    CHECK(skillWith("Test Spark", {mana}, {{"mana consumed recently", 100000}}).hitDps == Approx(sparks.hitDps * 3.16));
+    CHECK(skillWith("Test Spark", {mana, "+100 Skill Cost", "[Arcane] Converts 100% of Mana Cost to Life Cost"}).hitDps == Approx(sparks.hitDps));
+    const char* tyrant = "+5% Critical Strike Rating and Critical Strike Damage for every 900 Mana consumed recently";
+    CHECK(skillWith("Test Spark", {tyrant}, {{"mana consumed recently", 1800}}).hitDps > skillWith("Test Spark", {tyrant}).hitDps);
+    // The card's Mana Cost and a support's multiplier.
+    nlohmann::json costly = {{"name", "cost"},
+                             {"skills", {{"main", "Aim"}, {"active", {{{"name", "Aim"}, {"level", 20}}}}}},
+                             {"items", nlohmann::json::array()}};
+    CHECK(loadBuild(gameData(), costly).main.manaCost == Approx(15.0));
+    costly["skills"]["active"][0]["level"] = 1;
+    CHECK(loadBuild(gameData(), costly).main.manaCost == Approx(15.0));
+    costly["skills"]["active"][0]["supports"] = {{{"name", "Multiple Projectiles"}, {"level", 20}}};
+    CHECK(loadBuild(gameData(), costly).main.manaCost == Approx(16.5));
+
+    // Wind Chasers: the duration of the skill Aim, and of nothing else.
+    const ParseResult chasers = parseModLine("+50% Aiming Skill Duration.", "test");
+    REQUIRE(chasers.ok);
+    REQUIRE_FALSE(chasers.inert);
+    CHECK(chasers.mods.at(0).stat == "SkillEffectDuration");
+    CHECK(chasers.mods.at(0).skillScope == "Aim");
+    auto aiming = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Aimed Shot";
+        build["skills"]["active"] = {{{"name", "Aimed Shot"}, {"level", 20}}, {{"name", "Aim"}, {"level", 20}}};
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    };
+    CHECK(aiming({"+50% Aiming Skill Duration."}) > aiming({}));
+
+    // Kragol's Roar: the minimum grows with each different Warcry; none in the build, no change.
+    const ParseResult roar = parseModLine("For each different Warcry cast, +6 to the minimum number of enemies affected by Warcry for 8 s", "test");
+    REQUIRE(roar.ok);
+    CHECK(roar.mods.at(0).stat == "WarcryMinEnemies");
+    CHECK(roar.mods.at(0).per->var == "different warcries cast");
+    const ParseResult effect = parseModLine("+6% additional Warcry Effect and +15% additional Warcry Cooldown Recovery Speed for each different Warcry cast for 8 s (multiplies)", "test");
+    REQUIRE(effect.ok);
+    CHECK(effect.mods.at(0).per->var == "different warcries cast");
+
+    // Mad Doctor's Silver-Plated Lung: +30% falling to 0 in 3 s, averaged over a 6 s cooldown, is +7.5%.
+    const GameData& data = gameData();
+    nlohmann::json doctor = {{"name", "doctor"},
+                             {"skills", {{"main", "Frost Shield"}, {"active", {{{"name", "Frost Shield"}, {"level", 20}}}}}},
+                             {"items", {{{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                         {"lines", {"When casting a Defensive Skill, +30% Empower Skill Effect and Elixir Skill Effect. The effect gradually falls off to 0 within 3 s"}}}}}};
+    const BuildState lung = loadBuild(data, doctor);
+    const EvalContext character{0, 0, &lung.config, "", nullptr};
+    CHECK(lung.mods.sum(ModType::Increased, {"EmpowerEffect"}, character) == Approx(7.5));
+    CHECK(lung.mods.sum(ModType::Increased, {"ElixirEffect"}, character) == Approx(7.5));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-06: minions") {
+    const GameData& data = gameData();
+    auto troops = [&](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        nlohmann::json build = {{"name", "troops"},
+                                {"skills", {{"main", "Summon Machine Guard"},
+                                            {"active", {{{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}}}}}},
+                                {"items", {ring}}};
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    const double guard = troops({});
+    REQUIRE(guard > 0.0);
+
+    // Decayed Mind: added damage now reaches the troops' hits.
+    CHECK(troops({"Adds 100% of Physical Damage as Erosion Damage for Minions"}) > guard);
+
+    // Quantum Convergence: the Life consumed makes the steps; Config sets it; the cap holds. Your own skills get none of it.
+    const char* lost = "For every 5% Life lost by a Synthetic Troop Minion in the last second, +10% additional damage. Stacks up to 13 time(s)";
+    CHECK(troops({lost}) == Approx(guard));
+    CHECK(troops({lost, "Consumes 10% of current Life when Synthetic Troop Minions use skills"}) > guard);
+    CHECK(troops({lost}, {{"troop life lost", 25}}) == Approx(guard * 1.5));
+    CHECK(troops({lost}, {{"troop life lost", 100}}) == Approx(guard * 2.3));
+    CHECK(skillWith("Test Spark", {lost}, {{"troop life lost", 25}}).hitDps == Approx(skillWith("Test Spark", {}).hitDps));
+
+    // Warden's Breastpin: more crit from your totals; a restriction removes the other types.
+    CHECK(troops({"100% of Critical Strike Rating and Critical Strike Damage are also applied to Minions"}) > guard);
+    int none = 0, same = 0;
+    for (const char* only : {"Your Minions can only deal Physical Damage", "Your Minions can only deal Elemental Damage", "Your Minions can only deal Erosion Damage"}) {
+        const double d = troops({only});
+        none += d == 0.0 ? 1 : 0;
+        same += d == Approx(guard) ? 1 : 0;
+    }
+    CHECK(none == 2);
+    CHECK(same == 1);
+
+    // Fiend Crown: a crit's roll is Lucky, so only a range of damage gains.
+    const char* lucky = "Minions gain Lucky upon a Critical Strike";
+    const char* range = "Adds 100 - 900 Physical Damage for Minions summoned by this skill";
+    CHECK(troops({lucky}) == Approx(guard));
+    CHECK(troops({lucky, range}) > troops({range}));
+
+    // Vortex Heart and Call of Souls.
+    const ParseResult vortex = parseModLine("Minions' Area Skills deal up to 32% additional damage to enemies at the center", "test");
+    REQUIRE(vortex.ok);
+    REQUIRE_FALSE(vortex.inert);
+    CHECK(vortex.mods.at(0).value == Approx(32.0));
+    CHECK((vortex.mods.at(0).requiredTags & bit(SkillTag::Minion)) != 0);
+    const ParseResult souls = parseModLine("Gains 5 Growth for 25s when Minions land a Critical Strike, up to 50.", "test");
+    REQUIRE(souls.ok);
+    CHECK(souls.mods.at(0).stat == "MagusGrowth");
+    CHECK(souls.mods.at(0).value == Approx(50.0));
+
+    // Banishment: Provision: the Elixir's effect leaves you for the minions; its line waits for an Elixir.
+    const nlohmann::json empty = nlohmann::json::array();
+    const char* progress = "Elixir Skills gain 3 Charging Progress every second";
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    CHECK(elixirWith({progress}, empty).hitDps > bolt);
+    CHECK(elixirWith({progress, "Non-Restorative Elixir effects apply to Minions instead of yourself"}, empty).hitDps == Approx(bolt));
+    const ParseResult provision = parseModLine("+15% additional damage for Minions affected by Elixir Effect", "test");
+    REQUIRE(provision.ok);
+    REQUIRE_FALSE(provision.inert);
+    CHECK((provision.mods.at(0).requiredTags & bit(SkillTag::Minion)) != 0);
+    CHECK(provision.mods.at(0).conditions.size() == 1);
+}
+
+TEST_CASE("Legendary lines that read a value nothing set (2026-11-07)") {
+    const double spark = skillWith("Test Spark", {}).hitDps;
+
+    // False God's Skin and Royal Cycle: the lowest and highest of the three attributes.
+    const char* lowest = "+1% damage per 16 of the lowest stat";
+    const char* stats = "+160 to All Stats";
+    CHECK(skillWith("Test Spark", {stats, lowest}).hitDps == Approx(skillWith("Test Spark", {stats}).hitDps * 1.10));
+    const char* highest = "+1% additional Elemental Damage for every 30 of the highest stat among Strength, Dexterity, and Intelligence, up to +40%";
+    CHECK(skillWith("Test Spark", {"+300 Strength", highest}).hitDps == Approx(skillWith("Test Spark", {"+300 Strength"}).hitDps * 1.10));
+    CHECK(skillWith("Test Spark", {"+3000 Strength", highest}).hitDps == Approx(skillWith("Test Spark", {"+3000 Strength"}).hitDps * 1.40));
+
+    // Gauze of Phantom Sin: every Blessing held.
+    CHECK(skillWith("Test Spark", {"-2% additional damage per stack of Blessing (multiplies)"}, {{"focus blessing", 3}, {"agility blessing", 2}}).hitDps ==
+          Approx(skillWith("Test Spark", {}, {{"focus blessing", 3}, {"agility blessing", 2}}).hitDps * std::pow(0.98, 5)));
+
+    // Born in Fire: the character's level.
+    CHECK(skillWith("Test Spark", {"+1% Lightning Damage per 1 levels"}, {{"character level", 50}}).hitDps == Approx(spark * 1.5));
+    CHECK(skillWith("Test Spark", {"+1% Lightning Damage for every 1 level(s)"}, {{"character level", 50}}).hitDps == Approx(spark * 1.5));
+
+    // Grasp of Truth: the Infiltration Effects the enemy has.
+    CHECK(skillWith("Test Spark", {"Upon inflicting damage, +8% additional Elemental Damage for each type of Infiltration Effect the enemy has"},
+                    {{"infiltration effects", 2}}).hitDps == Approx(spark * 1.16));
+
+    // Fire Lord's Pyric Stride: Terra Charge Recovery from Fire Resistance, capped.
+    const ParseResult stride = parseModLine("+2% Terra Charge Recovery Speed for every +1% Fire Resistance. Stacks up to 200% time(s)", "test");
+    REQUIRE(stride.ok);
+    REQUIRE_FALSE(stride.inert);
+    REQUIRE(stride.mods.at(0).per.has_value());
+    CHECK(stride.mods.at(0).per->var == "fire resistance");
+    CHECK(*stride.mods.at(0).per->limit == Approx(200.0));
+
+    // Enamor: each skill of the kind beside the main skill.
+    nlohmann::json enamor = attackBuild(false, false);
+    enamor["skills"]["main"] = "Test Bolt";
+    enamor["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Spark"}}};
+    const double two = calculateMainSkillDps(loadBuild(attackData(), enamor)).hitDps;
+    enamor["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"For every Spell Skill equipped in a non-Main Skill slot, +10% additional damage (multiplies)"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), enamor)).hitDps == Approx(two * 1.10));
+
+    // Necklace of Inverse: the 4 passive slots stand empty, so +4 to the main skill.
+    nlohmann::json necklace = attackBuild(false, false);
+    const int level = loadBuild(attackData(), necklace).main.level;
+    necklace["items"].push_back({{"slot", "Neck"}, {"name", "Test Neck"}, {"lines", {"+1 Main Skill Level for each empty Passive Skill Slot"}}});
+    CHECK(loadBuild(attackData(), necklace).main.level == level + 4);
+
+    // Uros's Bond: 3 stacks, on builds that can have Bond.
+    const GameData& data = gameData();
+    auto troops = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        nlohmann::json build = {{"name", "troops"},
+                                {"skills", {{"main", "Summon Machine Guard"},
+                                            {"active", {{{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}}}}}},
+                                {"items", {ring}}};
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    const char* bond = "+16% additional Minion Damage for each stack of Bond";
+    CHECK(troops({bond}) == Approx(troops({})));
+    CHECK(troops({bond, "Can obtain Bond"}) == Approx(troops({"Can obtain Bond"}) * 1.48));
+}
+
+TEST_CASE("Legendary rulings of 2026-11-06, set 6") {
+    const double spark = skillWith("Test Spark", {}).hitDps;
+
+    // Double Rainbow: each pair of equal uncapped resistances is a step, so three equal are 3 and two are 1.
+    const char* rainbow = "+18% additional damage for every 2 types of Elemental Resistance with identical values (multiplies)";
+    CHECK(skillWith("Test Spark", {rainbow, "+72% Fire Resistance", "+72% Cold Resistance", "+72% Lightning Resistance"}).hitDps == Approx(spark * std::pow(1.18, 3)));
+    CHECK(skillWith("Test Spark", {rainbow, "+64% Fire Resistance", "+64% Cold Resistance", "+10% Lightning Resistance"}).hitDps == Approx(spark * 1.18));
+    CHECK(skillWith("Test Spark", {rainbow, "+10% Fire Resistance", "+20% Cold Resistance", "+30% Lightning Resistance"}).hitDps == Approx(spark));
+    const char* all = "+10% additional damage for every 2 types of Resistance with identical values (multiplies)";
+    CHECK(skillWith("Test Spark", {all, "+50% Fire Resistance", "+50% Cold Resistance", "+50% Lightning Resistance", "+50% Erosion Resistance"}).hitDps ==
+          Approx(spark * std::pow(1.10, 6)));
+
+    // Void Embankment: the three attributes added together.
+    const char* embankment = "+1% Elemental Resistance per 40 stats, up to +20%";
+    CHECK(skillWith("Test Spark", {"+40 to All Stats", embankment}).defences.fire.total - skillWith("Test Spark", {"+40 to All Stats"}).defences.fire.total == Approx(3.0));
+
+    // Exemption Thunderhell: no cap on the hits.
+    CHECK(skillWith("Test Spark", {"+2% Lightning Damage per recent hit with Thunder Focus"}, {{"recent hit with thunder focus", 100}}).hitDps == Approx(spark * 3.0));
+
+    // Shadow Dance: the Wilt is on you.
+    const ParseResult dance = parseModLine("Gains 1 stack of Wilt with 30 Base Damage every 0.1s when there is an Elite in Proximity", "test");
+    CHECK(dance.ok);
+    CHECK(dance.inert);
+
+    // "Recently" lines turn on with the skill they name, and Config can turn them off.
+    auto pair = [](std::initializer_list<const char*> lines, bool second, const char* off = nullptr) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"] = {{{"name", "Test Spark"}}};
+        if (second) build["skills"]["active"].push_back({{"name", "Test Bolt"}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (off) build["config"]["flags_off"].push_back(off);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const char* cold = "+100% Lightning Damage if you have used a Cold Skill recently";
+    CHECK(pair({cold}, false) == Approx(pair({}, false)));
+    CHECK(pair({cold}, true) == Approx(pair({}, true) * 2.0));
+    CHECK(pair({cold}, true, "used a cold skill recently") == Approx(pair({}, true)));
+    CHECK(skillWith("Test Spark", {"+25% additional Lightning Damage if you have dealt Lightning Damage recently"}).hitDps == Approx(spark * 1.25));
+    CHECK(skillWith("Test Spark", {"+25% additional Lightning Damage if you have dealt Cold Damage recently"}).hitDps == Approx(spark));
+    CHECK(skillWith("Test Spark", {"+50% additional damage if you have dealt a Critical Strike recently"}).hitDps == Approx(spark * 1.5));
+    const nlohmann::json none = nlohmann::json::array();
+    const char* elixir = "+50% additional damage if you have cast an Elixir Skill recently";
+    const char* progress = "Elixir Skills gain 3 Charging Progress every second";
+    CHECK(elixirWith({elixir}, none).hitDps == Approx(elixirWith({}, none).hitDps));
+    CHECK(elixirWith({elixir, progress}, none).hitDps == Approx(elixirWith({progress}, none).hitDps * 1.5));
+    const char* terra = "+80% Spell Damage for 2s after using a Terra Skill.";
+    CHECK(skillWith("Test Terra", {terra}).dps > skillWith("Test Terra", {}).dps);
+    CHECK(skillWith("Test Spark", {terra}).hitDps == Approx(spark));
+
+    // Bond: its own effect counts on builds with Bond, and Uros's Bond alone gives none.
+    const GameData& data = gameData();
+    auto troops = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        nlohmann::json build = {{"name", "troops"},
+                                {"skills", {{"main", "Summon Machine Guard"},
+                                            {"active", {{{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}}}}}},
+                                {"items", {ring}}};
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    CHECK(troops({"Can obtain Bond"}) > troops({}) * 2.2);
+}
+
+TEST_CASE("Legendary rulings of 2026-11-07") {
+    // Bladerunner's Dirge: 2 with two weapon types, 1 with two the same, while Dual Wielding.
+    auto dual = [](const char* main, const char* off, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(true, false);
+        build["items"][0]["type"] = main;
+        build["items"][1]["type"] = off;
+        build["config"]["flags"].push_back("dual wielding");
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const char* dirge = "+8% additional Attack Damage for each unique type of weapon equipped while Dual Wielding";
+    CHECK(dual("One-Handed Sword", "One-Handed Axe", {dirge}) == Approx(dual("One-Handed Sword", "One-Handed Axe", {}) * 1.16));
+    CHECK(dual("One-Handed Sword", "One-Handed Sword", {dirge}) == Approx(dual("One-Handed Sword", "One-Handed Sword", {}) * 1.08));
+
+    // Iron and Bloom: a proc gives a strike the last strike's damage. A chain of 1 + 1.5 becomes 1.5 + 1.5 at 100%, half way at 50%.
+    const GameData& data = gameData();
+    auto troops = [&](std::initializer_list<const char*> lines, double command) {
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        nlohmann::json build = {{"name", "troops"},
+                                {"skills", {{"main", "Summon Machine Guard"},
+                                            {"active", {{{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}}}}}},
+                                {"items", {ring}}};
+        build["config"]["vars"]["command"] = command;
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    const char* chance = "+100% Minion Multistrike chance";
+    const char* increasing = "Minions' Multistrikes deal 50% increasing damage";
+    const char* proc = "Whenever you have 1 Command, +2% chance for that attack of Synthetic Troop Minions to deal damage equal to the Max Multistrike Count";
+    CHECK(troops({chance, increasing, proc}, 50.0) == Approx(troops({chance, increasing}, 50.0) * 3.0 / 2.5));
+    CHECK(troops({chance, increasing, proc}, 25.0) == Approx(troops({chance, increasing}, 25.0) * 2.75 / 2.5));
+    CHECK(troops({chance, increasing, proc}, 90.0) == Approx(troops({chance, increasing}, 90.0) * 3.0 / 2.5));
+    CHECK(troops({proc}, 50.0) == Approx(troops({}, 50.0)));   // no chain, no last strike
+    const ParseResult growth = parseModLine("+1% chance for this attack to deal damage equal to the Max Multistrike Count for every 5 Growth that Spirit Magi have", "test");
+    REQUIRE(growth.ok);
+    REQUIRE_FALSE(growth.inert);
+    CHECK(growth.mods.at(0).per->var == "spirit magus growth");
+    CHECK((growth.mods.at(0).requiredTags & bit(SkillTag::SpiritMagus)) != 0);
+
+    // Beam Length counts as Skill Area only with the skill's own line.
+    const char* mist = "25% of the increase/decrease on Skill Area is also applied to Area Damage, up to +125%";
+    const char* link = "100% of the bonuses and additional bonuses for the skill's Beam Length is also applied to the skill's Skill Area";
+    const double plain = skillWith("Test Terra", {}).dps;
+    CHECK(skillWith("Test Terra", {mist, "+40% Beam Length"}).dps == Approx(plain));
+    CHECK(skillWith("Test Terra", {mist, "+40% Beam Length", link}).dps == Approx(plain * 1.10));
 }

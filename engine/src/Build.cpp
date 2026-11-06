@@ -117,6 +117,27 @@ void addLines(BuildState& b, const nlohmann::json& lines, const std::string& sou
     for (std::size_t i = 0; i < lines.size(); ++i) {
         const std::string text = lines[i].get<std::string>();
         std::smatch m;
+        // Illusory Chimera (owner, 2026-11-06): one affix, its buffs sharing the time equally. They follow the header in the one line,
+        // as the game logs it, or on lines of their own.
+        static const std::regex kTurns(R"(^gains the following buffs by turns\. each buff lasts for [\d.]+ ?s:(.*)$)", std::regex::icase);
+        static const std::regex kTurnBuff(R"(^\+[\d.]+% additional \w+ damage$)", std::regex::icase);
+        if (std::regex_match(text, m, kTurns)) {
+            static const std::regex kOneBuff(R"(\+[^+]+)");
+            const std::string joined = m[1].str();
+            std::vector<std::string> buffs;
+            for (std::sregex_iterator it(joined.begin(), joined.end(), kOneBuff), end; it != end; ++it) {
+                std::string buff = it->str();
+                while (!buff.empty() && (buff.back() == ' ' || buff.back() == '|')) buff.pop_back();
+                buffs.push_back(std::move(buff));
+            }
+            if (buffs.empty())
+                while (i + 1 < lines.size() && std::regex_match(lines[i + 1].get<std::string>(), kTurnBuff)) buffs.push_back(lines[++i].get<std::string>());
+            addLine(b, text, source, o);
+            LineOptions shared = o;
+            if (!buffs.empty()) shared.multiplier *= 1.0 / static_cast<double>(buffs.size());
+            for (const std::string& buff : buffs) addLine(b, buff, source, shared);
+            continue;
+        }
         if (!std::regex_match(text, m, kRandom)) {
             if (!addOnDefeatStacks(b, text, source, o)) addLine(b, text, source, o);
             continue;
@@ -1364,12 +1385,14 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // "When holding a one-handed weapon / a two-handed weapon / a shield" from the worn weapons' types (a crafted item's
     // "craft.type", e.g. "One-Handed Sword", "STR Shield"); without a type the Config switches stay as set.
     bool offHandWorn = false;
+    std::set<std::string> weaponTypes;   // Bladerunner's Dirge: "each unique type of weapon equipped" (owner, 2026-11-07)
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         const std::string slot = item.value("slot", "");
         if (slot != "Main Hand" && slot != "Off Hand") continue;
         offHandWorn = offHandWorn || slot == "Off Hand";
         std::string type = item.value("type", "");
         if (type.empty() && item.contains("craft") && item["craft"].is_object()) type = item["craft"].value("type", "");
+        if (!type.empty() && !type.ends_with("Shield")) weaponTypes.insert(type);
         static const std::set<std::string> kOneHanded = {"Claw", "Dagger", "Wand", "Rod", "Scepter", "Cane", "Pistol"};
         static const std::set<std::string> kTwoHanded = {"Tin Staff", "Bow", "Crossbow", "Musket", "Fire Cannon"};
         if (type.starts_with("One-Handed") || kOneHanded.contains(type)) b.config.flags["holding a one-handed weapon"] = true;
@@ -1381,6 +1404,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             if (type.ends_with(kind)) b.config.flags[flag] = true;
         if (type.ends_with("Wand") || type.ends_with("Tin Staff")) b.config.flags["wielding a wand or tin staff"] = true;
     }
+    b.config.vars.try_emplace("unique type of weapon equipped", static_cast<double>(weaponTypes.size()));
     if (!offHandWorn) b.config.flags["off-hand slot empty"] = true;   // "when your off-hand weapon slot is empty"
     // Lonesome: "If only 1 Ring is equipped".
     if (std::ranges::count_if(build.value("items", nlohmann::json::array()), [](const nlohmann::json& item) {
@@ -1622,6 +1646,12 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
     // Skills last: their levels depend on every "+X Skill Level" mod loaded above.
     nlohmann::json skills = build.value("skills", nlohmann::json::object());
+    // Necklace of Inverse: 5 active and 4 passive skill slots, less the ones with a skill in them.
+    for (const auto& [part, slots] : {std::pair{"active", 5}, {"passive", 4}}) {
+        int filled = 0;
+        for (const auto& s : skills.value(part, nlohmann::json::array())) filled += s.is_object() && !s.value("name", "").empty() ? 1 : 0;
+        b.config.vars.try_emplace(std::string("empty ") + part + " skill slot", static_cast<double>(std::max(0, slots - filled)));
+    }
     // Immolating World: "Replaces the Main Skill with Lv. 23 True Flame Immolation". That skill takes the main skill's
     // slot (slot 1 when there is none) at that level, keeping the slot's supports; level mods add to it as usual.
     for (const Mod& m : b.mods.mods()) {
@@ -2085,6 +2115,51 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
         }
     }
+    {
+        // Kragol's Roar counts each different Warcry; Mad Doctor's Silver-Plated Lung (owner, 2026-11-06) averages its effect,
+        // which falls evenly to 0, over the Defensive Skill's cooldown. ASSUMED: the shortest one, cast whenever ready.
+        std::set<std::string> warcries;
+        double defensiveCooldown = 0.0;
+        for (const auto& s : skills.value("active", nlohmann::json::array())) {
+            if (!s.is_object()) continue;
+            const std::string name = s.value("name", "");
+            const nlohmann::json* card = data.skill(name);
+            if (!card || !s.value("enabled", true)) continue;
+            const TagMask tags = cardTags(*card);
+            if (tags & bit(SkillTag::Warcry)) warcries.insert(name);
+            const nlohmann::json tagNames = card->value("tags", nlohmann::json::array());
+            // Enamor: "For every Attack Skill equipped in a non-Main Skill slot".
+            if (name != b.main.name)
+                for (const char* kind : {"Attack", "Spell", "Mobility", "Defensive", "Restoration"})
+                    if (std::ranges::find(tagNames, nlohmann::json(kind)) != tagNames.end())
+                        b.config.vars[normalizeText(kind) + " skill equipped in a non-main skill slot"] += 1.0;
+            if (std::ranges::find(tagNames, nlohmann::json("Defensive")) == tagNames.end()) continue;
+            const EvalContext own{tags, 0, &b.config, name, nullptr};
+            const nlohmann::json stats = card->value("stats", nlohmann::json::object());
+            const double cooldown = (stats.contains("Cooldown") ? std::atof(stats["Cooldown"].get<std::string>().c_str()) : 0.0) /
+                                    ((1.0 + b.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, own) / 100.0) *
+                                     b.mods.more({"CooldownRecoverySpeed"}, own));
+            if (cooldown > 0.0 && (defensiveCooldown <= 0.0 || cooldown < defensiveCooldown)) defensiveCooldown = cooldown;
+        }
+        b.config.vars.try_emplace("different warcries cast", static_cast<double>(warcries.size()));
+        if (defensiveCooldown > 0.0) {
+            std::vector<Mod> falling;
+            for (const Mod& line : b.mods.mods()) {
+                if (line.stat != "DefensiveCastEffect") continue;
+                const double fades = std::stod(line.group);
+                const double average = defensiveCooldown >= fades ? fades / (2.0 * defensiveCooldown) : 1.0 - defensiveCooldown / (2.0 * fades);
+                for (const char* stat : {"EmpowerEffect", "ElixirEffect"}) {
+                    Mod m;
+                    m.stat = stat;
+                    m.type = ModType::Increased;
+                    m.value = line.value * average;
+                    m.source = line.source;
+                    falling.push_back(std::move(m));
+                }
+            }
+            for (Mod& m : falling) b.mods.add(std::move(m));
+        }
+    }
     if (b.main.clockworkCore) b.main.tags |= bit(SkillTag::Tangle) | bit(SkillTag::ClockworkCore);
     if (b.main.spellTangle) b.main.tags |= bit(SkillTag::Tangle);
 
@@ -2376,6 +2451,18 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
     b.config.vars.try_emplace("warcries cast recently", warcriesRecently);
 
+    // The main skill's Mana Cost, for "consumed ... of Max Life recently" (Awakening Skull).
+    for (const auto& s : skills.value("active", nlohmann::json::array())) {
+        const nlohmann::json* card = s.is_object() ? data.skill(s.value("name", "")) : nullptr;
+        if (!card || card->value("name", "") != b.main.name) continue;
+        const nlohmann::json stats = card->value("stats", nlohmann::json::object());
+        double cost = stats.contains("Mana Cost") ? std::atof(stats["Mana Cost"].get<std::string>().c_str()) : 0.0;
+        for (const auto& sup : s.value("supports", nlohmann::json::array()))
+            if (sup.is_object() && !sup.value("name", "").empty())
+                cost *= percentStat(data.skill(sup.value("name", "")), "Mana Cost Multiplier", 100.0) / 100.0;
+        b.main.manaCost = cost;
+    }
+
     // Selena (owner, 2026-10-28). Silencing Severance: the Main Terra Skill is supported by Activation Medium: Terra
     // (+30% additional damage, seals 20% Mana, or Life with Drenched Hem). The Terra follows you, so the dummy is always
     // in it: Crimson Tide is up and The Paradise I Curse's Ominous curses it.
@@ -2392,6 +2479,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Boss's "Can obtain Bond": Bond is up on the dummy (owner, 2026-11-04).
     if (std::ranges::any_of(b.lines, [](const auto& l) { return normalizeText(l.line) == "can obtain bond"; }))
         b.config.flags.try_emplace("having bond", true);
+    // Uros's Bond: Bond sits at its max on the dummy, as Alloy Covenant (owner, 2026-11-05), 3 stacks by tlidb's hover.
+    b.config.vars.try_emplace("stack of bond", b.config.flag("having bond") ? 3.0 : 0.0);
 
     // Synthetic Troops (owner, 2026-11-03). Command is the build's, from its gains a second (Config "command" sets it).
     // The troops' Max Life is the table's hp x increased x additional Minion Life, as any Life; the nearest troop's (Spell
@@ -2608,6 +2697,26 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             other["skills"]["uses_only"] = true;
             b.otherSkillUses.push_back(std::make_shared<BuildState>(loadBuild(data, other)));
         }
+    }
+    // Lines that say "recently" (owner, 2026-11-06) are on by themselves when an active skill does what they name. Only the ones a line
+    // reads are set, so Config lists no others; Config can still switch them off.
+    {
+        std::set<std::string> done;
+        for (const auto& s : skills.value("active", nlohmann::json::array())) {
+            const nlohmann::json* card = s.is_object() && s.value("enabled", true) ? data.skill(s.value("name", "")) : nullptr;
+            if (!card) continue;
+            for (const auto& tag : card->value("tags", nlohmann::json::array())) {
+                const std::string kind = normalizeText(tag.get<std::string>());
+                if (kind == "fire" || kind == "cold" || kind == "lightning" || kind == "physical" || kind == "erosion") {
+                    done.insert("used a " + kind + " skill recently");
+                    done.insert("dealt " + kind + " damage recently");
+                } else if (kind == "terra" || kind == "combo") done.insert("used " + kind + " skill recently");
+                else if (kind == "channeled") done.insert("used a channeled skill recently");
+            }
+        }
+        for (const Mod& m : b.mods.mods())
+            for (const Condition& k : m.conditions)
+                if (!k.flag.empty() && done.contains(k.flag)) b.config.flags.try_emplace(k.flag, true);
     }
     for (const auto& f : arr(cfg, "flags_off")) b.config.flags[f.get<std::string>()] = false;
     b.config.flags["moving while attacking"] = !b.config.flag("standing still while attacking");

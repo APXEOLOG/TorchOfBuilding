@@ -115,6 +115,9 @@ Defences calculateDefences(const BuildState& build) {
     Config withDefences = build.config;
     if (!withDefences.var("armor")) withDefences.vars["armor"] = d.armor;
     if (!withDefences.var("evasion")) withDefences.vars["evasion"] = d.evasion;
+    // Void Embankment's "per 40 stats": the three attributes added together (owner, 2026-11-06).
+    if (!withDefences.var("stats"))
+        withDefences.vars["stats"] = scaled(db, "Strength", 0.0, ctx) + scaled(db, "Dexterity", 0.0, ctx) + scaled(db, "Intelligence", 0.0, ctx);
     const EvalContext resistCtx{0, 0, &withDefences, "", nullptr};
     auto resistance = [&](const char* kind) {
         Defences::Resistance r;

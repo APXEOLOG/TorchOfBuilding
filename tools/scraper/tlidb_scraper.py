@@ -497,6 +497,11 @@ def parse_legendary(slug: str, html: str) -> dict:
                   and not el.find_parent("span", attrs={"data-modifier-id": True})):
                 above += 1
         break
+    # "Gains the following buffs by turns ...:" and the three buffs under it are one affix (owner, 2026-11-06).
+    for group, options in variants.items():
+        for i, line in enumerate(options):
+            if group.startswith("<") and line.startswith("Gains the following buffs by turns"):
+                options[i:i + 4] = [" ".join(options[i:i + 4])]
     entry = {"slug": slug, "name": h1.get_text(strip=True) if h1 else slug, "variants": variants,
              "implicit": implicit, "lines": lines}
     if random_at:
