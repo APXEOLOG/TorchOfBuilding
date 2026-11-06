@@ -296,12 +296,13 @@ int main(int argc, char* argv[]) {
             // Calcs shows big numbers as the DPS panel does ("DPS 3.868T"), not as "3.868e+12" (alpha feedback).
             {
                 static const QRegularExpression kExponent(R"(\d(?:\.\d+)?e\+?\d)");
+                static const QRegularExpression kShortDps(R"(^DPS \d+\.\d+T$)");
                 bool exponent = false, shortDps = false;
                 for (QTreeWidget* tree : w.findChildren<QTreeWidget*>())
                     for (QTreeWidgetItemIterator it(tree); *it; ++it)
                         for (int c = 0; c < (*it)->columnCount(); ++c) {
                             exponent = exponent || kExponent.match((*it)->text(c)).hasMatch();
-                            shortDps = shortDps || (*it)->text(c) == "DPS 3.868T";
+                            shortDps = shortDps || kShortDps.match((*it)->text(c)).hasMatch();
                         }
                 check(!exponent && shortDps, "Calcs shows big numbers as 3.868T, not 3.868e+12");
             }

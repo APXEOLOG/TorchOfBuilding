@@ -1,6 +1,49 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.5.0-alpha
+-----------
+Synthetic Troops
+- A troop skill's damage is now its troops' damage. Only Minion lines and enemy debuffs reach them, and supports on
+  the troop skill reach its minion skills by tag.
+- Modelled: Base Damage from the Synthetic Troop table, Command (one multiplier, moving in 0.1 s ticks), cast
+  rotation, recasts and resummons, Overload, Dark Gate's bursts, Order Calling, Bond and Veteran.
+
+Spirit Magi and Iris
+- A Spirit Magus deals its Base, Enhanced and Empower Skills' damage, by the same rules as troops. Growth starts at
+  100 and adds item lines and Empower Skills. Spirit Magus rows in Passive slots have the Full DPS tick, and Iris can
+  put a Magus in an Active slot.
+- Iris: Growing Breeze's Nourishment, Socialite, World Within, Gentle Zephyr's Full Bloom and the Spirit Magus
+  Ultimates.
+- Some timings here are read from dummy clips and may still change.
+
+Legendaries
+- Many more legendary lines are read, with the named effects from their item cards: Extreme Coldness, Stray Bird,
+  Corroded Heart, Mantra, Oracle of the Saints, Power of Conviction and others.
+- Items with mechanics of their own: Supreme Throne, Frozen Will, Shamed's Momentum, Golden Touch, Ruinous Star,
+  Heart of the Storm, Crimson Gash, Heart of Animitta, Realm Beyond Reach, Hot Night's Embrace and others.
+- "Only X Damage" lines drop the other types after conversion. Sun's Embrace multiplies resistance after its cuts,
+  and resistance cuts and true Penetration are told apart. Minions Multistrike as you do.
+- New Config: a switch for lines that need you to be Ignited, and "cast terra at full charges".
+
+Skills and supports
+- Supports granted by gear ("Main Skill is supported by Lv. X ...") gain level bonuses as socketed supports do, so
+  builds with one can read higher DPS. Auras granted by gear keep their written level.
+- Focus skills strike from their Focus Pts and add to the main skill's DPS; Focus Effect scales their buffs.
+- Spell Burst on Terra skills: each eruption that finds Spell Burst full spends it, and only the part the support
+  names gets the bonus. Skills ticked for Full DPS fill Spell Burst faster.
+- Returning projectiles hit again, and High Energy Beam's beams all hit.
+- Cataclysm no longer loses its effect at even levels.
+- About 400 more lines in the game data are read or marked as having no DPS effect.
+
+Window
+- Skills tab: click the board's skill hexagon to open the skill picker (right-click to change or remove the skill);
+  the left side only selects the slot.
+- Fallen Starlight takes its 4 mods, at most 2 of them Legendary Medium or Medium.
+- Moving from slate to slate, or ranking supports, no longer freezes the window for a moment.
+- The Slate Inventory search reads what the slate shows, not its hidden fields.
+- Sharper Pedigree of Gods slate picture.
+
 0.4.0-alpha
 -----------
 Slates tab
