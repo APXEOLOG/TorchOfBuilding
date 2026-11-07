@@ -2048,7 +2048,7 @@ TEST_CASE("Legendary lines read as no effect until 2026-11-05") {
     }
 }
 
-TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative Genius is read, bombs are reported") {
+TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative Genius and the bombs are read") {
     for (const char* line : {
              "+1 to Non-Base Hero Trait Level",
              "Bing's ingenious ideas allow him to possess more Traits. In addition to Base Traits, an additional Trait can be selected at each level threshold."}) {
@@ -2057,10 +2057,39 @@ TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative
         CHECK(r.ok);
         CHECK(r.inert);
     }
-    // The inert keyword list ("slow") used to pass this over.
-    const ParseResult bombs = parseModLine("Continuously inflicts enemies within 10 m of the bomb with Paralysis and Slow");
-    CHECK_FALSE(bombs.ok);
-    CHECK(bombs.error.find("not modelled yet") != std::string::npos);
+    // Blast Nova's bomb lines: read (the calculation is tested in test_build.cpp), or no effect on damage.
+    for (const char* line : {
+             "Continuously inflicts enemies within 10 m of the bomb with Paralysis and Slow",
+             "When using a Non-channeling or Non-Sentry Main Attack Projectile Skill, throw 2 bombs instead",
+             "There can be up to 10 undetonated bombs at the same time. Exceeding the limit will detonate the bomb that landed first",
+             "Base Bomb Throwing Speed is 1 time per second.",
+             "100% of the bonus and additional bonus to Attack Speed is also applied to Bomb Throwing Speed",
+             "+20% additional Bomb Damage",
+             "-27% additional Bomb Throwing Speed while moving",
+             "+3% additional Bomb Damage for each bomb recently thrown, up to 27%",
+             "40% chance to +2 Bomb Quantity when throwing Bombs",
+             "4.5% additional damage for every bomb on the battlefield when the bombs detonate, up to +45% additional damage.",
+             "+40% additional Bomb Throwing Speed",
+             "The projectiles of bombs upon detonation will not be fired in all directions.",
+             "+55% additional damage to enemies within 10 m around a bomb when it detonates",
+             "[Bing's Big Bang Pack] When bombs deal damage, they can generate 3 additional Spare Bomb(s), with a chance equal to 35% of the bomb's Critical Strike Chance. -60% additional Spare Bomb Damage"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+    }
+    for (const char* line : {
+             "The bomb automatically detonates 1s after landing, firing Projectiles in all directions",
+             "Cannot use Main Skills",
+             "Automatically throws bombs at nearby enemies",
+             "Bombs explode immediately after landing",
+             "Bombs do not automatically explode when the upper limit is not reached",
+             "Upon starting to move or stopping moving, detonates all bombs on the ground"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
     // Creative Genius's lines are read (the calculation is tested in test_build.cpp).
     for (const char* line : {
              "Effect of Whimsy Signal enhanced to: +85% additional Spell Damage taken",
@@ -2080,4 +2109,10 @@ TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative
         CHECK_FALSE(r.inert);
     }
     CHECK(parseModLine("When Ingenuity Essence reaches 100, triggers Ingenuity Overload").inert);
+    {
+        const ParseResult genius = parseModLine(
+            "[Genius Idea Generator] +2 to Whimsy Explosion Projectile Quantity, +100% Whimsy Effect, +40% Whimsy Signal Effect");
+        CHECK(genius.ok);
+        CHECK(genius.mods.size() == 2);
+    }
 }

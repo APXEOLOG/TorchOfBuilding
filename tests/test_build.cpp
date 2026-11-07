@@ -1531,6 +1531,13 @@ TEST_CASE("Escapist: Whimsy Signal, Mind Domain and Ingenuity Overload (owner, 2
                        "Stacks up to 8 time(s)";
     CHECK(bing({mind}).hitDps == Approx(plain * std::pow(1.05, 8)));
     CHECK(bing({mind}, {{"whimsy stacks", 4}}).hitDps == Approx(plain * std::pow(1.05, 4)));
+    // Genius Idea Generator (Memory Revival): +100% Whimsy Effect makes each stack +10%; +40% Whimsy Signal Effect makes the
+    // Signal +28% (Trouble Maker's +85%: +119%). Its Whimsy Explosion Projectile Quantity does nothing.
+    const char* genius = "[Genius Idea Generator] +2 to Whimsy Explosion Projectile Quantity, +100% Whimsy Effect, +40% Whimsy Signal Effect";
+    CHECK(bing({mind, genius}).hitDps == Approx(plain * std::pow(1.10, 8)));
+    CHECK(bing({essence, signal, genius}).hitDps == Approx(plain * 1.28));
+    CHECK(bing({essence, signal, genius, "Effect of Whimsy Signal enhanced to: +85% additional Spell Damage taken"}).hitDps ==
+          Approx(plain * 2.19));
 
     // 2 casts a second; +3 Max Spell Burst: 1.5 normal + 1.5 burst casts. A Whimsy Explosion every 5 s gives 25
     // Ingenuity: an Overload every 20 s, 9 casts by Spell Burst each (3x Max Spell Burst).
@@ -1581,6 +1588,101 @@ TEST_CASE("Escapist: Whimsy Signal, Mind Domain and Ingenuity Overload (owner, 2
     CHECK(loadBuild(attackData(), withAim).config.var("empower or defensive skills affecting you") == 1.0);
     withAim["skills"]["active"].back()["enabled"] = false;
     CHECK(loadBuild(attackData(), withAim).config.var("empower or defensive skills affecting you") == 0.0);
+}
+
+TEST_CASE("Escapist: Blast Nova's bombs (owner, 2026-11-07)") {
+    const std::initializer_list<const char*> nova = {
+        "When using a Non-channeling or Non-Sentry Main Attack Projectile Skill, throw 2 bombs instead",
+        "The bomb automatically detonates 1s after landing, firing Projectiles in all directions",
+        "There can be up to 10 undetonated bombs at the same time. Exceeding the limit will detonate the bomb that landed first",
+        "Base Bomb Throwing Speed is 1 time per second.",
+        "100% of the bonus and additional bonus to Attack Speed is also applied to Bomb Throwing Speed"};
+    auto bombs = [&](std::initializer_list<const char*> more, const nlohmann::json& vars = nlohmann::json::object(),
+                     const std::string& skill = "Test Arrows", bool moving = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : nova) ring["lines"].push_back(l);
+        for (const char* l : more) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        if (moving) build["config"]["flags_off"] = nlohmann::json::array({"standing still while attacking"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // The skill alone attacks 1.8 times a second (the axe's 1.5 +20%); each bomb is one use of it.
+    auto alone = [](const std::string& skill) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult arrows = alone("Test Arrows");
+    const double perUse = arrows.hitDps / arrows.castsPerSecond;
+    // Throws replace the attack rate: 1 a second x 2 bombs.
+    const SkillDpsResult plain = bombs({});
+    CHECK(plain.castsPerSecond == Approx(2.0));
+    CHECK(plain.hitDps == Approx(perUse * 2.0));
+    // All Attack Speed bonuses raise the throws (the hit is unchanged); Radiation Effect and Firepower Coverage multiply.
+    CHECK(bombs({"+50% Attack Speed"}).castsPerSecond == Approx(3.0));
+    CHECK(bombs({"+50% Attack Speed", "+20% additional Attack Speed"}).castsPerSecond == Approx(3.6));
+    CHECK(bombs({"+40% additional Bomb Throwing Speed"}).castsPerSecond == Approx(2.8));
+    // Firepower Coverage's penalty only while moving (Config "standing still while attacking").
+    CHECK(bombs({"-27% additional Bomb Throwing Speed while moving"}).castsPerSecond == Approx(2.0));
+    CHECK(bombs({"-27% additional Bomb Throwing Speed while moving"}, {}, "Test Arrows", true).castsPerSecond == Approx(2.0 * 0.73));
+    // Blast Barrage: 40% of throws carry 2 more bombs.
+    CHECK(bombs({"40% chance to +2 Bomb Quantity when throwing Bombs"}).castsPerSecond == Approx(2.8));
+    // Bomb Damage lines: each its own multiplier.
+    CHECK(bombs({"+20% additional Bomb Damage"}).hitDps == Approx(plain.hitDps * 1.2));
+    CHECK(bombs({"+20% additional Bomb Damage", "+55% additional damage to enemies within 10 m around a bomb when it detonates"}).hitDps ==
+          Approx(plain.hitDps * 1.2 * 1.55));
+    // Dangerous Runaway: 2 bombs a second, 8 in the last 4 s: +24%; 12 at 3 a second, capped at +27%.
+    const char* runaway = "+3% additional Bomb Damage for each bomb recently thrown, up to 27%";
+    CHECK(bombs({runaway}).hitDps == Approx(plain.hitDps * 1.24));
+    CHECK(bombs({runaway, "+50% Attack Speed"}).hitDps == Approx(bombs({"+50% Attack Speed"}).hitDps * 1.27));
+    // Phantom Delivery: +6% for each bomb on the ground when they go off, the 10-bomb limit by default (+60%), or Config.
+    const char* phantom = "+6% additional damage for every bomb on the battlefield when the bombs detonate, up to +60% additional damage.";
+    CHECK(bombs({phantom}).hitDps == Approx(plain.hitDps * 1.6));
+    CHECK(bombs({phantom}, {{"bombs before detonating", 5}}).hitDps == Approx(plain.hitDps * 1.3));
+    // Artificial Moon: the dummy is always near a bomb, so Paralyzed (+15% damage taken).
+    CHECK(bombs({"Continuously inflicts enemies within 10 m of the bomb with Paralysis and Slow"}).hitDps == Approx(plain.hitDps * 1.15));
+    // A bomb fires its projectiles in all directions: the user sets how many reach the dummy (owner), 1 by default;
+    // Radiation Effect fires them all at it (later ones at 36%). The Shotgun Effect caps it.
+    CHECK(bombs({"+2 Projectile Quantity", "Has Shotgun Effect"}).hitDps == Approx(plain.hitDps));
+    CHECK(bombs({"+2 Projectile Quantity", "Has Shotgun Effect"}, {{"bomb projectiles hitting the dummy", 2}}).hitDps ==
+          Approx(plain.hitDps * 1.36));
+    CHECK(bombs({"+2 Projectile Quantity", "Has Shotgun Effect"}, {{"bomb projectiles hitting the dummy", 9}}).hitDps ==
+          Approx(plain.hitDps * 1.72));
+    CHECK(bombs({"+2 Projectile Quantity", "Has Shotgun Effect", "The projectiles of bombs upon detonation will not be fired in all directions."},
+                {{"bomb projectiles hitting the dummy", 1}}).hitDps == Approx(plain.hitDps));
+    CHECK(bombs({"+2 Projectile Quantity", "Has Shotgun Effect",
+                 "The projectiles of bombs upon detonation will not be fired in all directions."}).hitDps == Approx(plain.hitDps * 1.72));
+    // Without a Shotgun Effect one projectile a bomb hits, aimed or not.
+    CHECK(bombs({"+2 Projectile Quantity", "The projectiles of bombs upon detonation will not be fired in all directions."}).hitDps ==
+          Approx(plain.hitDps));
+    // Multistrike repeats the throw (owner), and the repeat's bombs take the damage increment (owner's dummy test):
+    // 100% chance throws twice per chain, the second at +20%, so 2.2 uses' damage for 2 throws.
+    const SkillDpsResult twice = bombs({"+100% Multistrike Chance", "Multistrikes deal 20% increasing damage"});
+    CHECK(twice.multistrikeAttacks == 2.0);
+    CHECK(twice.hitDps == Approx(twice.castsPerSecond * perUse * 1.1));
+    CHECK(twice.castsPerSecond > 2.0 * 2.0 / 2.0);
+    CHECK(twice.castsPerSecond < 2.0 * 2.0);
+    // Bing's Big Bang Pack: each bomb rolls once at 35% of its crit chance for 3 Spare Bombs at -60% (owner). With
+    // guaranteed crits, 1.05 Spare Bombs a bomb, each 0.4 of a use: 2 x 1.42 uses' worth a second.
+    const char* pack = "[Bing's Big Bang Pack] When bombs deal damage, they can generate 3 additional Spare Bomb(s), with a chance equal "
+                       "to 35% of the bomb's Critical Strike Chance. -60% additional Spare Bomb Damage";
+    const char* crits = "This skill is guaranteed to land Critical Strikes";
+    const SkillDpsResult critting = bombs({crits});
+    CHECK(bombs({crits, pack}).castsPerSecond == Approx(2.0 * 1.42));
+    CHECK(bombs({crits, pack}).hitDps == Approx(critting.hitDps * 1.42));
+    // They count as bombs thrown for Dangerous Runaway: 2 x 2.05 x 4 = 16.4 bombs, capped at +27% (8 without: +24%).
+    CHECK(bombs({crits, pack, runaway}).hitDps == Approx(critting.hitDps * 1.42 * 1.27));
+    // No crits, no Spare Bombs.
+    CHECK(bombs({pack, "Cannot inflict Critical Strike"}).castsPerSecond == Approx(2.0));
+    // A melee attack throws no bombs: the bomb lines do nothing.
+    const SkillDpsResult strike = alone("Test Strike");
+    CHECK(bombs({"+20% additional Bomb Damage", "Continuously inflicts enemies within 10 m of the bomb with Paralysis and Slow"}, {}, "Test Strike")
+              .hitDps == Approx(strike.hitDps));
 }
 
 TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max Spell Burst times") {

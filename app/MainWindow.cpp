@@ -144,7 +144,7 @@ const std::set<std::string> kDerivedFlags = {
     "affected by ailments", "cast by spell burst", "consuming demolisher charge", "agility blessing active", "focus blessing at max",
     "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
     "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
-    "moving while attacking", "main hand", "off hand", "crimson tide", "marked", "spectral slash mark",
+    "moving while attacking", "throws bombs", "main hand", "off hand", "crimson tide", "marked", "spectral slash mark",
     "enemy at low life or full life", "focus skill in passive slot", "focus skill in active slot",
     "affected by focus", "affected by origin of spirit magus", "only 1 ring equipped",
     "focus blessing consumed recently", "agility blessing consumed recently", "tenacity blessing consumed recently",

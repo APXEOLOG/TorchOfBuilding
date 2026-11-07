@@ -177,7 +177,9 @@ bool isModelledStat(std::string_view stat) {
         "FocusSpeed", "FocusEffect", "FocusPtsRequired", "TranscendencePer", "TranscendenceRetrigger", "MeltingStrike", "FocusOnHit", "GrantFocusBuff", "GrantOrigin", "SupportPassiveSlots", "SupportTaggedSkills", "TripleDamageChance", "QuadrupleFromOverflow", "BlessingConsumePerCast", "WaveSpellBurst",
         // Escapist: Whimsy and Ingenuity (owner, 2026-11-07).
         "WhimsySignalSource", "WhimsySignalBase", "WhimsySignalEffect", "WhimsyEffect", "IngenuityOverload", "WhimsyEssenceRegen", "WhimsyEssenceRecovery",
-        "WhimsyOnBurst", "WhimsyPerBurstCharges", "FlashWhimsyChance", "IngenuityKeepChance", "IngenuityRestoration", "HyperResonance", "ContingencyMachines",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "WhimsyOnBurst", "WhimsyPerBurstCharges", "FlashWhimsyChance", "IngenuityKeepChance", "IngenuityRestoration", "HyperResonance", "ContingencyMachines",
+        // Escapist: Blast Nova's bombs (owner, 2026-11-07).
+        "BombsPerThrow", "MaxBombs", "BombThrowRate", "AttackSpeedToBombSpeed", "BombThrowSpeed", "BombQuantityChance", "BombsAimed", "SpareBombs",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -495,8 +497,53 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Speed Phantom's Euphoria: a stack per enemy hit by a Remnant explosion; 1 Remnant by default (owner, 2026-11-02).
     if (!cfg.var("remnant stacks")) cfg.vars["remnant stacks"] = 1.0;
 
+    // --- Escapist's bombs (Blast Nova; owner, 2026-11-07; docs/review/escapist-questions.md) ------------------------
+    // A non-channeled, non-Sentry Main Attack Projectile skill throws bombs instead; each bomb is one use of the skill,
+    // its own projectiles fired on detonation. Throws replace the skill's attack rate: 1 a second (the card), raised by
+    // all of the Attack Speed bonuses and additional bonuses (100%), and by additional Bomb Throwing Speed; 2 bombs a
+    // throw, plus Blast Barrage's chance of 2 more. "Throws bombs" holds the bomb lines (damage, Paralysis and Slow).
+    const EvalContext bombCtx{s.tags, 0, &cfg, s.name, nullptr};
+    const bool throwsBombs = db.sum(ModType::Base, {"BombsPerThrow"}, bombCtx) > 0.0 && (s.tags & bit(SkillTag::Attack)) &&
+                             (s.tags & bit(SkillTag::Projectile)) && !(s.tags & (bit(SkillTag::Channeled) | bit(SkillTag::Sentry)));
+    if (throwsBombs) cfg.flags.try_emplace("throws bombs", true);
+    auto bombThrowsPerSecond = [&](const EvalContext& c) {
+        const double share = db.sum(ModType::Base, {"AttackSpeedToBombSpeed"}, c) / 100.0;
+        const double rate = db.sum(ModType::Base, {"BombThrowRate"}, c) *
+                            (1.0 + share * db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, c) / 100.0) *
+                            (1.0 + share * (db.more({"AttackSpeed", "Speed"}, c) - 1.0)) * db.more({"BombThrowSpeed"}, c);
+        return std::min(kMaxActionsPerSecond, rate);
+    };
+    auto bombsPerThrow = [&](const EvalContext& c) {
+        double extra = 0.0;
+        for (const Mod& m : db.mods())
+            if (m.stat == "BombQuantityChance" && db.applies(m, c))
+                extra += std::min(1.0, db.effectiveValue(m, c) / 100.0) * std::atof(m.group.c_str());
+        return db.sum(ModType::Base, {"BombsPerThrow"}, c) + extra;
+    };
+    // Bing's Big Bang Pack (owner, 2026-11-07): each bomb (not a Spare one) rolls once, at the line's share of its
+    // Critical Strike Chance, for Spare Bombs: more uses of the skill at the line's additional damage, with the bomb
+    // lines; they count as bombs thrown recently but not toward Phantom Delivery's limit. {Spare Bombs per bomb, their
+    // damage factor}. The attack's crit chance is taken from a first pass (bombCritChance).
+    double bombCritChance = 0.0;
+    auto spareBombs = [&](const EvalContext& c) {
+        double perBomb = 0.0, damage = 1.0;
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "SpareBombs" || !db.applies(m, c)) continue;
+            const auto bar = m.group.find('|');
+            const double share = std::atof(m.group.substr(0, bar).c_str()) / 100.0;
+            perBomb += db.effectiveValue(m, c) * std::min(1.0, share * bombCritChance);
+            if (bar != std::string::npos) damage = 1.0 + std::atof(m.group.substr(bar + 1).c_str()) / 100.0;
+        }
+        return std::pair{perBomb, damage};
+    };
+
     VarResolver resolver;
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {
+        // Dangerous Runaway: the bombs thrown in the last 4 s. Phantom Delivery: the bombs on the ground when they are set
+        // off by moving (Config "bombs before detonating"), the bomb limit by default.
+        if (name == "bombs thrown recently" && throwsBombs)
+            return cfg.var(name).value_or(bombThrowsPerSecond(ctx) * bombsPerThrow(ctx) * (1.0 + spareBombs(ctx).first) * kRecentlySeconds);
+        if (name == "bombs before detonating") return cfg.var(name).value_or(db.sum(ModType::Base, {"MaxBombs"}, ctx));
         if (auto plus = name.find(" + "); plus != std::string::npos)
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
         if (name == "evasion") return cfg.var(name).value_or(r.defences.evasion);   // Config sets it
@@ -3200,7 +3247,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const bool shotgun = s.hasShotgun || supportFalloff > 0.0;
     const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.shotgunFalloffPct;
     double projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
-    if (const auto cap = cfg.var("projectiles hitting the dummy")) projectiles = std::clamp(*cap, 1.0, projectiles);
+    // A bomb fires its projectiles in all directions; Radiation Effect fires them all at the target (owner, 2026-11-07).
+    // How many reach the dummy depends on the skill and how the bombs land, so the user sets it (owner): Config "bomb
+    // projectiles hitting the dummy", 1 by default (all with Radiation Effect), up to what the Shotgun Effect allows.
+    if (throwsBombs) {
+        const double aimed = flagSet("BombsAimed") ? projectiles : std::min(projectiles, 1.0);
+        projectiles = std::clamp(cfg.var("bomb projectiles hitting the dummy").value_or(aimed), 1.0, projectiles);
+    } else if (const auto cap = cfg.var("projectiles hitting the dummy")) {
+        projectiles = std::clamp(*cap, 1.0, projectiles);
+    }
     // Frost Spike (owner, 2026-10-28): its projectiles are the Icy Blades fired on each thrust hit, 2 plus the card's
     // own +1 at 60 Frostbite Rating (bonuses add none). They do not hit the thrust's target, but all are counted as
     // hitting (owner: packs); Config "icy blades hitting the dummy" lowers it. Later blades fall off only with a
@@ -4077,6 +4132,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             double damage = 0.0, erosion = 0.0, time = 0.0;   // per attack
             double elemental = 0.0;   // the Fire, Cold and Lightning part (Mercury Baptism records it)
             double speedInc = 0.0;
+            double critChance = 0.0;  // the main hand's
         };
         auto strike = [&](bool log) {
             Strike st;
@@ -4162,6 +4218,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 chance = luckyCrit(chance);
                 if (flagSet("GuaranteedCrit")) chance = 1.0;
                 if (flagSet("CannotCrit")) chance = 0.0;
+                if (&w == &weapons.front()) st.critChance = chance;
                 const double elemental =
                     trinity > 0.0 ? hit
                                   : typeHit[index(DamageType::Fire)] + typeHit[index(DamageType::Cold)] + typeHit[index(DamageType::Lightning)];
@@ -4220,6 +4277,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                        "up {:.1f}% of the time", p.speed, p.seconds, p.chance * 100.0,
                                                        db.mods()[p.index].value / p.speed * 100.0));
         }
+        // Spare Bombs (Bing's Big Bang Pack) roll on the bomb's crit chance, which a first pass gives.
+        if (throwsBombs && std::ranges::any_of(db.mods(), [](const Mod& m) { return m.stat == "SpareBombs"; }))
+            bombCritChance = strike(false).critChance;
         const Strike plain = strike(true);
         r.castsPerSecond = plain.time > 0 ? 1.0 / plain.time : 0.0;
 
@@ -4471,7 +4531,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             return r;
         }
 
-        const double attacksPerSecond = r.castsPerSecond;   // outside Multistrike
+        double attacksPerSecond = r.castsPerSecond;   // outside Multistrike
+        // Escapist's bombs: each bomb is a use of the skill, at the throwing rate in place of the attack rate (owner,
+        // 2026-11-07). Multistrike repeats the throw, and the repeats' bombs take the chain's damage increment like
+        // any Multistrike (owner's dummy test, 2026-11-07).
+        if (throwsBombs) {
+            const double throws = bombThrowsPerSecond(ctx), perThrow = bombsPerThrow(ctx);
+            const auto [spare, spareDamage] = spareBombs(ctx);
+            // A Spare Bomb is a use at its damage factor: counted as that share of a use (its ailments too, ASSUMED).
+            attacksPerSecond = throws * perThrow * (1.0 + spare * spareDamage);
+            r.breakdown.add("Speed", std::format("Bombs: {:.3f} throws a second x {:.2f} bombs = {:.3f} bombs a second, each a use of the skill",
+                                                 throws, perThrow, throws * perThrow));
+            if (spare > 0.0)
+                r.breakdown.add("Speed", std::format("Spare Bombs: {:.3f} per bomb ({:.1f}% crit), at x{:.2f} damage: {:.3f} uses' worth a second",
+                                                     spare, bombCritChance * 100.0, spareDamage, attacksPerSecond));
+        }
         r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
         // An attack only a trigger casts (a Focus strike, Build.cpp): the trigger's rate, whatever the Attack Speed.
         if (const auto rate = build.config.var("triggered casts per second")) {

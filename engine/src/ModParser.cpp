@@ -224,6 +224,9 @@ constexpr StatWords kPercentStats[] = {
     {"crowd control effect", "CrowdControlEffect", ModType::Increased},
     {"inflicted paralysis effect", "ParalysisEffect", ModType::Increased},
     {"paralysis effect", "ParalysisEffect", ModType::Increased},
+    // Escapist's Genius Idea Generator: Mind Domain's Whimsy stacks and Whimsy Signal.
+    {"whimsy signal effect", "WhimsySignalEffect", ModType::Increased},
+    {"whimsy effect", "WhimsyEffect", ModType::Increased},
     // Empower Skill buffs (tlidb Empower manual): base value x (1 + all non-additional bonuses) x additional ones.
     {"empower effect", "EmpowerEffect", ModType::Increased},
     // A Focus skill's buff (owner, 2026-11-03: its lines take Focus Effect). "+55% buff effect for the supported skill" is
@@ -484,16 +487,6 @@ const std::unordered_map<std::string, std::string>& flagLines() {
     return k;
 }
 
-// Damage lines that the inert keyword list below would pass over ("damage taken", "slow"), held back with a reason
-// until their mechanic is modelled. Escapist: the bombs' Paralysis and Slow wait for the owner's rulings
-// (docs/review/escapist-questions.md).
-const std::vector<std::pair<std::regex, std::string>>& notYetModelled() {
-    static const std::vector<std::pair<std::regex, std::string>> k = {
-        {re(R"(^continuously inflicts enemies within [\d.]+ ?m of the bomb with )"), "Escapist's bombs are not modelled yet"},
-    };
-    return k;
-}
-
 // Lines recognised as having no effect on damage: defence, utility and descriptive skill text.
 const std::vector<std::regex>& inertPatterns() {
     static const std::vector<std::regex> k = {
@@ -552,6 +545,15 @@ const std::vector<std::regex>& inertPatterns() {
            // Auto-Ingenuity Program's trigger is the same as clicking the Trait Skill whenever it is full (owner,
            // 2026-11-07); Creative Genius's "IngenuityOverload" times it.
            R"(when ingenuity essence reaches 100, triggers ingenuity overload$|)"
+           // Genius Idea Generator: the Whimsy Explosion's own damage is negligible (owner, 2026-11-07).
+           R"(\+?\d+ to whimsy explosion projectile quantity$|)"
+           // Blast Nova's bombs (owner, 2026-11-07): when they detonate changes when the damage lands, not how much
+           // (Phantom Delivery's count is Config "bombs before detonating"); Firepower Coverage throws them for you at the
+           // same rate.
+           R"(the bomb automatically detonates [\d.]+ ?s after landing, firing projectiles in all directions$|)"
+           R"(bombs explode immediately after landing$|bombs do not automatically explode when the upper limit is not reached$|)"
+           R"(upon starting to move or stopping moving, detonates all bombs on the ground$|)"
+           R"(cannot use main skills$|automatically throws bombs at nearby enemies$|)"
            // True Flame Immolation's refill, read from its card by the loader.
            R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
@@ -2307,6 +2309,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kContingency = re(
         R"(^summons (\d+) contingency inspiration machines when casting ingenuity overload\. their skill interval: ([\d.]+) ?s$)");
     s = std::regex_replace(s, kContingency, "contingency inspiration machines $1 interval $2");
+    static const std::regex kSpareBombs = re(
+        R"(^when bombs deal damage, they can generate (\d+) additional spare bomb(?:\(s\)|s)?, with a chance equal to ([\d.]+)% of the bomb's critical strike chance\. ([+-]?[\d.]+)% additional spare bomb damage$)");
+    s = std::regex_replace(s, kSpareBombs, "spare bombs $1 at $2% of crit chance with $3% damage");
     static const std::regex kCoupling = re(
         R"(^for every (\d+) empower or defensive skill\(s\) affecting you, \+(\d+) max spell burst\. stacks up to (\d+) time(?:\(s\)|s)?\.?$)");
     s = std::regex_replace(s, kCoupling, "max spell burst $2 for every $1 empower or defensive skills affecting you cap $3");
@@ -3937,6 +3942,63 @@ const std::vector<Rule>& wholeLineRules() {
                      mod.group = m[2].str();
                      out.push_back(std::move(mod));
                  });
+        // Escapist: Blast Nova's bombs (owner, 2026-11-07; docs/review/escapist-questions.md). SkillDps times the throws
+        // and sets "throws bombs" for a Main Attack Projectile skill; the bomb lines need it.
+        auto bombLine = [](Mod mod) {
+            mod.conditions.push_back({"throws bombs"});
+            return mod;
+        };
+        escapist(R"(^when using a non-channeling or non-sentry main attack projectile skill, throw (\d+) bombs instead$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BombsPerThrow", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^there can be up to (\d+) undetonated bombs at the same time\. exceeding the limit will detonate the bomb that landed first$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MaxBombs", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^base bomb throwing speed is ([\d.]+) times? per second\.?$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BombThrowRate", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^([\d.]+)% of the bonus and additional bonus to attack speed is also applied to bomb throwing speed$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("AttackSpeedToBombSpeed", ModType::Base, std::stod(m[1].str()))); });
+        // Radiation Effect's, and Firepower Coverage's while moving (Config "standing still while attacking").
+        escapist(R"(^([+-]?[\d.]+)% additional bomb throwing speed( while moving)?$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("BombThrowSpeed", ModType::Additional, std::stod(m[1].str()));
+            if (m[2].matched) mod.conditions.push_back({"moving while attacking"});
+            out.push_back(std::move(mod));
+        });
+        // Blast Barrage: group = the extra bombs.
+        escapist(R"(^([\d.]+)% chance to \+(\d+) bomb quantity when throwing bombs$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("BombQuantityChance", ModType::Base, std::stod(m[1].str()));
+            mod.group = m[2].str();
+            out.push_back(std::move(mod));
+        });
+        escapist(R"(^the projectiles of bombs upon detonation will not be fired in all directions\.?$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("BombsAimed", ModType::Flag, 1.0)); });
+        // Bomb Damage (Blast Nova), and Frenzy Hound's (the dummy is always within 10 m of a bomb): each its own multiplier.
+        escapist(R"(^([+-]?[\d.]+)% additional (?:bomb damage|damage to enemies within [\d.]+ ?m around a bomb when it detonates)$)",
+                 [bombLine](const std::smatch& m, std::vector<Mod>& out) { out.push_back(bombLine(make("Damage", ModType::Additional, std::stod(m[1].str())))); });
+        // Dangerous Runaway: bombs thrown in the last 4 s.
+        escapist(R"(^\+?([\d.]+)% additional bomb damage for each bomb recently thrown, up to ([\d.]+)%$)", [bombLine](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = bombLine(make("Damage", ModType::Additional, std::stod(m[1].str())));
+            mod.per = PerStat{.var = "bombs thrown recently", .per = 1.0, .limit = std::stod(m[2].str())};
+            out.push_back(std::move(mod));
+        });
+        // Phantom Delivery: the bombs on the ground when they detonate (Config "bombs before detonating", the limit).
+        escapist(R"(^\+?([\d.]+)% additional damage for every bomb on the battlefield when the bombs detonate, up to \+?([\d.]+)% additional damage\.?$)",
+                 [bombLine](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = bombLine(make("Damage", ModType::Additional, std::stod(m[1].str())));
+                     mod.per = PerStat{.var = "bombs before detonating", .per = 1.0, .limit = std::stod(m[2].str())};
+                     out.push_back(std::move(mod));
+                 });
+        // Bing's Big Bang Pack (Memory Revival): Spare Bombs, rolled once per bomb at the share of the bomb's Critical
+        // Strike Chance. group = "<chance %>|<additional damage %>".
+        escapist(R"(^spare bombs (\d+) at ([\d.]+)% of crit chance with ([+-]?[\d.]+)% damage$)", [bombLine](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = bombLine(make("SpareBombs", ModType::Base, std::stod(m[1].str())));
+            mod.group = m[2].str() + "|" + m[3].str();
+            out.push_back(std::move(mod));
+        });
+        // Artificial Moon: the dummy is always within 10 m of a bomb (owner).
+        escapist(R"(^continuously inflicts enemies within [\d.]+ ?m of the bomb with paralysis and slow$)",
+                 [bombLine](const std::smatch&, std::vector<Mod>& out) {
+                     out.push_back(bombLine(make("InflictParalysis", ModType::Flag, 1.0)));
+                     out.push_back(bombLine(make("InflictSlow", ModType::Flag, 1.0)));
+                 });
         // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
         // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
         r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),
@@ -5332,6 +5394,7 @@ r.push_back(Rule{re(R"(^grants 1 stack of mystic spread to allies when casting t
                  // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
                  std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
                            "enemy Damage Over Time taken is not modelled yet"},
+
              }) {
             const std::string why = reason;
             r.push_back(Rule{re(std::string("^(?=.*(?:") + pattern + ")).*$"),
@@ -7037,12 +7100,6 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
             // A part with no DPS effect is passed over; the line's other parts still count ("-5% Physique and +8%
             // additional damage").
             // A rule that matched and failed with a reason wins over the inert keyword list.
-            // Damage lines the inert keyword list would pass over, held back until their mechanic is modelled.
-            for (const auto& [pattern, why] : notYetModelled())
-                if (std::regex_search(core, pattern)) {
-                    result.error = why;
-                    return result;
-                }
             const bool inert = !penetration && !compensation && std::ranges::any_of(inertPatterns(), [&](const std::regex& r) {
                                    return std::regex_search(core, r);
                                });
