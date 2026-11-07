@@ -1,6 +1,34 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.5.1-alpha
+-----------
+Sheet
+- Synthetic Troop and Spirit Magus skills now fill the Sheet: an Overall group (DPS, count, Base Damage, Command or
+  Stage, Enhanced Skill Chance, recasts), then a group for each minion skill in use with its uses a second, average
+  hit, damage bonuses, speed, cooldown recovery, crit, penetration and Double Damage, each with its sources.
+
+Iris and Spirit Magi
+- Spirit Magi in the map share one cap (2, +1 per Max Spirit Magi In Map); the Skills tab sets how many of each are
+  out.
+- The Skills tab's "Merged with" picks the Spirit Magus you control (by default the first in Skill Slot order).
+- Vigilant Breeze: the Merged Magus' Life loop (drain, regeneration and Reconjuring) sets its Breeze stacks.
+  Happiest Reunion, Whirlwind Tango, Soft Storm and Merging Stream are read, and Config chooses whether a Merged
+  Magus uses its Empower Skill and Ultimate.
+- Spirit Magus Skill, Ultimate and Enhanced Skill damage lines reach the Magi; your auras reach Spirit Magi and
+  Synthetic Troops; a Magus in an Active slot is still a Passive skill.
+- Savage Growth, Scale of Original Sin, Gold Rush under Whirlwind Tango, Towering Mountains and Euphoria's Empower
+  Skill Effect, checked against dummy clips.
+
+Legendaries
+- Many damage lines that read as no effect now count: lines for every Minion reach minions, Skill Area shares work,
+  and gained damage reaches troops' hits.
+- Lines that needed a value nothing set now have it (False God's Skin, Royal Cycle, Enamor, Born in Fire, Double
+  Rainbow and others), and many more items follow the owner's rulings.
+- Skill costs are read and feed Mana and Life consumed recently. "Recently" lines turn on when an active skill does
+  what they name. Bond's own effect counts.
+- "Attack and Spell Critical Strike Rating" now reaches either kind of skill.
+
 0.5.0-alpha
 -----------
 Synthetic Troops
