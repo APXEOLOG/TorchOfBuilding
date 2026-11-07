@@ -484,6 +484,16 @@ const std::unordered_map<std::string, std::string>& flagLines() {
     return k;
 }
 
+// Damage lines that the inert keyword list below would pass over ("damage taken", "slow"), held back with a reason
+// until their mechanic is modelled. Escapist: the bombs' Paralysis and Slow wait for the owner's rulings
+// (docs/review/escapist-questions.md).
+const std::vector<std::pair<std::regex, std::string>>& notYetModelled() {
+    static const std::vector<std::pair<std::regex, std::string>> k = {
+        {re(R"(^continuously inflicts enemies within [\d.]+ ?m of the bomb with )"), "Escapist's bombs are not modelled yet"},
+    };
+    return k;
+}
+
 // Lines recognised as having no effect on damage: defence, utility and descriptive skill text.
 const std::vector<std::regex>& inertPatterns() {
     static const std::vector<std::regex> k = {
@@ -536,7 +546,12 @@ const std::vector<std::regex>& inertPatterns() {
            // Almighty ("Own massive Energy"): the chest's Energy, read by the loader (owner, 2026-11-05).
            R"(almighty$|)"
            // Hero Trait Level: the trait levels in a build are the game's, already raised by it (owner, 2026-10-29).
-           R"(\+?\d+ to hero trait level$|)"
+           R"(\+?\d+ to (?:non-base )?hero trait level$|)"
+           // Escapist (Creative Genius): a second trait per level threshold; the Hero tab offers it ("picks_b").
+           R"(bing's ingenious ideas allow him to possess more traits\.|)"
+           // Auto-Ingenuity Program's trigger is the same as clicking the Trait Skill whenever it is full (owner,
+           // 2026-11-07); Creative Genius's "IngenuityOverload" times it.
+           R"(when ingenuity essence reaches 100, triggers ingenuity overload$|)"
            // True Flame Immolation's refill, read from its card by the loader.
            R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
@@ -2282,6 +2297,19 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kWinterStacks = re(
         R"(^-([\d.]+)% elemental resistance for enemies when a barrage skill hits\. stacks up to (\d+) time(?:\(s\)|s)?\. lasts for [\d.]+ ?s\.?$)");
     s = std::regex_replace(s, kWinterStacks, "barrage hit elemental resistance cut $1 cap $2");
+    // Escapist (Creative Genius), whole, before their intervals and stacks are taken off.
+    static const std::regex kWhimsyOnBurst = re(
+        R"(^instantly restores ([\d.]+) whimsy essence when activating spell burst, and restores ([\d.]+) additional whimsy essence for every (\d+) stacks of spell burst charge consumed\. interval: ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kWhimsyOnBurst, "whimsy essence on spell burst $1 plus $2 per $3 charges interval $4");
+    static const std::regex kFlashWhimsy = re(
+        R"(^casting a main skill has a ([\d.]+)% chance to trigger whimsy explosion without consuming whimsy essence\. interval: ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kFlashWhimsy, "whimsy explosion on main skill cast $1% interval $2");
+    static const std::regex kContingency = re(
+        R"(^summons (\d+) contingency inspiration machines when casting ingenuity overload\. their skill interval: ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kContingency, "contingency inspiration machines $1 interval $2");
+    static const std::regex kCoupling = re(
+        R"(^for every (\d+) empower or defensive skill\(s\) affecting you, \+(\d+) max spell burst\. stacks up to (\d+) time(?:\(s\)|s)?\.?$)");
+    s = std::regex_replace(s, kCoupling, "max spell burst $2 for every $1 empower or defensive skills affecting you cap $3");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
@@ -3826,6 +3854,89 @@ const std::vector<Rule>& wholeLineRules() {
                              out.push_back(make("FixedFervorRating", ModType::Base, std::stod(m[1].str())));
                              return true;
                          }});
+        // Escapist: Creative Genius (owner, 2026-11-07; docs/review/escapist-questions.md). Whimsy Explosions come from
+        // Whimsy Essence (20 a second, "Whimsy Essence Recovery Speed", Inspiration Overflow's restores on Spell Burst) and
+        // Flash of Brilliance; each inflicts Whimsy Signal and restores 25 Ingenuity Essence; 100 Ingenuity casts Ingenuity
+        // Overload (by hand or Auto-Ingenuity Program: the same). SkillDps works out the rates.
+        auto escapist = [&r](const char* pattern, std::function<void(const std::smatch&, std::vector<Mod>&)> build) {
+            r.push_back(Rule{re(pattern), [build](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                                 build(m, out);
+                                 return true;
+                             }});
+        };
+        escapist(R"(^when whimsy essence reaches 100, dealing spell damage to an enemy causes inspiration machines to use a whimsy explosion, inflicting whimsy signal on affected enemies$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("WhimsySignalSource", ModType::Flag, 1.0)); });
+        escapist(R"(^when ingenuity essence reaches 100, clicking the trait skill causes inspiration machines to use ingenuity overload$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("IngenuityOverload", ModType::Flag, 1.0)); });
+        escapist(R"(^gains \d+ inspiration machines .*\brestores ([\d.]+) whimsy essence per second$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("WhimsyEssenceRegen", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^([+-]?[\d.]+)% whimsy essence recovery speed$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("WhimsyEssenceRecovery", ModType::Increased, std::stod(m[1].str()))); });
+        // Trouble Maker: the Signal's base value, in place of 20%.
+        escapist(R"(^effect of whimsy signal enhanced to: \+?([\d.]+)% additional spell damage taken$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("WhimsySignalBase", ModType::Override, std::stod(m[1].str()))); });
+        // Mind Domain: Whimsy (tlidb hover: "+5% additional Spell Damage (multiplies)") at max stacks unless the Config's
+        // "whimsy stacks" says otherwise; the player stands in the field on the dummy (owner).
+        r.push_back(Rule{re(R"(^whimsy explosion spawns an energy field\. gains 1 stack of whimsy for every [\d.]+ ?s staying in the energy field\. stacks up to (\d+) times?(?:\(s\))?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             Mod mod = make("Damage", ModType::Additional, 5.0);   // tlidb Whimsy hover
+                             if (!applyQualifiers("spell", mod, err)) return false;
+                             const double most = std::stod(m[1].str());
+                             mod.per = PerStat{.var = "whimsy stacks", .per = 1.0, .multiplies = true, .maxStacks = most, .maxSteps = most};
+                             mod.effectStat = "WhimsyEffect";
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        // Inspiration Overflow: Whimsy Essence on activating Spell Burst, at most once per interval. group: "<charges>|<interval>".
+        r.push_back(Rule{re(R"(^whimsy essence on spell burst ([\d.]+) plus ([\d.]+) per (\d+) charges interval ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod first = make("WhimsyOnBurst", ModType::Base, std::stod(m[1].str()));
+                             first.group = m[4].str();
+                             Mod per = make("WhimsyPerBurstCharges", ModType::Base, std::stod(m[2].str()));
+                             per.group = m[3].str() + "|" + m[4].str();
+                             out.push_back(std::move(first));
+                             out.push_back(std::move(per));
+                             return true;
+                         }});
+        // Flash of Brilliance: free Whimsy Explosions on Main Skill casts. group: the interval.
+        r.push_back(Rule{re(R"(^whimsy explosion on main skill cast ([\d.]+)% interval ([\d.]+)$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("FlashWhimsyChance", ModType::Base, std::stod(m[1].str()));
+                             mod.group = m[2].str();
+                             out.push_back(std::move(mod));
+                             return true;
+                         }});
+        escapist(R"(^ingenuity overload has a ([\d.]+)% chance to not consume ingenuity essence$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("IngenuityKeepChance", ModType::Base, std::stod(m[1].str()))); });
+        // Ingenious Chaos Principle.
+        escapist(R"(^\+?([\d.]+)% ingenuity essence restoration per max spell burst$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("IngenuityRestoration", ModType::Increased, std::stod(m[1].str()));
+            mod.per = PerStat{.var = "max spell burst", .per = 1.0};
+            out.push_back(std::move(mod));
+        });
+        // Multi-Coupling Equation: Empower and Defensive skills affecting you, from the skill slots and items (owner); Config
+        // "empower or defensive skills affecting you" sets the count.
+        escapist(R"(^max spell burst (\d+) for every (\d+) empower or defensive skills affecting you cap (\d+)$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = make("MaxSpellBurst", ModType::Base, std::stod(m[1].str()));
+                     mod.per = PerStat{.var = "empower or defensive skills affecting you", .per = std::stod(m[2].str()),
+                                       .maxSteps = std::stod(m[3].str())};
+                     out.push_back(std::move(mod));
+                 });
+        // Hyper-Resonance Hypothesis: up for its duration after each Overload. group: the duration.
+        escapist(R"(^when casting ingenuity overload, gains buff effect: \+?([\d.]+)% additional spell burst charge speed for ([\d.]+) ?s$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = make("HyperResonance", ModType::Base, std::stod(m[1].str()));
+                     mod.group = m[2].str();
+                     out.push_back(std::move(mod));
+                 });
+        // Contingency Inspiration Delivery: machines that cast the Main Skill after each Overload. group: their interval.
+        escapist(R"(^contingency inspiration machines (\d+) interval ([\d.]+)$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = make("ContingencyMachines", ModType::Base, std::stod(m[1].str()));
+                     mod.group = m[2].str();
+                     out.push_back(std::move(mod));
+                 });
         // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
         // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
         r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),
@@ -6925,6 +7036,13 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         if (!matched) {
             // A part with no DPS effect is passed over; the line's other parts still count ("-5% Physique and +8%
             // additional damage").
+            // A rule that matched and failed with a reason wins over the inert keyword list.
+            // Damage lines the inert keyword list would pass over, held back until their mechanic is modelled.
+            for (const auto& [pattern, why] : notYetModelled())
+                if (std::regex_search(core, pattern)) {
+                    result.error = why;
+                    return result;
+                }
             const bool inert = !penetration && !compensation && std::ranges::any_of(inertPatterns(), [&](const std::regex& r) {
                                    return std::regex_search(core, r);
                                });

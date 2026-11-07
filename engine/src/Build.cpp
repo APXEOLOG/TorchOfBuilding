@@ -2432,6 +2432,24 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         for (std::size_t i = first; i < b.mods.mods().size(); ++i)
             b.mods.mutableMods()[i].conditions.insert(b.mods.mutableMods()[i].conditions.end(), conditions.begin(), conditions.end());
     }
+    // Multi-Coupling Equation (owner, 2026-11-07): Empower and Defensive skills affecting you, those in the skill slots
+    // and those items and other sources grant. Config "empower or defensive skills affecting you" sets the count.
+    if (!b.config.var("empower or defensive skills affecting you")) {
+        auto empowerOrDefensive = [&](const std::string& name) {
+            const nlohmann::json* card = data.skill(name);
+            if (!card) return false;
+            const nlohmann::json tagNames = card->value("tags", nlohmann::json::array());
+            return std::ranges::find(tagNames, nlohmann::json("Empower")) != tagNames.end() ||
+                   std::ranges::find(tagNames, nlohmann::json("Defensive")) != tagNames.end();
+        };
+        std::set<std::string> affecting;
+        for (const auto& s : skills.value("active", nlohmann::json::array()))
+            if (s.is_object() && s.value("enabled", true) && empowerOrDefensive(s.value("name", "")))
+                affecting.insert(s.value("name", ""));
+        for (const auto& [name, level, conditions] : granted)
+            if (empowerOrDefensive(name)) affecting.insert(name);
+        b.config.vars["empower or defensive skills affecting you"] = static_cast<double>(affecting.size());
+    }
     // "When affected by 5 or more Auras" counts all Auras (owner, 2026-11-05): those of the passive slots and items here,
     // Precise: Rejuvenation once the Config's flags are in (below). No follower's skill pool has an Aura; one a follower's
     // line grants counts as an item's. Config "auras" sets the count.

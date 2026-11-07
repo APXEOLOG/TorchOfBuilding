@@ -1505,6 +1505,84 @@ TEST_CASE("Spell damage mods do not apply to ailments from spells") {
     CHECK(ailmentDps(halved, "wilt") == Approx(20 * 3 * 0.7 * 1.25));
 }
 
+TEST_CASE("Escapist: Whimsy Signal, Mind Domain and Ingenuity Overload (owner, 2026-11-07)") {
+    auto bing = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const char* essence = "Gains 2 Inspiration Machines that can be powered by Whimsy Essence and Ingenuity Essence respectively. Starts "
+                          "with 0 Whimsy Essence and Ingenuity Essence with an upper limit of 100. Restores 20 Whimsy Essence per second";
+    const char* signal = "When Whimsy Essence reaches 100, dealing Spell Damage to an enemy causes Inspiration Machines to use a Whimsy "
+                         "Explosion, inflicting Whimsy Signal on affected enemies";
+    const char* overload = "When Ingenuity Essence reaches 100, clicking the Trait Skill causes Inspiration Machines to use Ingenuity Overload";
+    const double plain = bing({}).hitDps;
+
+    // Whimsy Signal: its own +20% on Spell damage, up all the time; Trouble Maker's value replaces it.
+    CHECK(bing({essence, signal}).hitDps == Approx(plain * 1.2));
+    CHECK(bing({essence, signal, "Effect of Whimsy Signal enhanced to: +85% additional Spell Damage taken"}).hitDps == Approx(plain * 1.85));
+    // Mind Domain: +5% (multiplies) per Whimsy stack, at max unless the Config says otherwise.
+    const char* mind = "Whimsy Explosion spawns an energy field. Gains 1 stack of Whimsy for every 0.5s staying in the energy field. "
+                       "Stacks up to 8 time(s)";
+    CHECK(bing({mind}).hitDps == Approx(plain * std::pow(1.05, 8)));
+    CHECK(bing({mind}, {{"whimsy stacks", 4}}).hitDps == Approx(plain * std::pow(1.05, 4)));
+
+    // 2 casts a second; +3 Max Spell Burst: 1.5 normal + 1.5 burst casts. A Whimsy Explosion every 5 s gives 25
+    // Ingenuity: an Overload every 20 s, 9 casts by Spell Burst each (3x Max Spell Burst).
+    const SkillDpsResult base = bing({essence, signal, overload, "+3 Max Spell Burst"});
+    CHECK(base.hitDps == Approx(plain * 1.2 * (3.0 + 0.05 * 9) / 2));
+    // Without the Trait Skill's Overload, only the bursts.
+    CHECK(bing({essence, signal, "+3 Max Spell Burst"}).hitDps == Approx(plain * 1.2 * 3.0 / 2));
+    // Ingenious Chaos Principle: +20% per Max Spell Burst (+60%); Law of Ingenuity: 45% to keep it (cost 55).
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst", "+20% Ingenuity Essence restoration per Max Spell Burst"}).hitDps ==
+          Approx(plain * 1.2 * (3.0 + 0.08 * 9) / 2));
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst", "Ingenuity Overload has a 45% chance to not consume Ingenuity Essence"}).hitDps ==
+          Approx(plain * 1.2 * (3.0 + 5.0 / 55.0 * 9) / 2));
+    // Auto-Ingenuity Program's Whimsy Essence Recovery Speed: 23 a second.
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst", "+15% Whimsy Essence Recovery Speed"}).hitDps ==
+          Approx(plain * 1.2 * (3.0 + 0.23 / 4 * 9) / 2));
+    // Flash of Brilliance: after 2.5 s, a 40% roll on each of 2 casts a second: one more Explosion every 3.75 s.
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst",
+                "Casting a Main Skill has a 40% chance to trigger Whimsy Explosion without consuming Whimsy Essence. Interval: 2.5 s"})
+              .hitDps == Approx(plain * 1.2 * (3.0 + (0.2 + 1.0 / 3.75) / 4 * 9) / 2));
+    // Inspiration Overflow: 5 + 6 per 2 charges on each activation (11 a burst, 29 an Overload), at most once a second:
+    // Overloads O = (20 + 0.5 x 11 + 29 O) / 400.
+    const double o = 25.5 / 371.0;
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst",
+                "Instantly restores 5 Whimsy Essence when activating Spell Burst, and restores 6 additional Whimsy Essence for every 2 "
+                "stacks of Spell Burst Charge consumed. Interval: 1s"})
+              .hitDps == Approx(plain * 1.2 * (3.0 + o * 9) / 2));
+    // Hyper-Resonance: +35% for 10 s after each Overload. With +60% restoration and Law of Ingenuity, an Overload every
+    // 6.9 s keeps it up: recharge 2 / 1.35 = 1.48 s, a burst every 3rd cast.
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst", "+20% Ingenuity Essence restoration per Max Spell Burst",
+                "Ingenuity Overload has a 45% chance to not consume Ingenuity Essence",
+                "When casting Ingenuity Overload, gains Buff Effect: +35% additional Spell Burst Charge Speed for 10s"})
+              .spellBurstsPerSecond == Approx(2.0 / 3.0));
+    // Contingency Inspiration Machines: 3 for 5 s after each Overload (up 25%), each casting once per the level's Skill
+    // Interval whatever the skill's own rate (2 a second here), plain casts.
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst",
+                "Summons 3 Contingency Inspiration Machines when casting Ingenuity Overload. Their Skill Interval: 0.4 s"})
+              .hitDps == Approx(plain * 1.2 * (3.0 + 0.45 + 3 / 0.4 * 0.25) / 2));
+    CHECK(bing({essence, signal, overload, "+3 Max Spell Burst",
+                "Summons 3 Contingency Inspiration Machines when casting Ingenuity Overload. Their Skill Interval: 0.9 s"})
+              .hitDps == Approx(plain * 1.2 * (3.0 + 0.45 + 3 / 0.9 * 0.25) / 2));
+    // Multi-Coupling Equation: +1 Max Spell Burst for every 2 Empower or Defensive skills, up to 3.
+    const char* coupling = "For every 2 Empower or Defensive Skill(s) affecting you, +1 Max Spell Burst. Stacks up to 3 time(s)";
+    CHECK(bing({"+3 Max Spell Burst", coupling}, {{"empower or defensive skills affecting you", 5}}).spellBurstCasts == 5.0);
+    CHECK(bing({"+3 Max Spell Burst", coupling}, {{"empower or defensive skills affecting you", 9}}).spellBurstCasts == 6.0);
+    // Counted from the skill slots (an Empower skill there affects you); a switched-off skill does not count.
+    nlohmann::json withAim = attackBuild(false, false);
+    withAim["skills"]["active"].push_back({{"name", "Test Aim"}});
+    CHECK(loadBuild(attackData(), withAim).config.var("empower or defensive skills affecting you") == 1.0);
+    withAim["skills"]["active"].back()["enabled"] = false;
+    CHECK(loadBuild(attackData(), withAim).config.var("empower or defensive skills affecting you") == 0.0);
+}
+
 TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max Spell Burst times") {
     auto burst = [](std::initializer_list<const char*> lines) {
         nlohmann::json build = attackBuild(false, false);

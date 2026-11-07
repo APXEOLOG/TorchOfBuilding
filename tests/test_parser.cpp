@@ -2047,3 +2047,37 @@ TEST_CASE("Legendary lines read as no effect until 2026-11-05") {
         CHECK_FALSE(r.mods.empty());
     }
 }
+
+TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative Genius is read, bombs are reported") {
+    for (const char* line : {
+             "+1 to Non-Base Hero Trait Level",
+             "Bing's ingenious ideas allow him to possess more Traits. In addition to Base Traits, an additional Trait can be selected at each level threshold."}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+    // The inert keyword list ("slow") used to pass this over.
+    const ParseResult bombs = parseModLine("Continuously inflicts enemies within 10 m of the bomb with Paralysis and Slow");
+    CHECK_FALSE(bombs.ok);
+    CHECK(bombs.error.find("not modelled yet") != std::string::npos);
+    // Creative Genius's lines are read (the calculation is tested in test_build.cpp).
+    for (const char* line : {
+             "Effect of Whimsy Signal enhanced to: +85% additional Spell Damage taken",
+             "When Whimsy Essence reaches 100, dealing Spell Damage to an enemy causes Inspiration Machines to use a Whimsy Explosion, inflicting Whimsy Signal on affected enemies",
+             "When Ingenuity Essence reaches 100, clicking the Trait Skill causes Inspiration Machines to use Ingenuity Overload",
+             "Whimsy Explosion spawns an energy field. Gains 1 stack of Whimsy for every 0.5s staying in the energy field. Stacks up to 8 time(s)",
+             "Casting a Main Skill has a 40% chance to trigger Whimsy Explosion without consuming Whimsy Essence. Interval: 2.5 s",
+             "Ingenuity Overload has a 45% chance to not consume Ingenuity Essence",
+             "+20% Ingenuity Essence restoration per Max Spell Burst",
+             "+15% Whimsy Essence Recovery Speed",
+             "For every 2 Empower or Defensive Skill(s) affecting you, +1 Max Spell Burst. Stacks up to 3 time(s)",
+             "When casting Ingenuity Overload, gains Buff Effect: +35% additional Spell Burst Charge Speed for 10s",
+             "Summons 3 Contingency Inspiration Machines when casting Ingenuity Overload. Their Skill Interval: 0.4 s"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+    }
+    CHECK(parseModLine("When Ingenuity Essence reaches 100, triggers Ingenuity Overload").inert);
+}

@@ -69,6 +69,15 @@ inline constexpr double kIllOmenEliteThreshold = 5.0;
 inline constexpr double kIllOmenMaxStacks = 10.0;
 inline constexpr double kIllOmenTrueDamage = 20.0;
 inline constexpr double kIllOmenMaxEfficiency = 100.0;   // Cumulative Efficiency's maximum (the game's Help)
+// Escapist (tlidb hovers): Whimsy Signal +20% additional Spell Damage taken; a Whimsy Explosion takes 100 Whimsy Essence
+// and restores 25 Ingenuity Essence; Ingenuity Overload takes 100 and casts the Main Skill with +200% additional Max
+// Spell Burst (3x). Contingency Inspiration Machines last 5 s (hover "Unable to move for 5s"; the owner's clip).
+inline constexpr double kWhimsySignalBase = 20.0;
+inline constexpr double kWhimsyExplosionCost = 100.0;
+inline constexpr double kIngenuityPerExplosion = 25.0;
+inline constexpr double kIngenuityOverloadCost = 100.0;
+inline constexpr double kOverloadBurstMultiple = 3.0;
+inline constexpr double kContingencyMachineSeconds = 5.0;
 } // namespace constants
 
 struct DpsFactor {

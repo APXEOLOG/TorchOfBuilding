@@ -174,7 +174,10 @@ bool isModelledStat(std::string_view stat) {
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
         "CannotInflictTrauma", "CannotInflictNumbed", "NoCritDamage", "NoPhysicalConversion", "NoEmpowerSkills", "SelfIgnited",
         "WiltDurationBelow", "WeaponFixedAttackSpeed", "WeaponFixedCritRating",
-        "FocusSpeed", "FocusEffect", "FocusPtsRequired", "TranscendencePer", "TranscendenceRetrigger", "MeltingStrike", "FocusOnHit", "GrantFocusBuff", "GrantOrigin", "SupportPassiveSlots", "SupportTaggedSkills", "TripleDamageChance", "QuadrupleFromOverflow", "BlessingConsumePerCast", "WaveSpellBurst",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "FocusSpeed", "FocusEffect", "FocusPtsRequired", "TranscendencePer", "TranscendenceRetrigger", "MeltingStrike", "FocusOnHit", "GrantFocusBuff", "GrantOrigin", "SupportPassiveSlots", "SupportTaggedSkills", "TripleDamageChance", "QuadrupleFromOverflow", "BlessingConsumePerCast", "WaveSpellBurst",
+        // Escapist: Whimsy and Ingenuity (owner, 2026-11-07).
+        "WhimsySignalSource", "WhimsySignalBase", "WhimsySignalEffect", "WhimsyEffect", "IngenuityOverload", "WhimsyEssenceRegen", "WhimsyEssenceRecovery",
+        "WhimsyOnBurst", "WhimsyPerBurstCharges", "FlashWhimsyChance", "IngenuityKeepChance", "IngenuityRestoration", "HyperResonance", "ContingencyMachines",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -1627,6 +1630,17 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
         m.requiredTags = bit(SkillTag::Spell);
         m.effectStat = "FrailEffect";
+        db.add(m);
+    }
+    // Whimsy Signal (Escapist, owner 2026-11-07): its own multiplier on Spell damage, up all the time on the dummy (a
+    // Whimsy Explosion is ready as often as the Signal lasts). tlidb hover: +20% additional Spell Damage taken; Trouble
+    // Maker's "enhanced to" value replaces it.
+    if (flagSet("WhimsySignalSource")) {
+        const Mod* enhanced = db.findOverride("WhimsySignalBase", ctx);
+        Mod m = builtin("DamageTaken", ModType::Additional, enhanced ? enhanced->value : kWhimsySignalBase,
+                        enhanced ? "Whimsy Signal (" + enhanced->source + ")" : std::string("Whimsy Signal"));
+        m.requiredTags = bit(SkillTag::Spell);
+        m.effectStat = "WhimsySignalEffect";
         db.add(m);
     }
     auto groupSum = [&](std::string_view stat, const std::string& group) {
@@ -4656,8 +4670,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     const bool bursts = (s.tags & bit(SkillTag::Spell)) && !(s.tags & noBurst) && !tangled && !burstBlocked &&
                         base("MaxSpellBurst") >= 1.0 && r.castsPerSecond > 0.0;
     double burstRecharge = 0.0, castsPerBurst = 0.0;
-    if (bursts) {
-        r.spellBurstCasts = std::floor(base("MaxSpellBurst"));
+    // The recharge and the casts a second, with `extraMore` on Spell Burst Charge Speed (Hyper-Resonance while it is
+    // being worked out).
+    auto burstTiming = [&](double extraMore) {
         // Play Safe: a share of the Cast Speed bonuses (increased) and additional bonuses also count for the charge
         // speed, as their own entries in those buckets. Only the character's Cast Speed: Quick Decision (Cast Speed for
         // the supported skill) did not speed up the charge with Play Safe (owner's in-game test, 2026-10-30).
@@ -4665,11 +4680,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double characterCastInc = 0.0;
         for (const auto& c : db.contributions(ModType::Increased, {"CastSpeed", "Speed"}, ctx))
             if (characterOnly(*c.mod)) characterCastInc += c.value;
-        burstRecharge =
+        double recharge =
             kSpellBurstRechargeSeconds /
             ((1.0 + (db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) + castShare * characterCastInc) / 100.0) *
-             db.more({"SpellBurstChargeSpeed"}, ctx) *
+             db.more({"SpellBurstChargeSpeed"}, ctx) * extraMore *
              (1.0 + castShare * (db.more({"CastSpeed", "Speed"}, ctx, characterOnly) - 1.0)));
+        double casts = r.castsPerSecond;
         // "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill" adds charge on top of
         // the recharge (owner, 2026-10-30). ASSUMED: every cast rolls it, and charge comes in evenly: the stacks fill
         // at max / recharge + chance x stacks x casts a second.
@@ -4681,18 +4697,110 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             // and charge on cast rolls once per trigger: N charges a trigger = N / recharge + chance x stacks x triggers.
             // When that alone would refill it, the rate is unknown and the plain recharge stands.
             const double n = r.spellBurstCasts;
-            const double triggers = perCast < n ? (n / burstRecharge) / (n - perCast) : 1.0 / burstRecharge;
-            burstRecharge = 1.0 / triggers;
-            r.castsPerSecond = triggers;
+            const double triggers = perCast < n ? (n / recharge) / (n - perCast) : 1.0 / recharge;
+            recharge = 1.0 / triggers;
+            casts = triggers;
         } else if (perCast > 0.0) {
             // The other Full DPS skills' casts roll it too (owner, 2026-11-03).
             const double uses = r.castsPerSecond + otherUses();
-            burstRecharge = r.spellBurstCasts / (r.spellBurstCasts / burstRecharge + perCast * uses);
+            recharge = r.spellBurstCasts / (r.spellBurstCasts / recharge + perCast * uses);
         }
-        // The burst fires on the first cast after the recharge completes; a cast landing exactly as it completes bursts
-        // (owner, 2026-10-30).
+        return std::pair{recharge, casts};
+    };
+    // The burst fires on the first cast after the recharge completes; a cast landing exactly as it completes bursts
+    // (owner, 2026-10-30).
+    auto burstsFor = [](double recharge, double casts) {
+        return casts > 0.0 ? casts / std::max(1.0, std::ceil(recharge * casts - 1e-9)) : 0.0;
+    };
+
+    // --- Escapist: Whimsy and Ingenuity (owner, 2026-11-07; docs/review/escapist-questions.md) ----------------------
+    // Whimsy Explosions a second: Whimsy Essence (20 a second x Whimsy Essence Recovery Speed, plus Inspiration
+    // Overflow's restores on activating Spell Burst, at most once per its interval) / 100, plus Flash of Brilliance's free
+    // ones. Each restores 25 Ingenuity Essence (x Ingenuity Essence restoration); each Ingenuity Overload takes 100 (Law
+    // of Ingenuity: a chance to keep it) and casts the Main Skill with 3x Max Spell Burst, on top of the normal bursts.
+    // Hyper-Resonance is up 10 s after each Overload, so it and the bursts are worked out together.
+    // ASSUMED: an Overload counts as activating Spell Burst for Inspiration Overflow, with its 3x charges; Flash of
+    // Brilliance rolls on casts by hand (not those by Spell Burst or the machines): after its interval, the next success
+    // comes in 1 / (chance x casts) seconds; Law of Ingenuity lowers the average cost (100 x (1 - chance)).
+    auto groupOf = [&](std::string_view stat) -> std::pair<double, std::string> {
+        double total = 0.0;
+        std::string group;
+        for (const Mod& m : db.mods())
+            if (m.stat == stat && db.applies(m, ctx)) {
+                total += db.effectiveValue(m, ctx);
+                group = m.group;
+            }
+        return {total, group};
+    };
+    double overloadsPerSecond = 0.0;
+    struct EscapistRates { double whimsyEssence = 0.0, flash = 0.0, explosions = 0.0, ingenuity = 0.0, overloads = 0.0; };
+    auto escapistRates = [&](double burstsPerSecond, double casts, double overloads) {
+        EscapistRates e;
+        const double n = std::floor(base("MaxSpellBurst"));
+        e.whimsyEssence = base("WhimsyEssenceRegen") * (1.0 + db.sum(ModType::Increased, {"WhimsyEssenceRecovery"}, ctx) / 100.0);
+        const auto [onBurst, onGroup] = groupOf("WhimsyOnBurst");
+        const auto [perCharges, perGroup] = groupOf("WhimsyPerBurstCharges");
+        const double activations = burstsPerSecond + overloads;
+        if ((onBurst > 0.0 || perCharges > 0.0) && activations > 0.0) {
+            const double interval = std::atof(onGroup.c_str());
+            const double step = std::max(1.0, std::atof(perGroup.c_str()));
+            auto restore = [&](double charges) { return onBurst + perCharges * std::floor(charges / step); };
+            const double perActivation = (burstsPerSecond * restore(n) + overloads * restore(kOverloadBurstMultiple * n)) / activations;
+            e.whimsyEssence += perActivation * (interval > 0.0 ? std::min(activations, 1.0 / interval) : activations);
+        }
+        const auto [flashChance, flashGroup] = groupOf("FlashWhimsyChance");
+        if (flashChance > 0.0 && casts > 0.0)
+            e.flash = 1.0 / (std::atof(flashGroup.c_str()) + 1.0 / (std::min(1.0, flashChance / 100.0) * casts));
+        e.explosions = e.whimsyEssence / kWhimsyExplosionCost + e.flash;
+        e.ingenuity = e.explosions * kIngenuityPerExplosion * (1.0 + db.sum(ModType::Increased, {"IngenuityRestoration"}, ctx) / 100.0);
+        const double keep = std::clamp(base("IngenuityKeepChance") / 100.0, 0.0, 0.99);
+        e.overloads = e.ingenuity / (kIngenuityOverloadCost * (1.0 - keep));
+        return e;
+    };
+    if (bursts) {
+        r.spellBurstCasts = std::floor(base("MaxSpellBurst"));
+        if (flagSet("IngenuityOverload")) {
+            const auto [hyper, hyperGroup] = groupOf("HyperResonance");
+            const double hyperSeconds = std::atof(hyperGroup.c_str());
+            double uptime = 0.0;
+            EscapistRates e;
+            for (int i = 0; i < 20; ++i) {
+                const auto [recharge, casts] = burstTiming(1.0 + hyper / 100.0 * uptime);
+                e = escapistRates(burstsFor(recharge, casts), casts, e.overloads);
+                uptime = std::min(1.0, hyperSeconds * e.overloads);
+            }
+            overloadsPerSecond = e.overloads;
+            r.breakdown.add("Escapist", std::format("Whimsy Essence {:.1f} a second, Whimsy Explosions {:.3f} a second ({:.3f} from Flash "
+                                                    "of Brilliance), Ingenuity Essence {:.1f} a second: an Ingenuity Overload every {:.2f} s",
+                                                    e.whimsyEssence, e.explosions, e.flash, e.ingenuity,
+                                                    e.overloads > 0.0 ? 1.0 / e.overloads : 0.0));
+            if (hyper > 0.0 && uptime > 0.0) {
+                // Its average over the fight: the extra speed x the share of the time it is up.
+                db.add(builtin("SpellBurstChargeSpeed", ModType::Additional, hyper * uptime, "Hyper-Resonance Hypothesis"));
+                r.breakdown.add("Escapist", std::format("Hyper-Resonance Hypothesis: +{:g}% additional Spell Burst Charge Speed, up "
+                                                        "{:.0f}% of the time", hyper, uptime * 100.0));
+            }
+        }
+        const auto [recharge, casts] = burstTiming(1.0);
+        burstRecharge = recharge;
+        r.castsPerSecond = casts;
         castsPerBurst = std::max(1.0, std::ceil(burstRecharge * r.castsPerSecond - 1e-9));
         r.spellBurstsPerSecond = r.castsPerSecond / castsPerBurst;
+    }
+    // Contingency Inspiration Delivery: its machines cast the Main Skill after each Overload for 5 s; their casts deal the
+    // Main Skill's damage and cannot activate Spell Burst (owner, 2026-11-07, with a clip). Each casts once per its
+    // Skill Interval, which the trait's level sets (0.9 s at level 1 to 0.4 s at 6; owner: it changes per level). The
+    // clip: all three together about every 0.96 s.
+    double machineCasts = 0.0;
+    if (overloadsPerSecond > 0.0) {
+        const auto [machines, machineGroup] = groupOf("ContingencyMachines");
+        const double interval = std::atof(machineGroup.c_str());
+        if (machines > 0.0 && interval > 0.0) {
+            const double uptime = std::min(1.0, kContingencyMachineSeconds * overloadsPerSecond);
+            machineCasts = machines / interval * uptime;
+            r.breakdown.add("Escapist", std::format("Contingency Inspiration Machines: {:g} up {:.0f}% of the time, {:.3f} casts a second",
+                                                    machines, uptime * 100.0, machineCasts));
+        }
     }
     // "When activating Spell Burst, +40% Spell Critical Strike Rating for every 1 Spell Burst Charge stack consumed.
     // Lasts 10s. Stacks up to 10 times": one stack per charge consumed (owner, 2026-10-30). ASSUMED: each stack lasts
@@ -4890,7 +4998,18 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                    "burst hits x{:.3f}",
                                                    burstRecharge, castsPerBurst, r.spellBurstsPerSecond, r.spellBurstCasts,
                                                    burstScale));
+        // Ingenuity Overload (Escapist, owner 2026-11-07): one extra Spell Burst at 3x Max Spell Burst each.
+        if (overloadsPerSecond > 0.0) {
+            const double overloadCasts = overloadsPerSecond * kOverloadBurstMultiple * r.spellBurstCasts;
+            castsLanding += overloadCasts;
+            castDamage += overloadCasts * burstScale;
+            r.breakdown.add("Escapist", std::format("Ingenuity Overload: {:.3f} a second x {:g} casts by Spell Burst", overloadsPerSecond,
+                                                    kOverloadBurstMultiple * r.spellBurstCasts));
+        }
     }
+    // The Contingency Inspiration Machines' casts: plain casts of the Main Skill.
+    castsLanding += machineCasts;
+    castDamage += machineCasts;
 
     // --- Channelled spells (owner, 2026-10-27) ----------------------------------------------------------
     // Rounds come at cast speed and still count as casts; some skills hit at their own rate instead:
