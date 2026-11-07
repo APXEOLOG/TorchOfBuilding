@@ -155,7 +155,8 @@ struct MainSkill {
         bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
         double persistentSeconds = 0.0;  // an Empower Skill's: only while its buff lasts (0: while it is cast)
         bool enhanced = false;           // a Spirit Magus' Enhanced Skill, its Base Skill's use by the Enhanced chance
-        bool ultimate = false;           // a Spirit Magus' Ultimate, cast only in Full Bloom
+        bool ultimate = false;           // a Spirit Magus' Ultimate, cast only in Full Bloom or by a Merged Magus (Vigilant)
+        bool empower = false;            // a Spirit Magus' Empower Skill
         double sharedHits = 1.0;         // an Enhanced Skill's hits a use: back-to-back procs share one use (dummy clips, ASSUMED)
         // Frost Release's Euphoria: the next N hits of the Magus' other skills deal +X% additional Hit Damage, Y less each.
         int euphoriaUses = 0;
@@ -290,6 +291,16 @@ struct BuildState {
     // Growth would miss the Stage thresholds. Empty without such a skill.
     std::shared_ptr<const BuildState> magusEmpowerDown;
     double magusEmpowerUptime = 1.0;
+    // Iris's Vigilant Breeze (owner, 2026-11-07): the Merged Magi's Life loop sets their Breeze stacks and the time they are
+    // Reconjuring (no skills). Breeze adds Growth, so each Stage the stacks reach is a state of its own, loaded at the first
+    // stack count of that Stage; SkillDps sets the stacks inside it. `vigilantPlain` is the build with the Magi not Merged
+    // (Elemental Duo's second Magus without Happiest Reunion). Empty without Vigilant Breeze, or with Config "breeze stacks".
+    bool vigilant = false;
+    std::vector<std::pair<int, std::shared_ptr<const BuildState>>> vigilantStages;   // (first stack count, state)
+    std::shared_ptr<const BuildState> vigilantPlain;
+    double magusGrowthBase = 0.0;       // Growth with no Breeze (Config "spirit magus growth" when set)
+    double magusGrowthPerBreeze = 0.0;  // Artificial Moon's +6 Growth a stack
+    bool magusGrowthSet = false;
     // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and
     // spends them on a strike that is the Focus skill's own damage (its card, level and supports). `state` is the build
     // with the Focus skill as the skill worked out; SkillDps sets how often it strikes from the main skill's result.

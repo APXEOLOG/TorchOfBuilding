@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <optional>
 #include <regex>
 #include <set>
@@ -539,6 +540,13 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             }
         }
     }
+    // Artificial Moon (Vigilant Breeze, owner 2026-11-07): +6 Growth for every stack of Breeze, added to the initial Growth.
+    // Past Stage 5 it counts for "per Growth" lines only, up to 1000.
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "MagusGrowth" && m.per && m.per->var == "breeze stacks") b.magusGrowthPerBreeze += m.value;
+    b.magusGrowthSet = b.config.var("spirit magus growth").has_value();
+    b.magusGrowthBase = b.magusGrowthSet ? *b.config.var("spirit magus growth")
+                                         : fromLines - b.magusGrowthPerBreeze * b.config.var("breeze stacks").value_or(0.0);
     const double growth = std::clamp(b.config.var("spirit magus growth").value_or(fromLines), kBaseMagusGrowth, kMaxMagusGrowth);
     b.config.vars["spirit magus growth"] = growth;
     s.magusStage = std::min(5, static_cast<int>(growth / 100.0));
@@ -576,8 +584,15 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     // Only Full Bloom unlocks the Ultimate, and only Gentle Zephyr gives Full Bloom (owner, 2026-11-04). On the dummy it stays up:
     // the count of 10 stacks does not reset and keeps building.
     const bool fullBloom = b.mods.sum(ModType::Base, {"FullBloom"}, magusCtx) > 0.0;
+    // Vigilant (owner, 2026-11-07): you control a Merged Magus, and its Ultimate unlocks. You choose whether to use its Empower Skill
+    // and Ultimate on cooldown (Config "merged magus uses empower" / "... ultimate", on by default). Soft Storm's triggered Ultimate
+    // needs no choice.
+    b.vigilant = b.mods.sum(ModType::Base, {"VigilantBreeze"}, magusCtx) > 0.0 && b.config.flag("in vigilant") &&
+                 !b.config.flag("magus not merged");
+    const bool softStorm = b.vigilant && b.mods.sum(ModType::Base, {"SoftStormEvery"}, magusCtx) > 0.0;
     for (const auto& [kind, name] : named) {
-        if (kind == "ultimate" && !fullBloom) continue;
+        if (kind == "ultimate" && !fullBloom && !(b.vigilant && (b.config.flag("merged magus uses ultimate") || softStorm))) continue;
+        if (kind == "empower skill" && b.vigilant && !b.config.flag("merged magus uses empower")) continue;
         // The Fire Magus card says "Rising Molten", its own card "Molten Rising".
         const nlohmann::json* skill = data.skill(name == "Rising Molten" ? "Molten Rising" : name);
         if (!skill) continue;
@@ -585,6 +600,7 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
         m.enhanced = kind == "enhanced skill";
         m.ultimate = kind == "ultimate";
         const bool empower = kind == "empower skill";
+        m.empower = empower;
         const nlohmann::json stats = skill->value("stats", nlohmann::json::object());
         if (stats.contains("Cast Speed")) m.castSpeed = std::stod(stats["Cast Speed"].get<std::string>());
         if (stats.contains("Cooldown")) m.cooldown = std::atof(stats["Cooldown"].get<std::string>().c_str());
@@ -2543,16 +2559,56 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             if (const nlohmann::json* card = data.skill(b.main.name)) loadTroops(b, data, *card);
     }
 
+    // Merging Stream (Vigilant Breeze, owner 2026-11-07): the basic Origin effects go to every Spirit Magus and not to Iris, at
+    // the Magus' Origin Effect (its "for every 2 Growth" line too). The main skill's own card lines ("Skill: ") are not its Origin.
+    if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "MergingStream"; }))
+        for (Mod& m : b.mods.mutableMods())
+            if (m.effectStat == "OriginEffect" && !m.source.starts_with("Skill: ")) m.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+
     if ((b.main.tags & bit(SkillTag::SpiritMagus)) && (b.main.tags & bit(SkillTag::Summon)) && data.minions.is_object())
         if (const nlohmann::json* card = data.skill(b.main.name)) {
             const bool empowerDown = skills.value("magus_empower_down", false);
             const bool growthSet = b.config.var("spirit magus growth").has_value();
+            // Vigilant's choices (owner, 2026-11-07), on unless switched off: they are read while loading.
+            const nlohmann::json off = arr(cfg, "flags_off");
+            if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "VigilantBreeze"; }))
+                for (const char* f : {"in vigilant", "merged magus uses empower", "merged magus uses ultimate"})
+                    b.config.flags.try_emplace(f, std::ranges::find(off, nlohmann::json(f)) == off.end());
             loadMagus(b, data, *card, empowerDown);
             if (!empowerDown && !growthSet && b.magusEmpowerUptime < 1.0) {
                 nlohmann::json down = build;
                 down["skills"] = skills;
                 down["skills"]["magus_empower_down"] = true;
                 b.magusEmpowerDown = std::make_shared<BuildState>(loadBuild(data, down));
+            }
+            // The Vigilant states (owner, 2026-11-07): one per Stage the Breeze stacks reach, and the Magi not Merged.
+            const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, b.main.name, nullptr};
+            const auto magusStat = [&](const char* stat) { return b.mods.sum(ModType::Base, {stat}, magusCtx); };
+            if (b.vigilant && !empowerDown && !skills.value("vigilant_pass", false)) {
+                const int most = static_cast<int>(magusStat("BreezeGainCap") + magusStat("WhisperCap") + magusStat("WarmestPerCap") +
+                                                  magusStat("BlowingPerCap"));
+                auto stage = [&](int stacks) {
+                    const double g = std::clamp(b.magusGrowthBase + b.magusGrowthPerBreeze * stacks, kBaseMagusGrowth, kMaxMagusGrowth);
+                    return std::min(5, static_cast<int>(g / 100.0));
+                };
+                auto variant = [&](const std::function<void(nlohmann::json&)>& change) {
+                    nlohmann::json v = build;
+                    v["skills"] = skills;
+                    v["skills"]["vigilant_pass"] = true;
+                    if (!v.contains("config")) v["config"] = nlohmann::json::object();
+                    change(v["config"]);
+                    return std::make_shared<BuildState>(loadBuild(data, v));
+                };
+                for (int n = 0, last = -1; n <= std::max(0, most) && !b.config.var("breeze stacks"); ++n)
+                    if (const int k = growthSet ? 0 : stage(n); k != last) {
+                        last = k;
+                        b.vigilantStages.emplace_back(n, variant([n](nlohmann::json& c) { c["vars"]["breeze stacks"] = n; }));
+                    }
+                if (magusStat("AllMerged") <= 0.0 && b.main.troops > 1)
+                    b.vigilantPlain = variant([](nlohmann::json& c) {
+                        if (!c.contains("flags")) c["flags"] = nlohmann::json::array();
+                        c["flags"].push_back("magus not merged");
+                    });
             }
         }
 

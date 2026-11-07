@@ -123,6 +123,8 @@ struct SkillDpsResult {
     double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)
     double averageHit = 0.0;        // one projectile, after every factor
     double castsPerSecond = 0.0;
+    double magusEnhancedPerSecond = 0.0;   // a Spirit Magus' Enhanced Skill uses a second (each Magus)
+    double magusUltimatePerSecond = 0.0;   // its Ultimates a second
     double hitsPerCast = 0.0;       // after shotgun falloff
     double tangles = 1.0;
     double projectiles = 1.0;       // whole projectiles per cast or attack

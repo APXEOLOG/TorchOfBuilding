@@ -8019,3 +8019,109 @@ TEST_CASE("Legendary rulings of 2026-11-07") {
     CHECK(skillWith("Test Terra", {mist, "+40% Beam Length"}).dps == Approx(plain));
     CHECK(skillWith("Test Terra", {mist, "+40% Beam Length", link}).dps == Approx(plain * 1.10));
 }
+
+TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
+    GameData data = attackData();
+    data.minions = gameData().minions;
+    for (const char* n : {"Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Towering Mountains", "Summon Fire Magus",
+                          "Blazing Dance", "Blazing Incineration", "Blazing Spin", "Molten Rising"})
+        data.skills[n] = *gameData().skill(n);
+    auto magus = [&](const char* name, std::vector<const char*> lines, nlohmann::json vars = nlohmann::json::object(),
+                     std::vector<const char*> off = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = name;
+        build["skills"]["active"][0] = {{"name", name}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        for (auto it = vars.begin(); it != vars.end(); ++it) build["config"]["vars"][it.key()] = it.value();
+        build["config"]["flags_off"] = nlohmann::json::array();
+        for (const char* f : off) build["config"]["flags_off"].push_back(f);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    auto said = [](const SkillDpsResult& r, const std::string& text) {
+        return std::ranges::any_of(r.breakdown.sections.at("Troops"), [&](const std::string& l) { return l.find(text) != std::string::npos; });
+    };
+    const char* merge = "Merges with Spirit Magi after casting the Trait Skill, entering the Vigilant state. Merged Spirit Magi gain 5 stack(s) of "
+                        "Breeze. Casting the Trait Skill again will remove the Vigilant state";
+    const char* drain = "During Vigilant, Merged Spirit Magi consume 20% of Max Life per second when not Reconjuring";
+    const char* gain = "While in the Vigilant state, Merged Spirit Magi gain 1 stack of Breeze every 1 s when not Reconjuring, up to 10 stack(s)";
+    const char* loss = "When Reconjuring or not Merged, Spirit Magi lose 2 stack(s) of Breeze every 1 s";
+    const std::vector<const char*> trait{merge, drain, gain, loss};
+    const std::vector<const char*> noUltimate{"merged magus uses ultimate"};
+
+    // Breeze: +16% additional damage a stack, adding (Config sets the stacks, and the loop is not run).
+    const double plain = magus("Summon Rock Magus", trait, {}, {"in vigilant"}).dps;
+    CHECK(magus("Summon Rock Magus", trait, {{"breeze stacks", 10}}, noUltimate).dps == Approx(plain * 2.6));
+    CHECK(magus("Summon Rock Magus", trait, {{"breeze stacks", 3}}, noUltimate).dps == Approx(plain * 1.48));
+    // Artificial Moon: +6 Growth a stack, added to the initial Growth: 17 stacks are 202 Growth, Stage 2.
+    CHECK(said(magus("Summon Rock Magus", {merge, gain, "+6 Growth for every stack of Breeze"}, {{"breeze stacks", 17}}, noUltimate), "Stage 2"));
+    CHECK(said(magus("Summon Rock Magus", {merge, gain, "+6 Growth for every stack of Breeze"}, {{"breeze stacks", 16}}, noUltimate), "Stage 1"));
+
+    // The Life loop: 20% a second less the Magi's 4% regeneration is 6.25 s with skills from full (the owner's clip: 6.2 s), then
+    // Reconjuring heals 30% + 4% a second (2.94 s; the clip: about 2.9 s): 32% of the time.
+    const SkillDpsResult loop = magus("Summon Rock Magus", trait, {}, noUltimate);
+    CHECK(said(loop, "Reconjuring 32% of the time"));
+    CHECK(loop.dps > plain * 0.68);
+    CHECK(loop.dps < plain * 0.68 * 2.6);
+    // Regeneration that outlasts the drain: never Reconjuring, Breeze at its Max of 10.
+    const SkillDpsResult held = magus("Summon Rock Magus", trait, {{"merged magus life regeneration", 16}}, noUltimate);
+    CHECK(said(held, "Reconjuring 0% of the time"));
+    CHECK(held.dps == Approx(plain * 2.6).epsilon(0.01));
+    // A "While Reconjuring" line heals faster: less time Reconjuring.
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, "While Reconjuring, Spirit Magi regenerate 66% Life per second"}, {}, noUltimate),
+               "Reconjuring 14% of the time"));
+    // Warmest Vigilance raises the Max with the Life consumed recently: 80% over 4 s at 20% a second, +22 stacks at 3.5%.
+    CHECK(magus("Summon Rock Magus", {merge, drain, gain, loss, "+1 to the Max Breeze Stacks for every 3.5% Max Life consumed by Merged Spirit Magi, up to +23"},
+                {{"merged magus life regeneration", 16}}, noUltimate).dps > held.dps * 1.5);
+
+    // Happiest Reunion: all Magi Merged, +5% (multiplies) for every Spirit Magus there is.
+    const char* two = "Max Summonable Spirit Magi of Spirit Magus Skills +1";
+    const char* allMerged = "While in the Vigilant state, all Spirit Magi are considered Merged Spirit Magi";
+    const char* reunion = "While in the Vigilant state, for every Spirit Magus there is, +5% additional damage (multiplies) for Merged Spirit Magi. "
+                          "+6% to the amount of Max Life they consume per second when not Reconjuring";
+    const double both = magus("Summon Rock Magus", {merge, gain, two, allMerged}, {{"breeze stacks", 10}}, noUltimate).dps;
+    CHECK(magus("Summon Rock Magus", {merge, gain, two, allMerged, reunion}, {{"breeze stacks", 10}}, noUltimate).dps == Approx(both * 1.05 * 1.05));
+    // Without it only one of the two is Merged: the other deals a plain Magus' damage.
+    CHECK(magus("Summon Rock Magus", {merge, gain, two}, {{"breeze stacks", 10}}, noUltimate).dps == Approx(both * (2.6 + 1.0) / 2.0 / 2.6));
+    // Its +6% Life a second adds to the 20%: 100 / (26 - 4) = 4.55 s with skills, 2.94 Reconjuring.
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, allMerged, reunion}, {}, noUltimate), "Reconjuring 39% of the time"));
+
+    // The Ultimate unlocks for a Merged Magus, and you choose whether to use it (and the Empower Skill).
+    CHECK(said(magus("Summon Rock Magus", trait, {{"breeze stacks", 0}}), "Towering Mountains whenever ready"));
+    CHECK_FALSE(said(magus("Summon Rock Magus", trait, {{"breeze stacks", 0}}, noUltimate), "Towering Mountains"));
+    CHECK_FALSE(said(magus("Summon Rock Magus", trait, {{"breeze stacks", 0}}, {"merged magus uses empower", "merged magus uses ultimate"}), "Gold Rush"));
+    // Whirlwind Tango: no cooldown, so only the Ultimate is used, with its -60%.
+    const char* tango = "The Ultimate of Merged Spirit Magi has no cooldown";
+    const SkillDpsResult tangoOnly = magus("Summon Rock Magus", {merge, gain, tango, "-60% additional Spirit Magus Skill Damage"}, {{"breeze stacks", 0}});
+    CHECK(said(tangoOnly, "Whirlwind Tango: only the Ultimate"));
+    const ParseResult sixty = parseModLine("-60% additional Spirit Magus Skill Damage", "test");
+    REQUIRE(sixty.ok);
+    CHECK((sixty.mods.at(0).requiredTags & bit(SkillTag::SpiritMagus)) != 0);
+    // Its Life cost and Breeze: each Ultimate takes 6% and gives 4 stacks, so it Reconjures sooner.
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, tango,
+                                          "Every time a Merged Spirit Magus casts its Ultimate, it consumes 6% of Max Life and gains 4 stack(s) of Breeze"}),
+               "Reconjuring"));
+    // Soft Storm: an Ultimate for every 2 Enhanced Skill uses, -45% additional Ultimate Damage; the Magus does not use it itself.
+    const SkillDpsResult storm = magus("Summon Rock Magus", {merge, gain, "+100% chance for Spirit Magi to use an Enhanced Skill",
+                                                             "[Soft Storm] While in Vigilant, for every 2 use(s) of Enhanced Skills by Spirit Magi, triggers the Ultimate",
+                                                             "Spirit Magi cannot use the Ultimate. -45% additional Ultimate Damage"},
+                                       {{"breeze stacks", 0}}, noUltimate);
+    CHECK(said(storm, "Soft Storm: every 2 Enhanced uses"));
+    CHECK(storm.magusUltimatePerSecond == Approx(storm.magusEnhancedPerSecond / 2.0));
+
+    // Merging Stream: the Fire Origin's +115 Crit Rating goes to the Magi, not to you.
+    const char* stream = "Iris is not affected by Origin of Spirit Magus Effects, and all basic Origin of Spirit Magus Effects will be applied to all Spirit Magi";
+    CHECK(magus("Summon Fire Magus", {merge, gain, stream}, {{"breeze stacks", 0}}, noUltimate).dps >
+          magus("Summon Fire Magus", {merge, gain}, {{"breeze stacks", 0}}, noUltimate).dps);
+}
+
+TEST_CASE("Attack and Spell lines reach either kind of skill (2026-11-07)") {
+    const ParseResult both = parseModLine("+115 Attack and Spell Critical Strike Rating", "test");
+    REQUIRE(both.ok);
+    CHECK(both.mods.at(0).requiredTags == 0);
+    CHECK(both.mods.at(0).anyTags == (bit(SkillTag::Attack) | bit(SkillTag::Spell)));
+    CHECK(skillWith("Test Spark", {"+500 Attack and Spell Critical Strike Rating"}).critChance ==
+          Approx(skillWith("Test Spark", {"+500 Spell Critical Strike Rating"}).critChance));
+}
+

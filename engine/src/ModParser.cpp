@@ -78,6 +78,12 @@ bool applyQualifiers(const std::string& words, Mod& mod, std::string& error) {
             if (mod.stat == "DamageTaken") mod.stat = "HitDamageTaken";   // hits only, not damage over time
             continue;
         }
+        // "Attack and Spell Critical Strike Rating": either kind of skill.
+        if (w == "attack" && words.compare(i, 9, "and spell") == 0) {
+            mod.anyTags |= bit(SkillTag::Attack) | bit(SkillTag::Spell);
+            i += 10;
+            continue;
+        }
         if (w == "skill" || w == "skills" || w == "all" || w == "and" || w == "the") continue;
         // "Shadow Strike (Skill) Damage" is the skill's tag (two words); "Shadow Damage" reaches only the Shadows'
         // hits (owner).
@@ -5443,6 +5449,122 @@ std::string canonicalFlag(std::string f) {
     return f;
 }
 
+// Iris's Vigilant Breeze lines, matched whole (before preprocess() parts sentences and drops "(s)").
+const std::vector<Rule>& vigilantRules() {
+    static const std::vector<Rule> rules = [] {
+        std::vector<Rule> r;
+        // Iris's Vigilant Breeze (owner, 2026-11-07; SkillDps works out the Life loop and Breeze stacks). The Merged Magus' Life,
+        // Breeze and its caps; "[Soft Storm]" and "[Blowing Breeze]" are Memory Revival affixes.
+        auto vigilant = [](const char* stat, int group = 0) {
+            return [=](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                Mod mod = make(stat, ModType::Base, m.size() > 1 && m[1].matched ? std::stod(m[1].str()) : 1.0);
+                mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                if (group > 0) {
+                    Mod second = mod;
+                    second.stat = std::string(stat) + "Cap";
+                    second.value = std::stod(m[group].str());
+                    out.push_back(mod);
+                    out.push_back(second);
+                    return true;
+                }
+                out.push_back(mod);
+                return true;
+            };
+        };
+        r.push_back(Rule{re(R"(^merges with spirit magi after casting the trait skill, entering the vigilant state\. merged spirit magi gain (\d+) stack\(s\) of breeze\. casting the trait skill again will remove the vigilant state$)"),
+                         vigilant("VigilantBreeze")});
+        r.push_back(Rule{re(R"(^during vigilant, merged spirit magi consume ([\d.]+)% of max life per second when not reconjuring$)"), vigilant("VigilantDrain")});
+        r.push_back(Rule{re(R"(^while in the vigilant state, merged spirit magi gain (\d+) stack of breeze every 1 ?s when not reconjuring, up to (\d+) stack\(s\)$)"),
+                         vigilant("BreezeGain", 2)});
+        r.push_back(Rule{re(R"(^when reconjuring or not merged, spirit magi lose (\d+) stack\(s\) of breeze every 1 ?s$)"), vigilant("BreezeLoss")});
+        r.push_back(Rule{re(R"(^\+?([\d.]+) growth for every stack of breeze$)"), [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MagusGrowth", ModType::Base, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             mod.per = PerStat{"breeze stacks", 1.0};
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^the ultimate of merged spirit magi has no cooldown$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MergedUltimateNoCooldown", ModType::Base, 1.0);
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^every time a merged spirit magus casts its ultimate, it consumes ([\d.]+)% of max life and gains (\d+) stack\(s\) of breeze$)"),
+                         [vigilant](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (!vigilant("UltimateLifeCost")(m, out, err)) return false;
+                             Mod gain = out.back();
+                             gain.stat = "UltimateBreeze";
+                             gain.value = std::stod(m[2].str());
+                             out.push_back(gain);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^whenever a merged spirit magus casts an enhanced skill, restores ([\d.]+)% of max life and \+1 to max breeze stacks\. interval: ([\d.]+) ?s$)"),
+                         [vigilant](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (!vigilant("WhisperLife")(m, out, err)) return false;
+                             Mod every = out.back();
+                             every.stat = "WhisperInterval";
+                             every.value = std::stod(m[2].str());
+                             out.push_back(every);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^up to \+(\d+) to max breeze stacks, lasting until reconjuring$)"), vigilant("WhisperCap")});
+        r.push_back(Rule{re(R"(^while in the vigilant state, all spirit magi are considered merged spirit magi$)"), vigilant("AllMerged")});
+        r.push_back(Rule{re(R"(^while in the vigilant state, for every spirit magus there is, \+?([\d.]+)% additional damage \(multiplies\) for merged spirit magi\. \+?([\d.]+)% to the amount of max life they consume per second when not reconjuring$)"),
+                         [vigilant](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                             if (!vigilant("MergedDamagePerMagus")(m, out, err)) return false;
+                             Mod drain = out.back();
+                             drain.stat = "VigilantDrain";
+                             drain.value = std::stod(m[2].str());
+                             out.push_back(drain);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^\+1 to the max breeze stacks for every ([\d.]+)% max life consumed by merged spirit magi, up to \+(\d+)$)"), vigilant("WarmestPer", 2)});
+        r.push_back(Rule{re(R"(^iris is not affected by origin of spirit magus effects, and all basic origin of spirit magus effects will be applied to all spirit magi$)"),
+                         vigilant("MergingStream")});
+        r.push_back(Rule{re(R"(^for every (\d+) growth a spirit magus has, it \+?([\d.]+)% additional origin of spirit magus effect received$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("OriginEffect", ModType::Additional, std::stod(m[2].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             mod.per = PerStat{"spirit magus growth", std::stod(m[1].str())};
+                             mod.per->exact = true;
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(?:\[soft storm\] )?while in vigilant, for every (\d+) use\(s\) of enhanced skills by spirit magi, triggers the ultimate$)"), vigilant("SoftStormEvery")});
+        r.push_back(Rule{re(R"(^spirit magi cannot use the ultimate\. ([+-]?[\d.]+)% additional ultimate damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod no = make("MagiCannotUseUltimate", ModType::Base, 1.0);
+                             no.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(no);
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) | bit(SkillTag::Ultimate);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^spirit magi cannot use the ultimate$)"),
+                         [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("MagiCannotUseUltimate", ModType::Base, 1.0);
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional ultimate damage$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) | bit(SkillTag::Ultimate);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^(?:\[blowing breeze\] )?while in vigilant, for every (\d+) use\(s\) of the ultimate by spirit magi, \+1 to max breeze stacks, up to (\d+) stacks, lasting until reconjuring$)"),
+                         vigilant("BlowingPer", 2)});
+        r.push_back(Rule{re(R"(^while reconjuring, spirit magi regenerate \(?(?:[\d.]+–)?([\d.]+)\)?% life per second$)"), vigilant("ReconjuringRegen")});
+        return r;
+    }();
+    return rules;
+}
+
 static ParseResult parseUncached(std::string_view line, const std::string& source) {
     ParseResult result;
     result.line = std::string(line);
@@ -5454,6 +5576,12 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         static const std::regex kDamage = re(R"(^nourishment: when using a skill, \+?([\d.]+)% additional damage dealt by this skill\. lasts [\d.]+ ?s and stacks up to (\d+) time\(s\)\.?$)");
         const std::string whole = normalizeText(std::string(line));
         std::smatch nm;
+        for (const Rule& rule : vigilantRules())
+            if (std::regex_match(whole, nm, rule.pattern)) {
+                result.ok = rule.build(nm, result.mods, result.error);
+                for (Mod& mod : result.mods) mod.source = std::string(source);
+                return result;
+            }
         // Shamed, Ruinous Star and Heart of the Storm (owner, 2026-11-05): SkillDps works out each from the casts a second.
         static const std::regex kMomentum = re(
             R"(^(?:\[momentum\] )?\+?([\d.]+)% additional attack damage for the next main skill every ([\d.]+) ?s\. refreshes the interval on defeat\.?$)");
