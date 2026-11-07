@@ -3,6 +3,7 @@
   "name": "Micro Fate: Fire Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(5–7)% Fire Resistance"
   ]
@@ -11,6 +12,7 @@
   "name": "Micro Fate: Cold Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(5–7)% Cold Resistance"
   ]
@@ -19,6 +21,7 @@
   "name": "Micro Fate: Lightning Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(5–7)% Lightning Resistance"
   ]
@@ -27,6 +30,7 @@
   "name": "Micro Fate: Erosion Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(5–7)% Erosion Resistance"
   ]
@@ -35,6 +39,7 @@
   "name": "Micro Fate: Attack Damage",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(14–18)% Attack Damage"
   ]
@@ -43,6 +48,7 @@
   "name": "Micro Fate: Spell Damage",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(14–18)% Spell Damage | +(14–18)% Minion Damage"
   ]
@@ -51,6 +57,7 @@
   "name": "Micro Fate: Strength",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(12–15) Strength"
   ]
@@ -59,6 +66,7 @@
   "name": "Micro Fate: Dexterity",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(12–15) Dexterity"
   ]
@@ -67,6 +75,7 @@
   "name": "Micro Fate: Intelligence",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(12–15) Intelligence"
   ]
@@ -75,6 +84,7 @@
   "name": "Micro Fate: Armor",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(7–9)% Armor"
   ]
@@ -83,6 +93,7 @@
   "name": "Micro Fate: Evade",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(7–9)% Evasion"
   ]
@@ -91,6 +102,7 @@
   "name": "Micro Fate: Energy Shield",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(5–6)% Max Energy Shield"
   ]
@@ -99,6 +111,7 @@
   "name": "Micro Fate: Critical Strike Rating",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(24–30)% Critical Strike Rating | +(24–30)% Minion Critical Strike Rating"
   ]
@@ -107,6 +120,7 @@
   "name": "Micro Fate: Attack Block Chance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(6–8)% Attack Block Chance"
   ]
@@ -115,6 +129,7 @@
   "name": "Micro Fate: Spell Block Chance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(6–8)% Spell Block Chance"
   ]
@@ -123,6 +138,7 @@
   "name": "Micro Fate: Reaping Duration",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(10–13)% Reaping Duration"
   ]
@@ -131,6 +147,7 @@
   "name": "Micro Fate: Life Regeneration",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(5–7.5)% Life Regeneration Speed"
   ]
@@ -139,6 +156,7 @@
   "name": "Micro Fate: Energy Shield Charge Speed",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(3–5)% Energy Shield Charge Speed"
   ]
@@ -147,6 +165,7 @@
   "name": "Micro Fate: Multistrike Chance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(10–12)% chance to Multistrike"
   ]
@@ -155,6 +174,7 @@
   "name": "Micro Fate: Attack Cast Speed",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(4–6)% Attack and Cast Speed | +(4–6)% Minion Attack and Cast Speed"
   ]
@@ -163,6 +183,7 @@
   "name": "Micro Fate: Mana%",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(6–8)% Max Mana"
   ]
@@ -171,6 +192,7 @@
   "name": "Micro Fate: Focus Speed",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(7–9)% Focus Speed"
   ]
@@ -179,6 +201,7 @@
   "name": "Micro Fate: Terra Charge Recovery Speed",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Magic",
   "lines": [
    "+(20–25)% Terra Charge Recovery Speed"
   ]
@@ -187,6 +210,7 @@
   "name": "Micro Fate: Aura Effect",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(2–3)% Aura Effect"
   ]
@@ -195,6 +219,7 @@
   "name": "Micro Fate: Affliction Effect",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(10–13)% Affliction Effect"
   ]
@@ -203,6 +228,7 @@
   "name": "Micro Fate: Block Ratio",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–3)% Block Ratio"
   ]
@@ -211,6 +237,7 @@
   "name": "Micro Fate: Critical Strike Damage",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(12–15)% Critical Strike Damage | +(12–15)% Minion Critical Strike Damage"
   ]
@@ -219,6 +246,7 @@
   "name": "Micro Fate: Seal Compensation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–3)% Sealed Mana Compensation"
   ]
@@ -227,6 +255,7 @@
   "name": "Micro Fate: Curse Effect",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–3)% Curse Effect"
   ]
@@ -235,6 +264,7 @@
   "name": "Micro Fate: Movement Speed",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–3)% Movement Speed"
   ]
@@ -243,6 +273,7 @@
   "name": "Micro Fate: Energy Shield Restored on Defeat",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "Restores (0.1–0.2)% of Energy Shield on defeat"
   ]
@@ -251,6 +282,7 @@
   "name": "Micro Fate: Life Restored on Defeat",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "Restores (0.2–0.3)% of Life on defeat"
   ]
@@ -259,6 +291,7 @@
   "name": "Micro Fate: Command",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+ (1–2) Command per second"
   ]
@@ -267,6 +300,7 @@
   "name": "Micro Fate: Double Damage Chance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–3)% chance to deal Double Damage | +(1–3)% chance for Minions to deal Double Damage"
   ]
@@ -275,6 +309,7 @@
   "name": "Micro Fate: Multistrike Increment",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "Multistrikes deal (4–6)% increasing damage"
   ]
@@ -283,6 +318,7 @@
   "name": "Micro Fate: Growth",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(10–12) initial Growth for Spirit Magi"
   ]
@@ -291,6 +327,7 @@
   "name": "Micro Fate: Max Fire Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–2)% Max Fire Resistance"
   ]
@@ -299,6 +336,7 @@
   "name": "Micro Fate: Max Cold Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–2)% Max Cold Resistance"
   ]
@@ -307,6 +345,7 @@
   "name": "Micro Fate: Max Lightning Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–2)% Max Lightning Resistance"
   ]
@@ -315,6 +354,7 @@
   "name": "Micro Fate: Max Erosion Resistance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(1–2)% Max Erosion Resistance"
   ]
@@ -323,6 +363,7 @@
   "name": "Micro Fate: Origin of Spirit Magus",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(7–9)% Origin of Spirit Magus effect"
   ]
@@ -331,6 +372,7 @@
   "name": "Micro Fate: Deterioration Chance",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(2–4)% Deterioration Chance"
   ]
@@ -339,6 +381,7 @@
   "name": "Micro Fate: Deterioration Duration",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(3–5)% additional Deterioration Duration"
   ]
@@ -347,6 +390,7 @@
   "name": "Micro Fate: Ignite Damage Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-36–-30)% additional Ignite Damage taken | (-36–-30)% Ignite Effect received"
   ]
@@ -355,6 +399,7 @@
   "name": "Micro Fate: Numbed Effect Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-55–-45)% Numbed Effect received"
   ]
@@ -363,6 +408,7 @@
   "name": "Micro Fate: Wilt Damage Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-36–-30)% Wilt Damage taken"
   ]
@@ -371,6 +417,7 @@
   "name": "Micro Fate: Trauma Damage Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-36–-30)% Trauma Damage taken"
   ]
@@ -379,6 +426,7 @@
   "name": "Micro Fate: Slow Effect Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-55–-45)% Slow Effect received"
   ]
@@ -387,6 +435,7 @@
   "name": "Micro Fate: Paralysis Effect Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-55–-45)% Paralysis Effect received"
   ]
@@ -395,6 +444,7 @@
   "name": "Micro Fate: Weaken Effect Mitigation",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "(-55–-45)% Weaken Effect received"
   ]
@@ -403,6 +453,7 @@
   "name": "Micro Fate: Numbed Effect",
   "kind": "Micro Fate",
   "slot": "micro",
+  "rarity": "Rare",
   "lines": [
    "+(6–8)% Numbed Effect"
   ]
@@ -411,6 +462,7 @@
   "name": "Medium Fate: Fire Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–14)% Fire Resistance"
   ]
@@ -419,6 +471,7 @@
   "name": "Medium Fate: Cold Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–14)% Cold Resistance"
   ]
@@ -427,6 +480,7 @@
   "name": "Medium Fate: Lightning Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–14)% Lightning Resistance"
   ]
@@ -435,6 +489,7 @@
   "name": "Medium Fate: Erosion Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–14)% Erosion Resistance"
   ]
@@ -443,6 +498,7 @@
   "name": "Medium Fate: Attack Damage",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(28–36)% Attack Damage"
   ]
@@ -451,6 +507,7 @@
   "name": "Medium Fate: Spell Damage",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(28–36)% Spell Damage | +(28–36)% Minion Damage"
   ]
@@ -459,6 +516,7 @@
   "name": "Medium Fate: Strength",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(24–30) Strength"
   ]
@@ -467,6 +525,7 @@
   "name": "Medium Fate: Dexterity",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(24–30) Dexterity"
   ]
@@ -475,6 +534,7 @@
   "name": "Medium Fate: Intelligence",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(24–30) Intelligence"
   ]
@@ -483,6 +543,7 @@
   "name": "Medium Fate: Armor",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(14–18)% Armor"
   ]
@@ -491,6 +552,7 @@
   "name": "Medium Fate: Evade",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(14–18)% Evasion"
   ]
@@ -499,6 +561,7 @@
   "name": "Medium Fate: Energy Shield",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–12)% Max Energy Shield"
   ]
@@ -507,6 +570,7 @@
   "name": "Medium Fate: Critical Strike Rating",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(48–60)% Critical Strike Rating | +(48–60)% Minion Critical Strike Rating"
   ]
@@ -515,6 +579,7 @@
   "name": "Medium Fate: Attack Block Chance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(12–15)% Attack Block Chance"
   ]
@@ -523,6 +588,7 @@
   "name": "Medium Fate: Spell Block Chance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(12–15)% Spell Block Chance"
   ]
@@ -531,6 +597,7 @@
   "name": "Medium Fate: Reaping Duration",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(20–26)% Reaping Duration"
   ]
@@ -539,6 +606,7 @@
   "name": "Medium Fate: Life Regeneration",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–15)% Life Regeneration Speed"
   ]
@@ -547,6 +615,7 @@
   "name": "Medium Fate: Energy Shield Charge Speed",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(6–10)% Energy Shield Charge Speed"
   ]
@@ -555,6 +624,7 @@
   "name": "Medium Fate: Multistrike Chance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(20–24)% chance to Multistrike"
   ]
@@ -563,6 +633,7 @@
   "name": "Medium Fate: Attack Cast Speed",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(10–12)% Attack and Cast Speed | +(10–12)% Minion Attack and Cast Speed"
   ]
@@ -571,6 +642,7 @@
   "name": "Medium Fate: Mana%",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(12–16)% Max Mana"
   ]
@@ -579,6 +651,7 @@
   "name": "Medium Fate: Focus Speed",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(14–18)% Focus Speed"
   ]
@@ -587,6 +660,7 @@
   "name": "Medium Fate: Terra Charge Recovery Speed",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Magic",
   "lines": [
    "+(40–50)% Terra Charge Recovery Speed"
   ]
@@ -595,6 +669,7 @@
   "name": "Medium Fate: Aura Effect",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(5–7)% Aura Effect"
   ]
@@ -603,6 +678,7 @@
   "name": "Medium Fate: Affliction Effect",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(20–26)% Affliction Effect"
   ]
@@ -611,6 +687,7 @@
   "name": "Medium Fate: Block Ratio",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(4–6)% Block Ratio"
   ]
@@ -619,6 +696,7 @@
   "name": "Medium Fate: Critical Strike Damage",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(24–30)% Critical Strike Damage | +(24–30)% Minion Critical Strike Damage"
   ]
@@ -627,6 +705,7 @@
   "name": "Medium Fate: Seal Compensation",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(4–6)% Sealed Mana Compensation"
   ]
@@ -635,6 +714,7 @@
   "name": "Medium Fate: Curse Effect",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(4–6)% Curse Effect"
   ]
@@ -643,6 +723,7 @@
   "name": "Medium Fate: Movement Speed",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(4–6)% Movement Speed"
   ]
@@ -651,6 +732,7 @@
   "name": "Medium Fate: Energy Shield Restored on Defeat",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "Restores (0.2–0.4)% of Energy Shield on defeat"
   ]
@@ -659,6 +741,7 @@
   "name": "Medium Fate: Life Restored on Defeat",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "Restores (0.4–0.6)% of Life on defeat"
   ]
@@ -667,6 +750,7 @@
   "name": "Medium Fate: Command",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+ (2–4) Command per second"
   ]
@@ -675,6 +759,7 @@
   "name": "Medium Fate: Double Damage Chance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(4–6)% chance to deal Double Damage | +(4–6)% chance for Minions to deal Double Damage"
   ]
@@ -683,6 +768,7 @@
   "name": "Medium Fate: Multistrike Increment",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "Multistrikes deal (10–12)% increasing damage"
   ]
@@ -691,6 +777,7 @@
   "name": "Medium Fate: Growth",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(20–24) initial Growth for Spirit Magi"
   ]
@@ -699,6 +786,7 @@
   "name": "Medium Fate: Max Fire Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(2–4)% Max Fire Resistance"
   ]
@@ -707,6 +795,7 @@
   "name": "Medium Fate: Max Cold Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(2–4)% Max Cold Resistance"
   ]
@@ -715,6 +804,7 @@
   "name": "Medium Fate: Max Lightning Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(2–4)% Max Lightning Resistance"
   ]
@@ -723,6 +813,7 @@
   "name": "Medium Fate: Max Erosion Resistance",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(2–4)% Max Erosion Resistance"
   ]
@@ -731,6 +822,7 @@
   "name": "Medium Fate: Origin of Spirit Magus",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(15–18)% Origin of Spirit Magus effect"
   ]
@@ -739,6 +831,7 @@
   "name": "Medium Fate: Numbed Effect",
   "kind": "Medium Fate",
   "slot": "medium",
+  "rarity": "Rare",
   "lines": [
    "+(14–16)% Numbed Effect"
   ]
@@ -747,6 +840,7 @@
   "name": "Kismet: Double Blade",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(12–15)% Main-Hand Weapon Critical Strike Rating and adds (10–12) - (15–17) Physical Damage to the Off-Hand Weapon while Dual Wielding"
   ]
@@ -755,6 +849,7 @@
   "name": "Kismet: Lion",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "For each time Warcry has been cast recently, +(4–5)% Warcry Effect. Stacks up to 3 time(s)"
   ]
@@ -763,6 +858,7 @@
   "name": "Kismet: Guillotine",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(4–6)% Steep Strike chance. | +(4–6)% additional Steep Strike Damage"
   ]
@@ -771,6 +867,7 @@
   "name": "Kismet: War Hammer",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(50–60)% Demolisher Charge Restoration Speed when wielding a hammer"
   ]
@@ -779,6 +876,7 @@
   "name": "Kismet: Hound",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(16–20)% chance to Multistrike | Multistrikes deal (8–10)% increasing damage"
   ]
@@ -787,6 +885,7 @@
   "name": "Kismet: Giant Bear",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(50–60)% Melee Attack Critical Strike Damage against Elites"
   ]
@@ -795,6 +894,7 @@
   "name": "Kismet: Scale",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(35–40)% Attack Damage for each unique type of weapon equipped while Dual Wielding"
   ]
@@ -803,6 +903,7 @@
   "name": "Kismet: Giant",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(4–6)% chance to deal Triple Damage for Attack Skills when holding a Two-Handed Weapon"
   ]
@@ -811,6 +912,7 @@
   "name": "Kismet: Prosthetics",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(9–12)% Physique for Synthetic Troop Minions | +(9–12)% chance for Synthetic Troop Minions to deal Double Damage"
   ]
@@ -819,6 +921,7 @@
   "name": "Kismet: Leader",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+ 2 Command per second | +(15–20)% Minion Max Life"
   ]
@@ -827,6 +930,7 @@
   "name": "Kismet: Screw",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(100–120) Minion Critical Strike Rating"
   ]
@@ -835,6 +939,7 @@
   "name": "Kismet: Green Shoot",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(50–60) initial Growth for Spirit Magi | Spirit Magi +20% Cooldown Recovery Speed"
   ]
@@ -843,6 +948,7 @@
   "name": "Kismet: Wind Chime",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(12–15)% chance for Spirit Magi to use an Enhanced Skill"
   ]
@@ -851,6 +957,7 @@
   "name": "Kismet: Bouquet",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(3–4)% additional Spirit Magi Damage for every Spirit Magus you have"
   ]
@@ -859,6 +966,7 @@
   "name": "Kismet: Tiger Roar",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+100% chance to inflict Intimidated on hit | +(10–12)% additional damage against Low Life enemies"
   ]
@@ -867,6 +975,7 @@
   "name": "Kismet: Mercury Bottle",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(70–80) Affliction inflicted per second"
   ]
@@ -875,6 +984,7 @@
   "name": "Kismet: Scorpion Stinger",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(3–5)% Skill Effect Duration | +2% Reaping Recovery Speed for each Reaping dealt recently, up to 20%"
   ]
@@ -883,6 +993,7 @@
   "name": "Kismet: Growth Ring",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(10–15)% Terra Skill Duration | +(20–25)% Terra Skill Area | +(30–35)% Terra Charge Recovery Speed"
   ]
@@ -891,6 +1002,7 @@
   "name": "Kismet: Spades",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(8–10)% Max Life | +5% additional Damage Over Time | Regenerates 2% Life per second"
   ]
@@ -899,6 +1011,7 @@
   "name": "Kismet: Black Square",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(8–10)% Max Energy Shield | +5% additional Damage Over Time | -10% additional Energy Shield Charge Interval"
   ]
@@ -907,6 +1020,7 @@
   "name": "Kismet: Red Leech",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(100–150)% Critical Strike Rating against Traumatized enemies | -20% Critical Strike Damage against Traumatized enemies"
   ]
@@ -915,6 +1029,7 @@
   "name": "Kismet: Volcano",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "(-25–-20)% chance to Ignite targets | (-25–-20)% additional Ignite Duration | +1 Ignite limit"
   ]
@@ -923,6 +1038,7 @@
   "name": "Kismet: Spider Fluid",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+1% damage per stack of Wilt inflicted recently. Stacks up to 100 time(s) | Adds 5 - 5 Base Wilt Damage"
   ]
@@ -931,6 +1047,7 @@
   "name": "Kismet: Hunter",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Projectile Damage increases with the distance traveled, dealing up to +(70–100)% damage to Distant enemies | Projectile Damage increases with the distance traveled, increasing the Critical Strike Rating by up to +(70–100)% against distant enemies"
   ]
@@ -939,6 +1056,7 @@
   "name": "Kismet: Fisherman",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(100–120)% Mark Effect when an Elite is in proximity | The knockback direction is reversed for Horizontal Projectiles"
   ]
@@ -947,6 +1065,7 @@
   "name": "Kismet: Hawk",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Immune to Blinding | Blinds nearby enemies when using an Attack Projectile Skill"
   ]
@@ -955,6 +1074,7 @@
   "name": "Kismet: Ripple",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "When activating Spell Burst, +(8–10)% Skill Area for each time Spell Burst is activated"
   ]
@@ -963,6 +1083,7 @@
   "name": "Kismet: Mouth of the Spring",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(12–15)% Spell Burst Charge Speed | -5% additional damage taken when Spell Burst Charge is activated"
   ]
@@ -971,6 +1092,7 @@
   "name": "Kismet: Witch Cloak",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "(8–10)% of damage is taken from Mana before life"
   ]
@@ -979,6 +1101,7 @@
   "name": "Kismet: Guard",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(5–6)% additional Sentry Skill Cast Frequency | +1 Sentries that can be deployed at a time"
   ]
@@ -987,6 +1110,7 @@
   "name": "Kismet: Shadow Mage",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(40–50)% Sentry Duration | +10% additional Cast Speed for Sentry Skills"
   ]
@@ -995,6 +1119,7 @@
   "name": "Kismet: Ice Soul",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Inflicts Frostbite on nearby enemies"
   ]
@@ -1003,6 +1128,7 @@
   "name": "Kismet: Stone Bear",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Gains 1 stack(s) of Tenacity Blessing when Regaining"
   ]
@@ -1011,6 +1137,7 @@
   "name": "Kismet: Civet",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Gains a stack of Agility Blessing per 0.5 s when moving"
   ]
@@ -1019,6 +1146,7 @@
   "name": "Kismet: Pale Fox",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Gains 1 stack(s) of Focus Blessing when using a Non-Main Skill"
   ]
@@ -1027,6 +1155,7 @@
   "name": "Kismet: Longevity Tree",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(2–3)% Max Elemental Resistance"
   ]
@@ -1035,6 +1164,7 @@
   "name": "Kismet: Shield",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(12–15)% Defense when holding a Shield | +3% Movement Speed when holding a Shield"
   ]
@@ -1043,6 +1173,7 @@
   "name": "Kismet: Star Trail",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+45% for the effects of Micro Fates in the same Pact Branch"
   ]
@@ -1051,6 +1182,7 @@
   "name": "Kismet: Synthetic Heart",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Max Synthetic Troop Quantity +1"
   ]
@@ -1059,6 +1191,7 @@
   "name": "Kismet: Creek",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Elixir Skills gain 1 Charging Progress every second | +(6–9)% Movement Speed while an Elixir Skill is active"
   ]
@@ -1067,6 +1200,7 @@
   "name": "Kismet: Sacred Crest",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "(-60–-40)% Curse effect against you"
   ]
@@ -1075,6 +1209,7 @@
   "name": "Kismet: Fluffy Ball",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(40–60)% Critical Strike Damage Mitigation"
   ]
@@ -1083,6 +1218,7 @@
   "name": "Kismet: Ashes",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(10–12)% additional Fire Damage against Ignited enemies | -30% chance to Ignite targets"
   ]
@@ -1091,6 +1227,7 @@
   "name": "Kismet: Ascetic",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "+(1.7–1.9)% Double Damage Chance for Combo Finishers for every 1 Combo Point(s) consumed"
   ]
@@ -1099,6 +1236,7 @@
   "name": "Kismet: Tiger's Chain",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "When casting Combo Starters, Reverse Knocks Back enemies within 8 m by (1.5–2) m | The effective radius is affected by Skill Area bonuses | +8% Knockback Distance for each Combo Finisher cast recently. Stacks up to 5 time(s) | +(4–6)% additional Combo Skill Damage"
   ]
@@ -1107,6 +1245,7 @@
   "name": "Kismet: Deeproot",
   "kind": "Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Obtain a Lv. 20 Precise: Rejuvenation buff"
   ]
@@ -1115,6 +1254,7 @@
   "name": "Dual Kismet: Solid Rock",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains a stack of Fortitude when using a Melee Skill | +2 Max Fortitude Stacks"
   ]
@@ -1123,6 +1263,7 @@
   "name": "Dual Kismet: Fire in the Stone",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +100% Fire Resistance when you have Steadfast | -25% Lightning Resistance | -25% Cold Resistance"
   ]
@@ -1131,6 +1272,7 @@
   "name": "Dual Kismet: Sun Slash",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains Blazing Sun"
   ]
@@ -1139,6 +1281,7 @@
   "name": "Dual Kismet: Evil Flame",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | 15% chance to cause an explosion when defeating a Cursed enemy with an Attack or Spell, dealing True Damage equal to 250% of the defeated enemy's Max Life to enemies within a 5m radius | +15% Skill Area"
   ]
@@ -1147,6 +1290,7 @@
   "name": "Dual Kismet: Hot Ice",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -2% Max Cold Resistance and +35 to Max Frostbite Rating"
   ]
@@ -1155,6 +1299,7 @@
   "name": "Dual Kismet: Echidna",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains Lv. 20 Precise: Acuteness Focus Buff | +60% Focus Buff Effect"
   ]
@@ -1163,6 +1308,7 @@
   "name": "Dual Kismet: Viper",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains Lv. 20 Precise: Corrosion Focus Buff | +60% Focus Buff Effect"
   ]
@@ -1171,6 +1317,7 @@
   "name": "Dual Kismet: Rock Core",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains the Origin of Spirit Magus Effect of a Lv. 20 Rock Magus | +30% Origin of Spirit Magus Effect"
   ]
@@ -1179,6 +1326,7 @@
   "name": "Dual Kismet: Fire Plume",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains the Origin of Spirit Magus Effect of a Lv. 20 Fire Magus | +30% Origin of Spirit Magus Effect"
   ]
@@ -1187,6 +1335,7 @@
   "name": "Dual Kismet: Thunder Branch",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains the Origin of Spirit Magus Effect of a Lv. 20 Thunder Magus | +30% Origin of Spirit Magus Effect"
   ]
@@ -1195,6 +1344,7 @@
   "name": "Dual Kismet: Ice Flower",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains the Origin of Spirit Magus Effect of a Lv. 20 Frost Magus | +30% Origin of Spirit Magus Effect"
   ]
@@ -1203,6 +1353,7 @@
   "name": "Dual Kismet: Dark Moon",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains the Origin of Spirit Magus Effect of a Lv. 20 Erosion Magus | +30% Origin of Spirit Magus Effect"
   ]
@@ -1211,6 +1362,7 @@
   "name": "Dual Kismet: Ghost Bee",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +50% Shadow Tracking Area | +50% Shadow Strike Skill Area"
   ]
@@ -1219,6 +1371,7 @@
   "name": "Dual Kismet: Mechanical Tree",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +10% additional Synthetic Troop Minion Damage for every Spirit Magus | +8% additional Spirit Magi Damage for every Synthetic Troop"
   ]
@@ -1227,6 +1380,7 @@
   "name": "Dual Kismet: Queen Ant",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +3% additional Ultimate Damage and Ailment Damage dealt by Ultimate (multiplies) for all Spirit Magi for every Ultimate used by a Spirit Magus recently. Stacks up to 3 times"
   ]
@@ -1235,6 +1389,7 @@
   "name": "Dual Kismet: Hanging Bird",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | When having at least 3 stacks of Deflection, Damage gains Lucky"
   ]
@@ -1243,6 +1398,7 @@
   "name": "Dual Kismet: Twin Cities",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Every 4s, alternate between gaining Lv. 12 Delayed Pain and Frost Shield for 5s"
   ]
@@ -1251,6 +1407,7 @@
   "name": "Dual Kismet: Bounded Holy Maiden",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Unable to inflict Ignite, Numbed, Wilt, and Trauma | Inflicts Paralysis, Blind, Weaken, Slow, Taunt, and Frostbite on hit | -60% Crowd Control Effect"
   ]
@@ -1259,6 +1416,7 @@
   "name": "Dual Kismet: Mammoth",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Triggers Lv. 20 Resurrection Warcry on hit. Interval: 3s"
   ]
@@ -1267,6 +1425,7 @@
   "name": "Dual Kismet: Mountain God",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Adds 2% Armor to Barrier Shield"
   ]
@@ -1275,6 +1434,7 @@
   "name": "Dual Kismet: Spirit Orb",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains Void Orbs every 0.5s while standing still. Stacks up to 5 times"
   ]
@@ -1283,6 +1443,7 @@
   "name": "Dual Kismet: Hunter's Hand",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Triggers the Main Active Skill 0.5s after using an Attack Horizontal Projectile Skill. Interval: 1s | Triggers the Main Active Skill 1s after using an Attack Horizontal Projectile Skill. Interval: 1s | Triggers the Main Active Skill 1.5s after using an Attack Horizontal Projectile Skill. Interval: 1s"
   ]
@@ -1291,6 +1452,7 @@
   "name": "Dual Kismet: God's Fall",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +2 to all skills' level | When casting a skill, lose 5% of current Life and Energy Shield"
   ]
@@ -1299,6 +1461,7 @@
   "name": "Dual Kismet: Headless",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -50% Helmet Defense | +100% Chest Armor Defense"
   ]
@@ -1307,6 +1470,7 @@
   "name": "Dual Kismet: Heartless",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -100% additional Chest Armor Defense | +30% additional Helmet, Glove, and Boot Defense"
   ]
@@ -1315,6 +1479,7 @@
   "name": "Dual Kismet: Pointer",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +1 to Max Deflection | +8% Evasion for every 1 stack of Deflection"
   ]
@@ -1323,6 +1488,7 @@
   "name": "Dual Kismet: Shadow",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +2,000 Evasion | -20% Chance to Avoid Damage | +30% Movement Speed after evading. The effect falls off to 0 within 10s"
   ]
@@ -1331,6 +1497,7 @@
   "name": "Dual Kismet: Three-Eyed Cat",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -5% Sealed Mana Compensation | +30% additional damage when simultaneously affected by Aura, Focus, and Origin of Spirit Magus"
   ]
@@ -1339,6 +1506,7 @@
   "name": "Dual Kismet: Two-Headed Crow",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | You can inflict 1 additional Curse | -5% Curse Effect"
   ]
@@ -1347,6 +1515,7 @@
   "name": "Dual Kismet: Plague Source",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | 0.5s after dealing Damage Over Time, Reaps 3s of Damage Over Time. Cooldown: 99s"
   ]
@@ -1355,6 +1524,7 @@
   "name": "Dual Kismet: Star-Chasing Arrow",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +15% additional damage for Attack Horizontal Projectiles | +5% additional Attack Speed for Mobility Skills if Attack Horizontal Projectiles have dealt damage to distant enemies recently"
   ]
@@ -1363,6 +1533,7 @@
   "name": "Dual Kismet: Mighty Arrow",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -25% additional Projectile Speed and -25% Projectile Duration | +25% additional Attack Horizontal Projectile Damage taken by nearby enemies"
   ]
@@ -1371,6 +1542,7 @@
   "name": "Dual Kismet: Great Library",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Additionally increases damage by 2% (stacks) for every unique Kismet installed | Reduces your damage taken by 1% (multiplies) for every unique Kismet installed"
   ]
@@ -1379,6 +1551,7 @@
   "name": "Dual Kismet: Iron Wall",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -30% Attack Block Chance and +30% Block Ratio while Dual Wielding"
   ]
@@ -1387,6 +1560,7 @@
   "name": "Dual Kismet: Hatch Out",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -5 to Aura Skill Level and +30% Sealed Mana Compensation when you have no Energy Shield"
   ]
@@ -1395,6 +1569,7 @@
   "name": "Dual Kismet: Perched River",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +30% additionalSpell Burst Charge Speed | Loses 1 stack of Focus Blessingwhen consuming Spell Burst"
   ]
@@ -1403,6 +1578,7 @@
   "name": "Dual Kismet: Flash Flood",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Halves Spell Burst Upper Limit | +8% additional Attack and Cast Speed for every Spell Burst triggered recently, up to 40%"
   ]
@@ -1411,6 +1587,7 @@
   "name": "Dual Kismet: Wraith",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Adds 25% Non-Erosion Damage as Erosion Damage"
   ]
@@ -1419,6 +1596,7 @@
   "name": "Dual Kismet: Spindle",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Triggers Lv. 25 Corruption upon inflicting damage. Cooldown: 0.2s | -50% Curse Skill Area"
   ]
@@ -1427,6 +1605,7 @@
   "name": "Dual Kismet: Mirror Cracks",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -3 to Defensive Skill Level | +45% Defensive Skill Effect"
   ]
@@ -1435,6 +1614,7 @@
   "name": "Dual Kismet: Unholy Grail",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | -40% Restoration Duration for Restoration Skills | When casting an Elixir Skill, gains 4 stacks of a random Blessing"
   ]
@@ -1443,6 +1623,7 @@
   "name": "Dual Kismet: Sky Piercer",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +20% Attack Horizontal Projectile Speed and +15% additional Attack Horizontal Projectile Damage within 5s after using a Mobility Skill"
   ]
@@ -1451,6 +1632,7 @@
   "name": "Dual Kismet: Prophet",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Injury Buffer is fixed at 0 | Restores 10% Missing Life when taking Hit Damage. Interval: 0.05s"
   ]
@@ -1459,6 +1641,7 @@
   "name": "Dual Kismet: Butterfly in a Bottle",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Immune to Trauma, Wilt, and Ignite | -8% Elemental Resistance"
   ]
@@ -1467,6 +1650,7 @@
   "name": "Dual Kismet: Bird in a Pond",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Immune to crowd control effects | -25% Defense"
   ]
@@ -1475,6 +1659,7 @@
   "name": "Dual Kismet: Fish in a Cage",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Immune to Elemental Ailments | -25% Erosion Resistance"
   ]
@@ -1483,6 +1668,7 @@
   "name": "Dual Kismet: Witch's Cauldron",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | When at full Energy Shield, removes all Energy Shields, +20% additional Max Mana, and +10% additional Spell Damage for 4s"
   ]
@@ -1491,6 +1677,7 @@
   "name": "Dual Kismet: Peerless",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +1 Combo Finisher charge | The time before Combo Sequence resets is fixed at 0.3s"
   ]
@@ -1499,6 +1686,7 @@
   "name": "Dual Kismet: Bitterbond",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +5% Max Elemental Resistance for each inactivated Tangle | +25% Spell Aggression Effect for each activated Tangle"
   ]
@@ -1507,6 +1695,7 @@
   "name": "Dual Kismet: Resentful Maiden",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +1 to Max Tangle Quantity | +10% Tangle Duration"
   ]
@@ -1515,6 +1704,7 @@
   "name": "Dual Kismet: Banshee",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +15% additional Reaping Duration after triggering Ill Omen, Lasts 2s | Inflicts 3 stacks of Ill Omen on 3 Nearby non-Elite enemies after triggering Ill Omen"
   ]
@@ -1523,6 +1713,7 @@
   "name": "Dual Kismet: Shackles",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | Gains 45% Movement Speed when consuming Demolisher Charge. This effect gradually falls off to 0 within 2s | +10% additional Demolisher Skill Area"
   ]
@@ -1531,6 +1722,7 @@
   "name": "Dual Kismet: Ribbon",
   "kind": "Dual Kismet",
   "slot": "medium",
+  "rarity": "Legendary",
   "lines": [
    "Activates the following effects when there are 2 of this Kismet on the same pact page: | +1 to Max Bond Stacks | +50% Bond Gaining Speed"
   ]
@@ -1539,6 +1731,7 @@
   "name": "Undetermined Fate",
   "kind": "Undetermined Fate",
   "slot": "undetermined",
+  "rarity": "Ultimate",
   "lines": []
  }
 ]

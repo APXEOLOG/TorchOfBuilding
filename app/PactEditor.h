@@ -5,6 +5,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <utility>
+#include <vector>
+
+class QButtonGroup;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -26,9 +30,16 @@ class RollEditor;
 // through two Micro nodes and a Medium node, three times, to the major node, with the Undetermined slot and its
 // extra Fate slots beside it. Clicking a node edits it in the panel beside the board: the node's original effect or
 // its Fate, and below it the Fate inventory (every Fate the slot takes, with a search; a click puts one there).
+// Clicking a portrait shows the Pactspirit inventory the same way (by type, with a search) and its level as six
+// buttons. The panel is in the game's colours: deep blue with gold.
+//
+// A branch's nodes can be deactivated, as in game: the active ones are the first along the chain from the portrait
+// (Micro, Micro, Medium, three times, then the major node); the Undetermined slot hangs off the major node. A
+// deactivated node and its Fate give nothing.
 //
 // Build file: "pactspirits" [{name, level, kind "pact", fates {node index: {name, values}}, undetermined
-// {variant, slots [{name, values}]}, lines}]; "lines" is what the engine reads. Entries without kind keep
+// {variant, slots [{name, values}]}, active (nodes active along the chain, 0-10; left out: all 10), lines}];
+// "lines" is what the engine reads. Entries without kind keep
 // their lines as written (older build files).
 class PactEditor : public QWidget {
     Q_OBJECT
@@ -37,8 +48,11 @@ public:
     PactEditor(const nlohmann::json& pactspirits, const nlohmann::json& fates, QWidget* parent = nullptr);
     void setBuild(nlohmann::json* build);
 
-    // Resolves every Pactspirit's "lines" (Dual Kismets need the whole page) and lists rule breaks.
-    static void writeLines(nlohmann::json& build, const nlohmann::json& pactspirits, const nlohmann::json& fates);
+    // Resolves every Pactspirit's "lines" (Dual Kismets need the whole page) and lists rule breaks. With groups,
+    // also each Pactspirit's lines by where they come from: {"Major node", lines}, {"Medium nodes", ...}, ...
+    using Groups = std::vector<std::pair<QString, QStringList>>;
+    static void writeLines(nlohmann::json& build, const nlohmann::json& pactspirits, const nlohmann::json& fates,
+                           std::vector<Groups>* groups = nullptr);
     static QStringList problems(const nlohmann::json& build, const nlohmann::json& fates);
 
     // A place on the page: a Pactspirit's portrait, major node, branch node (tlidb index 0-8: 6 Micro, then 3
@@ -51,6 +65,9 @@ public:
         bool operator==(const Pick&) const = default;
     };
     void select(const Pick& pick);
+    // As a right-click on the board: a branch node or the major node deactivated with the ones after it on the
+    // chain, or activated with the ones before it.
+    void toggleActive(const Pick& pick);
 
 signals:
     void changed();
@@ -63,6 +80,8 @@ private:
     void showDetails();
     void showInventory(const std::string& slot, const QString& current);
     void filterInventory();
+    void filterPacts();
+    int level() const;
     void detailsEdited(QObject* from);
     void finish();
 
@@ -75,9 +94,18 @@ private:
     PactBoard* board_;
     QLabel* title_;
     QWidget* pactPage_;
-    QComboBox* pact_;
-    QSpinBox* level_;
+    QLabel* pactPicture_;
+    QLabel* pactName_;
+    QLabel* pactInfo_;
+    QWidget* levelRow_;
+    QButtonGroup* levels_;   // ids 1-6
     QLabel* major_;
+    // The Pactspirit inventory, shown for a portrait or major node.
+    QLineEdit* pactSearch_;
+    QTabBar* pactKinds_;
+    QListWidget* pactList_;
+    QPushButton* pactRemove_;
+    QString pickedPact_;   // what a click in the Pactspirit inventory chose
     QWidget* customPage_;
     QPlainTextEdit* customLines_;
     QWidget* nodePage_;
@@ -96,6 +124,7 @@ private:
     QPushButton* fateRemove_;
     std::string inventorySlot_;   // "micro" or "medium": the Fates the list holds
     QString pickedFate_;          // what a click in the inventory (or Remove: empty) puts in the slot
+    std::vector<Groups> groups_;   // each Pactspirit's lines by node kind, for the panel
     QLabel* lines_;
     QLabel* warnings_;
 };

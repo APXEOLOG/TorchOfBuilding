@@ -3384,13 +3384,73 @@ int main(int argc, char* argv[]) {
                   }) && std::find(awoo.begin(), awoo.end(), "+6% damage") == awoo.end(),
                   "an Undetermined Fate replaces the +6% damage");
             shown.select({2, Part::Node, 3});   // nothing chosen there: falls back to the portrait
-            box("pactChoice")->setCurrentIndex(box("pactChoice")->findData("Dreamweaver"));
-            check(page["pactspirits"][2]["name"] == "Dreamweaver" && page["pactspirits"][2]["kind"] == "pact",
-                  "a Pactspirit chosen from an empty portrait");
+            // The Pactspirit inventory: a click on a tile puts that Pactspirit on the portrait.
+            auto* pactInventory = shown.findChild<QListWidget*>("pactInventory");
+            auto pactTile = [&](const QString& name) -> QListWidgetItem* {
+                for (int i = 0; i < pactInventory->count(); ++i)
+                    if (pactInventory->item(i)->data(Qt::UserRole).toString() == name) return pactInventory->item(i);
+                return nullptr;
+            };
+            check(pactInventory && pactTile("Dreamweaver") && pactInventory->count() > 50, "the Pactspirit inventory lists them");
+            shown.findChild<QLineEdit*>("pactSearch")->setText("dreamw");
+            int visible = 0;
+            for (int i = 0; i < pactInventory->count(); ++i) visible += !pactInventory->item(i)->isHidden();
+            check(visible == 1 && !pactTile("Dreamweaver")->isHidden(), "the Pactspirit search finds one by name");
+            shown.findChild<QLineEdit*>("pactSearch")->clear();
+            emit pactInventory->itemClicked(pactTile("Dreamweaver"));
+            check(page["pactspirits"][2]["name"] == "Dreamweaver" && page["pactspirits"][2]["kind"] == "pact" &&
+                      page["pactspirits"][2]["level"] == 6,
+                  "a Pactspirit chosen from an empty portrait, at level 6");
             check(!PactEditor::problems(page, data.fates).filter("equipped 2 times").isEmpty(), "the same Pactspirit twice is reported");
+            shown.findChild<QPushButton*>("level3")->click();
+            check(page["pactspirits"][2]["level"] == 3 && shown.findChild<QPushButton*>("level3")->isChecked(),
+                  "the level 3 button sets level 3");
+            shown.findChild<QPushButton*>("level6")->click();
+            {   // Deactivating a node takes it and the ones after it on the chain; their lines go.
+                const auto full = page["pactspirits"][2]["lines"];
+                shown.toggleActive({2, Part::Node, 2});   // right-click Micro 3, the fourth on the chain (Micro 1, 2, Medium 1, Micro 3)
+                const auto& cut = page["pactspirits"][2]["lines"];
+                check(page["pactspirits"][2]["active"] == 3 && cut.size() < full.size() &&
+                          std::find(cut.begin(), cut.end(), "+6% damage") == cut.end(),
+                      "a deactivated node takes the rest of its chain, the Undetermined slot's +6% damage too");
+                shown.toggleActive({2, Part::Node, 7});   // right-click Medium 2 (sixth on the chain), inactive
+                check(page["pactspirits"][2]["active"] == 6, "right-clicking an inactive node activates the chain up to it");
+                shown.toggleActive({2, Part::Major, 0});
+                check(!page["pactspirits"][2].contains("active") && page["pactspirits"][2]["lines"] == full,
+                      "activating the major node activates the whole chain again");
+            }
             if (const char* shot = env("TOB_PACT_SHOT")) {
-                box("pactChoice")->setCurrentIndex(box("pactChoice")->findData("Kitty Express"));
+                emit pactInventory->itemClicked(pactTile("Kitty Express"));   // on the third portrait, still picked
+                shown.toggleActive({0, Part::Node, 4});   // the first Pactspirit's chain off from Micro 5 on, for the picture
+                shown.select({2, Part::Portrait, 0});
+                shown.resize(1500, 900);
+                shown.show();
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                shown.grab().save(QString(shot).replace(".png", "_portrait.png"));
+                // Hover cards: the mouse over an inventory tile, then the card window that shows saved.
+                auto hoverShot = [&](QListWidget* list, QListWidgetItem* item, const QString& suffix) {
+                    if (!item) return;
+                    list->scrollToItem(item);
+                    QApplication::processEvents();
+                    const QPointF at = list->visualItemRect(item).center();
+                    QMouseEvent move(QEvent::MouseMove, at, list->viewport()->mapToGlobal(at), Qt::NoButton, Qt::NoButton,
+                                     Qt::NoModifier);
+                    QApplication::sendEvent(list->viewport(), &move);
+                    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                    for (QWidget* w : QApplication::topLevelWidgets())
+                        if (w != &shown && w->isVisible() && (w->windowFlags() & Qt::ToolTip) == Qt::ToolTip)
+                            w->grab().save(QString(shot).replace(".png", "_card_" + suffix + ".png"));
+                };
+                hoverShot(pactInventory, pactTile("Kitty Express"), "pactspirit");
                 shown.select({1, Part::Extra, 0});
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                for (const auto& [kind, rarity] : {std::pair{"Kismet", "Legendary"}, {"Medium Fate", "Rare"}, {"Medium Fate", "Magic"},
+                                                   {"Dual Kismet", "Legendary"}})
+                    for (const auto& f : data.fates)
+                        if (f.value("kind", "") == kind && f.value("rarity", "") == rarity) {
+                            hoverShot(inventory, tile(f.value("name", "")), QString("%1_%2").arg(kind, rarity).replace(' ', '_'));
+                            break;
+                        }
                 shown.resize(1500, 900);
                 shown.show();
                 for (int k = 0; k < 3; ++k) QApplication::processEvents();   // let the side panel settle

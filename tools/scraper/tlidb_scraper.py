@@ -720,7 +720,11 @@ def cmd_pactspirits(f: Fetcher) -> None:
             continue
         name = link.get_text(strip=True)
         kind = name.split(":")[0].strip() if ":" in name else name
-        fates.append({"name": name, "kind": kind, "slot": slot,
+        # The card's frame colour, as the game's tooltip: tlidb's ui_item_quality on the picture beside it.
+        icon = card.parent.find("img", class_=re.compile(r"ui_item_quality\d+")) if card.parent else None
+        quality = re.search(r"ui_item_quality(\d+)", " ".join(icon.get("class", []))) if icon else None
+        rarity = {"2": "Magic", "3": "Rare", "100": "Legendary", "110": "Ultimate"}.get(quality.group(1) if quality else "", "")
+        fates.append({"name": name, "kind": kind, "slot": slot, "rarity": rarity,
                       "lines": [_modifier_text(s) for s in card.select("span[data-modifier-id]")]})
     print(f"  {len(fates)} Fates")
     write_json("fates.json", fates)
