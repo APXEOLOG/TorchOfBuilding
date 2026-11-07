@@ -8114,6 +8114,59 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
     const char* stream = "Iris is not affected by Origin of Spirit Magus Effects, and all basic Origin of Spirit Magus Effects will be applied to all Spirit Magi";
     CHECK(magus("Summon Fire Magus", {merge, gain, stream}, {{"breeze stacks", 0}}, noUltimate).dps >
           magus("Summon Fire Magus", {merge, gain}, {{"breeze stacks", 0}}, noUltimate).dps);
+
+    // Life regeneration (owner, 2026-11-07): your auras reach the Magi; your own regeneration only through Nurturing Breeze; Life
+    // Regeneration Speed scales the Magi's 4% too. 8% from Precise: Rejuvenation's line on an aura: (4 + 8) = 12% against 20%.
+    const double magusLife = magus("Summon Rock Magus", trait, {}, noUltimate).dps;
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, "Regenerates 8% Life per second"}, {}, noUltimate), "Reconjuring 32% of the time"));
+    const char* nurturing = "100% of the bonus and additional bonus to Life Regeneration Speed and Life Regeneration Per Second is also applied to Merged Spirit Magi";
+    // With Nurturing Breeze at 100%: 4 + 8 = 12% a second, drain 8%: 12.5 s, then Reconjuring at 30% + 12%: 2.38 s.
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, nurturing, "Regenerates 8% Life per second"}, {}, noUltimate),
+               "Reconjuring 16% of the time"));
+    // +100% Life Regeneration Speed through it doubles the 4%: 8% against 20%, 12 s off 20/8; Reconjuring 30 + 8.
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, nurturing, "+100% Life Regeneration Speed"}, {}, noUltimate),
+               "heals 38% of Max Life a second, drains 12%"));
+    // A Minion line needs no Nurturing Breeze.
+    CHECK(said(magus("Summon Rock Magus", {merge, drain, gain, loss, "+100% Minion Life Regeneration Speed"}, {}, noUltimate),
+               "heals 38% of Max Life a second, drains 12%"));
+    CHECK(magus("Summon Rock Magus", {merge, drain, gain, loss, "+100% Minion Life Regeneration Speed"}, {}, noUltimate).dps > magusLife);
+    // Precise: Rejuvenation as your aura reaches the Magus without Nurturing Breeze: 4 + 8 = 12% against 20%.
+    {
+        GameData withAura = data;
+        withAura.skills["Precise: Rejuvenation"] = *gameData().skill("Precise: Rejuvenation");
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Summon Rock Magus";
+        build["skills"]["active"][0] = {{"name", "Summon Rock Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        build["skills"]["passive"] = {{{"name", "Precise: Rejuvenation"}, {"level", 20}, {"supports", nlohmann::json::array()}}};
+        build["config"]["flags_off"] = {"merged magus uses ultimate"};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {merge, drain, gain, loss}}});
+        CHECK(said(calculateMainSkillDps(loadBuild(withAura, build)), "drains 8%"));
+    }
+    for (const char* l : {"Regenerates (2–3)% Life per second", "+227 Life Regeneration per second", "+20% Life Regeneration Speed",
+                          "+15% additional Life Regeneration Speed", "-10% Life Regeneration Speed", "+(13–17)% Minion Life Regeneration Speed"}) {
+        const ParseResult pr = parseModLine(l, "test");
+        CHECK(pr.ok);
+        CHECK_FALSE(pr.inert);
+    }
+
+    // The Magus you are Merged with: your choice ("merged"), else the first in Skill Slot order. The others are plain Magi.
+    auto pair = [&](const char* merged) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Summon Rock Magus";
+        build["skills"]["active"][0] = {{"name", "Summon Fire Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        build["skills"]["active"].push_back({{"name", "Summon Rock Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+        if (merged) build["skills"]["merged"] = merged;
+        build["config"]["vars"]["breeze stacks"] = 10;
+        build["config"]["flags_off"] = {"merged magus uses ultimate"};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {merge, gain}}};
+        build["items"].push_back(ring);
+        return loadBuild(data, build);
+    };
+    CHECK(pair(nullptr).mergedMagus == "Summon Fire Magus");
+    CHECK_FALSE(pair(nullptr).vigilant);
+    CHECK(calculateMainSkillDps(pair(nullptr)).dps == Approx(plain));
+    CHECK(pair("Summon Rock Magus").vigilant);
+    CHECK(calculateMainSkillDps(pair("Summon Rock Magus")).dps == Approx(plain * 2.6));
 }
 
 TEST_CASE("Attack and Spell lines reach either kind of skill (2026-11-07)") {

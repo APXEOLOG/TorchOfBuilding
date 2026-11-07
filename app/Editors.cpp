@@ -565,6 +565,26 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     });
     layout->addWidget(activeBox);
 
+    // Iris's Vigilant Breeze: the Spirit Magus you are Merged with (the Trait Skill takes the first in Skill Slot order).
+    mergedRow_ = new QWidget;
+    auto* mergedLayout = new QHBoxLayout(mergedRow_);
+    mergedLayout->setContentsMargins(0, 0, 0, 0);
+    mergedLayout->addWidget(new QLabel("Merged with:"));
+    mergedMagus_ = new QComboBox;
+    mergedMagus_->setObjectName("mergedMagus");
+    mergedMagus_->setToolTip("Vigilant: the Spirit Magus you control. It gets Breeze and the Merged effects; the others are plain Magi "
+                             "unless Happiest Reunion merges them all.");
+    mergedLayout->addWidget(mergedMagus_, 1);
+    connect(mergedMagus_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (updating_ || !build_ || index < 0) return;
+        nlohmann::json& skills = (*build_)["skills"];
+        if (index == 0) skills.erase("merged");
+        else skills["merged"] = mergedMagus_->itemText(index).toStdString();
+        emit changed();
+    });
+    mergedRow_->hide();
+    layout->addWidget(mergedRow_);
+
     // A Synthetic Troop Module's random affixes (2, or 3 on an Ultimate Module): the game log does not give them.
     moduleBox_ = new QGroupBox("Module affixes");
     moduleBox_->setObjectName("moduleAffixes");
@@ -1057,6 +1077,19 @@ void SkillsEditor::refresh() {
         }
         const int id = selKind_ == "active" ? selIndex_ : kActiveSlots + selIndex_;
         if (QAbstractButton* b = skillGroup_->button(id)) b->setChecked(true);
+        // "Merged with": the Spirit Magus summons in Skill Slot order, for Vigilant Breeze.
+        QStringList magi;
+        for (const nlohmann::json* list : {&active, &passive})
+            for (const auto& slot : *list) {
+                const QString name = slot.is_object() ? qs(slot.value("name", "")) : QString();
+                if (!name.isEmpty() && magusNames_.contains(name) && !magi.contains(name)) magi << name;
+            }
+        const bool vigilant = build_->value("traits", nlohmann::json::object()).value("tree", "") == "Vigilant_Breeze";
+        mergedRow_->setVisible(vigilant && !magi.isEmpty());
+        mergedMagus_->clear();
+        mergedMagus_->addItem(magi.isEmpty() ? QString("(none)") : QString("First in slot order (%1)").arg(magi.front()));
+        mergedMagus_->addItems(magi);
+        mergedMagus_->setCurrentIndex(std::max(0, static_cast<int>(magi.indexOf(qs(skills.value("merged", "")))) + 1));
     }
     showModuleAffixes();
     updating_ = wasUpdating;

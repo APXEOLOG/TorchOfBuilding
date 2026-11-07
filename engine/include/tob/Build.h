@@ -296,6 +296,10 @@ struct BuildState {
     // stack count of that Stage; SkillDps sets the stacks inside it. `vigilantPlain` is the build with the Magi not Merged
     // (Elemental Duo's second Magus without Happiest Reunion). Empty without Vigilant Breeze, or with Config "breeze stacks".
     bool vigilant = false;
+    // The Spirit Magus summon you are Merged with: the build's "merged" choice, else the first Magus in Skill Slot order
+    // (Active slots, then Passive), as the Trait Skill picks. Only it is Merged, unless Happiest Reunion merges them all.
+    std::string mergedMagus;
+    double magusMaxLife = 0.0;   // the Spirit Magus table's Life at its level, with Minion Max Life lines
     std::vector<std::pair<int, std::shared_ptr<const BuildState>>> vigilantStages;   // (first stack count, state)
     std::shared_ptr<const BuildState> vigilantPlain;
     double magusGrowthBase = 0.0;       // Growth with no Breeze (Config "spirit magus growth" when set)

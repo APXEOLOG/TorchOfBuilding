@@ -1234,7 +1234,8 @@ int main(int argc, char* argv[]) {
     // Active slots list active skills only, passive slots passive skills only (alpha bug: auras in active slots).
     {
         SkillsEditor slotsEditor(game.skills, game.traits);
-        const auto combos = slotsEditor.findChildren<QComboBox*>();
+        auto combos = slotsEditor.findChildren<QComboBox*>();
+        combos.removeIf([](const QComboBox* c) { return c->objectName() == "mergedMagus"; });   // Vigilant's "Merged with"
         check(combos.size() >= 9 && combos[0]->findText("Precise: Frigid Domain") < 0 && combos[0]->findText("Homing Frost Bolt") > 0 &&
                   combos[5]->findText("Homing Frost Bolt") < 0 && combos[5]->findText("Precise: Frigid Domain") > 0,
               "active and passive slots list their own skills");

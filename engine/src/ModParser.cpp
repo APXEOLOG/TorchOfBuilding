@@ -5560,6 +5560,26 @@ const std::vector<Rule>& vigilantRules() {
         r.push_back(Rule{re(R"(^(?:\[blowing breeze\] )?while in vigilant, for every (\d+) use\(s\) of the ultimate by spirit magi, \+1 to max breeze stacks, up to (\d+) stacks, lasting until reconjuring$)"),
                          vigilant("BlowingPer", 2)});
         r.push_back(Rule{re(R"(^while reconjuring, spirit magi regenerate \(?(?:[\d.]+–)?([\d.]+)\)?% life per second$)"), vigilant("ReconjuringRegen")});
+        r.push_back(Rule{re(R"(^([\d.]+)% of the bonus and additional bonus to life regeneration speed and life regeneration per second is also applied to merged spirit magi$)"),
+                         vigilant("NurturingRegenShare")});
+        // Life regeneration (owner, 2026-11-07): read for a Spirit Magus' Life loop (Vigilant); yours reaches a Merged Magus only
+        // through Nurturing Breeze, auras and Minion lines reach every Magus. No DPS effect of its own.
+        auto regen = [](const char* stat, ModType type, bool minion) {
+            return [=](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                const double sign = m.size() > 2 && m[1].matched && m[1].str() == "-" ? -1.0 : 1.0;
+                Mod mod = make(stat, type, sign * std::stod(m[m.size() - 1].str()));
+                if (minion) mod.requiredTags |= bit(SkillTag::Minion);
+                out.push_back(mod);
+                return true;
+            };
+        };
+        r.push_back(Rule{re(R"(^regenerates \(?(?:[\d.]+–)?([\d.]+)\)?% (?:of )?(?:max )?life per second$)"), regen("LifeRegenPct", ModType::Base, false)});
+        r.push_back(Rule{re(R"(^regenerates \(?(?:[\d.]+–)?([\d.]+)\)? life per second$)"), regen("LifeRegenFlat", ModType::Base, false)});
+        r.push_back(Rule{re(R"(^\+\(?(?:[\d.]+–)?([\d.]+)\)? life regeneration per second\.?$)"), regen("LifeRegenFlat", ModType::Base, false)});
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% minion life regeneration per second$)"), regen("LifeRegenPct", ModType::Base, true)});
+        r.push_back(Rule{re(R"(^([+-])\(?(?:-?[\d.]+–)?-?([\d.]+)\)?% life regeneration speed$)"), regen("LifeRegenSpeed", ModType::Increased, false)});
+        r.push_back(Rule{re(R"(^([+-])\(?(?:[\d.]+–)?([\d.]+)\)?% additional life regeneration speed$)"), regen("LifeRegenSpeed", ModType::Additional, false)});
+        r.push_back(Rule{re(R"(^([+-])\(?(?:[\d.]+–)?([\d.]+)\)?% minion life regeneration speed$)"), regen("LifeRegenSpeed", ModType::Increased, true)});
         return r;
     }();
     return rules;

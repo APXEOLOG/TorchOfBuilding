@@ -203,6 +203,8 @@ private:
     void showCardAt(QWidget* widget, const QPoint& pos);
     nlohmann::json moduleAffixes_ = nlohmann::json::object();   // module_affixes.json
     QGroupBox* moduleBox_;
+    QWidget* mergedRow_;          // Iris's Vigilant Breeze: the Spirit Magus you are Merged with
+    QComboBox* mergedMagus_;
     QFormLayout* moduleForm_;
     QCheckBox* moduleUltimate_;
     std::vector<QComboBox*> moduleBoxes_;

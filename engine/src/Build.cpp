@@ -522,8 +522,22 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     const nlohmann::json fixed = table.value("fixed", nlohmann::json::object());
     s.minionCritRating = fixed.value("Critical strike rating", 0.0);
     s.minionCritDamage = fixed.value("Critical strike damage", 150.0);
+    double hp = 0.0;
     for (const auto& row : table.value("levels", nlohmann::json::array()))
-        if (row.value("level", 0) == std::clamp(s.level, 1, kBaseSkillLevel)) s.minionBaseDamage = row.value("damage", 0.0);
+        if (row.value("level", 0) == std::clamp(s.level, 1, kBaseSkillLevel)) {
+            s.minionBaseDamage = row.value("damage", 0.0);
+            hp = row.value("hp", 0.0);
+        }
+    {
+        const EvalContext lifeCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) | s.tags, 0, &b.config, s.name, nullptr};
+        double inc = 0.0, more = 1.0;
+        for (const Mod& m : b.mods.mods()) {
+            if (m.stat != "MaxLife" || !(m.requiredTags & bit(SkillTag::Minion)) || !b.mods.applies(m, lifeCtx)) continue;
+            if (m.type == ModType::Increased) inc += b.mods.effectiveValue(m, lifeCtx);
+            else if (m.type == ModType::Additional) more *= 1.0 + b.mods.effectiveValue(m, lifeCtx) / 100.0;
+        }
+        b.magusMaxLife = hp * (1.0 + inc / 100.0) * more;
+    }
     double fromLines = kBaseMagusGrowth + b.mods.sum(ModType::Base, {"MagusGrowth"},
                                                      EvalContext{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, s.name, nullptr});
     static const std::regex kEmpowerGrowth(R"(^while the skill lasts, spirit magi within range \+?([\d.]+) initial growth$)");
@@ -588,7 +602,8 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     // and Ultimate on cooldown (Config "merged magus uses empower" / "... ultimate", on by default). Soft Storm's triggered Ultimate
     // needs no choice.
     b.vigilant = b.mods.sum(ModType::Base, {"VigilantBreeze"}, magusCtx) > 0.0 && b.config.flag("in vigilant") &&
-                 !b.config.flag("magus not merged");
+                 !b.config.flag("magus not merged") &&
+                 (b.mergedMagus.empty() || b.mergedMagus == s.name || b.mods.sum(ModType::Base, {"AllMerged"}, magusCtx) > 0.0);
     const bool softStorm = b.vigilant && b.mods.sum(ModType::Base, {"SoftStormEvery"}, magusCtx) > 0.0;
     for (const auto& [kind, name] : named) {
         if (kind == "ultimate" && !fullBloom && !(b.vigilant && (b.config.flag("merged magus uses ultimate") || softStorm))) continue;
@@ -2569,6 +2584,14 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (const nlohmann::json* card = data.skill(b.main.name)) {
             const bool empowerDown = skills.value("magus_empower_down", false);
             const bool growthSet = b.config.var("spirit magus growth").has_value();
+            // The Magus you are Merged with (owner, 2026-11-07): your choice, else the first in Skill Slot order.
+            for (const char* kind : {"active", "passive"})
+                for (const auto& slot : skills.value(kind, nlohmann::json::array())) {
+                    const std::string name = slot.is_object() ? slot.value("name", "") : "";
+                    const nlohmann::json* other = name.empty() ? nullptr : data.skill(name);
+                    if (!other || !(cardTags(*other) & bit(SkillTag::SpiritMagus)) || !(cardTags(*other) & bit(SkillTag::Summon))) continue;
+                    if (b.mergedMagus.empty() || name == skills.value("merged", "")) b.mergedMagus = name;
+                }
             // Vigilant's choices (owner, 2026-11-07), on unless switched off: they are read while loading.
             const nlohmann::json off = arr(cfg, "flags_off");
             if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "VigilantBreeze"; }))

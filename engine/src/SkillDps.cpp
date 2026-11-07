@@ -109,7 +109,7 @@ bool isModelledStat(std::string_view stat) {
         "UltimateCooldownRecovery", "VigilantBreeze", "VigilantDrain", "BreezeGain", "BreezeGainCap", "BreezeLoss",
         "MergedUltimateNoCooldown", "UltimateLifeCost", "UltimateBreeze", "WhisperLife", "WhisperInterval", "WhisperCap", "AllMerged",
         "MergedDamagePerMagus", "WarmestPer", "WarmestPerCap", "MergingStream", "SoftStormEvery", "MagiCannotUseUltimate",
-        "BlowingPer", "BlowingPerCap", "ReconjuringRegen",
+        "BlowingPer", "BlowingPerCap", "ReconjuringRegen", "NurturingRegenShare", "LifeRegenPct", "LifeRegenFlat", "LifeRegenSpeed",
         "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
@@ -5258,6 +5258,31 @@ VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::
     out.cycle = cycles > 0.0 ? cycleTime / cycles : 0.0;
     return out;
 }
+
+// A Merged Magus' Life regeneration, % of Max Life a second (owner, 2026-11-07): the Magi's own 4%, your auras' regeneration
+// (Rejuvenation's flat amount against the Magus' Max Life, Precise: Rejuvenation's %) and Minion lines, all times its Life
+// Regeneration Speed, which takes Minion lines and Nurturing Breeze's share of yours. Your own regeneration reaches it only through
+// Nurturing Breeze's share. ASSUMED: an "additional" bonus counts at the share too.
+double magusRegeneration(const BuildState& build) {
+    const EvalContext magus{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) | build.main.tags, 0, &build.config, build.main.name, nullptr};
+    const EvalContext you{0, 0, &build.config, "", nullptr};
+    const double share = build.mods.sum(ModType::Base, {"NurturingRegenShare"}, magus) / 100.0;
+    double pct = kMagusLifeRegen, flat = 0.0, inc = 0.0, more = 1.0;
+    for (const Mod& m : build.mods.mods()) {
+        if (m.stat != "LifeRegenPct" && m.stat != "LifeRegenFlat" && m.stat != "LifeRegenSpeed") continue;
+        const bool minion = (m.requiredTags & bit(SkillTag::Minion)) != 0;
+        const EvalContext& ctx = minion ? magus : you;
+        if (!build.mods.applies(m, ctx)) continue;
+        const double weight = minion || m.effectStat == "AuraEffect" ? 1.0 : share;
+        const double v = build.mods.effectiveValue(m, ctx) * weight;
+        if (m.stat == "LifeRegenPct") pct += v;
+        else if (m.stat == "LifeRegenFlat") flat += v;
+        else if (m.type == ModType::Increased) inc += v;
+        else if (m.type == ModType::Additional) more *= 1.0 + v / 100.0;
+    }
+    if (build.magusMaxLife > 0.0) pct += flat / build.magusMaxLife * 100.0;
+    return std::max(0.0, pct * (1.0 + inc / 100.0) * more);
+}
 } // namespace
 
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
@@ -5294,7 +5319,7 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
         const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &build.config, build.main.name, nullptr};
         auto stat = [&](const char* name) { return build.mods.sum(ModType::Base, {name}, magusCtx); };
         const double heal = build.config.var("reconjuring life restoration").value_or(kReconjuringHeal) + stat("ReconjuringRegen");
-        const double regen = kMagusLifeRegen + build.config.var("merged magus life regeneration").value_or(0.0);
+        const double regen = magusRegeneration(build) + build.config.var("merged magus life regeneration").value_or(0.0);
         const VigilantLoop loop = vigilantLoop(
             stageOf, [&](double stacks) {
                 const SkillDpsResult& f = first[static_cast<std::size_t>(stageOf(stacks))];
