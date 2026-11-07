@@ -37,6 +37,11 @@ GameData GameData::load(const std::string& dataDir) {
     if (owner.is_object() && d.skills.is_object())
         for (const auto& [name, card] : owner.items())
             if (!name.starts_with("_") && !d.skills.contains(name)) d.skills[name] = card;
+    // Hand-kept game ids of each Synthetic Troop Module's variants (normal, Ultimate, Single-affix).
+    const nlohmann::json moduleIds = readJson(dir + "module_ids_owner.json", false);
+    if (moduleIds.is_object() && d.skills.is_object())
+        for (const auto& [name, ids] : moduleIds.items())
+            if (!name.starts_with("_") && d.skills.contains(name)) d.skills[name]["variant_ids"] = ids;
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
     d.keystones = readJson(dir + "keystones.json", false);

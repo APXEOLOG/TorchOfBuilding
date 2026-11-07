@@ -970,8 +970,15 @@ namespace {
 
 nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann::json& skillData, std::vector<std::string>& notes) {
     std::map<long long, std::string> nameById;
-    for (const auto& [name, card] : skillData.items())
+    std::map<long long, std::string> moduleVariant;   // a Module's Ultimate or Single-affix id: its variant
+    for (const auto& [name, card] : skillData.items()) {
         if (card.contains("id")) nameById[card.value("id", 0LL)] = name;
+        for (const char* variant : {"ultimate", "single"})
+            if (const long long id = card.value("variant_ids", nlohmann::json::object()).value(variant, 0LL)) {
+                nameById[id] = name;
+                moduleVariant[id] = variant;
+            }
+    }
     const nlohmann::json emptySupports = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr, nullptr});
     nlohmann::json active = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr, nullptr});
     nlohmann::json passive = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr});
@@ -1024,6 +1031,9 @@ nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann:
             // A Synthetic Troop Module's random affixes are its Prefix ids (772000018 Haste Protocol); the Skills tab
             // names them from module_affixes.json.
             if (name.starts_with("Module:") && !s.affixIds.empty()) entry["module_affix_ids"] = s.affixIds;
+            // Its variant comes from its id: Ultimate (3 affixes) or Single-affix (1).
+            if (const auto v = moduleVariant.find(s.id); v != moduleVariant.end())
+                entry[v->second == "ultimate" ? "module_ultimate" : "module_single"] = true;
             *skill = entry;
             (*skill)["supports"] = supports;
             if (skill >= &passive[0] && skill <= &passive[3]) (*skill)["enabled"] = true;
@@ -1465,12 +1475,13 @@ std::vector<std::string> applyCharacter(nlohmann::json& build, const Character& 
         for (std::size_t i = 0; i < skills["active"].size() && i < oldActive.size(); ++i) {
             nlohmann::json& a = skills["active"][i];
             if (!a.is_object() || !oldActive[i].is_object() || a.value("name", "") != oldActive[i].value("name", "")) continue;
-            for (const char* key : {"ingredients", "module_affixes", "module_ultimate"}) {
-                // A Module whose affix ids came with this import keeps those (and their count's Ultimate), not the
-                // names set before.
-                if (std::string_view(key) != "ingredients" && a.contains("module_affix_ids")) continue;
-                if (oldActive[i].contains(key)) a[key] = oldActive[i][key];
-            }
+            // A Module keeps the affixes set before only when the log gives none and its variant (from its id) is
+            // the same.
+            const bool sameVariant = a.value("module_ultimate", false) == oldActive[i].value("module_ultimate", false) &&
+                                     a.value("module_single", false) == oldActive[i].value("module_single", false);
+            if (oldActive[i].contains("ingredients")) a["ingredients"] = oldActive[i]["ingredients"];
+            if (oldActive[i].contains("module_affixes") && !a.contains("module_affix_ids") && sameVariant)
+                a["module_affixes"] = oldActive[i]["module_affixes"];
         }
         build["skills"] = skills;
     }

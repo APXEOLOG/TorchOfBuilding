@@ -209,7 +209,7 @@ private:
     QWidget* mergedRow_;          // Iris's Vigilant Breeze: the Spirit Magus you are Merged with
     QComboBox* mergedMagus_;
     QFormLayout* moduleForm_;
-    QCheckBox* moduleUltimate_;
+    QComboBox* moduleVariant_;   // Normal (2 affixes), Ultimate (3), Single-affix (1)
     std::vector<QComboBox*> moduleBoxes_;
     std::string moduleLayout_;
     bool updating_ = false;

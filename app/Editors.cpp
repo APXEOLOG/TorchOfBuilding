@@ -600,23 +600,33 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     magiBox_->hide();
     layout->addWidget(magiBox_);
 
-    // A Synthetic Troop Module's random affixes (2, or 3 on an Ultimate Module): the game log does not give them.
+    // A Synthetic Troop Module's random affixes: 2 on a normal Module, 3 on an Ultimate one (its Ultimate affixes
+    // too), 1 on a Single-affix one (ASSUMED: from the normal affixes). A game import gives the variant by its id.
     moduleBox_ = new QGroupBox("Module affixes");
     moduleBox_->setObjectName("moduleAffixes");
     moduleForm_ = new QFormLayout(moduleBox_);
-    moduleUltimate_ = new QCheckBox("Ultimate Module (3 affixes, Aura Overwrite and Source Code too)");
-    moduleForm_->addRow(moduleUltimate_);
-    connect(moduleUltimate_, &QCheckBox::toggled, this, [this](bool on) {
+    moduleVariant_ = new QComboBox;
+    moduleVariant_->setObjectName("moduleVariant");
+    moduleVariant_->addItem("Normal (2 affixes)", "normal");
+    moduleVariant_->addItem("Ultimate (3 affixes, Aura Overwrite and Source Code too)", "ultimate");
+    moduleVariant_->addItem("Single-affix (1 affix)", "single");
+    moduleForm_->addRow("Variant", moduleVariant_);
+    connect(moduleVariant_, &QComboBox::currentIndexChanged, this, [this] {
         if (updating_ || !build_) return;
         if (nlohmann::json* skill = selectedSkill()) {
-            (*skill)["module_ultimate"] = on;
-            if (!on && skill->contains("module_affixes") && (*skill)["module_affixes"].size() > 2) {
+            const QString variant = moduleVariant_->currentData().toString();
+            skill->erase("module_ultimate");
+            skill->erase("module_single");
+            if (variant != "normal") (*skill)[variant == "ultimate" ? "module_ultimate" : "module_single"] = true;
+            const std::size_t count = variant == "ultimate" ? 3 : variant == "single" ? 1 : 2;
+            if (skill->contains("module_affixes") && (*skill)["module_affixes"].size() > count) {
                 nlohmann::json& list = (*skill)["module_affixes"];
-                list.erase(list.begin() + 2, list.end());
-                for (auto& a : list)
+                list.erase(list.begin() + static_cast<std::ptrdiff_t>(count), list.end());
+            }
+            if (variant != "ultimate" && skill->contains("module_affixes"))
+                for (auto& a : (*skill)["module_affixes"])
                     if (a.is_string() && moduleAffixes_.value(a.get<std::string>(), nlohmann::json::object()).value("ultimate_only", false))
                         a = "";
-            }
             showModuleAffixes();
             emit changed();
         }
@@ -1156,10 +1166,11 @@ void SkillsEditor::showModuleAffixes() {
     moduleBox_->setVisible(module);
     if (!module) return;
     const bool ultimate = skill->value("module_ultimate", false);
-    const std::string layoutKey = skill->value("name", "") + (ultimate ? "|u" : "|n") + std::to_string(selIndex_);
+    const bool single = !ultimate && skill->value("module_single", false);
+    const std::string layoutKey = skill->value("name", "") + (ultimate ? "|u" : single ? "|s" : "|n") + std::to_string(selIndex_);
     const bool wasUpdating = updating_;
     updating_ = true;
-    moduleUltimate_->setChecked(ultimate);
+    moduleVariant_->setCurrentIndex(ultimate ? 1 : single ? 2 : 0);
     if (layoutKey != moduleLayout_) {
         moduleLayout_ = layoutKey;
         while (moduleForm_->rowCount() > 1) moduleForm_->removeRow(1);
@@ -1167,7 +1178,7 @@ void SkillsEditor::showModuleAffixes() {
         QStringList names;
         for (auto it = moduleAffixes_.begin(); it != moduleAffixes_.end(); ++it)
             if (!it.key().starts_with("_") && (ultimate || !it->value("ultimate_only", false))) names << qs(it.key());
-        for (int k = 0; k < (ultimate ? 3 : 2); ++k) {
+        for (int k = 0; k < (ultimate ? 3 : single ? 1 : 2); ++k) {
             auto* combo = new QComboBox;
             combo->addItem("(none)");
             combo->addItems(names);

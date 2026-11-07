@@ -1235,7 +1235,8 @@ int main(int argc, char* argv[]) {
     {
         SkillsEditor slotsEditor(game.skills, game.traits);
         auto combos = slotsEditor.findChildren<QComboBox*>();
-        combos.removeIf([](const QComboBox* c) { return c->objectName() == "mergedMagus"; });   // Vigilant's "Merged with"
+        // Vigilant's "Merged with" and a Module's variant
+        combos.removeIf([](const QComboBox* c) { return c->objectName() == "mergedMagus" || c->objectName() == "moduleVariant"; });
         check(combos.size() >= 9 && combos[0]->findText("Precise: Frigid Domain") < 0 && combos[0]->findText("Homing Frost Bolt") > 0 &&
                   combos[5]->findText("Homing Frost Bolt") < 0 && combos[5]->findText("Precise: Frigid Domain") > 0,
               "active and passive slots list their own skills");
@@ -1792,7 +1793,8 @@ int main(int argc, char* argv[]) {
               "the log's Module affix ids 772000021 and 772000018 are Resistance Protocol and Haste Protocol");
         troopTab.selectSkillForTest("active", 1);
         auto* box = troopTab.findChild<QGroupBox*>("moduleAffixes");
-        const auto picks = box ? box->findChildren<QComboBox*>() : QList<QComboBox*>();
+        auto picks = box ? box->findChildren<QComboBox*>() : QList<QComboBox*>();
+        picks.removeIf([](const QComboBox* c) { return c->objectName() == "moduleVariant"; });
         check(box && !box->isHidden() && picks.size() == 2 && picks[0]->currentText() == "Resistance Protocol" &&
                   picks[1]->findText("Aura Overwrite: Charged Flames") < 0,
               "a Module shows its two affixes; Aura Overwrites only on an Ultimate Module");
@@ -1801,6 +1803,45 @@ int main(int argc, char* argv[]) {
         for (const auto& l : state.lines)
             resist = resist || (l.source == "Module: Resistance Protocol" && l.ok && !l.inert);
         check(resist, "Resistance Protocol's +10% Elemental Resistance reaches you");
+
+        // Module variants (alpha tester, 2026-11-07): the game ids of Punisher's normal (7249), Ultimate (7315) and
+        // Single-affix (7337) Modules all import, with their variant; the Skills tab shows 2, 3 and 1 affix pickers.
+        const std::string variantLog = "ItemChange@ Add Id=7249_a BagNum=0 in PageId=-6 SlotId=1\n"
+                                       "ItemChange@ Add Id=7315_b BagNum=0 in PageId=-6 SlotId=2\n"
+                                       "ItemChange@ Add Id=7337_c BagNum=0 in PageId=-6 SlotId=3\n";
+        const auto variants = gamelog::importCharacter(variantLog, game.skills, nlohmann::json::array(), game.traits, nlohmann::json::object());
+        const nlohmann::json& got = variants.skills["active"];
+        bool allNamed = true;
+        for (int i = 0; i < 3; ++i) allNamed = allNamed && got[i].is_object() && got[i].value("name", "") == "Module: Punisher";
+        check(allNamed && !got[0].contains("module_ultimate") && !got[0].contains("module_single") && got[1].value("module_ultimate", false) &&
+                  got[2].value("module_single", false),
+              "a Module's normal, Ultimate and Single-affix ids (7249, 7315, 7337) import as Punisher with its variant");
+        nlohmann::json variantBuild = {{"skills", {{"main", "Module: Punisher"}, {"active", got}}}};
+        SkillsEditor variantTab(game.skills, game.traits);
+        variantTab.setModuleAffixes(game.moduleAffixes);
+        variantTab.setBuild(&variantBuild);
+        // Each slot's pickers as its own variant has them (the tab may put the main skill's copy first).
+        std::vector<int> pickers, wanted;
+        for (int i = 0; i < 3; ++i) {
+            variantTab.selectSkillForTest("active", i);
+            auto* moduleBox = variantTab.findChild<QGroupBox*>("moduleAffixes");
+            auto boxes = moduleBox ? moduleBox->findChildren<QComboBox*>() : QList<QComboBox*>();
+            boxes.removeIf([](const QComboBox* c) { return c->objectName() == "moduleVariant"; });
+            pickers.push_back(moduleBox ? static_cast<int>(boxes.size()) : -1);
+            const nlohmann::json& m = variantBuild["skills"]["active"][i];
+            wanted.push_back(m.value("module_ultimate", false) ? 3 : m.value("module_single", false) ? 1 : 2);
+        }
+        std::vector<int> sorted = pickers;
+        std::sort(sorted.begin(), sorted.end());
+        check(pickers == wanted && sorted == std::vector<int>{1, 2, 3},
+              "the Skills tab shows 2, 3 and 1 affix pickers on a normal, Ultimate and Single-affix Module");
+        bool everyModule = true;
+        for (const auto& [name, card] : game.skills.items())
+            if (name.starts_with("Module:")) {
+                const nlohmann::json ids = card.value("variant_ids", nlohmann::json::object());
+                everyModule = everyModule && ids.value("ultimate", 0LL) == card.value("id", 0LL) + 66 && ids.value("single", 0LL) == card.value("id", 0LL) + 88;
+            }
+        check(everyModule, "every Module has its Ultimate (id + 66) and Single-affix (id + 88) ids");
     }
 
     // Skills move into the game's slots without changing DPS; canvas supports go to their slots.

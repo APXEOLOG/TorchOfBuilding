@@ -1,0 +1,93 @@
+{
+ "_comment": "Hand-kept (not scraped): the game ids of each Synthetic Troop Module's variants, from an alpha tester's table (2026-11-07). Normal: 2 random affixes, the id tlidb gives (skills.json). Ultimate: 3 random affixes, Ultimate ones too, normal id + 66. Single-affix: 1 random affix, normal id + 88 (Punisher: 7249, 7315, 7337). Merged into the Module cards as variant_ids on load; the game log import reads a Module of any variant.",
+ "Module: Goblin Priest": {
+  "normal": 7231,
+  "ultimate": 7297,
+  "single": 7319
+ },
+ "Module: Trog 2nd General": {
+  "normal": 7232,
+  "ultimate": 7298,
+  "single": 7320
+ },
+ "Module: Dwarven Automaton": {
+  "normal": 7234,
+  "ultimate": 7300,
+  "single": 7322
+ },
+ "Module: Trog Mage": {
+  "normal": 7235,
+  "ultimate": 7301,
+  "single": 7323
+ },
+ "Module: Goblin Priest of Elements": {
+  "normal": 7236,
+  "ultimate": 7302,
+  "single": 7324
+ },
+ "Module: Medium Ember Automaton": {
+  "normal": 7237,
+  "ultimate": 7303,
+  "single": 7325
+ },
+ "Module: Huge Ember Automaton": {
+  "normal": 7238,
+  "ultimate": 7304,
+  "single": 7326
+ },
+ "Module: Ent Great Elder": {
+  "normal": 7239,
+  "ultimate": 7305,
+  "single": 7327
+ },
+ "Module: Ratlin Stormer Captain": {
+  "normal": 7240,
+  "ultimate": 7306,
+  "single": 7328
+ },
+ "Module: Chief Machinist": {
+  "normal": 7241,
+  "ultimate": 7307,
+  "single": 7329
+ },
+ "Module: Lean Phantom": {
+  "normal": 7242,
+  "ultimate": 7308,
+  "single": 7330
+ },
+ "Module: God of Swords": {
+  "normal": 7243,
+  "ultimate": 7309,
+  "single": 7331
+ },
+ "Module: Tyrant": {
+  "normal": 7244,
+  "ultimate": 7310,
+  "single": 7332
+ },
+ "Module: Ichi Storm": {
+  "normal": 7245,
+  "ultimate": 7311,
+  "single": 7333
+ },
+ "Module: Sand Giant": {
+  "normal": 7246,
+  "ultimate": 7312,
+  "single": 7334
+ },
+ "Module: Einherjar Elder Sage": {
+  "normal": 7247,
+  "ultimate": 7313,
+  "single": 7335
+ },
+ "Module: Aember Winged Beast": {
+  "normal": 7248,
+  "ultimate": 7314,
+  "single": 7336
+ },
+ "Module: Punisher": {
+  "normal": 7249,
+  "ultimate": 7315,
+  "single": 7337
+ }
+}
