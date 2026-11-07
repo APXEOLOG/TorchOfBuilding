@@ -6491,6 +6491,10 @@ TEST_CASE("Synthetic Troops, set 2: shotguns, cast buffs, Blitz Strike, resistan
     // "+N Minion Skill Level" raises the skills that summon Minions (tlidb /cn/): Lv. 25 is x1.1^5.
     const double guard = 4 * 1.43 * 300 * 0.54 * 0.5 * crit;
     CHECK(dps(troopBuild("Summon Machine Guard", {"+5 Minion Skill Level"})) == Approx(guard * std::pow(1.1, 5)));
+    // Your auras reach the troops (owner, 2026-11-07): Weapon Amplification Lv. 20, +35% additional Physical Damage.
+    nlohmann::json amplified = troopBuild("Summon Machine Guard");
+    amplified["skills"]["passive"] = {{{"name", "Weapon Amplification"}, {"level", 20}, {"supports", nlohmann::json::array()}}};
+    CHECK(dps(amplified) == Approx(dps(troopBuild("Summon Machine Guard")) * 1.35));
 
     // Ratlin Stormer Captain (all Fire): Blitz Strike every 8 s; Burst Hammer in between, its 3 waves hitting with the
     // Shotgun Effect (later ones at 36%), and the Burst Hammer after each Blitz Strike at +100%.
@@ -8052,6 +8056,10 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
 
     // Breeze: +16% additional damage a stack, adding (Config sets the stacks, and the loop is not run).
     const double plain = magus("Summon Rock Magus", trait, {}, {"in vigilant"}).dps;
+    // "Spirit Magus Skill Damage" lines reach the Magi (the Alchemist legendary's -40%, Whirlwind Tango's -60%).
+    std::vector<const char*> less = trait;
+    less.push_back("-40% additional Spirit Magus Skill Damage");
+    CHECK(magus("Summon Rock Magus", less, {}, {"in vigilant"}).dps == Approx(plain * 0.6));
     CHECK(magus("Summon Rock Magus", trait, {{"breeze stacks", 10}}, noUltimate).dps == Approx(plain * 2.6));
     CHECK(magus("Summon Rock Magus", trait, {{"breeze stacks", 3}}, noUltimate).dps == Approx(plain * 1.48));
     // Artificial Moon: +6 Growth a stack, added to the initial Growth: 17 stacks are 202 Growth, Stage 2.
@@ -8095,6 +8103,19 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
     const char* tango = "The Ultimate of Merged Spirit Magi has no cooldown";
     const SkillDpsResult tangoOnly = magus("Summon Rock Magus", {merge, gain, tango, "-60% additional Spirit Magus Skill Damage"}, {{"breeze stacks", 0}});
     CHECK(said(tangoOnly, "Whirlwind Tango: only the Ultimate"));
+    // Its Empower Skill still comes on its cooldown (owner's clip, 2026-11-07: Gold Rush on and off under Tango).
+    CHECK(said(tangoOnly, "Gold Rush buff (Damage) up"));
+    CHECK_FALSE(said(tangoOnly, "Gold Rush buff (Damage) up 0%"));
+    // Towering Mountains takes 4 frames more a use than its card time / speed (owner's clips, 2026-11-07): 1 / 0.67 s is 45 frames,
+    // so 49 under Tango, 30 / 49 a second (no Gold Rush).
+    CHECK(said(magus("Summon Rock Magus", {merge, gain, tango}, {{"breeze stacks", 0}}, {"merged magus uses empower"}),
+               "Towering Mountains: 0.612 a second"));
+    // Source: "Spirit Magi +30% additional Empower Skill Effect" scales Gold Rush's Euphoria (owner, 2026-11-07).
+    CHECK(said(magus("Summon Rock Magus", {merge, gain, tango, "Spirit Magi +30% additional Empower Skill Effect"}, {{"breeze stacks", 0}}),
+               "Empower Skill Effect x1.30"));
+    // Towering Mountains: 0.2% additional damage for every +1% Attack Speed, all of it (owner: talents' Minion lines count).
+    CHECK(said(magus("Summon Rock Magus", {merge, gain, tango, "+50% Minion Attack and Cast Speed"}, {{"breeze stacks", 0}}),
+               "Towering Mountains: +10.0% additional damage for its +50% Attack Speed"));
     const ParseResult sixty = parseModLine("-60% additional Spirit Magus Skill Damage", "test");
     REQUIRE(sixty.ok);
     CHECK((sixty.mods.at(0).requiredTags & bit(SkillTag::SpiritMagus)) != 0);
@@ -8149,6 +8170,20 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
         CHECK_FALSE(pr.inert);
     }
 
+    // Savage Growth (owner, 2026-11-07): each Magus counts its own uses; after 8, +150 Growth falling to +60 over 5 s, then 8 more.
+    {
+        const char* buff = "Gains a buff when Minions summoned by the supported skill cast skills 8 time(s). Lasts 5 s. You will not receive another buff while the buff is active";
+        const char* growth = "While a buff is active, Spirit Magi +150 initial Growth. The buff will reduce to +60 in 5s";
+        const SkillDpsResult savage = magus("Summon Rock Magus", {buff, growth}, {}, {"in vigilant"});
+        CHECK(said(savage, "Savage Growth: its buff up"));
+        // Its Growth reaches Stage 2 (+30% Enhanced chance) part of the time: more DPS than without it, less than always at Stage 2.
+        CHECK(savage.dps > plain);
+        CHECK(savage.dps < magus("Summon Rock Magus", {"+150 initial Growth for Spirit Magi"}, {}, {"in vigilant"}).dps);
+        const ParseResult parsed = parseModLine(buff, "test");
+        REQUIRE(parsed.ok);
+        CHECK(parsed.mods.at(0).stat == "SavageGrowthUses");
+    }
+
     // The Magus you are Merged with: your choice ("merged"), else the first in Skill Slot order. The others are plain Magi.
     auto pair = [&](const char* merged) {
         nlohmann::json build = attackBuild(false, false);
@@ -8169,6 +8204,20 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
     CHECK(calculateMainSkillDps(pair("Summon Rock Magus")).dps == Approx(plain * 2.6));
 }
 
+TEST_CASE("Spirit Magus Ultimate and Enhanced Skill damage lines (2026-11-07)") {
+    for (const auto& [line, type, tag] : {std::tuple{"+81% Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate.", ModType::Increased, SkillTag::Ultimate},
+                                          {"+(10–13)% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate", ModType::Additional, SkillTag::Ultimate},
+                                          {"+12% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills", ModType::Additional,
+                                           SkillTag::EnhancedSkill}}) {
+        const ParseResult p = parseModLine(line, "test");
+        REQUIRE(p.ok);
+        REQUIRE_FALSE(p.inert);
+        CHECK(p.mods.at(0).type == type);
+        CHECK((p.mods.at(0).requiredTags & bit(tag)) != 0);
+        CHECK((p.mods.at(0).requiredTags & bit(SkillTag::Minion)) != 0);
+    }
+}
+
 TEST_CASE("Attack and Spell lines reach either kind of skill (2026-11-07)") {
     const ParseResult both = parseModLine("+115 Attack and Spell Critical Strike Rating", "test");
     REQUIRE(both.ok);
@@ -8177,4 +8226,68 @@ TEST_CASE("Attack and Spell lines reach either kind of skill (2026-11-07)") {
     CHECK(skillWith("Test Spark", {"+500 Attack and Spell Critical Strike Rating"}).critChance ==
           Approx(skillWith("Test Spark", {"+500 Spell Critical Strike Rating"}).critChance));
 }
+
+
+TEST_CASE("Spirit Magi in the map share one cap (owner, 2026-11-07)") {
+    GameData data = attackData();
+    data.minions = gameData().minions;
+    for (const char* n : {"Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Summon Erosion Magus", "Scattered Mud",
+                          "Bleak Grass", "Withering Payback"})
+        data.skills[n] = *gameData().skill(n);
+    // Rock in an Active slot, Erosion in a Passive one; both can summon 2.
+    auto load = [&](std::vector<const char*> lines, int rockOut = -1, int erosionOut = -1) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Summon Rock Magus";
+        build["skills"]["active"][0] = {{"name", "Summon Rock Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        build["skills"]["passive"] = {{{"name", "Summon Erosion Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}}};
+        if (rockOut >= 0) build["skills"]["active"][0]["magi_out"] = rockOut;
+        if (erosionOut >= 0) build["skills"]["passive"][0]["magi_out"] = erosionOut;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Max Summonable Spirit Magi of Spirit Magus Skills +1"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return loadBuild(data, build);
+    };
+    using Out = std::vector<std::pair<std::string, int>>;
+    // 2 in the map: the first skill in slot order takes both.
+    const BuildState two = load({});
+    CHECK(two.magiCap == 2);
+    CHECK(two.magiInMap == Out{{"Summon Rock Magus", 2}, {"Summon Erosion Magus", 0}});
+    CHECK(two.main.troops == 2);
+    CHECK(two.config.var("spirit magi") == Approx(2.0));
+    // The Alchemist legendary's +1: the third goes to Erosion.
+    const BuildState three = load({"+1 to Max Spirit Magi In Map", "-40% additional Spirit Magus Skill Damage"});
+    CHECK(three.magiCap == 3);
+    CHECK(three.magiInMap == Out{{"Summon Rock Magus", 2}, {"Summon Erosion Magus", 1}});
+    CHECK(three.config.var("spirit magi") == Approx(3.0));
+    // Your choice: 1 Rock leaves room for an Erosion; more than a skill can summon or than fits stays within both.
+    CHECK(load({}, 1).magiInMap == Out{{"Summon Rock Magus", 1}, {"Summon Erosion Magus", 1}});
+    CHECK(load({}, 0, 3).magiInMap == Out{{"Summon Rock Magus", 0}, {"Summon Erosion Magus", 2}});
+    CHECK(calculateMainSkillDps(load({}, 1)).dps == Approx(calculateMainSkillDps(two).dps / 2.0));
+    CHECK(calculateMainSkillDps(load({}, 0)).dps == Approx(0.0));
+}
+
+TEST_CASE("A Spirit Magus in an Active slot is a Passive skill; your auras reach the Magi (owner, 2026-11-07)") {
+    GameData data = attackData();
+    data.minions = gameData().minions;
+    for (const char* n : {"Summon Rock Magus", "Shattered Stone", "Rock Blast", "Gold Rush", "Towering Mountains", "Weapon Amplification"})
+        data.skills[n] = *gameData().skill(n);
+    auto load = [&](std::vector<const char*> lines, bool aura = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Summon Rock Magus";
+        build["skills"]["active"][0] = {{"name", "Summon Rock Magus"}, {"level", 13}, {"supports", nlohmann::json::array()}};
+        build["skills"]["passive"] = nlohmann::json::array();
+        if (aura) build["skills"]["passive"].push_back({{"name", "Weapon Amplification"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return loadBuild(data, build);
+    };
+    // The game's tooltip: Lv. 13+5 with Lady's Tears' "+1 Passive Skill Level" among the five.
+    CHECK(load({"+1 Passive Skill Level"}).main.level == load({}).main.level + 1);
+    CHECK(load({"+1 Active Skill Level"}).main.level == load({}).main.level);
+    // Weapon Amplification's "you and allies": +35% additional Physical Damage (Lv. 20) on the Rock Magus' Physical hits.
+    CHECK(calculateMainSkillDps(load({}, true)).dps == Approx(calculateMainSkillDps(load({})).dps * 1.35));
+}
+
+
 

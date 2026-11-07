@@ -512,10 +512,23 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
 // most 2 in a map; Empower Effect scales the Growth, as the Euphoria's other lines; the Ultimate stays out until Iris's
 // Full Bloom is modelled. An Enhanced proc lands its hits across one use's time (dummy clips, 2026-11-04, ASSUMED): twice
 // the card's hits, three for Thunderlight Arrow; SkillDps takes off the use that back-to-back procs share. Left out until
-// ruled: Savage Growth's buff, Permafrost Cast's Frostbite, Towering Mountains' Attack Speed line, Frost Release's Stage 4 trigger, Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
+// ruled: Savage Growth's buff, Permafrost Cast's Frostbite, Frost Release's Stage 4 trigger, Blazing Spin's Crit Damage stacks, Gold Rush's boss bonus, Withering Payback's triggers, Permafrost
 // Cast's Frostbite Rating bonus, Bleak Grass's Erosion taken, Thunderlight Arrow's Projectile Quantity bonus.
 constexpr double kBaseMagusGrowth = 100.0, kMaxMagusGrowth = 1000.0;
 constexpr int kMaxSpiritMagiInMap = 2;
+// How many Magi a summon skill can have out: 1, +1 per "Max Summonable" line (Socialite, its own Elemental Duo).
+int magusSummonable(const BuildState& b, const std::string& skill) {
+    const EvalContext ctx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, skill, nullptr};
+    double extra = b.mods.sum(ModType::Base, {"MagusSummonable"}, ctx);
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "MaxSummonableMinions" && m.skillScope == skill) extra += m.value;
+    return std::max(1, 1 + static_cast<int>(extra));
+}
+// The map's cap on Spirit Magi, across every summon skill (owner, 2026-11-07): 2, +1 per "Max Spirit Magi In Map" line.
+int magiMapCap(const BuildState& b) {
+    const EvalContext ctx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, "", nullptr};
+    return std::max(1, kMaxSpiritMagiInMap + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSpiritMagi"}, ctx)));
+}
 void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, bool empowerDown) {
     MainSkill& s = b.main;
     const nlohmann::json table = data.minions.value("spirit_magus", nlohmann::json::object());
@@ -559,21 +572,24 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     for (const Mod& m : b.mods.mods())
         if (m.stat == "MagusGrowth" && m.per && m.per->var == "breeze stacks") b.magusGrowthPerBreeze += m.value;
     b.magusGrowthSet = b.config.var("spirit magus growth").has_value();
+    // A Stage state's extra Growth (SkillDps averages Breeze and Savage Growth's buff over the time).
+    fromLines += b.config.var("extra magus growth").value_or(0.0);
     b.magusGrowthBase = b.magusGrowthSet ? *b.config.var("spirit magus growth")
-                                         : fromLines - b.magusGrowthPerBreeze * b.config.var("breeze stacks").value_or(0.0);
+                                         : fromLines - b.magusGrowthPerBreeze * b.config.var("breeze stacks").value_or(0.0) -
+                                               b.config.var("extra magus growth").value_or(0.0);
     const double growth = std::clamp(b.config.var("spirit magus growth").value_or(fromLines), kBaseMagusGrowth, kMaxMagusGrowth);
     b.config.vars["spirit magus growth"] = growth;
     s.magusStage = std::min(5, static_cast<int>(growth / 100.0));
     b.config.vars["spirit magus stage"] = s.magusStage;
     s.troopsAutoSummon = true;
-    // Socialite: +1 Summonable and +1 to the map's cap (owner, 2026-11-04).
+    // Socialite: +1 Summonable and +1 to the map's cap (owner, 2026-11-04). The cap is the map's, shared by every summon skill
+    // (owner, 2026-11-07): BuildState::magiInMap.
     const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, s.name, nullptr};
-    double extra = b.mods.sum(ModType::Base, {"MagusSummonable"}, magusCtx);
-    for (const Mod& m : b.mods.mods())
-        if (m.stat == "MaxSummonableMinions" && m.skillScope == s.name) extra += m.value;
-    const int inMap = kMaxSpiritMagiInMap + static_cast<int>(b.mods.sum(ModType::Base, {"MaxSpiritMagi"}, magusCtx));
-    s.troops = std::clamp(1 + static_cast<int>(extra), 1, inMap);
-    b.config.vars.try_emplace("spirit magi", s.troops);
+    const auto out = std::ranges::find(b.magiInMap, s.name, &std::pair<std::string, int>::first);
+    s.troops = out != b.magiInMap.end() ? out->second : std::clamp(magusSummonable(b, s.name), 1, magiMapCap(b));
+    int total = 0;
+    for (const auto& [name, n] : b.magiInMap) total += n;
+    b.config.vars.try_emplace("spirit magi", b.magiInMap.empty() ? s.troops : total);
 
     static const std::regex kNamed(R"(^(Base Skill|Enhanced Skill|Empower Skill|Ultimate): (.+?)\.?$)");
     static const std::regex kConverts(R"(^converts 100% of (?:spirit magi's )?physical damage to (\w+) damage(?: for spirit magi)?\.?$)");
@@ -691,7 +707,10 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             static const std::regex kThisSkill(R"( for this skill$)");
             n = std::regex_replace(std::regex_replace(n, kLasting, ""), kThisSkill, "");
             for (const Mod& mod : parseModLine(n, "Minion skill: " + m.name).mods) {
-                const bool damage = (mod.stat == "Damage" || mod.stat == "HitDamage") && !mod.per && mod.conditions.empty();
+                // Towering Mountains' "0.2% additional damage for this skill for every +1% Attack Speed" (owner, 2026-11-07): SkillDps
+                // counts the Magus' Attack Speed.
+                const bool perSpeed = mod.per && mod.per->var == "attack speed";
+                const bool damage = (mod.stat == "Damage" || mod.stat == "HitDamage") && (!mod.per || perSpeed) && mod.conditions.empty();
                 const bool buff = mod.stat == "CritRating" || mod.stat == "AttackSpeed" || mod.stat == "CastSpeed" ||
                                   mod.stat == "Speed" || mod.stat == "Penetration";
                 if (damage || (empower && buff)) lines.push_back(mod);
@@ -1976,8 +1995,12 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         const std::string name = s.value("name", "");
         b.activeSkills.push_back(name);
         const nlohmann::json* card = data.skill(name);
-        // A Focus skill worked out for its strike stays a Passive skill.
-        TagMask tags = (card ? cardTags(*card) : 0) | bit(s.value("passive", false) ? SkillTag::Passive : SkillTag::Active);
+        // A Focus skill worked out for its strike stays a Passive skill. So does a Spirit Magus in an Active slot (Iris's
+        // base traits): the game's tooltip counts "+1 Passive Skill Level" for it there (owner, 2026-11-07: Lv. 13+5).
+        const bool passiveMagus = card && card->value("category", "") == "passive" &&
+                                  (cardTags(*card) & bit(SkillTag::SpiritMagus)) && (cardTags(*card) & bit(SkillTag::Summon));
+        TagMask tags = (card ? cardTags(*card) : 0) |
+                       bit(s.value("passive", false) || passiveMagus ? SkillTag::Passive : SkillTag::Active);
         if (name == realMain) tags |= bit(SkillTag::Main);
         if ((tags & bit(SkillTag::Focus)) && !s.value("passive", false)) b.config.flags.try_emplace("focus skill in active slot", true);
         // Iris puts a Spirit Magus in an Active slot (her base traits): its Origin counts there as in a Passive slot.
@@ -2584,19 +2607,32 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (const nlohmann::json* card = data.skill(b.main.name)) {
             const bool empowerDown = skills.value("magus_empower_down", false);
             const bool growthSet = b.config.var("spirit magus growth").has_value();
-            // The Magus you are Merged with (owner, 2026-11-07): your choice, else the first in Skill Slot order.
+            // Spirit Magi in the map (owner, 2026-11-07): one cap across the summon skills; each has the count you chose, else
+            // all it can summon, in Skill Slot order until the cap is reached.
+            b.magiCap = magiMapCap(b);
+            int used = 0;
             for (const char* kind : {"active", "passive"})
                 for (const auto& slot : skills.value(kind, nlohmann::json::array())) {
                     const std::string name = slot.is_object() ? slot.value("name", "") : "";
                     const nlohmann::json* other = name.empty() ? nullptr : data.skill(name);
                     if (!other || !(cardTags(*other) & bit(SkillTag::SpiritMagus)) || !(cardTags(*other) & bit(SkillTag::Summon))) continue;
-                    if (b.mergedMagus.empty() || name == skills.value("merged", "")) b.mergedMagus = name;
+                    if (std::string_view(kind) == "passive" && !slot.value("enabled", true)) continue;
+                    if (std::ranges::find(b.magiInMap, name, &std::pair<std::string, int>::first) != b.magiInMap.end()) continue;
+                    int n = magusSummonable(b, name);
+                    if (slot.contains("magi_out") && slot["magi_out"].is_number()) n = std::clamp(slot["magi_out"].get<int>(), 0, n);
+                    n = std::clamp(n, 0, b.magiCap - used);
+                    used += n;
+                    b.magiInMap.emplace_back(name, n);
                 }
+            // The Magus you are Merged with (owner, 2026-11-07): your choice, else the first in Skill Slot order with one out.
+            for (const auto& [name, n] : b.magiInMap)
+                if (n > 0 && (b.mergedMagus.empty() || name == skills.value("merged", ""))) b.mergedMagus = name;
             // Vigilant's choices (owner, 2026-11-07), on unless switched off: they are read while loading.
             const nlohmann::json off = arr(cfg, "flags_off");
             if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "VigilantBreeze"; }))
                 for (const char* f : {"in vigilant", "merged magus uses empower", "merged magus uses ultimate"})
-                    b.config.flags.try_emplace(f, std::ranges::find(off, nlohmann::json(f)) == off.end());
+                    if (std::ranges::find(off, nlohmann::json(f)) != off.end()) b.config.flags[f] = false;
+                    else b.config.flags.try_emplace(f, true);
             loadMagus(b, data, *card, empowerDown);
             if (!empowerDown && !growthSet && b.magusEmpowerUptime < 1.0) {
                 nlohmann::json down = build;
@@ -2604,31 +2640,39 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 down["skills"]["magus_empower_down"] = true;
                 b.magusEmpowerDown = std::make_shared<BuildState>(loadBuild(data, down));
             }
-            // The Vigilant states (owner, 2026-11-07): one per Stage the Breeze stacks reach, and the Magi not Merged.
+            // Growth that comes and goes (owner, 2026-11-07): a state per Stage that Breeze (Vigilant) and Savage Growth's buff reach.
             const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &b.config, b.main.name, nullptr};
             const auto magusStat = [&](const char* stat) { return b.mods.sum(ModType::Base, {stat}, magusCtx); };
-            if (b.vigilant && !empowerDown && !skills.value("vigilant_pass", false)) {
-                const int most = static_cast<int>(magusStat("BreezeGainCap") + magusStat("WhisperCap") + magusStat("WarmestPerCap") +
-                                                  magusStat("BlowingPerCap"));
-                auto stage = [&](int stacks) {
-                    const double g = std::clamp(b.magusGrowthBase + b.magusGrowthPerBreeze * stacks, kBaseMagusGrowth, kMaxMagusGrowth);
-                    return std::min(5, static_cast<int>(g / 100.0));
+            auto variant = [&](const char* pass, const std::function<void(nlohmann::json&)>& change) {
+                nlohmann::json v = build;
+                v["skills"] = skills;
+                v["skills"][pass] = true;
+                if (!v.contains("config")) v["config"] = nlohmann::json::object();
+                change(v["config"]);
+                return std::make_shared<BuildState>(loadBuild(data, v));
+            };
+            if (!empowerDown && !growthSet && !skills.value("growth_pass", false)) {
+                double most = magusStat("SavageGrowthUses") > 0.0 ? magusStat("SavageGrowthFrom") : 0.0;
+                if (b.vigilant && !b.config.var("breeze stacks"))
+                    most += b.magusGrowthPerBreeze * (magusStat("BreezeGainCap") + magusStat("WhisperCap") + magusStat("WarmestPerCap") +
+                                                      magusStat("BlowingPerCap"));
+                else if (b.vigilant) most += b.magusGrowthPerBreeze * *b.config.var("breeze stacks");
+                auto stage = [&](double extra) {
+                    return std::min(5, static_cast<int>(std::clamp(b.magusGrowthBase + extra, kBaseMagusGrowth, kMaxMagusGrowth) / 100.0));
                 };
-                auto variant = [&](const std::function<void(nlohmann::json&)>& change) {
-                    nlohmann::json v = build;
-                    v["skills"] = skills;
-                    v["skills"]["vigilant_pass"] = true;
-                    if (!v.contains("config")) v["config"] = nlohmann::json::object();
-                    change(v["config"]);
-                    return std::make_shared<BuildState>(loadBuild(data, v));
-                };
-                for (int n = 0, last = -1; n <= std::max(0, most) && !b.config.var("breeze stacks"); ++n)
-                    if (const int k = growthSet ? 0 : stage(n); k != last) {
-                        last = k;
-                        b.vigilantStages.emplace_back(n, variant([n](nlohmann::json& c) { c["vars"]["breeze stacks"] = n; }));
-                    }
+                if (most > 0.0 || b.vigilant)
+                    for (int e = 0, last = -1; e <= static_cast<int>(std::ceil(most)); ++e)
+                        if (const int k = stage(e); k != last) {
+                            last = k;
+                            b.magusGrowthStages.emplace_back(e, variant("growth_pass", [e](nlohmann::json& c) {
+                                c["vars"]["extra magus growth"] = e;
+                                c["vars"]["breeze stacks"] = 0;   // its Growth is in the extra; SkillDps sets the stacks
+                            }));
+                        }
+            }
+            if (b.vigilant && !empowerDown && !skills.value("vigilant_pass", false) && !skills.value("growth_pass", false)) {
                 if (magusStat("AllMerged") <= 0.0 && b.main.troops > 1)
-                    b.vigilantPlain = variant([](nlohmann::json& c) {
+                    b.vigilantPlain = variant("vigilant_pass", [](nlohmann::json& c) {
                         if (!c.contains("flags")) c["flags"] = nlohmann::json::array();
                         c["flags"].push_back("magus not merged");
                     });

@@ -582,8 +582,23 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         else skills["merged"] = mergedMagus_->itemText(index).toStdString();
         emit changed();
     });
+    // Spirit Magi in the map (owner, 2026-11-07): 2 across every summon skill (+1 per "Max Spirit Magi In Map" line); you choose
+    // how many of each are out, "auto" fills them in Skill Slot order.
+    magiBox_ = new QGroupBox("Spirit Magi in map");
+    magiBox_->setObjectName("magiInMap");
+    auto* magiLayout = new QVBoxLayout(magiBox_);
+    auto* magiNote = new QLabel("At most 2 across all summon skills, +1 for each \"Max Spirit Magi In Map\" line. \"auto\": as many as the skill "
+                                "can summon, in Skill Slot order, until the map is full.");
+    magiNote->setWordWrap(true);
+    magiLayout->addWidget(magiNote);
+    auto* magiRows = new QWidget;
+    magiForm_ = new QFormLayout(magiRows);
+    magiForm_->setContentsMargins(0, 0, 0, 0);
+    magiLayout->addWidget(magiRows);
     mergedRow_->hide();
-    layout->addWidget(mergedRow_);
+    magiLayout->addWidget(mergedRow_);
+    magiBox_->hide();
+    layout->addWidget(magiBox_);
 
     // A Synthetic Troop Module's random affixes (2, or 3 on an Ultimate Module): the game log does not give them.
     moduleBox_ = new QGroupBox("Module affixes");
@@ -1086,6 +1101,42 @@ void SkillsEditor::refresh() {
             }
         const bool vigilant = build_->value("traits", nlohmann::json::object()).value("tree", "") == "Vigilant_Breeze";
         mergedRow_->setVisible(vigilant && !magi.isEmpty());
+        magiBox_->setVisible(!magi.isEmpty());
+        auto outOf = [&](const QString& name) {
+            for (nlohmann::json* list : {&active, &passive})
+                for (auto& s : *list)
+                    if (s.is_object() && qs(s.value("name", "")) == name)
+                        return s.contains("magi_out") && s["magi_out"].is_number() ? s["magi_out"].get<int>() : -1;
+            return -1;
+        };
+        if (magi == magiShown_) {
+            for (int row = 0; row < magiForm_->rowCount(); ++row)
+                if (auto* spin = qobject_cast<QSpinBox*>(magiForm_->itemAt(row, QFormLayout::FieldRole)->widget()))
+                    spin->setValue(outOf(magi[row]));
+        } else {
+        magiShown_ = magi;
+        while (magiForm_->rowCount() > 0) magiForm_->removeRow(0);
+        for (const QString& name : magi) {
+            auto* spin = new QSpinBox;
+            spin->setRange(-1, 3);
+            spin->setSpecialValueText("auto");
+            spin->setValue(outOf(name));
+            spin->setToolTip("How many of this skill's Spirit Magi are out (kept to what it can summon and to the map's cap)");
+            connect(spin, &QSpinBox::valueChanged, this, [this, name](int value) {
+                if (updating_ || !build_) return;
+                nlohmann::json& sk = (*build_)["skills"];
+                for (const char* kind : {"active", "passive"})
+                    for (auto& s : arrayAt(sk, kind))
+                        if (s.is_object() && qs(s.value("name", "")) == name) {
+                            if (value < 0) s.erase("magi_out");
+                            else s["magi_out"] = value;
+                            emit changed();
+                            return;
+                        }
+            });
+            magiForm_->addRow(name + ":", spin);
+        }
+        }
         mergedMagus_->clear();
         mergedMagus_->addItem(magi.isEmpty() ? QString("(none)") : QString("First in slot order (%1)").arg(magi.front()));
         mergedMagus_->addItems(magi);

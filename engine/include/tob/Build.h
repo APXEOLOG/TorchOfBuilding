@@ -292,17 +292,24 @@ struct BuildState {
     std::shared_ptr<const BuildState> magusEmpowerDown;
     double magusEmpowerUptime = 1.0;
     // Iris's Vigilant Breeze (owner, 2026-11-07): the Merged Magi's Life loop sets their Breeze stacks and the time they are
-    // Reconjuring (no skills). Breeze adds Growth, so each Stage the stacks reach is a state of its own, loaded at the first
-    // stack count of that Stage; SkillDps sets the stacks inside it. `vigilantPlain` is the build with the Magi not Merged
-    // (Elemental Duo's second Magus without Happiest Reunion). Empty without Vigilant Breeze, or with Config "breeze stacks".
+    // Reconjuring (no skills). `vigilantPlain` is the build with the Magi not Merged (Elemental Duo's second Magus without
+    // Happiest Reunion).
     bool vigilant = false;
+    std::shared_ptr<const BuildState> vigilantPlain;
     // The Spirit Magus summon you are Merged with: the build's "merged" choice, else the first Magus in Skill Slot order
     // (Active slots, then Passive), as the Trait Skill picks. Only it is Merged, unless Happiest Reunion merges them all.
     std::string mergedMagus;
     double magusMaxLife = 0.0;   // the Spirit Magus table's Life at its level, with Minion Max Life lines
-    std::vector<std::pair<int, std::shared_ptr<const BuildState>>> vigilantStages;   // (first stack count, state)
-    std::shared_ptr<const BuildState> vigilantPlain;
-    double magusGrowthBase = 0.0;       // Growth with no Breeze (Config "spirit magus growth" when set)
+    // Spirit Magi in the map (owner, 2026-11-07): 2 across all summon skills, +1 per "Max Spirit Magi In Map" line. Each skill
+    // has the count you choose (its slot's "magi_out"), else as many as it can summon, in Skill Slot order (Active, then Passive),
+    // until the cap is reached. (skill, Magi out) in slot order.
+    std::vector<std::pair<std::string, int>> magiInMap;
+    int magiCap = 0;
+    // Growth that comes and goes (owner, 2026-11-07): Vigilant Breeze's stacks (Artificial Moon) and Savage Growth's buff. Each
+    // Stage that extra Growth reaches is a state of its own, loaded at the first extra Growth of that Stage; SkillDps sets the
+    // Growth inside it and averages over the time. Empty without such Growth, or with Config "spirit magus growth".
+    std::vector<std::pair<double, std::shared_ptr<const BuildState>>> magusGrowthStages;   // (first extra Growth, state)
+    double magusGrowthBase = 0.0;       // Growth with no Breeze or buff (Config "spirit magus growth" when set)
     double magusGrowthPerBreeze = 0.0;  // Artificial Moon's +6 Growth a stack
     bool magusGrowthSet = false;
     // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and

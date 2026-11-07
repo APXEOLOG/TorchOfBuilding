@@ -164,7 +164,7 @@ const char* kEngineVars[] = {
     "icy blades hitting the dummy", "mobility cast time", "metres moved per second", "spirit magus growth",
     "metres from the dummy", "laceration stacks", "evasions in the last 10 s", "troop life lost", "life consumed recently",
     "tenacity blessing on enemy", "mana consumed recently", "breeze stacks", "reconjuring life restoration",
-    "merged magus life regeneration",
+    "merged magus life regeneration", "two attributes equal",
 };
 
 QDoubleSpinBox* autoSpin(double value) {

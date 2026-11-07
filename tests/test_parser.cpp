@@ -1793,8 +1793,13 @@ TEST_CASE("Prophet: Mind Blade's lines read the Wand or Tin Staff switch") {
 TEST_CASE("A Spirit Magus' own Enhanced Skill and Ultimate damage has no effect on yours") {
     CHECK(parseModLine("+68% additional Spirit Magus Enhanced Skill Damage and Ailment Damage dealt by Enhanced Skills").mods.at(0).requiredTags &
           bit(SkillTag::Minion));
-    CHECK(parseModLine("+53% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate when any two of "
-                       "Strength, Dexterity, and Intelligence are equal").inert);
+    // Scale of Original Sin (2026-11-07): the Magi's Ultimates, while two of your attributes are equal.
+    const ParseResult equal = parseModLine("+53% additional Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate when any two of "
+                                           "Strength, Dexterity, and Intelligence are equal");
+    REQUIRE(equal.ok);
+    CHECK_FALSE(equal.inert);
+    CHECK((equal.mods.at(0).requiredTags & bit(SkillTag::Ultimate)) != 0);
+    CHECK(equal.mods.at(0).conditions.at(0).var == "two attributes equal");
 }
 
 TEST_CASE("Owner's rulings of 2026-11-03: the lines they settle") {

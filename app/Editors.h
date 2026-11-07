@@ -203,6 +203,9 @@ private:
     void showCardAt(QWidget* widget, const QPoint& pos);
     nlohmann::json moduleAffixes_ = nlohmann::json::object();   // module_affixes.json
     QGroupBox* moduleBox_;
+    QGroupBox* magiBox_;          // Spirit Magi in the map: how many of each summon skill's Magi are out (2 across them all)
+    QFormLayout* magiForm_;
+    QStringList magiShown_;       // the skills magiForm_ has rows for (rebuilt only when they change, never under a spin box's own signal)
     QWidget* mergedRow_;          // Iris's Vigilant Breeze: the Spirit Magus you are Merged with
     QComboBox* mergedMagus_;
     QFormLayout* moduleForm_;

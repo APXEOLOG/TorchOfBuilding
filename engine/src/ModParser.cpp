@@ -5560,6 +5560,50 @@ const std::vector<Rule>& vigilantRules() {
         r.push_back(Rule{re(R"(^(?:\[blowing breeze\] )?while in vigilant, for every (\d+) use\(s\) of the ultimate by spirit magi, \+1 to max breeze stacks, up to (\d+) stacks, lasting until reconjuring$)"),
                          vigilant("BlowingPer", 2)});
         r.push_back(Rule{re(R"(^while reconjuring, spirit magi regenerate \(?(?:[\d.]+–)?([\d.]+)\)?% life per second$)"), vigilant("ReconjuringRegen")});
+        // "+81% Spirit Magus Ultimate Damage and Ailment Damage dealt by Ultimate" (God of Machines), and its "additional" and Enhanced
+        // Skill forms: the Magi's Ultimates or Enhanced Skills. Scale of Original Sin's "when any two of Strength, Dexterity, and
+        // Intelligence are equal": your attributes ("two attributes equal").
+        r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% (additional )?spirit magus (ultimate|enhanced skill) damage and ailment damage dealt by (?:ultimate|enhanced skills)( when any two of strength, dexterity,? and intelligence are equal)?\.?$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("Damage", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus) |
+                                                 bit(m[3].str() == "ultimate" ? SkillTag::Ultimate : SkillTag::EnhancedSkill);
+                             if (m[4].matched) mod.conditions.push_back(Condition{"", false, "two attributes equal", 1.0});
+                             out.push_back(mod);
+                             return true;
+                         }});
+        // Source (Alchemist core): "Spirit Magi +30% additional Empower Skill Effect": the Magi's Empower Skills' buffs (owner,
+        // 2026-11-07: Gold Rush's Euphoria x1.40 in his clip, 30% x 1.3).
+        r.push_back(Rule{re(R"(^spirit magi \+?([\d.]+)% (additional )?empower skill effect$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod mod = make("EmpowerEffect", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             mod.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             out.push_back(mod);
+                             return true;
+                         }});
+        // Savage Growth (owner, 2026-11-07): each Magus counts its own 8 uses (an Ultimate too); the buff's Growth falls over its 5 s.
+        r.push_back(Rule{re(R"(^gains a buff when minions summoned by the supported skill cast skills (\d+) time\(s\)\. lasts ([\d.]+) ?s\. you will not receive another buff while the buff is active$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod uses = make("SavageGrowthUses", ModType::Base, std::stod(m[1].str()));
+                             uses.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             Mod lasts = uses;
+                             lasts.stat = "SavageGrowthSeconds";
+                             lasts.value = std::stod(m[2].str());
+                             out.push_back(uses);
+                             out.push_back(lasts);
+                             return true;
+                         }});
+        r.push_back(Rule{re(R"(^while a buff is active, spirit magi \+([\d.]+) initial growth\. the buff will reduce to \+([\d.]+) in ([\d.]+) ?s$)"),
+                         [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                             Mod from = make("SavageGrowthFrom", ModType::Base, std::stod(m[1].str()));
+                             from.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
+                             Mod to = from;
+                             to.stat = "SavageGrowthTo";
+                             to.value = std::stod(m[2].str());
+                             out.push_back(from);
+                             out.push_back(to);
+                             return true;
+                         }});
         r.push_back(Rule{re(R"(^([\d.]+)% of the bonus and additional bonus to life regeneration speed and life regeneration per second is also applied to merged spirit magi$)"),
                          vigilant("NurturingRegenShare")});
         // Life regeneration (owner, 2026-11-07): read for a Spirit Magus' Life loop (Vigilant); yours reaches a Merged Magus only

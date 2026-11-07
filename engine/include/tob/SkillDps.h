@@ -125,6 +125,7 @@ struct SkillDpsResult {
     double castsPerSecond = 0.0;
     double magusEnhancedPerSecond = 0.0;   // a Spirit Magus' Enhanced Skill uses a second (each Magus)
     double magusUltimatePerSecond = 0.0;   // its Ultimates a second
+    double magusUsesPerSecond = 0.0;       // all its skill uses a second (Savage Growth counts them)
     double hitsPerCast = 0.0;       // after shotgun falloff
     double tangles = 1.0;
     double projectiles = 1.0;       // whole projectiles per cast or attack

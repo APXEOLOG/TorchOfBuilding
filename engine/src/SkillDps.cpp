@@ -109,7 +109,7 @@ bool isModelledStat(std::string_view stat) {
         "UltimateCooldownRecovery", "VigilantBreeze", "VigilantDrain", "BreezeGain", "BreezeGainCap", "BreezeLoss",
         "MergedUltimateNoCooldown", "UltimateLifeCost", "UltimateBreeze", "WhisperLife", "WhisperInterval", "WhisperCap", "AllMerged",
         "MergedDamagePerMagus", "WarmestPer", "WarmestPerCap", "MergingStream", "SoftStormEvery", "MagiCannotUseUltimate",
-        "BlowingPer", "BlowingPerCap", "ReconjuringRegen", "NurturingRegenShare", "LifeRegenPct", "LifeRegenFlat", "LifeRegenSpeed",
+        "BlowingPer", "BlowingPerCap", "ReconjuringRegen", "SavageGrowthUses", "SavageGrowthSeconds", "SavageGrowthFrom", "SavageGrowthTo", "NurturingRegenShare", "LifeRegenPct", "LifeRegenFlat", "LifeRegenSpeed",
         "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
@@ -471,6 +471,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (lowest || highest) {
             const double str = db.varValue("strength", ctx), dex = db.varValue("dexterity", ctx), intel = db.varValue("intelligence", ctx);
             return lowest ? std::min({str, dex, intel}) : std::max({str, dex, intel});
+        }
+        // "when any two of Strength, Dexterity, and Intelligence are equal" (Scale of Original Sin): your whole attributes.
+        if (name == "two attributes equal") {
+            if (const auto set = cfg.var(name)) return *set;
+            const double str = std::floor(db.varValue("strength", ctx) + 1e-9), dex = std::floor(db.varValue("dexterity", ctx) + 1e-9),
+                         intel = std::floor(db.varValue("intelligence", ctx) + 1e-9);
+            return str == dex || str == intel || dex == intel ? 1.0 : 0.0;
         }
         // "per stack of Blessing" (Gauze of Phantom Sin): every Blessing you hold.
         if (name == "stack of blessing")
@@ -1969,13 +1976,23 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minionSkills.empty()) {
         const bool magus = s.magusStage > 0;
         ModDB troopDb;
+        // "Spirit Magus Skill Damage" lines (Whirlwind Tango's -60%, the Alchemist's) are the Magi's own, Minion words or not.
         for (const Mod& m : db.mods())
-            if ((m.requiredTags & bit(SkillTag::Minion)) || m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
+            if ((m.requiredTags & bit(SkillTag::Minion)) || (magus && (m.requiredTags & bit(SkillTag::SpiritMagus))) ||
+                m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
                 m.stat == "CritDamageTaken" || (m.stat == "Penetration" && m.group == kEnemyDebuffGroup) ||
                 m.stat == "EnemyResistanceIncrease" ||
                 m.stat.starts_with("MinionAilment"))
                 troopDb.add(m);
-            else if (const auto support = s.troopSupportTags.find(m.source); support != s.troopSupportTags.end()) {
+            else if (m.effectStat == "AuraEffect" && m.stat != "AuraEffect") {
+                // Your auras reach every Magus and Synthetic Troop (owner, 2026-11-07: Rejuvenation; Weapon Amplification's
+                // "you and allies"), at your Aura Effect.
+                Mod own = m;
+                own.value = db.effectiveValue(m, EvalContext{0, 0, &cfg, "", nullptr});
+                own.effectStat.clear();
+                own.per = {};
+                troopDb.add(std::move(own));
+            } else if (const auto support = s.troopSupportTags.find(m.source); support != s.troopSupportTags.end()) {
                 // A support on the troop skill needs no Minion words: it applies to the minions' skills with its tags.
                 Mod own = m;
                 own.requiredTags |= support->second;
@@ -1995,6 +2012,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 troopDb.add(std::move(m));
             }
         const double levelFactor = skillLevelDamageMultiplier(s.level);
+        if (magus && !build.magiInMap.empty()) {
+            std::string out;
+            for (const auto& [name, count] : build.magiInMap) out += std::format("{}{} {}", out.empty() ? "" : ", ", name, count);
+            r.breakdown.add("Troops", std::format("Spirit Magi in the map (at most {}): {}", build.magiCap, out));
+        }
         if (magus) r.breakdown.add("Troops", std::format("{} Spirit Magi, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Stage {}",
                                                          s.troops, s.minionBaseDamage, s.level, levelFactor, s.magusStage));
         else r.breakdown.add("Troops", std::format("{} troops, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Command {:g}",
@@ -2178,7 +2200,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
                                                            troopDb.more({speedStat, "Speed"}, mc));
             // A Magus' uses round to whole frames (dummy clips, 2026-11-04: 0.8 / 1.54 lands 0.533 s apart), as your own skills.
-            if (magus) speeds[i] = kFramesPerSecond / std::max(1.0, std::round(kFramesPerSecond / speeds[i]));
+            // Towering Mountains takes 4 frames more a use than its card time / speed (owner's clips, 2026-11-07: 25, 32 and 21
+            // frames at x2.18, x1.58 and x2.63; ASSUMED a fixed part, its leap, that speed does not shorten).
+            const double extraFrames = magus && ms.name == "Towering Mountains" ? 4.0 : 0.0;
+            if (magus) speeds[i] = kFramesPerSecond / (std::max(1.0, std::round(kFramesPerSecond / speeds[i])) + extraFrames);
             if (ms.cooldown <= 0.0 && !ms.withSummon && !ms.enhanced) baseUse = 1.0 / speeds[i];
         }
         for (std::size_t i = 0; i < n; ++i) {
@@ -2216,7 +2241,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             perSecond[i] = 1.0 / (magus ? magusCycle[i] : std::max(cooldown, 1.0 / speeds[i]));
             if (life > 0.0 && cooldown > 0.0) perSecond[i] = std::min(speeds[i], std::ceil(life / cooldown - 1e-9) / life);
             busy += perSecond[i] / speeds[i];
-            if (report) r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));
+            if (report && !(tango && !cannotUseUltimate))
+                r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));
         }
         auto filler = [](const MainSkill::MinionSkill& ms) { return ms.cooldown <= 0.0 && !ms.withSummon; };
         const auto fillers = std::ranges::count_if(s.minionSkills, filler);
@@ -2230,12 +2256,21 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (filler(s.minionSkills[i])) {
                 perSecond[i] = magus ? (useTime > 0.0 ? std::max(0.0, 1.0 - busy) / useTime * useShare(s.minionSkills[i]) : 0.0)
                                      : std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * speeds[i];
-                if (report) r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", s.minionSkills[i].name, perSecond[i]));
+                if (report && !(tango && !cannotUseUltimate))
+                    r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", s.minionSkills[i].name, perSecond[i]));
             }
         // Whirlwind Tango (owner, 2026-11-07): with no cooldown, the Merged Magus uses only its Ultimate. Soft Storm: an Ultimate,
         // with no cast time, for every 2 Enhanced Skill uses; the Magus cannot use it itself.
-        if (tango && !cannotUseUltimate)
-            for (std::size_t i = 0; i < n; ++i) perSecond[i] = s.minionSkills[i].ultimate ? speeds[i] : 0.0;
+        // Its Empower Skill still comes on its cooldown when Config lets a Merged Magus use it (owner's clip, 2026-11-07: Gold Rush
+        // on and off under Tango); the Ultimate fills the rest of the time.
+        if (tango && !cannotUseUltimate) {
+            double empowering = 0.0;
+            for (std::size_t i = 0; i < n; ++i)
+                if (s.minionSkills[i].empower) empowering += perSecond[i] / speeds[i];
+            for (std::size_t i = 0; i < n; ++i)
+                perSecond[i] = s.minionSkills[i].ultimate ? speeds[i] * std::max(0.0, 1.0 - empowering)
+                               : s.minionSkills[i].empower ? perSecond[i] : 0.0;
+        }
         if (softStorm > 0.0) {
             double enhanced = 0.0;
             for (std::size_t i = 0; i < n; ++i)
@@ -2276,16 +2311,25 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             for (Mod m : s.minionSkills[i].buffs) {
                 const double uptime = std::min(1.0, perSecond[i] * m.castBuffSeconds);
                 m.value *= uptime;
+                // A Magus' Empower Skill buff (Gold Rush's Euphoria) takes the Magi's Empower Skill Effect (Source, owner 2026-11-07).
+                double effect = 1.0;
+                if (magus && s.minionSkills[i].empower && m.source.starts_with("Minion skill: ")) {
+                    const EvalContext mc = skillCtx(s.minionSkills[i]);
+                    effect = (1.0 + troopDb.sum(ModType::Increased, {"EmpowerEffect"}, mc) / 100.0) * troopDb.more({"EmpowerEffect"}, mc);
+                    m.value *= effect;
+                }
                 m.castBuffSeconds = 0.0;
                 m.requiredTags |= troopTags;
                 m.skillScope = s.name;
-                r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time", s.minionSkills[i].name, m.stat, uptime * 100.0));
+                r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time{}", s.minionSkills[i].name, m.stat, uptime * 100.0,
+                                                      effect != 1.0 ? std::format(", Empower Skill Effect x{:.2f}", effect) : ""));
                 troopDb.add(std::move(m));
             }
         if (magus) rotate(false);   // an Empower Skill's speed buff
         for (std::size_t i = 0; i < n; ++i) {
             if (s.minionSkills[i].enhanced) r.magusEnhancedPerSecond += perSecond[i];
             if (s.minionSkills[i].ultimate) r.magusUltimatePerSecond += perSecond[i];
+            r.magusUsesPerSecond += perSecond[i];
         }
         // Nourishment (owner, 2026-11-04): while a Magus has any stack, each use, an Empower's Persistent damage too, deals the
         // +30% additional: stacks are charges, and only the share of uses with one counts. ASSUMED: Empower and Origin Effect
@@ -2329,6 +2373,15 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                     const double beams = std::max(0.0, troopDb.sum(ModType::Base, {"Beams"}, skillCtx(s.minionSkills[i])));
                     m.value *= std::floor(beams / std::max(1.0, m.per->per));
                     m.per.reset();
+                }
+                // "For every +1% Attack Speed" (Towering Mountains; owner, 2026-11-07): ASSUMED the Magus' increased Attack Speed
+                // lines (yours with Minion words, its supports'), fractions counted.
+                if (m.per && m.per->var == "attack speed") {
+                    const double speed = std::max(0.0, troopDb.sum(ModType::Increased, {"AttackSpeed", "Speed"}, skillCtx(s.minionSkills[i])));
+                    m.value *= speed / std::max(1e-9, m.per->per);
+                    m.per.reset();
+                    r.breakdown.add("Troops", std::format("{}: +{:.1f}% additional damage for its +{:g}% Attack Speed",
+                                                                       s.minionSkills[i].name, m.value, speed));
                 }
                 skillDbs[i].add(std::move(m));
             }
@@ -5169,6 +5222,7 @@ struct VigilantLoop {
     std::map<int, std::pair<double, double>> byStage;   // stage index -> (share of the time, average stacks)
     double reconjuring = 0.0;
     double cycle = 0.0;   // seconds between Reconjurings (0: never)
+    double ultimateCost = 0.0;   // % of Max Life a second the Ultimates' costs take while not Reconjuring
 };
 VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::function<std::pair<double, double>(double)>& rates,
                           const std::function<double(const char*)>& stat, double heal, double regen) {
@@ -5179,7 +5233,7 @@ VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::
     const double blowingPer = stat("BlowingPer"), blowingCap = stat("BlowingPerCap");
     const double ultimateCost = stat("UltimateLifeCost"), ultimateBreeze = stat("UltimateBreeze");
     double life = 100.0, stacks = stat("VigilantBreeze"), tick = 0.0, enhancedDue = 0.0, ultimateDue = 0.0, lastWhisper = -1e9;
-    double whisper = 0.0, blowing = 0.0, ultimatesSince = 0.0;
+    double whisper = 0.0, blowing = 0.0, ultimatesSince = 0.0, ultimateSpent = 0.0;
     bool reconjuring = false;
     std::deque<std::pair<double, double>> consumed;   // (time, % of Max Life)
     double consumedSum = 0.0, reconjuringTime = 0.0, counted = 0.0, lastStart = -1.0, cycles = 0.0, cycleTime = 0.0;
@@ -5219,6 +5273,7 @@ VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::
                 }
             for (; ultimateDue >= 1.0; ultimateDue -= 1.0) {
                 life -= ultimateCost;
+                if (now >= kWarmup) ultimateSpent += ultimateCost;
                 consume(now, ultimateCost);
                 stacks += ultimateBreeze;
                 if (blowingPer > 0.0 && ++ultimatesSince >= blowingPer) {
@@ -5256,6 +5311,7 @@ VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::
     }
     out.reconjuring = reconjuringTime / counted;
     out.cycle = cycles > 0.0 ? cycleTime / cycles : 0.0;
+    out.ultimateCost = counted > reconjuringTime ? ultimateSpent / (counted - reconjuringTime) : 0.0;
     return out;
 }
 
@@ -5285,67 +5341,101 @@ double magusRegeneration(const BuildState& build) {
 }
 } // namespace
 
-SkillDpsResult calculateMainSkillDps(const BuildState& build) {
-    SkillDpsResult r = withEmpowerGrowth(build);
-    // Vigilant Breeze (owner, 2026-11-07): the Merged Magi's Breeze stacks and Reconjuring from the Life loop, each Stage the
-    // stacks reach worked out at its average stacks; Reconjuring deals nothing. Without Happiest Reunion only one Magus is
-    // Merged: the others are worked out as plain Magi.
-    if (!build.vigilantStages.empty()) {
-        const double perBreeze = build.magusGrowthPerBreeze;
-        auto at = [&](const BuildState& state, double stacks) {
-            auto set = [&](BuildState& v) {
-                v.config.vars["breeze stacks"] = stacks;
-                if (!v.magusGrowthSet)
-                    v.config.vars["spirit magus growth"] = std::clamp(v.magusGrowthBase + perBreeze * stacks, 100.0, 1000.0);
-            };
-            BuildState v = state;
-            set(v);
-            if (v.magusEmpowerDown) {
-                BuildState down = *v.magusEmpowerDown;
-                set(down);
-                v.magusEmpowerDown = std::make_shared<const BuildState>(std::move(down));
-            }
-            return withEmpowerGrowth(v);
+// A Spirit Magus whose Growth comes and goes (owner, 2026-11-07): Vigilant Breeze's stacks (+6 Growth each with Artificial Moon,
+// +16% additional damage each) and Savage Growth's buff. Each Magus counts its own uses: after the buff ends, 8 more give it again,
+// for 5 s, its Growth falling in a straight line from +150 to +60 (ASSUMED: straight, counted on 6 steps, uses at their average
+// rate). The Merged Magi's Breeze and Reconjuring come from the Life loop; Reconjuring deals nothing. Each combination of Breeze
+// and buff is worked out in the state of its Stage at its own Growth, and the DPS averaged by the time.
+SkillDpsResult magusGrowthAveraged(const BuildState& build) {
+    if (build.magusGrowthStages.empty()) return withEmpowerGrowth(build);
+    const double perBreeze = build.magusGrowthPerBreeze;
+    const auto& stages = build.magusGrowthStages;
+    auto at = [&](const BuildState& state, double stacks, double extra) {
+        auto set = [&](BuildState& v) {
+            v.config.vars["breeze stacks"] = stacks;
+            v.config.vars["spirit magus growth"] = std::clamp(v.magusGrowthBase + extra, 100.0, 1000.0);
         };
-        const auto& stages = build.vigilantStages;
-        auto stageOf = [&](double stacks) {
-            int k = 0;
-            for (std::size_t i = 0; i < stages.size(); ++i)
-                if (stacks + 1e-9 >= stages[i].first) k = static_cast<int>(i);
-            return k;
-        };
-        std::vector<SkillDpsResult> first;
-        for (const auto& [n, state] : stages) first.push_back(at(*state, n));
-        const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &build.config, build.main.name, nullptr};
-        auto stat = [&](const char* name) { return build.mods.sum(ModType::Base, {name}, magusCtx); };
+        BuildState v = state;
+        set(v);
+        if (v.magusEmpowerDown) {
+            BuildState down = *v.magusEmpowerDown;
+            set(down);
+            v.magusEmpowerDown = std::make_shared<const BuildState>(std::move(down));
+        }
+        return withEmpowerGrowth(v);
+    };
+    auto stageOf = [&](double extra) {
+        int k = 0;
+        for (std::size_t i = 0; i < stages.size(); ++i)
+            if (extra + 1e-9 >= stages[i].first) k = static_cast<int>(i);
+        return k;
+    };
+    std::vector<SkillDpsResult> first;
+    for (const auto& [e, state] : stages) first.push_back(at(*state, 0.0, e));
+    const EvalContext magusCtx{bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus), 0, &build.config, build.main.name, nullptr};
+    auto stat = [&](const char* name) { return build.mods.sum(ModType::Base, {name}, magusCtx); };
+    std::vector<std::string> notes;
+
+    // Breeze: (share of the time, stacks); what is left of the time is Reconjuring.
+    std::vector<std::pair<double, double>> breeze{{1.0, build.config.var("breeze stacks").value_or(0.0)}};
+    if (build.vigilant && !build.config.var("breeze stacks")) {
         const double heal = build.config.var("reconjuring life restoration").value_or(kReconjuringHeal) + stat("ReconjuringRegen");
         const double regen = magusRegeneration(build) + build.config.var("merged magus life regeneration").value_or(0.0);
         const VigilantLoop loop = vigilantLoop(
-            stageOf, [&](double stacks) {
-                const SkillDpsResult& f = first[static_cast<std::size_t>(stageOf(stacks))];
+            [&](double stacks) { return stageOf(perBreeze * stacks); },
+            [&](double stacks) {
+                const SkillDpsResult& f = first[static_cast<std::size_t>(stageOf(perBreeze * stacks))];
                 return std::pair{f.magusEnhancedPerSecond, f.magusUltimatePerSecond};
             },
             stat, heal, regen);
-        std::vector<std::pair<double, SkillDpsResult>> parts;
+        breeze.clear();
         std::string shares;
         for (const auto& [k, v] : loop.byStage) {
-            SkillDpsResult part = at(*stages[static_cast<std::size_t>(k)].second, v.second);
-            shares += std::format("{}{:.0f}% at {:.1f} stacks (Growth {:g}, {:.4g} DPS)", shares.empty() ? "" : "; ", v.first * 100.0, v.second,
-                                  std::clamp(stages[static_cast<std::size_t>(k)].second->magusGrowthBase + perBreeze * v.second, 100.0, 1000.0),
-                                  part.dps);
-            parts.emplace_back(v.first, std::move(part));
+            breeze.emplace_back(v.first, v.second);
+            shares += std::format("{}{:.0f}% at {:.1f} stacks", shares.empty() ? "" : ", ", v.first * 100.0, v.second);
         }
-        const SkillDpsResult shown = parts.empty() ? first.front() : parts.front().second;
-        r = shown;
-        blendShares(r, parts);
-        r.breakdown.add("Troops", std::format("Vigilant: Reconjuring {:.0f}% of the time{} (heals {:g}% of Max Life a second, drains {:g}%); "
-                                              "Breeze: {}",
-                                              loop.reconjuring * 100.0, loop.cycle > 0.0 ? std::format(", every {:.3g} s", loop.cycle) : "",
-                                              heal + regen, stat("VigilantDrain") - regen, shares.empty() ? "none" : shares));
+        notes.push_back(std::format("Vigilant: Reconjuring {:.0f}% of the time{} (heals {:.3g}% of Max Life a second, drains {:.3g}%{}); Breeze: {}",
+                                    loop.reconjuring * 100.0, loop.cycle > 0.0 ? std::format(", every {:.3g} s", loop.cycle) : "",
+                                    heal + regen, stat("VigilantDrain") - regen,
+                                    loop.ultimateCost > 0.0 ? std::format(" and {:.3g}% for its Ultimates", loop.ultimateCost) : "",
+                                    shares.empty() ? "none" : shares));
     }
+    // Savage Growth's buff: (share of the time, extra Growth).
+    std::vector<std::pair<double, double>> savage{{1.0, 0.0}};
+    if (const double uses = stat("SavageGrowthUses"); uses > 0.0) {
+        const double perSecond = first[static_cast<std::size_t>(stageOf(0.0))].magusUsesPerSecond;
+        const double lasts = stat("SavageGrowthSeconds"), from = stat("SavageGrowthFrom"), to = stat("SavageGrowthTo");
+        if (perSecond > 0.0 && lasts > 0.0) {
+            const double up = lasts / (lasts + uses / perSecond);
+            constexpr int kSteps = 6;
+            savage = {{1.0 - up, 0.0}};
+            for (int k = 0; k < kSteps; ++k) savage.emplace_back(up / kSteps, from + (to - from) * (k + 0.5) / kSteps);
+            notes.push_back(std::format("Savage Growth: its buff up {:.0f}% of the time ({:g} uses at {:.3g} a second, then {:g} s), "
+                                        "+{:g} Growth falling to +{:g}", up * 100.0, uses, perSecond, lasts, from, to));
+        }
+    }
+    std::vector<std::pair<double, SkillDpsResult>> blend;
+    for (const auto& [wb, stacks] : breeze)
+        for (const auto& [ws, growth] : savage) {
+            if (wb * ws <= 0.0) continue;
+            const double extra = perBreeze * stacks + growth;
+            blend.emplace_back(wb * ws, at(*stages[static_cast<std::size_t>(stageOf(extra))].second, stacks, extra));
+        }
+    SkillDpsResult r = blend.empty() ? first.front() : blend.front().second;
+    double weighed = 0.0;
+    for (const auto& [w, p] : blend) weighed += w;
+    blendShares(r, blend);
+    for (const std::string& n : notes) r.breakdown.add("Troops", n);
+    r.breakdown.add("Troops", std::format("Growth that comes and goes: {} states, {:.4g} DPS on average over the time{}", blend.size(), r.dps,
+                                          weighed < 0.999 ? std::format(" ({:.0f}% of it Reconjuring)", (1.0 - weighed) * 100.0) : ""));
+    return r;
+}
+
+SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    SkillDpsResult r = magusGrowthAveraged(build);
     if (build.vigilantPlain && build.main.troops > 1) {
         const SkillDpsResult merged = r;
-        const SkillDpsResult plain = withEmpowerGrowth(*build.vigilantPlain);
+        const SkillDpsResult plain = magusGrowthAveraged(*build.vigilantPlain);
         const double t = build.main.troops;
         blendShares(r, {{1.0 / t, merged}, {(t - 1.0) / t, plain}});
         r.breakdown.add("Troops", std::format("Only 1 of {:g} Spirit Magi is Merged: the others {:.4g} DPS as plain Magi", t, plain.dps));
