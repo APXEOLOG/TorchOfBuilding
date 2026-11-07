@@ -8291,3 +8291,60 @@ TEST_CASE("A Spirit Magus in an Active slot is a Passive skill; your auras reach
 
 
 
+
+TEST_CASE("Synthetic Troop and Spirit Magus sheets: each minion skill's rows and sources (owner, 2026-11-07)") {
+    const GameData& data = gameData();
+    auto build = [](const char* main, std::initializer_list<const char*> lines, nlohmann::json vars = nlohmann::json::object()) {
+        nlohmann::json b = {{"name", "minion sheet"},
+                            {"skills", {{"main", main}, {"active", {{{"name", main}, {"level", 20}, {"supports", nlohmann::json::array()}}}}}},
+                            {"items", nlohmann::json::array()},
+                            {"config", {{"vars", vars}}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return b;
+    };
+    auto row = [](const SkillDpsResult& r, const std::string& group, const std::string& name) -> const SheetStat* {
+        for (const SheetStat& s : r.sheet)
+            if (s.group == group && s.name == name) return &s;
+        return nullptr;
+    };
+    auto fromRing = [](const SheetStat* s) {
+        return s && std::ranges::any_of(s->sources, [](const SheetSource& x) { return x.source.find("Test Ring") != std::string::npos; });
+    };
+
+    // Machine Guard: 4 troops using Overpower, the minion table's 500 rating (5%) and x1.5 crit damage.
+    const SkillDpsResult guard = calculateMainSkillDps(loadBuild(data, build("Summon Machine Guard",
+        {"+20% Minion Damage", "+50% Minion Critical Strike Damage", "+100% damage"})));
+    REQUIRE(!guard.sheet.empty());
+    CHECK(row(guard, "Overall", "Synthetic Troop DPS"));
+    REQUIRE(row(guard, "Overall", "Synthetic Troops"));
+    CHECK(row(guard, "Overall", "Synthetic Troops")->value == "4");
+    const SheetStat* bonus = row(guard, "Overpower", "Damage Bonus");
+    REQUIRE(bonus);
+    CHECK(bonus->value == "20%");   // your own "+100% damage" names no Minions: it does not reach them
+    CHECK(fromRing(bonus));
+    CHECK(bonus->sources.size() == 1);
+    const SheetStat* uses = row(guard, "Overpower", "Uses per second");
+    REQUIRE(uses);
+    CHECK(uses->value == "1.43 /s");
+    const auto crit = std::ranges::find_if(guard.sheet, [](const SheetStat& s) { return s.group == "Overpower" && s.name.ends_with("Critical Strike Chance"); });
+    REQUIRE(crit != guard.sheet.end());
+    CHECK(crit->value == "5.00%");
+    const auto critDamage = std::ranges::find_if(guard.sheet, [](const SheetStat& s) { return s.group == "Overpower" && s.name.ends_with("Critical Strike Damage"); });
+    REQUIRE(critDamage != guard.sheet.end());
+    CHECK(critDamage->value == "200%");
+    CHECK(fromRing(&*critDamage));
+    // Rows the build has nothing for are left out.
+    CHECK_FALSE(row(guard, "Overpower", "Fire Penetration"));
+
+    // A Spirit Magus: Stage 2 from Growth 200, its 30% Enhanced Skill Chance.
+    const SkillDpsResult rock = calculateMainSkillDps(loadBuild(data, build("Summon Rock Magus", {}, {{"spirit magus growth", 200.0}})));
+    CHECK(row(rock, "Overall", "Spirit Magus DPS"));
+    REQUIRE(row(rock, "Overall", "Stage"));
+    CHECK(row(rock, "Overall", "Stage")->value == "2");
+    REQUIRE(row(rock, "Overall", "Enhanced Skill Chance"));
+    CHECK(row(rock, "Overall", "Enhanced Skill Chance")->value == "30%");
+    CHECK(row(rock, "Shattered Stone", "Uses per second"));
+    CHECK(row(rock, "Shattered Stone", "Average hit"));
+}

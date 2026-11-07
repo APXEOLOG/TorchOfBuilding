@@ -38,6 +38,64 @@ PerStat perVar(std::string var, bool multiplies = false) {
     return p;
 }
 
+// Sheet rows with their sources from a given ModDB: a Synthetic Troop's or Spirit Magus' sheet (owner, 2026-11-07), whose
+// numbers come from the minions' own sums. Values read as fillSheet's in calculateOnce.
+struct SheetRows {
+    std::vector<SheetStat>& rows;
+    using Filter = std::function<bool(const Mod&)>;
+
+    static std::string pct(double v) { return std::abs(v) >= 1000.0 ? std::format("{:.0f}%", v) : std::format("{:.4g}%", v); }
+    static std::string compact(double v) {
+        static const std::pair<double, const char*> kUnits[] = {{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}};
+        for (const auto& [unit, suffix] : kUnits)
+            if (std::abs(v) >= unit) return std::format("{:.1f}{}", v / unit, suffix);
+        return std::format("{:.0f}", v);
+    }
+    SheetStat& add(const std::string& group, const std::string& name, const std::string& value) {
+        rows.push_back({group, name, value, {}});
+        return rows.back();
+    }
+    // Lists the sources and returns the total of their values (Base and Increased add).
+    double sources(SheetStat& row, const ModDB& db, ModType type, std::initializer_list<std::string_view> stats, const EvalContext& c,
+                   bool percent, const Filter& only = {}) {
+        double total = 0.0;
+        for (const auto& x : db.contributions(type, stats, c)) {
+            if (only && !only(*x.mod)) continue;
+            total += x.value;
+            std::string v = type == ModType::Increased ? std::format("{:+.4g}%", x.value)
+                            : type == ModType::Base     ? (percent ? std::format("{:+.4g}%", x.value) : std::format("{:+.4g}", x.value))
+                                                        : std::format("{:+.4g}% additional", x.value);
+            if ((type == ModType::Additional || type == ModType::Bucket) && !x.mod->group.empty() && !(x.mod->per && x.mod->per->multiplies))
+                v += " (" + x.mod->group + ")";
+            row.sources.push_back({x.mod->source, std::move(v)});
+        }
+        return total;
+    }
+    void bonus(const std::string& group, const std::string& name, const ModDB& db, ModType type,
+               std::initializer_list<std::string_view> stats, const EvalContext& c, const Filter& only = {}) {
+        SheetStat& row = add(group, name, "");
+        row.value = pct(sources(row, db, type, stats, c, true, only));
+    }
+    void additional(const std::string& group, const std::string& name, const ModDB& db, std::initializer_list<std::string_view> stats,
+                    const EvalContext& c, const Filter& only = {}) {
+        SheetStat& row = add(group, name, pct((db.more(stats, c, only) - 1.0) * 100.0));
+        sources(row, db, ModType::Additional, stats, c, true, only);
+        sources(row, db, ModType::Bucket, stats, c, true, only);
+    }
+    // Only stats the build has, from `first` on: a row with nothing behind it (or only its base), or a percentage at 0, is left
+    // out unless `always` keeps it.
+    void keepUsed(std::size_t first, const std::function<bool(const SheetStat&)>& always) {
+        std::vector<SheetStat> kept(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(first));
+        for (std::size_t i = first; i < rows.size(); ++i) {
+            const SheetStat& row = rows[i];
+            const bool zero = row.value == "0%" || row.value == "-0%";
+            if (always(row) || (!zero && std::ranges::any_of(row.sources, [](const SheetSource& x) { return x.source != "Base"; })))
+                kept.push_back(row);
+        }
+        rows = std::move(kept);
+    }
+};
+
 } // namespace
 
 bool isModelledStat(std::string_view stat) {
@@ -2480,6 +2538,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             return portions;
         };
         double perTroop = 0.0;
+        std::vector<double> sheetHit(n, 0.0), sheetCritChance(n, 0.0), sheetCritMultiplier(n, 1.0);   // for the sheet below
         for (std::size_t i = 0; i < n; ++i) {
             const MainSkill::MinionSkill& ms = s.minionSkills[i];
             const ModDB& own = skillDbs[i];
@@ -2521,6 +2580,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 dot *= levelFactor * mainStatFactor(ms);
                 if (ms.persistentSeconds > 0.0) dot *= std::min(1.0, perSecond[i] * ms.persistentSeconds);
                 if (perSecond[i] > 0.0) perTroop += dot;
+                sheetHit[i] = dot;
                 r.breakdown.add("Troops", std::format("{}: {:g}% of Base Damage a second while it is cast, {:.4g} a second", ms.name,
                                                       ms.baseDamagePct, dot));
                 continue;
@@ -2550,6 +2610,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 luckyRoll = (roll.min + (roll.max - roll.min) * 2.0 / 3.0) / roll.avg();
             const double doubleChance = std::clamp(own.sum(ModType::Base, {"DoubleDamageChance"}, mc) / 100.0, 0.0, 1.0);
             hit *= levelFactor * mainStatFactor(ms) * ((1.0 - chance) + chance * critMultiplier * luckyRoll) * (1.0 + doubleChance);
+            sheetHit[i] = hit;
+            sheetCritChance[i] = chance;
+            sheetCritMultiplier[i] = critMultiplier;
             // Blitz Strike's bonus on the next Burst Hammer: the share of Burst Hammers that follow one.
             double next = 1.0;
             for (std::size_t j = 0; j < n; ++j)
@@ -2648,6 +2711,144 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.ailments.push_back({a.name, v, total * share, 0.0});
             r.dps += v;
             r.breakdown.add("Troops", std::format("{}: {:.2f} stacks on the dummy -> {:.4g} DPS", a.name, total * share, v));
+        }
+        // The sheet (owner, 2026-11-07): like your own, a group for each troop or Magus skill, every row from the sums its damage
+        // above uses (its own lines, the minions' and the enemy's), with their sources.
+        {
+            SheetRows w{r.sheet};
+            auto num = [](double v, int decimals) { return std::format("{:.{}f}", v, decimals); };
+            w.add("Overall", std::string(magus ? "Spirit Magus" : "Synthetic Troop") + " DPS", std::format("{:.4g}", r.dps));
+            w.add("Overall", "Main skill", std::format("{} (level {})", s.name, s.level));
+            {
+                SheetStat& row = w.add("Overall", magus ? "Spirit Magi" : "Synthetic Troops", std::format("{}", s.troops));
+                if (alive < 1.0) row.sources.push_back({"Each one up", SheetRows::pct(alive * 100.0) + " of the time"});
+            }
+            {
+                SheetStat& row = w.add("Overall", "Base Damage", std::format("{:g}", s.minionBaseDamage));
+                if (levelFactor != 1.0)
+                    row.sources.push_back({std::format("Levels past 20 (Lv. {})", s.level), std::format("x{:.3f} additional", levelFactor)});
+            }
+            if (magus) {
+                w.add("Overall", "Stage", std::format("{}", s.magusStage));
+                SheetStat& row = w.add("Overall", "Enhanced Skill Chance", SheetRows::pct(enhancedChance * 100.0));
+                if (magusStat("EnhancedChanceZero") > 0.0) {
+                    row.sources.push_back({"A line sets it to 0%", ""});
+                } else {
+                    if (s.magusStage >= 2) row.sources.push_back({"Stage 2 or higher", "+30%"});
+                    if (worldWithin > 0.0) row.sources.push_back({"World Within", std::format("{:+g}%", worldWithin)});
+                    w.sources(row, troopDb, ModType::Base, {"EnhancedSkillChance"}, magusCtx, true);
+                }
+            } else if (command > 0.0) {
+                SheetStat& row = w.add("Overall", "Command", std::format("{:.1f}", command));
+                row.sources.push_back({"+3% additional damage a point", SheetRows::pct(3.0 * command) + " additional"});
+            }
+            if (recasts > 0.0) w.add("Overall", s.name + " casts per second", num(recasts, 2) + " /s");
+            const std::size_t firstOptional = r.sheet.size();
+
+            const SheetRows::Filter generic = [](const Mod& m) { return m.damageTypes == 0; };
+            auto ofType = [](DamageType t) -> SheetRows::Filter { return [t](const Mod& m) { return (m.damageTypes & bit(t)) != 0; }; };
+            for (std::size_t i = 0; i < n; ++i) {
+                const MainSkill::MinionSkill& ms = s.minionSkills[i];
+                if (perSecond[i] <= 0.0) continue;   // not used in this setup (a Merged Magus' Base Skill under Whirlwind Tango)
+                const ModDB& own = skillDbs[i];
+                const EvalContext mc = skillCtx(ms);
+                auto typed = [&](DamageType t) {
+                    EvalContext c = mc;
+                    c.damageTypes = bit(t);
+                    return c;
+                };
+                const std::string& group = ms.name;
+                const bool attack = (ms.tags & bit(SkillTag::Attack)) != 0;
+                const std::string kind = attack ? "Attack" : "Spell";
+                const char* speedStat = attack ? "AttackSpeed" : "CastSpeed";
+                {
+                    SheetStat& row = w.add(group, "Uses per second", num(perSecond[i], 2) + " /s");
+                    if (ms.cooldown > 0.0) row.sources.push_back({"Card cooldown", std::format("{:g} s", ms.cooldown)});
+                    row.sources.push_back({kind + " Speed with its bonuses", num(speeds[i], 2) + " /s"});
+                    if (ms.withSummon) row.sources.push_back({"Used with each cast of " + s.name, ""});
+                    if (ms.enhanced) row.sources.push_back({"An Enhanced use, by the Enhanced Skill Chance", ""});
+                    if (useHits(ms) != 1.0) row.sources.push_back({"Hits a use", std::format("{:.3g}", useHits(ms))});
+                }
+                // A skill that deals no damage itself (Gold Rush's buff): its speed and cooldown only.
+                if (ms.baseDamagePct <= 0.0) {
+                    w.bonus(group, kind + " Speed Bonus", troopDb, ModType::Increased, {speedStat, "Speed"}, mc);
+                    w.additional(group, kind + " Speed Additional Bonus", troopDb, {speedStat, "Speed"}, mc);
+                    if (ms.cooldown > 0.0) {
+                        w.bonus(group, "Cooldown Recovery Speed", troopDb, ModType::Increased, {"CooldownRecoverySpeed"}, mc);
+                        w.additional(group, "Cooldown Recovery Speed Additional Bonus", troopDb, {"CooldownRecoverySpeed"}, mc);
+                    }
+                    continue;
+                }
+                if (ms.persistent) {
+                    SheetStat& row = w.add(group, "Damage a second", SheetRows::compact(sheetHit[i]));
+                    row.sources.push_back({std::format("{:g}% of Base Damage a second, after every bonus and the enemy", ms.baseDamagePct), ""});
+                } else {
+                    SheetStat& row = w.add(group, "Average hit", SheetRows::compact(sheetHit[i]));
+                    row.sources.push_back({std::format("{:g}% of Base Damage, with crit and Double Damage, after the enemy", ms.baseDamagePct), ""});
+                }
+                const std::initializer_list<std::string_view> damageStats = {"Damage", ms.persistent ? "DotDamage" : "HitDamage"};
+                w.bonus(group, "Damage Bonus", own, ModType::Increased, damageStats, typed(ms.damageType), generic);
+                for (DamageType t : kAllDamageTypeList)
+                    w.bonus(group, std::format("{} Damage Bonus", toString(t)), own, ModType::Increased, damageStats, typed(t), ofType(t));
+                w.additional(group, "Additional Damage Bonus", own, damageStats, typed(ms.damageType), generic);
+                for (DamageType t : kAllDamageTypeList)
+                    w.additional(group, std::format("Additional {} Damage", toString(t)), own, damageStats, typed(t), ofType(t));
+                w.bonus(group, kind + " Speed Bonus", troopDb, ModType::Increased, {speedStat, "Speed"}, mc);
+                w.additional(group, kind + " Speed Additional Bonus", troopDb, {speedStat, "Speed"}, mc);
+                if (ms.cooldown > 0.0) {
+                    w.bonus(group, "Cooldown Recovery Speed", troopDb, ModType::Increased, {"CooldownRecoverySpeed"}, mc);
+                    w.additional(group, "Cooldown Recovery Speed Additional Bonus", troopDb, {"CooldownRecoverySpeed"}, mc);
+                }
+                if (!ms.persistent) {
+                    {
+                        SheetStat& row = w.add(group, kind + " Critical Strike Chance", num(sheetCritChance[i] * 100.0, 2) + "%");
+                        row.sources.push_back({"Minion base rating", num(s.minionCritRating, 0)});
+                        w.sources(row, troopDb, ModType::Base, {"CritRating"}, mc, false);
+                        if (critShare > 0.0)
+                            row.sources.push_back({std::format("{:g}% of your rating", critShare * 100.0), num(critShare * yourRating, 0)});
+                    }
+                    {
+                        SheetStat& row = w.add(group, kind + " Critical Strike Rating Bonus", "");
+                        row.value = SheetRows::pct(w.sources(row, troopDb, ModType::Increased, {"CritRating"}, mc, true));
+                        w.sources(row, troopDb, ModType::Additional, {"CritRating"}, mc, true);
+                    }
+                    {
+                        SheetStat& row = w.add(group, kind + " Critical Strike Damage", num(sheetCritMultiplier[i] * 100.0, 0) + "%");
+                        row.sources.push_back({"Minion base", num(s.minionCritDamage, 0) + "%"});
+                        w.sources(row, troopDb, ModType::Base, {"CritDamage"}, mc, true);
+                        if (critShare > 0.0)
+                            row.sources.push_back({std::format("{:g}% of yours", critShare * 100.0), std::format("{:+.4g}%", critShare * yourCritDamage)});
+                        w.sources(row, troopDb, ModType::Additional, {"CritHitDamage"}, mc, true);
+                    }
+                }
+                for (DamageType t : kAllDamageTypeList)
+                    if (t != DamageType::Physical)
+                        w.bonus(group, std::format("{} Penetration", toString(t)), troopDb, ModType::Base, {"Penetration"}, typed(t));
+                w.bonus(group, "Armor DMG Mitigation Penetration", troopDb, ModType::Base, {"ArmorPenetration"}, typed(ms.damageType));
+                if (!ms.persistent) {
+                    w.bonus(group, "Double Damage Chance", own, ModType::Base, {"DoubleDamageChance"}, mc);
+                    if (attack) w.bonus(group, "Multistrike Chance", own, ModType::Base, {"MultistrikeChance"}, mc);
+                }
+            }
+
+            // Used by the engine, not on the in-game sheet.
+            const std::string engineOnly = "Not on the in-game sheet";
+            if (!s.minionSkills.empty()) {
+                EvalContext c = skillCtx(s.minionSkills.front());
+                c.damageTypes = bit(s.minionSkills.front().damageType);
+                w.additional(engineOnly, "Enemy damage taken", troopDb, {"DamageTaken", "HitDamageTaken"}, c);
+            }
+            const auto made = build.skillLevelMakeup.find(s.name);
+            if (const auto level = build.skillLevels.find(s.name); made != build.skillLevelMakeup.end() && level != build.skillLevels.end()) {
+                SheetStat& row = w.add(engineOnly, "Skill Level: " + s.name, num(level->second, 0));
+                row.sources.push_back({"Gem level", num(made->second.gem, 0)});
+                if (made->second.fixed) row.sources.push_back({"Level set by the gear line that gives it; Skill Level lines do not raise it", ""});
+                else w.sources(row, db, ModType::Base, {"SkillLevel"}, EvalContext{made->second.tags, 0, &build.config, "", nullptr}, false);
+            }
+            w.keepUsed(firstOptional, [](const SheetStat& row) {
+                return row.name.ends_with("per second") || row.name == "Average hit" || row.name == "Damage a second" ||
+                       row.name.ends_with("Critical Strike Chance") || row.name.ends_with("Critical Strike Damage");
+            });
         }
         r.castsPerSecond = 0.0;
         r.breakdown.add("DPS", std::format("{:.3g} troops x {:.4g} = {:.4g} DPS", s.troops * alive, perTroop, r.dps));
