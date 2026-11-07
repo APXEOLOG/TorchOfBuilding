@@ -1,6 +1,28 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.6.0-alpha
+-----------
+Pactspirit tab
+- A Pactspirit inventory (search, type tabs, Legendary first) replaces the dropdown, and levels are six buttons.
+- Right-click on the chain to deactivate a node with the ones after it, or activate one with the ones before it, as
+  in game. Deactivated nodes are grey and give nothing.
+- Game-style hover cards in rarity colours for nodes, Fates and Pactspirits; levels show on each portrait.
+- This Pactspirit's affixes are split into Major, Medium, Micro and the Undetermined slot.
+- The Custom affixes choice is gone; older build files keep their typed lines.
+
+Escapist
+- Creative Genius: Whimsy Signal, Mind Domain's Whimsy stacks (a Config number), Ingenuity Overload as extra Spell
+  Bursts, Hyper-Resonance, Multi-Coupling and Contingency machines.
+- Blast Nova's bombs: a Main Attack Projectile skill throws bombs, 2 a throw at 1 throw a second raised by Attack
+  Speed and Bomb Throwing Speed; Multistrike repeats the throw. Config sets how many bomb projectiles hit the dummy
+  and how many bombs wait before detonating.
+- Bomb Damage, Frenzy Hound, Dangerous Runaway, Genius Idea Generator and Bing's Big Bang Pack's Spare Bombs.
+
+Synthetic Troop Modules
+- Ultimate and Single-affix Modules now import from the game log. The Skills tab has a Variant choice (Normal,
+  Ultimate, Single-affix) with 2, 3 or 1 affix pickers.
+
 0.5.1-alpha
 -----------
 Sheet
