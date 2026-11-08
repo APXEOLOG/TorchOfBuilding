@@ -1168,8 +1168,9 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
         out.talentNotes.push_back(genius && cutOff(*genius)
                                       ? "the game's log cut this character's talent pages (it writes only so much at a login), "
                                         "so the build's pages were kept; set them in the Talents tab"
-                                      : "the game's log has no talent pages, so the build's pages were kept; log in again and "
-                                        "import, or set them in the Talents tab");
+                                      : "the game's log left out the talent pages (it writes only so much of a character, and "
+                                        "what it leaves out stays the same until the game restarts), so the build's pages "
+                                        "were kept; restart the game, log in and import, or set them in the Talents tab");
     }
 
     // The game writes picked traits two ways: a linked tree's "treeActivatedNodes" (each pick with its Hero Memory

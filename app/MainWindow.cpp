@@ -1103,7 +1103,15 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
     if (part == GamePart::Gear) {
         const auto worn = gamelog::wornItems(text);
         if (worn.empty()) {
-            r.failure = noCharacter;
+            // The game writes only so much of a character at a login, and not always the same parts: the owner's
+            // log of 2026-11-08 kept the gear and left out the talents at four logins, then cut the gear
+            // ("+bag+...") and kept the talents at all eight logins after the game was restarted: what it cuts stays
+            // the same until the game restarts. At the next start the record stopped at "+functions+...", with no
+            // "+bag" at all: any login record (GetPlayerData) without gear is a cut one.
+            r.failure = text.find("GetPlayerData") != std::string::npos
+                            ? "The game's log cut the gear (it writes only so much of a character, and what it leaves out "
+                              "stays the same until the game restarts). Restart the game, log in and import again."
+                            : noCharacter;
             return r;
         }
         if (craftData_.itemIds.is_null()) {
