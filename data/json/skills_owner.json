@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-kept skill cards (not scraped): skills tlidb has no card for. Merged into skills.json's cards on load. True Flame Immolation: the in-game tooltip (owner, 2026-10-28); tlidb's page has the same text but no id or level table. The game id is from the owner's log; tags, Main Stat (Strength, Intelligence), Cast Speed 1.0 and 100% added damage effectiveness from the level 23 tooltip (2026-10-28). It exists only at level 20 and above, and above 20 it scales like other skills (owner). Only Immolating World grants it (granted_by), so the skill pickers leave it out. Cold Pulse: Gemma's Frostbitten Heart trait skill, from the owner's dummy tests (2026-11-01): 117 per hit with no range on an empty character (the dummy's x0.49 and its own +20% buff: 200 base), tags Spell, Cold, Area, Elemental, base 5% crit chance (the spells' 500 Rating), and +1 Cold Skill Level changed nothing (fixed level). No game id known. Its icon is Frostbitten Heart's (owner).",
+  "_comment": "Hand-kept skill cards (not scraped): skills tlidb has no card for. Merged into skills.json's cards on load. True Flame Immolation: the in-game tooltip (owner, 2026-10-28); tlidb's page has the same text but no id or level table. The game id is from the owner's log; tags, Main Stat (Strength, Intelligence), Cast Speed 1.0 and 100% added damage effectiveness from the level 23 tooltip (2026-10-28). It exists only at level 20 and above, and above 20 it scales like other skills (owner). Only Immolating World grants it (granted_by), so the skill pickers leave it out. It cannot be cast as a Tangle (cannot_tangle, owner 2026-11-08): Spell Tangle adds only its additional damage line. Cold Pulse: Gemma's Frostbitten Heart trait skill, from the owner's dummy tests (2026-11-01): 117 per hit with no range on an empty character (the dummy's x0.49 and its own +20% buff: 200 base), tags Spell, Cold, Area, Elemental, base 5% crit chance (the spells' 500 Rating), and +1 Cold Skill Level changed nothing (fixed level). No game id known. Its icon is Frostbitten Heart's (owner).",
   "Cold Pulse": {
     "name": "Cold Pulse",
     "slug": "Cold_Pulse",
@@ -36,6 +36,7 @@
     "id": 7352,
     "category": "active",
     "granted_by": "Immolating World",
+    "cannot_tangle": true,
     "tags": [
       "Spell",
       "Area",

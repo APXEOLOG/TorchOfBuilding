@@ -1275,7 +1275,11 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         }
         // Spell Tangle: "The supported skill is cast as a Spell Tangle" (owner, 2026-11-01): 2 Tangles at base, each
         // casting at your Cast Speed, + Max Tangle Quantity up to 4. Its "+25% additional damage" is read below.
-        if (name == "Spell Tangle" && skill == b.main.name) {
+        // A skill whose card says "cannot_tangle" (owner, 2026-11-08: True Flame Immolation) is never cast as a
+        // Tangle; only Spell Tangle's additional damage line works on it.
+        const nlohmann::json* skillCard = data.skill(skill);
+        const bool canTangle = !(skillCard && skillCard->value("cannot_tangle", false));
+        if (name == "Spell Tangle" && skill == b.main.name && canTangle) {
             b.main.spellTangle = true;
             b.main.tags |= bit(SkillTag::Tangle);
         }

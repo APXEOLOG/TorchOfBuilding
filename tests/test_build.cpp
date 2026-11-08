@@ -395,6 +395,21 @@ TEST_CASE("Mia's second Sage setup against its dummy run") {
     CHECK(r.dps == Approx(3.920e12).epsilon(0.005));
 }
 
+// True Flame Immolation cannot be cast as a Tangle (owner, 2026-11-08): Spell Tangle adds only its "+27.9% additional
+// damage" (Lv. 20 with Mia's level bonuses), so her Acquaintance's Dormant Entanglement has no inactivated Tangle to
+// count (it read 7.02T, x1.40 more, when the skill was tangled).
+TEST_CASE("Spell Tangle on True Flame Immolation adds only its additional damage") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    build["skills"]["active"][0]["supports"][0] = {{"name", "Spell Tangle"}, {"level", 20}};
+    const BuildState b = loadBuild(gameData(), build);
+    CHECK_FALSE(b.main.spellTangle);
+    CHECK_FALSE((b.main.tags & bit(SkillTag::Tangle)) != 0);
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    CHECK(r.tangles == Approx(1.0));
+    CHECK(r.dps == Approx(3.920e12 * 1.279).epsilon(0.005));
+}
+
 // Core talents do not stack (owner, 2026-10-31): Mia's Magister page already has Bunch, so a belt reblended to Bunch
 // adds nothing (it read 7.29T before the rule) and its two lines are listed as inactive. Her Affliction blend only
 // reaches her Ignite, so the DPS stays at the pinned 3.920T.
