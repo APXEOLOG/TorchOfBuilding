@@ -34,5 +34,15 @@ QPixmap ingredientImage(const std::string& name);
 // The Nether King slate's moving cell: frames of its ~21 s loop side by side, 7 to a row, 160 px each
 // (tools/art/netherking_from_clip.py, from the owner's recording); null when not made.
 QPixmap netherKingCellLoop();
+// A god's talent-page splash art (tools/art/talent_art_from_screenshots.py, from the owner's screenshots; a profession
+// shows its god's) and where the board's grid lands in it, in its pixels: column 0 / row 0's centre, the step between
+// columns / rows and a talent's radius. A null picture when not made.
+struct TalentArt {
+    QPixmap picture;
+    double x0 = 0, y0 = 0, dx = 1, dy = 1, r = 1;
+};
+const TalentArt& talentArt(const std::string& godSlug);
+// A god's round portrait from the in-game panel selection page (same tool), see-through outside the circle.
+QPixmap godPortrait(const std::string& godSlug);
 // One of the six Ultimate Blending Rituals (tlidb's Aromatic Talent ones, "Thrice Lucky"): its item card mark is red.
 bool isUltimateRitual(const std::string& ritual);

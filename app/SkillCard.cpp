@@ -1,4 +1,5 @@
 #include "SkillCard.h"
+#include "HoverStyle.h"
 
 #include "GearView.h"
 #include "SkillBoard.h"
@@ -162,6 +163,7 @@ void TagBubbles::paintEvent(QPaintEvent*) {
 SkillCard::SkillCard()
     : QFrame(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput) {
     setObjectName("skillCard");
+    roundHoverCard(this);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setFixedWidth(kCardWidth);

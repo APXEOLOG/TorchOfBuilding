@@ -39,6 +39,8 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QTimer>
+
+#include "Effects.h"
 #include <QToolTip>
 #include <QTransform>
 
@@ -872,11 +874,14 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     layer->setAttribute(Qt::WA_OpaquePaintEvent);   // it draws the board's background and empty cells itself
     artLayer_ = layer;
     // The nebulae drift and the stars twinkle (about 30 frames a second, fewer when a frame is slow to paint), only
-    // while the board is on screen.
+    // while the board is on screen. Settings > "Slate animations" off: one still frame (the board as at its start).
     clock_.start();
     auto* tick = new QTimer(this);
-    connect(tick, &QTimer::timeout, this, [this, tick] {
+    connect(tick, &QTimer::timeout, this, [this, tick, animated = true]() mutable {
         tick->setInterval(std::clamp(int(paintMs_ * 4), 33, 250));
+        const bool on = effects::slateAnimations();
+        if (!on && !animated) return;
+        animated = on;
         if (artLayer_->isVisible() && !window()->isMinimized() && !drawn_.empty()) artLayer_->update();
     });
     tick->start(33);
@@ -1386,7 +1391,7 @@ static QPainterPath insetOutline(const std::vector<QRectF>& squares, double by) 
     return out;
 }
 
-double SlateEditor::animationSeconds() const { return clock_.elapsed() / 1000.0; }
+double SlateEditor::animationSeconds() const { return effects::slateAnimations() ? clock_.elapsed() / 1000.0 : 0.0; }
 
 void SlateEditor::changeEvent(QEvent* event) {
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {

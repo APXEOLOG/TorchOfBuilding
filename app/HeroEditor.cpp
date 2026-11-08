@@ -1,4 +1,5 @@
 #include "HeroEditor.h"
+#include "HoverStyle.h"
 #include "Editors.h"
 #include "GameImages.h"
 #include "GearView.h"
@@ -397,6 +398,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
     // give the hover back and show again (owner, 2026-10-31: the Progress slot flickered).
     auto* cardFrame = new QFrame(this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowTransparentForInput);
     cardFrame->setObjectName("heroCard");
+    roundHoverCard(cardFrame);
     cardFrame->setFixedWidth(400);
     auto* cardLayout = new QVBoxLayout(cardFrame);
     cardLayout->setContentsMargins(14, 12, 14, 12);
@@ -1896,7 +1898,7 @@ void HeroEditor::clearCard() {
 void HeroEditor::fillMemoryCard(const MemoryView& v, int slot) {
     auto* layout = static_cast<QVBoxLayout*>(card_->layout());
     const QString header = v.rarity >= 0 ? rarityHeader(v.rarity) : "#4a4a4a";
-    card_->setStyleSheet(QString("#heroCard { border: 1px solid #5a4a46; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+    card_->setStyleSheet(QString("#heroCard { border-radius: 6px; border: 1px solid #5a4a46; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
                                  "stop:0 %1, stop:0.24 #2c2624, stop:1 #24201f); }")
                              .arg(header));
     auto* head = new QHBoxLayout;
@@ -1965,7 +1967,7 @@ void HeroEditor::showMemoryCard(int slot) {
     clearCard();
     const nlohmann::json& entry = memory(slot);
     if (emptyMemory(entry)) {
-        card_->setStyleSheet("#heroCard { border: 1px solid #4a4a56; background: #1e1f28; }");
+        card_->setStyleSheet("#heroCard { border-radius: 6px; border: 1px solid #4a4a56; background: #1e1f28; }");
         card_->layout()->addWidget(cardText(QString("%1 slot").arg(slot < 3 ? kMemorySlots[slot] : "Special"), "color: #ece6de;", 1.3));
         card_->layout()->addWidget(cardText(QString("No memory. Click to pick or make a %1.").arg(kMemoryNames[memoryType(slot)]),
                                             "color: #b8b2c4;"));
@@ -1985,7 +1987,7 @@ void HeroEditor::showTraitCard(const QString& name) {
     if (anchor_.isNull())
         for (int k = 0; k < static_cast<int>(board_->nodes().size()); ++k)
             if (board_->nodes()[k].name == name) anchor_ = QRect(board_->mapToGlobal(board_->nodeRect(k).topLeft()), board_->nodeRect(k).size());
-    card_->setStyleSheet(QString("#heroCard { border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+    card_->setStyleSheet(QString("#heroCard { border-radius: 6px; border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
                                  "stop:0 #262c44, stop:1 #1a1d2c); }")
                              .arg(accent_.name()));
     auto* layout = static_cast<QVBoxLayout*>(card_->layout());
@@ -2640,7 +2642,7 @@ void HeroEditor::boardHovered(int index) {
     }
     if (n.kind == BoardNode::Ammo) {
         clearCard();
-        card_->setStyleSheet(QString("#heroCard { border: 1px solid %1; background: #1e2130; }").arg(accent_.name()));
+        card_->setStyleSheet(QString("#heroCard { border-radius: 6px; border: 1px solid %1; background: #1e2130; }").arg(accent_.name()));
         card_->layout()->addWidget(cardText(QString("Special Ammo slot %1").arg(n.tier + 1), "color: #a8a6b8;"));
         card_->layout()->addWidget(cardText(n.name.isEmpty() ? QString("Empty") : n.name, "color: #ecebf2;", 1.1));
         if (n.tier == 2)
@@ -2652,7 +2654,7 @@ void HeroEditor::boardHovered(int index) {
     }
     if (n.kind == BoardNode::Group && !n.picked) {
         clearCard();
-        card_->setStyleSheet(QString("#heroCard { border: 1px solid %1; background: #1e2130; }").arg(accent_.name()));
+        card_->setStyleSheet(QString("#heroCard { border-radius: 6px; border: 1px solid %1; background: #1e2130; }").arg(accent_.name()));
         card_->layout()->addWidget(cardText("Choose one of", "color: #a8a6b8;"));
         for (const QString& name : n.name.split(" / ")) card_->layout()->addWidget(cardText(name, "color: #ecebf2;", 1.1));
         card_->layout()->addWidget(cardText("Click to open them.", "color: #8a88a0;"));

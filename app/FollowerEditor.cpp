@@ -1,4 +1,5 @@
 #include "FollowerEditor.h"
+#include "HoverStyle.h"
 #include "CraftBoard.h"
 #include "GameImages.h"
 #include "GearView.h"
@@ -649,6 +650,7 @@ FollowerEditor::FollowerEditor(const nlohmann::json& followers, const nlohmann::
     auto* cardFrame = new QFrame(this, Qt::ToolTip | Qt::FramelessWindowHint);
     card_ = cardFrame;
     cardFrame->setObjectName("followerCard");
+    roundHoverCard(cardFrame);
     cardFrame->setFixedWidth(360);
     new QVBoxLayout(cardFrame);
     cardFrame->hide();
@@ -1181,7 +1183,7 @@ void FollowerEditor::showCard(const std::string& name, const nlohmann::json& ent
         delete item;
     }
     const bool origin = isOrigin(name);
-    card_->setStyleSheet(QString("#followerCard { border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+    card_->setStyleSheet(QString("#followerCard { border-radius: 6px; border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
                                  "stop:0 %2, stop:0.22 #2a2522, stop:1 #201d1b); }")
                              .arg(origin ? "#a8403a" : "#a87038", origin ? "#5e2420" : "#5e3a1e"));
     auto* v = static_cast<QVBoxLayout*>(layout);

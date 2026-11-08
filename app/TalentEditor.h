@@ -7,6 +7,7 @@
 
 #include <functional>
 
+class QAbstractButton;
 class QComboBox;
 class QGridLayout;
 class QLabel;
@@ -14,8 +15,11 @@ class QSpinBox;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
+class ItemCardPopup;
 class LinkCanvas;
+class PanelPicker;
 class TalentNode;
+class TalentScreen;
 
 // Talent pages as the game lays them out: page 1 the main god, page 2 one of that god's four professions, pages 3
 // and 4 any professions; pages open at character level 1, 26, 50 and 70 (owner; level 100 when the build does
@@ -64,6 +68,14 @@ public:
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
     // That tooltip part for one talent (empty when there is nothing to compare).
     QString nodeDpsText(int page, int col, int row) const;
+    // The core picker's DPS line for a page's core slot (tier): "Selecting this core talent: +2.10% DPS" for another
+    // core talent, "Removing this core talent: -2.05% DPS" for the chosen one. A what-if: it ignores the page's points.
+    QString coreDpsText(int page, int tier, const QString& name) const;
+    // The hover card for a talent, core talent, prism or Inverse Image button, at the pointer; with dps, its DPS
+    // what-ifs (a few seconds' worth of calculations on big builds).
+    void showCard(QAbstractButton* b, bool dps = true);
+    // After a change: the card shown again for what is under the pointer, so it shows the new points.
+    void refreshCard();
 
 signals:
     void changed();
@@ -80,6 +92,8 @@ private:
         TalentNode* nodes[7][5];
         QPushButton* prism;
         QPushButton* inverse;
+        QPushButton* reselect;
+        QPushButton* reset;
     };
 
     nlohmann::json& panel(int row);
@@ -104,6 +118,10 @@ private:
     QString placementPreview(int page, int col, int row) const;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void fitBoard();   // talents sized to the space the page has
+    // The panel selection page for a talent page (Reselect, or an empty page): its god and profession banners.
+    void showSelection(int row);
+    void resetPage(int row);   // Reset: every point and core talent off the page
+    void updateMessages();     // the warnings box above the ruler shown, hidden and placed
     QScrollArea* scroll_ = nullptr;
     int nodeSize_ = 96;
 
@@ -113,6 +131,10 @@ private:
     bool updating_ = false;
     QSpinBox* level_;   // character level: which Talent Pages are open
     QLabel* spent_;
+    TalentScreen* screen_ = nullptr;
+    ItemCardPopup* prismCard_ = nullptr;   // an installed prism's or Inverse Image's card, as the Gear tab's
+    PanelPicker* picker_ = nullptr;
+    int pickerRow_ = -1;
     QLabel* warnings_;
     QLabel* notice_;   // why the last change was refused
     Row rows_[4];

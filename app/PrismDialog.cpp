@@ -233,10 +233,13 @@ nlohmann::json PrismDialog::prism() const {
             }
         }
     }
-    // Named as in game: after the core talent a replacement brings, else plain "Ethereal Prism".
+    // Named as in game: after the core talent a replacement brings, "Phantasmagoria" for the one that amplifies its
+    // Random Affixes (tlidb's Ethereal_Prism_Phantasmagoria), else plain "Ethereal Prism".
     p["name"] = old_.value("name", "Ethereal Prism");
     if (b >= 0 && prisms_["base"][b].value("kind", "") == "replacement")
         p["name"] = "Ethereal Prism: " + prisms_["base"][b].value("core", "");
+    else if (b >= 0 && prisms_["base"][b].value("kind", "") == "amplify")
+        p["name"] = "Ethereal Prism: Phantasmagoria";
     else if (old_.value("name", "").rfind("Ethereal Prism: ", 0) == 0 && old_.value("base_text", "") != p.value("base_text", ""))
         p["name"] = "Ethereal Prism";
     return p;
@@ -244,7 +247,13 @@ nlohmann::json PrismDialog::prism() const {
 
 // --- Prism inventory -----------------------------------------------------------------------------
 
-QString prismName(const nlohmann::json& prism) { return qs(prism.value("name", "Ethereal Prism")); }
+QString prismName(const nlohmann::json& prism) {
+    // A Phantasmagoria saved before it had its name: its base is "+75% to the effects of Random Affixes on this Prism".
+    const std::string name = prism.value("name", "Ethereal Prism");
+    if (name == "Ethereal Prism" && prism.value("base_text", "").find("to the effects of Random Affixes on this Prism") != std::string::npos)
+        return "Ethereal Prism: Phantasmagoria";
+    return qs(name);
+}
 
 QStringList prismSummary(const nlohmann::json& prism) {
     QStringList out;

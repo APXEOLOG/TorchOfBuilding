@@ -1,4 +1,5 @@
 #include "GearView.h"
+#include "HoverStyle.h"
 
 #include <QApplication>
 #include <QDrag>
@@ -353,6 +354,7 @@ void TileGrid::place() {
 
 ItemCardPopup::ItemCardPopup(QWidget* parent) : QFrame(parent, Qt::ToolTip | Qt::FramelessWindowHint) {
     setAttribute(Qt::WA_ShowWithoutActivating);
+    roundHoverCard(this);
     setFixedWidth(310);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -410,7 +412,7 @@ void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
     v->setContentsMargins(14, 12, 14, 12);
     v->setSpacing(6);
     const Palette c = colours(card.rarity);
-    setStyleSheet(QString("ItemCardPopup { border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+    setStyleSheet(QString("ItemCardPopup { border-radius: 6px; border: 1px solid %1; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
                           "stop:0 %2, stop:1 %3); }")
                       .arg(c.top.name(), c.cardTop.name(), c.cardBottom.name()));
 

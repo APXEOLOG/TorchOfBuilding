@@ -10,6 +10,7 @@
 #include "SlateEditor.h"
 #include "PactEditor.h"
 #include "FollowerEditor.h"
+#include "Effects.h"
 #include "GameImages.h"
 #include "HoverStyle.h"
 #include "SkillBoard.h"
@@ -28,8 +29,11 @@
 #include <QTimer>
 #include <QToolTip>
 #include <QHelpEvent>
+#include <QEnterEvent>
+#include <QRegularExpression>
 #include <QToolButton>
 #include <QElapsedTimer>
+#include <QThread>
 #include <QApplication>
 #include <QScreen>
 #include <QAbstractItemView>
@@ -179,6 +183,21 @@ int main(int argc, char* argv[]) {
         const QStringList slateIssues = SlateEditor::problems(board);
         for (const QString& p : slateIssues) std::printf("    %s\n", qPrintable(p));
         check(slateIssues.isEmpty() && board["slates"] == youga["slates"], "the Youga slate board is legal and unchanged by the editor");
+        {   // Settings > Slate animations: on, the board moves between frames; off, it is one still frame
+            const bool was = effects::state().slate;   // set here only, not saved: the owner's settings stay as they are
+            slateTab.resize(1400, 900);
+            auto twoFrames = [&slateTab] {
+                const QImage a = slateTab.grab().toImage();
+                QThread::msleep(250);
+                return a == slateTab.grab().toImage();
+            };
+            effects::state().slate = true;
+            const bool stillOn = twoFrames();
+            effects::state().slate = false;
+            const bool stillOff = twoFrames();
+            effects::state().slate = was;
+            check(!stillOn && stillOff, "the slate board animates with Slate animations on and is a still frame with it off");
+        }
         // Fallen Starlight (Myth, 2026-11-03): 4 mods, at most 2 of them Legendary Medium or Medium; Micro anywhere.
         {
             nlohmann::json starlit = youga;
@@ -899,10 +918,23 @@ int main(int argc, char* argv[]) {
                       full = talentTab.nodeDpsText(3, 5, 0);
         std::printf("    Lich sealed node: %s\n    Lich micro node: %s\n    Lich 3/3 node: %s\n", qPrintable(sealed),
                     qPrintable(micro), qPrintable(full));
-        check(sealed.startsWith("Unallocating this point:") && sealed.contains("-9.09%") && !sealed.contains("when empty") &&
-                  micro.startsWith("Allocating this point:") && micro.contains("when full (3/3)") &&
-                  full.startsWith("Unallocating this point:") && full.contains("when empty"),
+        check(sealed.startsWith("Unallocating <b>one</b> point:") && sealed.contains("-9.09%") && !sealed.contains("<b>all</b>") &&
+                  micro.startsWith("Allocating <b>one</b> point:") && micro.contains("<br>Allocating <b>all</b> points:") &&
+                  full.startsWith("Unallocating <b>one</b> point:") && full.contains("<br>Unallocating <b>all</b> points:"),
               "talent tooltips show the DPS change per point and for the whole talent");
+        {   // The core picker's DPS line (owner, 2026-11-08): removing the chosen core talent, selecting another one.
+            QString other;
+            for (const auto& board : game.boards)
+                if (board.value("slug", "") == "Goddess_of_Knowledge")
+                    for (const auto& c : board["core_talents"])
+                        if (c.value("required_points", 0) == 12 && c.value("name", "") != "Insight" && other.isEmpty())
+                            other = QString::fromStdString(c.value("name", ""));
+            const QString removing = talentTab.coreDpsText(0, 0, "Insight"), selecting = talentTab.coreDpsText(0, 0, other);
+            std::printf("    core picker: %s | %s: %s\n", qPrintable(removing), qPrintable(other), qPrintable(selecting));
+            check(removing.startsWith("Removing this core talent: ") && removing.contains("DPS") &&
+                      selecting.startsWith("Selecting this core talent: ") && selecting.contains("DPS"),
+                  "the core picker shows the DPS change of selecting or removing a core talent");
+        }
 
         // Support tooltips on Homing Frost Bolt (slot 4 holds Ailment Termination): a support its card rules out is
         // refused without a number, another one shows the change against what it replaces.
@@ -1101,6 +1133,16 @@ int main(int argc, char* argv[]) {
                 cards.crafterForTest()->grab().save(base + "_crafter_god.png");
             }
             cards.crafterForTest()->hide();
+            {
+                // Hover cards have rounded corners and still paint their own background (owner, 2026-11-08).
+                ItemCardPopup popup;
+                popup.showCard(godCard, QRect(100, 100, 10, 10));
+                QApplication::processEvents();
+                const QImage img = popup.grab().toImage();
+                check(qAlpha(img.pixel(img.width() / 2, img.height() / 2)) == 255, "a hover card paints its background");
+                check(qAlpha(img.pixel(0, 0)) < 255, "a hover card has rounded corners");
+                popup.hide();
+            }
             if (const char* shot = env("TOB_SLATECARD_SHOT")) {
                 const QString base = QString(shot).chopped(4);
                 ItemCardPopup popup;
@@ -2411,7 +2453,8 @@ int main(int argc, char* argv[]) {
         TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
         {
-            // The board scales with the window (owner): small windows keep 56 px talents, a 4K window fills up.
+            // The board scales with the window (owner): small windows keep 40 px talents (the game's proportions, owner
+            // 2026-11-08), a 4K window fills up.
             TalentEditor sized(game.boards, data.prisms);
             sized.setBuild(&talentBuild);
             auto nodeAt = [&](int w, int h) {
@@ -2424,7 +2467,7 @@ int main(int argc, char* argv[]) {
             };
             const int small = nodeAt(900, 600), large = nodeAt(3600, 2000);
             std::printf("    talent size: %d px at 900x600, %d px at 3600x2000\n", small, large);
-            check(small >= 56 && small < 70 && large > 150, "the talent board scales with the window");
+            check(small >= 40 && small < 70 && large > 130, "the talent board scales with the window");
             // On a 1080p screen the page fits without scroll bars, whatever page is shown.
             bool scrolls = false;
             for (const QSize size : {QSize(1700, 900), QSize(1900, 980), QSize(1400, 800), QSize(1280, 700)}) {
@@ -2449,6 +2492,211 @@ int main(int argc, char* argv[]) {
                 sized.grab().save(QString(shot).replace(".png", "_mid.png"));
             }
             sized.hide();
+        }
+        {   // Talents show the game's hover card (owner, 2026-11-08): kind, points, lines, "Next level".
+            talents.resize(1500, 1000);
+            talents.show();
+            QApplication::processEvents();
+            auto card = [] {
+                for (QWidget* w : QApplication::topLevelWidgets())
+                    if (w->objectName() == "talentCard" && w->isVisible()) return w;
+                return static_cast<QWidget*>(nullptr);
+            };
+            auto texts = [](QWidget* w) {
+                QStringList out;
+                for (QLabel* l : w->findChildren<QLabel*>()) out << l->text();
+                return out.join('\n');
+            };
+            std::map<std::string, QString> found;   // "full", "empty", "legendary": the card's text
+            for (QToolButton* b : talents.findChildren<QToolButton*>()) {
+                if (!b->isVisible() || !b->property("page").isValid() || b->toolTip().isEmpty()) continue;
+                QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)));
+                QApplication::sendEvent(b, &enter);
+                QApplication::processEvents();
+                QWidget* shown = card();
+                if (!shown) continue;
+                const QString text = texts(shown);
+                const std::string kind = b->toolTip().startsWith("<b>Legendary Medium") ? "legendary"
+                                         : b->toolTip().contains("Points: 0 /")       ? "empty"
+                                         : text.contains("Next level")                 ? ""
+                                                                                       : "full";
+                if (!kind.empty() && !found.contains(kind)) {
+                    found[kind] = text;
+                    if (const char* shot = env("TOB_TALENT_SHOT")) shown->grab().save(QString(shot).replace(".png", "_card_" + QString::fromStdString(kind) + ".png"));
+                }
+                QEvent leave(QEvent::Leave);
+                QApplication::sendEvent(b, &leave);
+            }
+            check(found.contains("full") && found["full"].contains("Talent") && !found["full"].contains("Next level") &&
+                      found["full"].contains(QRegularExpression("\\b(\\d+)/\\1\\b")),
+                  "a full talent's hover card shows its kind, points and lines");
+            check(found.contains("empty") && found["empty"].contains("Next level") && found["empty"].contains(QRegularExpression("\\b0/\\d")),
+                  "an empty talent's hover card shows its next level");
+            check(!card(), "leaving a talent hides its card");
+            talents.hide();
+            // A click on the talent under the pointer shows its new points without hovering again (owner, 2026-11-08).
+            nlohmann::json clickBuild = talentBuild;
+            TalentEditor clicked(game.boards, data.prisms);
+            clicked.setBuild(&clickBuild);
+            clicked.resize(1500, 1000);
+            clicked.show();
+            QApplication::processEvents();
+            bool refreshed = false;
+            for (QToolButton* b : clicked.findChildren<QToolButton*>()) {
+                if (!b->isVisible() || !b->property("page").isValid() || !b->toolTip().contains("Points: 0 /")) continue;
+                const QPoint at = b->mapToGlobal(b->rect().center());
+                QCursor::setPos(at);
+                QEnterEvent enter(QPointF(b->rect().center()), QPointF(b->rect().center()), QPointF(at));
+                QApplication::sendEvent(b, &enter);
+                QApplication::processEvents();
+                b->click();
+                QApplication::processEvents();
+                if (QWidget* shown = card(); shown && b->toolTip().contains("Points: 1 /")) {
+                    refreshed = texts(shown).contains(QRegularExpression("\\b1/\\d"));
+                    break;
+                }
+                QEvent leave(QEvent::Leave);
+                QApplication::sendEvent(b, &leave);
+            }
+            check(refreshed, "a click on a talent refreshes its hover card");
+            {   // A chosen core talent's card shows its picture (owner, 2026-11-08).
+                bool pictured = false, anyChosen = false;
+                for (QPushButton* b : clicked.findChildren<QPushButton*>()) {
+                    if (!b->objectName().startsWith("core") || !b->isVisible() || b->property("cardPicture").value<QPixmap>().isNull())
+                        continue;
+                    anyChosen = true;
+                    QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)));
+                    QApplication::sendEvent(b, &enter);
+                    QApplication::processEvents();
+                    if (QWidget* shown = card()) {
+                        for (QLabel* l : shown->findChildren<QLabel*>()) pictured |= !l->pixmap().isNull();
+                        if (const char* shot = env("TOB_TALENT_SHOT")) shown->grab().save(QString(shot).replace(".png", "_card_core.png"));
+                    }
+                    QEvent leave(QEvent::Leave);
+                    QApplication::sendEvent(b, &leave);
+                    break;
+                }
+                check(anyChosen && pictured, "a core talent's hover card shows its picture");
+            }
+            {   // An installed prism's hover is the Gear tab's item card (owner, 2026-11-08).
+                nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
+                TalentEditor prismPage(game.boards, data.prisms);
+                prismPage.setBuild(&mia);
+                prismPage.resize(1500, 1000);
+                prismPage.show();
+                QApplication::processEvents();
+                QString text;
+                for (int page = 0; page < 4 && text.isEmpty(); ++page) {
+                    prismPage.showPage(page);
+                    QApplication::processEvents();
+                    for (QToolButton* b : prismPage.findChildren<QToolButton*>())
+                        if (b->isVisible() && b->toolTip().startsWith("<b>Ethereal Prism")) {
+                            QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), b->mapToGlobal(QPointF(5, 5)));
+                            QApplication::sendEvent(b, &enter);
+                            // Read at once: offscreen, the small screen puts the card over the pointer and the talent
+                            // is left (on Windows the mouse goes through the card).
+                            if (auto* card = prismPage.findChild<QWidget*>("prismCard"); card && card->isVisible()) {
+                                for (QLabel* l : card->findChildren<QLabel*>()) text += l->text() + "\n";
+                                if (const char* shot = env("TOB_TALENT_SHOT")) card->grab().save(QString(shot).replace(".png", "_prism.png"));
+                            }
+                            break;
+                        }
+                }
+                std::printf("    prism card: %s\n", qPrintable(QString(text).replace('\n', " / ").left(300)));
+                check(text.contains("Ethereal Prism") && text.contains("Effect Area: 3x4 Rectangle") && text.contains("Base Affix") &&
+                          text.contains("Random Affix (3/3)"),
+                      "an installed prism's hover is a Gear-style card with its area and affixes");
+                {   // the prism whose base amplifies its Random Affixes is Phantasmagoria (tlidb), with its picture
+                    const nlohmann::json old = {{"name", "Ethereal Prism"}, {"base_text", "+75% to the effects of Random Affixes on this Prism"}};
+                    check(prismName(old) == "Ethereal Prism: Phantasmagoria" && !prismImage(prismName(old).toStdString()).isNull(),
+                          "a prism with the Random Affix amplifying base is Phantasmagoria, with its picture");
+                }
+                prismPage.hide();
+            }
+            {   // Reselect, Reset and the warnings box (owner, 2026-11-08).
+                clicked.showPage(3);
+                QApplication::processEvents();
+                auto nodeAt = [&] {
+                    for (QToolButton* b : clicked.findChildren<QToolButton*>())
+                        if (b->property("page").toInt() == 3 && b->isVisible()) return b->mapTo(&clicked, QPoint(0, 0));
+                    return QPoint(-1, -1);
+                };
+                const QPoint before = nodeAt();
+                if (auto* level = clicked.findChild<QSpinBox*>()) level->setValue(60);   // too low for the points: a warning
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                QWidget* box = clicked.findChild<QWidget*>("talentMessages");
+                check(box && box->isVisible() && nodeAt() == before, "warnings show in a box over the page without moving the board");
+                if (const char* shot = env("TOB_TALENT_SHOT")) clicked.grab().save(QString(shot).replace(".png", "_warning.png"));
+                if (QWidget* sparks = clicked.findChild<QWidget*>("talentSparks")) {   // Settings > Talent page effects
+                    auto frames = [] {
+                        QElapsedTimer t;
+                        t.start();
+                        while (t.elapsed() < 400) QApplication::processEvents(QEventLoop::AllEvents, 20);
+                    };
+                    const bool was = effects::state().talent;
+                    effects::state().talent = true;   // not saved: the owner's settings stay as they are
+                    frames();
+                    sparks->repaint();
+                    const int on = sparks->property("sparks").toInt();
+                    if (const char* shot = env("TOB_TALENT_SHOT")) {
+                        for (int k = 0; k < 6; ++k) frames();   // let them fill in and fade up
+                        clicked.grab().save(QString(shot).replace(".png", "_sparks.png"));
+                    }
+                    effects::state().talent = false;
+                    frames();
+                    const int off = sparks->property("sparks").toInt();
+                    effects::state().talent = was;
+                    check(on > 0 && off == 0, "the Talents tab's sparks drift while Talent page effects is on, and stop when it is off");
+                }
+                if (auto* level = clicked.findChild<QSpinBox*>()) level->setValue(100);
+                QApplication::processEvents();
+                auto* reselect = clicked.findChild<QPushButton*>("reselect3");
+                if (reselect) reselect->click();
+                for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                int offered = 0;
+                for (QToolButton* b : clicked.findChildren<QToolButton*>())
+                    if (b->objectName().startsWith("pick_") && b->isVisible() && b->isEnabled()) ++offered;
+                auto* lich = clicked.findChild<QToolButton*>("pick_Lich");
+                check(reselect && offered > 4 && lich && lich->isVisible(), "Reselect opens the panel selection page with the page's own panel");
+                if (const char* shot = env("TOB_TALENT_SHOT")) clicked.grab().save(QString(shot).replace(".png", "_picker.png"));
+                if (lich) {   // the base panel's banners (one emblem each) are as long as the others
+                    const int longer = lich->parentWidget()->height();
+                    if (auto* cancel = clicked.findChild<QPushButton*>("pickCancel")) cancel->click();
+                    if (auto* first = clicked.findChild<QPushButton*>("reselect0")) first->click();
+                    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                    auto* might = clicked.findChild<QToolButton*>("pick_God_of_Might");
+                    check(might && might->isVisible() && might->parentWidget()->height() == longer,
+                          "the base panel selection's banners are as long as the others");
+                    if (const char* shot = env("TOB_TALENT_SHOT")) clicked.grab().save(QString(shot).replace(".png", "_picker_base.png"));
+                    if (auto* cancel = clicked.findChild<QPushButton*>("pickCancel")) cancel->click();
+                    if (reselect) reselect->click();
+                    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+                    lich = clicked.findChild<QToolButton*>("pick_Lich");
+                }
+                if (lich) {   // an emblem's hover: the panel's name, its emblem and its core talents
+                    QEvent enter(QEvent::Enter);
+                    QApplication::sendEvent(lich, &enter);
+                    QWidget* card = nullptr;
+                    for (QWidget* w : QApplication::topLevelWidgets())
+                        if (w->objectName() == "talentCard" && w->isVisible()) card = w;
+                    QString text;
+                    if (card)
+                        for (QLabel* l : card->findChildren<QLabel*>()) text += l->text() + "\n";
+                    check(card && text.contains("Lich") && text.contains("Core Talents"), "a panel's emblem has a hover with its name and core talents");
+                    if (const char* shot = env("TOB_TALENT_SHOT"); shot && card) card->grab().save(QString(shot).replace(".png", "_picker_card.png"));
+                    QEvent leave(QEvent::Leave);
+                    QApplication::sendEvent(lich, &leave);
+                }
+                if (auto* cancel = clicked.findChild<QPushButton*>("pickCancel")) cancel->click();
+                QApplication::processEvents();
+                check(clickBuild["talents"][3].value("board", "") == "Lich" && nodeAt() != QPoint(-1, -1), "Cancel goes back to the page as it was");
+                if (auto* reset = clicked.findChild<QPushButton*>("reset3")) reset->click();
+                check(clickBuild["talents"][3]["nodes"].empty() && clickBuild["talents"][3]["core"].empty(),
+                      "Reset takes every point and core talent off the page");
+            }
+            QEvent leaveAll(QEvent::Leave);
+            for (QToolButton* b : clicked.findChildren<QToolButton*>()) QApplication::sendEvent(b, &leaveAll);
+            clicked.hide();
         }
         if (const char* shot = env("TOB_TALENT_SHOT")) {   // optional screenshots for a visual check
             talents.resize(1500, 1000);
@@ -2610,9 +2858,8 @@ int main(int argc, char* argv[]) {
             TalentEditor gated(game.boards, data.prisms);
             gated.setBuild(&low);
             gated.showPage(2);
-            QComboBox* panelBox = nullptr;
-            for (QComboBox* b : gated.findChildren<QComboBox*>())
-                if (b->isVisibleTo(&gated) && b->findData("Warlock") >= 0) panelBox = b;
+            auto* panelBox = gated.findChild<QComboBox*>("panel2");   // the page's panel list (picked from the selection page)
+            if (panelBox && panelBox->findData("Warlock") < 0) panelBox = nullptr;
             if (panelBox) panelBox->setCurrentIndex(panelBox->findData("Warlock"));
             check(panelBox && low["talents"][2].value("board", "").empty(), "a panel on a closed page is refused");
             low.erase("character_level");

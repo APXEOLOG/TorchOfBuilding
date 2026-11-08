@@ -188,4 +188,28 @@ QPixmap ingredientImage(const std::string& name) { return load("ingredients/" + 
 
 QPixmap netherKingCellLoop() { return load("slates_hd/netherking_cell_loop.jpg"); }
 
+QPixmap godPortrait(const std::string& godSlug) { return load("talent_art/portrait_" + godSlug + ".png"); }
+
+const TalentArt& talentArt(const std::string& godSlug) {
+    static std::map<std::string, TalentArt> cache;
+    auto it = cache.find(godSlug);
+    if (it != cache.end()) return it->second;
+    TalentArt art;
+    art.picture = load("talent_art/" + godSlug + ".jpg");
+    QFile file(QDir(index().iconDir).filePath(QString::fromStdString("talent_art/" + godSlug + ".json")));
+    if (!art.picture.isNull() && file.open(QIODevice::ReadOnly)) {
+        const nlohmann::json grid = nlohmann::json::parse(file.readAll().toStdString(), nullptr, false);
+        if (grid.is_object()) {
+            art.x0 = grid.value("x0", 0.0);
+            art.y0 = grid.value("y0", 0.0);
+            art.dx = grid.value("dx", 1.0);
+            art.dy = grid.value("dy", 1.0);
+            art.r = grid.value("r", 1.0);
+        }
+    } else {
+        art.picture = QPixmap();
+    }
+    return cache.emplace(godSlug, art).first->second;
+}
+
 bool isUltimateRitual(const std::string& ritual) { return index().ultimateRituals.contains(ritual); }

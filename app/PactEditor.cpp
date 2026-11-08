@@ -374,7 +374,7 @@ protected:
         fill.setColorAt(1, t.bottom);
         g.setPen(QPen(t.border, 1));
         g.setBrush(fill);
-        g.drawRoundedRect(box, 5, 5);
+        g.drawRoundedRect(box, 6, 6);
         for (const Piece& piece : pieces_) {
             if (piece.rule) {
                 QLinearGradient rule(piece.rect.topLeft(), piece.rect.topRight());

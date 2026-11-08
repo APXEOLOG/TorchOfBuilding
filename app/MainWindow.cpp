@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Effects.h"
 
 #include "Editors.h"
 #include "HeroEditor.h"
@@ -700,6 +701,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         QSettings().setValue("darkMode", on);
         applyTheme(on);
     });
+    // Settings: performance options, animations that can be switched off (on by default; remembered between runs).
+    QMenu* settingsMenu = dropDown("Settings");
+    settingsMenu->setToolTipsVisible(true);
+    settingsMenu->addSection("Performance");
+    QAction* talentEffects = settingsMenu->addAction("Talent page effects");
+    talentEffects->setObjectName("settingTalentEffects");
+    talentEffects->setCheckable(true);
+    talentEffects->setChecked(effects::talentPage());
+    talentEffects->setToolTip("Sparks drifting over the Talents tab, as in game");
+    connect(talentEffects, &QAction::toggled, this, [](bool on) { effects::setTalentPage(on); });
+    QAction* slateAnimations = settingsMenu->addAction("Slate animations");
+    slateAnimations->setObjectName("settingSlateAnimations");
+    slateAnimations->setCheckable(true);
+    slateAnimations->setChecked(effects::slateAnimations());
+    slateAnimations->setToolTip("Drifting nebulae, twinkling stars and moving cells on the slate board; off shows a still frame");
+    connect(slateAnimations, &QAction::toggled, this, [](bool on) { effects::setSlateAnimations(on); });
     // Help: the patch notes (also shown once when a new version first opens), the read-me and About (the fan-made notice).
     QMenu* help = dropDown("Help");
     connect(help->addAction("Patch notes"), &QAction::triggered, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
