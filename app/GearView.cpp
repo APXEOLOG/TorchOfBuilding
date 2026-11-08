@@ -189,8 +189,11 @@ void ItemTile::paintEvent(QPaintEvent*) {
         p.fillRect(QRectF(r.left() + 1, r.bottom() - 4, r.width() - 2, 3), c.name);
         if (!picture_.isNull()) {
             const QRectF art = r.adjusted(8, 10, -8, -22);
-            const QPixmap scaled = picture_.scaled(art.size().toSize(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            p.drawPixmap(QPointF(art.center().x() - scaled.width() / 2.0, art.center().y() - scaled.height() / 2.0), scaled);
+            // in the picture's own pixels (a sharp one drawn for a high-DPI screen keeps its sharpness)
+            const double dpr = picture_.devicePixelRatio();
+            const QPixmap scaled = picture_.scaled((art.size() * dpr).toSize(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            const QSizeF shown = scaled.deviceIndependentSize();
+            p.drawPixmap(QPointF(art.center().x() - shown.width() / 2.0, art.center().y() - shown.height() / 2.0), scaled);
         } else {
             // No picture (custom items, or the game art not downloaded): the name instead.
             p.setPen(kText);
@@ -221,6 +224,10 @@ void ItemTile::mouseMoveEvent(QMouseEvent* e) {
     if (pressed_ && draggable_ && id_ != 0 && (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance()) {
         pressed_ = false;
         emit left();
+        if (dragStarter_) {
+            dragStarter_(e->globalPosition().toPoint());
+            return;
+        }
         auto* drag = new QDrag(this);
         auto* mime = new QMimeData;
         mime->setData(kMime, QByteArray::number(id_));
@@ -429,7 +436,7 @@ void ItemCardPopup::showCard(const ItemCard& card, const QRect& tileGlobal) {
     head->addLayout(titles, 1);
     if (!card.picture.isNull()) {
         auto* art = new QLabel;
-        art->setPixmap(card.picture.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        art->setPixmap(card.picture.scaled(QSize(64, 64) * card.picture.devicePixelRatio(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
         art->setAlignment(Qt::AlignTop | Qt::AlignRight);
         head->addWidget(art, 0, Qt::AlignTop);
     }

@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 class QComboBox;
@@ -141,7 +142,9 @@ public:
     // Puts slate `index` with its cell `grab` (from its anchor; none: the first of its cells that fits) on board cell
     // `target`. It lands even where it does not fit, but counts (for the engine) only once it sits clear of the counted
     // slates, on the board and within its kind's cap ("unsettled": why not); true if it counts.
-    bool placeSlate(int index, std::pair<int, int> target, std::optional<std::pair<int, int>> grab = std::nullopt);
+    // `as`: the slate turned or flipped as dragged.
+    bool placeSlate(int index, std::pair<int, int> target, std::optional<std::pair<int, int>> grab = std::nullopt,
+                    const nlohmann::json* as = nullptr);
     void takeOffBoard(int index);
     // Right-click actions on slate `index`: "Rotate", "Flip", "Shape: Box", "Side: Left", "Take off the board",
     // "Place on the board", "Delete" (false when not offered, or the slate does not count after).
@@ -158,6 +161,16 @@ public:
     void craftRemoveForTest();
     void selectSlateForTest(int index);
     QDialog* crafterForTest() const { return crafter_; }
+    // The slate drag, for checks: started on slate `index` (grabbing board cell `grab` when it is on the board), moved
+    // to a screen point, turned or flipped, dropped or cancelled; and the picture following the pointer.
+    void dragStartForTest(int index, const QPoint& global, std::optional<std::pair<int, int>> grab = std::nullopt) {
+        startDrag(index, grab, global);
+    }
+    void dragMoveForTest(const QPoint& global) { moveDrag(global); }
+    void dragTurnForTest(bool flip) { turnDrag(flip); }
+    void dragEndForTest(bool drop) { endDrag(drop); }
+    QWidget* dragGhostForTest() const { return ghost_; }
+    QPoint boardCellCentreForTest(std::pair<int, int> cell) const;
     nlohmann::json withoutSlate(int index);
 
 signals:
@@ -180,7 +193,9 @@ private:
     bool editSlate(int index, const std::function<void(nlohmann::json&)>& change, bool moves = false);
     void slateMenu(int index, const QPoint& global);
     // Where slate `index` would lie dropped on `target` (see placeSlate), and whether it fits there.
-    std::pair<nlohmann::json, bool> dropAt(int index, std::pair<int, int> target, std::optional<std::pair<int, int>> grab);
+    // `as`: the slate as it is being dragged (turned or flipped on the way) in place of the saved one.
+    std::pair<nlohmann::json, bool> dropAt(int index, std::pair<int, int> target, std::optional<std::pair<int, int>> grab,
+                                           const nlohmann::json* as = nullptr);
     void writeLines(nlohmann::json& slate);
     void updateSparks();
     void updateNetherKing();
@@ -202,6 +217,8 @@ private:
     // it, faint lines between its own cells and each cell's label.
     struct BoardSlate {
         std::string look;                                      // its nebula: a god, "legendary", "prairie", ...
+        std::string loop;                                      // the game's moving nebula it plays instead ("" none)
+        std::map<std::pair<int, int>, std::string> cellLoops;  // a Nether King cell's own film ("" none)
         QColor tint;                                           // custom slates' own colour (no god named)
         QImage portrait;                                       // Pedigree of Gods' portrait, drawn upright
         bool perCell = false;                                  // the picture in each cell (Nether King's skulls)
@@ -238,6 +255,8 @@ private:
         std::vector<std::vector<Star>> stars;
         std::vector<std::pair<QPainterPath, QColor>> chains;   // Judgment's chains, drawn moving each frame
         std::vector<std::pair<QPainterPath, QRectF>> skulls;   // Nether King cells playing their loop (shape, cell)
+        std::vector<std::tuple<QPainterPath, QRectF, std::string>> cellLoops;   // Nether King cells with their own film
+        QPainterPath emblems;   // every nebula slate's emblems, drawn over the nebulae each frame
         double chainPen = 2.0;
     } art_;
     void buildArt();
@@ -248,7 +267,32 @@ private:
     int dragSlate_ = -1;                 // slate pressed on the board, dragged once the mouse moves far enough
     std::pair<int, int> dragGrab_;       // its grabbed cell relative to its anchor
     QPoint pressAt_;
-    bool boardDrag_ = false;             // a drag that started on the board (it keeps its grab)
+    bool boardDrag_ = false;             // a system drag that started on the board (it keeps its grab)
+    // The slate drag (owner, 2026-11-09, in place of the system's, which showed a square picture and could not turn
+    // the slate): the slate's own shape, drawn as on the board, follows the pointer and lies on the cells it would
+    // land on while over the board (its outline blue where it counts, red where not). R or a right-click turns it, F
+    // flips it, Esc cancels. Dropped on the board it lands there turned so; on the inventory it is taken off.
+    struct Drag {
+        int index = -1;
+        int rotation = 0;
+        bool flip = false;
+        int grabbed = 0;           // which of its cells the pointer holds (their order is the shape's, turned or not)
+        bool fromBoard = false;
+        QPoint at;                 // the pointer, on the screen
+        std::optional<std::pair<int, int>> target;   // the board cell under the grabbed one
+        nlohmann::json landing;    // where it would lie dropped there
+        bool fits = false;
+    } drag_;
+    QWidget* ghost_ = nullptr;     // the slate's picture over everything, see-through to the mouse
+    QObject* dragWatch_ = nullptr; // the app's mouse and keys while dragging
+    QString ghostKey_;
+    nlohmann::json dragged() const;                         // the slate turned and flipped as dragged
+    std::vector<std::pair<int, int>> dragOffsets() const;   // its cells from its anchor, as dragged
+    void startDrag(int index, std::optional<std::pair<int, int>> grab, const QPoint& global);
+    void moveDrag(const QPoint& global);
+    void turnDrag(bool flip);
+    void endDrag(bool drop);
+    QPixmap ghostPicture(const nlohmann::json& slate, const QColor& line) const;
     std::vector<std::pair<int, int>> dropCells_;   // where a dragged slate would land, shown on the board
     bool dropFits_ = false;
     TileGrid* bag_;

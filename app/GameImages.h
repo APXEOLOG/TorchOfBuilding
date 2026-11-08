@@ -34,6 +34,23 @@ QPixmap ingredientImage(const std::string& name);
 // The Nether King slate's moving cell: frames of its ~21 s loop side by side, 7 to a row, 160 px each
 // (tools/art/netherking_from_clip.py, from the owner's recording); null when not made.
 QPixmap netherKingCellLoop();
+// A slate look's moving nebula as the game plays it (tools/art/slate_loops_from_clips.py, from the owner's recordings):
+// a film of `frames` square pictures over `seconds`, `extent` cells across, centred on the slate. Kept as JPEGs and
+// decoded when shown (a few hundred frames each). Looks: a god's name, "When Sparks Set the Prairie Ablaze", "Sparks
+// of Moth Fire", "Fallen Starlight", "A Corner of Divinity", "Residence of Stars". No frames when not made.
+class SlateLoop {
+public:
+    int frames() const { return int(jpegs_.size()); }
+    double seconds = 1.0;
+    int extent = 3;
+    bool cover = false;   // fitted over the slate (a named slate's, a Nether King cell's), not placed as a god's
+    QPixmap frame(int k) const;   // decoded; the last few are kept
+    std::vector<QByteArray> jpegs_;
+
+private:
+    mutable std::vector<std::pair<int, QPixmap>> recent_;
+};
+const SlateLoop& slateLoop(const std::string& look);
 // A god's talent-page splash art (tools/art/talent_art_from_screenshots.py, from the owner's screenshots; a profession
 // shows its god's) and where the board's grid lands in it, in its pixels: column 0 / row 0's centre, the step between
 // columns / rows and a talent's radius. A null picture when not made.

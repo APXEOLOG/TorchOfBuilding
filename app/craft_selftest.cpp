@@ -193,6 +193,7 @@ int main(int argc, char* argv[]) {
             };
             effects::state().slate = true;
             const bool stillOn = twoFrames();
+            if (const char* shot = env("TOB_TALENT_SHOT")) slateTab.grab().save(QString(shot).replace(".png", "_slates.png"));
             effects::state().slate = false;
             const bool stillOff = twoFrames();
             effects::state().slate = was;
@@ -3219,6 +3220,92 @@ int main(int argc, char* argv[]) {
               "overlapping slates are reported");
         check(std::any_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("applies once"); }),
               "a duplicate Max Active Divinity talent is reported");
+
+        // The slate drag (owner, 2026-11-09): the slate's own shape follows the pointer, R turns it and F flips it on the
+        // way, it lands turned so with the held cell under the pointer; dragged onto the inventory it is taken off; Esc
+        // cancels.
+        {
+            nlohmann::json dragBuild = {{"slates", nlohmann::json::array()}};
+            SlateEditor dragger(data.slates);
+            dragger.setBuild(&dragBuild);
+            dragger.addSlate(dragger.newSlate("god", "Goddess of Knowledge", "L"));
+            dragger.resize(1300, 820);
+            dragger.show();
+            QApplication::processEvents();
+            const nlohmann::json& slate = dragBuild["slates"][0];
+            const int turn0 = slate.value("rotation", 0);
+            const bool flip0 = slate.value("flip", false);
+            const QPoint target = dragger.boardCellCentreForTest({2, 2});
+            dragger.dragStartForTest(0, target + QPoint(0, 400));   // from the inventory, off the board first
+            QWidget* ghost = dragger.dragGhostForTest();
+            const QSize upright = ghost ? ghost->size() : QSize();
+            auto press = [&](Qt::Key key) {
+                QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier);
+                QApplication::sendEvent(&dragger, &down);
+            };
+            press(Qt::Key_R);
+            const QSize turned = ghost ? ghost->size() : QSize();
+            press(Qt::Key_F);
+            dragger.dragMoveForTest(target);
+            if (const char* shot = env("TOB_TALENT_SHOT"); shot && ghost) ghost->grab().save(QString(shot).replace(".png", "_slate_drag.png"));
+            const bool shown = ghost && ghost->isVisible() && upright.width() != upright.height() && turned == upright.transposed();
+            dragger.dragEndForTest(true);
+            QApplication::processEvents();
+            const auto cells = SlateEditor::shapeCells("L", slate.value("rotation", 0),
+                                                       {slate.value("cell", std::vector<int>{-9, -9})[0], slate.value("cell", std::vector<int>{-9, -9})[1]},
+                                                       slate.value("flip", false));
+            check(shown && !ghost->isVisible() && slate.value("rotation", 0) == (turn0 + 1) % 4 && slate.value("flip", false) != flip0 &&
+                      std::find(cells.begin(), cells.end(), std::pair{2, 2}) != cells.end() && !slate.contains("unsettled"),
+                  "a slate dragged from the inventory shows its shape, turns and flips on the way and lands so under the pointer");
+            // Esc: nothing changes.
+            const nlohmann::json before = slate;
+            dragger.dragStartForTest(0, target, std::pair{2 - slate["cell"][0].get<int>(), 2 - slate["cell"][1].get<int>()});
+            press(Qt::Key_R);
+            press(Qt::Key_Escape);
+            QApplication::processEvents();
+            check(slate == before && !ghost->isVisible(), "Esc cancels a slate drag");
+            // Onto the inventory: taken off.
+            TileGrid* tiles = nullptr;
+            for (QWidget* w : dragger.findChildren<QWidget*>())
+                if (auto* g = dynamic_cast<TileGrid*>(w)) tiles = g;
+            dragger.dragStartForTest(0, target, std::pair{2 - slate["cell"][0].get<int>(), 2 - slate["cell"][1].get<int>()});
+            if (tiles) dragger.dragMoveForTest(tiles->parentWidget()->mapToGlobal(tiles->parentWidget()->rect().center()));
+            dragger.dragEndForTest(true);
+            QApplication::processEvents();
+            check(tiles && !slate.contains("cell") && dragger.inventoryForTest().size() == 1, "a slate dragged onto the inventory is taken off");
+        }
+
+        // A slate's picture in the inventory, its card and Add Slate is drawn as the board draws it, in its own shape
+        // (owner, 2026-11-09); Pedigree of Gods keeps its portrait.
+        {
+            nlohmann::json shelf = {{"slates", nlohmann::json::array()}};
+            SlateEditor icons(data.slates);
+            icons.setBuild(&shelf);
+            const char* godShapes[] = {"L", "T", "Box", "S", "Z", "L"};
+            int k = 0;
+            for (const char* g : {"Goddess of Knowledge", "Goddess of Deception", "God of War", "God of Machines", "Goddess of Hunting", "God of Might"})
+                icons.addSlate(icons.newSlate("god", g, godShapes[k++]));
+            for (const char* n : {"When Sparks Set the Prairie Ablaze", "Sparks of Moth Fire", "Fallen Starlight", "A Corner of Divinity",
+                                  "Residence of Stars", "Space Rift", "Pedigree of Gods", "Nether King's Divinity"})
+                icons.addSlate(icons.newSlate(n));
+            const ItemCard godCard = icons.slateCard(0), pedigreeCard = icons.slateCard(12), kingCard = icons.slateCard(13);
+            check(!godCard.picture.isNull() && godCard.picture.devicePixelRatio() == 2.0 && !pedigreeCard.picture.isNull() &&
+                      pedigreeCard.picture.devicePixelRatio() == 1.0 && !kingCard.picture.isNull() && kingCard.picture.devicePixelRatio() == 1.0,
+                  "a slate's card shows it as the board draws it; Pedigree of Gods its portrait, a Nether King its skulls");
+            if (const char* shot = env("TOB_TALENT_SHOT")) {
+                icons.resize(1300, 820);
+                icons.show();
+                QApplication::processEvents();
+                icons.grab().save(QString(shot).replace(".png", "_slate_icons.png"));
+                if (QDialog* add = icons.addSlateDialog()) {
+                    add->show();
+                    QApplication::processEvents();
+                    add->grab().save(QString(shot).replace(".png", "_slate_add.png"));
+                    add->close();
+                }
+                icons.hide();
+            }
+        }
 
         // The Slate Inventory (owner, 2026-11-02): Add Slate crafts into it, a drop places a slate, one that does not
         // fit (or is over its kind's cap) lands but is not counted until moved to a free spot; right-click actions.

@@ -74,6 +74,9 @@ public:
     void setDisabledText(const QString& text);   // greyed with a reason (the off hand under a two-handed weapon)
     void setAcceptsDrops(bool accepts) { setAcceptDrops(accepts); }
     void setDraggable(bool draggable) { draggable_ = draggable; }   // off in the New item wizard
+    // A drag of the owner's own in place of the system one (the Slates tab: the slate's shape follows the pointer and
+    // turns while dragged); called with the pointer's screen position once the mouse has moved far enough.
+    void setDragStarter(std::function<void(const QPoint& global)> start) { dragStarter_ = std::move(start); }
     long long id() const { return id_; }
     QSize sizeHint() const override { return {92, 126}; }
 
@@ -108,6 +111,7 @@ private:
     QString disabledText_;
     bool selected_ = false;
     bool draggable_ = true;
+    std::function<void(const QPoint&)> dragStarter_;
     bool hover_ = false;
     bool dropHover_ = false;
     QPoint pressPos_;

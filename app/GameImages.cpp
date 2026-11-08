@@ -188,6 +188,60 @@ QPixmap ingredientImage(const std::string& name) { return load("ingredients/" + 
 
 QPixmap netherKingCellLoop() { return load("slates_hd/netherking_cell_loop.jpg"); }
 
+QPixmap SlateLoop::frame(int k) const {
+    if (jpegs_.empty()) return {};
+    k = ((k % frames()) + frames()) % frames();
+    for (const auto& [at, pic] : recent_)
+        if (at == k) return pic;
+    QPixmap pic;
+    pic.loadFromData(jpegs_[std::size_t(k)], "JPG");
+    recent_.insert(recent_.begin(), {k, pic});
+    if (recent_.size() > 4) recent_.pop_back();   // the shown frame, the next, and a little slack
+    return pic;
+}
+
+const SlateLoop& slateLoop(const std::string& look) {
+    static std::map<std::string, SlateLoop> cache;
+    static nlohmann::json manifest;
+    static bool read = false;
+    if (const auto it = cache.find(look); it != cache.end()) return it->second;
+    const QDir dir(index().iconDir);
+    if (!read) {
+        read = true;
+        QFile file(dir.filePath("slates_hd/slate_loops.json"));
+        if (!index().iconDir.isEmpty() && file.open(QIODevice::ReadOnly))
+            manifest = nlohmann::json::parse(file.readAll().toStdString(), nullptr, false);
+    }
+    SlateLoop loop;
+    if (manifest.is_object() && manifest.contains(look) && manifest[look].is_object()) {
+        const nlohmann::json& m = manifest[look];
+        loop.seconds = std::max(0.1, m.value("seconds", 1.0));
+        loop.extent = std::max(1, m.value("extent", 3));
+        loop.cover = m.value("fit", std::string("centred")) == "cover";
+        // "TOBLOOP1", the frame count, then each frame: its byte count and its JPEG.
+        QFile file(dir.filePath(QString::fromStdString("slates_hd/" + m.value("file", std::string()))));
+        if (file.open(QIODevice::ReadOnly)) {
+            const QByteArray all = file.readAll();
+            auto u32 = [&](qsizetype at) {
+                return at + 4 <= all.size() ? quint32(uchar(all[at])) | quint32(uchar(all[at + 1])) << 8 |
+                                                  quint32(uchar(all[at + 2])) << 16 | quint32(uchar(all[at + 3])) << 24
+                                            : 0u;
+            };
+            if (all.startsWith("TOBLOOP1")) {
+                const quint32 count = u32(8);
+                qsizetype at = 12;
+                for (quint32 k = 0; k < count && at + 4 <= all.size(); ++k) {
+                    const quint32 size = u32(at);
+                    if (at + 4 + qsizetype(size) > all.size()) break;
+                    loop.jpegs_.push_back(all.mid(at + 4, size));
+                    at += 4 + size;
+                }
+            }
+        }
+    }
+    return cache.emplace(look, std::move(loop)).first->second;
+}
+
 QPixmap godPortrait(const std::string& godSlug) { return load("talent_art/portrait_" + godSlug + ".png"); }
 
 const TalentArt& talentArt(const std::string& godSlug) {
