@@ -235,7 +235,8 @@ TEST_CASE("Activation Medium lines take their own tiers") {
 // Regression check. tools/verify/youga_handcalc.py (no blinking) gave 7.941T without Deep Chill's nova, which was in
 // the four 60 s dummy runs (7.64-8.37T, 2026-10-22). With the nova firing only on a Frost-Sealed target the engine
 // gives 8.36T, inside that range (8.31T until per-% steps counted their fractions, 2026-10-31: the boots' Aura
-// Effect). That setup no longer exists; the dummy-verified build is Lewis's below.
+// Effect). 7.66T since Ailment Termination stopped counting Freeze (owner's dummy runs, 2026-11-08), still inside the
+// runs. That setup no longer exists; the dummy-verified build is Lewis's below.
 TEST_CASE("Youga build reproduces the verified hand calculation") {
     BuildState b = loadBuild(gameData(), youga());
     SkillDpsResult r = calculateMainSkillDps(b);
@@ -248,7 +249,7 @@ TEST_CASE("Youga build reproduces the verified hand calculation") {
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 115);
     CHECK(r.critChance == Approx(0.7641).epsilon(0.002));
-    CHECK(r.dps == Approx(8.356e12).epsilon(0.005));
+    CHECK(r.dps == Approx(7.659e12).epsilon(0.005));
 
     // The 4 Tangles' bolts count too (owner, 2026-10-30): without Multiple Projectiles, 2 x 4 x 3 = 24, held at 10
     // (counting one cast's own bolts only would give 2 x 3 = 6).
@@ -280,7 +281,8 @@ TEST_CASE("Youga 3 build: every line parses") {
 // 4.48T without Witch of the Night (x1.596; engine x1.635) and 2.32T with the follower dismissed (x3.08; engine x3.16).
 // Against each run the engine reads 3.5-7.5% high (7.70T, 7.18T, 4.95T, 4.95T, 4.64T, 2.44T), about 5% on average with
 // no one piece standing out (every shared piece is confirmed). Since curse uptime (2026-10-30): its Preparation (every
-// 8 s) keeps Biting Cold up 80% of the time, so the engine reads 6.89T, about 6% under the mean. A regression check.
+// 8 s) keeps Biting Cold up 80% of the time, so the engine reads 6.89T, about 6% under the mean;
+// 6.31T (14% under) since Ailment Termination stopped counting Freeze (2026-11-08). A regression check.
 TEST_CASE("Youga 3 build matches its dummy runs") {
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), youga3()));
     describe(r);
@@ -289,7 +291,7 @@ TEST_CASE("Youga 3 build matches its dummy runs") {
     CHECK(r.tangles == 4);
     CHECK(r.frostbiteRating == 120);
     CHECK(r.critChance == Approx(1.0));
-    CHECK(r.dps == Approx(6.885e12).epsilon(0.005));
+    CHECK(r.dps == Approx(6.311e12).epsilon(0.005));
 }
 
 TEST_CASE("A curse cast by Preparation is up for its duration out of each renewal") {
@@ -372,7 +374,7 @@ TEST_CASE("Lewis's Youga build against its dummy run") {
     CHECK(r.frostbiteRating == 100);   // exactly 100 is Frozen
     CHECK(r.tangles == 4);
     CHECK(r.hitsPerCast == Approx(1.8));
-    CHECK(r.dps == Approx(4.060e12).epsilon(0.005));
+    CHECK(r.dps == Approx(3.722e12).epsilon(0.005));   // 4.06T until Ailment Termination stopped counting Freeze (2026-11-08)
 }
 
 // Mia's Sage, second setup (True Flame Immolation with no supports, Secret Origin Unleash, Ishtar): her sheet matches
@@ -1071,6 +1073,25 @@ TEST_CASE("Ailments the main skill inflicts count for every type of Ailment the 
                      "+100% Trauma chance"}).hitDps == Approx(plain * 1.12 * 1.12));
     // A chance with no base damage inflicts nothing.
     CHECK(withLines({dirty, "+100% Wilt chance"}).hitDps == Approx(plain));
+}
+
+TEST_CASE("Ailment Termination counts every ailment type but Freeze; Dirty Tricks counts Freeze") {
+    // Owner's dummy runs, 2026-11-08 (asdasd): Ailment Termination x1.09 with Frostbite alone and x1.094 with
+    // Frostbite + Freeze; Dirty Tricks x1.246 with both (two of its 12.72% steps).
+    const char* termination = "+10% additional damage for every type of Ailment on enemy (multiplies)";
+    const char* dirty = "Upon inflicting damage, +12% additional Hit Damage (multiplies) for every type of Ailment the enemy has";
+    CHECK(parseModLine(termination).mods.at(0).per->var == "ailment types without freeze");
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json gloves = {{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) gloves["lines"].push_back(l);
+        build["items"].push_back(gloves);
+        build["config"]["flags"] = nlohmann::json::array({"frostbitten", "frozen"});
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double plain = run({});
+    CHECK(run({termination}) == Approx(plain * 1.10));
+    CHECK(run({dirty}) == Approx(plain * 1.12 * 1.12));
 }
 
 TEST_CASE("Ignite keeps one refreshed stack; Affliction sits at max and scales with its effect") {
@@ -4274,7 +4295,8 @@ TEST_CASE("Youga build without Biting Cold matches the curse-off prediction") {
     }
     SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), build));
     describe(r);
-    CHECK(r.dps == Approx(3.821e12).epsilon(0.005));   // hand calculation 3.631T, plus Deep Chill's nova while Frost-Sealed
+    CHECK(r.dps == Approx(3.502e12).epsilon(0.005));   // hand calculation 3.631T, plus Deep Chill's nova while Frost-Sealed,
+                                                        // less Freeze in Ailment Termination's count (3.82T until 2026-11-08)
 }
 
 TEST_CASE("Extra modifier lines count like any other source") {
@@ -5140,7 +5162,7 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(r.rippleDps == Approx(0.75 * r.hitDps));
     CHECK(r.dps == Approx(r.hitDps * 1.75));
     CHECK(r.hitDps == Approx(skillWith("Test Bolt", {}).hitDps));   // nothing else changes
-    // A cast's Tangle copies of a hit roll once between them (players measured +20-28% on Youga, 4 Tangles: +18.75%).
+    // Each Tangle copy rolls, one Pulse per hit at most (owner's runs, 2026-11-08): 4 Tangles, 1 - 0.5^4 of hits Pulse.
     auto youga = [&](std::initializer_list<const char*> lines) {
         BuildState b = loadBuild(gameData(), youga3());
         for (const char* l : lines)
@@ -5149,7 +5171,7 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     };
     const SkillDpsResult y = youga({ripple});
     CHECK(y.tangles == 4);
-    CHECK(y.rippleDps == Approx(0.75 / 4 * y.hitDps));
+    CHECK(y.rippleDps == Approx(1.5 * (1.0 - 0.0625) / 4 * y.hitDps));
     // Fast enough to pass the 0.03 s timer: at most 33.3 Pulses/s. Casts stop at 30/s, so it takes several bolts:
     // 30 casts x 3 bolts = 90 hits/s, 45 rolls, 33.3 Pulses.
     const SkillDpsResult fast = youga({ripple, "+4000% Cast Speed"});
@@ -5161,10 +5183,11 @@ TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most o
     CHECK(skillWith("Test Strike", {ripple}).rippleDps == 0.0);
 }
 
-TEST_CASE("Spell Ripple: a hit's Tangle copies roll once between them (owner's dummy test)") {
-    // Owner's Youga on the dummy (2026-10-27), Ripple's share after correcting for the prism swapped in: +22.4% at 4
-    // Tangles (Malign Embrace on), +40.8% at 2 (off). Every spell is cast by the Tangles; one roll per hit of a cast,
-    // shared by its copies, gives 75% / Tangles: +18.75% and +37.5%; every copy rolling would give +35% to +75%. Here only Malign Embrace's "+2 Max Tangle Quantity" is taken away.
+TEST_CASE("Spell Ripple: each Tangle copy rolls, one Pulse per hit (owner's dummy runs)") {
+    // Owner's asdasd on the dummy (2026-11-08), Pulses alone: +35% at 4 Tangles (3 and 2 bolts), +54% at 2 Tangles.
+    // Each copy rolls 50% and the copies' frame lets one Pulse through: 1.5 x (1 - 0.5^T) / T = +35.2% and +56.3%
+    // (one roll per hit would give +18.75% and +37.5%, as the 2026-10-27 runs on the old build read; unexplained).
+    // Here only Malign Embrace's "+2 Max Tangle Quantity" is taken away.
     const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
                          "150% of Hit Damage. Interval: 0.03s";
     auto youga = [&](bool malignTangles) {
@@ -5181,10 +5204,8 @@ TEST_CASE("Spell Ripple: a hit's Tangle copies roll once between them (owner's d
     const SkillDpsResult four = youga(true), two = youga(false);
     REQUIRE(four.tangles == 4);
     REQUIRE(two.tangles == 2);
-    CHECK(four.rippleDps == Approx(0.75 / 4 * four.hitDps));
-    CHECK(two.rippleDps == Approx(0.75 / 2 * two.hitDps));
-    // Halving the Tangles doubles Ripple's share (the owner measured x1.8).
-    CHECK(two.rippleDps / two.hitDps == Approx(2.0 * four.rippleDps / four.hitDps));
+    CHECK(four.rippleDps == Approx(1.5 * 0.9375 / 4 * four.hitDps));
+    CHECK(two.rippleDps == Approx(1.5 * 0.75 / 2 * two.hitDps));
 }
 
 TEST_CASE("Tangles attach to a target once; additional Tangles attach more; I Am the Ultimate One attaches all (owner)") {

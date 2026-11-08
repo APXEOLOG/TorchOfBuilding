@@ -53,7 +53,7 @@ TEST_CASE("Contributions match removing each part by hand") {
     };
     const Contribution* witch = find("Pactspirit", "Witch of the Night");
     REQUIRE(witch);
-    CHECK(witch->worth == Approx(base / 4.211e12).epsilon(0.005));
+    CHECK(witch->worth == Approx(base / 3.860e12).epsilon(0.005));
     const Contribution* magus = find("Skill", "Summon Thunder Magus");
     REQUIRE(magus);
     CHECK(magus->dpsWithout < base);

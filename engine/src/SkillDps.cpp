@@ -2113,6 +2113,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Ailments", std::format("{} ailment types on the enemy: {}", ailments.size(), list));
     }
     cfg.vars["ailment types"] = static_cast<double>(ailments.size());
+    // Ailment Termination leaves Freeze out (owner's dummy runs, 2026-11-08; see ModParser canonicalVar).
+    cfg.vars["ailment types without freeze"] = static_cast<double>(ailments.size() - ailments.count("Freeze"));
     // Elemental ailments: those of Fire, Cold and Lightning Damage (Trauma is physical, Wilt erosion).
     cfg.vars["elemental ailment types"] = static_cast<double>(
         std::count_if(ailments.begin(), ailments.end(), [](const std::string& a) {
@@ -5291,22 +5293,25 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     addDeterioration(s.damageType == DamageType::Erosion || cfg.flag("enhanced by obliterate") ? r.hitDps : 0.0, landingHits * r.tangles);
     // Spell Ripple (owner, 2026-10-27): each hit of the main Spell skill has a chance to spawn a Pulse of True Damage
     // equal to a share of that hit's final damage, nothing else scaling it; one 0.03 s timer limits all Pulses.
-    // In a Tangle build every spell is cast by the Tangles; their copies of a hit roll the chance once between them,
-    // not once each (owner's dummy test, 2026-10-27: Ripple gave +22% at 4 Tangles and +41% at 2; one roll per hit of
-    // a cast predicts 75% / Tangles = +19% and +38%, every copy rolling +35-75%). Likely the copies land together and
-    // the interval blocks further rolls in that window (UNVERIFIED). A cast's separate bolts still roll each. Details
-    // in docs/mechanics/ripple-test-2026-10-27.md.
+    // In a Tangle build every spell is cast by the Tangles. Each Tangle copy of a hit rolls the chance, but the copies
+    // land in one frame and the interval lets one Pulse through: a hit spawns a Pulse with 1 - (1 - chance)^Tangles
+    // (owner's dummy runs, 2026-11-08, asdasd: +35% at 4 Tangles with 3 and 2 bolts, +54% at 2 Tangles; this rule
+    // gives +35.2% and +56.3%, one roll per hit +18.75% and +37.5%). The 2026-10-27 runs on the old build (+22% /
+    // +37-41%, docs/mechanics/ripple-test-2026-10-27.md) fit one roll per hit instead; unexplained. A cast's separate
+    // bolts roll apart, and each Pulse is 150% of its own bolt's hit, Shotgun falloff included (owner's clip).
     if ((s.tags & bit(SkillTag::Spell)) && base("RippleChance") > 0.0) {
         const double allHits = landingHits * r.tangles;
-        const double castHits = landingHits;   // each rolls once for all its Tangle copies
-        const double pulses = std::min(castHits * std::min(1.0, base("RippleChance") / 100.0), 1.0 / kRippleInterval);
+        const double castHits = landingHits;   // one Pulse at most for all its Tangle copies
+        const double chance = std::min(1.0, base("RippleChance") / 100.0);
+        const double hitChance = 1.0 - std::pow(1.0 - chance, std::max(1.0, r.tangles));
+        const double pulses = std::min(castHits * hitChance, 1.0 / kRippleInterval);
         const double perHit = allHits > 0.0 ? r.hitDps / allHits : 0.0;
         const double v = pulses * base("RipplePercent") / 100.0 * perHit;
         r.rippleDps = v;
         r.dps += v;
-        r.breakdown.add("Spell Ripple", std::format("{:.1f} rolls/s (one per hit of a cast, its Tangle copies together), "
+        r.breakdown.add("Spell Ripple", std::format("{:.1f} hits/s, {:.0f}% each to Pulse ({:.0f} Tangle copies rolling, one Pulse per hit), "
                                                     "{:.1f} Pulses/s (at most {:.1f}), {:.0f}% of a {:.4g} hit -> {:.4g} DPS",
-                                                    castHits, pulses, 1.0 / kRippleInterval,
+                                                    castHits, hitChance * 100.0, r.tangles, pulses, 1.0 / kRippleInterval,
                                                     base("RipplePercent"), perHit, v));
     }
     {

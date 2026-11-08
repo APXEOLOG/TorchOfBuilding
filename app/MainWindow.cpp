@@ -152,7 +152,7 @@ const std::set<std::string> kDerivedFlags = {
     "blank firing", "burning red", "special ammo consumed",   // Divineshot's cycles set them (SkillDps)
 };
 const std::set<std::string> kDerivedVars = {
-    "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
+    "stacks", "activated tangles", "ailment types", "ailment types without freeze", "projectile speed", "attack or spell block chance",
     "cooldown recovery speed", "skill effect duration", "sealed mana compensation", "skill effect duration scale",
     "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks", "explosions recently",
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots

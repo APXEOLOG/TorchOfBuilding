@@ -5876,6 +5876,10 @@ std::string canonicalVar(std::string v) {
     static const std::regex kMovedRecently = re(R"(^m (?:moved|of movement(?: made)?) recently$)");
     if (std::regex_match(v, kMovedRecently)) return "metres moved recently";
     if (contains(v, "elemental ailment") && contains(v, "type")) return "elemental ailment types";
+    // Ailment Termination ("for every type of Ailment on enemy", the only card worded so) does not count Freeze:
+    // owner's dummy runs, 2026-11-08 (asdasd: x1.09 with Frostbite alone and with Frostbite + Freeze; Dirty Tricks
+    // counts Freeze, x1.246 for two types).
+    if (v == "type of ailment on enemy") return "ailment types without freeze";
     if (contains(v, "ailment") && contains(v, "type")) return "ailment types";
     if (contains(v, "unfired frost bolt")) return "unfired bolts";
     if (contains(v, "tangle") && (contains(v, "activ"))) return "activated tangles";
