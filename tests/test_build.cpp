@@ -1675,7 +1675,8 @@ TEST_CASE("Divineshot: Special Ammo and Magic Shot (owner, 2026-11-08)") {
         "Click the Trait Skill to reload the magazine. Base reloading time is 0.6 s",
         "150% of the max bonus to Attack Speed or Cast Speed is also applied to Reload Speed",
         "Always auto-reloading ammo; Reloading can be interrupted."};
-    auto fire = [&](const std::vector<std::string>& more, const std::vector<std::string>& ammo, bool linkPower = false) {
+    auto fire = [&](const std::vector<std::string>& more, const nlohmann::json& ammo, bool linkPower = false,
+                    const std::vector<std::string>& traits = {"Ranger of Glory", "Ammo Expert", "Well Prepared"}) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = "Test Arrows";
         build["skills"]["active"][0]["name"] = "Test Arrows";
@@ -1685,10 +1686,12 @@ TEST_CASE("Divineshot: Special Ammo and Magic Shot (owner, 2026-11-08)") {
         for (const std::string& l : ranger) ring["lines"].push_back(l);
         for (const std::string& l : more) ring["lines"].push_back(l);
         build["items"].push_back(ring);
-        build["traits"] = {{"special_ammo", ammo}};
+        nlohmann::json nodes = nlohmann::json::array();
+        for (const std::string& n : traits) nodes.push_back({{"name", n}, {"level", 1}});
+        build["traits"] = {{"tree", "Ranger_of_Glory"}, {"nodes", nodes}, {"special_ammo", ammo}};
         return calculateMainSkillDps(loadBuild(data, build));
     };
-    const double base = fire({}, {}).dps;   // magazine cycle only
+    const double base = fire({}, nlohmann::json::array()).dps;   // magazine cycle only
     const double share = 6.0 / (6.0 + 1.8 * 0.6);
     const char* reload30 = "+30% chance to reload special ammo";
     const char* consumed = "+47% additional damage dealt by this Projectile Skill if a Special Ammo is consumed";
@@ -1697,13 +1700,21 @@ TEST_CASE("Divineshot: Special Ammo and Magic Shot (owner, 2026-11-08)") {
     // Two slots at equal chance.
     CHECK(fire({reload30}, {"Test Power", "Test Edge"}).dps == Approx(base * (0.7 + 0.15 * 1.5 + 0.15 * 1.2)));
     // A support already linked adds nothing.
-    CHECK(fire({reload30}, {"Test Power"}, true).dps == Approx(fire({}, {}, true).dps));
+    CHECK(fire({reload30}, {"Test Power"}, true).dps == Approx(fire({}, nlohmann::json::array(), true).dps));
     // No slots picked: no special ammo.
-    CHECK(fire({reload30, consumed}, {}).dps == Approx(base));
+    CHECK(fire({reload30, consumed}, nlohmann::json::array()).dps == Approx(base));
+    // Slot 3 emptied, or filled with Well Prepared unpicked: it stops reaching the build (owner, 2026-11-08).
+    const double slotsOneTwo = fire({reload30}, {"Test Power", "Test Edge"}).dps;
+    CHECK(fire({reload30}, nlohmann::json::array({"Test Power", "Test Edge", nullptr})).dps == Approx(slotsOneTwo));
+    CHECK(fire({reload30}, nlohmann::json::array({nullptr, nullptr, "Test Power"}), false, {"Ranger of Glory", "Ammo Expert"}).dps ==
+          Approx(base));
+    CHECK(fire({reload30}, nlohmann::json::array({nullptr, nullptr, "Test Power"})).dps == Approx(base * (0.7 + 0.3 * 1.5)));
+    // Ammo Expert unpicked: slots 1-2 give nothing.
+    CHECK(fire({reload30}, {"Test Power", "Test Edge"}, false, {"Ranger of Glory", "Well Prepared"}).dps == Approx(base));
     // Crushing Gale: 15% of +40% Attack Speed adds 6% (the shots and reload speed up too; the ratio is the ammo's).
     CHECK(fire({reload30, "+40% Attack Speed", "15% of the increase/decrease on Attack and Cast Speed is also applied to reload chance of special ammo"},
                {"Test Power"})
-              .dps == Approx(fire({"+40% Attack Speed"}, {}).dps * (0.64 + 0.36 * 1.5)));
+              .dps == Approx(fire({"+40% Attack Speed"}, nlohmann::json::array()).dps * (0.64 + 0.36 * 1.5)));
 
     // Magic Shot: on a special ammo, 50% for 4 s, an 8 s interval; 3 ammo a shot, each special at 30%; no reloading.
     const char* magic = "50% chance to gain Magic Shot for 4 s when consuming a Special Ammo. Interval: 8 s.";

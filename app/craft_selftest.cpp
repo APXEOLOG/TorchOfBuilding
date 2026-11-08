@@ -1346,7 +1346,8 @@ int main(int argc, char* argv[]) {
                 if (!mainLevel) mainLevel = box;
                 ++levelBoxes;
             }
-        check(mainLevel && levelBoxes == 14 && mainLevel->isEnabled() && mainLevel->value() == 20,
+        // 5 active + 4 passive + 5 support slots, and the 3 Special Ammo slots (hidden without Ranger of Glory).
+        check(mainLevel && levelBoxes == 17 && mainLevel->isEnabled() && mainLevel->value() == 20,
               "every skill and support slot has a gem level box");
         if (const char* shot = env("TOB_SKILLS_SHOT")) {   // optional screenshot for a visual check
             setSkillIconDir(QString::fromStdString((dataDir / "icons").string()));
@@ -2318,10 +2319,61 @@ int main(int argc, char* argv[]) {
                 for (const BoardNode& n : board->nodes()) {
                     hexes += n.kind == BoardNode::Ammo ? 1 : 0;
                 }
+            // Hovering the filled slot 3 shows the support's own card (owner, 2026-11-08).
+            bool hoverCard = false;
+            if (auto* board = page.findChild<TraitBoard*>()) {
+                page.show();
+                QApplication::processEvents();
+                for (int k = 0; k < static_cast<int>(board->nodes().size()); ++k)
+                    if (board->nodes()[k].kind == BoardNode::Ammo && board->nodes()[k].tier == 2) {
+                        const QPointF at = board->nodeRect(k).center();
+                        QMouseEvent move(QEvent::MouseMove, at, board->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                        QApplication::sendEvent(board, &move);
+                        QApplication::processEvents();
+                        hoverCard = SkillCard::instance()->isVisible();
+                        SkillCard::hideNow();
+                    }
+            }
+            check(hoverCard, "a filled Special Ammo slot shows its support's hover card");
             check(none && two && three && canvas && put && hexes == 3 && page.setSpecialAmmo(0, QString()) &&
                       carino["traits"]["special_ammo"][0].is_null(),
                   "Ranger of Glory: Special Ammo slots round the base trait, slot 3 with Magnificent/Noble supports");
             shot(&page, "hero_carino.png");
+            // The Skills tab's Special Ammo section mirrors the slots (owner, 2026-11-08): a support picked there shows on
+            // the Hero tab, its gem level is set there, and the level with modifiers comes from the engine.
+            {
+                SkillsEditor skillsTab(game.skills, game.traits);
+                skillsTab.setBuild(&carino);
+                const QStringList rows = skillsTab.ammoRowsForTest();
+                const QStringList options = HeroEditor::ammoOptionsOf(carino, game.skills, 1);
+                const QString second = options.isEmpty() ? QString() : options.front();
+                const bool picked = !second.isEmpty() && skillsTab.setSpecialAmmo(1, second) && page.ammoOptions(0).indexOf(second) < 0 &&
+                                    HeroEditor::specialAmmoEntry(carino, 1).value("name", "") == second.toStdString();
+                carino["traits"]["special_ammo"][1]["level"] = 15;
+                const tob::BuildState state = tob::loadBuild(game, carino);
+                skillsTab.setSkillLevels(state.skillLevels);
+                const QStringList after = skillsTab.ammoRowsForTest();
+                const auto level = state.skillLevels.find("Special Ammo|" + second.toStdString());
+                check(rows.size() == 3 && picked && after.size() == 3 && after[1].contains(second) && after[1].contains("Lv 15") &&
+                          level != state.skillLevels.end() && (level->second == 15 || after[1].contains(QString("(%1)").arg(level->second))),
+                      "Skills tab: the Special Ammo section shows the slots, takes a support and shows its levels");
+                // Slot 3's Magnificent support: a single click opens its stars and roll pane, which edits the slot's entry.
+                const bool magnificent = skillsTab.setSpecialAmmo(2, "Focused Shot: Aspire (Magnificent)");
+                skillsTab.clickAmmoForTest(0);
+                const bool plainHidden = skillsTab.canvasPaneForTest().isEmpty();
+                skillsTab.clickAmmoForTest(2);
+                const QString pane = skillsTab.canvasPaneForTest();
+                skillsTab.setCanvasStarsForTest(3);
+                check(magnificent && plainHidden && pane == "Focused Shot: Aspire (Magnificent)" &&
+                          HeroEditor::specialAmmoEntry(carino, 2).value("stars", 0) == 3,
+                      "Skills tab: a click on Special Ammo slot 3 opens its Magnificent support's stars and roll");
+                skillsTab.selectSkillForTest("active", 0);
+                check(skillsTab.canvasPaneForTest().isEmpty() || skillsTab.canvasPaneForTest() != pane,
+                      "Skills tab: selecting a skill leaves the Special Ammo slot");
+                carino["traits"]["nodes"] = nlohmann::json::array();
+                skillsTab.setSkillLevels(state.skillLevels);
+                check(skillsTab.ammoRowsForTest().isEmpty(), "Skills tab: the Special Ammo section hides without its traits");
+            }
             page.setBuild(&bing);   // carino goes out of scope
         }
         page.chooseTree("Dance_of_the_Deep");

@@ -2773,7 +2773,17 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             }
         BuildState::SpecialAmmo ammo;
         std::vector<nlohmann::json> entries;   // per entry in `supports`
+        // Only the slots the picked traits open count (owner, 2026-11-08): Ammo Expert's 1-2 and Well Prepared's 3, in the
+        // Ranger of Glory tree. A slot whose trait is unpicked keeps its support in the file but gives nothing.
+        std::set<std::string> pickedTraits;
+        if (build["traits"].value("tree", "") == "Ranger_of_Glory")
+            for (const auto& n : build["traits"].value("nodes", nlohmann::json::array()))
+                if (n.is_object()) pickedTraits.insert(n.value("name", ""));
+        int slotIndex = -1;
         for (const auto& slot : ammoSlots) {
+            ++slotIndex;
+            const bool open = slotIndex < 2 ? pickedTraits.contains("Ammo Expert") : slotIndex == 2 && pickedTraits.contains("Well Prepared");
+            if (!open) continue;
             nlohmann::json entry = slot.is_string() ? nlohmann::json{{"name", slot.get<std::string>()}} : slot;
             if (!entry.is_object() || entry.value("name", "").empty()) continue;
             const std::string name = entry.value("name", "");
@@ -2806,6 +2816,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 config["vars"]["special ammo consumed"] = 1;
                 ammo.states.push_back(std::make_shared<BuildState>(loadBuild(data, v)));
             }
+            // Each support's level with its "+X Skill Level" modifiers, for the Skills tab ("Special Ammo|<support>"): from the
+            // pass carrying them all.
+            for (const std::string& name : ammo.supports)
+                if (const auto it = ammo.states.back()->skillLevels.find(b.main.name + "|" + name); it != ammo.states.back()->skillLevels.end())
+                    b.skillLevels["Special Ammo|" + name] = it->second;
             b.specialAmmo = std::make_shared<const BuildState::SpecialAmmo>(std::move(ammo));
         }
     }

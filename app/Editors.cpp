@@ -4,6 +4,7 @@
 #include "SkillCard.h"
 #include "SkillPicker.h"
 #include "GameImages.h"
+#include "HeroEditor.h"
 #include "NewItemWizard.h"
 
 #include "tob/Build.h"
@@ -435,7 +436,95 @@ void SkillsEditor::showModifiedLevel(QSpinBox* box) {
 
 void SkillsEditor::setSkillLevels(const std::map<std::string, int>& levels) {
     skillLevels_ = levels;
+    refreshAmmo();   // after any edit (the Hero tab's traits open or close the Special Ammo slots)
     for (const auto& [box, key] : levelKeys_) showModifiedLevel(box);
+}
+
+nlohmann::json* SkillsEditor::ammoEntry(int slot) {
+    if (!build_ || slot < 0 || slot > 2 || !HeroEditor::specialAmmoEntry(*build_, slot).is_object()) return nullptr;
+    nlohmann::json& a = (*build_)["traits"]["special_ammo"];
+    if (a[slot].is_string()) a[slot] = nlohmann::json{{"name", a[slot].get<std::string>()}};
+    return &a[slot];
+}
+
+// The Special Ammo section: the open slots, each with its support, gem level and modified level.
+void SkillsEditor::refreshAmmo() {
+    if (!ammoBox_) return;
+    const std::vector<int> open = build_ ? HeroEditor::ammoSlotsOf(*build_) : std::vector<int>{};
+    ammoBox_->setVisible(!open.empty());
+    const bool was = updating_;
+    updating_ = true;
+    for (int k = 0; k < 3; ++k) {
+        const bool shown = std::find(open.begin(), open.end(), k) != open.end();
+        ammoRow_[k]->setVisible(shown);
+        if (!shown) continue;
+        const nlohmann::json entry = HeroEditor::specialAmmoEntry(*build_, k);
+        const std::string name = entry.is_object() ? entry.value("name", "") : "";
+        const nlohmann::json* card = name.empty() ? nullptr : cardFor(skillData_, name);
+        ammoHex_[k]->setSkill(qs(name), skillColor(card), name.empty() ? QPixmap() : skillIcon(card, qs(name)));
+        ammoPick_[k]->setText(name.empty() ? QString("Slot %1: (empty), double-click to pick a support").arg(k + 1)
+                                           : QString("Slot %1: %2").arg(k + 1).arg(qs(name)));
+        // Noble and Magnificent supports have stars and rolls, not levels (as on the board).
+        const bool leveled = !name.empty() && !isCanvas(name) && !entry.contains("stars");
+        nlohmann::json* stored = ammoEntry(k);
+        showLevel(ammoLevel_[k], stored, leveled, "Special Ammo|" + name);
+    }
+    updating_ = was;
+}
+
+void SkillsEditor::selectAmmo(int slot) {
+    selAmmo_ = slot;
+    for (int k = 0; k < 3; ++k)
+        if (ammoHex_[k]) ammoHex_[k]->setChecked(k == slot);
+    if (slot >= 0)
+        for (QAbstractButton* b : supportGroup_->buttons()) {   // the board's support slot is no longer the selection
+            supportGroup_->setExclusive(false);
+            b->setChecked(false);
+            supportGroup_->setExclusive(true);
+        }
+    if (canvasBox_) showSupportDetails();
+}
+
+void SkillsEditor::clickAmmoForTest(int slot) { ammoHex_[slot]->click(); }
+
+QString SkillsEditor::canvasPaneForTest() const { return canvasBox_->isHidden() ? QString() : canvasBox_->title(); }
+
+void SkillsEditor::setCanvasStarsForTest(int stars) { canvasStars_->setValue(stars); }
+
+void SkillsEditor::openAmmoPicker(int slot) {
+    if (!build_) return;
+    SkillCard::hideNow();
+    std::vector<SkillPicker::Option> options;
+    for (const QString& name : HeroEditor::ammoOptionsOf(*build_, skillData_, slot)) options.push_back({name});
+    SkillPicker picker(skillData_, QString("Special Ammo slot %1").arg(slot + 1), std::move(options), this);
+    picker.setRemovable(HeroEditor::specialAmmoEntry(*build_, slot).is_object());
+    picker.levelOf = [this](const QString& name) {
+        const auto it = skillLevels_.find("Special Ammo|" + name.toStdString());
+        return it != skillLevels_.end() ? it->second : 20;
+    };
+    if (picker.exec() != QDialog::Accepted) return;
+    if (picker.removeChosen()) setSpecialAmmo(slot, QString());
+    else if (!picker.picked().isEmpty()) setSpecialAmmo(slot, picker.picked().front());
+}
+
+bool SkillsEditor::setSpecialAmmo(int slot, const QString& support) {
+    if (!build_ || !HeroEditor::putSpecialAmmo(*build_, skillData_, slot, support)) return false;
+    refreshAmmo();
+    selectAmmo(slot);
+    emit changed();
+    return true;
+}
+
+QStringList SkillsEditor::ammoRowsForTest() const {
+    QStringList out;
+    if (!ammoBox_ || ammoBox_->isHidden()) return out;
+    for (int k = 0; k < 3; ++k) {
+        if (ammoRow_[k]->isHidden()) continue;
+        const QLabel* modified = levelLabels_.count(ammoLevel_[k]) ? levelLabels_.at(ammoLevel_[k]) : nullptr;
+        out << QString("%1: %2 Lv %3%4").arg(k + 1).arg(ammoPick_[k]->text().section(": ", 1)).arg(ammoLevel_[k]->value())
+                   .arg(modified && !modified->isHidden() ? " " + modified->text() : QString());
+    }
+    return out;
 }
 
 // Whatever a trait, an item or anything else places ("trait" or "granted_by" on the entry) stays in its slot (owner,
@@ -708,6 +797,46 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     }
     layout->addWidget(passiveBox);
 
+    // Ranger of Glory's Special Ammo, the Hero tab's slots: shown while Ammo Expert or Well Prepared is picked.
+    ammoBox_ = new QGroupBox("Special Ammo");
+    ammoBox_->setObjectName("specialAmmoBox");
+    ammoBox_->setToolTip("The Special Ammo slots of the Ranger of Glory traits (also on the Hero tab). A special ammo\n"
+                         "gives the shot that consumes it its support.");
+    auto* ammoGrid = new QGridLayout(ammoBox_);
+    for (int k = 0; k < 3; ++k) {
+        auto* hex = new HexButton(40, false);
+        hex->setCheckable(true);
+        ammoHex_[k] = hex;
+        watchCardHover(hex, QString("ammo:%1").arg(k));
+        // A click selects the slot (a Magnificent or Noble support's stars and roll in the pane below the board), a
+        // double click opens the picker (owner, 2026-11-08).
+        hex->setProperty("tobAmmoSlot", k);
+        connect(hex, &QAbstractButton::clicked, this, [this, k] { selectAmmo(k); });
+        auto* name = new QPushButton;
+        name->setObjectName(QString("pickAmmo_%1").arg(k));
+        name->setStyleSheet("text-align: left; padding: 5px 10px;");
+        name->setMinimumWidth(200);
+        name->setProperty("tobAmmoSlot", k);
+        name->installEventFilter(this);
+        connect(name, &QPushButton::clicked, this, [this, k] { selectAmmo(k); });
+        ammoPick_[k] = name;
+        ammoLevel_[k] = levelBox([this, k] { return ammoEntry(k); });
+        auto* note = new QLabel(k == 2 ? "Magnificent / Noble" : "");
+        note->setStyleSheet("color: #8a88a0;");
+        ammoNote_[k] = note;
+        auto* row = new QWidget;
+        auto* rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->addWidget(hex);
+        rowLayout->addWidget(name, 1);
+        rowLayout->addWidget(withModifiedLevel(ammoLevel_[k]));
+        rowLayout->addWidget(note);
+        ammoRow_[k] = row;
+        ammoGrid->addWidget(row, k, 0);
+    }
+    ammoBox_->hide();
+    layout->addWidget(ammoBox_);
+
     layout->addStretch(1);
     auto* right = new QVBoxLayout;
     outer->addLayout(right, 1);
@@ -810,6 +939,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         });
     }
     connect(supportGroup_, &QButtonGroup::idClicked, this, [this](int k) {
+        selectAmmo(-1);
         selSupport_ = k;
         showSupportDetails();
         // An empty slot opens the support picker; a filled one shows its details (double-click to change it).
@@ -1022,12 +1152,14 @@ void SkillsEditor::setBuild(nlohmann::json* build, bool keepView) {
     // The selected slot stays (alpha feedback, 2026-11-01: Undo went back to the first skill), even when Undo emptied it.
     if (keepView && build_ && selIndex_ >= 0) refresh();
     else selectSkill("active", 0);
+    refreshAmmo();
 }
 
 void SkillsEditor::selectSkill(const std::string& kind, int index) {
     selKind_ = kind;
     selIndex_ = index;
     selSupport_ = 0;
+    selectAmmo(-1);
     refresh();
 }
 
@@ -1039,6 +1171,7 @@ nlohmann::json* SkillsEditor::selectedSkill() {
 }
 
 nlohmann::json* SkillsEditor::selectedSupport() {
+    if (selAmmo_ >= 0) return ammoEntry(selAmmo_);
     nlohmann::json* skill = selectedSkill();
     if (!skill) return nullptr;
     nlohmann::json& list = arrayAt(*skill, "supports");
@@ -1444,6 +1577,8 @@ const nlohmann::json* SkillsEditor::hexEntry(const QString& where) {
         const nlohmann::json& list = arrayAt((*build_)["skills"], where.section(':', 0, 0).toStdString().c_str());
         const int i = where.section(':', 1).toInt();
         if (i < static_cast<int>(list.size()) && list[i].is_object()) entry = &list[i];
+    } else if (where.startsWith("ammo:")) {
+        entry = ammoEntry(where.section(':', 1).toInt());
     } else if (where.startsWith("support:")) {
         const int k = where.section(':', 1).toInt();
         if (nlohmann::json* skill = selectedSkill()) {
@@ -1460,6 +1595,7 @@ std::pair<QString, int> SkillsEditor::cardOnHex(const QString& where) {
     std::string key;
     if (where.startsWith("support:"))
         if (nlohmann::json* skill = selectedSkill()) key = skill->value("name", "") + "|";
+    if (where.startsWith("ammo:")) key = "Special Ammo|";
     key += entry->value("name", "");
     const auto it = skillLevels_.find(key);
     return {qs(entry->value("name", "")), it != skillLevels_.end() ? it->second : entry->value("level", 20)};
@@ -1468,6 +1604,11 @@ std::pair<QString, int> SkillsEditor::cardOnHex(const QString& where) {
 // Hovering a skill or support, on a hexagon or in a dropdown, shows its card; a support slot's dropdown adds the DPS
 // change of putting that support there.
 bool SkillsEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::MouseButtonDblClick)
+        if (const QVariant slot = watched->property("tobAmmoSlot"); slot.isValid()) {
+            openAmmoPicker(slot.toInt());
+            return true;
+        }
     const QVariant where = watched->property("tobCard");
     if (!where.isValid()) return QWidget::eventFilter(watched, event);
     auto* widget = static_cast<QWidget*>(watched);
@@ -1526,7 +1667,7 @@ void SkillsEditor::showCardAt(QWidget* widget, const QPoint& pos) {
     } else {
         std::tie(name, level) = cardOnHex(where.toString());
         anchor = QRect(widget->mapToGlobal(QPoint(0, 0)), widget->size());
-        if (where.toString().startsWith("support:"))
+        if (where.toString().startsWith("support:") || where.toString().startsWith("ammo:"))
             if (const nlohmann::json* sup = hexEntry(where.toString())) roll = supportRoll(*sup);
     }
     if (name.isEmpty() || name == "(empty)") {
@@ -2766,9 +2907,11 @@ int GearEditor::inventoryShown() const { return static_cast<int>(bag_->tiles().s
 // A slotted support's roll for its hover card. Noble and Magnificent: the stars with their damage, the card's own
 // lines (less the star line, shown with the stars), and the saved lines of the tier's shape with that tier.
 // Activation Mediums: the card's rules, then each rolled line with the tier its line group rolled.
-SkillCard::Roll SkillsEditor::supportRoll(const nlohmann::json& sup) const {
+SkillCard::Roll SkillsEditor::supportRoll(const nlohmann::json& sup) const { return supportRollOf(skillData_, sup); }
+
+SkillCard::Roll supportRollOf(const nlohmann::json& skillData, const nlohmann::json& sup) {
     SkillCard::Roll roll;
-    const nlohmann::json* card = cardFor(skillData_, sup.value("name", ""));
+    const nlohmann::json* card = cardFor(skillData, sup.value("name", ""));
     if (!card) return roll;
     auto tierNumber = [](const std::string& t) {
         bool ok = false;

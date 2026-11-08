@@ -23,6 +23,9 @@ std::vector<std::string> canvasLines(const nlohmann::json& card, const std::stri
 // The tier a canvas support entry uses: its "tier"; else the tier whose lines the card text shows (entries made
 // before tiers, whose rolls were read against that text); else the best (the last).
 std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup);
+// A slotted support's roll for its hover card: a Noble or Magnificent one's stars and lines, an Activation Medium's
+// rolled lines (empty for any other support).
+SkillCard::Roll supportRollOf(const nlohmann::json& skillData, const nlohmann::json& sup);
 
 class QButtonGroup;
 class QFormLayout;
@@ -87,6 +90,7 @@ public:
     std::pair<std::string, int> selectedSkillForTest() const { return {selKind_, selIndex_}; }
     void selectSupportForTest(int slot) {
         selSupport_ = slot;
+        selAmmo_ = -1;
         showSupportDetails();
     }
     // The skill and level a hexagon's hover card shows ("active:0", "passive:1", "centre", "support:2").
@@ -101,6 +105,16 @@ public:
     std::unique_ptr<SkillPicker> skillPicker(const std::string& kind, int index);
     std::unique_ptr<SkillPicker> supportPicker(int slot);
     bool setSkillAt(const std::string& kind, int index, const QString& name);   // "" empties the slot
+    // Ranger of Glory's Special Ammo (owner, 2026-11-08): a section under the passive skills while the traits open its
+    // slots, mirroring the Hero tab's (HeroEditor's rules): each slot's support, its gem level and the level with
+    // "+X Skill Level" modifiers. The rows shown ("1: Test Power Lv 20 (23)"), and putting a support in a slot.
+    QStringList ammoRowsForTest() const;
+    bool setSpecialAmmo(int slot, const QString& support);
+    // A single click on a slot selects it (a Magnificent or Noble support opens the stars and roll pane below the
+    // board); a double click opens its picker. The pane's title when shown, and its stars box.
+    void clickAmmoForTest(int slot);
+    QString canvasPaneForTest() const;
+    void setCanvasStarsForTest(int stars);
     bool skillLocked(const std::string& kind, int index) const;   // given by an item or a trait: not replaced here
     int applySupports(const std::vector<SkillPicker::Placement>& places);
     SkillPicker::RankJob supportRankJob(int slot, const std::vector<SkillPicker::Placement>& pending, const QStringList& names);
@@ -133,6 +147,10 @@ private:
     void rankSupports(int slot);
     void openSkillPicker(const std::string& kind, int index);
     void openSupportPicker(int slot);
+    void refreshAmmo();
+    void selectAmmo(int slot);   // -1: none (a skill or support slot is selected)
+    void openAmmoPicker(int slot);
+    nlohmann::json* ammoEntry(int slot);   // the slot's support entry in the build (made an object), or null
     // Hover cards: a hexagon (`where` as cardOnHex takes it) or a dropdown's lists.
     void watchCardHover(QWidget* hex, const QString& where);
     void watchCardHover(QComboBox* combo);
@@ -175,6 +193,13 @@ private:
     QSpinBox* passiveLevel_[4];
     QCheckBox* passiveFullDps_[4];   // a Spirit Magus' damage in the full DPS; other passive skills deal none
     QSpinBox* supportLevel_[5];
+    QGroupBox* ammoBox_ = nullptr;
+    int selAmmo_ = -1;   // the selected Special Ammo slot: the pane below the board edits its support
+    QWidget* ammoRow_[3] = {};
+    HexButton* ammoHex_[3] = {};
+    QPushButton* ammoPick_[3] = {};
+    QSpinBox* ammoLevel_[3] = {};
+    QLabel* ammoNote_[3] = {};
     HexButton* activeHex_[5];
     HexButton* passiveHex_[4];
     SkillBoard* board_;
@@ -189,7 +214,7 @@ private:
     std::vector<QComboBox*> mediumTierBoxes_;   // one per line group (tob::mediumGroups)
     QComboBox* mediumBonus_;
     RollEditor* mediumRoll_;
-    QGroupBox* canvasBox_;
+    QGroupBox* canvasBox_ = nullptr;
     QSpinBox* canvasStars_;
     QComboBox* canvasTier_;
     QLabel* canvasTierLabel_;

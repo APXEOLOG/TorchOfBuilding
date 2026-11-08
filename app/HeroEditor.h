@@ -90,6 +90,12 @@ public:
     std::vector<int> ammoSlots() const;
     QStringList ammoOptions(int slot) const;
     bool setSpecialAmmo(int slot, const QString& support);
+    // The same on any build (the Skills tab's Special Ammo section uses them too): the open slots, a slot's entry (null
+    // when empty; an older string entry as {"name"}), what its picker lists, and putting a support in (empty: out).
+    static std::vector<int> ammoSlotsOf(const nlohmann::json& build);
+    static nlohmann::json specialAmmoEntry(const nlohmann::json& build, int slot);
+    static QStringList ammoOptionsOf(const nlohmann::json& build, const nlohmann::json& skillsData, int slot);
+    static bool putSpecialAmmo(nlohmann::json& build, const nlohmann::json& skillsData, int slot, const QString& support);
     // The game's skill data, for the Scent Bottle page's Elixir pictures and the Special Ammo picker.
     void setSkills(const nlohmann::json& skills) { skills_ = &skills; }
 
