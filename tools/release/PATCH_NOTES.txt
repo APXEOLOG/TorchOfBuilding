@@ -1,6 +1,38 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.6.1-alpha
+-----------
+Divineshot
+- Ranger of Glory, Lethal Flash and Zealot of War empty their magazine, then reload; Reload Speed comes from
+  increased Attack or Cast Speed.
+- Special Ammo: slots round Ranger of Glory's base trait on the Hero tab, and a Special Ammo section on the Skills
+  tab while Ammo Expert or Well Prepared is picked. Each slot opens the support picker and shows its hover card.
+- Magic Shot, and Heat Up: Incinerated Glory, Ceasefire and Burning Red.
+
+Vendetta's Sting
+- Vendetta sits in the third active slot and triggers the main skill. Incisive, Leisurely Stroll, Endless Vendetta,
+  Vengeful Night Wraith, Feline Fury, Twinblade Onslaught and Regain.
+- The Sheet has a Vendetta section with its timing, crit, area and radius.
+
+Talents tab
+- Each god's splash art behind its pages, as in game, and a panel selection page with the gods' portraits.
+- Reselect and Reset buttons, hover cards for talents, core talents, prisms and Inverse Image, and the core talent
+  picker shows the DPS change.
+
+Window
+- New Settings menu: "Talent page effects" and "Slate animations" can be switched off if the app feels slow.
+- Hover cards and tooltips have rounded corners everywhere.
+- Ethereal Prism: Phantasmagoria is named as in game.
+- The blending mark pictures were missing from the package; they are in now.
+
+Game log import
+- When the game's log left out the gear or the talent pages at a login, the import says so: what it leaves out stays
+  the same until the game restarts, so restart the game, log in and import again.
+
+Fixes
+- Added Physical Damage's "Supported skills add ..." line now counts.
+
 0.6.0-alpha
 -----------
 Pactspirit tab
