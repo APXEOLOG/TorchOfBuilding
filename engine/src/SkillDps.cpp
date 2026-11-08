@@ -183,7 +183,8 @@ bool isModelledStat(std::string_view stat) {
         // Divineshot's magazine (owner, 2026-11-08; calculateUncapped).
         "ConsumesAmmo", "AutoReload", "MagazineCapacity", "ReloadTime", "ReloadQuantity", "ReloadSpeedFromSpeed", "ReloadSpeedPerProjectileSpeed",
         "ReloadQuantityPerProjectileSpeed", "MagazinePerQuantity", "SpecialAmmoChance", "SpecialAmmoChanceFromSpeed",
-        "SpecialAmmoInOrder", "MagicShotChance", "MagicShotDuration", "MagicShotWholeMagazine", "MagicShotExtension",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "SpecialAmmoInOrder", "MagicShotChance", "MagicShotDuration", "MagicShotWholeMagazine", "MagicShotExtension",
+        "HeatUpGain", "BlankFiring", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -5518,6 +5519,16 @@ SkillDpsResult mixResults(const std::vector<MixPart>& parts) {
 //   Duration adds to it), plus Never Stopping's seconds for each special ammo consumed in it. Up D / (max(D, interval) +
 //   the wait for the next proc after the interval: 1 / (chance x special ammo a second in normal shots)). ASSUMED: a proc
 //   while it is up does not refresh it.
+//
+// Heat Up (Zealot of War; owner, 2026-11-08; questions 11-15). Each ammo consumed gives a stack, so the max is the
+// magazine C. Its lines are per stack, scaled by Heat Up Effect (Artificial Moon's +50%, Burning Red's +100%, added).
+//   Incinerated Glory: C shots with ammo build the stacks, then you Blank Fire at C stacks (no ammo bonuses, no stacks
+//   gained) until Overheated forces a reload after 10 s; the reload drops the stacks. Averaged over the cycle.
+//   Ceasefire: max stacks and Blank Firing all the time, never reloading.
+//   Extreme Heat: at max stacks Burning Red (10 s, tlidb hover) in place of Overheated, Blank Firing with +100% Heat Up
+//   Effect, then the reload: up 10 / (10 + the build-up + the reload).
+// ASSUMED: a shot gets the stacks from before its own ammo (0 to C - 1 in the build-up), and each build-up shot is a
+// blend of the 0 and C stack passes by its stacks (damage and time a shot are near linear in the stacks).
 SkillDpsResult calculateUncapped(const BuildState& build) {
     SkillDpsResult r = calculateFiring(build);
     if (!(build.main.tags & bit(SkillTag::Projectile))) return r;
@@ -5546,6 +5557,46 @@ SkillDpsResult calculateUncapped(const BuildState& build) {
                 quantity += db.effectiveValue(m, ctx) * std::floor(std::max(0.0, projectileSpeed) / std::stod(m.group));
     const double reload = quantity > 0.0 ? std::ceil(capacity / quantity) * stepTime : stepTime;
     auto usesOf = [](const SkillDpsResult& x) { return x.actionsPerSecond > 0.0 ? x.actionsPerSecond : x.castsPerSecond; };
+    if (db.flag("HeatUpGain", ctx)) {
+        constexpr double kBurningRedSeconds = 10.0;
+        std::set<std::string> stackVars;
+        for (const Mod& m : db.mods())
+            if (m.effectStat == "HeatUpEffect" && m.per) stackVars.insert(m.per->var);
+        auto pass = [&](double stacks, bool blank, bool red) {
+            BuildState state = build;
+            for (const std::string& v : stackVars) state.config.vars[v] = stacks;
+            state.config.flags["blank firing"] = blank;
+            state.config.flags["burning red"] = red;
+            return calculateFiring(state);
+        };
+        const double most = std::max(1.0, std::floor(capacity + 1e-9));
+        const bool blank = db.flag("BlankFiring", ctx);
+        if (blank && (db.flag("HeatUpStartsMax", ctx) || db.flag("OverheatedNoReload", ctx))) {
+            SkillDpsResult out = pass(most, true, false);
+            out.breakdown.add("Speed", std::format("Heat Up (Ceasefire): {:g} stacks, Blank Firing all the time (no ammo bonuses)", most));
+            return out;
+        }
+        const SkillDpsResult zero = pass(0.0, false, false), full = pass(most, false, false);
+        const double u0 = usesOf(zero), uC = usesOf(full);
+        if (u0 <= 0.0 || uC <= 0.0) return r;
+        // C build-up shots at stacks 0 .. C - 1: weights (C + 1) / 2 on the 0 pass and (C - 1) / 2 on the C pass.
+        const double at0 = (most + 1.0) / 2.0 / u0, atC = (most - 1.0) / 2.0 / uC;
+        const bool red = db.flag("BurningRed", ctx);
+        const double hot = red ? kBurningRedSeconds : blank ? db.sum(ModType::Base, {"OverheatedReload"}, ctx) : 0.0;
+        const SkillDpsResult hotPass = hot > 0.0 ? pass(most, true, red) : full;
+        const double cycle = at0 + atC + hot + reload;
+        SkillDpsResult out = mixResults({{at0 / cycle, 1.0, &zero}, {atC / cycle, 1.0, &full}, {hot / cycle, 1.0, &hotPass}});
+        out.breakdown.add("Speed", std::format("Heat Up: {:g} shots build {:g} stacks in {:.2f} s, then {}{:.2f} s reload "
+                                               "(drops the stacks); {}",
+                                               most, most, at0 + atC,
+                                               hot <= 0.0 ? std::string()
+                                               : red      ? std::format("Burning Red (Blank Firing, +100% Heat Up Effect) {:g} s, ", hot)
+                                                          : std::format("Blank Firing at max stacks until Overheated forces a reload, {:g} s, ", hot),
+                                               reload,
+                                               red ? std::format("Burning Red up {:.1f}% of the time", hot / cycle * 100.0)
+                                                   : std::format("Blank Firing {:.1f}% of the time", hot / cycle * 100.0)));
+        return out;
+    }
     // Special Ammo: the passes with each set of supports a shot can carry.
     const BuildState::SpecialAmmo* ammo = build.specialAmmo.get();
     const int slots = ammo ? static_cast<int>(ammo->slotSupport.size()) : 0;

@@ -1660,6 +1660,65 @@ TEST_CASE("Divineshot: the magazine is emptied, then reloaded (owner, 2026-11-08
     CHECK(fireAll(ranger, "Test Strike").dps == Approx(fire({}, "Test Strike").dps));
 }
 
+TEST_CASE("Divineshot: Heat Up, Blank Firing, Ceasefire and Burning Red (owner, 2026-11-08)") {
+    auto fire = [](std::vector<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Arrows";
+        build["skills"]["active"][0]["name"] = "Test Arrows";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = fire({});
+    // Zealot of War: 6 ammo, 0.8 s reload, +50% Heat Up Effect; +50% additional damage when consuming ammo.
+    const std::vector<const char*> zealot = {"Projectile Skills consume ammo", "+6 initial Magazine Capacity", "Base reloading time is 0.8 s",
+                                             "+50% Heat Up Effect", "+50% additional damage when consuming ammo"};
+    const std::vector<const char*> glory = {
+        "Allows Blank Firing", "While having ammo, for every ammo consumed, gains 1 stack of Heat Up",
+        "During Blank Firing, gains Overheated when casting a Projectile Skill",
+        "Heat Up: For every stack of Heat Up, +3% additional Projectile Skill Damage and 0.1 Projectile Max Deviation Angle",
+        "Forced to reload once Overheated has been active for 10 s", "After reloading, loses all stacks of Heat Up and Overheated"};
+    auto with = [](std::vector<const char*> a, std::initializer_list<const char*> b) {
+        a.insert(a.end(), b);
+        return a;
+    };
+    std::vector<const char*> incinerated = zealot;
+    incinerated.insert(incinerated.end(), glory.begin(), glory.end());
+    // Max stacks = the magazine (6), each 3% x 1.5. The 6 build-up shots have 0 to 5 stacks (3.5 shots' weight on the 0
+    // pass, 2.5 on the 6 pass) with the ammo bonus; then 10 s of Blank Firing at 6 stacks without it; then the reload.
+    const double top = 1.0 + 0.045 * 6, rate = 1.8, cycle = 6.0 / rate + 10.0 + 0.8;
+    const SkillDpsResult glow = fire(incinerated);
+    CHECK(glow.hitDps == Approx(plain.hitDps * (3.5 / rate * 1.5 + 2.5 / rate * 1.5 * top + 10.0 * top) / cycle));
+    CHECK(glow.castsPerSecond == Approx(rate * (6.0 / rate + 10.0) / cycle));
+    // Ceasefire: max stacks, Blank Firing all the time, no ammo bonus, no reload.
+    const std::vector<const char*> ceasefire = with(incinerated, {"Starts with max stacks of Heat Up but does not reload ammo at the beginning",
+                                                                  "While active, Overheated can last without forcing reload"});
+    CHECK(fire(ceasefire).hitDps == Approx(plain.hitDps * top));
+    CHECK(fire(ceasefire).castsPerSecond == Approx(rate));
+    // Eternal Flames: +0.4% additional Attack and Cast Speed a stack, x 1.5.
+    CHECK(fire(with(ceasefire, {"Heat Up gains an additional effect: For every stack of Heat Up, 0.4% additional Attack and Cast Speed"}))
+              .castsPerSecond == Approx(rate * (1.0 + 0.006 * 6)));
+    // Extreme Heat: Burning Red in place of Overheated, 10 s at +100% more Heat Up Effect (2.5 in all), then the reload.
+    const double red = 1.0 + 0.075 * 6;
+    CHECK(fire(with(incinerated, {"At Max Heat Up Stacks, enter Burning Red instead of Overheated", "Reload immediately when Burning Red ends",
+                                  "Extends the duration of Burning Red by 5 s and restores 3% Max Life and Energy Shield when defeating an Elite"}))
+              .hitDps == Approx(plain.hitDps * (3.5 / rate * 1.5 + 2.5 / rate * 1.5 * top + 10.0 * red) / cycle));
+    // Self-Imposed Shackles: +30% additional Heat Up Effect while Config "stopped movement recently" is ticked.
+    nlohmann::json still = attackBuild(false, false);
+    still["skills"]["main"] = "Test Arrows";
+    still["skills"]["active"][0]["name"] = "Test Arrows";
+    nlohmann::json shackles = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+    for (const char* l : ceasefire) shackles["lines"].push_back(l);
+    shackles["lines"].push_back("+30% additional Heat Up Effect after stopping movement. Lasts 8s");
+    still["items"].push_back(shackles);
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), still)).hitDps == Approx(plain.hitDps * top));
+    still["config"]["flags"] = {"stopped movement recently"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), still)).hitDps == Approx(plain.hitDps * (1.0 + 0.045 * 1.3 * 6)));
+    // Without Incinerated Glory there is no Heat Up: the plain magazine cycle.
+    CHECK(fire(zealot).hitDps == Approx(plain.hitDps * 1.5 * 6.0 / (6.0 + rate * 0.8)));
+}
+
 TEST_CASE("Divineshot: Special Ammo and Magic Shot (owner, 2026-11-08)") {
     GameData data = attackData();
     auto support = [](const char* name, const char* line) {
@@ -6225,7 +6284,11 @@ TEST_CASE("Owner's answers, 2026-11-01: one aura's effect, Max Damage to DoT, Bl
     for (const char* inert : {"+3 Max Warcry Skill Charges", "100% chance to spread Ignite to Nearby enemies upon inflicting Ignite",
                               "#！S10赛季玩法-宠物大点"})
         CHECK(parseModLine(inert).inert);
-    CHECK(parseModLine("+82% additional damage when consuming ammo").mods.at(0).conditions.empty());
+    // Every shot consumes ammo, except while Blank Firing (owner, 2026-11-08).
+    const ParseResult ammoLine = parseModLine("+82% additional damage when consuming ammo");
+    REQUIRE(ammoLine.mods.at(0).conditions.size() == 1);
+    CHECK(ammoLine.mods.at(0).conditions[0].flag == "blank firing");
+    CHECK(ammoLine.mods.at(0).conditions[0].negate);
     CHECK(parseModLine("+60% Projectile Damage against enemies in proximity").mods.at(0).type == ModType::Increased);
     const ParseResult distant = parseModLine("Projectile Damage increases with the distance traveled, dealing up to +48% damage to Distant enemies");
     REQUIRE(distant.ok);

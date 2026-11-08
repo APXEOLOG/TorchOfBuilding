@@ -2096,6 +2096,50 @@ TEST_CASE("Divineshot magazine lines are read (owner, 2026-11-08)") {
     }
 }
 
+TEST_CASE("Divineshot Heat Up lines are read (owner, 2026-11-08)") {
+    for (const char* line : {"+50% Heat Up Effect", "+30% additional Heat Up Effect", "Allows Blank Firing",
+                             "While having ammo, for every ammo consumed, gains 1 stack of Heat Up",
+                             "Forced to reload once Overheated has been active for 10 s",
+                             "Starts with max stacks of Heat Up but does not reload ammo at the beginning",
+                             "While active, Overheated can last without forcing reload",
+                             "At Max Heat Up Stacks, enter Burning Red instead of Overheated"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+        CHECK(r.mods.at(0).conditions.empty());
+    }
+    // The per-stack lines are no longer passed over for their spread; Heat Up Effect scales them.
+    for (const char* line : {"Heat Up: For every stack of Heat Up, +3% additional Projectile Skill Damage and 0.1 Projectile Max Deviation Angle",
+                             "Heat Up: For every stack of Heat Up, 1.6% additional Projectile Skill Damage and 0.1 Projectile Max Deviation Angle",
+                             "Heat Up gains an additional effect: For every stack of Heat Up, 0.4% additional Attack and Cast Speed"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        REQUIRE(r.ok);
+        CHECK_FALSE(r.inert);
+        CHECK(r.effectStat == "HeatUpEffect");
+        REQUIRE(r.mods.at(0).per);
+    }
+    // Self-Imposed Shackles: a Config switch (owner, 2026-11-08). The stacks are SkillDps's "heat up stacks".
+    const ParseResult shackles = parseModLine("+30% additional Heat Up Effect after stopping movement. Lasts 8s");
+    REQUIRE(shackles.ok);
+    CHECK(shackles.mods.at(0).stat == "HeatUpEffect");
+    CHECK(shackles.mods.at(0).type == ModType::Additional);
+    REQUIRE(shackles.mods.at(0).conditions.size() == 1);
+    CHECK(shackles.mods.at(0).conditions[0].flag == "stopped movement recently");
+    CHECK_FALSE(shackles.mods.at(0).conditions[0].negate);
+    CHECK(parseModLine("Heat Up: For every stack of Heat Up, +3% additional Projectile Skill Damage and 0.1 Projectile Max Deviation Angle")
+              .mods.at(0).per->var == "heat up stacks");
+    for (const char* line : {"During Blank Firing, gains Overheated when casting a Projectile Skill",
+                             "After reloading, loses all stacks of Heat Up and Overheated", "Reload immediately when Burning Red ends",
+                             "Extends the duration of Burning Red by 5 s and restores 3% Max Life and Energy Shield when defeating an Elite"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}
+
 TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative Genius and the bombs are read") {
     for (const char* line : {
              "+1 to Non-Base Hero Trait Level",

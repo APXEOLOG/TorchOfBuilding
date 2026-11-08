@@ -148,6 +148,7 @@ const std::set<std::string> kDerivedFlags = {
     "enemy at low life or full life", "focus skill in passive slot", "focus skill in active slot",
     "affected by focus", "affected by origin of spirit magus", "only 1 ring equipped",
     "focus blessing consumed recently", "agility blessing consumed recently", "tenacity blessing consumed recently",
+    "blank firing", "burning red", "special ammo consumed",   // Divineshot's cycles set them (SkillDps)
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "projectile speed", "attack or spell block chance",
@@ -155,6 +156,7 @@ const std::set<std::string> kDerivedVars = {
     "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks", "explosions recently",
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
     "life sealed", "mana sealed", "own projectile quantity",
+    "heat up stacks", "special ammo consumed",   // Divineshot's Heat Up stacks and Special Ammo passes (SkillDps)
 };
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {

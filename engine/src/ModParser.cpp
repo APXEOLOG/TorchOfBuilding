@@ -561,6 +561,9 @@ const std::vector<std::regex>& inertPatterns() {
            // Special Ammo slots: the build's picks are the slots (the Hero tab opens them).
            R"(^\+?\d+ special ammo slot(?:\(s\))?$|^projectiles can jump off the ground$|)"
            R"(^projectile skills can be cast$|)"
+           // Heat Up's cycle (SkillDps): Overheated comes with Blank Firing, a reload drops the stacks, Burning Red ends in one.
+           R"(^during blank firing, gains overheated when casting a projectile skill$|)"
+           R"(^after reloading, loses all stacks of heat up and overheated$|^reload immediately when burning red ends$|)"
            // True Flame Immolation's refill, read from its card by the loader.
            R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
@@ -2347,6 +2350,12 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     // Ranger of Glory's Artificial Moon: two lines in one.
     static const std::regex kRangerMoon = re(R"(^\+([\d.]+)% chance to reload special ammo\. \+([\d.]+)% magic shot duration$)");
     s = std::regex_replace(s, kRangerMoon, "special ammo chance $1 with magic shot duration $2");
+    // Heat Up (Zealot of War; owner, 2026-11-08), whole, before "while having ammo" and "while active" are taken off as
+    // conditions.
+    static const std::regex kHeatUpGain = re(R"(^while having ammo, for every ammo consumed, gains 1 stack of heat up$)");
+    s = std::regex_replace(s, kHeatUpGain, "gains heat up for every ammo consumed");
+    static const std::regex kCeasefireOverheated = re(R"(^while active, overheated can last without forcing reload$)");
+    s = std::regex_replace(s, kCeasefireOverheated, "overheated never forces a reload");
     // Weightless Step: where jumps may go (its +1 Jumps is its own line).
     static const std::regex kGroundJump = re(R"(^projectiles can jump off the ground, but cannot jump toward enemies they have hit before$)");
     s = std::regex_replace(s, kGroundJump, "projectiles can jump off the ground");
@@ -2493,6 +2502,16 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (std::smatch mm; std::regex_match(s, mm, kMystic) && s.find("grants mercury pts") == std::string::npos) {
         s = std::string(mm[1].matched ? mm[1].str() : mm[2].str());
         result.effectStat = "MysticMercuryEffect";
+    }
+    // Heat Up (owner, 2026-11-08; divineshot-questions.md 11-15): "Heat Up: For every stack of Heat Up, +3% additional
+    // Projectile Skill Damage and 0.1 Projectile Max Deviation Angle" and Eternal Flames' "Heat Up gains an additional
+    // effect: For every stack of Heat Up, 0.4% additional Attack and Cast Speed": per stack (SkillDps sets the stacks),
+    // scaled by Heat Up Effect. The spread has no DPS effect (as elsewhere).
+    static const std::regex kHeatUp = re(
+        R"(^heat up(?: gains an additional effect)?: for every stack of heat up, (.+?)(?: and [\d.]+ projectile max deviation angle)?$)");
+    if (std::smatch hm; std::regex_match(s, hm, kHeatUp)) {
+        s = hm[1].str() + " for every stack of heat up";
+        result.effectStat = "HeatUpEffect";
     }
     // Boundless Sanctuary: "For every enemy inside Realm of Mercury, +6% additional Elemental Damage, up to +60%": only
     // while Realm is up, so scaled by its share of the time (SkillDps: RealmOfMercuryEffect).
@@ -2816,8 +2835,9 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         {re(R"(^(.+) if the supported skill has dealt damage recently$)"), "$1"},
         // "+(72–86)% Area Damage if no enemies are defeated recently": the dummy is never defeated.
         {re(R"(^(.+) if no enemies are defeated recently$)"), "$1"},
-        // Owner's answers, 2026-11-01 (docs/mechanics/open-questions.md). Every shot consumes ammo (11).
-        {re(R"(^(.+) when consuming ammo$)"), "$1"},
+        // Owner's answers, 2026-11-01 (docs/mechanics/open-questions.md). Every shot consumes ammo (11), except while
+        // Blank Firing (owner, 2026-11-08: no ammo, so no ammo bonuses).
+        {re(R"(^(.+) when consuming ammo$)"), "$1 while not blank firing"},
         // Distant enemies are a Config switch (22); Proximity is on against the dummy (23).
         {re(R"(^projectile damage increases with the distance traveled, dealing up to \+?([\d.]+)% (additional )?damage to distant enemies$)"),
          "+$1% $2projectile damage against distant enemies"},
@@ -4101,6 +4121,39 @@ const std::vector<Rule>& wholeLineRules() {
                  [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("MagicShotWholeMagazine", ModType::Flag, 1.0)); });
         escapist(R"(^magic shot extended ([\d.]+) per special ammo$)",
                  [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MagicShotExtension", ModType::Base, std::stod(m[1].str()))); });
+        // Heat Up (owner, 2026-11-08; divineshot-questions.md 11-15). A stack for each ammo consumed, up to the magazine;
+        // Blank Firing when it is empty (no ammo bonuses, no stacks gained), forced to reload after 10 s of Overheated,
+        // which drops the stacks. SkillDps works out the cycle.
+        escapist(R"(^gains heat up for every ammo consumed$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("HeatUpGain", ModType::Flag, 1.0)); });
+        escapist(R"(^allows blank firing$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("BlankFiring", ModType::Flag, 1.0)); });
+        escapist(R"(^forced to reload once overheated has been active for ([\d.]+) ?s$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("OverheatedReload", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^\+?([\d.]+)% heat up effect$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("HeatUpEffect", ModType::Increased, std::stod(m[1].str()))); });
+        escapist(R"(^\+?([\d.]+)% additional heat up effect$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("HeatUpEffect", ModType::Additional, std::stod(m[1].str()))); });
+        // Self-Imposed Shackles: "+30% additional Heat Up Effect after stopping movement. Lasts 8s", a Config switch (owner,
+        // 2026-11-08), off unless ticked.
+        escapist(R"(^\+?([\d.]+)% additional heat up effect after stopping movement\.? lasts [\d.]+ ?s$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = make("HeatUpEffect", ModType::Additional, std::stod(m[1].str()));
+                     mod.conditions.push_back({"stopped movement recently"});
+                     out.push_back(std::move(mod));
+                 });
+        // Ceasefire: you sit at max stacks and Blank Fire all the time (owner).
+        escapist(R"(^starts with max stacks of heat up but does not reload ammo at the beginning$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("HeatUpStartsMax", ModType::Flag, 1.0)); });
+        escapist(R"(^overheated never forces a reload$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("OverheatedNoReload", ModType::Flag, 1.0)); });
+        // Extreme Heat: Burning Red (tlidb hover: 10 s, +100% Heat Up Effect, no reload while it lasts) at max stacks.
+        escapist(R"(^at max heat up stacks, enter burning red instead of overheated$)", [](const std::smatch&, std::vector<Mod>& out) {
+            out.push_back(make("BurningRed", ModType::Flag, 1.0));
+            Mod effect = make("HeatUpEffect", ModType::Increased, 100.0);
+            effect.conditions.push_back({"burning red"});
+            out.push_back(std::move(effect));
+        });
         // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
         // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
         r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),
@@ -5620,6 +5673,8 @@ std::string canonicalVar(std::string v) {
         R"(inside realm of mercury|nearby|in proximity|inside the nether terra's central area)$)");
     // Warcry counts the dummy (5) plus "+N to the minimum number of enemies affected by Warcry" (owner, 2026-10-30).
     if (v == "enemy affected by warcry" || v == "enemies affected by warcry") return "enemies affected by warcry";
+    // Divineshot's Heat Up (SkillDps sets the stacks in each pass of its cycle).
+    if (v == "stack of heat up" || v == "stacks of heat up") return "heat up stacks";
     // "For every stack of Max Spell Burst" (SkillDps reads Max Spell Burst).
     if (v == "stack of max spell burst" || v == "stacks of max spell burst") return "max spell burst";
     // Sentries (SkillDps): the ones up, the Max Sentry Quantity bonus, and how many one cast places.
