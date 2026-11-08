@@ -11,6 +11,7 @@ add_executable(tob_tests
     test_parser.cpp
     test_build.cpp
     test_upgrades.cpp
+    no_dialogs.cpp
 )
 target_link_libraries(tob_tests PRIVATE tob_engine Catch2::Catch2WithMain)
 target_compile_definitions(tob_tests PRIVATE TOB_DATA_DIR="${CMAKE_SOURCE_DIR}/data")

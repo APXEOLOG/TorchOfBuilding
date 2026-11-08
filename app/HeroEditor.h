@@ -41,6 +41,12 @@ class ItemTile;
 // it levels the base trait like the other slots. The base trait's "Artificial Moon:" affixes come with
 // level 5 (an Ultimate memory with "+2 Hero Trait Level").
 //
+// Ranger of Glory's Special Ammo (owner, 2026-11-08): a hex slot round the base trait for each Special Ammo slot the
+// picked traits give (Ammo Expert 2, Well Prepared 1, its slot also taking Projectile skills' Magnificent
+// and Noble supports), as the game's Hero Trait screen has them; a slot opens the support picker. Build file:
+// "traits": {"special_ammo": [support entry or null, x3]} (an entry as on a skill: name, and a Magnificent or Noble one's
+// stars, tier and lines) (slots 1-2 Ammo Expert's, 3 Well Prepared's).
+//
 // Build file: "hero", "traits" {"tree", "picks", "nodes"}, "hero_memories" [{slot, name, lines,
 // trait_level_bonus, "memory": {...}, "revival": {text, values}}], with slot "Base" 4th when open.
 // "nodes" (name + level) is what the engine reads. The memories kept like gear (owner, 2026-10-31):
@@ -79,7 +85,12 @@ public:
     // A memory affix with its rolls (or, without ranges, its first number) times `scale`, rounded to whole
     // numbers when reduced (the base trait slot's memory).
     static QString scaledAffix(const QString& text, const std::vector<double>& values, double scale);
-    // The game's skill data, for the Scent Bottle page's Elixir pictures.
+    // Special Ammo: the slots the picked traits open (0-2), what a slot's picker lists, and putting a support in one
+    // (empty: take it out; false when the slot is not open or the support not listed).
+    std::vector<int> ammoSlots() const;
+    QStringList ammoOptions(int slot) const;
+    bool setSpecialAmmo(int slot, const QString& support);
+    // The game's skill data, for the Scent Bottle page's Elixir pictures and the Special Ammo picker.
     void setSkills(const nlohmann::json& skills) { skills_ = &skills; }
 
     // The page's pieces, for the self-test and screenshots.
@@ -178,6 +189,8 @@ private:
     void refreshBoard();
     void boardClicked(int index);
     void boardHovered(int index);
+    void openAmmoPicker(int slot);
+    QString specialAmmo(int slot) const;
     void applyTheme();
     void fitPortrait();   // the portrait's size from the page's width
     void showCardAt(const QRect& globalAnchor);

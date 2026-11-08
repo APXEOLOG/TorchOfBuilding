@@ -24,6 +24,12 @@
 #include <string>
 #include <vector>
 
+#if defined(_WIN32) && defined(_DEBUG)
+#include <crtdbg.h>
+#include <cstdlib>
+#include <initializer_list>
+#endif
+
 using namespace tob;
 
 namespace {
@@ -379,6 +385,14 @@ int pinDps(const std::string& dataDir, const std::string& baselineFile) {
 }
 
 int main(int argc, char** argv) {
+#if defined(_WIN32) && defined(_DEBUG)
+    // Failed asserts go to stderr and fail the run, not to a dialog on the owner's screen (the DPS pin tests run this).
+    for (int type : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+        _CrtSetReportMode(type, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+        _CrtSetReportFile(type, _CRTDBG_FILE_STDERR);
+    }
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     if (argc == 5 && std::string(argv[2]) == "--check-dps") return checkDps(argv[1], argv[3], argv[4]);
     if (argc == 4 && std::string(argv[2]) == "--pin-dps") return pinDps(argv[1], argv[3]);
     if (argc == 3 && std::string(argv[1]) == "--parse") return parseLines(argv[2]);

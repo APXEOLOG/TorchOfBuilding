@@ -282,6 +282,15 @@ struct BuildState {
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
     std::shared_ptr<const BuildState> coldPulse;
+    // Ranger of Glory's Special Ammo (owner, 2026-11-08): the supports in the build's slots ("traits.special_ammo") and,
+    // for every set of them a shot can carry, the build with those supports on the main skill and "special ammo consumed"
+    // on (SkillDps blends them). Empty without picks, and in these passes themselves.
+    struct SpecialAmmo {
+        std::vector<int> slotSupport;        // per filled slot: index into `supports`, -1 when it adds nothing (already linked)
+        std::vector<std::string> supports;   // the distinct supports that apply
+        std::vector<std::shared_ptr<const BuildState>> states;   // by bit mask over `supports` (0: consumed, no support)
+    };
+    std::shared_ptr<const SpecialAmmo> specialAmmo;
     // "Chance to gain Spell Burst Charge when using a skill" (owner, 2026-11-03): the other skills ticked for Full DPS
     // (and the build's main skill, in another skill's pass) are used too. Each is the build with that skill worked out,
     // for its casts a second (SkillDps). Empty without such a line, and in these passes themselves.

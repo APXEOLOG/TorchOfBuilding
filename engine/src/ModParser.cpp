@@ -554,6 +554,13 @@ const std::vector<std::regex>& inertPatterns() {
            R"(bombs explode immediately after landing$|bombs do not automatically explode when the upper limit is not reached$|)"
            R"(upon starting to move or stopping moving, detonates all bombs on the ground$|)"
            R"(cannot use main skills$|automatically throws bombs at nearby enemies$|)"
+           // Divineshot's magazine (owner, 2026-11-08): the magazine is always emptied, then reloaded (SkillDps), so these
+           // add nothing to it.
+           // ("while reloading" is taken off as a condition first.)
+           R"(^projectile skills are unavailable$|)"
+           // Special Ammo slots: the build's picks are the slots (the Hero tab opens them).
+           R"(^\+?\d+ special ammo slot(?:\(s\))?$|^projectiles can jump off the ground$|)"
+           R"(^projectile skills can be cast$|)"
            // True Flame Immolation's refill, read from its card by the loader.
            R"(for every [\d.]+% cooldown recovery speed, grants focus blessing and tenacity blessing with|)"
            // Activation Medium: Resonance Activation is taken for its Cooldown or Duration bonus; Resonance itself
@@ -2315,6 +2322,34 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     static const std::regex kCoupling = re(
         R"(^for every (\d+) empower or defensive skill\(s\) affecting you, \+(\d+) max spell burst\. stacks up to (\d+) time(?:\(s\)|s)?\.?$)");
     s = std::regex_replace(s, kCoupling, "max spell burst $2 for every $1 empower or defensive skills affecting you cap $3");
+    // Divineshot's magazine lines (owner, 2026-11-08), whole, before their commas split them.
+    static const std::regex kRangerReload = re(R"(^click the trait skill to reload the magazine\. base reloading time is ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kRangerReload, "base reloading time is $1 s");
+    static const std::regex kLethalReload = re(R"(^always auto-reload ammo, reloading (\d+) ammo each time\. reload time: ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kLethalReload, "reload quantity $1 with reload time $2");
+    static const std::regex kLethalInterrupt = re(R"(^projectile skills can be cast while reloading, but will interrupt the reloading process$)");
+    s = std::regex_replace(s, kLethalInterrupt, "projectile skills can be cast while reloading");
+    static const std::regex kZealotMagazine = re(
+        R"(^for every \+1 projectile quantity or \+1 split quantity, \+(\d+) magazine capacity \(excludes the projectile quantity and split quantity provided by the skill itself and linked support skills\)$)");
+    s = std::regex_replace(s, kZealotMagazine, "magazine capacity $1 per outside projectile quantity");
+    // Special Ammo and Magic Shot (owner, 2026-11-08), whole, before their interval and conditions are taken off.
+    static const std::regex kMagicShotGain = re(
+        R"(^(\d+)% chance to gain magic shot for ([\d.]+) ?s when consuming a special ammo\. interval: ([\d.]+) ?s\.?$)");
+    s = std::regex_replace(s, kMagicShotGain, "magic shot chance $1 for $2 interval $3");
+    static const std::regex kLandslide = re(R"(^while magic shot is active, using or triggering projectile skills consume all ammo in the magazine$)");
+    s = std::regex_replace(s, kLandslide, "magic shot consumes the whole magazine");
+    static const std::regex kNeverStopping = re(
+        R"(^while magic shot is active, for every special ammo consumed, extends magic shot's duration by ([\d.]+) ?s$)");
+    s = std::regex_replace(s, kNeverStopping, "magic shot extended $1 per special ammo");
+    static const std::regex kWellPrepared = re(
+        R"(^\+(\d+) special ammo slot(?:\(s\))?\. these slots can be installed with projectile-exclusive magnificent and noble support skills$)");
+    s = std::regex_replace(s, kWellPrepared, "+$1 special ammo slot");
+    // Ranger of Glory's Artificial Moon: two lines in one.
+    static const std::regex kRangerMoon = re(R"(^\+([\d.]+)% chance to reload special ammo\. \+([\d.]+)% magic shot duration$)");
+    s = std::regex_replace(s, kRangerMoon, "special ammo chance $1 with magic shot duration $2");
+    // Weightless Step: where jumps may go (its +1 Jumps is its own line).
+    static const std::regex kGroundJump = re(R"(^projectiles can jump off the ground, but cannot jump toward enemies they have hit before$)");
+    s = std::regex_replace(s, kGroundJump, "projectiles can jump off the ground");
     static const std::regex kInterval = re(R"(\.? ?interval(?: for each enemy)?: [\d.]+ ?s.*$)");
     static const std::regex kIntervalValue = re(R"(interval(?: for each enemy)?: ([\d.]+) ?s)");
     if (std::smatch im; std::regex_search(s, im, kIntervalValue)) result.interval = std::stod(im[1].str());
@@ -3999,6 +4034,68 @@ const std::vector<Rule>& wholeLineRules() {
                      out.push_back(bombLine(make("InflictParalysis", ModType::Flag, 1.0)));
                      out.push_back(bombLine(make("InflictSlow", ModType::Flag, 1.0)));
                  });
+        // Divineshot's magazine (owner, 2026-11-08; docs/review/divineshot-questions.md 1-5). Every Projectile Skill use
+        // takes one ammo; the magazine is emptied, then reloaded whole (Lethal Flash: so many ammo a step). SkillDps works
+        // out the share of the time spent firing.
+        escapist(R"(^projectile skills consume ammo$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("ConsumesAmmo", ModType::Flag, 1.0)); });
+        escapist(R"(^\+?(\d+) initial magazine capacity$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MagazineCapacity", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^base reloading time is ([\d.]+) ?s$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ReloadTime", ModType::Base, std::stod(m[1].str()))); });
+        // Auto-reloading (Ranger of Glory, Lethal Flash): the reload runs between shots, and a shot interrupts it.
+        escapist(R"(^always auto-reloading ammo; reloading can be interrupted\.?$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("AutoReload", ModType::Flag, 1.0)); });
+        escapist(R"(^reload quantity (\d+) with reload time ([\d.]+)$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("AutoReload", ModType::Flag, 1.0));
+            out.push_back(make("ReloadQuantity", ModType::Base, std::stod(m[1].str())));
+            out.push_back(make("ReloadTime", ModType::Base, std::stod(m[2].str())));
+        });
+        // Ranger of Glory: the larger of the increased Attack Speed and Cast Speed (owner's clips: additional does not count).
+        escapist(R"(^([\d.]+)% of the max bonus to attack speed or cast speed is also applied to reload speed$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ReloadSpeedFromSpeed", ModType::Base, std::stod(m[1].str()))); });
+        // Shadow Magazine (Lethal Flash's tree).
+        escapist(R"(^\+?([\d.]+)% reload speed for every 1% projectile speed$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ReloadSpeedPerProjectileSpeed", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^\+?(\d+) to reload quantity for every ([\d.]+)% projectile speed$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("ReloadQuantityPerProjectileSpeed", ModType::Base, std::stod(m[1].str()));
+            mod.group = m[2].str();
+            out.push_back(std::move(mod));
+        });
+        // Zealot of War: +3 for each +1 Projectile Quantity from outside the skill and its linked supports.
+        escapist(R"(^magazine capacity (\d+) per outside projectile quantity$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MagazinePerQuantity", ModType::Base, std::stod(m[1].str()))); });
+        // Special Ammo (owner, 2026-11-08; divineshot-questions.md 6-10): each ammo rolls on reload to be special, at the
+        // chance lines plus Crushing Gale's share of the larger increased Attack or Cast Speed (as the base trait's).
+        escapist(R"(^\+?([\d.]+)% chance to reload special ammo$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("SpecialAmmoChance", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^([\d.]+)% of the increase/decrease on attack and cast speed is also applied to reload chance of special ammo$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("SpecialAmmoChanceFromSpeed", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^reload special ammo slots in order$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("SpecialAmmoInOrder", ModType::Flag, 1.0)); });
+        // "+47% additional damage dealt by this Projectile Skill if a Special Ammo is consumed": its own multiplier.
+        escapist(R"(^\+?([\d.]+)% additional damage dealt by this projectile skill if a special ammo is consumed$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                     mod.conditions.push_back({"special ammo consumed"});
+                     out.push_back(std::move(mod));
+                 });
+        // Magic Shot: group = "<duration s>|<interval s>".
+        escapist(R"(^magic shot chance (\d+) for ([\d.]+) interval ([\d.]+)$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("MagicShotChance", ModType::Base, std::stod(m[1].str()));
+            mod.group = m[2].str() + "|" + m[3].str();
+            out.push_back(std::move(mod));
+        });
+        escapist(R"(^special ammo chance ([\d.]+) with magic shot duration ([\d.]+)$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("SpecialAmmoChance", ModType::Base, std::stod(m[1].str())));
+            out.push_back(make("MagicShotDuration", ModType::Increased, std::stod(m[2].str())));
+        });
+        escapist(R"(^\+?([\d.]+)% magic shot duration$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MagicShotDuration", ModType::Increased, std::stod(m[1].str()))); });
+        escapist(R"(^magic shot consumes the whole magazine$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("MagicShotWholeMagazine", ModType::Flag, 1.0)); });
+        escapist(R"(^magic shot extended ([\d.]+) per special ammo$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MagicShotExtension", ModType::Base, std::stod(m[1].str()))); });
         // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
         // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
         r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),

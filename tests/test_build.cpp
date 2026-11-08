@@ -1590,6 +1590,160 @@ TEST_CASE("Escapist: Whimsy Signal, Mind Domain and Ingenuity Overload (owner, 2
     CHECK(loadBuild(attackData(), withAim).config.var("empower or defensive skills affecting you") == 0.0);
 }
 
+TEST_CASE("Divineshot: the magazine is emptied, then reloaded (owner, 2026-11-08)") {
+    auto fire = [](std::initializer_list<const char*> lines, const std::string& skill = "Test Arrows") {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Test Arrows attacks 1.8 times a second (the axe's local +20%; no other Attack Speed).
+    const SkillDpsResult plain = fire({});
+    CHECK(plain.castsPerSecond == Approx(1.8));
+    // Ranger of Glory: 6 ammo, 0.6 s reload, sped up by 150% of the increased Attack Speed only (owner's clips).
+    const std::initializer_list<const char*> ranger = {
+        "Projectile Skills consume ammo", "+6 initial magazine capacity",
+        "Click the Trait Skill to reload the magazine. Base reloading time is 0.6 s",
+        "Projectile Skills are unavailable while reloading",
+        "150% of the max bonus to Attack Speed or Cast Speed is also applied to Reload Speed",
+        "Always auto-reloading ammo; Reloading can be interrupted."};
+    auto with = [](std::initializer_list<const char*> a, std::initializer_list<const char*> b) {
+        std::vector<const char*> v(a);
+        v.insert(v.end(), b);
+        return v;
+    };
+    auto fireAll = [&](const std::vector<const char*>& lines, const std::string& skill = "Test Arrows") {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // 6 ammo at 1.8 a second, then 0.6 s: fires 6 / (6 + 1.8 x 0.6) of the time; every DPS figure takes that share.
+    const SkillDpsResult r = fireAll(ranger);
+    const double share = 6.0 / (6.0 + 1.8 * 0.6);
+    CHECK(r.castsPerSecond == Approx(1.8 * share));
+    CHECK(r.hitDps == Approx(plain.hitDps * share));
+    CHECK(r.dps == Approx(plain.dps * share));
+    // +40% Attack Speed: 2.52 a second, the reload 0.6 / (1 + 1.5 x 0.4).
+    CHECK(fireAll(with(ranger, {"+40% Attack Speed"})).castsPerSecond == Approx(2.52 * 6.0 / (6.0 + 2.52 * 0.6 / 1.6)));
+    // Additional Attack Speed fires faster but does not speed up the reload.
+    CHECK(fireAll(with(ranger, {"+20% additional Attack Speed"})).castsPerSecond == Approx(2.16 * 6.0 / (6.0 + 2.16 * 0.6)));
+    // Lethal Flash: 12 ammo, 2 a step of 0.6 s, so 3.6 s to refill.
+    const std::initializer_list<const char*> lethal = {
+        "Projectile Skills consume ammo", "+12 initial magazine capacity",
+        "Always auto-reload ammo, reloading 2 ammo each time. Reload Time: 0.6 s",
+        "Projectile Skills can be cast while reloading, but will interrupt the reloading process"};
+    CHECK(fireAll(lethal).castsPerSecond == Approx(1.8 * 12.0 / (12.0 + 1.8 * 3.6)));
+    // Shadow Magazine at +70% Projectile Speed: each step 0.6 / (1 + 2 x 0.7) = 0.25 s, 8 frames, inside the 16.7 frames
+    // between shots: a step finishes between shots and the magazine never runs dry.
+    CHECK(fireAll(with(lethal, {"+2% Reload Speed for every 1% Projectile Speed", "+1 to Reload Quantity for every 70% Projectile Speed",
+                                "+70% Projectile Speed"}))
+              .castsPerSecond == Approx(1.8));
+    // The owner's clips (2026-11-08): +63% Attack Speed, a 0.6 / 1.945 = 0.309 s reload, 10 frames. 2.93 shots a second
+    // (10.2 frames apart) never ran dry; with +8% additional, 3.17 a second (9.5 frames apart), it emptied and reloaded.
+    CHECK(fireAll(with(ranger, {"+63% Attack Speed"})).castsPerSecond == Approx(1.8 * 1.63));
+    const double clipRate = 1.8 * 1.63 * 1.08, clipReload = 0.6 / (1.0 + 1.5 * 0.63);
+    CHECK(fireAll(with(ranger, {"+63% Attack Speed", "+8% additional Attack Speed"})).castsPerSecond ==
+          Approx(clipRate * 6.0 / (6.0 + clipRate * clipReload)));
+    // Zealot of War: 6 ammo, +3 for each Projectile Quantity from outside the skill (its own +2): 12; 0.8 s.
+    CHECK(fireAll({"Projectile Skills consume ammo", "+6 initial Magazine Capacity", "Base reloading time is 0.8 s", "Projectile Quantity +2",
+                   "For every +1 Projectile Quantity or +1 Split Quantity, +3 Magazine Capacity (excludes the Projectile Quantity and "
+                   "Split Quantity provided by the skill itself and linked Support Skills)"})
+              .castsPerSecond == Approx(1.8 * 12.0 / (12.0 + 1.8 * 0.8)));
+    // A melee attack fires no ammo.
+    CHECK(fireAll(ranger, "Test Strike").dps == Approx(fire({}, "Test Strike").dps));
+}
+
+TEST_CASE("Divineshot: Special Ammo and Magic Shot (owner, 2026-11-08)") {
+    GameData data = attackData();
+    auto support = [](const char* name, const char* line) {
+        nlohmann::json levels = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) levels.push_back({{"level", i}, {"text", {line}}});
+        return nlohmann::json{{"name", name}, {"tags", {"Support"}}, {"levels", levels}};
+    };
+    data.skills["Test Power"] = support("Test Power", "+50% additional damage for the supported skill");
+    data.skills["Test Edge"] = support("Test Edge", "+20% additional damage for the supported skill");
+    // Ranger of Glory on Test Arrows: 1.8 shots a second, 6 ammo, a 0.6 s reload (it runs dry: 16.7 frames < 18).
+    const std::vector<std::string> ranger = {
+        "Projectile Skills consume ammo", "+6 initial magazine capacity",
+        "Click the Trait Skill to reload the magazine. Base reloading time is 0.6 s",
+        "150% of the max bonus to Attack Speed or Cast Speed is also applied to Reload Speed",
+        "Always auto-reloading ammo; Reloading can be interrupted."};
+    auto fire = [&](const std::vector<std::string>& more, const std::vector<std::string>& ammo, bool linkPower = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Arrows";
+        build["skills"]["active"][0]["name"] = "Test Arrows";
+        build["skills"]["active"][0]["supports"] = nlohmann::json::array();
+        if (linkPower) build["skills"]["active"][0]["supports"].push_back({{"name", "Test Power"}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const std::string& l : ranger) ring["lines"].push_back(l);
+        for (const std::string& l : more) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["traits"] = {{"special_ammo", ammo}};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const double base = fire({}, {}).dps;   // magazine cycle only
+    const double share = 6.0 / (6.0 + 1.8 * 0.6);
+    const char* reload30 = "+30% chance to reload special ammo";
+    const char* consumed = "+47% additional damage dealt by this Projectile Skill if a Special Ammo is consumed";
+    // Normal shots: 30% of ammo special, carrying Test Power, with "if a Special Ammo is consumed".
+    CHECK(fire({reload30, consumed}, {"Test Power"}).dps == Approx(base * (0.7 + 0.3 * 1.5 * 1.47)));
+    // Two slots at equal chance.
+    CHECK(fire({reload30}, {"Test Power", "Test Edge"}).dps == Approx(base * (0.7 + 0.15 * 1.5 + 0.15 * 1.2)));
+    // A support already linked adds nothing.
+    CHECK(fire({reload30}, {"Test Power"}, true).dps == Approx(fire({}, {}, true).dps));
+    // No slots picked: no special ammo.
+    CHECK(fire({reload30, consumed}, {}).dps == Approx(base));
+    // Crushing Gale: 15% of +40% Attack Speed adds 6% (the shots and reload speed up too; the ratio is the ammo's).
+    CHECK(fire({reload30, "+40% Attack Speed", "15% of the increase/decrease on Attack and Cast Speed is also applied to reload chance of special ammo"},
+               {"Test Power"})
+              .dps == Approx(fire({"+40% Attack Speed"}, {}).dps * (0.64 + 0.36 * 1.5)));
+
+    // Magic Shot: on a special ammo, 50% for 4 s, an 8 s interval; 3 ammo a shot, each special at 30%; no reloading.
+    const char* magic = "50% chance to gain Magic Shot for 4 s when consuming a Special Ammo. Interval: 8 s.";
+    auto binom = [](int n, int k, double p) {
+        return std::exp(std::lgamma(n + 1.0) - std::lgamma(k + 1.0) - std::lgamma(n - k + 1.0)) * std::pow(p, k) * std::pow(1.0 - p, n - k);
+    };
+    const double full = base / share;   // firing all the time, no special ammo
+    auto magicDps = [&](double normalFactor, double magicFactor, double lasts) {
+        const double wait = 1.0 / (0.5 * 1.8 * share * 0.3);
+        const double up = lasts / (std::max(lasts, 8.0) + wait);
+        return (1.0 - up) * base * normalFactor + up * full * magicFactor;
+    };
+    const double oneSlot = binom(3, 0, 0.3) + (1.0 - binom(3, 0, 0.3)) * 1.5;
+    CHECK(fire({reload30, magic}, {"Test Power"}).dps == Approx(magicDps(0.7 + 0.3 * 1.5, oneSlot, 4.0)));
+    // Skill Duration and Magic Shot Duration add up: 4 x 1.4.
+    CHECK(fire({reload30, magic, "+20% Skill Duration", "+20% Magic Shot Duration"}, {"Test Power"}).dps ==
+          Approx(magicDps(0.7 + 0.3 * 1.5, oneSlot, 5.6)));
+    // Never Stopping: +0.1 s for each special ammo consumed in it (1.8 x 3 x 0.3 a second).
+    CHECK(fire({reload30, magic, "While Magic Shot is active, for every Special Ammo consumed, extends Magic Shot's Duration by 0.1 s"},
+               {"Test Power"})
+              .dps == Approx(magicDps(0.7 + 0.3 * 1.5, oneSlot, 4.0 / (1.0 - 0.1 * 1.8 * 3 * 0.3))));
+    // Two slots: two special ammo in one shot carry both supports half the time at equal chance, always in order.
+    auto twoSlots = [&](bool inOrder) {
+        double f = binom(3, 0, 0.3);
+        f += binom(3, 1, 0.3) * (0.5 * 1.5 + 0.5 * 1.2);
+        f += binom(3, 2, 0.3) * (inOrder ? 1.8 : 0.5 * 1.8 + 0.25 * 1.5 + 0.25 * 1.2);
+        f += binom(3, 3, 0.3) * (inOrder ? 1.8 : (1.0 - 2.0 * 0.125) * 1.8 + 0.125 * 1.5 + 0.125 * 1.2);
+        return magicDps(0.7 + 0.15 * 1.5 + 0.15 * 1.2, f, 4.0);
+    };
+    CHECK(fire({reload30, magic}, {"Test Power", "Test Edge"}).dps == Approx(twoSlots(false)));
+    CHECK(fire({reload30, magic, "Reload Special Ammo slots in order"}, {"Test Power", "Test Edge"}).dps == Approx(twoSlots(true)));
+    // Landslide: the whole magazine (6) a shot, +5% for each special ammo consumed.
+    double landslide = binom(6, 0, 0.3);
+    for (int j = 1; j <= 6; ++j) landslide += binom(6, j, 0.3) * 1.5 * (1.0 + 0.05 * j);
+    CHECK(fire({reload30, magic, "While Magic Shot is active, using or triggering Projectile Skills consume all ammo in the magazine",
+                "+5% additional damage for every Special Ammo consumed"},
+               {"Test Power"})
+              .dps == Approx(magicDps(0.7 + 0.3 * 1.5 * 1.05, landslide, 4.0)));
+}
+
 TEST_CASE("Escapist: Blast Nova's bombs (owner, 2026-11-07)") {
     const std::initializer_list<const char*> nova = {
         "When using a Non-channeling or Non-Sentry Main Attack Projectile Skill, throw 2 bombs instead",

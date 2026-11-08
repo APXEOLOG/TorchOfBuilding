@@ -1,9 +1,12 @@
 #include "HeroEditor.h"
+#include "Editors.h"
 #include "GameImages.h"
 #include "GearView.h"
 #include "HeroBoard.h"
 #include "Searchable.h"
 #include "SkillBoard.h"
+#include "SkillPicker.h"
+#include "tob/Upgrades.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -2421,6 +2424,31 @@ void HeroEditor::refreshBoard() {
             }
         }
     }
+    // Ranger of Glory's Special Ammo slots round the base trait, as in the game (owner, 2026-11-08): one slot on top,
+    // two above and below, three as top, bottom left and bottom right.
+    if (const std::vector<int> ammoAt = ammoSlots(); !ammoAt.empty()) {
+        QPointF centre(190, 300);
+        double baseRadius = 58;
+        for (const BoardNode& n : nodes)
+            if (n.kind == BoardNode::Trait && n.name == qs(baseName)) {
+                centre = n.at;
+                baseRadius = n.radius;
+            }
+        const double d = baseRadius + 42;
+        const std::vector<std::vector<QPointF>> at = {
+            {{0, -d}}, {{0, -d}, {0, d}}, {{0, -d}, {-d * 0.87, d * 0.5}, {d * 0.87, d * 0.5}}};
+        for (std::size_t k = 0; k < ammoAt.size(); ++k) {
+            BoardNode a;
+            a.kind = BoardNode::Ammo;
+            a.tier = ammoAt[k];
+            a.name = specialAmmo(ammoAt[k]);
+            if (!a.name.isEmpty() && skills_)
+                a.icon = skillIcon(skills_->contains(a.name.toStdString()) ? &(*skills_)[a.name.toStdString()] : nullptr, a.name);
+            a.at = centre + at[ammoAt.size() - 1][k];
+            a.radius = 30;
+            nodes.push_back(a);
+        }
+    }
     int revivedWorn = 0;
     for (int s = 0; s < 3 && s < static_cast<int>(memories.size()); ++s) revivedWorn += memories[s].contains("revival") ? 1 : 0;
     if (revivedWorn > 1)
@@ -2432,6 +2460,10 @@ void HeroEditor::boardClicked(int index) {
     if (index < 0 || index >= static_cast<int>(board_->nodes().size())) return;
     const BoardNode n = board_->nodes()[index];
     card_->hide();
+    if (n.kind == BoardNode::Ammo) {
+        openAmmoPicker(n.tier);
+        return;
+    }
     if (n.kind == BoardNode::Memory) {
         QDialog* d = memoryInventoryDialog(n.tier);
         d->show();
@@ -2451,6 +2483,109 @@ void HeroEditor::boardClicked(int index) {
     if (!clickTrait(n.name)) refreshBoard();
 }
 
+// Special Ammo slots: Ammo Expert opens slots 1 and 2, Well Prepared slot 3, in the Ranger of Glory tree.
+std::vector<int> HeroEditor::ammoSlots() const {
+    const nlohmann::json* t = tree();
+    if (!build_ || !t || t->value("slug", "") != "Ranger_of_Glory") return {};
+    std::set<std::string> picked;
+    for (const auto& n : (*build_)["traits"].value("nodes", nlohmann::json::array())) picked.insert(n.value("name", ""));
+    std::vector<int> open;
+    if (picked.contains("Ammo Expert")) open = {0, 1};
+    if (picked.contains("Well Prepared")) open.push_back(2);
+    return open;
+}
+
+QString HeroEditor::specialAmmo(int slot) const {
+    if (!build_ || !build_->contains("traits")) return {};
+    const auto& a = (*build_)["traits"].value("special_ammo", nlohmann::json::array());
+    if (slot < 0 || slot >= static_cast<int>(a.size())) return {};
+    if (a[slot].is_string()) return qs(a[slot].get<std::string>());
+    return a[slot].is_object() ? qs(a[slot].value("name", "")) : QString();
+}
+
+// A slot's supports (tlidb: the support must be able to support Projectile Skills, and one already on the skill panel
+// gives nothing): every support but Activation Mediums and other slot-bound ones, those that do not fit a Projectile main
+// skill, those on the main skill and those in the other slots. Slot 3 also lists the Magnificent and Noble supports of
+// Projectile skills.
+QStringList HeroEditor::ammoOptions(int slot) const {
+    if (!build_ || !skills_ || slot < 0 || slot > 2) return {};
+    const nlohmann::json& skills = (*build_)["skills"];
+    const std::string main = skills.is_object() ? skills.value("main", "") : "";
+    auto hasTag = [](const nlohmann::json& card, const char* tag) {
+        const auto tags = card.value("tags", nlohmann::json::array());
+        return std::find(tags.begin(), tags.end(), tag) != tags.end();
+    };
+    const bool projectileMain = skills_->contains(main) && hasTag((*skills_)[main], "Projectile");
+    std::set<std::string> taken;
+    if (skills.is_object())
+        for (const auto& s : skills.value("active", nlohmann::json::array()))
+            if (s.is_object() && s.value("name", "") == main)
+                for (const auto& sup : s.value("supports", nlohmann::json::array()))
+                    if (sup.is_object()) taken.insert(sup.value("name", ""));
+    for (int k = 0; k < 3; ++k)
+        if (k != slot && !specialAmmo(k).isEmpty()) taken.insert(specialAmmo(k).toStdString());
+    QStringList out;
+    for (const auto& [name, card] : skills_->items()) {
+        if (!hasTag(card, "Support") || hasTag(card, "Activation Medium") || card.contains("granted_by") || taken.contains(name)) continue;
+        const bool canvas = name.ends_with("(Noble)") || name.ends_with("(Magnificent)");
+        if (canvas) {
+            const std::string base = name.substr(0, name.find(':'));
+            if (slot != 2 || !skills_->contains(base) || !hasTag((*skills_)[base], "Projectile")) continue;
+        } else {
+            bool bound = false;
+            for (const auto& block : card.value("description", nlohmann::json::array()))
+                for (const auto& line : block)
+                    bound = bound || (line.is_string() && line.get<std::string>().find("only be installed in the") != std::string::npos);
+            if (bound) continue;
+            if (projectileMain && tob::supportFits(*skills_, main, name) == tob::SupportFit::DoesNotFit) continue;
+        }
+        out << qs(name);
+    }
+    out.sort();
+    return out;
+}
+
+bool HeroEditor::setSpecialAmmo(int slot, const QString& support) {
+    const std::vector<int> open = ammoSlots();
+    if (std::find(open.begin(), open.end(), slot) == open.end()) return false;
+    if (!support.isEmpty() && !ammoOptions(slot).contains(support)) return false;
+    nlohmann::json& a = (*build_)["traits"]["special_ammo"];
+    if (!a.is_array()) a = nlohmann::json::array();
+    while (a.size() < 3) a.push_back(nullptr);
+    // Stored like a linked support: a Magnificent or Noble one with 5 stars and its best tier's top rolls, as the
+    // Skills tab starts one.
+    nlohmann::json entry = {{"name", support.toStdString()}};
+    if ((support.endsWith("(Magnificent)") || support.endsWith("(Noble)")) && skills_ && skills_->contains(support.toStdString())) {
+        const nlohmann::json& card = (*skills_)[support.toStdString()];
+        entry["stars"] = 5;
+        if (!card.value("tiers", nlohmann::json::array()).empty()) entry["tier"] = card["tiers"].back().value("tier", "");
+        QStringList templ;
+        for (const auto& l : canvasLines(card, entry.value("tier", ""))) templ << qs(l);
+        RollEditor roll;
+        roll.setText(templ.join(" | "));
+        entry["values"] = roll.values();
+        nlohmann::json lines = nlohmann::json::array();
+        for (const QString& l : roll.resolved().split(" | "))
+            if (!l.isEmpty()) lines.push_back(l.toStdString());
+        entry["lines"] = lines;
+    }
+    a[slot] = support.isEmpty() ? nlohmann::json() : entry;
+    refreshBoard();
+    emit changed();
+    return true;
+}
+
+void HeroEditor::openAmmoPicker(int slot) {
+    if (!skills_) return;
+    std::vector<SkillPicker::Option> options;
+    for (const QString& name : ammoOptions(slot)) options.push_back({name});
+    SkillPicker picker(*skills_, QString("Special Ammo slot %1").arg(slot + 1), std::move(options), this);
+    picker.setRemovable(!specialAmmo(slot).isEmpty());
+    if (picker.exec() != QDialog::Accepted) return;
+    if (picker.removeChosen()) setSpecialAmmo(slot, QString());
+    else if (!picker.picked().isEmpty()) setSpecialAmmo(slot, picker.picked().front());
+}
+
 void HeroEditor::boardHovered(int index) {
     if (index < 0 || index >= static_cast<int>(board_->nodes().size())) {
         card_->hide();
@@ -2461,6 +2596,18 @@ void HeroEditor::boardHovered(int index) {
     anchor_ = QRect(board_->mapToGlobal(r.topLeft()), r.size());
     if (n.kind == BoardNode::Memory) {
         showMemoryCard(n.tier);
+        return;
+    }
+    if (n.kind == BoardNode::Ammo) {
+        clearCard();
+        card_->setStyleSheet(QString("#heroCard { border: 1px solid %1; background: #1e2130; }").arg(accent_.name()));
+        card_->layout()->addWidget(cardText(QString("Special Ammo slot %1").arg(n.tier + 1), "color: #a8a6b8;"));
+        card_->layout()->addWidget(cardText(n.name.isEmpty() ? QString("Empty") : n.name, "color: #ecebf2;", 1.1));
+        if (n.tier == 2)
+            card_->layout()->addWidget(cardText("Also takes Projectile skills' Magnificent and Noble supports.", "color: #8a88a0;"));
+        card_->layout()->addWidget(cardText(n.name.isEmpty() ? "Click to pick a support." : "Click to change or remove it.",
+                                            "color: #8a88a0;"));
+        showCardAt(anchor_);
         return;
     }
     if (n.kind == BoardNode::Group && !n.picked) {

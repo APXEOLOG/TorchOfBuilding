@@ -2048,6 +2048,43 @@ TEST_CASE("Legendary lines read as no effect until 2026-11-05") {
     }
 }
 
+TEST_CASE("Divineshot magazine lines are read (owner, 2026-11-08)") {
+    for (const char* line : {
+             "Projectile Skills consume ammo", "+6 initial magazine capacity", "+6 initial Magazine Capacity",
+             "Click the Trait Skill to reload the magazine. Base reloading time is 0.6 s", "Base reloading time is 0.8 s",
+             "150% of the max bonus to Attack Speed or Cast Speed is also applied to Reload Speed",
+             "Always auto-reload ammo, reloading 2 ammo each time. Reload Time: 0.6 s",
+             "+2% Reload Speed for every 1% Projectile Speed", "2.5% Reload Speed for every 1% Projectile Speed",
+             "+1 to Reload Quantity for every 70% Projectile Speed", "Always auto-reloading ammo; Reloading can be interrupted.",
+             "For every +1 Projectile Quantity or +1 Split Quantity, +3 Magazine Capacity (excludes the Projectile Quantity and Split "
+             "Quantity provided by the skill itself and linked Support Skills)",
+             // Special Ammo and Magic Shot.
+             "+30% chance to reload special ammo", "+20% chance to Reload Special Ammo. +20% Magic Shot Duration",
+             "+47% additional damage dealt by this Projectile Skill if a Special Ammo is consumed",
+             "50% chance to gain Magic Shot for 4 s when consuming a Special Ammo. Interval: 8 s.",
+             "While Magic Shot is active, using or triggering Projectile Skills consume all ammo in the magazine",
+             "+17% additional damage for every Special Ammo consumed",
+             "31% of the increase/decrease on Attack and Cast Speed is also applied to reload chance of special ammo",
+             "Reload Special Ammo slots in order",
+             "While Magic Shot is active, for every Special Ammo consumed, extends Magic Shot's Duration by 0.1 s"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+    }
+    // The magazine is always emptied, then reloaded: these add nothing.
+    for (const char* line : {"Projectile Skills are unavailable while reloading",
+                             "Projectile Skills can be cast while reloading, but will interrupt the reloading process",
+                             "+2 Special Ammo slot(s)",
+                             "+1 Special Ammo slot(s). These slots can be installed with Projectile-exclusive Magnificent and Noble Support Skills",
+                             "Projectiles can Jump off the ground, but cannot Jump toward enemies they have hit before"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}
+
 TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative Genius and the bombs are read") {
     for (const char* line : {
              "+1 to Non-Base Hero Trait Level",

@@ -163,6 +163,24 @@ void TraitBoard::paintEvent(QPaintEvent*) {
         if (n.hex) shape = hexagon(n.at, r);
         else shape.addEllipse(n.at, r, r);
 
+        if (n.kind == BoardNode::Ammo) {
+            // A Special Ammo slot: its support's icon in a hex, or a blue "+" on black when empty.
+            shape = hexagon(n.at, r);
+            p.save();
+            p.setClipPath(shape);
+            p.fillPath(shape, n.icon.isNull() ? QColor(10, 12, 18) : QColor(18, 26, 44));
+            if (!n.icon.isNull()) p.drawPixmap(QRectF(n.at.x() - r, n.at.y() - r, 2 * r, 2 * r), n.icon, n.icon.rect());
+            p.restore();
+            p.setPen(QPen(hot ? QColor("#f2d070") : n.icon.isNull() ? QColor("#3c4250") : QColor("#8fb8f0"), hot ? 3 : 2.2));
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(shape);
+            if (n.icon.isNull()) {
+                p.setPen(QPen(QColor("#4f8fe6"), r * 0.2, Qt::SolidLine, Qt::FlatCap));
+                p.drawLine(QPointF(n.at.x() - r * 0.5, n.at.y()), QPointF(n.at.x() + r * 0.5, n.at.y()));
+                p.drawLine(QPointF(n.at.x(), n.at.y() - r * 0.5), QPointF(n.at.x(), n.at.y() + r * 0.5));
+            }
+            continue;
+        }
         if (n.kind == BoardNode::Memory) {
             // A memory slot: a dark ring, the memory's picture, or a "+" to add one.
             QRadialGradient glow(n.at, r * 1.35);

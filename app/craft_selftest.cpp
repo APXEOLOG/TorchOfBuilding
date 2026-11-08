@@ -2292,6 +2292,38 @@ int main(int argc, char* argv[]) {
                   "an orb picked on the board shows on its hex, and the orbs close");
         }
         shot(&page, "hero_bing.png");
+        // Ranger of Glory's Special Ammo (owner, 2026-11-08): Ammo Expert opens slots 1-2 and Well Prepared slot 3, shown
+        // as hexes round the base trait; only slot 3 takes Projectile skills' Magnificent and Noble supports.
+        {
+            nlohmann::json carino = mia2;
+            page.setBuild(&carino);
+            page.chooseTree("Ranger_of_Glory");
+            const bool none = page.ammoSlots().empty();
+            page.clickTrait("Ammo Expert");
+            const bool two = page.ammoSlots() == std::vector<int>{0, 1};
+            page.clickTrait("Well Prepared");
+            const bool three = page.ammoSlots() == std::vector<int>{0, 1, 2};
+            auto canvasIn = [](const QStringList& list) {
+                return std::any_of(list.begin(), list.end(), [](const QString& n) { return n.endsWith("(Magnificent)") || n.endsWith("(Noble)"); });
+            };
+            const QStringList first = page.ammoOptions(0), third = page.ammoOptions(2);
+            const bool canvas = !canvasIn(first) && canvasIn(third) && third.contains("Focused Shot: Aspire (Magnificent)") &&
+                                std::none_of(first.begin(), first.end(), [](const QString& n) { return n.startsWith("Activation Medium"); });
+            const QString pick = first.isEmpty() ? QString() : first.front();
+            const bool put = !pick.isEmpty() && page.setSpecialAmmo(0, pick) && carino["traits"]["special_ammo"][0].value("name", "") == pick.toStdString() &&
+                             !page.ammoOptions(1).contains(pick) && page.setSpecialAmmo(2, "Focused Shot: Aspire (Magnificent)") &&
+                             carino["traits"]["special_ammo"][2].value("stars", 0) == 5 && !carino["traits"]["special_ammo"][2]["lines"].empty();
+            int hexes = 0;
+            if (auto* board = page.findChild<TraitBoard*>())
+                for (const BoardNode& n : board->nodes()) {
+                    hexes += n.kind == BoardNode::Ammo ? 1 : 0;
+                }
+            check(none && two && three && canvas && put && hexes == 3 && page.setSpecialAmmo(0, QString()) &&
+                      carino["traits"]["special_ammo"][0].is_null(),
+                  "Ranger of Glory: Special Ammo slots round the base trait, slot 3 with Magnificent/Noble supports");
+            shot(&page, "hero_carino.png");
+            page.setBuild(&bing);   // carino goes out of scope
+        }
         page.chooseTree("Dance_of_the_Deep");
         shot(&page, "hero_selena.png");
         page.hide();

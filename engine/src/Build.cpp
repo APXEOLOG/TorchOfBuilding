@@ -2756,6 +2756,59 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; });
     });
     if (readsMoving) b.config.flags.try_emplace("moved recently", true);
+    // Ranger of Glory's Special Ammo (owner, 2026-11-08; docs/review/divineshot-questions.md 6-10). Each filled slot holds
+    // a support; a shot that consumes special ammo gets the supports they carry, once each, and one already linked to the
+    // skill adds nothing. One build per set of supports, with "special ammo consumed" on (Landslide's count at 1).
+    const nlohmann::json ammoSlots = build.contains("traits") && build["traits"].is_object()
+                                         ? build["traits"].value("special_ammo", nlohmann::json::array())
+                                         : nlohmann::json::array();
+    if (!skills.value("ammo_pass", false) && !skills.contains("real_main") && ammoSlots.is_array() && !ammoSlots.empty()) {
+        nlohmann::json linked = nlohmann::json::array();
+        const nlohmann::json active = skills.value("active", nlohmann::json::array());
+        int mainSlot = -1;
+        for (std::size_t i = 0; i < active.size(); ++i)
+            if (active[i].is_object() && active[i].value("name", "") == b.main.name) {
+                mainSlot = static_cast<int>(i);
+                linked = active[i].value("supports", nlohmann::json::array());
+            }
+        BuildState::SpecialAmmo ammo;
+        std::vector<nlohmann::json> entries;   // per entry in `supports`
+        for (const auto& slot : ammoSlots) {
+            nlohmann::json entry = slot.is_string() ? nlohmann::json{{"name", slot.get<std::string>()}} : slot;
+            if (!entry.is_object() || entry.value("name", "").empty()) continue;
+            const std::string name = entry.value("name", "");
+            const bool onSkill = std::ranges::any_of(linked, [&](const nlohmann::json& s) { return s.is_object() && s.value("name", "") == name; });
+            int index = -1;
+            if (!onSkill) {
+                const auto at = std::ranges::find(ammo.supports, name);
+                index = static_cast<int>(at - ammo.supports.begin());
+                if (at == ammo.supports.end()) {
+                    ammo.supports.push_back(name);
+                    entries.push_back(entry);
+                }
+            }
+            ammo.slotSupport.push_back(index);
+        }
+        if (mainSlot >= 0 && !ammo.slotSupport.empty() && ammo.supports.size() <= 3) {
+            for (unsigned mask = 0; mask < (1u << ammo.supports.size()); ++mask) {
+                nlohmann::json v = build;
+                v["skills"] = skills;
+                v["skills"]["ammo_pass"] = true;
+                nlohmann::json& list = v["skills"]["active"][mainSlot]["supports"];
+                if (!list.is_array()) list = nlohmann::json::array();
+                for (std::size_t k = 0; k < entries.size(); ++k)
+                    if (mask & (1u << k)) list.push_back(entries[k]);
+                nlohmann::json& config = v["config"];
+                if (!config.is_object()) config = nlohmann::json::object();
+                if (!config["flags"].is_array()) config["flags"] = nlohmann::json::array();
+                config["flags"].push_back("special ammo consumed");
+                if (!config["vars"].is_object()) config["vars"] = nlohmann::json::object();
+                config["vars"]["special ammo consumed"] = 1;
+                ammo.states.push_back(std::make_shared<BuildState>(loadBuild(data, v)));
+            }
+            b.specialAmmo = std::make_shared<const BuildState::SpecialAmmo>(std::move(ammo));
+        }
+    }
     // Gemma's Cold Pulse (owner, 2026-11-01). Frostbitten Heart casts it every 4 s when you deal Cold Damage (Dance of
     // Frost: -2 s; intervals never scale with Cooldown Recovery Speed), Blooming Frost Flower once more per Frostbite on
     // the same target every 2 s; its hits Frostbite the dummy. ASSUMED: the two triggers run apart, and the main skill
