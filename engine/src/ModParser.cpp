@@ -2420,6 +2420,11 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     if (strip(s, " to the supported skill")) result.supportScoped = true;
     if (stripPrefix(s, "the supported skill deals ")) result.supportScoped = true;
     if (stripPrefix(s, "the supported skill ")) result.supportScoped = true;
+    // Added Physical Damage: "Supported skills add 78 - 130 physical damage".
+    if (stripPrefix(s, "supported skills add ")) {
+        s = "adds " + s;
+        result.supportScoped = true;
+    }
     if (strip(s, " for this skill")) result.selfScoped = true;
     if (strip(s, " inflicted by this skill")) result.selfScoped = true;
     if (strip(s, " to this skill")) result.selfScoped = true;   // "Adds 1 - 1 Base Wilt Damage to this skill"

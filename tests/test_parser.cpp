@@ -935,6 +935,17 @@ TEST_CASE("Elemental Fusion's line is a flag for the supported skill") {
     CHECK(r.mods.at(0).stat == "CannotInflictElementalAilments");
 }
 
+TEST_CASE("Added Physical Damage's line adds flat damage to the supported skill") {
+    ParseResult r = parseModLine("Supported skills add 78 - 130 physical damage");
+    REQUIRE(r.ok);
+    CHECK(r.supportScoped);
+    REQUIRE(r.mods.size() == 2);
+    CHECK(r.mods.at(0).stat == "AddedDamageMin");
+    CHECK(r.mods.at(0).value == Approx(78));
+    CHECK(r.mods.at(1).stat == "AddedDamageMax");
+    CHECK(r.mods.at(1).value == Approx(130));
+}
+
 TEST_CASE("Ailment limits and additional stacks") {
     ParseResult limit = parseModLine("+1 Ignite limit for Numbed enemies");
     REQUIRE(limit.ok);
