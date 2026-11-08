@@ -62,6 +62,17 @@ struct Defences {
     double attackBlock = 0.0;   // %, at most 100
     double spellBlock = 0.0;
     double blockRatio = 30.0;   // %
+    // Regain (tlidb Regain manual): on hit, this % of missing Life / Energy Shield at once, at most 30%, once per interval
+    // (base 0.5 s, each its own). Twinblade Onslaught (owner, 2026-11-08) turns a share of both into Restoration Over Time,
+    // in place of dual wielding's Attack Block: what is left as Regain, and that share. The shares add (Rebirth's too), up to
+    // 100% (owner, 2026-11-08). ASSUMED: the 30% cap comes first.
+    double lifeRegain = 0.0, shieldRegain = 0.0;
+    double lifeRegainInterval = 0.5, shieldRegainInterval = 0.5;
+    double lifeRegainAsRestoration = 0.0, shieldRegainAsRestoration = 0.0;
+    // How the converted share restores (owner's clips, 2026-11-08, read from the HUD Life to the point): each Regain makes
+    // a Restoration of that % of the missing Life at the hit, given evenly over 2 s in 0.1 s ticks, the first at once;
+    // several run side by side. The share left as Regain comes at once, as usual.
+    double regainRestorationSeconds = 2.0;
 
     // Effective HP by incoming damage type (see calculateDefences).
     double ehpPool = 0.0;   // damage it takes to empty Life, before mitigation

@@ -1852,6 +1852,27 @@ int main(int argc, char* argv[]) {
     build["skills"]["active"][0]["supports"][1] = {{"name", "Multiple Projectiles"}};
     check(SkillsEditor::applyTraitSupports(build, game.skills, game.traits), "trait restores Clockwork Core");
     check(build["skills"]["active"][0]["supports"][1].value("name", "") == "Clockwork Core", "Clockwork Core in slot 2");
+    {   // Vendetta's Sting puts Vendetta, fixed at level 20, in the third active slot; another tree takes it out (owner,
+        // 2026-11-08).
+        nlohmann::json erika = {{"skills", {{"main", "Frost Spike"}, {"active", {{{"name", "Frost Spike"}}, nullptr, {{"name", "Frost Terra"}}}}}},
+                                {"traits", {{"tree", "Vendettas_Sting"}, {"nodes", nlohmann::json::array()}}}};
+        const bool placed = SkillsEditor::applyTraitSupports(erika, game.skills, game.traits);
+        const auto& third = erika["skills"]["active"][2];
+        const bool vendetta = third.value("name", "") == "Vendetta" && third.value("level", 0) == 20 && third.value("fixed_level", false) &&
+                              third.value("trait", false);
+        const bool again = !SkillsEditor::applyTraitSupports(erika, game.skills, game.traits);
+        // Swift Stalk: Endless Vendetta in its place.
+        erika["traits"]["nodes"] = {{{"name", "Swift Stalk"}, {"level", 1}}};
+        const bool swapped = SkillsEditor::applyTraitSupports(erika, game.skills, game.traits) &&
+                             erika["skills"]["active"][2].value("name", "") == "Endless Vendetta";
+        erika["traits"]["nodes"] = nlohmann::json::array();
+        SkillsEditor::applyTraitSupports(erika, game.skills, game.traits);
+        check(swapped && erika["skills"]["active"][2].value("name", "") == "Vendetta", "Swift Stalk swaps Vendetta for Endless Vendetta");
+        erika["traits"]["tree"] = "Lightning_Shadow";
+        SkillsEditor::applyTraitSupports(erika, game.skills, game.traits);
+        check(placed && vendetta && again && erika["skills"]["active"][2].is_null(),
+              "Vendetta's Sting places Vendetta in the third active slot, and another tree takes it out");
+    }
     {   // Tangles go on spells, not channelled, sentry, Terra, defensive or buff ones (owner).
         nlohmann::json other = build;
         other["skills"]["active"][0]["name"] = "Frost Terra";

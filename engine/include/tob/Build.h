@@ -247,6 +247,14 @@ struct BuildState {
     std::vector<CurseTiming> curseTimings;
     // Tangles attach to a target once each by default; I Am the Ultimate One lets every Tangle attach (owner).
     bool tanglesAlwaysAttach = false;
+    // Vendetta's Sting (owner, 2026-11-08): Vendetta sits in the third active slot and triggers the main skill; its card's
+    // cooldown (s). 0 without the tree.
+    double vendettaCooldown = 0.0;
+    double vendettaRadius = 0.0;
+    // Swift Stalk: Endless Vendetta in Vendetta's place (owner, 2026-11-08): its cooldown (s), the repeat limit (the casts in
+    // all), and the additional Attack Speed of its first cast and per repeat (%). 0 repeats without it.
+    double endlessCooldown = 0.0, endlessStart = 0.0, endlessStep = 0.0;
+    int endlessRepeats = 0;   // its card's "within 9m" (owner, 2026-11-08: the radius Skill Area scales)
     std::vector<std::string> externalAilments;
     // Enemy debuffs other active skills apply ("Inflict..." flags from their cards and supports: Paralysis, Frail, the
     // Infiltrations, Mark, Intimidated, Desecration); they stay on the dummy for the skill being worked out (owner).

@@ -1823,6 +1823,17 @@ void MainWindow::calculateBuild() {
     resistance("Erosion", d.erosion);
     defRow("Block chance", QString("%1 Attack, %2 Spell").arg(pct(d.attackBlock, 0), pct(d.spellBlock, 0)));
     defRow("Block ratio", pct(d.blockRatio, 0));
+    // Regain, and what Twinblade Onslaught turns into Restoration Over Time in place of dual wielding's Attack Block.
+    auto regain = [&](const QString& name, double onHit, double interval, double asRestoration) {   // % of missing
+        if (onHit <= 0.0 && asRestoration <= 0.0) return;
+        QString shown = QString("%1 <span style='color:%2'>every %3 s</span>").arg(pct(onHit), muted, QString::number(interval, 'f', 2));
+        if (asRestoration > 0.0)
+            shown += QString(" <span style='color:%1'>+ %2 of missing over %3 s (Restoration Over Time)</span>")
+                         .arg(muted, pct(asRestoration), QString::number(d.regainRestorationSeconds, 'g', 3));
+        defRow(name, shown);
+    };
+    regain("Life Regain", d.lifeRegain, d.lifeRegainInterval, d.lifeRegainAsRestoration);
+    regain("Shield Regain", d.shieldRegain, d.shieldRegainInterval, d.shieldRegainAsRestoration);
     def += "</table>";
     // Effective HP by incoming damage type (Defence.h): the biggest hit survived, the average over many attack or
     // spell hits, and damage over time.

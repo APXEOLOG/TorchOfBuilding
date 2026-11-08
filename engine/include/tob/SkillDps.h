@@ -117,6 +117,15 @@ struct SkillDpsResult {
     std::vector<SheetStat> sheet;   // character-sheet totals for the main skill, in display order
     DamageByType sheetRanges{};     // attacks: the main hand's hit per type at 100% weapon damage, before crit and the enemy
     std::vector<AilmentDps> ailments;
+    // Vendetta's Sting: the gap between Vendetta casts and the time one takes (s), 0 without it.
+    double vendettaInterval = 0.0, vendettaCastTime = 0.0;
+    // Vendetta's own crit chance (uncapped, 0-1+), the main-skill casts each Vendetta triggers (1 + Feline Fury's extra
+    // trigger chance), and the triggered casts' average excess-crit damage multiplier.
+    double vendettaCrit = 0.0, vendettaTriggers = 1.0, vendettaExcessFactor = 1.0;
+    // Vengeful Night Wraith: Phantom Vendettas a Vendetta cast, and their triggered casts' damage multiplier. Endless
+    // Vendetta: the burst's length (s) and casts.
+    double vendettaPhantoms = 0.0, vendettaPhantomFactor = 1.0, endlessBurst = 0.0;
+    int endlessCasts = 0;
     double hitDps = 0.0;        // dps = hitDps + ailment DPS + reapingDps + explosionDps + deteriorationDps (+ illOmenDps)
     double reapingDps = 0.0;
     double explosionDps = 0.0;  // Burning Shot's explosion: a share of the Ignite DPS, once per cooldown

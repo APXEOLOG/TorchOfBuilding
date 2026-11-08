@@ -316,8 +316,51 @@ bool SkillsEditor::applyGrantedMain(nlohmann::json& build, const nlohmann::json&
     return true;
 }
 
+namespace {
+// Vendetta's Sting "Replace[s] the skill in the third slot with Vendetta" (tlidb; owner, 2026-11-08), fixed at level 20:
+// placed there, locked ("trait"), while the tree is picked; taken out when it is not. Whatever sat in the slot is replaced,
+// as in the game.
+bool placeTraitSkill(nlohmann::json& build) {
+    constexpr int kVendettaSlot = 2;
+    const nlohmann::json traits = build.value("traits", nlohmann::json::object());
+    const bool vendetta = traits.value("tree", "") == "Vendettas_Sting";
+    // Swift Stalk: "Replace Vendetta with Endless Vendetta".
+    bool swiftStalk = false;
+    for (const auto& n : traits.value("nodes", nlohmann::json::array())) swiftStalk = swiftStalk || n.value("name", "") == "Swift Stalk";
+    const std::string skill = swiftStalk ? "Endless Vendetta" : "Vendetta";
+    nlohmann::json& skills = build["skills"];
+    if (!skills.is_object()) skills = nlohmann::json::object();
+    nlohmann::json& active = arrayAt(skills, "active");
+    while (active.size() < kActiveSlots) active.push_back(nullptr);
+    nlohmann::json& slot = active[kVendettaSlot];
+    const bool ours = slot.is_object() && slot.value("trait", false) &&
+                      (slot.value("name", "") == "Vendetta" || slot.value("name", "") == "Endless Vendetta");
+    if (vendetta && ours && slot.value("name", "") == skill) return false;
+    if (!vendetta && !ours) return false;
+    if (!vendetta) {
+        slot = nullptr;
+        return true;
+    }
+    if (ours) {   // Vendetta <-> Endless Vendetta: the slot's supports stay
+        slot["name"] = skill;
+        return true;
+    }
+    slot = {{"name", skill}, {"level", 20}, {"fixed_level", true}, {"trait", true}, {"supports", nlohmann::json::array()}};
+    for (int i = 0; i < kSupportSlots; ++i) slot["supports"].push_back(nullptr);
+    return true;
+}
+
+bool applyClockworkSupport(nlohmann::json& build, const nlohmann::json& skillData, const nlohmann::json& traitData);
+} // namespace
+
 bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::json& skillData,
                                       const nlohmann::json& traitData) {
+    const bool placed = placeTraitSkill(build);
+    return applyClockworkSupport(build, skillData, traitData) || placed;
+}
+
+namespace {
+bool applyClockworkSupport(nlohmann::json& build, const nlohmann::json& skillData, const nlohmann::json& traitData) {
     // Trait lines of the chosen nodes in the build's trait tree.
     const auto traits = build.value("traits", nlohmann::json::object());
     std::set<std::string> chosen;
@@ -381,6 +424,7 @@ bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::jso
     supports[1] = {{"name", "Clockwork Core"}, {"trait", true}};
     return true;
 }
+} // namespace
 
 // A gem level box for the entry `entry` returns (null when the slot is empty). The build keeps "level" only when
 // it is not 20, the engine's default.
@@ -557,6 +601,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         if (name.startsWith("Tartarus:") || name.startsWith("Origin Tartarus:")) continue;
         // A skill only an item grants (True Flame Immolation from Immolating World) is never picked (owner).
         if (it->contains("granted_by")) continue;
+        // Vendetta's Sting places Vendetta (Swift Stalk: Endless Vendetta) itself.
+        if (name == "Vendetta" || name == "Endless Vendetta") continue;
         const auto tags = it->value("tags", nlohmann::json::array());
         const bool support = std::find(tags.begin(), tags.end(), "Support") != tags.end();
         // Active and passive slots each list their own kind (tlidb's index pages, scraper "skilltypes").
@@ -1188,7 +1234,9 @@ void SkillsEditor::refresh() {
         for (int i = 0; i < kActiveSlots; ++i) {
             const bool filled = i < static_cast<int>(active.size()) && active[i].is_object();
             // A skill an item grants is shown in its slot, locked: only taking the item off removes it.
-            const bool granted = filled && active[i].contains("granted_by");
+            // Or one a trait places (Vendetta's Sting's Vendetta, fixed at level 20).
+            const bool placed = filled && active[i].value("trait", false);
+            const bool granted = filled && (active[i].contains("granted_by") || placed);
             const QString shown = filled ? qs(active[i].value("name", "")) : "(empty)";
             QComboBox* combo = activeSlots_[i];
             for (int k = combo->count() - 1; k > 0; --k)
@@ -1200,16 +1248,17 @@ void SkillsEditor::refresh() {
             if (granted && combo->findText(shown) < 0) combo->addItem(shown);
             combo->setCurrentIndex(std::max(0, combo->findText(shown)));
             combo->setEnabled(!granted);
-            combo->setToolTip(granted ? QString("Granted by %1: it replaces the main skill.")
-                                            .arg(qs(active[i].value("granted_by", "")))
-                                      : QString());
+            combo->setToolTip(placed    ? QString("Placed by the hero trait: it replaces this slot's skill, at a fixed level %1.")
+                                                .arg(active[i].value("level", kDefaultGemLevel))
+                              : granted ? QString("Granted by %1: it replaces the main skill.").arg(qs(active[i].value("granted_by", "")))
+                                        : QString());
             activeLevel_[i]->setMaximum(granted ? std::max(kMaxGemLevel, active[i].value("level", kDefaultGemLevel)) : kMaxGemLevel);
             showLevel(activeLevel_[i], filled ? &active[i] : nullptr, true, filled ? active[i].value("name", "") : "");
             if (granted) {   // the item's level, as it is
                 activeLevel_[i]->setValue(active[i].value("level", kDefaultGemLevel));
                 activeLevel_[i]->setEnabled(false);
             }
-            activeFullDps_[i]->setEnabled(filled && i > 0);
+            activeFullDps_[i]->setEnabled(filled && i > 0 && !placed);
             activeFullDps_[i]->setChecked(filled && (i == 0 || active[i].value("full_dps", false)));
             const nlohmann::json* card = filled ? cardFor(skillData_, active[i].value("name", "")) : nullptr;
             activeHex_[i]->setSkill(filled ? qs(active[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));

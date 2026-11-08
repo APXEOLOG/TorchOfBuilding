@@ -1719,6 +1719,203 @@ TEST_CASE("Divineshot: Heat Up, Blank Firing, Ceasefire and Burning Red (owner, 
     CHECK(fire(zealot).hitDps == Approx(plain.hitDps * 1.5 * 6.0 / (6.0 + rate * 0.8)));
 }
 
+TEST_CASE("Vendetta's Sting: Vendetta triggers the main skill, Incisive (owner, 2026-11-08)") {
+    GameData data = attackData();
+    data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},
+                               {"description", {{"Teleports to a random enemy within 9m, then triggers the Main Skill 1 time and +30% additional "
+                                                 "Attack Damage for the triggered skill."}}},
+                               {"levels", nlohmann::json::array()}};
+    auto node = [](const char* name, std::vector<std::string> affix) {
+        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
+    };
+    data.traits.push_back({{"slug", "Vendettas_Sting"},
+                           {"nodes",
+                            {node("Vendetta's Sting", {"Gains Incisive after casting Vendetta",
+                                                       "100% of the bonuses to Skill Area is also applied to Vendetta, up to 200%",
+                                                       "+5% additional Attack Damage for skills triggered by Vendetta"}),
+                             node("Swift Stalk", {"+333% additional Incisive Duration. +99% Incisive Effect"}),
+                             node("Mortal Gambit", {"Incisive gains an additional base effect: Within 5 m, damage taken increases the closer you "
+                                                    "are to the enemy, up to +5% additional damage taken at 2 m"})}}});
+    auto erika = [&](std::vector<std::string> nodes, std::vector<const char*> lines = {}, const std::string& skill = "Test Strike") {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        if (!nodes.empty()) build["traits"] = {{"tree", "Vendettas_Sting"}, {"nodes", picked}};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const SkillDpsResult plain = erika({});
+    REQUIRE(plain.castsPerSecond == Approx(1.8));
+    const double hit = plain.hitDps / 1.8;   // one cast
+    // Vendetta: 3 s cooldown, 1 s a cast (no Attack Speed outside the axe), so 1 in 3 s; your own casts fill 2/3 of the
+    // time. Incisive (+20%, 3 s) is always up and reaches every attack; triggered casts also get +30% and the trait's +5%.
+    const SkillDpsResult base = erika({"Vendetta's Sting"});
+    CHECK(base.castsPerSecond == Approx(1.8 * 2.0 / 3.0 + 1.0 / 3.0));
+    CHECK(base.hitDps == Approx(hit * (1.2 * 1.8 * 2.0 / 3.0 + 1.2 * 1.3 * 1.05 / 3.0)));
+    // "for Triggered Skills" lines reach only Vendetta's casts (owner, ruling 2).
+    CHECK(erika({"Vendetta's Sting"}, {"+10% additional damage for Triggered Skills"}).hitDps ==
+          Approx(hit * (1.2 * 1.8 * 2.0 / 3.0 + 1.2 * 1.3 * 1.05 * 1.1 / 3.0)));
+    // Skill Effect Duration scales Incisive (owner, ruling 4): at -50% it lasts 1.5 s of the 3 s, up half the time.
+    CHECK(erika({"Vendetta's Sting"}, {"-50% Skill Effect Duration"}).hitDps ==
+          Approx(hit * (1.1 * 1.8 * 2.0 / 3.0 + 1.1 * 1.3 * 1.05 / 3.0)));
+    // Cooldown Recovery Speed: +50% makes the cooldown 2 s; a cast still takes 1 s, half the time.
+    CHECK(erika({"Vendetta's Sting"}, {"+50% Cooldown Recovery Speed"}).castsPerSecond == Approx(1.8 * 0.5 + 0.5));
+    // Attack Speed speeds up Vendetta's own cast: +100% takes 0.5 s.
+    CHECK(erika({"Vendetta's Sting"}, {"+100% Attack Speed"}).castsPerSecond == Approx(3.6 * (1.0 - 0.5 / 3.0) + 1.0 / 3.0));
+    // Swift Stalk: +99% Incisive Effect (+39.8%); Mortal Gambit's +5% damage taken, scaled by it (owner, ruling 5).
+    const double incisive = 1.0 + 0.2 * 1.99, taken = 1.0 + 0.05 * 1.99;
+    CHECK(erika({"Vendetta's Sting", "Swift Stalk", "Mortal Gambit"}).hitDps ==
+          Approx(hit * taken * (incisive * 1.8 * 2.0 / 3.0 + incisive * 1.3 * 1.05 / 3.0)));
+    // Vendetta's Skill Area on the sheet: 100% of the +30% Skill Area, plus its own +20%.
+    const SkillDpsResult area = erika({"Vendetta's Sting"}, {"+30% Skill Area", "+20% Vendetta Skill Area"});
+    const auto row = std::ranges::find_if(area.sheet, [](const SheetStat& s) { return s.name == "Vendetta Skill Area"; });
+    REQUIRE(row != area.sheet.end());
+    CHECK(row->value == "50%");
+    // Its radius: the card's 9 m x 1.5; Skill Area scales the radius directly (owner, 2026-11-08).
+    const auto radius = std::ranges::find_if(area.sheet, [](const SheetStat& s) { return s.name == "Vendetta Radius"; });
+    REQUIRE(radius != area.sheet.end());
+    CHECK(radius->value == "13.50 m");
+    // Vendetta triggers only a Main Melee Attack skill.
+    CHECK(erika({"Vendetta's Sting"}, {}, "Test Arrows").castsPerSecond == Approx(erika({}, {}, "Test Arrows").castsPerSecond));
+}
+
+TEST_CASE("Vendetta's Sting: Twinblade Onslaught and Feline Fury (owner, 2026-11-08)") {
+    GameData data = attackData();
+    data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},
+                               {"description", {{"Teleports to a random enemy within 9m, then triggers the Main Skill 1 time and +30% additional "
+                                                 "Attack Damage for the triggered skill."}}},
+                               {"levels", nlohmann::json::array()}};
+    auto node = [](const char* name, std::vector<std::string> affix) {
+        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
+    };
+    data.traits.push_back(
+        {{"slug", "Vendettas_Sting"},
+         {"nodes",
+          {node("Vendetta's Sting", {"+5% additional Attack Damage for skills triggered by Vendetta"}),
+           node("Twinblade Onslaught", {"No additional Attack Speed bonus is granted while Dual Wielding. Instead, +30% additional Attack Damage",
+                                        "No Attack Block Chance bonus is granted while Dual Wielding. Instead, converts 50% of Life Regain and "
+                                        "Shield Regain to Restoration Over Time"}),
+           node("Feline Fury", {"+150 Attack Critical Strike Rating when Dual Wielding the same type of weapons",
+                                "+20% additional attack damage for Critical Strikes when Dual Wielding different types of weapons",
+                                "For every 2% Effective Critical Strike Chance, Vendetta has a 1% chance to trigger Main Melee Attack Skill 1 additional time",
+                                "For every 0.6% Excess Critical Strike Chance, 1% chance to +100% additional Attack Damage for skills triggered by Vendetta"})}}});
+    auto erika = [&](std::vector<std::string> nodes, std::vector<const char*> lines, bool offHand, const char* mainType = nullptr,
+                     const char* offType = nullptr) {
+        nlohmann::json build = attackBuild(offHand, false);
+        if (mainType) build["items"][0]["type"] = mainType;
+        if (offType && offHand) build["items"][1]["type"] = offType;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        build["traits"] = {{"tree", "Vendettas_Sting"}, {"nodes", picked}};
+        return loadBuild(data, build);
+    };
+    // Twinblade Onslaught: dual wielding's +10% additional Attack Speed becomes +30% additional Attack Damage (Vendetta casts
+    // slower), and its +30% Attack Block becomes 50% of Regain as Restoration Over Time.
+    const SkillDpsResult dual = calculateMainSkillDps(erika({"Vendetta's Sting"}, {}, true));
+    const SkillDpsResult twin = calculateMainSkillDps(erika({"Vendetta's Sting", "Twinblade Onslaught"}, {}, true));
+    CHECK(twin.vendettaCastTime == Approx(dual.vendettaCastTime * 1.1));
+    const Defences plainDef = calculateDefences(erika({"Vendetta's Sting"}, {"+20% Life Regain", "+40% Life Regain"}, true));
+    const Defences twinDef = calculateDefences(erika({"Vendetta's Sting", "Twinblade Onslaught"}, {"+20% Life Regain"}, true));
+    CHECK(plainDef.attackBlock == Approx(30.0));
+    CHECK(plainDef.lifeRegain == Approx(30.0));   // capped
+    CHECK(twinDef.attackBlock == Approx(0.0));
+    CHECK(twinDef.lifeRegain == Approx(10.0));
+    CHECK(twinDef.lifeRegainAsRestoration == Approx(10.0));
+    CHECK(calculateDefences(erika({"Vendetta's Sting"}, {"+10% additional Regain Interval"}, false)).lifeRegainInterval == Approx(0.55));
+    // Rebirth's 50% adds to Twinblade's: 100%, no Regain on hit left (owner's clip, 2026-11-08).
+    const Defences both = calculateDefences(erika({"Vendetta's Sting", "Twinblade Onslaught"},
+                                                  {"+15% Life Regain", "Converts 50% of Life Regain and Energy Shield Regain to Restoration Over Time"}, true));
+    CHECK(both.lifeRegain == Approx(0.0));
+    CHECK(both.lifeRegainAsRestoration == Approx(15.0));
+    CHECK(both.regainRestorationSeconds == Approx(2.0));   // given over 2 s (owner's clips)
+    // The two weapons' types: two Claws are the same type, a Claw and a Dagger different ones.
+    CHECK(erika({"Feline Fury"}, {}, true, "Claw", "Claw").config.flag("dual wielding the same type of weapons"));
+    CHECK(erika({"Feline Fury"}, {}, true, "Claw", "Dagger").config.flag("dual wielding different types of weapons"));
+    // Feline Fury reads Vendetta's own crit chance: the axe's 750 rating with +x% Critical Strike Rating.
+    //   +900%: 75% effective, a 37.5% extra trigger chance, no excess.
+    //   +1500%: 120%: 100% effective (50% extra) and 20% excess, a 33.3% chance of +100%.
+    const SkillDpsResult some = calculateMainSkillDps(erika({"Vendetta's Sting", "Feline Fury"}, {"+900% Critical Strike Rating"}, false));
+    CHECK(some.vendettaCrit == Approx(0.75));
+    CHECK(some.vendettaTriggers == Approx(1.375));
+    CHECK(some.vendettaExcessFactor == Approx(1.0));
+    const SkillDpsResult lots = calculateMainSkillDps(erika({"Vendetta's Sting", "Feline Fury"}, {"+1500% Critical Strike Rating"}, false));
+    CHECK(lots.vendettaCrit == Approx(1.2));
+    CHECK(lots.vendettaTriggers == Approx(1.5));
+    CHECK(lots.vendettaExcessFactor == Approx(1.0 + 20.0 / 0.6 / 100.0));
+    const auto crit = std::ranges::find_if(lots.sheet, [](const SheetStat& s) { return s.group == "Vendetta" && s.name == "Critical Strike Chance"; });
+    REQUIRE(crit != lots.sheet.end());
+    CHECK(crit->value == "100% (120%)");
+    // The extra casts are Vendetta's: 1.5 a Vendetta, one every 3 s.
+    const SkillDpsResult without = calculateMainSkillDps(erika({"Vendetta's Sting"}, {"+1500% Critical Strike Rating"}, false));
+    CHECK(lots.castsPerSecond - without.castsPerSecond == Approx(0.5 / 3.0));
+}
+
+TEST_CASE("Vendetta's Sting: Leisurely Stroll, Endless Vendetta and the Phantom (owner, 2026-11-08)") {
+    GameData data = attackData();
+    data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},
+                               {"description", {{"Teleports to a random enemy within 9m, then triggers the Main Skill 1 time and +30% additional "
+                                                 "Attack Damage for the triggered skill."}}},
+                               {"levels", nlohmann::json::array()}};
+    data.skills["Endless Vendetta"] = {{"name", "Endless Vendetta"}, {"tags", {"Attack", "Melee", "Area"}},
+                                       {"stats", {{"Cast Speed", "1"}, {"Cooldown", "10 s"}}},
+                                       {"description", {{"Repeatedly casts Vendetta, targeting a random enemy within a 12m radius each time. Starts "
+                                                         "with -30% additional Attack Speed, +5% additional Attack Speed per repeat cast. Repeat "
+                                                         "limit: 30 times."}}},
+                                       {"levels", nlohmann::json::array()}};
+    auto node = [](const char* name, std::vector<std::string> affix) {
+        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
+    };
+    data.traits.push_back(
+        {{"slug", "Vendettas_Sting"},
+         {"nodes",
+          {node("Vendetta's Sting", {"Gains Incisive after casting Vendetta", "+5% additional Attack Damage for skills triggered by Vendetta"}),
+           node("Leisurely Stroll", {"When having Hasten, Vendetta has no Cooldown and Vendetta gains +20% additional Attack Speed",
+                                     "-80% additional damage for manually used Main Skills while Incisive is active"}),
+           node("Swift Stalk", {"Skills triggered by Vendetta deal +90% additional damage to Elites while Endless Vendetta is active",
+                                "+333% additional Incisive Duration. +99% Incisive Effect"})}}});
+    auto erika = [&](std::vector<std::string> nodes, std::vector<const char*> lines = {}, bool hasten = false) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        if (!nodes.empty()) build["traits"] = {{"tree", "Vendettas_Sting"}, {"nodes", picked}};
+        if (hasten) build["config"]["flags"] = {"hasten"};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const double hit = erika({}).hitDps / 1.8;   // one cast
+    const double trig = 1.2 * 1.3 * 1.05;       // Incisive, Vendetta's +30%, the trait's +5%
+    // Leisurely Stroll without Hasten: the usual 3 s cooldown; your own casts deal -80% while Incisive is up (always).
+    CHECK(erika({"Vendetta's Sting", "Leisurely Stroll"}).hitDps == Approx(hit * (1.2 * 0.2 * 1.8 * 2.0 / 3.0 + trig / 3.0)));
+    // With Hasten (owner: only when something grants it; here the Config): no cooldown, Vendetta back to back at 1 a second
+    // x Hasten's +8% x its own +20% (other additional Attack Speed counts too); no casts of your own.
+    const SkillDpsResult stroll = erika({"Vendetta's Sting", "Leisurely Stroll"}, {}, true);
+    CHECK(stroll.castsPerSecond == Approx(1.08 * 1.2));
+    CHECK(stroll.hitDps == Approx(hit * trig * 1.08 * 1.2));
+    CHECK(erika({"Vendetta's Sting", "Leisurely Stroll"}, {"+10% additional Attack Speed"}, true).castsPerSecond == Approx(1.08 * 1.2 * 1.1));
+    // Swift Stalk: Endless Vendetta, 30 casts in all, cast k at 70% + 5% k of the speed, then its 10 s cooldown (owner: it
+    // starts after the last cast). Its +90% on every triggered cast; Incisive (12.99 s, +99% effect) is always up.
+    double burst = 0.0;
+    for (int k = 0; k < 30; ++k) burst += 1.0 / (0.7 + 0.05 * k);
+    const double cycle = burst + 10.0, incisive = 1.0 + 0.2 * 1.99;
+    const SkillDpsResult endless = erika({"Vendetta's Sting", "Swift Stalk"});
+    CHECK(endless.castsPerSecond == Approx(1.8 * 10.0 / cycle + 30.0 / cycle));
+    CHECK(endless.hitDps == Approx(hit * incisive * (1.8 * 10.0 / cycle + 1.3 * 1.05 * 1.9 * 30.0 / cycle)));
+    // Vengeful Night Wraith: a Phantom Vendetta for every 3, its triggered casts x 1.3 (owner).
+    const SkillDpsResult wraith = erika({"Vendetta's Sting"}, {"For every 3 casts of Vendetta, generates 1 Phantom that casts Vendetta 1 "
+                                                               "additional time on a random target within 9m",
+                                                               "+30% additional Phantom Damage"});
+    CHECK(wraith.hitDps == Approx(hit * (1.2 * 1.8 * 2.0 / 3.0 + trig / 3.0 * (1.0 + 1.3 / 3.0))));
+}
+
 TEST_CASE("Divineshot: Special Ammo and Magic Shot (owner, 2026-11-08)") {
     GameData data = attackData();
     auto support = [](const char* name, const char* line) {

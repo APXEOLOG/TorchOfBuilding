@@ -776,7 +776,7 @@ TEST_CASE("Skill-card and legendary wordings of Frostbite, Numbed and Paralysis"
 }
 
 TEST_CASE("Defence and utility lines have no DPS effect, unless they mention damage") {
-    for (const char* line : {"+18% Injury Buffer", "-10% additional Regain Interval", "Taunts Nearby enemies.",
+    for (const char* line : {"+18% Injury Buffer", "Taunts Nearby enemies.",
                              "+15 Defensive Skill Level", "Gains max stacks of Deflection on Evade",
                              "+12% Evade upper limit", "You lose 1 stack(s) of Fortify when a skill is cast",
                              "Reverse Knocks Back enemies every 0.3s", "+3 Max Restoration Skill Charges",
@@ -2138,6 +2138,54 @@ TEST_CASE("Divineshot Heat Up lines are read (owner, 2026-11-08)") {
         CHECK(r.ok);
         CHECK(r.inert);
     }
+}
+
+TEST_CASE("Vendetta's Sting lines are read (owner, 2026-11-08)") {
+    for (const char* line : {"Gains Incisive after casting Vendetta", "100% of the bonuses to Skill Area is also applied to Vendetta, up to 200%",
+                             "+25% additional Attack Damage for skills triggered by Vendetta",
+                             "+20% Vendetta Skill Area. +10% additional Attack Damage for skills triggered by Vendetta",
+                             "+333% additional Incisive Duration. +99% Incisive Effect",
+                             "+40% Incisive Effect for each stack of Agility Blessing, stacking up to 10 time(s)",
+                             "Incisive gains an additional base effect: Within 5 m, damage taken increases the closer you are to the enemy, up to "
+                             "+5% additional damage taken at 2 m"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+    }
+    const ParseResult moon = parseModLine("+20% Vendetta Skill Area. +10% additional Attack Damage for skills triggered by Vendetta");
+    REQUIRE(moon.mods.size() == 2);
+    CHECK(moon.mods[1].conditions.at(0).flag == "triggered by vendetta");
+    // Twinblade Onslaught, Feline Fury and Regain (owner, 2026-11-08; questions 7-10).
+    for (const char* line : {"No additional Attack Speed bonus is granted while Dual Wielding. Instead, +30% additional Attack Damage",
+                             "No Attack Block Chance bonus is granted while Dual Wielding. Instead, converts 50% of Life Regain and Shield Regain to "
+                             "Restoration Over Time",
+                             "+150 Attack Critical Strike Rating when Dual Wielding the same type of weapons",
+                             "+20% additional attack damage for Critical Strikes when Dual Wielding different types of weapons",
+                             "For every 2% Effective Critical Strike Chance, Vendetta has a 1% chance to trigger Main Melee Attack Skill 1 additional time",
+                             "For every 0.6% Excess Critical Strike Chance, 1% chance to +100% additional Attack Damage for skills triggered by Vendetta",
+                             "+6% Life Regain", "+6% Energy Shield Regain", "+5% Life Regain and Energy Shield Regain",
+                             "-10% additional Regain Interval", "+10% additional Life Regain Interval",
+                             "Vendetta has no Cooldown when you have Hasten",
+                             "When having Hasten, Vendetta has no Cooldown and Vendetta gains +20% additional Attack Speed",
+                             "-80% additional damage for manually used Main Skills while Incisive is active",
+                             "Skills triggered by Vendetta deal +90% additional damage to Elites while Endless Vendetta is active",
+                             "For every 3 casts of Vendetta, generates 1 Phantom that casts Vendetta 1 additional time on a random target within 9m",
+                             "+30% additional Phantom Damage"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+    }
+    CHECK(parseModLine("+150 Attack Critical Strike Rating when Dual Wielding the same type of weapons").mods.at(0).conditions.at(0).flag ==
+          "dual wielding the same type of weapons");
+    const ParseResult different = parseModLine("+20% additional attack damage for Critical Strikes when Dual Wielding different types of weapons");
+    CHECK(different.mods.at(0).stat == "CritHitDamage");
+    CHECK(different.mods.at(0).conditions.at(0).flag == "dual wielding different types of weapons");
+    const ParseResult agile = parseModLine("+40% Incisive Effect for each stack of Agility Blessing, stacking up to 10 time(s)");
+    CHECK(agile.mods.at(0).stat == "IncisiveEffect");
+    REQUIRE(agile.mods.at(0).per);
+    CHECK(agile.mods.at(0).per->var == "agility blessing");
 }
 
 TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative Genius and the bombs are read") {

@@ -23,6 +23,7 @@ constexpr double kSpellEvasionShare = 0.6;   // owner: spells reduce your Evasio
 constexpr double kAvoidCap = 0.6;            // tlidb Chance to Avoid Damage
 constexpr double kBaseMaxResistance = 60.0, kMaxResistanceCap = 90.0;
 constexpr double kBaseBlockRatio = 30.0, kBaseMaxBlockRatio = 60.0, kBlockRatioCap = 80.0, kBlockChanceCap = 100.0;
+constexpr double kRegainCap = 30.0, kBaseRegainInterval = 0.5;   // tlidb Regain
 constexpr double kDefaultEnemyLevel = 90.0, kDefaultEnemyAccuracy = 680.0;   // the accuracy is ASSUMED
 
 double scaled(const ModDB& db, const char* stat, double base, const EvalContext& ctx) {
@@ -131,8 +132,20 @@ Defences calculateDefences(const BuildState& build) {
     d.lightning = resistance("Lightning");
     d.erosion = resistance("Erosion");
 
-    // Dual wielding's +30% Attack Block (SkillDps adds it for the calculation; Build.cpp sets the switch from the weapons).
-    const double dualWield = build.config.flag("dual wielding") ? constants::kDualWieldAttackBlock : 0.0;
+    // Dual wielding's +30% Attack Block (SkillDps adds it for the calculation; Build.cpp sets the switch from the weapons),
+    // unless Twinblade Onslaught replaces it.
+    const bool dualWielding = build.config.flag("dual wielding");
+    const double dualWield = dualWielding && !db.flag("NoDualWieldBlock", ctx) ? constants::kDualWieldAttackBlock : 0.0;
+    // Regain, and Twinblade Onslaught's share of it as Restoration Over Time.
+    const double toRestoration = std::clamp(db.sum(ModType::Base, {"RegainToRestoration"}, ctx), 0.0, 100.0) / 100.0;
+    const double lifeRegain = std::clamp(db.sum(ModType::Base, {"LifeRegain"}, ctx), 0.0, kRegainCap);
+    const double shieldRegain = std::clamp(db.sum(ModType::Base, {"ShieldRegain"}, ctx), 0.0, kRegainCap);
+    d.lifeRegain = lifeRegain * (1.0 - toRestoration);
+    d.shieldRegain = shieldRegain * (1.0 - toRestoration);
+    d.lifeRegainAsRestoration = lifeRegain * toRestoration;
+    d.shieldRegainAsRestoration = shieldRegain * toRestoration;
+    d.lifeRegainInterval = kBaseRegainInterval * db.more({"RegainInterval", "LifeRegainInterval"}, ctx);
+    d.shieldRegainInterval = kBaseRegainInterval * db.more({"RegainInterval", "ShieldRegainInterval"}, ctx);
     d.attackBlock = std::clamp(db.sum(ModType::Base, {"AttackBlock"}, ctx) + dualWield, 0.0, kBlockChanceCap);
     d.spellBlock = std::clamp(db.sum(ModType::Base, {"SpellBlock"}, ctx), 0.0, kBlockChanceCap);
     const double maxRatio = std::min(kBlockRatioCap, kBaseMaxBlockRatio + db.sum(ModType::Base, {"MaxBlockRatio"}, ctx));

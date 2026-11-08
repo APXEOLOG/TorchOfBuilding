@@ -916,6 +916,48 @@ void loadTraits(BuildState& b, const GameData& data, const nlohmann::json& trait
         }
         if (name == "I Am the Ultimate One") b.tanglesAlwaysAttach = true;
     }
+    // Vendetta's Sting replaces the third active skill with Vendetta (tlidb; owner, 2026-11-08), fixed at level 20. Its
+    // card: a cooldown, and "+30% additional Attack Damage for the triggered skill".
+    // Swift Stalk: "Replace Vendetta with Endless Vendetta" (tlidb). Its card: a cooldown, "Starts with -30% additional
+    // Attack Speed, +5% additional Attack Speed per repeat cast. Repeat limit: 30 times" (the casts in all; owner).
+    bool swiftStalk = false;
+    for (const auto& want : traits.value("nodes", nlohmann::json::array())) swiftStalk = swiftStalk || want.value("name", "") == "Swift Stalk";
+    if (slug == "Vendettas_Sting" && swiftStalk)
+        if (const nlohmann::json* card = data.skill("Endless Vendetta")) {
+            static const std::regex kSeconds(R"(([\d.]+) ?s)");
+            static const std::regex kRamp(
+                R"(starts with ([+-]?[\d.]+)% additional attack speed, \+?([\d.]+)% additional attack speed per repeat cast\. repeat limit: (\d+))");
+            std::smatch m;
+            const std::string cooldown = card->value("stats", nlohmann::json::object()).value("Cooldown", "");
+            b.endlessCooldown = std::regex_search(cooldown, m, kSeconds) ? std::stod(m[1].str()) : 10.0;
+            for (const auto& block : card->value("description", nlohmann::json::array()))
+                for (const auto& line : block)
+                    if (line.is_string()) {
+                        const std::string text = normalizeText(line.get<std::string>());
+                        if (std::regex_search(text, m, kRamp)) {
+                            b.endlessStart = std::stod(m[1].str());
+                            b.endlessStep = std::stod(m[2].str());
+                            b.endlessRepeats = std::stoi(m[3].str());
+                        }
+                    }
+        }
+    if (slug == "Vendettas_Sting")
+        if (const nlohmann::json* card = data.skill("Vendetta")) {
+            static const std::regex kSeconds(R"(([\d.]+) ?s)");
+            std::smatch m;
+            const std::string cooldown = card->value("stats", nlohmann::json::object()).value("Cooldown", "");
+            b.vendettaCooldown = std::regex_search(cooldown, m, kSeconds) ? std::stod(m[1].str()) : 3.0;
+            static const std::regex kBonus(R"(\+(\d+)% additional attack damage for the triggered skill)");
+            static const std::regex kRadius(R"(within ([\d.]+) ?m\b)");
+            for (const auto& block : card->value("description", nlohmann::json::array()))
+                for (const auto& line : block)
+                    if (line.is_string()) {
+                        const std::string text = normalizeText(line.get<std::string>());
+                        if (b.vendettaRadius <= 0.0 && std::regex_search(text, m, kRadius)) b.vendettaRadius = std::stod(m[1].str());
+                        if (std::regex_search(text, m, kBonus))
+                            addLine(b, "+" + m[1].str() + "% additional Attack Damage for skills triggered by Vendetta", "Skill: Vendetta");
+                    }
+        }
 }
 
 // "Cooldown cannot be reduced below 0.2s" (Supreme Descent) / "Cooldown cannot be increased above 24s" (Selves of All
@@ -1436,13 +1478,17 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // "craft.type", e.g. "One-Handed Sword", "STR Shield"); without a type the Config switches stay as set.
     bool offHandWorn = false;
     std::set<std::string> weaponTypes;   // Bladerunner's Dirge: "each unique type of weapon equipped" (owner, 2026-11-07)
+    std::vector<std::string> handTypes;  // Feline Fury: both hands' weapon types (shields left out)
     for (const auto& item : build.value("items", nlohmann::json::array())) {
         const std::string slot = item.value("slot", "");
         if (slot != "Main Hand" && slot != "Off Hand") continue;
         offHandWorn = offHandWorn || slot == "Off Hand";
         std::string type = item.value("type", "");
         if (type.empty() && item.contains("craft") && item["craft"].is_object()) type = item["craft"].value("type", "");
-        if (!type.empty() && !type.ends_with("Shield")) weaponTypes.insert(type);
+        if (!type.empty() && !type.ends_with("Shield")) {
+            weaponTypes.insert(type);
+            handTypes.push_back(type);
+        }
         static const std::set<std::string> kOneHanded = {"Claw", "Dagger", "Wand", "Rod", "Scepter", "Cane", "Pistol"};
         static const std::set<std::string> kTwoHanded = {"Tin Staff", "Bow", "Crossbow", "Musket", "Fire Cannon"};
         if (type.starts_with("One-Handed") || kOneHanded.contains(type)) b.config.flags["holding a one-handed weapon"] = true;
@@ -1455,6 +1501,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         if (type.ends_with("Wand") || type.ends_with("Tin Staff")) b.config.flags["wielding a wand or tin staff"] = true;
     }
     b.config.vars.try_emplace("unique type of weapon equipped", static_cast<double>(weaponTypes.size()));
+    // "When Dual Wielding the same type of weapons" / "different types" (Feline Fury; owner, 2026-11-08): from the two
+    // hands' types when both are known; otherwise the Config switches stay as set.
+    if (handTypes.size() == 2) b.config.flags[handTypes[0] == handTypes[1] ? "dual wielding the same type of weapons"
+                                                                              : "dual wielding different types of weapons"] = true;
     if (!offHandWorn) b.config.flags["off-hand slot empty"] = true;   // "when your off-hand weapon slot is empty"
     // Lonesome: "If only 1 Ring is equipped".
     if (std::ranges::count_if(build.value("items", nlohmann::json::array()), [](const nlohmann::json& item) {

@@ -254,6 +254,13 @@ constexpr StatWords kPercentStats[] = {
     {"tangle duration", "TangleDuration", ModType::Increased},
     {"aura area", "AuraArea", ModType::Increased},
     {"holy domain radius", "HolyDomainRadius", ModType::Increased},
+    // Vendetta's Sting (owner, 2026-11-08; docs/review/vendetta-questions.md): Incisive's effect and duration, and
+    // Vendetta's own Skill Area (shown on the sheet; Vendetta deals no damage itself).
+    {"incisive effect", "IncisiveEffect", ModType::Increased},
+    {"incisive duration", "IncisiveDuration", ModType::Increased},
+    {"vendetta skill area", "VendettaArea", ModType::Increased},
+    // Vengeful Night Wraith's Phantom (owner, 2026-11-08): its Vendetta's triggered casts.
+    {"phantom damage", "PhantomDamage", ModType::Increased},
     {"warcry cooldown recovery speed", "WarcryCooldownRecoverySpeed", ModType::Increased},
     // Scales plain Mark, not Spectral Slash's (owner); Enhanced Mark untested.
     {"mark effect", "MarkEffect", ModType::Increased},
@@ -2356,6 +2363,40 @@ std::string preprocess(std::string_view line, ParseResult& result) {
     s = std::regex_replace(s, kHeatUpGain, "gains heat up for every ammo consumed");
     static const std::regex kCeasefireOverheated = re(R"(^while active, overheated can last without forcing reload$)");
     s = std::regex_replace(s, kCeasefireOverheated, "overheated never forces a reload");
+    // Vendetta's Sting's two-in-one lines.
+    static const std::regex kVendettaMoon = re(R"(^\+([\d.]+)% vendetta skill area\. \+([\d.]+)% additional attack damage for skills triggered by vendetta$)");
+    s = std::regex_replace(s, kVendettaMoon, "vendetta skill area $1 with triggered attack damage $2");
+    // Twinblade Onslaught and Feline Fury (owner, 2026-11-08; vendetta-questions.md 7-10), whole, before their commas,
+    // "while" and "for every" are taken off.
+    static const std::regex kTwinSpeed = re(R"(^no additional attack speed bonus is granted while dual wielding\. instead, \+?([\d.]+)% additional attack damage$)");
+    s = std::regex_replace(s, kTwinSpeed, "dual wielding attack speed becomes $1% additional attack damage");
+    static const std::regex kTwinBlock = re(
+        R"(^no attack block chance bonus is granted while dual wielding\. instead, converts ([\d.]+)% of life regain and shield regain to restoration over time$)");
+    s = std::regex_replace(s, kTwinBlock, "dual wielding block becomes $1% of regain as restoration over time");
+    static const std::regex kFelineTrigger = re(
+        R"(^for every ([\d.]+)% effective critical strike chance, vendetta has a 1% chance to trigger main melee attack skill 1 additional time$)");
+    s = std::regex_replace(s, kFelineTrigger, "vendetta extra trigger per $1 effective crit");
+    static const std::regex kFelineExcess = re(
+        R"(^for every ([\d.]+)% excess critical strike chance, 1% chance to \+?([\d.]+)% additional attack damage for skills triggered by vendetta$)");
+    s = std::regex_replace(s, kFelineExcess, "vendetta excess crit damage $2 per $1");
+    // Feline Fury: "+20% additional attack damage for Critical Strikes", crit hits only (owner: Critical Strike Damage x 1.2).
+    static const std::regex kCritStrikes = re(R"(^\+?([\d.]+)% additional attack damage for critical strikes\b)");
+    s = std::regex_replace(s, kCritStrikes, "+$1% additional attack critical strike damage");
+    // Leisurely Stroll, Swift Stalk and Vengeful Night Wraith (owner, 2026-11-08; questions 11-13), whole.
+    static const std::regex kStrollL1 = re(R"(^vendetta has no cooldown when you have hasten$)");
+    s = std::regex_replace(s, kStrollL1, "vendetta has no cooldown with hasten and 0% attack speed");
+    static const std::regex kStroll = re(R"(^when having hasten, vendetta has no cooldown and vendetta gains \+?([\d.]+)% additional attack speed$)");
+    s = std::regex_replace(s, kStroll, "vendetta has no cooldown with hasten and $1% attack speed");
+    static const std::regex kManual = re(R"(^([+-]?[\d.]+)% additional damage for manually used main skills while incisive is active$)");
+    s = std::regex_replace(s, kManual, "manual main skill damage $1% with incisive");
+    static const std::regex kEndlessElites = re(
+        R"(^skills triggered by vendetta deal \+?([\d.]+)% additional damage to elites while endless vendetta is active$)");
+    s = std::regex_replace(s, kEndlessElites, "endless vendetta triggered damage $1%");
+    static const std::regex kPhantom = re(
+        R"(^for every (\d+) casts of vendetta, generates (\d+) phantoms? that casts? vendetta (\d+) additional times? on a random target within [\d.]+ ?m$)");
+    s = std::regex_replace(s, kPhantom, "vendetta phantom $2 casting $3 every $1 casts");
+    static const std::regex kSwiftStalk = re(R"(^\+([\d.]+)% additional incisive duration\. \+([\d.]+)% incisive effect$)");
+    s = std::regex_replace(s, kSwiftStalk, "incisive duration $1 with incisive effect $2");
     // Weightless Step: where jumps may go (its +1 Jumps is its own line).
     static const std::regex kGroundJump = re(R"(^projectiles can jump off the ground, but cannot jump toward enemies they have hit before$)");
     s = std::regex_replace(s, kGroundJump, "projectiles can jump off the ground");
@@ -2838,6 +2879,8 @@ std::string preprocess(std::string_view line, ParseResult& result) {
         // Owner's answers, 2026-11-01 (docs/mechanics/open-questions.md). Every shot consumes ammo (11), except while
         // Blank Firing (owner, 2026-11-08: no ammo, so no ammo bonuses).
         {re(R"(^(.+) when consuming ammo$)"), "$1 while not blank firing"},
+        // Feline Fury: the two worn weapons' types (Build.cpp).
+        {re(R"(^(.+) when dual wielding (the same type|different types) of weapons$)"), "$1 while dual wielding $2 of weapons"},
         // Distant enemies are a Config switch (22); Proximity is on against the dummy (23).
         {re(R"(^projectile damage increases with the distance traveled, dealing up to \+?([\d.]+)% (additional )?damage to distant enemies$)"),
          "+$1% $2projectile damage against distant enemies"},
@@ -4140,6 +4183,115 @@ const std::vector<Rule>& wholeLineRules() {
                  [](const std::smatch& m, std::vector<Mod>& out) {
                      Mod mod = make("HeatUpEffect", ModType::Additional, std::stod(m[1].str()));
                      mod.conditions.push_back({"stopped movement recently"});
+                     out.push_back(std::move(mod));
+                 });
+        // Vendetta's Sting (owner, 2026-11-08; vendetta-questions.md 1-6). Vendetta triggers the main skill; SkillDps blends
+        // those casts ("triggered by vendetta", which are triggered skills) with your own.
+        auto vendettaDamage = [](double v) {
+            Mod mod = make("Damage", ModType::Additional, v);
+            mod.requiredTags = bit(SkillTag::Attack);
+            mod.conditions.push_back({"triggered by vendetta"});
+            return mod;
+        };
+        escapist(R"(^\+?([\d.]+)% additional attack damage for skills triggered by vendetta$)",
+                 [vendettaDamage](const std::smatch& m, std::vector<Mod>& out) { out.push_back(vendettaDamage(std::stod(m[1].str()))); });
+        escapist(R"(^vendetta skill area ([\d.]+) with triggered attack damage ([\d.]+)$)", [vendettaDamage](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("VendettaArea", ModType::Increased, std::stod(m[1].str())));
+            out.push_back(vendettaDamage(std::stod(m[2].str())));
+        });
+        // Vendetta's Skill Area: its share of your Skill Area bonuses, up to the cap. group = cap.
+        escapist(R"(^([\d.]+)% of the bonuses to skill area is also applied to vendetta, up to ([\d.]+)%$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("VendettaAreaShare", ModType::Base, std::stod(m[1].str()));
+            mod.group = m[2].str();
+            out.push_back(std::move(mod));
+        });
+        // Twinblade Onslaught: dual wielding's +10% additional Attack Speed and +30% Attack Block are replaced, by additional
+        // Attack Damage and by a share of Life and Shield Regain turned into Restoration Over Time (Defence.cpp).
+        escapist(R"(^dual wielding attack speed becomes ([\d.]+)% additional attack damage$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("NoDualWieldSpeed", ModType::Flag, 1.0));
+            Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+            mod.requiredTags = bit(SkillTag::Attack);
+            mod.conditions.push_back({"dual wielding"});
+            out.push_back(std::move(mod));
+        });
+        escapist(R"(^dual wielding block becomes ([\d.]+)% of regain as restoration over time$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("NoDualWieldBlock", ModType::Flag, 1.0));
+            Mod mod = make("RegainToRestoration", ModType::Base, std::stod(m[1].str()));
+            mod.conditions.push_back({"dual wielding"});
+            out.push_back(std::move(mod));
+        });
+        // Its extra trigger and excess-crit damage, from Vendetta's own crit chance (owner). value = the step; group: the damage.
+        escapist(R"(^vendetta extra trigger per ([\d.]+) effective crit$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("VendettaExtraTrigger", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^vendetta excess crit damage ([\d.]+) per ([\d.]+)$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("VendettaExcessDamage", ModType::Base, std::stod(m[2].str()));
+            mod.group = m[1].str();
+            out.push_back(std::move(mod));
+        });
+        // Regain (tlidb Regain manual): on hit, a share of missing Life or Energy Shield at once, up to 30%, every 0.5 s.
+        // No DPS effect; Defence.cpp shows it (Twinblade Onslaught turns a share into Restoration Over Time).
+        escapist(R"(^\+?([\d.]+)% (life|energy shield) regain$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make(m[2].str() == "life" ? "LifeRegain" : "ShieldRegain", ModType::Base, std::stod(m[1].str())));
+        });
+        // Rebirth (core talent): "Converts 50% of Life Regain and Energy Shield Regain to Restoration Over Time". Its share
+        // and Twinblade Onslaught's add (owner, 2026-11-08: both together convert 100%, leaving no Regain on hit).
+        escapist(R"(^converts ([\d.]+)% of life regain and (?:energy )?shield regain to restoration over time$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("RegainToRestoration", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^\+?([\d.]+)% life regain and energy shield regain$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("LifeRegain", ModType::Base, std::stod(m[1].str())));
+            out.push_back(make("ShieldRegain", ModType::Base, std::stod(m[1].str())));
+        });
+        escapist(R"(^([+-]?[\d.]+)% additional (life |energy shield |shield )?regain interval$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            const std::string kind = m[2].str();
+            out.push_back(make(kind.empty() ? "RegainInterval" : kind == "life " ? "LifeRegainInterval" : "ShieldRegainInterval",
+                               ModType::Additional, std::stod(m[1].str())));
+        });
+        // Leisurely Stroll: with Hasten (only from a line that grants it; owner), Vendetta has no cooldown and its own
+        // additional Attack Speed; your own casts deal -80% while Incisive is up (for its uptime).
+        escapist(R"(^vendetta has no cooldown with hasten and ([\d.]+)% attack speed$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod none = make("VendettaNoCooldown", ModType::Flag, 1.0);
+            none.conditions.push_back({"hasten"});
+            out.push_back(std::move(none));
+            if (const double v = std::stod(m[1].str()); v > 0.0) {
+                Mod speed = make("AttackSpeed", ModType::Additional, v);
+                speed.skillScope = "Vendetta";
+                speed.conditions.push_back({"hasten"});
+                out.push_back(std::move(speed));
+            }
+        });
+        escapist(R"(^manual main skill damage ([+-]?[\d.]+)% with incisive$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+            mod.requiredTags = bit(SkillTag::Main);
+            mod.conditions.push_back({"skill triggered", true});
+            mod.per = PerStat{.var = "incisive uptime", .per = 1.0, .exact = true};
+            out.push_back(std::move(mod));
+        });
+        // Swift Stalk: every Vendetta is Endless Vendetta's, so its triggered casts all get this (the dummy is an Elite).
+        escapist(R"(^endless vendetta triggered damage ([\d.]+)%$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+            mod.conditions.push_back({"triggered by vendetta"});
+            out.push_back(std::move(mod));
+        });
+        // Vengeful Night Wraith: Phantom Vendettas a Vendetta cast (1 for every 3), each triggering your main skill.
+        escapist(R"(^vendetta phantom (\d+) casting (\d+) every (\d+) casts$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("VendettaPhantom", ModType::Base, std::stod(m[1].str()) * std::stod(m[2].str()) / std::stod(m[3].str())));
+        });
+        escapist(R"(^\+?([\d.]+)% additional phantom damage$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("PhantomDamage", ModType::Additional, std::stod(m[1].str()))); });
+        // Incisive (tlidb hover: up to +20% additional Attack Damage at 2 m, 3 s): SkillDps adds it, for its uptime.
+        escapist(R"(^gains incisive after casting vendetta$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("IncisiveSource", ModType::Flag, 1.0)); });
+        escapist(R"(^incisive duration ([\d.]+) with incisive effect ([\d.]+)$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            out.push_back(make("IncisiveDuration", ModType::Additional, std::stod(m[1].str())));
+            out.push_back(make("IncisiveEffect", ModType::Increased, std::stod(m[2].str())));
+        });
+        // Mortal Gambit: Incisive also makes the enemy take more at 2 m (the player stands that close; owner, ruling 4),
+        // for Incisive's uptime and scaled by its effect.
+        escapist(R"(^incisive gains an additional base effect: within [\d.]+ ?m, damage taken increases the closer you are to the enemy, up to \+?([\d.]+)% additional damage taken at [\d.]+ ?m$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) {
+                     Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                     mod.effectStat = "IncisiveEffect";
+                     mod.per = PerStat{.var = "incisive uptime", .per = 1.0, .exact = true};
                      out.push_back(std::move(mod));
                  });
         // Ceasefire: you sit at max stacks and Blank Fire all the time (owner).
