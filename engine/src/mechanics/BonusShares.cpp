@@ -1,0 +1,72 @@
+// Bonuses that also apply to something else ("X% of the bonus to A also applies to B").
+// Steps of CalcContext::run (SkillDps.cpp), in its order; CalcContext.h holds what they share.
+
+#include "CalcContext.h"
+
+namespace tob::calc {
+
+// "90% of the bonuses and additional bonuses for Max Damage is also applied to Damage Over Time": each Max Damage
+// line at that share for DoT (owner, 2026-11-01).
+void CalcContext::bonusShares() {
+    if (const double share = base("MaxDamageToDot") / 100.0; share > 0.0) {
+        if (const double inc = db.sum(ModType::Increased, {"MaxDamage"}, ctx); inc != 0.0)
+            db.add(builtin("DotDamage", ModType::Increased, share * inc, "Max Damage bonuses"));
+        for (const auto& c : db.contributions(ModType::Additional, {"MaxDamage"}, ctx))
+            db.add(builtin("DotDamage", ModType::Additional, share * c.value, "Max Damage: " + c.mod->source));
+    }
+    // "15% of the bonus to Erosion Damage also applied to Deterioration Damage, up to +30%" (owner, 2026-11-01).
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "ErosionToDeterioration" || !db.applies(m, ctx)) continue;
+        EvalContext erosionCtx = ctx;
+        erosionCtx.damageTypes = bit(DamageType::Erosion);
+        double erosion = 0.0;
+        for (const auto& c : db.contributions(ModType::Increased, {"Damage"}, erosionCtx))
+            if (c.mod->damageTypes & bit(DamageType::Erosion)) erosion += c.value;
+        db.add(builtin("DeteriorationDamage", ModType::Increased, std::min(std::stod(m.group), m.value / 100.0 * erosion),
+                       "Erosion Damage bonus"));
+        break;
+    }
+    // Interest: "36% of the increase/decrease on Movement Speed is also applied to additional Attack Damage, up to +54%".
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "MovementSpeedAttackDamageShare" || !db.applies(m, ctx)) continue;
+        Mod dmg = builtin("Damage", ModType::Additional, std::min(std::stod(m.group), m.value / 100.0 * movementSpeed),
+                          "Movement Speed");
+        dmg.requiredTags = bit(SkillTag::Attack);
+        db.add(dmg);
+        break;
+    }
+    // Rumbling Thunder: N% of the increased Movement Speed as additional Attack Speed for the skill, up to its cap.
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "MovementSpeedAttackSpeedShare" || !db.applies(m, ctx)) continue;
+        db.add(builtin("AttackSpeed", ModType::Additional,
+                       std::min(std::stod(m.group), m.value / 100.0 * db.sum(ModType::Increased, {"MovementSpeed"}, ctx)),
+                       "Movement Speed (Rumbling Thunder)"));
+        break;
+    }
+}
+
+// "25% of bonuses to Projectile Speed for this skill (up to 200%) also apply to this skill's additional damage"
+// (Rain of Arrows): the increased Projectile Speed bonuses only, not additional Projectile Speed (owner,
+// 2026-10-28); a support can set the share. ASSUMED: the cap is on the speed bonus counted.
+void CalcContext::projectileSpeedShares() {
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "ProjectileSpeedDamageShare" || m.type != ModType::Base || !db.applies(m, ctx)) continue;
+        const Mod* set = db.findOverride("ProjectileSpeedDamageShare", ctx);
+        const double share = set ? set->value : m.value;
+        const double speed = std::clamp(db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx), 0.0, std::stod(m.group));
+        db.add(builtin("Damage", ModType::Additional, share / 100.0 * speed, "Projectile Speed"));
+        r.breakdown.add("Damage", std::format("{:g}% of +{:g}% Projectile Speed: +{:.1f}% additional damage", share, speed,
+                                              share / 100.0 * speed));
+        break;
+    }
+    // Blind Vision: "(80–95)% of the Projectile Speed bonus is also applied to Projectile Damage": that share of the
+    // increased Projectile Speed as increased damage for Projectile skills (owner, 2026-11-01).
+    if (const double share = base("ProjectileSpeedToDamage"); share > 0.0) {
+        Mod m = builtin("Damage", ModType::Increased, share / 100.0 * db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx),
+                        "Projectile Speed bonus as Projectile Damage");
+        m.requiredTags = bit(SkillTag::Projectile);
+        db.add(m);
+    }
+}
+
+} // namespace tob::calc

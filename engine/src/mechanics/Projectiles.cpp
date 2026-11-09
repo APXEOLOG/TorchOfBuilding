@@ -1,0 +1,136 @@
+// Projectiles: quantity, Shotgun, returning, forks.
+// Steps of CalcContext::run (SkillDps.cpp), in its order; CalcContext.h holds what they share.
+
+#include "CalcContext.h"
+
+namespace tob::calc {
+
+// Projectiles fired (owner, 2026-10-27): the card's base, +1 per +1 Projectile Quantity unless the card rules it
+// out; Homing Frost Bolt adds a bolt per 2 Quantity (its card). Of those, the dummy takes them all only with a
+// Shotgun Effect (the card's falloff, or a support's), later ones at (100 - falloff)% (confirmed); otherwise one.
+// Config var "projectiles hitting the dummy" caps it (spread, angles).
+void CalcContext::projectileCount() {
+    double fired = s.baseProjectiles;
+    // Eruption skills: the hits of one eruption ("Each wave rains down 3 Comet(s)"). Fallen Star's Comets fall anywhere in
+    // the Terra, so 1-3 land on the dummy (owner's clip); Config "projectiles hitting the dummy" lowers it.
+    if (s.eruptionHits > 0.0)
+        fired = s.eruptionHits;
+    else if (s.extraProjectilePer > 0)
+        fired += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
+    else if (s.projectileQuantityApplies)
+        fired += std::max(0.0, std::floor(base("ProjectileQuantity")));
+    // "+1 Base Projectile Quantity" (Arrow Einherjar's Arrowstorm) adds to the card's base, even where Projectile
+    // Quantity bonuses do not count.
+    if (s.eruptionHits <= 0.0) fired += base("BaseProjectileQuantity");
+    // Beams that can hit the same enemy (owner, 2026-11-03: High Energy Beam's all hit, with its Shotgun Effect).
+    if (s.beamsHitSame) fired += std::max(0.0, std::floor(base("Beams")));
+    // "Projectile Quantity is fixed at 1": that many, whatever the Quantity bonuses (owner, 2026-11-03).
+    if (const double fixedCount = base("BaseProjectilesFixed"); fixedCount > 0.0) fired = fixedCount;
+    const double supportFalloff = base("ShotgunFalloff");
+    const bool shotgun = s.hasShotgun || supportFalloff > 0.0;
+    const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.shotgunFalloffPct;
+    projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
+    // A bomb fires its projectiles in all directions; Radiation Effect fires them all at the target (owner, 2026-11-07).
+    // How many reach the dummy depends on the skill and how the bombs land, so the user sets it (owner): Config "bomb
+    // projectiles hitting the dummy", 1 by default (all with Radiation Effect), up to what the Shotgun Effect allows.
+    if (throwsBombs) {
+        const double aimed = flagSet("BombsAimed") ? projectiles : std::min(projectiles, 1.0);
+        projectiles = std::clamp(cfg.var("bomb projectiles hitting the dummy").value_or(aimed), 1.0, projectiles);
+    } else if (const auto cap = cfg.var("projectiles hitting the dummy")) {
+        projectiles = std::clamp(*cap, 1.0, projectiles);
+    }
+    // Frost Spike (owner, 2026-10-28): its projectiles are the Icy Blades fired on each thrust hit, 2 plus the card's
+    // own +1 at 60 Frostbite Rating (bonuses add none). They do not hit the thrust's target, but all are counted as
+    // hitting (owner: packs); Config "icy blades hitting the dummy" lowers it. Later blades fall off only with a
+    // Shotgun Effect (Glaciate). The thrust stays one hit.
+    if (!s.projectileComponent.empty()) {
+        const double own = std::max(0.0, base("OwnProjectileQuantity"));
+        cfg.vars["own projectile quantity"] = own;
+        fired = s.baseProjectiles + own;
+        const double landing = std::clamp(cfg.var("icy blades hitting the dummy").value_or(fired), 0.0, fired);
+        const double later = shotgun ? (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx) : 1.0;
+        partProjectileHits = landing < 1.0 ? landing : 1.0 + (landing - 1.0) * later;
+        projectiles = 1.0;
+        r.breakdown.add("Speed", std::format("{:g} {}s per thrust hit, {:g} hit the dummy, {:.3g} hits' worth", fired,
+                                             s.projectileComponent, landing, partProjectileHits));
+    }
+    r.projectiles = projectiles;
+    if (fired > 1.0)
+        r.breakdown.add("Speed", std::format("{:g} projectiles fired, {:g} hit the dummy{}", fired, projectiles,
+                                             shotgun ? std::format(" (Shotgun Effect, later ones at {:g}%)", 100.0 - falloffPct)
+                                                     : " (no Shotgun Effect)"));
+    r.doubleDamageChance = std::min(1.0, base("DoubleDamageChance") / 100.0);
+    r.tripleDamageChance = std::clamp(base("TripleDamageChance") / 100.0, 0.0, 1.0);
+    r.quadrupleShare = flagSet("QuadrupleFromOverflow") ? std::clamp(base("DoubleDamageChance") / 100.0 - 1.0, 0.0, 1.0) : 0.0;
+    // Triple Damage is rolled first; a hit that is not Triple can be Double, and with the overflow line a Double is
+    // Quadruple at the Double chance past 100% (owner, 2026-11-03).
+    multipleDamage = r.tripleDamageChance * 3.0 + (1.0 - r.tripleDamageChance) *
+                     (1.0 + r.doubleDamageChance * (1.0 + 2.0 * r.quadrupleShare));
+
+    // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
+    // docs/mechanics/homing_frost_bolt.md). ASSUMED (owner, 2026-10-27, to test further): a dummy test with 2
+    // projectiles met Frost Barb's "at least 6 unfired Frost Bolts" (2T without Frost Barb, 2.8T with T1, 3.2T with
+    // T0), which counting later casts only (4 bolts) does not. Each Tangle's copies of the bolts count too (owner,
+    // 2026-10-30: a 1-projectile, 4-Tangle build's sheet loses additional damage when Frost Barb's 6-bolt line is taken
+    // off).
+    if (s.condensationTime > 0 && !cfg.var("unfired bolts")) {
+        const double condense = s.condensationTime / (1.0 + s.condensationCastSpeedEfficiency * castInc / 100.0);
+        const double castsCondensing = std::floor(r.castsPerSecond * condense) + 1.0;
+        cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * r.tangles * castsCondensing);
+    }
+    r.unfiredBolts = cfg.var("unfired bolts").value_or(0.0);
+    // Later hits' coefficient: (100 - falloff)%, times "base damage coefficient for subsequent effects of Shotgun
+    // Effect" bonuses (owner's reading: multiplicative).
+    laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);
+}
+
+void CalcContext::projectileHits() {
+    r.hitsPerCast = 1.0 + (projectiles - 1.0) * laterHit;
+    // Thunder Core (owner, 2026-10-30): with the player by its Sentry each Jump hits the dummy again, at the card's
+    // Shotgun falloff; Lightning Lasso fires its bolts instead (2, +1 at the dummy while it is Numbed, up to its cap),
+    // all on the dummy.
+    if (const double lasso = base("LassoBolts"); lasso > 0.0) {
+        double cap = lasso;
+        for (const Mod& m : db.mods())
+            if (m.stat == "LassoBolts" && db.applies(m, ctx)) cap = std::stod(m.group);
+        const double bolts = std::min(cap, lasso + (cfg.flag("numbed") ? 1.0 : 0.0));
+        r.hitsPerCast = 1.0 + (bolts - 1.0) * laterHit;
+        r.breakdown.add("Speed", std::format("Lightning Lasso: {:g} bolts a cast, later ones x{:.2f}", bolts, laterHit));
+    } else if (s.jumpsRepeat && jumps > 0.0) {
+        r.hitsPerCast += jumps * laterHit;
+        r.breakdown.add("Speed", std::format("{:g} Jumps back at the dummy, x{:.2f} each", jumps, laterHit));
+    }
+    // Returning Projectiles that "hit the enemies on their path again" (owner, 2026-11-03): the projectiles that landed
+    // come back as new projectiles, one at full damage and the rest at the Shotgun falloff, so the cast's hits come twice;
+    // "Returning Projectile Damage" scales only the returning ones.
+    // A return chance (owner: any return means they hit again): that share of the projectiles comes back.
+    const double returning = flagSet("ReturningProjectiles") ? 1.0 : std::clamp(base("ReturnChance") / 100.0, 0.0, 1.0);
+    if ((s.tags & bit(SkillTag::Projectile)) && !s.cannotReturn && returning > 0.0) {
+        const double back = returning * db.more({"ReturningProjectileDamage"}, ctx);
+        r.hitsPerCast *= 1.0 + back;
+        r.breakdown.add("Speed", std::format("Returning Projectiles hit again ({:.0f}% return): x{:.2f} hits' worth per cast",
+                                             returning * 100.0, 1.0 + back));
+    }
+}
+
+// Forking Thunder (owner, 2026-10-30): the spear hits the dummy with all its forks left ("for each remaining fork"),
+// then forks into 2 (+ Projectile Quantity, up to +6) projectiles that miss the dummy, each forking again at max
+// distance, up to the card's forks in all. "For each Projectile generated by this skill recently" counts the forked
+// ones, not the spear, over the last 4 s (Spell Burst casts included).
+void CalcContext::forkingThunder() {
+    if (s.forks > 0 && s.forkProjectiles > 0.0) {
+        const double perFork = s.forkProjectiles + std::clamp(std::floor(base("ProjectileQuantity")), 0.0, s.forkQuantityCap);
+        double generated = 0.0, forkGeneration = 1.0;
+        for (int i = 0; i < s.forks; ++i) generated += (forkGeneration *= perFork);
+        const double casts = r.castsPerSecond + r.spellBurstsPerSecond * (r.spellBurstCasts - 1.0);
+        if (!cfg.var("remaining forks")) cfg.vars["remaining forks"] = s.forks;
+        if (!cfg.var("projectiles generated recently"))
+            cfg.vars["projectiles generated recently"] = generated * casts * kRecentlySeconds;
+        r.breakdown.add("Forks", std::format("{:g} forks of {:g} projectiles: {:g} forked projectiles per cast, {:.1f} in the last "
+                                             "{:g} s; the spear hits with {:d} forks left",
+                                             static_cast<double>(s.forks), perFork, generated, generated * casts * kRecentlySeconds,
+                                             kRecentlySeconds, s.forks));
+    }
+}
+
+} // namespace tob::calc

@@ -1,0 +1,309 @@
+// Blessings: max stacks, sources, generation and consumption, their effects; Immolating World's trigger.
+// Steps of CalcContext::run (SkillDps.cpp), in its order; CalcContext.h holds what they share.
+
+#include "CalcContext.h"
+
+namespace tob::calc {
+
+// Blessings (tlidb manual): base max 4 stacks, 10 s, every stack refreshed on gaining one. With a source the dummy
+// triggers, the regular stacks sit at max (owner); the Config ("<type> blessing") sets fewer. "Additional" stacks
+// (Arminius Guillotine) are owned on top: they never count towards the max and are never consumed.
+// Owner (confirmed): "Own 1 additional stack" is a permanent stack, owned with no source, and raises the max by 1:
+// with a source 4 + 1, of which only the 4 regular ones can be consumed. So the total counts per stack and for
+// "at least N" conditions, and "at max" means the regular stacks are full.
+// Per stack: Focus +5% additional damage; Agility +4% Attack and Cast Speed and +2% additional damage; Tenacity
+// 4% less damage taken (defensive; Sacrifice changes it to additional damage per stack).
+void CalcContext::blessingSources() {
+    hasReaping = std::ranges::any_of(db.mods(), [&](const Mod& m) {
+        return (m.stat == "ReapSource" || m.stat == "TerraRecastReap") && db.applies(m, ctx);
+    });
+    // A Non-Critical Strike source works unless every hit crits (owner); crit chance comes from the first pass.
+    nonCrits = cfg.var("crit chance").value_or(0.0) < 1.0;
+    // Stacks gained per second: each source's chance per trigger x triggers per second (hits, crits, non-crits, casts
+    // or a fixed period), one gain per interval at most, x stacks per gain. The rates come from the first pass; in the
+    // first pass, and for a source whose rate is unknown (empty group), it is unbounded.
+    hitsPerSecond = cfg.var("hits per second"); castsPerSecond = cfg.var("casts per second");
+    critChance = cfg.var("crit chance").value_or(0.0);
+    // "Each time they were hit by the supported skill recently" (owner, 2026-11-01): the hits of the last 4 s, from the
+    // first pass; until then full stacks.
+    if (hitsPerSecond && !cfg.var("hits recently")) cfg.vars["hits recently"] = *hitsPerSecond * kRecentlySeconds;
+    // Divine Realm (Thea): up on the dummy; the Config's "inside divine realm" says whether the player stands in it
+    // (owner: builds do either). Outside, Tenacity Blessing turns into Agility (and Tenacity's max stack bonuses also
+    // raise Agility's); inside the other way round.
+    const bool realm = flagSet("DivineRealm");
+    const bool inside = realm && cfg.flag("inside divine realm");
+    if (realm) cfg.flags["divine realm active"] = true;
+    if (inside) cfg.flags["inside divine realm"] = true;
+    else cfg.flags["outside divine realm"] = true;
+    tenacityToAgility = !inside && flagSet("DivineRealmConvertOutside");
+    agilityToTenacity = inside && flagSet("DivineRealmConvertInside");
+    agilityBonus = base("MaxAgilityBlessing"); tenacityBonus = base("MaxTenacityBlessing");
+    focusBonus = base("MaxFocusBlessing");
+    if (!inside && flagSet("DivineRealmMaxShareOutside")) agilityBonus += tenacityBonus;
+    else if (inside && flagSet("DivineRealmMaxShareInside")) tenacityBonus += agilityBonus;
+    if (flagSet("TenacityMaxBonusToFocus")) focusBonus += tenacityBonus;
+    if (flagSet("BiggestMaxBonusToFocus")) focusBonus += std::max(agilityBonus, tenacityBonus);
+    // Blasphemer (owner): each type's max stack bonuses lower its max instead, and up to 4 of them per type raise
+    // Desecration's max (base 3). Extreme Desecration: once every type is at 0, further bonuses convert too, up to its cap.
+    const double toDesecration = base("BlessingToDesecration");
+    if (toDesecration > 0.0) {
+        const double cap = base("ExtremeDesecration");
+        const bool allZero = std::min({focusBonus, agilityBonus, tenacityBonus}) >= kBaseMaxBlessings;
+        for (double* bonus : {&focusBonus, &agilityBonus, &tenacityBonus}) {
+            desecrationMax += cap > 0.0 && allZero ? std::max(0.0, *bonus) : std::clamp(*bonus, 0.0, toDesecration);
+            *bonus = -std::max(0.0, *bonus);
+        }
+        if (cap > 0.0) desecrationMax = std::min(desecrationMax, cap);
+    }
+    // Divine Grace: "Max stacks of each Blessing: 4" caps every Blessing at 4 (owner, 2026-10-28): lines raising a
+    // Blessing's max do nothing, and permanent "additional" stacks count within the cap.
+    fixedMax = db.findOverride("BlessingMaxFixed", ctx);
+    maxFocus = fixedMax ? fixedMax->value : std::max(0.0, kBaseMaxBlessings + focusBonus);
+    maxAgility = fixedMax ? fixedMax->value : std::max(0.0, kBaseMaxBlessings + agilityBonus);
+    maxTenacity = fixedMax ? fixedMax->value : std::max(0.0, kBaseMaxBlessings + tenacityBonus);
+}
+
+// What a source needs besides the dummy, by the suffix after "<Type>BlessingSource".
+bool CalcContext::sourceWorks(std::string_view need) {
+    if (need.empty()) return true;
+    if (need == "SpellBurst") return base("MaxSpellBurst") > 0;
+    // "upon inflicting damage to a Frostbitten enemy": whoever Frostbites it, the main skill, another skill (Girth's
+    // Thunder Spike, 2026-11-01) or the Config.
+    if (need == "Frostbite")
+        return flagSet("InflictFrostbite") || cfg.flag("frostbitten") ||
+               std::ranges::find(build.externalAilments, "Frostbite") != build.externalAilments.end();
+    if (need == "Reaping") return hasReaping;
+    if (need == "Curse") return cfg.flag("cursed");
+    if (need == "NonCrit") return nonCrits;
+    if (need == "Tangle") return tangled;   // "when Tangle casts a skill" needs Tangles
+    return false;                                    // OffDummy
+}
+
+TOB_NOINLINE double CalcContext::generation(const std::string& t) {
+    double rate = 0.0;
+    const std::string prefix = t + "BlessingSource";
+    for (const Mod& m : db.mods()) {
+        if (m.type != ModType::Flag || m.value == 0.0 || !m.stat.starts_with(prefix) || !db.applies(m, ctx)) continue;
+        if (!sourceWorks(std::string_view(m.stat).substr(prefix.size()))) continue;
+        const auto bar1 = m.group.find('|'), bar2 = m.group.rfind('|');
+        if (m.group.empty() || bar1 == bar2 || !hitsPerSecond || !castsPerSecond) return kUnbounded;
+        const std::string trigger = m.group.substr(0, bar1);
+        const double interval = std::stod(m.group.substr(bar1 + 1, bar2 - bar1 - 1));
+        const double stacks = std::stod(m.group.substr(bar2 + 1));
+        double triggers = 0.0;
+        if (trigger == "hit") triggers = *hitsPerSecond;
+        else if (trigger == "crit") triggers = *hitsPerSecond * critChance;
+        else if (trigger == "noncrit") triggers = *hitsPerSecond * (1.0 - critChance);
+        else if (trigger == "cast") triggers = *castsPerSecond;
+        else if (trigger.starts_with("every ")) triggers = 1.0 / std::stod(trigger.substr(6));
+        double gains = triggers * m.value;
+        if (interval > 0.0 && gains > 0.0) gains = 1.0 / (interval + 1.0 / gains);
+        rate += gains * stacks;
+    }
+    return rate;
+}
+
+bool CalcContext::hasSource(const std::string& t) {
+    const std::string prefix = t + "BlessingSource";
+    return std::ranges::any_of(db.mods(), [&](const Mod& m) {
+        return m.type == ModType::Flag && m.value != 0.0 && m.stat.starts_with(prefix) && db.applies(m, ctx) &&
+               sourceWorks(std::string_view(m.stat).substr(prefix.size()));
+    });
+}
+
+void CalcContext::blessingCounts() {
+    focus = blessingStacks("Focus", maxFocus, true);
+    agility = blessingStacks("Agility", maxAgility, !flagSet("CannotGainAgilityBlessing") && !agilityToTenacity,
+                             tenacityToAgility ? "Tenacity" : "");
+    tenacity = blessingStacks("Tenacity", maxTenacity, !tenacityToAgility, agilityToTenacity ? "Agility" : "");
+}
+
+TOB_NOINLINE double CalcContext::blessingStacks(const std::string& t, double max, bool canGain, const std::string& alsoFrom) {
+    std::string var = t;
+    var[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(var[0])));
+    var += " blessing";
+    const bool source = canGain && (hasSource(t) || (!alsoFrom.empty() && hasSource(alsoFrom)));
+    const auto configured = cfg.var(var);
+    double regular = std::min(max, configured.value_or(source ? max : 0.0));
+    const double rate = !source ? 0.0 : generation(t) + (alsoFrom.empty() ? 0.0 : generation(alsoFrom));
+    const bool full = regular >= max;   // before consumption, for "at max" (ASSUMED)
+    double perCast = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "BlessingCastBonus" && m.group.starts_with(t + "|") && db.applies(m, ctx))
+            perCast += std::stod(m.group.substr(t.size() + 1));
+    if (perCast > 0.0) {
+        const double demand = perCast * castsPerSecond.value_or(0.0);
+        const double share = regular <= 0.0 ? 0.0 : (demand <= 0.0 || rate >= demand) ? 1.0 : rate / demand;
+        if (!configured && share < 1.0) regular = 0.0;
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "BlessingCastBonus" || !m.group.starts_with(t + "|") || !db.applies(m, ctx)) continue;
+            Mod bonus = builtin("Damage", ModType::Additional, m.value * share, m.source);
+            bonus.damageTypes = m.damageTypes;
+            db.add(bonus);
+        }
+        r.breakdown.add("Buffs", std::format("{} Blessing spent per cast: {:.2f} stacks/s gained against {:.2f} needed, "
+                                             "{:.0f}% of casts get the bonus", t, rate, demand, share * 100.0));
+    }
+    // "Consumes 1 stack of Agility Blessing when casting an Attack Skill": with the gain keeping up, the stacks stay
+    // as they are; otherwise each gained stack goes at once (ASSUMED). Any consumption makes "<Type> Blessing was
+    // consumed recently" true (owner, 2026-11-03).
+    double spentPerCast = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "BlessingConsumePerCast" && m.group == t && db.applies(m, ctx)) spentPerCast += m.value;
+    if (spentPerCast > 0.0 && !configured) {
+        const double demand = spentPerCast * castsPerSecond.value_or(0.0);
+        if (rate < demand) regular = 0.0;
+        r.breakdown.add("Buffs", std::format("{} Blessing spent on each cast: {:.2f} stacks/s gained against {:.2f} "
+                                             "spent, {:.2f} held", t, rate, demand, regular));
+    }
+    bool consumes = spentPerCast > 0.0 || perCast > 0.0 || (t == "Focus" && base("GodsBoon") > 0.0);
+    for (const Mod& m : db.mods())
+        consumes = consumes || (m.stat == "BlessingPeriodicConsume" && m.group.starts_with(t + "|") && db.applies(m, ctx));
+    if (consumes && (rate > 0.0 || regular > 0.0)) {
+        std::string flag = t + " blessing consumed recently";
+        flag[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(flag[0])));
+        cfg.flags.try_emplace(flag, true);
+    }
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "BlessingPeriodicConsume" || !m.group.starts_with(t + "|") || !db.applies(m, ctx)) continue;
+        const double period = std::stod(m.group.substr(t.size() + 1));
+        const double taken = configured ? regular : std::min(regular, rate * period);
+        db.add(builtin("Damage", ModType::Additional, m.value * taken, m.source));
+        if (!configured && regular > 0.0) {
+            const double fill = regular / rate;   // 0 when the rate is unbounded
+            regular = fill < period ? regular * (1.0 - fill / (2.0 * period)) : rate * period / 2.0;
+        }
+        r.breakdown.add("Buffs", std::format("{} Blessing taken every {:g} s: {:.2f} stacks ({:.2f}/s gained), "
+                                             "{:.2f} held on average", t, period, taken, rate, regular));
+    }
+    if (t == "Focus" && base("GodsBoon") > 0.0 && regular > 0.0) {
+        const double cooldown = base("GodsBoon") / std::max(0.01, db.more({"GodsBoonRecovery"}, ctx) * characterRecovery);
+        const double refill = regular / rate;   // 0 when the rate is unbounded
+        const double period = std::max(cooldown, refill);
+        const double consumed = regular;
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "GodsBoonBuff" || !db.applies(m, ctx)) continue;
+            std::vector<std::string> f;
+            for (std::size_t a = 0, b; a <= m.group.size(); a = b + 1) {
+                b = m.group.find('|', a);
+                if (b == std::string::npos) b = m.group.size();
+                f.push_back(m.group.substr(a, b - a));
+            }
+            const double uptime = std::min(1.0, characterDuration(std::stod(f[2])) / period);
+            const double stacks = f[1] == "max" ? 1.0 : std::min(consumed, std::stod(f[3]) + base("GodsBoonExtraStacks"));
+            db.add(builtin(f[0], f[0] == "Damage" ? ModType::Additional : ModType::Base, m.value * stacks * uptime, m.source));
+        }
+        if (!configured) regular *= 1.0 - refill / (2.0 * period);
+        r.breakdown.add("Buffs", std::format("God's Boon: every {:.2f} s (cooldown {:.2f} s, Focus refills in {:.2f} s), "
+                                             "{:g} stacks consumed, buffs up {:.0f}% of the time", period, cooldown, refill,
+                                             consumed, std::min(1.0, characterDuration(10.0) / period) * 100.0));
+    }
+    if (t == "Agility" && base("BanquetLoss") > 0.0 && regular >= max && max > 0.0) {
+        const double lost = std::min(max, base("BanquetLoss"));
+        const double uptime = std::min(1.0, characterDuration(2.0) * rate / lost);   // one Banquet each time the lost stacks return
+        db.add(builtin("ArmorPenetration", ModType::Base, 30.0 * uptime, "Banquet"));
+        if (!configured) regular = max - lost / 2.0;
+        r.breakdown.add("Buffs", std::format("Banquet: {:g} Agility stacks lost at max, back at {:.2f}/s, up {:.0f}% of the time",
+                                             lost, rate, uptime * 100.0));
+    }
+    double total = regular + base("Additional" + t + "Blessing");
+    if (fixedMax) total = std::min(total, fixedMax->value);
+    cfg.vars[var] = total;
+    if (total > 0) cfg.flags[var + " active"] = true;
+    if (max > 0 && full && regular >= max - 1e-9) cfg.flags[var + " at max"] = true;
+    return total;
+}
+
+// True Flame Immolation (owner, 2026-10-28): each cast consumes the regular Focus and Tenacity stacks (permanent
+// "additional" ones are never consumed) and then grants 2.5% of their max per 1% Cooldown Recovery Speed, so the
+// next cast consumes that refill, up to the max (40% or more refills them). ASSUMED: other Blessing sources do not
+// top them up between casts, and the Blessing buffs count at the stacks held between casts.
+void CalcContext::blessingEffects() {
+    if (s.damagePerBlessingConsumed) {
+        const double recovery = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character);
+        const double refill =
+            s.blessingRefillPerRecovery > 0.0 ? std::clamp(s.blessingRefillPerRecovery * recovery / 100.0, 0.0, 1.0) : 1.0;
+        const double regularFocus = std::max(0.0, focus - base("AdditionalFocusBlessing"));
+        const double regularTenacity = std::max(0.0, tenacity - base("AdditionalTenacityBlessing"));
+        blessingsConsumed = std::min(regularFocus, refill * maxFocus) + std::min(regularTenacity, refill * maxTenacity);
+        r.breakdown.add("Hit", std::format("{} Focus and Tenacity Blessing stacks consumed per cast ({:.0f}% of max refilled by "
+                                           "{:g}% Cooldown Recovery Speed)", blessingsConsumed, refill * 100.0, recovery));
+    }
+    cfg.vars["highest blessing"] = std::max({focus, agility, tenacity});
+    cfg.vars["total blessing"] = focus + agility + tenacity;
+    // Prophecy of Punishment: the two counts are equal.
+    if (std::abs(agility - focus) < 0.5) cfg.flags["agility equals focus blessing"] = true;
+    // Desecration (tlidb): +15% additional Erosion Damage taken (multiplies) per stack; it builds to the max (owner).
+    if (enemyGets("InflictDesecration")) {
+        Mod m = builtin("DamageTaken", ModType::Additional, (std::pow(1.15, desecrationMax) - 1.0) * 100.0,
+                        std::format("Desecration ({:g} stacks)", desecrationMax));
+        m.damageTypes = bit(DamageType::Erosion);
+        db.add(m);
+    }
+    // Providential Grace compares max stacks with max stacks (owner).
+    if (maxFocus >= std::max(maxAgility, maxTenacity)) cfg.flags["focus blessing max highest"] = true;
+    if (maxAgility >= std::max(maxFocus, maxTenacity)) cfg.flags["agility blessing max highest"] = true;
+    if (maxTenacity >= std::max(maxFocus, maxAgility)) cfg.flags["tenacity blessing max highest"] = true;
+    if (!cfg.var("tenacity blessing on enemy")) cfg.vars["tenacity blessing on enemy"] = maxTenacity;   // Cover the Sun
+    // The Blessings' own effects take the exact (possibly time-averaged) stack count.
+    // Divine Grace replaces every Blessing's base effect with +X% additional damage per stack: a Blessing's stacks add
+    // up, and the three Blessings multiply each other (owner, 2026-11-02: 4 stacks each is 1.16^3).
+    // ASSUMED: it also replaces Sacrifice's Tenacity effect.
+    if (const Mod* all = db.findOverride("AllBlessingBase", ctx)) {
+        const double stacks = focus + agility + tenacity;
+        if (stacks > 0)
+            db.add(builtin("Damage", ModType::Additional,
+                           ((1.0 + all->value * focus / 100.0) * (1.0 + all->value * agility / 100.0) *
+                                (1.0 + all->value * tenacity / 100.0) - 1.0) * 100.0,
+                           std::format("Blessings, Divine Grace ({:g} Focus, {:g} Agility, {:g} Tenacity)", focus, agility, tenacity)));
+        // Its "-4% additional damage taken (multiplies)": every stack multiplies (owner, 2026-11-02). The defences were
+        // worked out before the stacks were known, so again with it.
+        if (const Mod* taken = db.findOverride("AllBlessingTaken", ctx); taken && stacks > 0) {
+            BuildState graced = build;
+            for (const Mod& m : elixirs) graced.mods.add(m);
+            graced.mods.add(builtin("IncomingDamage", ModType::Additional,
+                                    (std::pow(1.0 + taken->value / 100.0, stacks) - 1.0) * 100.0,
+                                    std::format("Blessings, Divine Grace ({:g} stacks)", stacks)));
+            r.defences = calculateDefences(graced);
+        }
+    } else if (focus > 0) {
+        db.add(builtin("Damage", ModType::Additional, 5.0 * focus, "Focus Blessing"));
+    }
+    if (agility > 0 && !db.findOverride("AllBlessingBase", ctx)) {
+        for (const char* stat : {"AttackSpeed", "CastSpeed"})
+            db.add(builtin(stat, ModType::Increased, 4.0 * agility, "Agility Blessing"));
+        db.add(builtin("Damage", ModType::Additional, 2.0 * agility, "Agility Blessing"));
+    }
+    if (tenacity > 0 && !db.findOverride("AllBlessingBase", ctx)) {
+        if (const Mod* sacrifice = db.findOverride("TenacityBase", ctx))
+            db.add(builtin("Damage", ModType::Additional, sacrifice->value * tenacity, "Tenacity Blessing (Sacrifice)"));
+    }
+}
+
+// Immolating World: the main skill cast once per interval, the interval shortened by Cast Speed, while the three
+// max Blessing stacks (permanent ones included) add up to the threshold. Only the trigger counts (owner).
+// Mia's dummy runs (2026-10-29): additional Cast Speed counts, and the interval rounds to the NEAREST frame at 30 a
+// second, with no minimum (breakpoints at x2.308, x3.333 and x6.0 total speed confirmed: +25% at 4.66 -> 4.44
+// frames, x1.5 at 2.67 -> 2.46). Her older "+8% additional changed nothing" test does not fit and is unexplained.
+// ASSUMED (owner, 2026-10-29): the trigger is the gear's, not the skill's, so Cast Speed for the supported skill only
+// (Quick Decision, a skill's own lines) does not shorten it.
+void CalcContext::blessingTriggers() {
+    for (const auto& c : db.contributions(ModType::Increased, {"CastSpeed", "Speed"}, ctx))
+        if (characterOnly(*c.mod)) triggerInc += c.value;
+    triggerMore = db.more({"CastSpeed", "Speed"}, ctx, characterOnly);
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "BlessingTrigger" || m.value <= 0.0 || !db.applies(m, ctx)) continue;
+        const double maxStacks = maxFocus + maxAgility + maxTenacity + base("AdditionalFocusBlessing") +
+                                 base("AdditionalAgilityBlessing") + base("AdditionalTenacityBlessing");
+        if (maxStacks < std::stod(m.group)) continue;
+        const double interval = m.value / ((1.0 + triggerInc / 100.0) * triggerMore);
+        const double frames = std::max(1.0, std::round(interval * kFramesPerSecond));
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, kFramesPerSecond / frames);
+        triggerTiming = BlessingTriggerTiming{m.value, (1.0 + triggerInc / 100.0) * triggerMore, interval, frames};
+        r.breakdown.add("Speed", std::format("Triggered once every {:g} s at {:g} max Blessing stacks, shortened by Cast Speed "
+                                             "to {:.3f} s, rounded to {:g} frames",
+                                             m.value, maxStacks, interval, frames));
+    }
+}
+
+} // namespace tob::calc
