@@ -9,7 +9,7 @@ param([switch]$Full, [string]$Tests = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
-# An object that took longer than this to compile gets a WARN line (it does not fail the check).
+# An object that took longer than this to compile gets a WARN line; it does not fail the check (owner, 2026-11-09).
 $slowCompileSecs = 30
 $started = Get-Date
 $failed = @()
