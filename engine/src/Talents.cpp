@@ -1,5 +1,7 @@
 #include "tob/Talents.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cstdlib>
 #include <regex>

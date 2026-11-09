@@ -1,4 +1,5 @@
 #include "tob/SkillDps.h"
+#include "tob/GameData.h"
 #include "CalcContext.h"
 
 #include <algorithm>
