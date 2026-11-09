@@ -68,56 +68,67 @@ struct MainSkill {
     double dotPerSecond = 0.0;
     double dotDuration = 0.0;   // > 0: each cast's damage over time lasts this long (Melting Strike's 1 s), refreshed
 
-    // Projectiles (owner, 2026-10-27): base count from the card ("fires 2 Projectiles in its base state"), +1 per +1
-    // Projectile Quantity unless the card says the skill's projectiles ignore it (or the skill counts its own: see
-    // SkillDps). shotgunFalloffPct > 0 or hasShotgun: later projectiles also hit the same target.
-    double baseProjectiles = 1.0;
-    std::string projectileComponent;   // the attack part the card's projectiles belong to (Frost Spike's "icy blade")
-    bool projectileQuantityApplies = false;
-    bool hasShotgun = false;
-    // "The beams fired by the skill can hit the same enemy" (High Energy Beam, Scorching Beam): every beam hits the dummy,
-    // later ones at the Shotgun falloff (owner, 2026-11-03), so "+N Beams" adds hits.
-    bool beamsHitSame = false;
-    bool cannotReturn = false;   // "Projectiles from this skill cannot return" and the like (the card)
+    struct Projectiles {
+        // Projectiles (owner, 2026-10-27): base count from the card ("fires 2 Projectiles in its base state"), +1 per +1
+        // Projectile Quantity unless the card says the skill's projectiles ignore it (or the skill counts its own: see
+        // SkillDps). shotgunFalloffPct > 0 or hasShotgun: later projectiles also hit the same target.
+        double base = 1.0;
+        std::string component;   // the attack part the card's projectiles belong to (Frost Spike's "icy blade")
+        bool quantityApplies = false;
+        bool hasShotgun = false;
+        // "The beams fired by the skill can hit the same enemy" (High Energy Beam, Scorching Beam): every beam hits the dummy,
+        // later ones at the Shotgun falloff (owner, 2026-11-03), so "+N Beams" adds hits.
+        bool beamsHitSame = false;
+        bool cannotReturn = false;   // "Projectiles from this skill cannot return" and the like (the card)
 
-    // Homing Frost Bolt style multi-projectile casts (0 = not used).
-    double extraProjectilePer = 0.0;    // +1 projectile per this much Projectile Quantity
-    int extraProjectileCap = 0;
-    double shotgunFalloffPct = 0.0;     // later projectiles hitting the same target deal (100 - this)%
-    double condensationTime = 0.0;      // seconds; > 0 enables the unfired-bolt model
-    double condensationCastSpeedEfficiency = 0.0;
+        // Homing Frost Bolt style multi-projectile casts (0 = not used).
+        double extraPer = 0.0;    // +1 projectile per this much Projectile Quantity
+        int extraCap = 0;
+        double shotgunFalloffPct = 0.0;     // later projectiles hitting the same target deal (100 - this)%
+        double condensationTime = 0.0;      // seconds; > 0 enables the unfired-bolt model
+        double condensationCastSpeedEfficiency = 0.0;
+        // Forking skills (Forking Thunder): a hit forks into forkProjectiles (+ Projectile Quantity, up to forkQuantityCap),
+        // each of which forks again, `forks` times in all. The forked ones miss the dummy (owner); lines count them.
+        int forks = 0;
+        double forkProjectiles = 0.0;
+        double forkQuantityCap = 0.0;
+        // Thunder Core: "If the player is within 10m from the Sentry, the skills cast by the Sentry can Jump at the same enemy
+        // repetitively" (the player stands by it): each Jump hits the dummy again.
+        bool jumpsRepeat = false;
+    };
+    Projectiles projectiles;
 
-    // Terra skills (tlidb Terra manual, owner 2026-10-28). Card facts: the Terra's duration, the base max Terra Charge
-    // stacks and the seconds to restore one. Eruption skills (Fallen Star, Tidewell, Haunting Abomination, Storm Field)
-    // hit every eruptionInterval s, shortened by Cast Speed (and additional Cast Speed when eruptionMoreCastSpeed),
-    // eruptionHits at a time (0 = the skill's projectile count).
-    double terraDuration = 0.0;
-    double terraChargeMax = 0.0;
-    double terraChargeRestore = 0.0;
-    double eruptionInterval = 0.0;
-    double eruptionHits = 0.0;
-    double barrageWaveToHit = 0.0;      // Fallen Star: share of "damage increase per wave" its Comets' hits take
-    bool eruptionMoreCastSpeed = false;
+    struct Terra {
+        // Terra skills (tlidb Terra manual, owner 2026-10-28). Card facts: the Terra's duration, the base max Terra Charge
+        // stacks and the seconds to restore one. Eruption skills (Fallen Star, Tidewell, Haunting Abomination, Storm Field)
+        // hit every eruptionInterval s, shortened by Cast Speed (and additional Cast Speed when eruptionMoreCastSpeed),
+        // eruptionHits at a time (0 = the skill's projectile count).
+        double duration = 0.0;
+        double chargeMax = 0.0;
+        double chargeRestore = 0.0;
+        double eruptionInterval = 0.0;
+        double eruptionHits = 0.0;
+        double barrageWaveToHit = 0.0;      // Fallen Star: share of "damage increase per wave" its Comets' hits take
+        bool eruptionMoreCastSpeed = false;
+        bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
+    };
+    Terra terra;
+
+    struct Sentry {
+        // Sentry skills (tlidb Sentry manual): each Sentry casts every `interval` s ("Deals damage once every 1s"), or at
+        // the weapons' attack speed (Einherjars), sped up by Cast Frequency; the card's base Sentry quantity.
+        double interval = 0.0;
+        bool weaponSpeed = false;
+        double baseQuantity = 0.0;
+    };
+    Sentry sentry;
+
     // Each level past 20 multiplies the damage by (1 + this), in place of the usual per-level multiplier (0: the usual).
     // Burst (owner, 2026-11-09): +10% additional a level.
     double levelDamageStep = 0.0;
-    bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
     double cardCooldown = 0.0;          // the card's "Cooldown", seconds before Cooldown Recovery Speed
     // "Cooldown cannot be reduced below 0.2s" / "cannot be increased above 24s" (the card; owner, 2026-11-03: applied).
     double cooldownFloor = 0.0, cooldownCeiling = 0.0;   // 0: none
-    // Sentry skills (tlidb Sentry manual): each Sentry casts every sentryInterval s ("Deals damage once every 1s"), or at
-    // the weapons' attack speed (Einherjars), sped up by Cast Frequency; the card's base Sentry quantity.
-    double sentryInterval = 0.0;
-    bool sentryWeaponSpeed = false;
-    double sentryBaseQuantity = 0.0;
-    // Forking skills (Forking Thunder): a hit forks into forkProjectiles (+ Projectile Quantity, up to forkQuantityCap),
-    // each of which forks again, `forks` times in all. The forked ones miss the dummy (owner); lines count them.
-    int forks = 0;
-    double forkProjectiles = 0.0;
-    double forkQuantityCap = 0.0;
-    // Thunder Core: "If the player is within 10m from the Sentry, the skills cast by the Sentry can Jump at the same enemy
-    // repetitively" (the player stands by it): each Jump hits the dummy again.
-    bool jumpsRepeat = false;
     // The attack part that comes once per Multistrike chain, on its last attack (Ghost Blade's "explosion").
     std::string chainEndComponent;
     // Other hits landing with each hit of the skill, each taking added damage like it: Flame Jet's Fire Bombs, Storm
@@ -167,16 +178,19 @@ struct MainSkill {
         double euphoriaStep = 0.0;
         double euphoriaSeconds = 0.0;
     };
-    std::vector<MinionSkill> minionSkills;
-    // A support on the troop skill applies to the minions' skills by their tags (owner, 2026-11-04): by its source, the
-    // tag its "Supports Projectile Skills." names.
-    std::map<std::string, TagMask> troopSupportTags;
-    double minionBaseDamage = 0.0;
-    double minionCritRating = 0.0;     // the table's "Critical strike rating" (500)
-    double minionCritDamage = 150.0;   // its "Critical strike damage", the crit multiplier in % (150)
-    int troops = 0;                    // troops summoned, after Max Summonable, the map's 6 and halving
-    bool troopsAutoSummon = false;     // "automatically summons" (Grim Phantom): recasts never resummon them
-    int magusStage = 0;                // a Spirit Magus' Stage from its Growth (0: not a Spirit Magus)
+    struct Minions {
+        std::vector<MinionSkill> skills;
+        // A support on the troop skill applies to the minions' skills by their tags (owner, 2026-11-04): by its source, the
+        // tag its "Supports Projectile Skills." names.
+        std::map<std::string, TagMask> troopSupportTags;
+        double baseDamage = 0.0;
+        double critRating = 0.0;     // the table's "Critical strike rating" (500)
+        double critDamage = 150.0;   // its "Critical strike damage", the crit multiplier in % (150)
+        int troops = 0;                    // troops summoned, after Max Summonable, the map's 6 and halving
+        bool troopsAutoSummon = false;     // "automatically summons" (Grim Phantom): recasts never resummon them
+        int magusStage = 0;                // a Spirit Magus' Stage from its Growth (0: not a Spirit Magus)
+    };
+    Minions minions;
 };
 
 // A weapon after its own (local) modifiers, per the confirmed rules:
@@ -250,14 +264,17 @@ struct BuildState {
     std::vector<CurseTiming> curseTimings;
     // Tangles attach to a target once each by default; I Am the Ultimate One lets every Tangle attach (owner).
     bool tanglesAlwaysAttach = false;
-    // Vendetta's Sting (owner, 2026-11-08): Vendetta sits in the third active slot and triggers the main skill; its card's
-    // cooldown (s). 0 without the tree.
-    double vendettaCooldown = 0.0;
-    double vendettaRadius = 0.0;
-    // Swift Stalk: Endless Vendetta in Vendetta's place (owner, 2026-11-08): its cooldown (s), the repeat limit (the casts in
-    // all), and the additional Attack Speed of its first cast and per repeat (%). 0 repeats without it.
-    double endlessCooldown = 0.0, endlessStart = 0.0, endlessStep = 0.0;
-    int endlessRepeats = 0;   // its card's "within 9m" (owner, 2026-11-08: the radius Skill Area scales)
+    struct Vendetta {
+        // Vendetta's Sting (owner, 2026-11-08): Vendetta sits in the third active slot and triggers the main skill; its card's
+        // cooldown (s). 0 without the tree.
+        double cooldown = 0.0;
+        double radius = 0.0;
+        // Swift Stalk: Endless Vendetta in Vendetta's place (owner, 2026-11-08): its cooldown (s), the repeat limit (the casts in
+        // all), and the additional Attack Speed of its first cast and per repeat (%). 0 repeats without it.
+        double endlessCooldown = 0.0, endlessStart = 0.0, endlessStep = 0.0;
+        int endlessRepeats = 0;   // its card's "within 9m" (owner, 2026-11-08: the radius Skill Area scales)
+    };
+    Vendetta vendetta;
     std::vector<std::string> externalAilments;
     // Enemy debuffs other active skills apply ("Inflict..." flags from their cards and supports: Paralysis, Frail, the
     // Infiltrations, Mark, Intimidated, Desecration); they stay on the dummy for the skill being worked out (owner).
@@ -286,9 +303,12 @@ struct BuildState {
         std::vector<double> supportMultipliers;   // 1.1 for "110.0%"
     };
     std::vector<SealedSkill> sealedSkills;
-    double enemyResistance = 30.0;
-    double enemyArmorPhysical = 50.0;
-    double enemyArmorNonPhysical = 30.0;
+    struct Enemy {
+        double resistance = 30.0;
+        double armorPhysical = 50.0;
+        double armorNonPhysical = 30.0;
+    };
+    Enemy enemy;
     std::vector<LineReport> lines;
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
@@ -312,32 +332,35 @@ struct BuildState {
     // (and the build's main skill, in another skill's pass) are used too. Each is the build with that skill worked out,
     // for its casts a second (SkillDps). Empty without such a line, and in these passes themselves.
     std::vector<std::shared_ptr<const BuildState>> otherSkillUses;
-    // A Spirit Magus with an Empower Skill's Growth (Nourishment of Life), which drops when it runs out (owner,
-    // 2026-11-04): this state is the build with it down, and the DPS is averaged over the time up and down. An average
-    // Growth would miss the Stage thresholds. Empty without such a skill.
-    std::shared_ptr<const BuildState> magusEmpowerDown;
-    double magusEmpowerUptime = 1.0;
-    // Iris's Vigilant Breeze (owner, 2026-11-07): the Merged Magi's Life loop sets their Breeze stacks and the time they are
-    // Reconjuring (no skills). `vigilantPlain` is the build with the Magi not Merged (Elemental Duo's second Magus without
-    // Happiest Reunion).
-    bool vigilant = false;
-    std::shared_ptr<const BuildState> vigilantPlain;
-    // The Spirit Magus summon you are Merged with: the build's "merged" choice, else the first Magus in Skill Slot order
-    // (Active slots, then Passive), as the Trait Skill picks. Only it is Merged, unless Happiest Reunion merges them all.
-    std::string mergedMagus;
-    double magusMaxLife = 0.0;   // the Spirit Magus table's Life at its level, with Minion Max Life lines
-    // Spirit Magi in the map (owner, 2026-11-07): 2 across all summon skills, +1 per "Max Spirit Magi In Map" line. Each skill
-    // has the count you choose (its slot's "magi_out"), else as many as it can summon, in Skill Slot order (Active, then Passive),
-    // until the cap is reached. (skill, Magi out) in slot order.
-    std::vector<std::pair<std::string, int>> magiInMap;
-    int magiCap = 0;
-    // Growth that comes and goes (owner, 2026-11-07): Vigilant Breeze's stacks (Artificial Moon) and Savage Growth's buff. Each
-    // Stage that extra Growth reaches is a state of its own, loaded at the first extra Growth of that Stage; SkillDps sets the
-    // Growth inside it and averages over the time. Empty without such Growth, or with Config "spirit magus growth".
-    std::vector<std::pair<double, std::shared_ptr<const BuildState>>> magusGrowthStages;   // (first extra Growth, state)
-    double magusGrowthBase = 0.0;       // Growth with no Breeze or buff (Config "spirit magus growth" when set)
-    double magusGrowthPerBreeze = 0.0;  // Artificial Moon's +6 Growth a stack
-    bool magusGrowthSet = false;
+    struct Magi {
+        // A Spirit Magus with an Empower Skill's Growth (Nourishment of Life), which drops when it runs out (owner,
+        // 2026-11-04): this state is the build with it down, and the DPS is averaged over the time up and down. An average
+        // Growth would miss the Stage thresholds. Empty without such a skill.
+        std::shared_ptr<const BuildState> empowerDown;
+        double empowerUptime = 1.0;
+        // Iris's Vigilant Breeze (owner, 2026-11-07): the Merged Magi's Life loop sets their Breeze stacks and the time they are
+        // Reconjuring (no skills). `vigilantPlain` is the build with the Magi not Merged (Elemental Duo's second Magus without
+        // Happiest Reunion).
+        bool vigilant = false;
+        std::shared_ptr<const BuildState> vigilantPlain;
+        // The Spirit Magus summon you are Merged with: the build's "merged" choice, else the first Magus in Skill Slot order
+        // (Active slots, then Passive), as the Trait Skill picks. Only it is Merged, unless Happiest Reunion merges them all.
+        std::string merged;
+        double maxLife = 0.0;   // the Spirit Magus table's Life at its level, with Minion Max Life lines
+        // Spirit Magi in the map (owner, 2026-11-07): 2 across all summon skills, +1 per "Max Spirit Magi In Map" line. Each skill
+        // has the count you choose (its slot's "magi_out"), else as many as it can summon, in Skill Slot order (Active, then Passive),
+        // until the cap is reached. (skill, Magi out) in slot order.
+        std::vector<std::pair<std::string, int>> inMap;
+        int cap = 0;
+        // Growth that comes and goes (owner, 2026-11-07): Vigilant Breeze's stacks (Artificial Moon) and Savage Growth's buff. Each
+        // Stage that extra Growth reaches is a state of its own, loaded at the first extra Growth of that Stage; SkillDps sets the
+        // Growth inside it and averages over the time. Empty without such Growth, or with Config "spirit magus growth".
+        std::vector<std::pair<double, std::shared_ptr<const BuildState>>> growthStages;   // (first extra Growth, state)
+        double growthBase = 0.0;       // Growth with no Breeze or buff (Config "spirit magus growth" when set)
+        double growthPerBreeze = 0.0;  // Artificial Moon's +6 Growth a stack
+        bool growthSet = false;
+    };
+    Magi magi;
     // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and
     // spends them on a strike that is the Focus skill's own damage (its card, level and supports). `state` is the build
     // with the Focus skill as the skill worked out; SkillDps sets how often it strikes from the main skill's result.

@@ -1375,9 +1375,9 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
         build["items"].push_back(ring);
         return loadBuild(data, build);
     };
-    CHECK(pair(nullptr).mergedMagus == "Summon Fire Magus");
-    CHECK_FALSE(pair(nullptr).vigilant);
+    CHECK(pair(nullptr).magi.merged == "Summon Fire Magus");
+    CHECK_FALSE(pair(nullptr).magi.vigilant);
     CHECK(calculateMainSkillDps(pair(nullptr)).dps == Approx(plain));
-    CHECK(pair("Summon Rock Magus").vigilant);
+    CHECK(pair("Summon Rock Magus").magi.vigilant);
     CHECK(calculateMainSkillDps(pair("Summon Rock Magus")).dps == Approx(plain * 2.6));
 }

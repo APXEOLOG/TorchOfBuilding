@@ -43,10 +43,10 @@ double CalcContext::demolisherSpeed() {
 // 50% of additional bonus are also applied to Spell Sentries' Cast Frequency" carries all of the increased bonus and
 // that share of the additional one.
 void CalcContext::sentryCounts() {
-    sentry = (s.tags & bit(SkillTag::Sentry)) && (s.sentryInterval > 0.0 || s.sentryWeaponSpeed);
+    sentry = (s.tags & bit(SkillTag::Sentry)) && (s.sentry.interval > 0.0 || s.sentry.weaponSpeed);
     // Lone Vanguard caps how many its skill deploys ("can only deploy 1 Sentry"); its "for every +1 Max Sentry Quantity"
     // counts the card's quantity and the bonuses (ASSUMED: not capped at 4).
-    const double maxSentryQuantity = std::max(1.0, s.sentryBaseQuantity) + base("MaxSentryQuantity");
+    const double maxSentryQuantity = std::max(1.0, s.sentry.baseQuantity) + base("MaxSentryQuantity");
     const Mod* sentryLimit = db.findOverride("SentryLimit", ctx);
     sentries =
         sentry ? std::clamp(maxSentryQuantity, 1.0, sentryLimit ? std::max(1.0, sentryLimit->value) : kMaxSentries) : 0.0;
@@ -90,13 +90,13 @@ TOB_NOINLINE double CalcContext::sentryDemolisher(double castsPerSecond) {
     return 1.0 - share + share * scale;
 }
 
-// Spell Sentries: each casts every sentryInterval s, sped up by Cast Frequency.
+// Spell Sentries: each casts every sentry.interval s, sped up by Cast Frequency.
 void CalcContext::spellSentries() {
-    if (sentry && !s.sentryWeaponSpeed) {
+    if (sentry && !s.sentry.weaponSpeed) {
         const double frequency = sentryFrequency(ctx, castInc, castMore);
-        r.castsPerSecond = sentries * std::min(kMaxActionsPerSecond, frequency / s.sentryInterval);
+        r.castsPerSecond = sentries * std::min(kMaxActionsPerSecond, frequency / s.sentry.interval);
         r.breakdown.add("Speed", std::format("{:g} Sentries, each casting every {:g} s at x{:.3f} Cast Frequency: {:.3g} casts per "
-                                             "second", sentries, s.sentryInterval, frequency, r.castsPerSecond));
+                                             "second", sentries, s.sentry.interval, frequency, r.castsPerSecond));
     }
 }
 

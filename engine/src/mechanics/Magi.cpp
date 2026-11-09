@@ -44,7 +44,7 @@ void CalcContext::magusTraits() {
     // Vigilant (owner, 2026-11-07): a Merged Magus. Breeze is +16% additional damage a stack, the stacks adding (tlidb hover);
     // Happiest Reunion's "+5% additional damage (multiplies)" for every Spirit Magus there is, the Magi in the map. The stacks
     // come from the Life loop (calculateMainSkillDps) or Config "breeze stacks".
-    merged = magus && build.vigilant;
+    merged = magus && build.magi.vigilant;
     tango = merged && magusStat("MergedUltimateNoCooldown") > 0.0;
     cannotUseUltimate = merged && magusStat("MagiCannotUseUltimate") > 0.0;
     softStorm = merged ? magusStat("SoftStormEvery") : 0.0;
@@ -55,8 +55,8 @@ void CalcContext::magusTraits() {
             troopDb.add(std::move(m));
         }
         if (const double each = magusStat("MergedDamagePerMagus"); each > 0.0) {
-            const double more = (std::pow(1.0 + each / 100.0, s.troops) - 1.0) * 100.0;
-            Mod m = builtin("Damage", ModType::Additional, more, std::format("Happiest Reunion ({} Spirit Magi)", s.troops));
+            const double more = (std::pow(1.0 + each / 100.0, s.minions.troops) - 1.0) * 100.0;
+            Mod m = builtin("Damage", ModType::Additional, more, std::format("Happiest Reunion ({} Spirit Magi)", s.minions.troops));
             m.requiredTags = troopTags;
             troopDb.add(std::move(m));
         }
@@ -70,7 +70,7 @@ void CalcContext::magusTraits() {
         else if (s.tags & bit(SkillTag::Erosion)) from = db.sum(ModType::Base, {"ErosionResistance"}, ctx);
         worldWithin = std::clamp(std::floor(from), 0.0, magusStat("WorldWithinCap"));
     }
-    enhancedChance = !magus || magusStat("EnhancedChanceZero") > 0.0 ? 0.0 : std::clamp((s.magusStage >= 2 ? 30.0 : 0.0) + worldWithin +
+    enhancedChance = !magus || magusStat("EnhancedChanceZero") > 0.0 ? 0.0 : std::clamp((s.minions.magusStage >= 2 ? 30.0 : 0.0) + worldWithin +
         troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, magusCtx), 0.0, 100.0) / 100.0;
     if (magus) r.breakdown.add("Troops", std::format("Enhanced Skill chance {:.0f}%", enhancedChance * 100.0));
 }
@@ -93,7 +93,7 @@ void CalcContext::magusNourishment() {
     if (magus && magusStat("NourishmentGain") > 0.0 && magusStat("NourishmentDamage") > 0.0) {
         double uses = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
-            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            const MainSkill::MinionSkill& ms = s.minions.skills[i];
             if (!onlyUltimates || ms.ultimate) uses += perSecond[i] * (ms.enhanced ? useHits(ms) / ms.sharedHits : 1.0);
         }
         const double interval = nourishInterval();
@@ -122,7 +122,7 @@ void CalcContext::magusNourishment() {
 void CalcContext::fullBloom() {
     if (magus && magusStat("FullBloom") > 0.0)
         for (std::size_t i = 0; i < n; ++i) {
-            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            const MainSkill::MinionSkill& ms = s.minions.skills[i];
             const EvalContext mc = skillCtx(ms);
             const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
             const double gain = (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) * troopDb.more({speedStat, "Speed"}, mc) - 1.0;
@@ -145,18 +145,18 @@ void CalcContext::fullBloom() {
 // Cold Penetration, which the average buff counts at its uptime: `together` puts that right.
 void CalcContext::euphoria() {
     for (std::size_t i = 0; i < n; ++i) {
-        const MainSkill::MinionSkill& ms = s.minionSkills[i];
+        const MainSkill::MinionSkill& ms = s.minions.skills[i];
         if (ms.euphoriaUses <= 0 || perSecond[i] <= 0.0) continue;
         double hitsPerSecond = 0.0, pen = 0.0;
         for (std::size_t j = 0; j < n; ++j)
-            if (j != i) hitsPerSecond += perSecond[j] * useHits(s.minionSkills[j]);
+            if (j != i) hitsPerSecond += perSecond[j] * useHits(s.minions.skills[j]);
         const int steps = std::min(ms.euphoriaUses, static_cast<int>(hitsPerSecond * ms.euphoriaSeconds));
         double sum = 0.0;
         for (int k = 0; k < steps; ++k) sum += std::max(0.0, ms.euphoriaPct - ms.euphoriaStep * k);
         for (const Mod& m : ms.buffs)
             if (m.stat == "Penetration") pen += m.value;
         const double uptime = std::min(1.0, perSecond[i] * ms.euphoriaSeconds);
-        const double left = 100.0 - build.enemyResistance;
+        const double left = 100.0 - build.enemy.resistance;
         const double together = left > 0.0 ? (left + pen) / (left + pen * uptime) : 1.0;
         const double average = sum / (hitsPerSecond / perSecond[i]) * together;
         r.breakdown.add("Troops", std::format("Euphoria: {} hits a cycle take {:g}% of steps: +{:.1f}% additional Hit Damage on average",
@@ -173,14 +173,14 @@ void CalcContext::euphoria() {
 SkillDpsResult withEmpowerGrowth(const BuildState& build) {
     SkillDpsResult r = calculateWithCastShares(build);
     // A Spirit Magus with an Empower Skill's Growth: the time up and the time down, each at its own Stage (owner, 2026-11-04).
-    if (build.magusEmpowerDown) {
-        const SkillDpsResult down = calculateMainOnly(*build.magusEmpowerDown);
-        const double up = build.magusEmpowerUptime;
+    if (build.magi.empowerDown) {
+        const SkillDpsResult down = calculateMainOnly(*build.magi.empowerDown);
+        const double up = build.magi.empowerUptime;
         auto blend = [&](double a, double b) { return up * a + (1.0 - up) * b; };
         r.breakdown.add("Troops", std::format("Empower Growth up {:.0f}% of the time: Growth {:g} (Stage {}) {:.4g} DPS; down: Growth {:g} (Stage {}) {:.4g} DPS",
-                                              up * 100.0, build.config.var("spirit magus growth").value_or(0.0), build.main.magusStage, r.dps,
-                                              build.magusEmpowerDown->config.var("spirit magus growth").value_or(0.0),
-                                              build.magusEmpowerDown->main.magusStage, down.dps));
+                                              up * 100.0, build.config.var("spirit magus growth").value_or(0.0), build.main.minions.magusStage, r.dps,
+                                              build.magi.empowerDown->config.var("spirit magus growth").value_or(0.0),
+                                              build.magi.empowerDown->main.minions.magusStage, down.dps));
         r.hitDps = blend(r.hitDps, down.hitDps);
         r.dps = blend(r.dps, down.dps);
         r.uncappedDps = blend(r.uncappedDps, down.uncappedDps);
@@ -322,7 +322,7 @@ double magusRegeneration(const BuildState& build) {
         else if (m.type == ModType::Increased) inc += v;
         else if (m.type == ModType::Additional) more *= 1.0 + v / 100.0;
     }
-    if (build.magusMaxLife > 0.0) pct += flat / build.magusMaxLife * 100.0;
+    if (build.magi.maxLife > 0.0) pct += flat / build.magi.maxLife * 100.0;
     return std::max(0.0, pct * (1.0 + inc / 100.0) * more);
 }
 
@@ -332,20 +332,20 @@ double magusRegeneration(const BuildState& build) {
 // rate). The Merged Magi's Breeze and Reconjuring come from the Life loop; Reconjuring deals nothing. Each combination of Breeze
 // and buff is worked out in the state of its Stage at its own Growth, and the DPS averaged by the time.
 SkillDpsResult magusGrowthAveraged(const BuildState& build) {
-    if (build.magusGrowthStages.empty()) return withEmpowerGrowth(build);
-    const double perBreeze = build.magusGrowthPerBreeze;
-    const auto& stages = build.magusGrowthStages;
+    if (build.magi.growthStages.empty()) return withEmpowerGrowth(build);
+    const double perBreeze = build.magi.growthPerBreeze;
+    const auto& stages = build.magi.growthStages;
     auto at = [&](const BuildState& state, double stacks, double extra) {
         auto set = [&](BuildState& v) {
             v.config.vars["breeze stacks"] = stacks;
-            v.config.vars["spirit magus growth"] = std::clamp(v.magusGrowthBase + extra, 100.0, 1000.0);
+            v.config.vars["spirit magus growth"] = std::clamp(v.magi.growthBase + extra, 100.0, 1000.0);
         };
         BuildState v = state;
         set(v);
-        if (v.magusEmpowerDown) {
-            BuildState down = *v.magusEmpowerDown;
+        if (v.magi.empowerDown) {
+            BuildState down = *v.magi.empowerDown;
             set(down);
-            v.magusEmpowerDown = std::make_shared<const BuildState>(std::move(down));
+            v.magi.empowerDown = std::make_shared<const BuildState>(std::move(down));
         }
         return withEmpowerGrowth(v);
     };
@@ -363,7 +363,7 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
 
     // Breeze: (share of the time, stacks); what is left of the time is Reconjuring.
     std::vector<std::pair<double, double>> breeze{{1.0, build.config.var("breeze stacks").value_or(0.0)}};
-    if (build.vigilant && !build.config.var("breeze stacks")) {
+    if (build.magi.vigilant && !build.config.var("breeze stacks")) {
         const double heal = build.config.var("reconjuring life restoration").value_or(kReconjuringHeal) + stat("ReconjuringRegen");
         const double regen = magusRegeneration(build) + build.config.var("merged magus life regeneration").value_or(0.0);
         const VigilantLoop loop = vigilantLoop(

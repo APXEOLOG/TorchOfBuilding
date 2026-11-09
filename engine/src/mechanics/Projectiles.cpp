@@ -10,25 +10,25 @@ namespace tob::calc {
 // Shotgun Effect (the card's falloff, or a support's), later ones at (100 - falloff)% (confirmed); otherwise one.
 // Config var "projectiles hitting the dummy" caps it (spread, angles).
 void CalcContext::projectileCount() {
-    double fired = s.baseProjectiles;
+    double fired = s.projectiles.base;
     // Eruption skills: the hits of one eruption ("Each wave rains down 3 Comet(s)"). Fallen Star's Comets fall anywhere in
     // the Terra, so 1-3 land on the dummy (owner's clip); Config "projectiles hitting the dummy" lowers it.
-    if (s.eruptionHits > 0.0)
-        fired = s.eruptionHits;
-    else if (s.extraProjectilePer > 0)
-        fired += std::min<double>(s.extraProjectileCap, std::floor(base("ProjectileQuantity") / s.extraProjectilePer));
-    else if (s.projectileQuantityApplies)
+    if (s.terra.eruptionHits > 0.0)
+        fired = s.terra.eruptionHits;
+    else if (s.projectiles.extraPer > 0)
+        fired += std::min<double>(s.projectiles.extraCap, std::floor(base("ProjectileQuantity") / s.projectiles.extraPer));
+    else if (s.projectiles.quantityApplies)
         fired += std::max(0.0, std::floor(base("ProjectileQuantity")));
     // "+1 Base Projectile Quantity" (Arrow Einherjar's Arrowstorm) adds to the card's base, even where Projectile
     // Quantity bonuses do not count.
-    if (s.eruptionHits <= 0.0) fired += base("BaseProjectileQuantity");
+    if (s.terra.eruptionHits <= 0.0) fired += base("BaseProjectileQuantity");
     // Beams that can hit the same enemy (owner, 2026-11-03: High Energy Beam's all hit, with its Shotgun Effect).
-    if (s.beamsHitSame) fired += std::max(0.0, std::floor(base("Beams")));
+    if (s.projectiles.beamsHitSame) fired += std::max(0.0, std::floor(base("Beams")));
     // "Projectile Quantity is fixed at 1": that many, whatever the Quantity bonuses (owner, 2026-11-03).
     if (const double fixedCount = base("BaseProjectilesFixed"); fixedCount > 0.0) fired = fixedCount;
     const double supportFalloff = base("ShotgunFalloff");
-    const bool shotgun = s.hasShotgun || supportFalloff > 0.0;
-    const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.shotgunFalloffPct;
+    const bool shotgun = s.projectiles.hasShotgun || supportFalloff > 0.0;
+    const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.projectiles.shotgunFalloffPct;
     projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
     // A bomb fires its projectiles in all directions; Radiation Effect fires them all at the target (owner, 2026-11-07).
     // How many reach the dummy depends on the skill and how the bombs land, so the user sets it (owner): Config "bomb
@@ -43,16 +43,16 @@ void CalcContext::projectileCount() {
     // own +1 at 60 Frostbite Rating (bonuses add none). They do not hit the thrust's target, but all are counted as
     // hitting (owner: packs); Config "icy blades hitting the dummy" lowers it. Later blades fall off only with a
     // Shotgun Effect (Glaciate). The thrust stays one hit.
-    if (!s.projectileComponent.empty()) {
+    if (!s.projectiles.component.empty()) {
         const double own = std::max(0.0, base("OwnProjectileQuantity"));
         cfg.vars["own projectile quantity"] = own;
-        fired = s.baseProjectiles + own;
+        fired = s.projectiles.base + own;
         const double landing = std::clamp(cfg.var("icy blades hitting the dummy").value_or(fired), 0.0, fired);
         const double later = shotgun ? (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx) : 1.0;
         partProjectileHits = landing < 1.0 ? landing : 1.0 + (landing - 1.0) * later;
         projectiles = 1.0;
         r.breakdown.add("Speed", std::format("{:g} {}s per thrust hit, {:g} hit the dummy, {:.3g} hits' worth", fired,
-                                             s.projectileComponent, landing, partProjectileHits));
+                                             s.projectiles.component, landing, partProjectileHits));
     }
     r.projectiles = projectiles;
     if (fired > 1.0)
@@ -73,8 +73,8 @@ void CalcContext::projectileCount() {
     // T0), which counting later casts only (4 bolts) does not. Each Tangle's copies of the bolts count too (owner,
     // 2026-10-30: a 1-projectile, 4-Tangle build's sheet loses additional damage when Frost Barb's 6-bolt line is taken
     // off).
-    if (s.condensationTime > 0 && !cfg.var("unfired bolts")) {
-        const double condense = s.condensationTime / (1.0 + s.condensationCastSpeedEfficiency * castInc / 100.0);
+    if (s.projectiles.condensationTime > 0 && !cfg.var("unfired bolts")) {
+        const double condense = s.projectiles.condensationTime / (1.0 + s.projectiles.condensationCastSpeedEfficiency * castInc / 100.0);
         const double castsCondensing = std::floor(r.castsPerSecond * condense) + 1.0;
         cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * r.tangles * castsCondensing);
     }
@@ -96,7 +96,7 @@ void CalcContext::projectileHits() {
         const double bolts = std::min(cap, lasso + (cfg.flag("numbed") ? 1.0 : 0.0));
         r.hitsPerCast = 1.0 + (bolts - 1.0) * laterHit;
         r.breakdown.add("Speed", std::format("Lightning Lasso: {:g} bolts a cast, later ones x{:.2f}", bolts, laterHit));
-    } else if (s.jumpsRepeat && jumps > 0.0) {
+    } else if (s.projectiles.jumpsRepeat && jumps > 0.0) {
         r.hitsPerCast += jumps * laterHit;
         r.breakdown.add("Speed", std::format("{:g} Jumps back at the dummy, x{:.2f} each", jumps, laterHit));
     }
@@ -105,7 +105,7 @@ void CalcContext::projectileHits() {
     // "Returning Projectile Damage" scales only the returning ones.
     // A return chance (owner: any return means they hit again): that share of the projectiles comes back.
     const double returning = flagSet("ReturningProjectiles") ? 1.0 : std::clamp(base("ReturnChance") / 100.0, 0.0, 1.0);
-    if ((s.tags & bit(SkillTag::Projectile)) && !s.cannotReturn && returning > 0.0) {
+    if ((s.tags & bit(SkillTag::Projectile)) && !s.projectiles.cannotReturn && returning > 0.0) {
         const double back = returning * db.more({"ReturningProjectileDamage"}, ctx);
         r.hitsPerCast *= 1.0 + back;
         r.breakdown.add("Speed", std::format("Returning Projectiles hit again ({:.0f}% return): x{:.2f} hits' worth per cast",
@@ -118,18 +118,18 @@ void CalcContext::projectileHits() {
 // distance, up to the card's forks in all. "For each Projectile generated by this skill recently" counts the forked
 // ones, not the spear, over the last 4 s (Spell Burst casts included).
 void CalcContext::forkingThunder() {
-    if (s.forks > 0 && s.forkProjectiles > 0.0) {
-        const double perFork = s.forkProjectiles + std::clamp(std::floor(base("ProjectileQuantity")), 0.0, s.forkQuantityCap);
+    if (s.projectiles.forks > 0 && s.projectiles.forkProjectiles > 0.0) {
+        const double perFork = s.projectiles.forkProjectiles + std::clamp(std::floor(base("ProjectileQuantity")), 0.0, s.projectiles.forkQuantityCap);
         double generated = 0.0, forkGeneration = 1.0;
-        for (int i = 0; i < s.forks; ++i) generated += (forkGeneration *= perFork);
+        for (int i = 0; i < s.projectiles.forks; ++i) generated += (forkGeneration *= perFork);
         const double casts = r.castsPerSecond + r.spellBurstsPerSecond * (r.spellBurstCasts - 1.0);
-        if (!cfg.var("remaining forks")) cfg.vars["remaining forks"] = s.forks;
+        if (!cfg.var("remaining forks")) cfg.vars["remaining forks"] = s.projectiles.forks;
         if (!cfg.var("projectiles generated recently"))
             cfg.vars["projectiles generated recently"] = generated * casts * kRecentlySeconds;
         r.breakdown.add("Forks", std::format("{:g} forks of {:g} projectiles: {:g} forked projectiles per cast, {:.1f} in the last "
                                              "{:g} s; the spear hits with {:d} forks left",
-                                             static_cast<double>(s.forks), perFork, generated, generated * casts * kRecentlySeconds,
-                                             kRecentlySeconds, s.forks));
+                                             static_cast<double>(s.projectiles.forks), perFork, generated, generated * casts * kRecentlySeconds,
+                                             kRecentlySeconds, s.projectiles.forks));
     }
 }
 

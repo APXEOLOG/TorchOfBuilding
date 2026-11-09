@@ -24,9 +24,9 @@ void LoadContext::readConfig() {
 
 void LoadContext::enemyConfig() {
     if (cfg.contains("enemy")) {
-        b.enemyResistance = cfg["enemy"].value("resistance", 30.0);
-        b.enemyArmorPhysical = cfg["enemy"].value("armor_physical", 50.0);
-        b.enemyArmorNonPhysical = cfg["enemy"].value("armor_non_physical", 30.0);
+        b.enemy.resistance = cfg["enemy"].value("resistance", 30.0);
+        b.enemy.armorPhysical = cfg["enemy"].value("armor_physical", 50.0);
+        b.enemy.armorNonPhysical = cfg["enemy"].value("armor_non_physical", 30.0);
     }
 }
 

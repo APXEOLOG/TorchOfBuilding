@@ -1680,9 +1680,9 @@ void MainWindow::rebuildConfigPanel() {
     while (flagsForm_->rowCount() > 0) flagsForm_->removeRow(0);
     while (varsForm_->rowCount() > 0) varsForm_->removeRow(0);
     const BuildState& base = state_;
-    enemyRes_->setValue(base.enemyResistance);
-    armorPhys_->setValue(base.enemyArmorPhysical);
-    armorNonPhys_->setValue(base.enemyArmorNonPhysical);
+    enemyRes_->setValue(base.enemy.resistance);
+    armorPhys_->setValue(base.enemy.armorPhysical);
+    armorNonPhys_->setValue(base.enemy.armorNonPhysical);
     QStringList extra, shown;
     for (const auto& l : build_.value("extra_lines", nlohmann::json::array())) extra << QString::fromStdString(l.get<std::string>());
     for (const QString& l : extraLines_->toPlainText().split('\n'))

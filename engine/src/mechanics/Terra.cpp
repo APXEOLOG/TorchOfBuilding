@@ -6,15 +6,15 @@
 namespace tob::calc {
 
 void CalcContext::terra() {
-    double maxCharges = s.terraChargeMax + base("TerraChargeMax");
+    double maxCharges = s.terra.chargeMax + base("TerraChargeMax");
     if (const Mod* cap = db.findOverride("TerraChargeFromSpellBurst", ctx))
         maxCharges += std::min(base("MaxSpellBurst"), cap->value);
     maxCharges = std::max(0.0, maxCharges);
     double speed = 1.0 + db.sum(ModType::Increased, {"TerraChargeSpeed"}, ctx) / 100.0;
     if (const Mod* set = db.findOverride("TerraChargeSpeed", ctx)) speed = db.effectiveValue(*set, ctx) / 100.0;
-    const double restore = speed > 0.0 ? s.terraChargeRestore / speed : 0.0;
+    const double restore = speed > 0.0 ? s.terra.chargeRestore / speed : 0.0;
     const double critShare = base("TerraDurationFromCritRating") / 100.0 * db.sum(ModType::Increased, {"CritRating"}, ctx);
-    const double duration = s.terraDuration *
+    const double duration = s.terra.duration *
                             std::max(0.0, 1.0 + (db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) + critShare) / 100.0) *
                             db.more({"SkillEffectDuration"}, ctx);
     const double reapPct = base("TerraRecastReap");
@@ -46,7 +46,7 @@ void CalcContext::terra() {
         auto chargeTime = [&](std::size_t stacks) {
             if (stacks == 0) return restore;
             const double bonus = bonuses - kGashSpeed * static_cast<double>(stacks);
-            return bonus >= 0.0 ? s.terraChargeRestore / (1.0 + bonus / 100.0) : s.terraChargeRestore * (1.0 - bonus / 100.0);
+            return bonus >= 0.0 ? s.terra.chargeRestore / (1.0 + bonus / 100.0) : s.terra.chargeRestore * (1.0 - bonus / 100.0);
         };
         const bool fixedGap = !castAtFull || cfg.var("terra recast interval").has_value();
         std::vector<double> timers;   // each stack's seconds left, the oldest first
@@ -124,15 +124,15 @@ void CalcContext::terra() {
 // card says additional Cast Speed applies too); the recasts themselves deal no hit (the Terra does the damage).
 // Barrage skills (Fallen Star) also take Barrage Wave Interval (owner); Nether Grasp's interval is fixed (owner).
 void CalcContext::eruptions() {
-    if (s.eruptionInterval > 0.0) {
+    if (s.terra.eruptionInterval > 0.0) {
         const double speedFactor =
-            s.eruptionFixed ? 1.0 : (1.0 + castInc / 100.0) * (s.eruptionMoreCastSpeed ? castMore : 1.0);
-        double interval = s.eruptionInterval;
+            s.terra.eruptionFixed ? 1.0 : (1.0 + castInc / 100.0) * (s.terra.eruptionMoreCastSpeed ? castMore : 1.0);
+        double interval = s.terra.eruptionInterval;
         if (s.tags & bit(SkillTag::Barrage))
             interval *= std::max(0.0, 1.0 + db.sum(ModType::Increased, {"BarrageWaveInterval"}, ctx) / 100.0);
         r.castsPerSecond = interval > 0.0 ? std::min(kMaxActionsPerSecond, speedFactor / interval) : kMaxActionsPerSecond;
         r.breakdown.add("Speed", std::format("Erupts every {:.3g} s{}: {:.3g} per second", interval,
-                                             s.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
+                                             s.terra.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
     }
 }
 

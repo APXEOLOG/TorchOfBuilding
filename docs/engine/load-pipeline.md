@@ -45,7 +45,7 @@ outside the steps read and write (`loadWeaponItem`, `loadTroops`, ...) is not al
 
 - `readConfig` (Config.cpp): writes cfg
 - `weaponConditions` (Gear.cpp): writes Config "holding a one-handed weapon", "holding a shield", "holding a two-handed weapon", "off-hand slot empty", "only 1 ring equipped", "unique type of weapon equipped", "wielding a wand or tin staff"
-- `enemyConfig` (Config.cpp): writes b.enemyArmorNonPhysical, b.enemyArmorPhysical, b.enemyResistance
+- `enemyConfig` (Config.cpp): writes b.enemy.armorNonPhysical, b.enemy.armorPhysical, b.enemy.resistance
 - `talentTrees` (Talents.cpp): writes mods (lines)
 - `heroTraits` (Hero.cpp): writes mods (lines)
 - `wornGear` (Gear.cpp): writes mods (lines); b.auraExtras, b.characterLevel, b.lines; energy, wornItems; reads mods (every line-adding step before it)
@@ -70,7 +70,7 @@ outside the steps read and write (`loadWeaponItem`, `loadTroops`, ...) is not al
 - `empowerUptime` (Skills.cpp): writes Config "crimson tide", "cursed", "warcries cast recently"; mods (lines); b.buffUptimes, b.lines, b.main, b.sealedSkills, b.summonCycles; commandBursts; reads mods (every line-adding step before it). after `activeSkillCards` (b.main, empowerBuffs); `realMainSkill` (EmpowerBuff); `skillSlots` (skills)
 - `bond` (Minions.cpp): writes Config "having bond", "stack of bond"; reads mods (every line-adding step before it). after `empowerUptime` (b.lines)
 - `syntheticTroops` (Minions.cpp): writes Config "command", "synthetic troop max life", "synthetic troop minions"; mods (lines); b.skillLevels; reads mods (every line-adding step before it). after `gearCurses` (Config has synthetic troops); `activeSkillCards` (b.activeSkills); `empowerUptime` (b.main, commandBursts); `passiveSkills` (b.skillLevels); `skillSlots` (skills)
-- `mergingStream` (Minions.cpp): writes mods (lines); b.magiCap, b.magiInMap, b.magusEmpowerDown, b.magusGrowthStages, b.mergedMagus, b.vigilantPlain; reads mods (every line-adding step before it). after `empowerUptime` (b.main); `skillSlots` (skills)
+- `mergingStream` (Minions.cpp): writes mods (lines); b.magi.cap, b.magi.inMap, b.magi.empowerDown, b.magi.growthStages, b.magi.merged, b.magi.vigilantPlain; reads mods (every line-adding step before it). after `empowerUptime` (b.main); `skillSlots` (skills)
 - `situationFlags` (Config.cpp): writes Config "cast terra at full charges", "curses on enemy", "moved recently", "renown stacks", "sentry skill cast recently", "stalker active", "standing still while attacking", "used restoration skill recently", "weakness infiltration minion bug"; mods (lines); reads mods (every line-adding step before it). after `activeSkillCards` (b.curses, b.mobility); `empowerUptime` (b.main); `skillSlots` (skills)
 - `specialAmmoSlots` (Hero.cpp): writes b.skillLevels, b.specialAmmo. after `empowerUptime` (b.main); `skillSlots` (skills)
 - `coldPulseTrait` (Hero.cpp): writes Config "cold pulse hits recently"; b.coldPulse, b.externalAilments; reads mods (every line-adding step before it). after `realMainSkill` (realMain); `skillSlots` (skills)
