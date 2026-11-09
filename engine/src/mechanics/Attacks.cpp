@@ -110,13 +110,13 @@ auto CalcContext::strike(bool log) -> Strike {
     st.speedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
     // A Sentry's Multistrike follow-ups speed up its Cast Frequency instead (ASSUMED).
     if (sentry) st.speedInc = (sentryFrequency(ctx, st.speedInc, 1.0) - 1.0) * 100.0;
-    double mainStat = 0.0;
-    for (const std::string& name : s.mainStats) mainStat += attribute(name);
-    const double common = skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStat / 100.0) *
+    double mainStatSum = 0.0;
+    for (const std::string& name : s.mainStats) mainStatSum += attribute(name);
+    const double common = skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStatSum / 100.0) *
                           multipleDamage;
     const bool noCritDamage = flagSet("NoCritDamage");   // crits at x1 (owner, 2026-11-03)
     const double critMultiplier = noCritDamage ? 1.0 : 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
-    const double onCrit = noCritDamage ? 1.0 : db.more({"CritHitDamage", "CritDamageTaken"}, ctx);
+    const double critHitMore = noCritDamage ? 1.0 : db.more({"CritHitDamage", "CritDamageTaken"}, ctx);
 
     // Both hands attack at the average of the weapons' speeds (owner's sheet: 1.35 and 1.46 swords give
     // 1.405 x bonuses on each hand, whichever hand holds which).
@@ -208,7 +208,7 @@ auto CalcContext::strike(bool log) -> Strike {
             r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
             if (&w == &weapons.front()) r.critChance = chance;
             r.critMultiplier = critMultiplier;
-            r.critHitRatio = critMultiplier * onCrit;
+            r.critHitRatio = critMultiplier * critHitMore;
         }
         st.damage += hit / static_cast<double>(weapons.size());
         st.erosion += erosion / static_cast<double>(weapons.size());
@@ -322,7 +322,7 @@ double CalcContext::extraTime(double speedInc) {
 // A Multistrike's extra attacks advance the combo: each one is the next stage.
 SkillDpsResult CalcContext::comboAttack() {
     const std::vector<MainSkill::AttackComponent>& stages = s.attackComponents;
-    const std::size_t n = stages.size();
+    const std::size_t stageCount = stages.size();
     int starters = 0;
     for (const auto& st : stages) starters += st.name.starts_with("combo starter") ? 1 : 0;
     // Each Starter gains 1 Combo Point before "+N Combo Points gained from Combo Starters" (owner: a plain
@@ -343,21 +343,21 @@ SkillDpsResult CalcContext::comboAttack() {
     // Mark (Spectral Slash, owner's tooltip): +30% additional damage taken from this skill for 5 s, put on by
     // a stage's hit and removed when the combo ends, so it covers the later stages of every combo.
     // ASSUMED: the hit that inflicts it does not benefit from it.
-    std::size_t markedFrom = n;
-    for (std::size_t i = 0; i < n; ++i)
+    std::size_t markedFrom = stageCount;
+    for (std::size_t i = 0; i < stageCount; ++i)
         if (stages[i].inflictsMark) {
             markedFrom = i + 1;
             break;
         }
-    if (markedFrom < n) {
+    if (markedFrom < stageCount) {
         Mod m = builtin("DamageTaken", ModType::Additional, kMarkDamageTaken, "Spectral Slash's Mark");
         m.conditions.push_back({"spectral slash mark"});
         db.add(m);
     }
     const bool markedAnyway = cfg.flag("marked");   // plain or Enhanced Mark from another source
 
-    std::vector<double> damage(n), time(n), hits(n), extra(n), gained(n, 1.0);
-    for (std::size_t i = 0; i < n; ++i) {
+    std::vector<double> damage(stageCount), time(stageCount), hits(stageCount), extra(stageCount), gained(stageCount, 1.0);
+    for (std::size_t i = 0; i < stageCount; ++i) {
         const auto& st = stages[i];
         const bool starter = st.name.starts_with("combo starter");
         const std::string stageFlag = starter ? "combo starter" : "combo finisher";
@@ -410,7 +410,7 @@ SkillDpsResult CalcContext::comboAttack() {
     // consuming the same points (tlidb Combo manual).
     const int finisherCharges = std::max(0, static_cast<int>(base("ComboFinisherCharges")));
     std::vector<std::size_t> order;
-    for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t i = 0; i < stageCount; ++i) {
         order.push_back(i);
         if (!stages[i].name.starts_with("combo starter"))
             for (int c = 0; c < finisherCharges; ++c) order.push_back(i);
@@ -434,7 +434,7 @@ SkillDpsResult CalcContext::comboAttack() {
     }
     double chainTime = 0.0, chainAttacks = 0.0, chainHits = 0.0, chainDamage = 0.0;
     const int initialCount = static_cast<int>(std::max(0.0, std::floor(base("MultistrikeInitialCount"))));
-    std::vector<double> stageDamage(n, 0.0);
+    std::vector<double> stageDamage(stageCount, 0.0);
     for (std::size_t i = 0; i < len; ++i) {
         for (auto [chain, p] : lengths) {
             for (int k = 0; k < chain; ++k) {
@@ -448,7 +448,7 @@ SkillDpsResult CalcContext::comboAttack() {
             }
         }
     }
-    for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t i = 0; i < stageCount; ++i) {
         const double dps = chainTime > 0 ? stageDamage[i] / chainTime : 0.0;
         r.components.push_back({stages[i].name, dps, true});
         r.breakdown.add("DPS", std::format("{}: {:.4g} DPS", stages[i].name, dps));

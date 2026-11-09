@@ -147,10 +147,10 @@ void CalcContext::euphoria() {
     for (std::size_t i = 0; i < n; ++i) {
         const MainSkill::MinionSkill& ms = s.minions.skills[i];
         if (ms.euphoriaUses <= 0 || perSecond[i] <= 0.0) continue;
-        double hitsPerSecond = 0.0, pen = 0.0;
+        double othersHitRate = 0.0, pen = 0.0;
         for (std::size_t j = 0; j < n; ++j)
-            if (j != i) hitsPerSecond += perSecond[j] * useHits(s.minions.skills[j]);
-        const int steps = std::min(ms.euphoriaUses, static_cast<int>(hitsPerSecond * ms.euphoriaSeconds));
+            if (j != i) othersHitRate += perSecond[j] * useHits(s.minions.skills[j]);
+        const int steps = std::min(ms.euphoriaUses, static_cast<int>(othersHitRate * ms.euphoriaSeconds));
         double sum = 0.0;
         for (int k = 0; k < steps; ++k) sum += std::max(0.0, ms.euphoriaPct - ms.euphoriaStep * k);
         for (const Mod& m : ms.buffs)
@@ -158,9 +158,9 @@ void CalcContext::euphoria() {
         const double uptime = std::min(1.0, perSecond[i] * ms.euphoriaSeconds);
         const double left = 100.0 - build.enemy.resistance;
         const double together = left > 0.0 ? (left + pen) / (left + pen * uptime) : 1.0;
-        const double average = sum / (hitsPerSecond / perSecond[i]) * together;
+        const double average = sum / (othersHitRate / perSecond[i]) * together;
         r.breakdown.add("Troops", std::format("Euphoria: {} hits a cycle take {:g}% of steps: +{:.1f}% additional Hit Damage on average",
-                                              std::lround(hitsPerSecond / perSecond[i]), sum, average));
+                                              std::lround(othersHitRate / perSecond[i]), sum, average));
         for (std::size_t j = 0; j < n; ++j)
             if (j != i) {
                 Mod m = builtin("HitDamage", ModType::Additional, average, ms.name);

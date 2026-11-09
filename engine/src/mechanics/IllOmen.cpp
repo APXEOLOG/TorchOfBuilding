@@ -20,13 +20,13 @@ void CalcContext::illOmenRounds() {
         const int start = static_cast<int>(std::clamp(base("IllOmenMinStacks"), 0.0, kIllOmenMaxStacks - 1.0));
         const double extraAt = base("IllOmenExtraStackAt");
         double sum = 0.0;
-        for (int n = start; n < static_cast<int>(kIllOmenMaxStacks); ++n) {
-            if (extraAt > 0.0 && n == static_cast<int>(extraAt)) {
+        for (int stackIndex = start; stackIndex < static_cast<int>(kIllOmenMaxStacks); ++stackIndex) {
+            if (extraAt > 0.0 && stackIndex == static_cast<int>(extraAt)) {
                 omenRound.extra += 1.0;
                 continue;
             }
             omenRound.dotStacks += 1.0;
-            sum += n;
+            sum += stackIndex;
         }
         omenRound.held = omenRound.dotStacks > 0.0 ? sum / omenRound.dotStacks : 0.0;
     }

@@ -291,7 +291,7 @@ void CalcContext::trueFlame() {
 // shotgunShare: the average damage of a landing hit after the Shotgun falloff (in-game tooltip: it applies to ailment
 // damage too). Only Wilt's independent stacks keep each hit's own value; Ignite and Trauma keep their strongest
 // instance, the first full-damage one (owner).
-TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAddedAvg, double shotgunShare) {
+TOB_NOINLINE void CalcContext::addAilments(double hitsPerSec, double flatAddedAvg, double shotgunShare) {
     // Affliction: +1% additional damage over time taken per point, max 100, scaled by Affliction Effect.
     double affliction = 0.0;
     if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
@@ -331,21 +331,21 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
                   db.more({"AfflictionEffect"}, ctx);
     // Skill level and main stats scale ailment damage like hits (confirmed). The flat-damage share
     // is not scaled by added damage effectiveness (owner's best guess, untested).
-    double mainStat = 0.0;
-    for (const std::string& st : s.mainStats) mainStat += attribute(st);
+    double mainStatSum = 0.0;
+    for (const std::string& st : s.mainStats) mainStatSum += attribute(st);
     const double skillFactor =
-        skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStat / 100.0);
+        skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStatSum / 100.0);
 
     std::map<std::string, double> inflictRate;   // ailment -> applications a second, for "Reaps ... when inflicting X"
     for (const AilmentDef& a : kAilments) {
         if ((noElementalAilments || flagSet("CannotInflictIgnite")) && std::string_view(a.name) == "ignite") continue;
         if (flagSet("CannotInflictWilt") && std::string_view(a.name) == "wilt") continue;
         if (flagSet("CannotInflictTrauma") && std::string_view(a.name) == "trauma") continue;
-        const double baseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 * db.more({"AilmentBaseMore"}, ctx) +
+        const double ailmentBaseAvg = (groupSum("AilmentBaseMin", a.name) + groupSum("AilmentBaseMax", a.name)) / 2.0 * db.more({"AilmentBaseMore"}, ctx) +
                                flatAddedAvg * (groupSum("AilmentFromFlatMin", a.name) +
                                                groupSum("AilmentFromFlatMax", a.name)) / 200.0;   // average of the A%-B% range (confirmed)
         const double chance = std::clamp(groupSum("AilmentChance", a.name) / 100.0, 0.0, 1.0);
-        if (baseAvg <= 0.0 || chance <= 0.0) continue;
+        if (ailmentBaseAvg <= 0.0 || chance <= 0.0) continue;
 
         // Ailment Duration, plus that ailment's own ("+50% Ignite Duration", owner); additional ones multiply.
         double durationInc = 1.0, durationMore = 1.0;
@@ -357,8 +357,8 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
         durationInc *= durationMore;
         const double maxStacks = a.maxStacks + groupSum("AilmentLimit", a.name);
         const double perApplication = 1.0 + groupSum("AilmentExtraStacks", a.name);
-        const double applied = hitsPerSecond * chance * perApplication * a.duration * durationInc;
-        inflictRate[a.name] = hitsPerSecond * chance;
+        const double applied = hitsPerSec * chance * perApplication * a.duration * durationInc;
+        inflictRate[a.name] = hitsPerSec * chance;
         double stacks = std::min(maxStacks, applied);
         // "+150% additional Wilt Duration if enemies' Wilt stacks are less than 30" (owner, 2026-11-03: a longer Wilt
         // holds more stacks): the longer duration builds the stacks up to that count and no further.
@@ -383,16 +383,16 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
         // Spell damage mods (increased and additional) do not apply to ailments (confirmed by testing).
         dotCtx.skillTags &= ~bit(SkillTag::Spell);
         // Hit-only mods ("HitDamage") are left out; generic, type, DoT, ailment and per-ailment mods apply.
-        const double inc = db.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
+        const double ailmentIncreased = db.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
         const double more = db.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
-        double v = baseAvg * stacks * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
+        double v = ailmentBaseAvg * stacks * skillFactor * (1.0 + ailmentIncreased / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                    afflictionFactor * (std::string_view(a.name) == "wilt" ? shotgunShare : 1.0);
         if (a.type != DamageType::Physical)
             v *= 1.0 - (enemyRes(db, dotCtx)) / 100.0;
-        r.ailments.push_back({a.name, v, stacks, baseAvg});
+        r.ailments.push_back({a.name, v, stacks, ailmentBaseAvg});
         r.breakdown.add("Ailments", std::format("{}: base {:.4g}/s, {:.2f} stacks, +{:.0f}% inc, x{:.3f} additional, "
                                                 "affliction x{:.2f} -> {:.4g} DPS",
-                                                a.name, baseAvg, stacks, inc, more, afflictionFactor, v));
+                                                a.name, ailmentBaseAvg, stacks, ailmentIncreased, more, afflictionFactor, v));
         r.dps += v;
     }
 
@@ -404,9 +404,9 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
     if (s.dotPerSecond > 0.0) {
         EvalContext dotCtx = ctx;
         dotCtx.damageTypes = bit(s.damageType);
-        const double inc = db.sum(ModType::Increased, {"Damage", "DotDamage"}, dotCtx);
+        const double dotIncreased = db.sum(ModType::Increased, {"Damage", "DotDamage"}, dotCtx);
         const double more = db.more({"Damage", "DotDamage"}, dotCtx);
-        double v = s.dotPerSecond * skillFactor * (1.0 + inc / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
+        double v = s.dotPerSecond * skillFactor * (1.0 + dotIncreased / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
                    afflictionFactor;
         // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
         if (s.dotRandomRoll) v *= 0.5 + rollShare(ctx);
@@ -417,17 +417,17 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
         r.ailments.push_back({s.name, v, 1.0, s.dotPerSecond});
         r.breakdown.add("Damage over time", std::format("{}: {:.4g}/s, +{:.0f}% inc, x{:.3f} additional, affliction "
                                                         "x{:.2f} -> {:.4g} DPS",
-                                                        s.name, s.dotPerSecond, inc, more, afflictionFactor, v));
+                                                        s.name, s.dotPerSecond, dotIncreased, more, afflictionFactor, v));
         r.dps += v;
     }
 
     // --- Burning Shot's explosion ----------------------------------------------------------------
-    if (explosion && hitsPerSecond > 0.0) {
+    if (explosion && hitsPerSec > 0.0) {
         double igniteDps = 0.0;
         for (const AilmentDps& a : r.ailments)
             if (a.name == "ignite") igniteDps = a.dps;
         const double cooldown = std::stod(explosion->group);
-        const double rate = cooldown > 0.0 ? std::min(hitsPerSecond, 1.0 / cooldown) : hitsPerSecond;
+        const double rate = cooldown > 0.0 ? std::min(hitsPerSec, 1.0 / cooldown) : hitsPerSec;
         const double more = db.more({"ExplosionDamage"}, ctx);
         const double v = explosion->value / 100.0 * igniteDps * more * rate;
         if (v > 0.0) {
@@ -482,7 +482,7 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
             if (only.empty() || a.name == only) reaped += a.dps * durationScale(a.name);
         // How often the trigger happens on its own (per target).
         double triggerRate = 0.0;
-        if (trigger == "hit") triggerRate = hitsPerSecond;
+        if (trigger == "hit") triggerRate = hitsPerSec;
         // "when inflicting Ignite": each hit that inflicts it; "an Ailment": any damaging one (ASSUMED: Frostbite,
         // Numbed and the like are left out, and the most frequent one stands for all).
         else if (trigger.starts_with("inflict:")) {
@@ -517,7 +517,7 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSecond, double flatAdde
 // --- Deterioration: True Damage equal to 60% of each hit's erosion damage, 1 s later -----------
 // Confirmed: base chance 0%; uses the hit's erosion damage after mitigation and all multipliers;
 // only Deterioration-specific mods scale it; each stack (up to 99) is independent.
-TOB_NOINLINE void CalcContext::addDeterioration(double erosionHitDps, double hitsPerSecond) {
+TOB_NOINLINE void CalcContext::addDeterioration(double erosionHitDps, double hitRate) {
     const double chance = std::clamp(base("DeteriorationChance") / 100.0, 0.0, 1.0);
     if (erosionHitDps <= 0.0 || chance <= 0.0) return;
     // Ruinous Star: "Skills not enhanced by Obliterate cannot inflict Deterioration". This pass is blended by the share of
@@ -527,13 +527,13 @@ TOB_NOINLINE void CalcContext::addDeterioration(double erosionHitDps, double hit
     // "For every stack of Wilt inflicted recently" (Evanescence): the Wilt stacks of the last 4 s, from the hits'
     // Wilt chance and extra stacks (owner).
     if (!cfg.var("wilt stacks recently"))
-        cfg.vars["wilt stacks recently"] = hitsPerSecond * std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0) *
+        cfg.vars["wilt stacks recently"] = hitRate * std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0) *
                                            (1.0 + groupSum("AilmentExtraStacks", "wilt")) * kRecentlySeconds;
     const double stacksPerHit = chance * (1.0 + base("DeteriorationExtraStacks"));
-    r.deteriorationStacksPerSecond = hitsPerSecond * stacksPerHit;
+    r.deteriorationStacksPerSecond = hitRate * stacksPerHit;
     const double duration = 1.0 * (1.0 + db.sum(ModType::Increased, {"DeteriorationDuration"}, ctx) / 100.0) *
                             db.more({"DeteriorationDuration"}, ctx);
-    const double active = hitsPerSecond * stacksPerHit * duration * enhanced;
+    const double active = hitRate * stacksPerHit * duration * enhanced;
     // Ruinous Star (owner, 2026-11-05): instead of paying out at the end, a stack deals its 60% once per tick while it lasts,
     // each tick's increment adding: 1, 1.3, 1.6, 1.9 and 2.2 times at +30%. 1 s is 3 ticks; Duration lines reach the rest.
     double ticks = 1.0;

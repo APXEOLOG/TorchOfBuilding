@@ -85,7 +85,7 @@ std::pair<double, std::string> CalcContext::groupOf(std::string_view stat) {
 
 TOB_NOINLINE auto CalcContext::escapistRates(double burstsPerSecond, double casts, double overloads) -> EscapistRates {
     EscapistRates e;
-    const double n = std::floor(base("MaxSpellBurst"));
+    const double maxBursts = std::floor(base("MaxSpellBurst"));
     e.whimsyEssence = base("WhimsyEssenceRegen") * (1.0 + db.sum(ModType::Increased, {"WhimsyEssenceRecovery"}, ctx) / 100.0);
     const auto [onBurst, onGroup] = groupOf("WhimsyOnBurst");
     const auto [perCharges, perGroup] = groupOf("WhimsyPerBurstCharges");
@@ -94,7 +94,7 @@ TOB_NOINLINE auto CalcContext::escapistRates(double burstsPerSecond, double cast
         const double interval = std::atof(onGroup.c_str());
         const double step = std::max(1.0, std::atof(perGroup.c_str()));
         auto restore = [&](double charges) { return onBurst + perCharges * std::floor(charges / step); };
-        const double perActivation = (burstsPerSecond * restore(n) + overloads * restore(kOverloadBurstMultiple * n)) / activations;
+        const double perActivation = (burstsPerSecond * restore(maxBursts) + overloads * restore(kOverloadBurstMultiple * maxBursts)) / activations;
         e.whimsyEssence += perActivation * (interval > 0.0 ? std::min(activations, 1.0 / interval) : activations);
     }
     const auto [flashChance, flashGroup] = groupOf("FlashWhimsyChance");

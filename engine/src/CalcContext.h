@@ -284,7 +284,7 @@ struct CalcContext {
     void spellSentries();
     double demolisherSpeed();
     double sentryFrequency(const EvalContext& c, double speedInc, double speedMore);
-    double sentryDemolisher(double castsPerSecond);
+    double sentryDemolisher(double castRate);
 
     // --- IllOmen.cpp ----------------------------------------------------------------------------------------
     bool illOmen{};
@@ -374,8 +374,8 @@ struct CalcContext {
     double frostbiteEffect(const EvalContext& c);
     double groupSum(std::string_view stat, const std::string& group);
     double rampAverage(double rampTime);
-    void addAilments(double hitsPerSecond, double flatAddedAvg, double shotgunShare = 1.0);
-    void addDeterioration(double erosionHitDps, double hitsPerSecond);
+    void addAilments(double hitsPerSec, double flatAddedAvg, double shotgunShare = 1.0);
+    void addDeterioration(double erosionHitDps, double hitRate);
 
     // --- Legendaries.cpp ------------------------------------------------------------------------------------
     bool saints{};

@@ -13,9 +13,9 @@ namespace tob::calc {
 void CalcContext::shadowAttacks() {
     const double shadows = std::max(0.0, base("ShadowQuantity"));
     if (shadows > 0.0) {
-        const double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, ctx);
-        const double shadowScale = (1.0 + (inc + db.sum(ModType::Increased, {"ShadowDamage"}, ctx)) / 100.0) /
-                                   (1.0 + inc / 100.0) * db.more({"ShadowDamage"}, ctx);
+        const double hitInc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, ctx);
+        const double shadowScale = (1.0 + (hitInc + db.sum(ModType::Increased, {"ShadowDamage"}, ctx)) / 100.0) /
+                                   (1.0 + hitInc / 100.0) * db.more({"ShadowDamage"}, ctx);
         // A fractional count (a chance for more Shadows, averaged) fills the first, full-damage Shadow first.
         const double weight = (std::min(shadows, 1.0) + kShadowLaterHit * std::max(0.0, shadows - 1.0)) * shadowScale;
         // Recourse (owner): every hit adds a stack, and each Nth hit is a Shadow's with the bonus: per cast,

@@ -139,17 +139,17 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
             for (const auto& l : block) {
                 std::smatch dm;
                 const std::string text = l.is_string() ? l.get<std::string>() : "";
-                const std::string n = normalizeText(text);
-                if (std::regex_search(n, dm, kFalloff)) falloff = std::stod(dm[1].str());
-                if (count <= 1.0 && std::regex_search(n, dm, kCount)) count = std::stod(dm[1].str());
-                if (std::regex_match(n, dm, kNext)) {
+                const std::string normalized = normalizeText(text);
+                if (std::regex_search(normalized, dm, kFalloff)) falloff = std::stod(dm[1].str());
+                if (count <= 1.0 && std::regex_search(normalized, dm, kCount)) count = std::stod(dm[1].str());
+                if (std::regex_match(normalized, dm, kNext)) {
                     m.nextBonusPct = std::stod(dm[1].str());
                     m.nextSkill = dm[2].str();
                 }
                 // "Gains a buff when casting this skill: +50% additional damage dealt. Lasts 5 s": on the troop for its
                 // share of the time (owner, 2026-11-03). Its damage and crit lines; Skill Area and Max Damage do nothing.
-                if (n.starts_with("gains a buff when casting this skill:")) {
-                    std::string buff = std::regex_replace(n, kBuffLasts, " for $1 s");
+                if (normalized.starts_with("gains a buff when casting this skill:")) {
+                    std::string buff = std::regex_replace(normalized, kBuffLasts, " for $1 s");
                     buff = std::regex_replace(buff, kDealt, " damage");
                     for (const Mod& mod : parseModLine(buff, "Minion skill: " + name).mods)
                         if (mod.castBuffSeconds > 0.0 && (mod.stat == "Damage" || mod.stat == "HitDamage" ||
@@ -158,9 +158,9 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
                 }
                 // Its own lines: "+100% Wilt Chance for this skill and adds 5 - 5 Base Wilt Damage" is two.
                 static const std::regex kAndAdds(R"( and (adds .+)$)");
-                if (!n.ends_with(":") && !n.starts_with("gains a buff") && !std::regex_search(text, kDeals)) {
-                    std::vector<std::string> parts{n};
-                    if (std::regex_search(n, dm, kAndAdds)) parts = {n.substr(0, dm.position(0)), dm[1].str()};
+                if (!normalized.ends_with(":") && !normalized.starts_with("gains a buff") && !std::regex_search(text, kDeals)) {
+                    std::vector<std::string> parts{normalized};
+                    if (std::regex_search(normalized, dm, kAndAdds)) parts = {normalized.substr(0, dm.position(0)), dm[1].str()};
                     for (const std::string& part : parts)
                         for (const Mod& mod : parseModLine(part, "Minion skill: " + name).mods)
                             if (mod.stat == "ConvertDamage" || mod.stat == "AilmentChance" || mod.stat == "AilmentBaseMin" ||
@@ -169,7 +169,7 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
                                 (mod.stat == "Damage" && mod.per && mod.per->var == "additional beams"))
                                 m.own.push_back(mod);
                 }
-                if (std::regex_search(n, kPersistent)) m.persistent = true;
+                if (std::regex_search(normalized, kPersistent)) m.persistent = true;
                 if (m.baseDamagePct <= 0.0 && std::regex_search(text, dm, kDeals)) {
                     if (const auto t = damageTypeMaskFromString(normalizeText(dm[1].str())))
                         for (DamageType d : kAllDamageTypeList)

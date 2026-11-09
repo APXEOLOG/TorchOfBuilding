@@ -38,7 +38,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
     auto ofType = [](DamageType t) -> Filter { return [t](const Mod& m) { return (m.damageTypes & bit(t)) != 0; }; };
     auto num = [](double v, int decimals) { return std::format("{:.{}f}", v, decimals); };
     // Like the sheet: "534%", "119883%", "17.5%".
-    auto pct = [](double v) { return std::abs(v) >= 1000.0 ? std::format("{:.0f}%", v) : std::format("{:.4g}%", v); };
+    auto pctText = [](double v) { return std::abs(v) >= 1000.0 ? std::format("{:.0f}%", v) : std::format("{:.4g}%", v); };
     // Like the sheet's damage ranges: "20.3M".
     auto compact = [](double v) {
         static const std::pair<double, const char*> kUnits[] = {{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}};
@@ -73,12 +73,12 @@ TOB_NOINLINE void CalcContext::fillSheet() {
     auto bonusRow = [&](const std::string& group, const std::string& name, ModType type,
                         std::initializer_list<std::string_view> stats, const EvalContext& c, const Filter& only = {}) {
         SheetStat& row = add(group, name, "");
-        row.value = pct(sources(row, type, stats, c, true, only));
+        row.value = pctText(sources(row, type, stats, c, true, only));
     };
     // An additional bonus: the product of its Additional and Bucket sources, shown as a percentage like the sheet.
     auto additionalRow = [&](const std::string& group, const std::string& name, std::initializer_list<std::string_view> stats,
                              const EvalContext& c, const Filter& only = {}) {
-        SheetStat& row = add(group, name, pct((db.more(stats, c, only) - 1.0) * 100.0));
+        SheetStat& row = add(group, name, pctText((db.more(stats, c, only) - 1.0) * 100.0));
         sources(row, ModType::Additional, stats, c, true, only);
         sources(row, ModType::Bucket, stats, c, true, only);
     };
@@ -106,7 +106,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         // Mercury's +25% read +650%).
         if (trinity > 0.0 && t != DamageType::Physical && t != DamageType::Erosion) {
             SheetStat& row = r.sheet.back();
-            row.value = pct((db.more({"Damage", "HitDamage"}, typedCtx(t), ofType(t)) * trinity - 1.0) * 100.0);
+            row.value = pctText((db.more({"Damage", "HitDamage"}, typedCtx(t), ofType(t)) * trinity - 1.0) * 100.0);
             row.sources.push_back({"Law of Trinity", std::format("x{:g}", trinity)});
         }
     }
@@ -143,7 +143,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
     }
     {
         SheetStat& row = add("Damage", kind + " Critical Strike Rating Bonus", "");
-        row.value = pct(sources(row, ModType::Increased, {"CritRating"}, ctx, true));
+        row.value = pctText(sources(row, ModType::Increased, {"CritRating"}, ctx, true));
         sources(row, ModType::Additional, {"CritRating"}, ctx, true);
     }
     {
@@ -288,8 +288,8 @@ TOB_NOINLINE void CalcContext::fillSheet() {
                 .sources.push_back({"The longer of the cooldown and the cast time", ""});
             SheetStat& crit = add(group, "Critical Strike Chance",
                                   r.vendettaCrit > constants::kMaxCritChance
-                                      ? std::format("{} ({})", pct(constants::kMaxCritChance * 100.0), pct(r.vendettaCrit * 100.0))
-                                      : pct(r.vendettaCrit * 100.0));
+                                      ? std::format("{} ({})", pctText(constants::kMaxCritChance * 100.0), pctText(r.vendettaCrit * 100.0))
+                                      : pctText(r.vendettaCrit * 100.0));
             crit.sources.push_back({"The main hand's rating with your Critical Strike Rating bonuses (an attack's)", ""});
             SheetStat& trig = add(group, "Main skill casts per Vendetta", std::format("{:.3f}", r.vendettaTriggers));
             trig.sources.push_back({"Base", "1"});
@@ -301,7 +301,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
             }
             add(group, "Triggered casts per second", std::format("{:.3f}", r.vendettaTriggers / std::max(0.01, r.vendettaInterval)));
             if (const auto up = cfg.var("incisive uptime"); up && flagSet("IncisiveSource"))
-                add(group, "Incisive uptime", pct(*up * 100.0)).sources.push_back({"Its duration / the time between Vendettas, at most 100%", ""});
+                add(group, "Incisive uptime", pctText(*up * 100.0)).sources.push_back({"Its duration / the time between Vendettas, at most 100%", ""});
         }
         SheetStat& row = add(group, "Vendetta Skill Area", "");
         double total = sources(row, ModType::Increased, {"VendettaArea"}, vendetta, true);
@@ -313,7 +313,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
                 total += shared;
                 row.sources.push_back({m.source, std::format("{:+.4g}% ({:g}% of {:+.4g}% Skill Area, up to {:g}%)", shared, m.value, area, cap)});
             }
-        row.value = pct(total);
+        row.value = pctText(total);
         // Its radius: the card's 9 m (owner) for Skill Area x (1 + bonuses) x additional (tlidb's Area manual).
         // Skill Area scales the radius directly (owner, 2026-11-08).
         if (build.vendetta.radius > 0.0) {

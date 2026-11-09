@@ -9,8 +9,8 @@ namespace tob::calc {
 // line at that share for DoT (owner, 2026-11-01).
 void CalcContext::bonusShares() {
     if (const double share = base("MaxDamageToDot") / 100.0; share > 0.0) {
-        if (const double inc = db.sum(ModType::Increased, {"MaxDamage"}, ctx); inc != 0.0)
-            db.add(builtin("DotDamage", ModType::Increased, share * inc, "Max Damage bonuses"));
+        if (const double maxDamageInc = db.sum(ModType::Increased, {"MaxDamage"}, ctx); maxDamageInc != 0.0)
+            db.add(builtin("DotDamage", ModType::Increased, share * maxDamageInc, "Max Damage bonuses"));
         for (const auto& c : db.contributions(ModType::Additional, {"MaxDamage"}, ctx))
             db.add(builtin("DotDamage", ModType::Additional, share * c.value, "Max Damage: " + c.mod->source));
     }

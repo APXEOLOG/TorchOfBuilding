@@ -393,11 +393,11 @@ void CalcContext::spellDps() {
     }
     {
         // Spells: added flat damage is the flat added damage only (tlidb). Every projectile hit rolls.
-        EvalContext allTypes = ctx;
-        allTypes.damageTypes = kAllDamageTypesMask;
-        const double flat =
-            (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
-        addAilments(landingHits * r.tangles, flat, landingHits > 0.0 ? (castsLanding * firstHits + extraAilmentHits) / landingHits : 1.0);
+        EvalContext allTypesCtx = ctx;
+        allTypesCtx.damageTypes = kAllDamageTypesMask;
+        const double flatAvg =
+            (db.sum(ModType::Base, {"AddedDamageMin"}, allTypesCtx) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypesCtx)) / 2.0;
+        addAilments(landingHits * r.tangles, flatAvg, landingHits > 0.0 ? (castsLanding * firstHits + extraAilmentHits) / landingHits : 1.0);
     }
 
     for (const DpsFactor& f : r.factors) r.breakdown.add("Hit", std::format("{}: x{:.3f}", f.name, f.value));

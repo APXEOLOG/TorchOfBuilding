@@ -246,16 +246,16 @@ void CalcContext::skillCosts() {
     if (!cfg.var("mana consumed recently"))
         cfg.vars["mana consumed recently"] = costsLife ? 0.0 : skillCost * cfg.var("casts per second").value_or(r.castsPerSecond) * kRecentlySeconds;
     if (!cfg.var("life consumed recently")) {
-        double perCast = 0.0, perSecond = 0.0;
+        double perCast = 0.0, lifePerSecond = 0.0;
         if (const double maxLife = cfg.var("max life").value_or(0.0); costsLife && maxLife > 0.0) perCast += skillCost / maxLife * 100.0;
         for (const Mod& m : db.mods()) {
             if (!db.applies(m, ctx)) continue;
             if (m.stat == "LifeConsumedPerCast") perCast += m.value;
-            else if (m.stat == "LifeConsumedPerSecond") perSecond += m.value;
+            else if (m.stat == "LifeConsumedPerSecond") lifePerSecond += m.value;
         }
         // Casts from the first pass (an attack's rate is worked out later in this one).
         const double casts = cfg.var("casts per second").value_or(r.castsPerSecond);
-        cfg.vars["life consumed recently"] = kRecentlySeconds * (perCast * casts + perSecond);
+        cfg.vars["life consumed recently"] = kRecentlySeconds * (perCast * casts + lifePerSecond);
     }
     if (!cfg.var("life points consumed recently"))
         cfg.vars["life points consumed recently"] = *cfg.var("life consumed recently") / 100.0 * cfg.var("max life").value_or(0.0);

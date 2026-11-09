@@ -13,9 +13,9 @@ void CalcContext::terra() {
     double speed = 1.0 + db.sum(ModType::Increased, {"TerraChargeSpeed"}, ctx) / 100.0;
     if (const Mod* set = db.findOverride("TerraChargeSpeed", ctx)) speed = db.effectiveValue(*set, ctx) / 100.0;
     const double restore = speed > 0.0 ? s.terra.chargeRestore / speed : 0.0;
-    const double critShare = base("TerraDurationFromCritRating") / 100.0 * db.sum(ModType::Increased, {"CritRating"}, ctx);
+    const double critRatingPct = base("TerraDurationFromCritRating") / 100.0 * db.sum(ModType::Increased, {"CritRating"}, ctx);
     const double duration = s.terra.duration *
-                            std::max(0.0, 1.0 + (db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) + critShare) / 100.0) *
+                            std::max(0.0, 1.0 + (db.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) + critRatingPct) / 100.0) *
                             db.more({"SkillEffectDuration"}, ctx);
     const double reapPct = base("TerraRecastReap");
     const double recovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *

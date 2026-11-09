@@ -109,8 +109,8 @@ TOB_NOINLINE std::pair<double, double> CalcContext::burstTiming(double extraMore
         // ASSUMED: the triggered cast is one of the burst casts (as by hand), the attempt always bursts on a dummy,
         // and charge on cast rolls once per trigger: N charges a trigger = N / recharge + chance x stacks x triggers.
         // When that alone would refill it, the rate is unknown and the plain recharge stands.
-        const double n = r.spellBurstCasts;
-        const double triggers = perCast < n ? (n / recharge) / (n - perCast) : 1.0 / recharge;
+        const double burstSize = r.spellBurstCasts;
+        const double triggers = perCast < burstSize ? (burstSize / recharge) / (burstSize - perCast) : 1.0 / recharge;
         recharge = 1.0 / triggers;
         casts = triggers;
     } else if (perCast > 0.0) {

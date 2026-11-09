@@ -73,11 +73,11 @@ double CalcContext::sentryFrequency(const EvalContext& c, double speedInc, doubl
 // (owner, 2026-10-30), so one cast in every interval (shortened by Restoration Speed) consumes a charge and takes the
 // "when Demolisher Charge is consumed" bonuses. ASSUMED: the Sentries share the one charge. The factor on a hit's
 // average damage.
-TOB_NOINLINE double CalcContext::sentryDemolisher(double castsPerSecond) {
+TOB_NOINLINE double CalcContext::sentryDemolisher(double castRate) {
     const double every = base("SentryDemolisherInterval");
-    if (!sentry || every <= 0.0 || castsPerSecond <= 0.0) return 1.0;
+    if (!sentry || every <= 0.0 || castRate <= 0.0) return 1.0;
     const double restore = every / demolisherSpeed();
-    const double share = std::min(1.0, 1.0 / (restore * castsPerSecond));
+    const double share = std::min(1.0, 1.0 / (restore * castRate));
     Config demoCfg = cfg;
     demoCfg.flags["consuming demolisher charge"] = true;
     EvalContext demoCtx = ctx;

@@ -531,28 +531,28 @@ void CalcContext::troopHits() {
         // Minions' Multistrike works as yours (owner, 2026-11-05): a chain's extra attacks deal (1 + increment)^count at
         // +20% Attack Speed, on Attack skills, with no chance unless a line gives it. A cooldown skill's chain costs no time.
         double chainFactor = 1.0;
-        if (const double msChance = std::max(0.0, own.sum(ModType::Base, {"MultistrikeChance"}, mc) / 100.0);
-            msChance > 0.0 && (ms.tags & bit(SkillTag::Attack))) {
-            const double increment = own.sum(ModType::Base, {"MultistrikeIncrement"}, mc) / 100.0 * own.more({"MultistrikeIncrement"}, mc);
+        if (const double multistrikeChance = std::max(0.0, own.sum(ModType::Base, {"MultistrikeChance"}, mc) / 100.0);
+            multistrikeChance > 0.0 && (ms.tags & bit(SkillTag::Attack))) {
+            const double msIncrement = own.sum(ModType::Base, {"MultistrikeIncrement"}, mc) / 100.0 * own.more({"MultistrikeIncrement"}, mc);
             const double initial = std::floor(std::max(0.0, own.sum(ModType::Base, {"MultistrikeInitialCount"}, mc)));
-            const double full = std::floor(msChance), extra = msChance - full;
+            const double full = std::floor(multistrikeChance), extra = multistrikeChance - full;
             // Iron and Bloom (owner, 2026-11-07): a proc gives a strike the damage of the chain's last strike.
             const double proc = std::clamp(own.sum(ModType::Base, {"MaxMultistrikeProc"}, mc) / 100.0, 0.0, 1.0);
             auto chain = [&](double length) {
                 double total = 0.0;
-                const double last = std::pow(1.0 + increment, length - 1.0);
+                const double last = std::pow(1.0 + msIncrement, length - 1.0);
                 for (double k = 0; k < length; ++k) {
-                    const double strike = std::pow(1.0 + increment, std::min(k + initial, length - 1.0));
+                    const double strike = std::pow(1.0 + msIncrement, std::min(k + initial, length - 1.0));
                     total += strike + proc * (last - strike);
                 }
                 return total;
             };
             const double damage = (1.0 - extra) * chain(full + 1.0) + extra * chain(full + 2.0);
             const double speedInc = own.sum(ModType::Increased, {"AttackSpeed", "Speed"}, mc);
-            const double time = 1.0 + msChance * (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed) / 100.0);
+            const double time = 1.0 + multistrikeChance * (1.0 + speedInc / 100.0) / (1.0 + (speedInc + kMultistrikeAttackSpeed) / 100.0);
             chainFactor = ms.cooldown > 0.0 ? damage : damage / time;
-            r.breakdown.add("Troops", std::format("{}: Multistrike {:.0f}%, +{:.1f}% increment: x{:.3f}", ms.name, msChance * 100.0,
-                                                  increment * 100.0, chainFactor));
+            r.breakdown.add("Troops", std::format("{}: Multistrike {:.0f}%, +{:.1f}% increment: x{:.3f}", ms.name, multistrikeChance * 100.0,
+                                                  msIncrement * 100.0, chainFactor));
         }
         perTroop += perSecond[i] * hit * useHits(ms) * next * chainFactor;
         if (i == 0) {
