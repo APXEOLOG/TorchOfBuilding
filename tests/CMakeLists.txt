@@ -17,6 +17,7 @@ add_executable(tob_tests
     test_moddb.cpp
     test_calc.cpp
     test_parser.cpp
+    test_parser_golden.cpp
     test_build.cpp
     test_upgrades.cpp
     no_dialogs.cpp

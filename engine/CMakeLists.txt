@@ -8,6 +8,17 @@ add_library(tob_engine STATIC
     src/Tags.cpp
     src/ModDB.cpp
     src/ModParser.cpp
+    src/ModParserLine.cpp
+    src/ModParserPreprocess.cpp
+    src/ModParserRaw.cpp
+    src/ModParserRulesOffence.cpp
+    src/ModParserRulesDefence.cpp
+    src/ModParserRulesAilments.cpp
+    src/ModParserWholeBlessings.cpp
+    src/ModParserWholeHeroes.cpp
+    src/ModParserWholeMinions.cpp
+    src/ModParserWholeGear.cpp
+    src/ParserRegex.cpp
     src/Calc.cpp
     src/GameData.cpp
     src/Build.cpp
