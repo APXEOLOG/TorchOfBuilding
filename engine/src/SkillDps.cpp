@@ -155,7 +155,7 @@ SkillDpsResult calc::CalcContext::run() {
     bonusShares();   // BonusShares.cpp
     hasten();   // Buffs.cpp
     angerBurst();   // Anger.cpp
-    if (build.vendettaCooldown > 0.0) vendettaSting();   // Vendetta.cpp
+    if (build.vendetta.cooldown > 0.0) vendettaSting();   // Vendetta.cpp
     projectileSpeedShares();   // BonusShares.cpp
     mobilitySkills();   // Speed.cpp
     ferocity();   // Buffs.cpp
@@ -181,11 +181,11 @@ SkillDpsResult calc::CalcContext::run() {
     if (ailments.contains("Numbed")) numbed();   // Ailments.cpp
     ailmentTypeCounts();   // Ailments.cpp
     if (r.frostbiteRating > 0.0) firstFlake();   // EnemyDebuffs.cpp
-    if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minionSkills.empty()) return troopsAndMagi();   // Troops.cpp
+    if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minions.skills.empty()) return troopsAndMagi();   // Troops.cpp
     castRate();   // Speed.cpp
     blessingTriggers();   // Blessings.cpp
     skillBuffStacks();   // Buffs.cpp
-    if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) terra();   // Terra.cpp
+    if ((s.tags & bit(SkillTag::Terra)) && s.terra.chargeMax > 0.0) terra();   // Terra.cpp
     eruptions();   // Terra.cpp
     waveBursts();   // SpellBurst.cpp
     spellSentries();   // Sentries.cpp
@@ -795,10 +795,10 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
 
 static SkillDpsResult mainSkillDpsOnce(const BuildState& build) {
     SkillDpsResult r = magusGrowthAveraged(build);
-    if (build.vigilantPlain && build.main.troops > 1) {
+    if (build.magi.vigilantPlain && build.main.minions.troops > 1) {
         const SkillDpsResult merged = r;
-        const SkillDpsResult plain = magusGrowthAveraged(*build.vigilantPlain);
-        const double t = build.main.troops;
+        const SkillDpsResult plain = magusGrowthAveraged(*build.magi.vigilantPlain);
+        const double t = build.main.minions.troops;
         blendShares(r, {{1.0 / t, merged}, {(t - 1.0) / t, plain}});
         r.breakdown.add("Troops", std::format("Only 1 of {:g} Spirit Magi is Merged: the others {:.4g} DPS as plain Magi", t, plain.dps));
     }

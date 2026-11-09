@@ -36,12 +36,12 @@ void CalcContext::channelling() {
     }
     // Fallen Star (owner, 2026-11-01): each wave of Comets is a fresh wave, so the per-wave increase does not build up;
     // the Comets' hits take the card's 80% of it as increased Hit Damage, a flat bonus on every wave (owner: the card).
-    if (s.barrageWaveToHit > 0.0) {
+    if (s.terra.barrageWaveToHit > 0.0) {
         const double perWave = db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
         if (perWave != 0.0) {
-            db.add(builtin("HitDamage", ModType::Increased, s.barrageWaveToHit * perWave, "Damage increase per wave on Comets"));
+            db.add(builtin("HitDamage", ModType::Increased, s.terra.barrageWaveToHit * perWave, "Damage increase per wave on Comets"));
             r.breakdown.add("DPS", std::format("Comets: +{:g}% Hit Damage ({:g}% of +{:g}% damage increase per wave)",
-                                               s.barrageWaveToHit * perWave, s.barrageWaveToHit * 100.0, perWave));
+                                               s.terra.barrageWaveToHit * perWave, s.terra.barrageWaveToHit * 100.0, perWave));
         }
     }
     cfg.vars["additional max channeled stacks"] = channelled ? base("MaxChanneledStacks") : 0.0;

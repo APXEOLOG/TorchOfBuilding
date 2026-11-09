@@ -43,7 +43,7 @@ SkillDpsResult CalcContext::troopsAndMagi() {
 }
 
 void CalcContext::troopMods() {
-    magus = s.magusStage > 0;
+    magus = s.minions.magusStage > 0;
     // "Spirit Magus Skill Damage" lines (Whirlwind Tango's -60%, the Alchemist's) are the Magi's own, Minion words or not.
     for (const Mod& m : db.mods())
         if ((m.requiredTags & bit(SkillTag::Minion)) || (magus && (m.requiredTags & bit(SkillTag::SpiritMagus))) ||
@@ -60,7 +60,7 @@ void CalcContext::troopMods() {
             own.effectStat.clear();
             own.per = {};
             troopDb.add(std::move(own));
-        } else if (const auto support = s.troopSupportTags.find(m.source); support != s.troopSupportTags.end()) {
+        } else if (const auto support = s.minions.troopSupportTags.find(m.source); support != s.minions.troopSupportTags.end()) {
             // A support on the troop skill needs no Minion words: it applies to the minions' skills with its tags.
             Mod own = m;
             own.requiredTags |= support->second;
@@ -80,17 +80,17 @@ void CalcContext::troopMods() {
             troopDb.add(std::move(m));
         }
     levelFactor = skillLevelDamageMultiplier(s.level);
-    if (magus && !build.magiInMap.empty()) {
+    if (magus && !build.magi.inMap.empty()) {
         std::string out;
-        for (const auto& [name, count] : build.magiInMap) out += std::format("{}{} {}", out.empty() ? "" : ", ", name, count);
-        r.breakdown.add("Troops", std::format("Spirit Magi in the map (at most {}): {}", build.magiCap, out));
+        for (const auto& [name, count] : build.magi.inMap) out += std::format("{}{} {}", out.empty() ? "" : ", ", name, count);
+        r.breakdown.add("Troops", std::format("Spirit Magi in the map (at most {}): {}", build.magi.cap, out));
     }
     if (magus) r.breakdown.add("Troops", std::format("{} Spirit Magi, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Stage {}",
-                                                     s.troops, s.minionBaseDamage, s.level, levelFactor, s.magusStage));
+                                                     s.minions.troops, s.minions.baseDamage, s.level, levelFactor, s.minions.magusStage));
     else r.breakdown.add("Troops", std::format("{} troops, Base Damage {:g} (Lv. {}, x{:.3f} for the levels past 20), Command {:g}",
-                                               s.troops, s.minionBaseDamage, s.level, levelFactor, command));
+                                               s.minions.troops, s.minions.baseDamage, s.level, levelFactor, command));
     troopTags = bit(SkillTag::Minion) | bit(magus ? SkillTag::SpiritMagus : SkillTag::SyntheticTroop);
-    if (s.magusStage >= 5) {
+    if (s.minions.magusStage >= 5) {
         Mod m = builtin("Damage", ModType::Additional, 50.0, "Spirit Magus Stage 5");
         m.requiredTags = troopTags;
         troopDb.add(std::move(m));
@@ -98,7 +98,7 @@ void CalcContext::troopMods() {
 }
 
 void CalcContext::troopUses() {
-    const bool withSummon = std::ranges::any_of(s.minionSkills, [](const MainSkill::MinionSkill& ms) { return ms.withSummon; });
+    const bool withSummon = std::ranges::any_of(s.minions.skills, [](const MainSkill::MinionSkill& ms) { return ms.withSummon; });
     if (const double every = base("TriggerEvery"); every > 0.0) recasts = 1.0 / every;
     else if (withSummon || cfg.flag("recast troop skills at cast speed")) {
         recasts = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx) / 100.0) *
@@ -112,8 +112,8 @@ void CalcContext::troopUses() {
     if (troopCooldown > 0.0 && characterRecovery > 0.0) recasts = std::min(recasts, characterRecovery / troopCooldown);
     recasts = std::max(0.0, cfg.var("troop skill casts per second").value_or(recasts));
     const double atATime = std::max(1.0, 1.0 + base("TroopsSummonedAtATime"));
-    const double resummonCycle = recasts > 0.0 && !s.troopsAutoSummon && s.troops > 0
-                                     ? std::ceil(s.troops / atATime) / recasts : 0.0;
+    const double resummonCycle = recasts > 0.0 && !s.minions.troopsAutoSummon && s.minions.troops > 0
+                                     ? std::ceil(s.minions.troops / atATime) / recasts : 0.0;
     if (recasts > 0.0)
         r.breakdown.add("Troops", std::format("{} cast {:.3g} times a second{}", s.name, recasts,
                                               resummonCycle > 0.0 ? std::format(": each troop resummoned every {:.3g} s ({:g} at a time)",
@@ -123,12 +123,12 @@ void CalcContext::troopUses() {
     life = resummonCycle;
     if (const double lifetime = base("TroopLifetime"); lifetime > 0.0) {
         life = resummonCycle > 0.0 ? std::min(resummonCycle, lifetime) : lifetime;
-        if (!s.troopsAutoSummon) alive = resummonCycle > 0.0 ? life / resummonCycle : 0.0;
+        if (!s.minions.troopsAutoSummon) alive = resummonCycle > 0.0 ? life / resummonCycle : 0.0;
         r.breakdown.add("Troops", std::format("Defeated {:g} s after spawning: each troop up {:.0f}% of the time", lifetime, alive * 100.0));
     }
     // "For every Spider Tank summoned by this skill", Machine Army's "For each Minion on the field": the troops up.
-    cfg.vars.try_emplace("troops summoned", s.troops * alive);
-    cfg.vars.try_emplace("minions on the field", s.troops * alive);
+    cfg.vars.try_emplace("troops summoned", s.minions.troops * alive);
+    cfg.vars.try_emplace("minions on the field", s.minions.troops * alive);
 }
 
 // Back-to-back Enhanced procs share a use (dummy clips, 2026-11-04): k in a row land the hits of k + 1 uses, so a proc
@@ -233,7 +233,7 @@ void CalcContext::troopOverload() {
 
 // Uses a second: cooldown skills whenever ready, the others in the time left.
 void CalcContext::troopRotation() {
-    n = s.minionSkills.size();
+    n = s.minions.skills.size();
     perSecond = std::vector<double>(n, 0.0); speeds = std::vector<double>(n, 0.0); magusCycle = std::vector<double>(n, 0.0);
     // "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal Double Damage" (Mechanical Throne):
     // up min(1, Double Damage hits a second of all the troops x 4 s), from their speeds without it (ASSUMED).
@@ -244,8 +244,8 @@ void CalcContext::troopRotation() {
     if (!onDouble.empty()) {
         double doubles = 0.0;
         for (std::size_t i = 0; i < n; ++i)
-            doubles += s.troops * alive * perSecond[i] * useHits(s.minionSkills[i]) *
-                       std::clamp(troopDb.sum(ModType::Base, {"DoubleDamageChance"}, skillCtx(s.minionSkills[i])) / 100.0, 0.0, 1.0);
+            doubles += s.minions.troops * alive * perSecond[i] * useHits(s.minions.skills[i]) *
+                       std::clamp(troopDb.sum(ModType::Base, {"DoubleDamageChance"}, skillCtx(s.minions.skills[i])) / 100.0, 0.0, 1.0);
         for (const Mod& m : onDouble) {
             const double uptime = std::min(1.0, doubles * m.castBuffSeconds);
             Mod sm = builtin("Speed", ModType::Increased, m.value * uptime, m.source);
@@ -258,27 +258,27 @@ void CalcContext::troopRotation() {
     }
     // The skills' buffs on the troop, up min(1, uses a second x duration) of the time.
     for (std::size_t i = 0; i < n; ++i)
-        for (Mod m : s.minionSkills[i].buffs) {
+        for (Mod m : s.minions.skills[i].buffs) {
             const double uptime = std::min(1.0, perSecond[i] * m.castBuffSeconds);
             m.value *= uptime;
             // A Magus' Empower Skill buff (Gold Rush's Euphoria) takes the Magi's Empower Skill Effect (Source, owner 2026-11-07).
             double effect = 1.0;
-            if (magus && s.minionSkills[i].empower && m.source.starts_with("Minion skill: ")) {
-                const EvalContext mc = skillCtx(s.minionSkills[i]);
+            if (magus && s.minions.skills[i].empower && m.source.starts_with("Minion skill: ")) {
+                const EvalContext mc = skillCtx(s.minions.skills[i]);
                 effect = (1.0 + troopDb.sum(ModType::Increased, {"EmpowerEffect"}, mc) / 100.0) * troopDb.more({"EmpowerEffect"}, mc);
                 m.value *= effect;
             }
             m.castBuffSeconds = 0.0;
             m.requiredTags |= troopTags;
             m.skillScope = s.name;
-            r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time{}", s.minionSkills[i].name, m.stat, uptime * 100.0,
+            r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time{}", s.minions.skills[i].name, m.stat, uptime * 100.0,
                                                   effect != 1.0 ? std::format(", Empower Skill Effect x{:.2f}", effect) : ""));
             troopDb.add(std::move(m));
         }
     if (magus) rotate(false);   // an Empower Skill's speed buff
     for (std::size_t i = 0; i < n; ++i) {
-        if (s.minionSkills[i].enhanced) r.magusEnhancedPerSecond += perSecond[i];
-        if (s.minionSkills[i].ultimate) r.magusUltimatePerSecond += perSecond[i];
+        if (s.minions.skills[i].enhanced) r.magusEnhancedPerSecond += perSecond[i];
+        if (s.minions.skills[i].ultimate) r.magusUltimatePerSecond += perSecond[i];
         r.magusUsesPerSecond += perSecond[i];
     }
 }
@@ -288,7 +288,7 @@ std::ranges::fill(perSecond, 0.0);
 double busy = 0.0;
 double baseUse = 0.0;   // a Magus' Base Skill: seconds a use
 for (std::size_t i = 0; i < n; ++i) {
-    const MainSkill::MinionSkill& ms = s.minionSkills[i];
+    const MainSkill::MinionSkill& ms = s.minions.skills[i];
     const EvalContext mc = skillCtx(ms);
     const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
     speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
@@ -301,7 +301,7 @@ for (std::size_t i = 0; i < n; ++i) {
     if (ms.cooldown <= 0.0 && !ms.withSummon && !ms.enhanced) baseUse = 1.0 / speeds[i];
 }
 for (std::size_t i = 0; i < n; ++i) {
-    const MainSkill::MinionSkill& ms = s.minionSkills[i];
+    const MainSkill::MinionSkill& ms = s.minions.skills[i];
     const EvalContext mc = skillCtx(ms);
     if (ms.withSummon) {
         perSecond[i] = std::min(recasts, speeds[i]);
@@ -339,19 +339,19 @@ for (std::size_t i = 0; i < n; ++i) {
         r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));
 }
 auto filler = [](const MainSkill::MinionSkill& ms) { return ms.cooldown <= 0.0 && !ms.withSummon; };
-const auto fillers = std::ranges::count_if(s.minionSkills, filler);
+const auto fillers = std::ranges::count_if(s.minions.skills, filler);
 // A Magus' uses split by the Enhanced chance, each at its own cast speed.
 double useTime = 0.0;
 auto useShare = [&](const MainSkill::MinionSkill& ms) { return ms.enhanced ? enhancedChance : 1.0 - enhancedChance; };
 if (magus)
     for (std::size_t i = 0; i < n; ++i)
-        if (filler(s.minionSkills[i])) useTime += useShare(s.minionSkills[i]) / speeds[i];
+        if (filler(s.minions.skills[i])) useTime += useShare(s.minions.skills[i]) / speeds[i];
 for (std::size_t i = 0; i < n; ++i)
-    if (filler(s.minionSkills[i])) {
-        perSecond[i] = magus ? (useTime > 0.0 ? std::max(0.0, 1.0 - busy) / useTime * useShare(s.minionSkills[i]) : 0.0)
+    if (filler(s.minions.skills[i])) {
+        perSecond[i] = magus ? (useTime > 0.0 ? std::max(0.0, 1.0 - busy) / useTime * useShare(s.minions.skills[i]) : 0.0)
                              : std::max(0.0, 1.0 - busy) / static_cast<double>(fillers) * speeds[i];
         if (report && !(tango && !cannotUseUltimate))
-            r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", s.minionSkills[i].name, perSecond[i]));
+            r.breakdown.add("Troops", std::format("{} in between: {:.3g} a second", s.minions.skills[i].name, perSecond[i]));
     }
 // Whirlwind Tango (owner, 2026-11-07): with no cooldown, the Merged Magus uses only its Ultimate. Soft Storm: an Ultimate,
 // with no cast time, for every 2 Enhanced Skill uses; the Magus cannot use it itself.
@@ -360,22 +360,22 @@ for (std::size_t i = 0; i < n; ++i)
 if (tango && !cannotUseUltimate) {
     double empowering = 0.0;
     for (std::size_t i = 0; i < n; ++i)
-        if (s.minionSkills[i].empower) empowering += perSecond[i] / speeds[i];
+        if (s.minions.skills[i].empower) empowering += perSecond[i] / speeds[i];
     for (std::size_t i = 0; i < n; ++i)
-        perSecond[i] = s.minionSkills[i].ultimate ? speeds[i] * std::max(0.0, 1.0 - empowering)
-                       : s.minionSkills[i].empower ? perSecond[i] : 0.0;
+        perSecond[i] = s.minions.skills[i].ultimate ? speeds[i] * std::max(0.0, 1.0 - empowering)
+                       : s.minions.skills[i].empower ? perSecond[i] : 0.0;
 }
 if (softStorm > 0.0) {
     double enhanced = 0.0;
     for (std::size_t i = 0; i < n; ++i)
-        if (s.minionSkills[i].enhanced) enhanced += perSecond[i];
+        if (s.minions.skills[i].enhanced) enhanced += perSecond[i];
     for (std::size_t i = 0; i < n; ++i)
-        if (s.minionSkills[i].ultimate) perSecond[i] = enhanced / softStorm;
+        if (s.minions.skills[i].ultimate) perSecond[i] = enhanced / softStorm;
 }
 if (report && merged)
     for (std::size_t i = 0; i < n; ++i)
-        if (s.minionSkills[i].ultimate)
-            r.breakdown.add("Troops", std::format("{}: {:.3g} a second{}", s.minionSkills[i].name, perSecond[i],
+        if (s.minions.skills[i].ultimate)
+            r.breakdown.add("Troops", std::format("{}: {:.3g} a second{}", s.minions.skills[i].name, perSecond[i],
                                                   tango && !cannotUseUltimate ? " (Whirlwind Tango: only the Ultimate)"
                                                   : softStorm > 0.0 ? std::format(" (Soft Storm: every {:g} Enhanced uses)", softStorm) : ""));
 }
@@ -384,23 +384,23 @@ if (report && merged)
 void CalcContext::troopSkillMods() {
     skillDbs = std::vector<ModDB>(n, troopDb);
     for (std::size_t i = 0; i < n; ++i)
-        for (Mod m : s.minionSkills[i].own) {
+        for (Mod m : s.minions.skills[i].own) {
             m.requiredTags |= troopTags;
             m.skillScope = s.name;
             // "For every 1 Beam(s)": the troop's +N Beams (owner, 2026-11-03), steps adding into one bonus.
             if (m.per && m.per->var == "additional beams") {
-                const double beams = std::max(0.0, troopDb.sum(ModType::Base, {"Beams"}, skillCtx(s.minionSkills[i])));
+                const double beams = std::max(0.0, troopDb.sum(ModType::Base, {"Beams"}, skillCtx(s.minions.skills[i])));
                 m.value *= std::floor(beams / std::max(1.0, m.per->per));
                 m.per.reset();
             }
             // "For every +1% Attack Speed" (Towering Mountains; owner, 2026-11-07): ASSUMED the Magus' increased Attack Speed
             // lines (yours with Minion words, its supports'), fractions counted.
             if (m.per && m.per->var == "attack speed") {
-                const double speed = std::max(0.0, troopDb.sum(ModType::Increased, {"AttackSpeed", "Speed"}, skillCtx(s.minionSkills[i])));
+                const double speed = std::max(0.0, troopDb.sum(ModType::Increased, {"AttackSpeed", "Speed"}, skillCtx(s.minions.skills[i])));
                 m.value *= speed / std::max(1e-9, m.per->per);
                 m.per.reset();
                 r.breakdown.add("Troops", std::format("{}: +{:.1f}% additional damage for its +{:g}% Attack Speed",
-                                                                   s.minionSkills[i].name, m.value, speed));
+                                                                   s.minions.skills[i].name, m.value, speed));
             }
             skillDbs[i].add(std::move(m));
         }
@@ -449,7 +449,7 @@ void CalcContext::troopHits() {
     };
     sheetHit = std::vector<double>(n, 0.0); sheetCritChance = std::vector<double>(n, 0.0); sheetCritMultiplier = std::vector<double>(n, 1.0);   // for the sheet below
     for (std::size_t i = 0; i < n; ++i) {
-        const MainSkill::MinionSkill& ms = s.minionSkills[i];
+        const MainSkill::MinionSkill& ms = s.minions.skills[i];
         const ModDB& own = skillDbs[i];
         const EvalContext mc = skillCtx(ms);
         std::vector<Conversion> conv;
@@ -468,7 +468,7 @@ void CalcContext::troopHits() {
         }
         EvalContext tc = mc;
         tc.damageTypes = bit(ms.damageType);
-        const double baseDamage = s.minionBaseDamage * ms.baseDamagePct / 100.0;
+        const double baseDamage = s.minions.baseDamage * ms.baseDamagePct / 100.0;
         DamageByType raw{};
         raw[index(ms.damageType)] = {baseDamage + troopDb.sum(ModType::Base, {"AddedDamageMin"}, tc) * ms.addedDamageEffectiveness,
                                      baseDamage + troopDb.sum(ModType::Base, {"AddedDamageMax"}, tc) * ms.addedDamageEffectiveness};
@@ -507,11 +507,11 @@ void CalcContext::troopHits() {
             v *= 1.0 - enemyArmor(troopDb, t, fc) / 100.0;
             hit += v;
         }
-        const double rating = (s.minionCritRating + troopDb.sum(ModType::Base, {"CritRating"}, mc)) *
+        const double rating = (s.minions.critRating + troopDb.sum(ModType::Base, {"CritRating"}, mc)) *
                               (1.0 + troopDb.sum(ModType::Increased, {"CritRating"}, mc) / 100.0) * troopDb.more({"CritRating"}, mc) +
                               critShare * yourRating;
         const double chance = std::clamp(rating * kCritChancePerRating, 0.0, kMaxCritChance);
-        const double critMultiplier = (s.minionCritDamage + troopDb.sum(ModType::Base, {"CritDamage"}, mc) + critShare * yourCritDamage) / 100.0 *
+        const double critMultiplier = (s.minions.critDamage + troopDb.sum(ModType::Base, {"CritDamage"}, mc) + critShare * yourCritDamage) / 100.0 *
                                       troopDb.more({"CritHitDamage", "CritDamageTaken"}, mc);
         // Fiend Crown (owner, 2026-11-06): a Critical Strike's damage roll is Lucky, min + 2/3 of the range.
         double luckyRoll = 1.0;
@@ -525,9 +525,9 @@ void CalcContext::troopHits() {
         // Blitz Strike's bonus on the next Burst Hammer: the share of Burst Hammers that follow one.
         double next = 1.0;
         for (std::size_t j = 0; j < n; ++j)
-            if (s.minionSkills[j].nextBonusPct > 0.0 && perSecond[i] > 0.0 &&
-                normalizeText(s.minionSkills[j].nextSkill) == normalizeText(ms.name))
-                next *= 1.0 + s.minionSkills[j].nextBonusPct / 100.0 * std::min(1.0, perSecond[j] / perSecond[i]);
+            if (s.minions.skills[j].nextBonusPct > 0.0 && perSecond[i] > 0.0 &&
+                normalizeText(s.minions.skills[j].nextSkill) == normalizeText(ms.name))
+                next *= 1.0 + s.minions.skills[j].nextBonusPct / 100.0 * std::min(1.0, perSecond[j] / perSecond[i]);
         // Minions' Multistrike works as yours (owner, 2026-11-05): a chain's extra attacks deal (1 + increment)^count at
         // +20% Attack Speed, on Attack skills, with no chance unless a line gives it. A cooldown skill's chain costs no time.
         double chainFactor = 1.0;
@@ -565,7 +565,7 @@ void CalcContext::troopHits() {
                                               critMultiplier, useHits(ms), next > 1.0 ? std::format(", x{:.3f} after Blitz Strike", next) : ""));
         if (doubleChance > 0.0) r.breakdown.add("Troops", std::format("{}: {:.0f}% Double Damage", ms.name, doubleChance * 100.0));
     }
-    r.hitDps = r.dps = perTroop * s.troops * alive;
+    r.hitDps = r.dps = perTroop * s.minions.troops * alive;
 }
 
 // Your main stats reach the skill's damage (owner, 2026-11-04): one sum, +0.5% additional a point, as your own
@@ -596,7 +596,7 @@ void CalcContext::troopAilments() {
         double total = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
             const ModDB& own = skillDbs[i];
-            const EvalContext mc = skillCtx(s.minionSkills[i]);
+            const EvalContext mc = skillCtx(s.minions.skills[i]);
             if (std::string_view(a.name) == "wilt" && own.flag("CannotInflictWilt", mc)) continue;
             auto group = [&](std::string_view stat) {
                 double v = 0.0;
@@ -613,12 +613,12 @@ void CalcContext::troopAilments() {
                 if (m.type == ModType::Additional) durationMore *= 1.0 + own.effectiveValue(m, mc) / 100.0;
                 else durationInc += own.effectiveValue(m, mc) / 100.0;
             }
-            applied[i] = s.troops * alive * perSecond[i] * useRolls(s.minionSkills[i]) * chance * a.duration * durationInc * durationMore;
+            applied[i] = s.minions.troops * alive * perSecond[i] * useRolls(s.minions.skills[i]) * chance * a.duration * durationInc * durationMore;
             total += applied[i];
             EvalContext dot = mc;
             dot.damageTypes = bit(a.type);
             dot.skillTags &= ~bit(SkillTag::Spell);
-            double v = base * levelFactor * mainStatFactor(s.minionSkills[i]) * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) / 100.0) *
+            double v = base * levelFactor * mainStatFactor(s.minions.skills[i]) * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) / 100.0) *
                        own.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) * own.more({"DamageTaken"}, dot);
             if (a.type != DamageType::Physical)
                 v *= 1.0 - (enemyRes(own, dot)) / 100.0;
@@ -643,21 +643,21 @@ void CalcContext::troopSheet() {
         w.add("Overall", std::string(magus ? "Spirit Magus" : "Synthetic Troop") + " DPS", std::format("{:.4g}", r.dps));
         w.add("Overall", "Main skill", std::format("{} (level {})", s.name, s.level));
         {
-            SheetStat& row = w.add("Overall", magus ? "Spirit Magi" : "Synthetic Troops", std::format("{}", s.troops));
+            SheetStat& row = w.add("Overall", magus ? "Spirit Magi" : "Synthetic Troops", std::format("{}", s.minions.troops));
             if (alive < 1.0) row.sources.push_back({"Each one up", SheetRows::pct(alive * 100.0) + " of the time"});
         }
         {
-            SheetStat& row = w.add("Overall", "Base Damage", std::format("{:g}", s.minionBaseDamage));
+            SheetStat& row = w.add("Overall", "Base Damage", std::format("{:g}", s.minions.baseDamage));
             if (levelFactor != 1.0)
                 row.sources.push_back({std::format("Levels past 20 (Lv. {})", s.level), std::format("x{:.3f} additional", levelFactor)});
         }
         if (magus) {
-            w.add("Overall", "Stage", std::format("{}", s.magusStage));
+            w.add("Overall", "Stage", std::format("{}", s.minions.magusStage));
             SheetStat& row = w.add("Overall", "Enhanced Skill Chance", SheetRows::pct(enhancedChance * 100.0));
             if (magusStat("EnhancedChanceZero") > 0.0) {
                 row.sources.push_back({"A line sets it to 0%", ""});
             } else {
-                if (s.magusStage >= 2) row.sources.push_back({"Stage 2 or higher", "+30%"});
+                if (s.minions.magusStage >= 2) row.sources.push_back({"Stage 2 or higher", "+30%"});
                 if (worldWithin > 0.0) row.sources.push_back({"World Within", std::format("{:+g}%", worldWithin)});
                 w.sources(row, troopDb, ModType::Base, {"EnhancedSkillChance"}, magusCtx, true);
             }
@@ -671,7 +671,7 @@ void CalcContext::troopSheet() {
         const SheetRows::Filter generic = [](const Mod& m) { return m.damageTypes == 0; };
         auto ofType = [](DamageType t) -> SheetRows::Filter { return [t](const Mod& m) { return (m.damageTypes & bit(t)) != 0; }; };
         for (std::size_t i = 0; i < n; ++i) {
-            const MainSkill::MinionSkill& ms = s.minionSkills[i];
+            const MainSkill::MinionSkill& ms = s.minions.skills[i];
             if (perSecond[i] <= 0.0) continue;   // not used in this setup (a Merged Magus' Base Skill under Whirlwind Tango)
             const ModDB& own = skillDbs[i];
             const EvalContext mc = skillCtx(ms);
@@ -725,7 +725,7 @@ void CalcContext::troopSheet() {
             if (!ms.persistent) {
                 {
                     SheetStat& row = w.add(group, kind + " Critical Strike Chance", num(sheetCritChance[i] * 100.0, 2) + "%");
-                    row.sources.push_back({"Minion base rating", num(s.minionCritRating, 0)});
+                    row.sources.push_back({"Minion base rating", num(s.minions.critRating, 0)});
                     w.sources(row, troopDb, ModType::Base, {"CritRating"}, mc, false);
                     if (critShare > 0.0)
                         row.sources.push_back({std::format("{:g}% of your rating", critShare * 100.0), num(critShare * yourRating, 0)});
@@ -737,7 +737,7 @@ void CalcContext::troopSheet() {
                 }
                 {
                     SheetStat& row = w.add(group, kind + " Critical Strike Damage", num(sheetCritMultiplier[i] * 100.0, 0) + "%");
-                    row.sources.push_back({"Minion base", num(s.minionCritDamage, 0) + "%"});
+                    row.sources.push_back({"Minion base", num(s.minions.critDamage, 0) + "%"});
                     w.sources(row, troopDb, ModType::Base, {"CritDamage"}, mc, true);
                     if (critShare > 0.0)
                         row.sources.push_back({std::format("{:g}% of yours", critShare * 100.0), std::format("{:+.4g}%", critShare * yourCritDamage)});
@@ -756,9 +756,9 @@ void CalcContext::troopSheet() {
 
         // Used by the engine, not on the in-game sheet.
         const std::string engineOnly = "Not on the in-game sheet";
-        if (!s.minionSkills.empty()) {
-            EvalContext c = skillCtx(s.minionSkills.front());
-            c.damageTypes = bit(s.minionSkills.front().damageType);
+        if (!s.minions.skills.empty()) {
+            EvalContext c = skillCtx(s.minions.skills.front());
+            c.damageTypes = bit(s.minions.skills.front().damageType);
             w.additional(engineOnly, "Enemy damage taken", troopDb, {"DamageTaken", "HitDamageTaken"}, c);
         }
         const auto made = build.skillLevelMakeup.find(s.name);
@@ -774,7 +774,7 @@ void CalcContext::troopSheet() {
         });
     }
     r.castsPerSecond = 0.0;
-    r.breakdown.add("DPS", std::format("{:.3g} troops x {:.4g} = {:.4g} DPS", s.troops * alive, perTroop, r.dps));
+    r.breakdown.add("DPS", std::format("{:.3g} troops x {:.4g} = {:.4g} DPS", s.minions.troops * alive, perTroop, r.dps));
 }
 
 } // namespace tob::calc

@@ -46,17 +46,17 @@ void CalcContext::vendettaSting() {
     // Leisurely Stroll: no cooldown with Hasten. Swift Stalk: Endless Vendetta's burst of casts, cast k at (1 + (start +
     // step x k) / 100) times the speed, then its cooldown (owner: it starts after the last cast); its Vendettas come
     // every (burst + cooldown) / casts on average.
-    const bool endless = build.endlessRepeats > 0;
-    double cooldown = (endless ? build.endlessCooldown : build.vendettaCooldown) / std::max(0.01, characterRecovery);
+    const bool endless = build.vendetta.endlessRepeats > 0;
+    double cooldown = (endless ? build.vendetta.endlessCooldown : build.vendetta.cooldown) / std::max(0.01, characterRecovery);
     if (flagSet("VendettaNoCooldown")) cooldown = 0.0;
     if (endless) {
         double burst = 0.0;
-        for (int k = 0; k < build.endlessRepeats; ++k)
-            burst += r.vendettaCastTime / std::max(0.05, 1.0 + (build.endlessStart + build.endlessStep * k) / 100.0);
+        for (int k = 0; k < build.vendetta.endlessRepeats; ++k)
+            burst += r.vendettaCastTime / std::max(0.05, 1.0 + (build.vendetta.endlessStart + build.vendetta.endlessStep * k) / 100.0);
         r.endlessBurst = burst;
-        r.endlessCasts = build.endlessRepeats;
-        r.vendettaInterval = (burst + cooldown) / build.endlessRepeats;
-        r.vendettaCastTime = burst / build.endlessRepeats;
+        r.endlessCasts = build.vendetta.endlessRepeats;
+        r.vendettaInterval = (burst + cooldown) / build.vendetta.endlessRepeats;
+        r.vendettaCastTime = burst / build.vendetta.endlessRepeats;
     } else {
         r.vendettaInterval = std::max(cooldown, r.vendettaCastTime);
     }
@@ -87,7 +87,7 @@ void CalcContext::vendettaSting() {
 SkillDpsResult calculateUncapped(const BuildState& build) {
     constexpr TagMask kNotVendetta = bit(SkillTag::Channeled) | bit(SkillTag::Mobility);
     const TagMask tags = build.main.tags;
-    if (build.vendettaCooldown <= 0.0 || !(tags & bit(SkillTag::Attack)) || !(tags & bit(SkillTag::Melee)) || (tags & kNotVendetta))
+    if (build.vendetta.cooldown <= 0.0 || !(tags & bit(SkillTag::Attack)) || !(tags & bit(SkillTag::Melee)) || (tags & kNotVendetta))
         return calculateMagazine(build);
     BuildState own = build, triggered = build;
     own.config.flags["triggered by vendetta"] = false;

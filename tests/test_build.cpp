@@ -7151,7 +7151,7 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     // Machine Guard: 4 troops using Overpower (54% of the Lv. 20 Base Damage 300, cast speed 1.43); Onslaught Punch is a
     // gap closer, used only when far from the enemy, never on the dummy (owner). The dummy's armor takes half; 500
     // Critical Strike Rating is 5% at x1.5.
-    REQUIRE(loadBuild(data, troopBuild("Summon Machine Guard")).main.minionSkills.size() == 1);
+    REQUIRE(loadBuild(data, troopBuild("Summon Machine Guard")).main.minions.skills.size() == 1);
     const double guard = 4 * 1.43 * 300 * 0.54 * 0.5 * (0.95 + 0.05 * 1.5);
     CHECK(dps(troopBuild("Summon Machine Guard")) == Approx(guard));
     // Above Lv. 20 the Base Damage stays and each level adds +10% additional damage (multiplies) up to Lv. 30.
@@ -7179,10 +7179,10 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
 
     // Mechanical Modification: half the troops (rounding up), +150% additional damage for each.
     const BuildState halved = loadBuild(data, troopBuild("Summon Machine Guard", 20, {"Mechanical Modification"}));
-    CHECK(halved.main.troops == 2);
+    CHECK(halved.main.minions.troops == 2);
     CHECK(calculateMainSkillDps(halved).dps == Approx(guard / 2 * 2.5));
     // At most 6 Synthetic Troops in a map.
-    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+4 to Max Summonable Synthetic Troops"})).main.troops == 6);
+    CHECK(loadBuild(data, troopBuild("Summon Machine Guard", 20, {}, {"+4 to Max Summonable Synthetic Troops"})).main.minions.troops == 6);
 
     // Grim Phantom: its Destructive Light Cannon (157%, cast speed 1) comes with each of your casts of the skill, High
     // Energy Beam (46%, 1.25) in between. Their Physical Damage is converted to Lightning, taken through the dummy's 30%
@@ -7190,11 +7190,11 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     nlohmann::json phantomBuild = troopBuild("Summon Grim Phantom");
     phantomBuild["config"]["vars"]["troop skill casts per second"] = 0.5;
     const BuildState phantom = loadBuild(data, phantomBuild);
-    REQUIRE(phantom.main.minionSkills.size() == 2);
+    REQUIRE(phantom.main.minions.skills.size() == 2);
     CHECK(calculateMainSkillDps(phantom).dps ==
-          Approx(phantom.main.troops * 300 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5) * (0.5 * 1.57 + 0.5 * 1.25 * 0.46)));
+          Approx(phantom.main.minions.troops * 300 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5) * (0.5 * 1.57 + 0.5 * 1.25 * 0.46)));
     phantomBuild["config"]["vars"]["troop skill casts per second"] = 0.0;
-    CHECK(dps(phantomBuild) == Approx(phantom.main.troops * 1.25 * 300 * 0.46 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5)));
+    CHECK(dps(phantomBuild) == Approx(phantom.main.minions.troops * 1.25 * 300 * 0.46 * 0.7 * 0.7 * (0.95 + 0.05 * 1.5)));
 
     // A Module's affixes for its own minions: Damage Boost Program: Fire on Ratlin Stormer Captains, whose damage is Fire.
     nlohmann::json ratlin = troopBuild("Module: Ratlin Stormer Captain");
@@ -7272,7 +7272,7 @@ TEST_CASE("Synthetic Troops, set 3: Dark Gate's Command, halving after the cap, 
 
     // Mechanical Modification halves after the map's cap: 4 + 4 troops are 6, then 3.
     CHECK(loadBuild(data, troopBuild("Summon Machine Guard", {"Mechanical Modification"}, {"+4 to Max Summonable Synthetic Troops"}))
-              .main.troops == 3);
+              .main.minions.troops == 3);
 
     // Dark Gate's Euphoria "Gains 19.5 Command" once per its 5 s cooldown: Command falls back at 20 a second down to 10,
     // then 13 a second, in 0.1 s ticks: it averages about 1.95 over 5 s.
@@ -7315,10 +7315,10 @@ TEST_CASE("Synthetic Troops, set 4: recasts and resummons, Pyromania, Destructiv
     // Light Cannon comes 0.2 times a second, High Energy Beam fills the rest.
     const BuildState phantom = loadBuild(data, troopBuild("Summon Grim Phantom"));
     const double cannon = 0.2 * 1.57, beam = 0.8 * 1.25 * 0.46;
-    CHECK(calculateMainSkillDps(phantom).dps == Approx(phantom.main.troops * 300 * fire * crit * (cannon + beam)));
+    CHECK(calculateMainSkillDps(phantom).dps == Approx(phantom.main.minions.troops * 300 * fire * crit * (cannon + beam)));
     // "For every 1 Beam(s), this skill +21.5% additional damage": the phantoms' +2 Beams make it +43%.
     CHECK(dps(troopBuild("Summon Grim Phantom", {"+2 Beams for minions summoned by this skill"})) ==
-          Approx(phantom.main.troops * 300 * fire * crit * (cannon * 1.43 + beam)));
+          Approx(phantom.main.minions.troops * 300 * fire * crit * (cannon * 1.43 + beam)));
 
     // Without a recast the troops stay: Ratlin Stormer Captains use Blitz Strike every 8 s (set 2).
     const double hammerHit = 0.64 * (1 + 2 * 0.36);
@@ -8941,10 +8941,10 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
         build["items"].push_back(ring);
         return loadBuild(data, build);
     };
-    CHECK(pair(nullptr).mergedMagus == "Summon Fire Magus");
-    CHECK_FALSE(pair(nullptr).vigilant);
+    CHECK(pair(nullptr).magi.merged == "Summon Fire Magus");
+    CHECK_FALSE(pair(nullptr).magi.vigilant);
     CHECK(calculateMainSkillDps(pair(nullptr)).dps == Approx(plain));
-    CHECK(pair("Summon Rock Magus").vigilant);
+    CHECK(pair("Summon Rock Magus").magi.vigilant);
     CHECK(calculateMainSkillDps(pair("Summon Rock Magus")).dps == Approx(plain * 2.6));
 }
 
@@ -8994,18 +8994,18 @@ TEST_CASE("Spirit Magi in the map share one cap (owner, 2026-11-07)") {
     using Out = std::vector<std::pair<std::string, int>>;
     // 2 in the map: the first skill in slot order takes both.
     const BuildState two = load({});
-    CHECK(two.magiCap == 2);
-    CHECK(two.magiInMap == Out{{"Summon Rock Magus", 2}, {"Summon Erosion Magus", 0}});
-    CHECK(two.main.troops == 2);
+    CHECK(two.magi.cap == 2);
+    CHECK(two.magi.inMap == Out{{"Summon Rock Magus", 2}, {"Summon Erosion Magus", 0}});
+    CHECK(two.main.minions.troops == 2);
     CHECK(two.config.var("spirit magi") == Approx(2.0));
     // The Alchemist legendary's +1: the third goes to Erosion.
     const BuildState three = load({"+1 to Max Spirit Magi In Map", "-40% additional Spirit Magus Skill Damage"});
-    CHECK(three.magiCap == 3);
-    CHECK(three.magiInMap == Out{{"Summon Rock Magus", 2}, {"Summon Erosion Magus", 1}});
+    CHECK(three.magi.cap == 3);
+    CHECK(three.magi.inMap == Out{{"Summon Rock Magus", 2}, {"Summon Erosion Magus", 1}});
     CHECK(three.config.var("spirit magi") == Approx(3.0));
     // Your choice: 1 Rock leaves room for an Erosion; more than a skill can summon or than fits stays within both.
-    CHECK(load({}, 1).magiInMap == Out{{"Summon Rock Magus", 1}, {"Summon Erosion Magus", 1}});
-    CHECK(load({}, 0, 3).magiInMap == Out{{"Summon Rock Magus", 0}, {"Summon Erosion Magus", 2}});
+    CHECK(load({}, 1).magi.inMap == Out{{"Summon Rock Magus", 1}, {"Summon Erosion Magus", 1}});
+    CHECK(load({}, 0, 3).magi.inMap == Out{{"Summon Rock Magus", 0}, {"Summon Erosion Magus", 2}});
     CHECK(calculateMainSkillDps(load({}, 1)).dps == Approx(calculateMainSkillDps(two).dps / 2.0));
     CHECK(calculateMainSkillDps(load({}, 0)).dps == Approx(0.0));
 }

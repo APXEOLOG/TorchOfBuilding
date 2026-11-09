@@ -48,7 +48,7 @@ void CalcContext::enemySide() {
 // does nothing (owner, 2026-11-05). It is your own line, so it is not in the troops' `d`.
 double CalcContext::enemyArmor(const ModDB& d, DamageType t, const EvalContext& c) {
     if (d.flag("IgnoreEnemyArmor", c)) return 0.0;
-    return (t == DamageType::Physical ? build.enemyArmorPhysical : build.enemyArmorNonPhysical) *
+    return (t == DamageType::Physical ? build.enemy.armorPhysical : build.enemy.armorNonPhysical) *
                std::max(0.0, 1.0 + db.sum(ModType::Increased, {"EnemyArmor"}, c) / 100.0) -
            d.sum(ModType::Base, {"ArmorPenetration"}, c);
 }
@@ -61,12 +61,12 @@ double CalcContext::enemyRes(const ModDB& d, const EvalContext& c) {
     if (d.flag("IgnoreEnemyResistance", c)) return 0.0;
     const double all = d.sum(ModType::Base, {"Penetration"}, c);
     const double increase = d.sum(ModType::Base, {"EnemyResistanceIncrease"}, c);
-    if (increase == 0.0) return build.enemyResistance - all;
+    if (increase == 0.0) return build.enemy.resistance - all;
     double cuts = 0.0;
     for (const Mod& m : d.mods())
         if (m.stat == "Penetration" && m.type == ModType::Base && m.group == kEnemyDebuffGroup && d.applies(m, c))
             cuts += d.effectiveValue(m, c);
-    return (build.enemyResistance - cuts) * (1.0 + increase / 100.0) - (all - cuts);
+    return (build.enemy.resistance - cuts) * (1.0 + increase / 100.0) - (all - cuts);
 }
 
 DamageType CalcContext::mitigatedAs(DamageType t) {

@@ -262,12 +262,12 @@ TOB_NOINLINE void CalcContext::fillSheet() {
     // Vendetta's Skill Area (owner, 2026-11-08: shown, no DPS effect): its own bonuses plus its share of your Skill Area
     // bonuses, up to the line's cap. ASSUMED: the share takes the Skill Area bonus the sheet sums (increased).
     // A Vendetta section (owner, 2026-11-08): its timing, crit (Feline Fury reads it), Incisive, area and radius.
-    if (build.vendettaCooldown > 0.0) {
+    if (build.vendetta.cooldown > 0.0) {
         const EvalContext vendetta{bit(SkillTag::Attack) | bit(SkillTag::Melee) | bit(SkillTag::Area), 0, ctx.config, "Vendetta", nullptr};
         const std::string group = "Vendetta";
         {
-            const bool endless = build.endlessRepeats > 0;
-            const double card = endless ? build.endlessCooldown : build.vendettaCooldown;
+            const bool endless = build.vendetta.endlessRepeats > 0;
+            const double card = endless ? build.vendetta.endlessCooldown : build.vendetta.cooldown;
             const bool none = flagSet("VendettaNoCooldown");
             SheetStat& cd = add(group, "Cooldown", none ? std::string("none") : std::format("{:.2f} s", card / std::max(0.01, characterRecovery)));
             if (none) cd.sources.push_back({"Leisurely Stroll, with Hasten", ""});
@@ -278,7 +278,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
             if (endless)
                 add(group, "Endless Vendetta burst", std::format("{} casts in {:.2f} s", r.endlessCasts, r.endlessBurst))
                     .sources.push_back({"Endless Vendetta's card", std::format("{:+g}% additional Attack Speed, {:+g}% a repeat",
-                                                                               build.endlessStart, build.endlessStep)});
+                                                                               build.vendetta.endlessStart, build.vendetta.endlessStep)});
             if (r.vendettaPhantoms > 0.0)
                 add(group, "Phantom Vendettas per Vendetta", std::format("{:.3f}", r.vendettaPhantoms))
                     .sources.push_back({"Their triggered casts' damage", std::format("x{:.2f}", r.vendettaPhantomFactor)});
@@ -316,10 +316,10 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         row.value = pct(total);
         // Its radius: the card's 9 m (owner) for Skill Area x (1 + bonuses) x additional (tlidb's Area manual).
         // Skill Area scales the radius directly (owner, 2026-11-08).
-        if (build.vendettaRadius > 0.0) {
+        if (build.vendetta.radius > 0.0) {
             const double scale = (1.0 + total / 100.0) * db.more({"VendettaArea"}, vendetta);
-            SheetStat& radius = add(group, "Vendetta Radius", std::format("{:.2f} m", build.vendettaRadius * std::max(0.0, scale)));
-            radius.sources.push_back({"Base (Vendetta's card)", std::format("{:g} m", build.vendettaRadius)});
+            SheetStat& radius = add(group, "Vendetta Radius", std::format("{:.2f} m", build.vendetta.radius * std::max(0.0, scale)));
+            radius.sources.push_back({"Base (Vendetta's card)", std::format("{:g} m", build.vendetta.radius)});
             radius.sources.push_back({"Skill Area", std::format("x{:.3f}", scale)});
         }
     }

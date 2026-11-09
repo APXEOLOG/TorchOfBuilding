@@ -46,15 +46,15 @@ void loadTraits(BuildState& b, const GameData& data, const nlohmann::json& trait
                 R"(starts with ([+-]?[\d.]+)% additional attack speed, \+?([\d.]+)% additional attack speed per repeat cast\. repeat limit: (\d+))");
             std::smatch m;
             const std::string cooldown = card->value("stats", nlohmann::json::object()).value("Cooldown", "");
-            b.endlessCooldown = std::regex_search(cooldown, m, kSeconds) ? std::stod(m[1].str()) : 10.0;
+            b.vendetta.endlessCooldown = std::regex_search(cooldown, m, kSeconds) ? std::stod(m[1].str()) : 10.0;
             for (const auto& block : card->value("description", nlohmann::json::array()))
                 for (const auto& line : block)
                     if (line.is_string()) {
                         const std::string text = normalizeText(line.get<std::string>());
                         if (std::regex_search(text, m, kRamp)) {
-                            b.endlessStart = std::stod(m[1].str());
-                            b.endlessStep = std::stod(m[2].str());
-                            b.endlessRepeats = std::stoi(m[3].str());
+                            b.vendetta.endlessStart = std::stod(m[1].str());
+                            b.vendetta.endlessStep = std::stod(m[2].str());
+                            b.vendetta.endlessRepeats = std::stoi(m[3].str());
                         }
                     }
         }
@@ -63,14 +63,14 @@ void loadTraits(BuildState& b, const GameData& data, const nlohmann::json& trait
             static const std::regex kSeconds(R"(([\d.]+) ?s)");
             std::smatch m;
             const std::string cooldown = card->value("stats", nlohmann::json::object()).value("Cooldown", "");
-            b.vendettaCooldown = std::regex_search(cooldown, m, kSeconds) ? std::stod(m[1].str()) : 3.0;
+            b.vendetta.cooldown = std::regex_search(cooldown, m, kSeconds) ? std::stod(m[1].str()) : 3.0;
             static const std::regex kBonus(R"(\+(\d+)% additional attack damage for the triggered skill)");
             static const std::regex kRadius(R"(within ([\d.]+) ?m\b)");
             for (const auto& block : card->value("description", nlohmann::json::array()))
                 for (const auto& line : block)
                     if (line.is_string()) {
                         const std::string text = normalizeText(line.get<std::string>());
-                        if (b.vendettaRadius <= 0.0 && std::regex_search(text, m, kRadius)) b.vendettaRadius = std::stod(m[1].str());
+                        if (b.vendetta.radius <= 0.0 && std::regex_search(text, m, kRadius)) b.vendetta.radius = std::stod(m[1].str());
                         if (std::regex_search(text, m, kBonus))
                             addLine(b, "+" + m[1].str() + "% additional Attack Damage for skills triggered by Vendetta", "Skill: Vendetta");
                     }
