@@ -1,13 +1,14 @@
 #pragma once
 
-#include "tob/GameData.h"
 
 #include <string>
 #include <vector>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace tob {
+
+struct GameData;
 
 // Upgrade finder: what a modifier line would add to the build's DPS, and what each part of the build is
 // worth (DPS with it against DPS without it). Both re-run the normal calculation on a changed copy of the

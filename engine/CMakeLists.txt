@@ -58,3 +58,12 @@ add_library(tob_engine STATIC
 target_include_directories(tob_engine PUBLIC include PRIVATE src)
 target_compile_features(tob_engine PUBLIC cxx_std_20)
 target_link_libraries(tob_engine PUBLIC nlohmann_json::nlohmann_json)
+
+# One precompiled header for the engine (2026-11-09): the json library and the standard headers most files use, parsed
+# once instead of in each of the 48 files. Only headers that never change go here, so editing an engine header still
+# rebuilds just the files that include it. The public headers name json through <nlohmann/json_fwd.hpp>; the .cpp
+# files that use it include <nlohmann/json.hpp> themselves (the build still works without this header).
+target_precompile_headers(tob_engine PRIVATE
+    <nlohmann/json.hpp>
+    <algorithm> <array> <cmath> <deque> <format> <functional> <map> <optional> <regex> <set> <sstream> <string>
+    <string_view> <unordered_map> <vector>)

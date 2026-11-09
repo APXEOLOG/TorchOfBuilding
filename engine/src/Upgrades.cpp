@@ -1,4 +1,5 @@
 #include "tob/Upgrades.h"
+#include "tob/GameData.h"
 
 #include "tob/Build.h"
 #include "tob/ModParser.h"

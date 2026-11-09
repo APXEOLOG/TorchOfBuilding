@@ -1,4 +1,5 @@
 #include "tob/Build.h"
+#include "tob/GameData.h"
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
 #include "tob/Talents.h"

@@ -1,10 +1,10 @@
 #pragma once
 
 #include "tob/Calc.h"
-#include "tob/GameData.h"
 #include "tob/ModDB.h"
 
-#include <nlohmann/json.hpp>
+// Only names json; the .cpp files that use it include <nlohmann/json.hpp> (keeps the engine build fast).
+#include <nlohmann/json_fwd.hpp>
 
 #include <map>
 #include <memory>
@@ -13,6 +13,8 @@
 #include <vector>
 
 namespace tob {
+
+struct GameData;
 
 // One modifier line from the build and what the parser made of it (feeds the coverage report).
 struct LineReport {
