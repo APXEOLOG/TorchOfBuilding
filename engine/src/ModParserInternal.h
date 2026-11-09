@@ -12,6 +12,8 @@
 
 #include "tob/ModParser.h"
 
+// TOB_NOINLINE keeps a part out of its caller: a part called once would otherwise be inlined back into the whole.
+#include "NoInline.h"
 #include "ParserRegex.h"
 
 #include <functional>
@@ -21,16 +23,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-
-// Keeps a function out of its caller: MSVC's optimizer is superlinear in a function's size (CLAUDE.md, "Compile time"),
-// and a part called once would otherwise be inlined back into the whole.
-#ifndef TOB_NOINLINE
-#if defined(_MSC_VER)
-#define TOB_NOINLINE __declspec(noinline)
-#else
-#define TOB_NOINLINE __attribute__((noinline))
-#endif
-#endif
 
 namespace tob::parser {
 

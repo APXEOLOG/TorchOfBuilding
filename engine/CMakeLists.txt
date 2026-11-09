@@ -26,8 +26,46 @@ add_library(tob_engine STATIC
     src/SkillDps.cpp
     src/Defence.cpp
     src/Upgrades.cpp
+    src/mechanics/Ailments.cpp
+    src/mechanics/Anger.cpp
+    src/mechanics/Attacks.cpp
+    src/mechanics/Blessings.cpp
+    src/mechanics/BonusShares.cpp
+    src/mechanics/Buffs.cpp
+    src/mechanics/Channelling.cpp
+    src/mechanics/Context.cpp
+    src/mechanics/Dirges.cpp
+    src/mechanics/Elixirs.cpp
+    src/mechanics/EnemyDebuffs.cpp
+    src/mechanics/Escapist.cpp
+    src/mechanics/Hit.cpp
+    src/mechanics/IllOmen.cpp
+    src/mechanics/Legendaries.cpp
+    src/mechanics/Magazine.cpp
+    src/mechanics/Magi.cpp
+    src/mechanics/Projectiles.cpp
+    src/mechanics/Rosa.cpp
+    src/mechanics/Sentries.cpp
+    src/mechanics/ShadowStrike.cpp
+    src/mechanics/Sheet.cpp
+    src/mechanics/SpacetimeIllusion.cpp
+    src/mechanics/Speed.cpp
+    src/mechanics/SpellBurst.cpp
+    src/mechanics/Tangles.cpp
+    src/mechanics/Terra.cpp
+    src/mechanics/Troops.cpp
+    src/mechanics/Vendetta.cpp
+    src/load/Config.cpp
+    src/load/Follower.cpp
+    src/load/Gear.cpp
+    src/load/Hero.cpp
+    src/load/Minions.cpp
+    src/load/Pactspirits.cpp
+    src/load/Skills.cpp
+    src/load/Slates.cpp
+    src/load/Talents.cpp
 )
 
-target_include_directories(tob_engine PUBLIC include)
+target_include_directories(tob_engine PUBLIC include PRIVATE src)
 target_compile_features(tob_engine PUBLIC cxx_std_20)
 target_link_libraries(tob_engine PUBLIC nlohmann_json::nlohmann_json)
