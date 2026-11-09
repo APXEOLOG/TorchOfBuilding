@@ -2451,6 +2451,21 @@ int main(int argc, char* argv[]) {
         const QStringList issues = TalentEditor::problems(talentBuild, game.boards);
         for (const QString& p : issues) std::cout << "    talent problem: " << p.toStdString() << "\n";
         check(issues.isEmpty(), "Youga talents follow the panel rules");
+        {   // A new build opens on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
+            nlohmann::json freshBuild = nlohmann::json::object();
+            TalentEditor fresh(game.boards, data.prisms);
+            fresh.setBuild(&freshBuild);
+            fresh.resize(1600, 900);
+            fresh.show();
+            for (int k = 0; k < 3; ++k) QApplication::processEvents();
+            auto* might = fresh.findChild<QToolButton*>("pick_God_of_Might");
+            const bool offered = might && might->isVisible();
+            if (might) might->click();
+            for (int k = 0; k < 3; ++k) QApplication::processEvents();
+            check(offered && freshBuild["talents"][0].value("board", "") == "God_of_Might" && !might->isVisible(),
+                  "a new build opens on the base panel selection, and picking one shows its page");
+            fresh.hide();
+        }
         TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
         {

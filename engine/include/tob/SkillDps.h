@@ -135,6 +135,13 @@ struct SkillDpsResult {
     double realmUptime = 0.0;   // Rosa's Realm of Mercury: share of the time it is up
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps
+    // Rehan's Anger: Burst's DPS (for Berserk's share of the time, in dps), its cooldown (s) and Bursts a second while
+    // Berserk; Max Rage, the build-up to it (s), Berserk's length (s; 0 when it never ends) and its share of the time.
+    double burstDps = 0.0, burstCooldown = 0.0, burstsPerSecond = 0.0;
+    double maxRage = 0.0, rageBuildUp = 0.0, berserkDuration = 0.0, berserkUptime = 0.0;
+    // Burst's own calculation (sheet, breakdown), its DPS and rates over the whole time (Berserk's share), for the app to
+    // show as a skill of its own (owner, 2026-11-09). Its dps is burstDps; dps above includes it.
+    std::shared_ptr<const SkillDpsResult> burst;
     double focusDps = 0.0;      // Focus skills' strikes (Acute Strike, Glacial Spikes, ...), in dps
     double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;

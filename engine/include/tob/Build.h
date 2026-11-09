@@ -98,6 +98,9 @@ struct MainSkill {
     double eruptionHits = 0.0;
     double barrageWaveToHit = 0.0;      // Fallen Star: share of "damage increase per wave" its Comets' hits take
     bool eruptionMoreCastSpeed = false;
+    // Each level past 20 multiplies the damage by (1 + this), in place of the usual per-level multiplier (0: the usual).
+    // Burst (owner, 2026-11-09): +10% additional a level.
+    double levelDamageStep = 0.0;
     bool eruptionFixed = false;         // Nether Grasp: Cast Speed does not shorten the interval (owner)
     double cardCooldown = 0.0;          // the card's "Cooldown", seconds before Cooldown Recovery Speed
     // "Cooldown cannot be reduced below 0.2s" / "cannot be increased above 24s" (the card; owner, 2026-11-03: applied).
@@ -290,6 +293,12 @@ struct BuildState {
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
     std::shared_ptr<const BuildState> coldPulse;
+    // Rehan's Anger (owner, 2026-11-09): the build with Burst as the skill worked out, triggered by your hits while Berserk;
+    // its DPS is added for Berserk's share of the time (SkillDps). Empty without the trait, and in other-skill passes.
+    std::shared_ptr<const BuildState> burst;
+    // The other Attacks you use (the skills ticked for Full DPS), each worked out as the main skill: the one with the most
+    // hits a second triggers Burst (owner, 2026-11-09: Rehan builds often trigger it with a skill that is not the main one).
+    std::vector<std::shared_ptr<const BuildState>> burstTriggers;
     // Ranger of Glory's Special Ammo (owner, 2026-11-08): the supports in the build's slots ("traits.special_ammo") and,
     // for every set of them a shot can carry, the build with those supports on the main skill and "special ammo consumed"
     // on (SkillDps blends them). Empty without picks, and in these passes themselves.

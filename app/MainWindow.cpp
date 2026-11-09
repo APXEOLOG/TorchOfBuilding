@@ -150,6 +150,7 @@ const std::set<std::string> kDerivedFlags = {
     "affected by focus", "affected by origin of spirit magus", "only 1 ring equipped",
     "focus blessing consumed recently", "agility blessing consumed recently", "tenacity blessing consumed recently",
     "blank firing", "burning red", "special ammo consumed",   // Divineshot's cycles set them (SkillDps)
+    "berserk", "burst skill",   // Rehan's Berserk cycle and Burst's own pass (SkillDps)
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "ailment types without freeze", "projectile speed", "attack or spell block chance",
@@ -158,6 +159,7 @@ const std::set<std::string> kDerivedVars = {
     "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
     "life sealed", "mana sealed", "own projectile quantity",
     "heat up stacks", "special ammo consumed",   // Divineshot's Heat Up stacks and Special Ammo passes (SkillDps)
+    "rage",   // Rehan's Rage, set in each part of the Berserk cycle (SkillDps)
 };
 // Values the engine reads that no modifier line names.
 const char* kEngineVars[] = {
@@ -1703,6 +1705,7 @@ void MainWindow::rebuildConfigPanel() {
         if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
         else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
         else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
+        else if (m.stat == "BerserkSource") flagNames.insert("always berserk");   // Anger: Berserk alone, no build-up (owner)
         else if (m.stat == "MysticMercurySource") {
             // Rosa | Unsullied Blade (owner, 2026-10-31): Realm of Mercury's share of the time (%), worked out unless set,
             // and the base Max Mercury Pts it is worked out from.
@@ -1796,11 +1799,29 @@ void MainWindow::calculateBuild() {
     } catch (const std::exception&) {
         full = {};
     }
-    const bool withOthers = full.parts.size() > 1;
+    // The skills listed and pickable: each Full DPS part, and after one that triggers Burst (Anger), Burst as a skill of
+    // its own (owner, 2026-11-09), its DPS taken out of that part's.
+    struct Entry {
+        QString label;
+        double dps;
+        SkillDpsResult result;
+    };
+    std::vector<Entry> entries;
+    auto addEntry = [&entries](const QString& label, double dps, const SkillDpsResult& result) {
+        entries.push_back({label, dps, result});
+        if (result.burst) {
+            entries.back().dps -= result.burst->dps;
+            entries.push_back({QString("Burst (Berserk %1% of the time)").arg(result.berserkUptime * 100.0, 0, 'f', 0), result.burst->dps, *result.burst});
+        }
+    };
+    if (full.parts.empty()) addEntry(QString::fromStdString(state_.main.name), r.dps, r);
+    for (const FullDpsPart& part : full.parts)
+        addEntry(QString::fromStdString(part.skill) + (part.main ? " (main skill)" : ""), part.dps, part.result);
+    const bool withOthers = entries.size() > 1;
     if (withOthers) {
-        out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>Full DPS (%2 skills)</p>").arg(muted).arg(full.parts.size());
+        out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>Full DPS (%2 skills)</p>").arg(muted).arg(entries.size());
         out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
-                       "font-size:large'>DPS</span></p>").arg(shortNumber(full.dps), muted);
+                       "font-size:large'>DPS</span></p>").arg(shortNumber(full.parts.empty() ? r.dps : full.dps), muted);
     } else {
         out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>%2</p>").arg(muted, html(state_.main.name));
         out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "
@@ -1812,10 +1833,9 @@ void MainWindow::calculateBuild() {
 
     if (withOthers) {
         out += "<table width='100%' cellspacing='3' cellpadding='6'>";
-        for (const FullDpsPart& part : full.parts)
-            out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" +
-                   html(part.skill) + (part.main ? " (main skill)" : "") + "</td><td align='right'><b>" +
-                   shortNumber(part.dps) + "</b></td></tr></table></td></tr>";
+        for (const Entry& e : entries)
+            out += "<tr><td bgcolor='" + card + "'><table width='100%' cellspacing='0' cellpadding='0'><tr><td>" + e.label.toHtmlEscaped() +
+                   "</td><td align='right'><b>" + shortNumber(e.dps) + "</b></td></tr></table></td></tr>";
         out += "</table>";
     }
     output_->setHtml(out);
@@ -1880,11 +1900,7 @@ void MainWindow::calculateBuild() {
     // The skills the Sheet and Calcs can show; the picked one stays picked when it is still there.
     const QString picked = sheetSkill_->currentText();
     detailResults_.clear();
-    if (withOthers)
-        for (const FullDpsPart& part : full.parts)
-            detailResults_.emplace_back(QString::fromStdString(part.skill) + (part.main ? " (main skill)" : ""), part.result);
-    else
-        detailResults_.emplace_back(QString::fromStdString(state_.main.name), r);
+    for (const Entry& e : entries) detailResults_.emplace_back(e.label, e.result);
     {
         const QSignalBlocker a(sheetSkill_), b(calcsSkill_), c(dpsSkill_);
         for (QComboBox* picker : {sheetSkill_, calcsSkill_, dpsSkill_}) {
@@ -2007,10 +2023,16 @@ void MainWindow::showSkillDetails() {
     fillTree(calcs_, calcSections, {"Hit", "DPS"});
     filterTree(calcs_);
     std::vector<TreeNode> groups;
+    // The first Overall DPS row is the skill's DPS: without Burst's, which is listed as a skill of its own (owner, 2026-11-09).
+    bool total = true;
     for (const SheetStat& s : r.sheet) {
         const QString group = QString::fromStdString(s.group), name = QString::fromStdString(s.name);
         if (groups.empty() || groups.back().text != group) groups.push_back({group, {}, {}});
-        const QString value = s.group == "Overall" && name.endsWith("DPS") ? shortNumber(r.dps) : QString::fromStdString(s.value);
+        QString value = QString::fromStdString(s.value);
+        if (s.group == "Overall" && name.endsWith("DPS")) {
+            value = shortNumber(total ? r.dps - (r.burst ? r.burst->dps : 0.0) : value.toDouble());
+            total = false;
+        }
         groups.back().kids.push_back({name, value, nestSources(s.sources)});
     }
     fillTree(sheet_, groups, {});

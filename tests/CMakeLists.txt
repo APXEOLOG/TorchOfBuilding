@@ -5,6 +5,14 @@ FetchContent_Declare(Catch2
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(Catch2)
 
+# The tests' own code is built without inlining in Release (/Ob0): test_build.cpp compiles in 12 s instead of 23 s, and
+# the test run takes about 1.3 s longer (6.7 s against 5.4 s; /Od compiles in 10 s but runs 8 s). The engine they call
+# keeps /Ob2 (it is built in engine/; Catch2 above keeps its flags too). Directory-scoped, so only the targets below
+# take it.
+if(MSVC)
+    string(REPLACE "/Ob2" "/Ob0" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+endif()
+
 add_executable(tob_tests
     test_moddb.cpp
     test_calc.cpp
@@ -15,6 +23,10 @@ add_executable(tob_tests
 )
 target_link_libraries(tob_tests PRIVATE tob_engine Catch2::Catch2WithMain)
 target_compile_definitions(tob_tests PRIVATE TOB_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+# test_build.cpp holds more sections than MSVC's default object format allows.
+if(MSVC)
+    target_compile_options(tob_tests PRIVATE /bigobj)
+endif()
 
 include(${catch2_SOURCE_DIR}/extras/Catch.cmake)
 catch_discover_tests(tob_tests)

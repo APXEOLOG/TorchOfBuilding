@@ -1694,7 +1694,6 @@ TEST_CASE("Lines the dummy rules settle have no DPS effect") {
           "Inflicts Trauma that deals 100 Damage on yourself on Critical Strike",
           "Takes 10 True Damage every 0.1s",
           "+180% Warcry Area",
-          "+200% additional Burst Area",
           "-25% additional Explosion Area for the supported skill",
           "+10% base radius for each explosion",
           "+30% base radius for the explosions of the supported skill's Projectiles",
@@ -2138,6 +2137,41 @@ TEST_CASE("Divineshot Heat Up lines are read (owner, 2026-11-08)") {
         CHECK(r.ok);
         CHECK(r.inert);
     }
+}
+
+TEST_CASE("Anger lines are read (owner, 2026-11-09)") {
+    for (const char* line : {"When not in the Berserk state, each Melee Attack Skill generates 10 Rage",
+                             "When not in the Berserk state, each stack of Melee Attack Skill channeled generates 5 Rage",
+                             "Enter Berserk automatically at Max Rage", "While Berserk is active, 15 Rage is consumed per second",
+                             "Attacks trigger Burst once on hit while Berserk is active. Cooldown: 0.3 s",
+                             "3.7% additional Burst Damage per 1 levels", "1.5% Burst Cooldown Recovery Speed for every 10 Rage",
+                             "Generates 40 Rage per second instead of consuming Rage while Berserk is active",
+                             "When triggering Burst, consumes 4 Rage", "When Burst lands a Critical Strike, generates 3 Rage. Interval: 0.03 s",
+                             "-80% additional damage for non-Burst skills", "+110% additional Burst Damage",
+                             "110% of the bonus and additional bonus to Attack Speed is also applied to Burst's Cooldown Recovery Speed",
+                             "+200% additional Burst Area", "For every +2% Skill Area, +1% additional Burst Damage, up to +90%"}) {
+        const ParseResult r = parseModLine(line);
+        CAPTURE(line);
+        CHECK(r.ok);
+        CHECK_FALSE(r.inert);
+    }
+    const ParseResult rage = parseModLine("0.22% additional damage and 0.1% Movement Speed for every 1 Rage you have");
+    REQUIRE(rage.mods.at(0).per);
+    CHECK(rage.mods.at(0).per->var == "rage");
+    CHECK(parseModLine("+10% additional damage while Berserk is active").mods.at(0).conditions.at(0).flag == "berserk");
+    const ParseResult tunnel = parseModLine("-80% additional damage for non-Burst skills");
+    CHECK(tunnel.mods.at(0).conditions.at(0).flag == "burst skill");
+    CHECK(tunnel.mods.at(0).conditions.at(0).negate);
+    const ParseResult moon = parseModLine("1.5% Burst Cooldown Recovery Speed for every 10 Rage");
+    CHECK(moon.mods.at(0).stat == "CooldownRecoverySpeed");
+    REQUIRE(moon.mods.at(0).per);
+    CHECK(moon.mods.at(0).per->per == Approx(10.0));
+    CHECK_FALSE(moon.mods.at(0).per->exact);   // whole steps of Rage (CLAUDE.md)
+    const ParseResult area = parseModLine("For every +2% Skill Area, +1% additional Burst Damage, up to +90%");
+    REQUIRE(area.mods.at(0).per);
+    CHECK_FALSE(area.mods.at(0).per->exact);   // whole 2% steps (owner, ruling 7)
+    // "Spell Burst" stays its own thing.
+    CHECK(parseModLine("+20% Spell Burst Charge Speed").mods.at(0).conditions.empty());
 }
 
 TEST_CASE("Vendetta's Sting lines are read (owner, 2026-11-08)") {

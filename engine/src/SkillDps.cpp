@@ -16,6 +16,14 @@
 
 namespace tob {
 
+// Keeps a lambda or block out of its caller: MSVC's optimizer is superlinear in a function's size, and calculateOnce
+// inlined whole would take minutes to compile in Release.
+#if defined(_MSC_VER)
+#define TOB_NOINLINE __declspec(noinline)
+#else
+#define TOB_NOINLINE __attribute__((noinline))
+#endif
+
 namespace {
 // Iris's Vigilant Breeze (tlidb hover; owner, 2026-11-07): Breeze is +16% additional damage a stack, the stacks adding. Spirit
 // Magi regenerate 4% of Max Life a second (owner). Reconjuring's own rate is written nowhere (owner, 2026-11-07): worked out from
@@ -184,7 +192,7 @@ bool isModelledStat(std::string_view stat) {
         "ConsumesAmmo", "AutoReload", "MagazineCapacity", "ReloadTime", "ReloadQuantity", "ReloadSpeedFromSpeed", "ReloadSpeedPerProjectileSpeed",
         "ReloadQuantityPerProjectileSpeed", "MagazinePerQuantity", "SpecialAmmoChance", "SpecialAmmoChanceFromSpeed",
         "SpecialAmmoInOrder", "MagicShotChance", "MagicShotDuration", "MagicShotWholeMagazine", "MagicShotExtension",
-        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -193,6 +201,12 @@ double skillLevelDamageMultiplier(int level) {
     const int to30 = std::clamp(level, 20, 30) - 20;
     const int above30 = std::max(0, level - 30);
     return std::pow(constants::kLevelDamageTo30, to30) * std::pow(constants::kLevelDamageAbove30, above30);
+}
+
+// A skill's own step when its card has one (Burst: x1.1 a level past 20, owner 2026-11-09), else the usual.
+static double skillLevelDamage(const MainSkill& s) {
+    if (s.levelDamageStep > 0.0) return std::pow(1.0 + s.levelDamageStep, std::max(0, s.level - 20));
+    return skillLevelDamageMultiplier(s.level);
 }
 
 namespace {
@@ -455,6 +469,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         cfg.flags["not nearby the enemy"] = false;
         cfg.flags["not in proximity of the enemy"] = false;
     }
+    [&]() TOB_NOINLINE {
     if (cfg.flag("not nearby the enemy")) cfg.flags["not in proximity of the enemy"] = true;
     if (!cfg.var("enemies nearby"))
         cfg.vars["enemies nearby"] = cfg.flag("not nearby the enemy") ? 0.0 : *cfg.var("enemy count");
@@ -507,6 +522,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // its own projectiles fired on detonation. Throws replace the skill's attack rate: 1 a second (the card), raised by
     // all of the Attack Speed bonuses and additional bonuses (100%), and by additional Bomb Throwing Speed; 2 bombs a
     // throw, plus Blast Barrage's chance of 2 more. "Throws bombs" holds the bomb lines (damage, Paralysis and Slow).
+    }();
     const EvalContext bombCtx{s.tags, 0, &cfg, s.name, nullptr};
     const bool throwsBombs = db.sum(ModType::Base, {"BombsPerThrow"}, bombCtx) > 0.0 && (s.tags & bit(SkillTag::Attack)) &&
                              (s.tags & bit(SkillTag::Projectile)) && !(s.tags & (bit(SkillTag::Channeled) | bit(SkillTag::Sentry)));
@@ -710,7 +726,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // (owner, 2026-10-30), so one cast in every interval (shortened by Restoration Speed) consumes a charge and takes the
     // "when Demolisher Charge is consumed" bonuses. ASSUMED: the Sentries share the one charge. The factor on a hit's
     // average damage.
-    auto sentryDemolisher = [&](double castsPerSecond) {
+    auto sentryDemolisher = [&](double castsPerSecond) TOB_NOINLINE {
         const double every = base("SentryDemolisherInterval");
         if (!sentry || every <= 0.0 || castsPerSecond <= 0.0) return 1.0;
         const double restore = every / demolisherSpeed();
@@ -842,7 +858,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // tests with Scarlet Decree: the helmet's gain stayed the same with +41.5% additional Physical, and +81%
     // increased Physical raised the added Fire/Cold/Lightning in one bucket with Damage and Fire Damage Bonus).
     bool duringMultistrike = false;   // "... during Multistrike" (Devouring Tide): on for a chain's attacks with a count
-    auto withGained = [&](std::vector<DamagePortion> portions) {
+    auto withGained = [&](std::vector<DamagePortion> portions) TOB_NOINLINE {
         const std::size_t original = portions.size();
         for (const Mod& m : db.mods()) {
             if ((m.stat != "GainAs" && !(duringMultistrike && m.stat == "MultistrikeGainAs")) || !db.applies(m, ctx)) continue;
@@ -873,6 +889,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     std::vector<Conversion> conversions;
     // Law of Trinity / Edict of Trinity: one Elemental type per hit at 5x / 6x (trinityHit).
     const double trinity = base("TrinityMultiplier");
+    [&]() TOB_NOINLINE {
     for (const Mod& m : db.mods()) {
         if (m.stat != "ConvertDamage" || !db.applies(m, ctx)) continue;
         const auto sep = m.group.find('>');
@@ -902,7 +919,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
 
     // Tangles: Clockwork Core's, or Spell Tangle's (owner, 2026-11-01: base 2, each at your Cast Speed, up to 4).
+    }();
     const bool tangled = s.clockworkCore || s.spellTangle;
+    [&]() TOB_NOINLINE {
     r.tangles = tangled ? std::min(kMaxTangleCap, kBaseMaxTangles + base("MaxTangle")) : 1.0;
     // Each Tangle attaches to a target once and only one becomes active there; "You can apply 1 additional Tangle(s) to
     // enemies" lets one more attach. I Am the Ultimate One lets every Tangle attach, so the line does nothing for it
@@ -932,6 +951,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // "at least N" conditions, and "at max" means the regular stacks are full.
     // Per stack: Focus +5% additional damage; Agility +4% Attack and Cast Speed and +2% additional damage; Tenacity
     // 4% less damage taken (defensive; Sacrifice changes it to additional damage per stack).
+    }();
     const bool hasReaping = std::ranges::any_of(db.mods(), [&](const Mod& m) {
         return (m.stat == "ReapSource" || m.stat == "TerraRecastReap") && db.applies(m, ctx);
     });
@@ -961,7 +981,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // first pass; until then full stacks.
     if (hitsPerSecond && !cfg.var("hits recently")) cfg.vars["hits recently"] = *hitsPerSecond * kRecentlySeconds;
     constexpr double kUnbounded = std::numeric_limits<double>::infinity();
-    auto generation = [&](const std::string& t) {
+    auto generation = [&](const std::string& t) TOB_NOINLINE {
         double rate = 0.0;
         const std::string prefix = t + "BlessingSource";
         for (const Mod& m : db.mods()) {
@@ -1049,7 +1069,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     cfg.vars["skill effect duration scale"] = characterDuration(1.0);   // timed Pactspirit effects (ModDB)
     const double characterRecovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character) / 100.0) *
                                      db.more({"CooldownRecoverySpeed"}, character);
-    auto blessingStacks = [&](const std::string& t, double max, bool canGain, const std::string& alsoFrom = {}) {
+    auto blessingStacks = [&](const std::string& t, double max, bool canGain, const std::string& alsoFrom = {}) TOB_NOINLINE {
         std::string var = t;
         var[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(var[0])));
         var += " blessing";
@@ -1153,6 +1173,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // next cast consumes that refill, up to the max (40% or more refills them). ASSUMED: other Blessing sources do not
     // top them up between casts, and the Blessing buffs count at the stacks held between casts.
     double blessingsConsumed = 0.0;
+    [&]() TOB_NOINLINE {
     if (s.damagePerBlessingConsumed) {
         const double recovery = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character);
         const double refill =
@@ -1248,6 +1269,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // speed) is one round, +1 stack. Skills that keep their stacks sit at max. Skills that spend them at max (Beams, and
     // Whirlwind: owner) start again from the first round's 1 + Min stacks, so they hold (first + max) / 2 on average and reach max once
     // every max - Min rounds. Config var "channeled stacks" sets the current stacks.
+    }();
     const bool channelled = s.tags & bit(SkillTag::Channeled);
     // Path of Flames' card has no "Channels up to" line; its base is 5 (owner), taken for any such card.
     const double baseMaxChannel = base("BaseMaxChanneledStacks") > 0.0 ? base("BaseMaxChanneledStacks") : 5.0;
@@ -1262,6 +1284,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // "+1 to Barrage Skill Total Waves" at its chance (ASSUMED: a chance past 100% adds no more). "+60% damage increase
     // per wave": each wave after the first takes 60% more increased damage than the one before, averaged over the waves.
     double barrageWaves = 0.0;
+    [&]() TOB_NOINLINE {
     if (channelled && s.name == "Inexhaustible Barrage") {
         double extra = 0.0;
         for (const Mod& m : db.mods())
@@ -1307,7 +1330,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // ASSUMED: those sources fire at least once per refresh interval on the dummy, and lines "while Blur is active"
     // count fully even with a gap of N s per cycle. Config var "blur rating" overrides the average. Blur's own effect
     // is defensive; Blur Effect scales "Blur gains an additional effect" lines only (confirmed).
-    {
+    [&]() TOB_NOINLINE {
         // "+50% chance to gain Blur when Reaping" is a source while the build reaps (owner, 2026-11-03).
         const bool source = flagSet("BlurSource") || (flagSet("BlurSourceReaping") && hasReaping);
         double regainAfter = std::numeric_limits<double>::infinity();
@@ -1370,7 +1393,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         if (rating > 0)
             r.breakdown.add("Buffs", std::format("Blur: {:.0f} Rating on average, {} every {:g} s", rating,
                                                  refreshed ? "refreshed (lost and gained)" : "ends", cycle));
-    }
+    }();
 
     // Night Feather Entanglement (Witch of the Night): one stack per active Tangle, max 2.
     if (flagSet("NightFeatherSource")) {
@@ -1467,6 +1490,24 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             db.add(m);
         }
     }
+    // Anger's Burst (owner, 2026-11-09; anger-questions.md 4-5): its cooldown (0.3 s) / Cooldown Recovery Speed, Burst's own
+    // lines ("burst skill": Artificial Moon's for every 10 Rage) and the build's. Rampaging: its share of your Attack Speed
+    // bonus is added, and each additional Attack Speed bonus counts at that share as an additional Cooldown Recovery Speed
+    // (Hasten's +8% at 110%: +8.8%). ASSUMED: the Attack Speed is an attack's without the main skill's own supports and
+    // lines (Burst's), as Vendetta's.
+    if (build.burst && base("BurstCooldown") > 0.0) {
+        Config burstCfg = cfg;
+        burstCfg.flags["burst skill"] = true;
+        const EvalContext burst{bit(SkillTag::Attack) | bit(SkillTag::Melee) | bit(SkillTag::Physical) | bit(SkillTag::Area), 0, &burstCfg,
+                                "Burst", &resolver};
+        double increased = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, burst);
+        double more = db.more({"CooldownRecoverySpeed"}, burst);
+        if (const double share = db.sum(ModType::Base, {"BurstCdrFromAttackSpeed"}, burst) / 100.0; share > 0.0) {
+            increased += share * db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, burst);
+            for (const auto& c : db.contributions(ModType::Additional, {"AttackSpeed", "Speed"}, burst)) more *= 1.0 + share * c.value / 100.0;
+        }
+        r.burstCooldown = base("BurstCooldown") / std::max(0.01, (1.0 + increased / 100.0) * more);
+    }
     // Vendetta's Sting (owner, 2026-11-08; docs/review/vendetta-questions.md 1-5): Vendetta (Attack, Melee, Area; "Cast
     // Speed 1") is cast whenever its cooldown is up, with Cooldown Recovery Speed; a cast takes 1 s / its Attack Speed
     // bonus. calculateUncapped blends the casts it triggers with your own. ASSUMED: its cooldown runs from the cast, so
@@ -1474,7 +1515,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Incisive (tlidb hover: "up to +20% additional Attack Damage at 2 m. Lasts for 3s"), gained after each Vendetta: on
     // every attack, scaled by Incisive Effect; the player stands within 2 m (owner); up min(1, duration / that gap), the
     // duration with Skill Effect Duration (owner). Config "incisive uptime" (0-1) sets it.
-    if (build.vendettaCooldown > 0.0) {
+    if (build.vendettaCooldown > 0.0) [&]() TOB_NOINLINE {
         constexpr double kVendettaCastsPerSecond = 1.0, kIncisiveDamage = 20.0, kIncisiveSeconds = 3.0;
         const EvalContext vendetta{bit(SkillTag::Attack) | bit(SkillTag::Melee) | bit(SkillTag::Area), 0, &cfg, "Vendetta", &resolver};
         const double speed = (1.0 + db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, vendetta) / 100.0) *
@@ -1539,10 +1580,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add("Buffs", std::format("Incisive: lasts {:.2f} s from each Vendetta, cast every {:.2f} s: up {:.0f}% of the time",
                                                  lasts, r.vendettaInterval, *cfg.var("incisive uptime") * 100.0));
         }
-    }
+    }();
     // "25% of bonuses to Projectile Speed for this skill (up to 200%) also apply to this skill's additional damage"
     // (Rain of Arrows): the increased Projectile Speed bonuses only, not additional Projectile Speed (owner,
     // 2026-10-28); a support can set the share. ASSUMED: the cap is on the speed bonus counted.
+    }();
+    [&]() TOB_NOINLINE {
     for (const Mod& m : db.mods()) {
         if (m.stat != "ProjectileSpeedDamageShare" || m.type != ModType::Base || !db.applies(m, ctx)) continue;
         const Mod* set = db.findOverride("ProjectileSpeedDamageShare", ctx);
@@ -1568,8 +1611,10 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Clockwork Core, an Activation Medium (other than Still Attack and Motionless) or a Blessing trigger (owner).
     // ASSUMED: an Attack Mobility Skill attacks at the weapons' speed with the build's Attack Speed bonuses (a spell at
     // its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
+    }();
     double loopShare = 1.0;         // the main skill's share of the time
     double mobilityInterval = 0.0;  // seconds between Mobility casts, 0 = none
+    [&]() TOB_NOINLINE {
     if (s.tags & bit(SkillTag::Mobility)) {
         cfg.flags["used mobility skill recently"] = true;
         if (s.tags & bit(SkillTag::Attack)) cfg.flags["used attack mobility skill recently"] = true;
@@ -1631,14 +1676,16 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
     // Elemental Fusion (owner): the main skill cannot inflict Ignite, Frostbite (so no Freeze) or Numbed. The same
     // ailments from other sources still count: the follower's, or set in the Config.
+    }();
     const bool noElementalAilments = flagSet("CannotInflictElementalAilments");
+    [&]() TOB_NOINLINE {
     if (noElementalAilments)
         r.breakdown.add("Ailments", "The main skill cannot inflict Ignite, Frostbite or Numbed; only other sources apply them");
 
     // Prophet's Dirge: "+20 to Max Frostbite Rating for each damage type among Physical/Elemental/Erosion dealt
     // recently": the kinds the main skill's hits deal (its weapons' or its own type, flat added damage, conversions and
     // damage gained as another type). Config "damage types dealt" sets it. ASSUMED: only the main skill's hits count.
-    if (!cfg.var("damage types dealt")) {
+    if (!cfg.var("damage types dealt")) [&]() TOB_NOINLINE {
         DamageByType dealt{};
         for (DamageType t : kAllDamageTypeList) {
             EvalContext tctx = ctx;
@@ -1658,7 +1705,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             elemental = elemental || (p.type != DamageType::Physical && p.type != DamageType::Erosion);
         }
         cfg.vars["damage types dealt"] = (physical ? 1.0 : 0.0) + (elemental ? 1.0 : 0.0) + (erosion ? 1.0 : 0.0);
-    }
+    }();
 
     // Frostbite: the max rating is applied at once (confirmed); Frozen at 100 or more. Deepfreeze's "Frostbite Rating
     // can exceed its upper limit, up to 200" raises the 120 cap (the highest one counts).
@@ -1689,7 +1736,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // so they sit at the max while the prison is up and for the debuff's duration after: always up on the dummy when
     // that covers the cooldown. ASSUMED: the prison lasts as long as the card's base debuff, and the first second's
     // ramp is left out.
-    if (cfg.flag("frostbitten")) {
+    if (cfg.flag("frostbitten")) [&]() TOB_NOINLINE {
         for (const Mod& m : db.mods()) {
             if (m.stat != "IceCage" || !db.applies(m, ctx)) continue;
             const double stacks = std::stod(m.group.substr(0, m.group.find('|')));
@@ -1706,7 +1753,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                         "prison, every {:g} s, up {:.0f}% of the time",
                                         stacks, m.value, debuff, cooldown, uptime * 100.0));
         }
-    }
+    }();
     // Trinity: "Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance": the lowest of
     // the player's Fire, Cold and Lightning Resistance (owner, 2026-10-31).
     if (flagSet("PenFromMinElementalResistance")) {
@@ -1719,9 +1766,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // element's Spell Hit Damage. A Spell's hit is forcibly converted to one element at random, the lower levels picked more
     // often and all equally when the levels are equal. ASSUMED: chance (1 - share) / 2 of the three levels' total, Law of
     // Trinity's weighting (the owner: it works like Trinity); levels from resistance count whole.
+    }();
     const bool saints = flagSet("SaintsConversion") && (s.tags & bit(SkillTag::Spell));
     std::array<std::pair<DamageType, double>, 3> saintsPick{{{DamageType::Fire, 1.0 / 3.0}, {DamageType::Cold, 1.0 / 3.0}, {DamageType::Lightning, 1.0 / 3.0}}};
-    if (saints) {
+    [&]() TOB_NOINLINE {
+    if (saints) [&]() TOB_NOINLINE {
         constexpr int kMaxSaintsLevels = 9;
         const SkillTag tags[] = {SkillTag::Fire, SkillTag::Cold, SkillTag::Lightning};
         const double effective[] = {r.defences.fire.effective, r.defences.cold.effective, r.defences.lightning.effective};
@@ -1750,7 +1799,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add("Additional damage", std::format("The Three Saints: {} at {:g} levels, picked {:.1f}% of the time",
                                                              toString(saintsPick[i].first), levels[i], saintsPick[i].second * 100.0));
         }
-    }
+    }();
     // Enemy debuffs.
     if (enemyGets("InflictFrail")) {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Frail");
@@ -1769,6 +1818,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         m.effectStat = "WhimsySignalEffect";
         db.add(m);
     }
+    }();
     auto groupSum = [&](std::string_view stat, const std::string& group) {
         double total = 0.0;
         for (const Mod& m : db.mods())
@@ -1833,6 +1883,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Sage's Insight (owner, 2026-11-05): each line whose type the Spell deals cuts its three other types, so a skill
     // dealing Fire and Cold cuts Fire once, Cold once, Lightning and Erosion twice. Cuts, read as Penetration. The Spell is
     // yours: a troop skill's hits are its troops'.
+    [&]() TOB_NOINLINE {
     if (!(s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus)))) {
         EvalContext anyType = ctx;
         anyType.damageTypes = kElementalMask | bit(DamageType::Erosion);
@@ -1930,7 +1981,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
     // Max Mercury Pts is 100 (owner, 2026-11-01; Config "max mercury pts" overrides it). ASSUMED: each Mystic phase
     // starts at full Mana (Realm restores 15% per attack), and buffs on part of the time count by their share of it.
-    if (flagSet("MysticMercurySource")) {
+    if (flagSet("MysticMercurySource")) [&]() TOB_NOINLINE {
         const double aps = cfg.var("casts per second").value_or(1.0);
         const double maxPts = cfg.var("max mercury pts").value_or(kDefaultMaxMercuryPts);
         const double attacksToFill = maxPts <= 100.0 ? maxPts / 10.0 : 10.0 + (maxPts - 100.0) / 5.0;
@@ -1978,7 +2029,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 db.add(m);
             }
         }
-    }
+    }();
     // Goddess of Knowledge's Dirge: "+2% additional damage per 3 points of your lowest attribute among Strength,
     // Dexterity, and Intelligence. (Up to 80%. If the lowest attributes are tied, the bonuses from each tied attribute
     // multiply with one another)": whole steps of the lowest one, capped, once per attribute tied for lowest.
@@ -2061,9 +2112,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, cooldown {:.2f} s, up {:.0f}% of the time", u.name,
                                              u.duration, u.cooldown, u.uptime * 100.0));
 
+    }();
     std::set<std::string> ailments(build.externalAilments.begin(), build.externalAilments.end());
     // Numbed (tlidb) comes from Lightning hits: only when the main skill's damage is Lightning.
     // Chaotic Ending's crits Numb too, while the skill can crit (crit chance from the first pass, owner).
+    [&]() TOB_NOINLINE {
     if (!noElementalAilments && !flagSet("CannotInflictNumbed") && (flagSet("InflictNumbedOnLightningHit") ||
                                  (flagSet("InflictNumbedOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0))) {
         bool lightning = s.damageType == DamageType::Lightning;
@@ -2073,7 +2126,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Numbed (tlidb): up to 10 stacks of 2 s, each +5% additional Lightning Damage taken, all adding into one
     // multiplier. The dummy sits at 10 unless the Config sets "numbed stacks" (owner). Conductive and Assassin's
     // Dirge change the per-stack value; Numbed Effect scales it (owner).
-    if (ailments.contains("Numbed")) {
+    if (ailments.contains("Numbed")) [&]() TOB_NOINLINE {
         const double stacks = std::clamp(cfg.var("numbed stacks").value_or(10.0), 0.0, 10.0);
         double perStack = 5.0;
         bool lightningOnly = true;
@@ -2088,7 +2141,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         db.add(m);
         cfg.vars["numbed stacks"] = stacks;
         cfg.flags["numbed"] = true;
-    }
+    }();
     if (cfg.flag("frostbitten")) ailments.insert("Frostbite");
     if (cfg.flag("frozen")) ailments.insert("Freeze");
     // The damaging ailments the main skill inflicts (a chance and base damage, as worked out below) are on the enemy
@@ -2125,7 +2178,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350": every ailment, Curse and Crowd
     // Control Effect on the dummy, Frostbite (and Freeze) counted once. The bonus is capped at 350 and goes past the
     // Frostbite Rating's upper limit. ASSUMED: it adds to the Frostbite bonus only, not to Frozen (decided above).
-    if (r.frostbiteRating > 0.0) {
+    if (r.frostbiteRating > 0.0) [&]() TOB_NOINLINE {
         double perType = 0.0, bonusCap = 0.0;
         for (const Mod& m : db.mods())
             if (m.stat == "FrostbiteRatingPerAffliction" && db.applies(m, ctx)) {
@@ -2150,7 +2203,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                     "rating {:g}", count, list, curses > 0.0 ? std::format(", {:g} Curses", curses) : "",
                                                     bonus, r.frostbiteRating));
         }
-    }
+    }();
 
     // --- Synthetic Troops (owner, 2026-11-03) ------------------------------------------------------
     // A troop skill's damage is its troops' (Build.cpp loadTroops), and every troop hits the dummy. Every debuff on the
@@ -2173,7 +2226,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Spirit Magi follow the same rules (owner, 2026-11-04; Build.cpp loadMagus): a Magus casts its Empower Skill on its
     // cooldown and uses its Base Skill in between, each use an Enhanced Skill by the Enhanced chance (+30% from Stage 2).
     // Its Empower buff is up for its share of the time. Stage 5: +50% additional damage. ASSUMED: no base Enhanced chance.
-    if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minionSkills.empty()) {
+    }();
+    if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minionSkills.empty()) return [&]() TOB_NOINLINE -> SkillDpsResult {
         const bool magus = s.magusStage > 0;
         ModDB troopDb;
         // "Spirit Magus Skill Damage" lines (Whirlwind Tango's -60%, the Alchemist's) are the Magi's own, Minion words or not.
@@ -2995,7 +3049,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.castsPerSecond = 0.0;
         r.breakdown.add("DPS", std::format("{:.3g} troops x {:.4g} = {:.4g} DPS", s.troops * alive, perTroop, r.dps));
         return r;
-    }
+    }();
 
     // --- Speed and projectiles ---------------------------------------------------------------------
     const double castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
@@ -3021,6 +3075,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double timer = 0.0, speed = 0.0, interval = 0.0, frames = 0.0;
     };
     std::optional<BlessingTriggerTiming> triggerTiming;   // for the Sheet: the interval and its breakpoints
+    [&]() TOB_NOINLINE {
     for (const Mod& m : db.mods()) {
         if (m.stat != "BlessingTrigger" || m.value <= 0.0 || !db.applies(m, ctx)) continue;
         const double maxStacks = maxFocus + maxAgility + maxTenacity + base("AdditionalFocusBlessing") +
@@ -3049,9 +3104,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // makes each consumed charge worth its value instead of the card's. ASSUMED: a recast is never sooner than the
     // card's Cooldown. Lonely Ensemble's Crimson Shades: one per N Max Spell Burst, up to the cap, each a copy of the
     // Terra with the charge bonus and less damage (owner); ASSUMED all are up and on the dummy (needs a dummy test).
+    }();
     double terraCastRate = 0.0;
     // A skill's own buff stacks (Wilt Spike) sit at max while it keeps hitting (owner).
     // Arrow Einherjar's Advancement raises its Sentries' limit ("+5 buff stack upper limit").
+    [&]() TOB_NOINLINE {
     if (const Mod* most = db.findOverride("SkillBuffMaxStacks", ctx); most && !cfg.var("skill buff stacks"))
         cfg.vars["skill buff stacks"] = most->value + base("SkillBuffMaxStacksBonus");
     // Languish changes the buff's effect: the card's per-stack damage bonus no longer applies (owner).
@@ -3059,7 +3116,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         std::erase_if(db.mutableMods(), [](const Mod& m) {
             return m.stat == "Damage" && m.per && m.per->var == "skill buff stacks";
         });
-    if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) {
+    if ((s.tags & bit(SkillTag::Terra)) && s.terraChargeMax > 0.0) [&]() TOB_NOINLINE {
         double maxCharges = s.terraChargeMax + base("TerraChargeMax");
         if (const Mod* cap = db.findOverride("TerraChargeFromSpellBurst", ctx))
             maxCharges += std::min(base("MaxSpellBurst"), cap->value);
@@ -3172,7 +3229,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                 r.breakdown.add("Terra", std::format("{:g} Crimson Shades, each a copy of the Terra at x{:.2f}", shades, each));
             }
         }
-    }
+    }();
     // Eruptions: the Terra hits every interval, shortened by Cast Speed (plain only, like Immolating World, unless the
     // card says additional Cast Speed applies too); the recasts themselves deal no hit (the Terra does the damage).
     // Barrage skills (Fallen Star) also take Barrage Wave Interval (owner); Nether Grasp's interval is fixed (owner).
@@ -3193,6 +3250,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Charge when using a skill" on every skill use (owner, 2026-11-03): the Terra skill's recasts and the casts of the
     // other skills ticked for Full DPS (such as a fast Path of Flames). Fills a second / waves a second take Max
     // Spell Burst x the bonus. Averaged over the waves, a multiplier on that part (waveBurstPart, "" = all).
+    }();
     double waveBurst = 1.0;
     std::string waveBurstPart;
     for (const Mod& m : db.mods()) {
@@ -3230,7 +3288,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // damage that is the Illusion's weights the casts. ASSUMED: steps of Cooldown Recovery Speed and Cast Frequency
     // round down.
     double illusionWeight = 1.0;
-    if (isMain && flagSet("SpacetimeIllusion") && (s.tags & bit(SkillTag::Spell)) && !(s.tags & bit(SkillTag::Channeled)) && !sentry) {
+    [&]() TOB_NOINLINE {
+    if (isMain && flagSet("SpacetimeIllusion") && (s.tags & bit(SkillTag::Spell)) && !(s.tags & bit(SkillTag::Channeled)) && !sentry) [&]() TOB_NOINLINE {
         const double illusions = 1.0 + std::max(0.0, base("SpacetimeIllusionLimit"));
         const double recoveryInc = db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
         const double recoveryMore = (db.more({"CooldownRecoverySpeed"}, ctx) - 1.0) * 100.0;
@@ -3257,7 +3316,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                              "{:.3g} of your own: their casts x{:.3f} damage",
                                              illusions, each, frequency, flagSet("IllusionUnlimited") ? ", unlimited" : "", own,
                                              illusionMore));
-    }
+    }();
 
     // "Triggers the Main Active Skill every 1.5 s" (owner, 2026-11-01): one more cast every interval, beside your own,
     // whatever the Cast Speed. ASSUMED: each is a full cast of the main skill, and "for Triggered Skills" lines do not
@@ -3308,6 +3367,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // out; Homing Frost Bolt adds a bolt per 2 Quantity (its card). Of those, the dummy takes them all only with a
     // Shotgun Effect (the card's falloff, or a support's), later ones at (100 - falloff)% (confirmed); otherwise one.
     // Config var "projectiles hitting the dummy" caps it (spread, angles).
+    }();
     double fired = s.baseProjectiles;
     // Eruption skills: the hits of one eruption ("Each wave rains down 3 Comet(s)"). Fallen Star's Comets fall anywhere in
     // the Terra, so 1-3 land on the dummy (owner's clip); Config "projectiles hitting the dummy" lowers it.
@@ -3381,6 +3441,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // Later hits' coefficient: (100 - falloff)%, times "base damage coefficient for subsequent effects of Shotgun
     // Effect" bonuses (owner's reading: multiplicative).
     const double laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);
+    [&]() TOB_NOINLINE {
     r.hitsPerCast = 1.0 + (projectiles - 1.0) * laterHit;
     // Thunder Core (owner, 2026-10-30): with the player by its Sentry each Jump hits the dummy again, at the card's
     // Shotgun falloff; Lightning Lasso fires its bolts instead (2, +1 at the dummy while it is Numbed, up to its cap),
@@ -3412,9 +3473,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // On one enemy the first Shadow deals full damage and each further one -70% additional. "Shadow Damage" bonuses
     // reach only the Shadows' hits. ASSUMED: their ailments carry the same share as their hits (as the Shotgun
     // Effect's later hits do).
+    }();
     double shadowShare = 0.0;   // the Shadows' part of a cast's damage (for Mirage)
     double shadowCount = 0.0;
-    if (s.tags & bit(SkillTag::ShadowStrike)) {
+    [&]() TOB_NOINLINE {
+    if (s.tags & bit(SkillTag::ShadowStrike)) [&]() TOB_NOINLINE {
         const double shadows = std::max(0.0, base("ShadowQuantity"));
         if (shadows > 0.0) {
             const double inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, ctx);
@@ -3438,7 +3501,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                    "{:g}%, Shadow Damage x{:.3f}: x{:.3f} damage per cast",
                                                    shadows, kShadowLaterHit * 100.0, shadowScale, 1.0 + weight + recourse));
         }
-    }
+    }();
 
     // --- Ailments: damage over time from Ignite, Wilt and Trauma ------------------------------------
     // tlidb: base damage comes from "Adds X - Y Base <Ailment> Damage" and from a share of the added
@@ -3448,6 +3511,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // while Wilt stacks independently up to 30, limited by hit rate; Affliction sits at max.
     // "+1 Ignite limit" lets Ignite hold more stacks, and "Inflicts 2 additional stack(s) of Ignite" applies more at
     // once (owner); with a limit above 1 the stacks run independently, like Wilt's.
+    }();
     struct AilmentDef {
         const char* name;
         const char* damageStat;
@@ -3480,6 +3544,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     };
     const std::optional<Mod> explosion = findExplosion();
     // Burning Shot: Ignition's debuff after each explosion: up for its duration out of every cooldown.
+    [&]() TOB_NOINLINE {
     if (explosion) {
         const double cooldown = std::stod(explosion->group);
         std::vector<Mod> debuffs;
@@ -3494,7 +3559,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
     // Magmaskull (owner, 2026-10-28): "Affliction gains an additional effect: +29% additional Hit Fire Damage taken, up
     // to +160%": a flat debuff while the enemy has Affliction, scaled by Affliction Effect, capped at +160%.
-    if (base("AfflictionPerSecond") > 0 || cfg.var("affliction").value_or(0.0) > 0.0) {
+    if (base("AfflictionPerSecond") > 0 || cfg.var("affliction").value_or(0.0) > 0.0) [&]() TOB_NOINLINE {
         const double effect = (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
                               db.more({"AfflictionEffect"}, ctx);
         std::vector<Mod> extra;
@@ -3509,11 +3574,11 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
         }
         for (Mod& m : extra) db.add(std::move(m));
-    }
+    }();
     // Magmaskull (owner, 2026-11-05): "+12% additional Hit Fire Damage to enemies with Max Affliction". The dummy is at max
     // unless Affliction per second is 0 or less; Config "affliction" sets its stacks. ASSUMED: over a timed fight it counts
     // once Affliction has built up, for that share of the fight.
-    {
+    [&]() TOB_NOINLINE {
         const double rate = base("AfflictionPerSecond");
         double atMax = cfg.var("affliction").value_or(rate > 0.0 ? 100.0 : 0.0) >= 100.0 ? 1.0 : 0.0;
         if (atMax > 0.0 && fight > 0.0 && !cfg.var("affliction") && base("AfflictionInitial") < 100.0)
@@ -3529,12 +3594,12 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
         }
         for (Mod& m : extra) db.add(std::move(m));
-    }
+    }();
     // True Flame (core talent, 2026-10-28): "When an enemy is Ignited, 65% of the additional bonus to Damage Over Time
     // taken from Affliction is also applied to your Fire Hit Damage". Affliction's bonus is +1% per point (100 held)
     // times Affliction Effect; 65% of it is a separate additional Fire Hit Damage multiplier (owner). The enemy is Ignited
     // as set above.
-    if (const double share = base("AfflictionToFireHit"); share > 0.0) {
+    if (const double share = base("AfflictionToFireHit"); share > 0.0) [&]() TOB_NOINLINE {
         double affliction = 0.0;
         if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
             affliction = std::clamp(cfg.var("affliction").value_or(100.0), 0.0, 100.0);
@@ -3550,12 +3615,13 @@ SkillDpsResult calculateOnce(const BuildState& build) {
                                                              "taken: +{:.1f}% additional Fire Hit Damage",
                                                              share, bonus, share / 100.0 * bonus));
         }
-    }
+    }();
 
     // shotgunShare: the average damage of a landing hit after the Shotgun falloff (in-game tooltip: it applies to ailment
     // damage too). Only Wilt's independent stacks keep each hit's own value; Ignite and Trauma keep their strongest
     // instance, the first full-damage one (owner).
-    auto addAilments = [&](double hitsPerSecond, double flatAddedAvg, double shotgunShare = 1.0) {
+    }();
+    auto addAilments = [&](double hitsPerSecond, double flatAddedAvg, double shotgunShare = 1.0) TOB_NOINLINE {
         // Affliction: +1% additional damage over time taken per point, max 100, scaled by Affliction Effect.
         double affliction = 0.0;
         if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
@@ -3598,7 +3664,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         double mainStat = 0.0;
         for (const std::string& st : s.mainStats) mainStat += attribute(st);
         const double skillFactor =
-            skillLevelDamageMultiplier(s.level) * (1.0 + mainStatPerPoint * mainStat / 100.0);
+            skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStat / 100.0);
 
         std::map<std::string, double> inflictRate;   // ailment -> applications a second, for "Reaps ... when inflicting X"
         for (const AilmentDef& a : kAilments) {
@@ -3781,7 +3847,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // --- Deterioration: True Damage equal to 60% of each hit's erosion damage, 1 s later -----------
     // Confirmed: base chance 0%; uses the hit's erosion damage after mitigation and all multipliers;
     // only Deterioration-specific mods scale it; each stack (up to 99) is independent.
-    auto addDeterioration = [&](double erosionHitDps, double hitsPerSecond) {
+    auto addDeterioration = [&](double erosionHitDps, double hitsPerSecond) TOB_NOINLINE {
         const double chance = std::clamp(base("DeteriorationChance") / 100.0, 0.0, 1.0);
         if (erosionHitDps <= 0.0 || chance <= 0.0) return;
         // Ruinous Star: "Skills not enhanced by Obliterate cannot inflict Deterioration". This pass is blended by the share of
@@ -3844,7 +3910,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("Spacetime Turbulence", std::format("{:g}% of {:.4g} DoT and Reaping DPS, +{:g}% recorded: {:.4g} True DPS",
                                                             record, dot, bonus, r.turbulenceDps));
     };
-    auto addIllOmen = [&] {
+    auto addIllOmen = [&]() TOB_NOINLINE {
         if (!illOmen) return;
         // tlidb's hover (every language) also counts Reaping, Spacetime Turbulence and "additionally settled" damage
         // (额外结算: Approaching Nightfall's "Additionally settles 35% of the remaining total Damage Over Time"); of
@@ -3875,7 +3941,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // --- Character sheet: the totals the in-game sheet shows, each with every source behind it -------------
     // Filled from the same sums the DPS uses (with the engine's buffs and debuffs), for the main skill. Called at
     // both exits, once crit and speed are known.
-    auto fillSheet = [&] {
+    auto fillSheet = [&]() TOB_NOINLINE {
         // Groups and order as the in-game sheet's tabs (owner's screenshots, 2026-10-26): Overall, Damage, Defense,
         // Other; then what the engine uses that the sheet does not show.
         const bool spell = (s.tags & bit(SkillTag::Spell)) != 0;
@@ -4225,7 +4291,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     };
 
     // --- Attacks: weapon damage, per-weapon crit and speed, weapons alternate ------------------------
-    if ((s.tags & bit(SkillTag::Attack)) && !build.weapons.empty()) {
+    if ((s.tags & bit(SkillTag::Attack)) && !build.weapons.empty()) return [&]() TOB_NOINLINE -> SkillDpsResult {
         std::vector<WeaponStats> weapons = build.weapons;
         // Main-hand and off-hand lines count only on that hand's swings (owner: the sheet shows each hand's crit).
         // The first weapon is the main hand; one weapon, or Conspire / Joined Forces, attacks with the main hand only.
@@ -4286,7 +4352,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             if (sentry) st.speedInc = (sentryFrequency(ctx, st.speedInc, 1.0) - 1.0) * 100.0;
             double mainStat = 0.0;
             for (const std::string& name : s.mainStats) mainStat += attribute(name);
-            const double common = skillLevelDamageMultiplier(s.level) * (1.0 + mainStatPerPoint * mainStat / 100.0) *
+            const double common = skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStat / 100.0) *
                                   multipleDamage;
             const bool noCritDamage = flagSet("NoCritDamage");   // crits at x1 (owner, 2026-11-03)
             const double critMultiplier = noCritDamage ? 1.0 : 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
@@ -4862,7 +4928,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
         fillSheet();
         return r;
-    }
+    }();
 
     // --- Spell Burst timing ----------------------------------------------------------------------------
     // tlidb: when fully charged, the next cast consumes every stack and casts the spell that many times.
@@ -4891,7 +4957,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     double burstRecharge = 0.0, castsPerBurst = 0.0;
     // The recharge and the casts a second, with `extraMore` on Spell Burst Charge Speed (Hyper-Resonance while it is
     // being worked out).
-    auto burstTiming = [&](double extraMore) {
+    auto burstTiming = [&](double extraMore) TOB_NOINLINE {
         // Play Safe: a share of the Cast Speed bonuses (increased) and additional bonuses also count for the charge
         // speed, as their own entries in those buckets. Only the character's Cast Speed: Quick Decision (Cast Speed for
         // the supported skill) did not speed up the charge with Play Safe (owner's in-game test, 2026-10-30).
@@ -4952,8 +5018,9 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         return {total, group};
     };
     double overloadsPerSecond = 0.0;
+    [&]() TOB_NOINLINE {
     struct EscapistRates { double whimsyEssence = 0.0, flash = 0.0, explosions = 0.0, ingenuity = 0.0, overloads = 0.0; };
-    auto escapistRates = [&](double burstsPerSecond, double casts, double overloads) {
+    auto escapistRates = [&](double burstsPerSecond, double casts, double overloads) TOB_NOINLINE {
         EscapistRates e;
         const double n = std::floor(base("MaxSpellBurst"));
         e.whimsyEssence = base("WhimsyEssenceRegen") * (1.0 + db.sum(ModType::Increased, {"WhimsyEssenceRecovery"}, ctx) / 100.0);
@@ -4976,7 +5043,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         e.overloads = e.ingenuity / (kIngenuityOverloadCost * (1.0 - keep));
         return e;
     };
-    if (bursts) {
+    if (bursts) [&]() TOB_NOINLINE {
         r.spellBurstCasts = std::floor(base("MaxSpellBurst"));
         if (flagSet("IngenuityOverload")) {
             const auto [hyper, hyperGroup] = groupOf("HyperResonance");
@@ -5005,12 +5072,14 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         r.castsPerSecond = casts;
         castsPerBurst = std::max(1.0, std::ceil(burstRecharge * r.castsPerSecond - 1e-9));
         r.spellBurstsPerSecond = r.castsPerSecond / castsPerBurst;
-    }
+    }();
     // Contingency Inspiration Delivery: its machines cast the Main Skill after each Overload for 5 s; their casts deal the
     // Main Skill's damage and cannot activate Spell Burst (owner, 2026-11-07, with a clip). Each casts once per its
     // Skill Interval, which the trait's level sets (0.9 s at level 1 to 0.4 s at 6; owner: it changes per level). The
     // clip: all three together about every 0.96 s.
+    }();
     double machineCasts = 0.0;
+    [&]() TOB_NOINLINE {
     if (overloadsPerSecond > 0.0) {
         const auto [machines, machineGroup] = groupOf("ContingencyMachines");
         const double interval = std::atof(machineGroup.c_str());
@@ -5048,6 +5117,8 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     }
 
     // --- One hit -------------------------------------------------------------------------------------
+    }();
+    [&]() TOB_NOINLINE {
     EvalContext hitCtx = ctx;
     hitCtx.damageTypes = bit(s.damageType);
     auto factor = [&](std::string name, double v) { r.factors.push_back({std::move(name), v}); };
@@ -5108,7 +5179,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // factor relative to the skill's own type. Each portion's share of the hit (and the types it has been) is kept for
     // typed crit lines ("+21% Fire Critical Strike Damage", "+14% additional Cold Damage on Critical Strike").
     std::vector<std::pair<double, DamageTypeMask>> hitShares;
-    {
+    [&]() TOB_NOINLINE {
         auto typeFactor = [&](DamageType own, DamageTypeMask history) {
             const DamageType t = mitigatedAs(own);
             EvalContext fc = ctx, hc = ctx;
@@ -5153,7 +5224,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
         else if (portions.size() > 1 || portions.empty() || portions[0].type != s.damageType)
             factor(conversions.empty() ? "Damage gained as other types" : "Conversion and damage gained as other types",
                    own > 0.0 ? total / own : 0.0);
-    }
+    }();
 
     const double flatCrit = ((s.tags & bit(SkillTag::Spell)) ? kBaseSpellCritRating : 0.0) + base("CritRating");
     const double critRating = flatCrit * (1.0 + db.sum(ModType::Increased, {"CritRating"}, ctx) / 100.0) *
@@ -5200,7 +5271,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     // --- Spell Burst ---------------------------------------------------------------------------------
     double castsLanding = r.castsPerSecond;   // casts per second including those cast by Spell Burst
     double castDamage = r.castsPerSecond;     // the same, weighted by burst-only hit damage
-    if (bursts) {
+    if (bursts) [&]() TOB_NOINLINE {
         Config burstCfg = cfg;
         burstCfg.flags["cast by spell burst"] = true;
         EvalContext burstCtx = hitCtx;
@@ -5225,7 +5296,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             r.breakdown.add("Escapist", std::format("Ingenuity Overload: {:.3f} a second x {:g} casts by Spell Burst", overloadsPerSecond,
                                                     kOverloadBurstMultiple * r.spellBurstCasts));
         }
-    }
+    }();
     // The Contingency Inspiration Machines' casts: plain casts of the Main Skill.
     castsLanding += machineCasts;
     castDamage += machineCasts;
@@ -5244,7 +5315,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     double extraDamage = 0.0;           // other parts, in first-part hits per second
     double extraHits = 0.0;             // their hits per second
     double extraAilmentHits = 0.0;      // the same weighted by the Shotgun falloff, for ailments
-    if (channelled && (s.tags & bit(SkillTag::Spell))) {
+    if (channelled && (s.tags & bit(SkillTag::Spell))) [&]() TOB_NOINLINE {
         const double stacks = cfg.var("channeled stacks").value_or(maxChannel);
         double rate = -1.0;
         if (s.name == "Thundercloud") {
@@ -5283,7 +5354,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
             }
             if (projectileParts) firstHits = 1.0;
         }
-    }
+    }();
 
     r.dps = r.averageHit * (firstHits * castDamage + extraDamage) * r.tangles * sentryDemolisher(r.castsPerSecond) * illusionWeight;
     r.hitDps = r.dps;
@@ -5331,6 +5402,7 @@ SkillDpsResult calculateOnce(const BuildState& build) {
     addIllOmen();
     r.breakdown.add("DPS", std::format("DPS {:.4g}", r.dps));
     fillSheet();
+    }();
     return r;
 }
 
@@ -6274,7 +6346,147 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
     return r;
 }
 
+static SkillDpsResult mainSkillDpsOnce(const BuildState& build);
+
+// Rehan's Anger (owner, 2026-11-09; docs/review/anger-questions.md 8-13). Rage (Max Rage 100, tlidb) climbs 10 for each use
+// of a Melee Attack skill (5 for each channelled stack) while not Berserk, with "Rage gained" bonuses; the dummy does not
+// hit you, so taking damage gives none. At Max Rage you are Berserk: every per-Rage line reads twice Max Rage the whole
+// time, and attacks trigger Burst on hit (no more often than its cooldown). Berserk drains 15 Rage a second until it runs
+// out (Righteous Fury: gains 40 a second instead, and each Burst costs 4; Frenzy Furious: 3 Rage for each Burst crit, once
+// per 0.03 s at most), so it lasts Max Rage / the net drain, for ever when there is none. The time blends the build-up
+// (per-Rage lines at Max Rage / 2) and Berserk, by their shares; Config "always berserk" counts Berserk alone. ASSUMED: a
+// channelled skill's stacks come at its casts a second; the other skills ticked for Full DPS read their Rage from Config.
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    if (!build.burst) return mainSkillDpsOnce(build);
+    constexpr double kMaxRage = 100.0;
+    const ModDB& db = build.mods;
+    const EvalContext character{0, 0, &build.config, "", nullptr};
+    const double maxRage = kMaxRage + db.sum(ModType::Base, {"MaxRage"}, character);
+    auto withRage = [&](const BuildState& from, double rage, bool berserk) {
+        BuildState s = from;
+        s.config.vars["rage"] = rage;
+        s.config.flags["berserk"] = berserk;
+        return s;
+    };
+    const SkillDpsResult inBerserk = mainSkillDpsOnce(withRage(build, 2.0 * maxRage, true));
+    // "Attacks trigger Burst on hit": the Attack you use with the most hits a second, the main skill or one ticked for Full
+    // DPS (owner, 2026-11-09), while Berserk.
+    double hits = 0.0;
+    std::string trigger;
+    if (build.main.tags & bit(SkillTag::Attack)) {
+        hits = inBerserk.castsPerSecond * std::max(1.0, inBerserk.hitsPerCast);
+        trigger = build.main.name;
+    }
+    for (const auto& other : build.burstTriggers) {
+        const SkillDpsResult o = mainSkillDpsOnce(withRage(*other, 2.0 * maxRage, true));
+        const double h = o.castsPerSecond * std::max(1.0, o.hitsPerCast);
+        if (h > hits) {
+            hits = h;
+            trigger = other->main.name;
+        }
+    }
+    const double bursts = inBerserk.burstCooldown > 0.0 ? std::min(hits, 1.0 / inBerserk.burstCooldown) : hits;
+    BuildState burstState = withRage(*build.burst, 2.0 * maxRage, true);
+    burstState.config.vars["triggered casts per second"] = bursts;
+    const SkillDpsResult burst = calculateMainOnly(burstState);
+
+    // Berserk's net drain a second.
+    Config berserkCfg = build.config;
+    berserkCfg.flags["berserk"] = true;
+    berserkCfg.vars["rage"] = 2.0 * maxRage;
+    const EvalContext berserkCtx{build.main.tags, 0, &berserkCfg, build.main.name, nullptr};
+    double drain = db.sum(ModType::Base, {"BerserkDrain"}, berserkCtx);
+    if (const double gain = db.sum(ModType::Base, {"BerserkRageGain"}, berserkCtx); gain > 0.0)
+        drain = db.sum(ModType::Base, {"BurstRageCost"}, berserkCtx) * bursts - gain;
+    for (const Mod& m : db.mods())
+        if (m.stat == "BurstCritRage" && db.applies(m, berserkCtx)) {
+            const double interval = m.group.empty() ? 0.0 : std::stod(m.group);
+            const double crits = bursts * std::min(1.0, burst.critChance);
+            drain -= m.value * (interval > 0.0 ? std::min(crits, 1.0 / interval) : crits);
+        }
+    const bool always = build.config.flag("always berserk");
+    const double duration = drain > 0.0 ? maxRage / drain : 0.0;   // 0: never ends
+
+    // The build-up.
+    const SkillDpsResult building = mainSkillDpsOnce(withRage(build, maxRage / 2.0, false));
+    // Rage comes from the Melee Attack that gains the most a second, the main skill or one ticked for Full DPS (owner,
+    // 2026-11-09: you use one skill at a time, so uses are never summed).
+    auto rageFrom = [&](const BuildState& s, const SkillDpsResult& res) {
+        const TagMask tags = s.main.tags;
+        if (!(tags & bit(SkillTag::Melee)) || !(tags & bit(SkillTag::Attack))) return 0.0;
+        return db.sum(ModType::Base, {(tags & bit(SkillTag::Channeled)) ? "RagePerChannelStack" : "RagePerMeleeUse"}, character) *
+               res.castsPerSecond;
+    };
+    double perSecond = rageFrom(build, building);
+    std::string rageSkill = perSecond > 0.0 ? build.main.name : std::string();
+    for (const auto& other : build.burstTriggers) {
+        const BuildState s = withRage(*other, maxRage / 2.0, false);
+        if (const double v = rageFrom(s, mainSkillDpsOnce(s)); v > perSecond) {
+            perSecond = v;
+            rageSkill = other->main.name;
+        }
+    }
+    const double gained = perSecond * (1.0 + db.sum(ModType::Increased, {"RageGained"}, character) / 100.0) * db.more({"RageGained"}, character);
+    const double buildUp = gained > 0.0 ? maxRage / gained : 0.0;
+    double uptime = 0.0;
+    if (always || (gained > 0.0 && duration <= 0.0)) uptime = 1.0;
+    else if (gained > 0.0) uptime = duration / (duration + buildUp);
+
+    SkillDpsResult r = uptime >= 1.0 ? inBerserk
+                       : uptime <= 0.0 ? building
+                                       : mixResults({{uptime, 1.0, &inBerserk}, {1.0 - uptime, 1.0, &building}});
+    r.burstCooldown = inBerserk.burstCooldown;
+    r.burstsPerSecond = uptime > 0.0 ? bursts : 0.0;
+    r.burstDps = uptime * burst.dps;
+    {
+        auto shown = std::make_shared<SkillDpsResult>(burst);
+        scaleDps(*shown, uptime);
+        shown->breakdown.add("DPS", std::format("Burst: {:.3g} a second while Berserk, Berserk up {:.1f}% of the time: {:.4g} DPS over the time",
+                                                bursts, uptime * 100.0, shown->dps));
+        r.burst = std::move(shown);
+    }
+    r.dps += r.burstDps;
+    r.uncappedDps += uptime * burst.uncappedDps;
+    r.maxRage = maxRage;
+    r.rageBuildUp = buildUp;
+    r.berserkDuration = always ? 0.0 : duration;
+    r.berserkUptime = uptime;
+    if (!trigger.empty()) r.breakdown.add("DPS", std::format("Burst is triggered by {} ({:.3g} hits a second while Berserk)", trigger, hits));
+    r.breakdown.add("DPS", std::format("Berserk: up {:.1f}% of the time ({}; build-up {:.2f} s at {:.3g} Rage a second); Burst {:.3g} a "
+                                       "second while Berserk ({:.3f} s cooldown), {:.4g} per hit ({:.1f}% crit), {:.4g} DPS over the time",
+                                       uptime * 100.0, always ? std::string("Config \"always berserk\"")
+                                                       : duration <= 0.0 ? std::string("it never ends") : std::format("lasts {:.2f} s", duration),
+                                       buildUp, gained, r.burstsPerSecond, r.burstCooldown, burst.averageHit, burst.critChance * 100.0, r.burstDps));
+    // The Sheet's Berserk group (owner, ruling 13).
+    auto row = [&](const std::string& name, const std::string& value, std::vector<SheetSource> sources = {}) {
+        r.sheet.push_back({"Berserk", name, value, std::move(sources)});
+    };
+    row("Max Rage", std::format("{:g}", maxRage));
+    row("Rage while Berserk", std::format("{:g}", 2.0 * maxRage), {{"Twice Max Rage (Berserk)", ""}});
+    row("Rage build-up", gained > 0.0 ? std::format("{:.2f} s", buildUp) : std::string("none"),
+        {{"Rage a second", std::format("{:.3g}", gained)},
+         {rageSkill.empty() ? std::string("No Melee Attack in use") : "From " + rageSkill + "'s uses", ""}});
+    row("Berserk duration", always || duration <= 0.0 ? std::string("Always Up") : std::format("{:.2f} s", duration),
+        {{"Net Rage drain a second", std::format("{:.3g}", std::max(0.0, drain))}});
+    row("Berserk uptime", SheetRows::pct(uptime * 100.0));
+    row("Burst cooldown", std::format("{:.3f} s", r.burstCooldown), {{"Base", std::format("{:g} s", db.sum(ModType::Base, {"BurstCooldown"}, character))}});
+    row("Bursts per second", std::format("{:.3f}", bursts),
+        {{"The cooldown, or the hits a second of the Attack that triggers it if fewer", ""},
+         {trigger.empty() ? std::string("No Attack in use") : trigger + "'s hits a second", std::format("{:.3f}", hits)}});
+    // Its radius: 3 m (tlidb hover) x Burst Area (additional; Skill Area scales the radius directly, owner 2026-11-08).
+    {
+        constexpr double kBurstRadius = 3.0;
+        Config burstCfg = build.config;
+        burstCfg.flags["burst skill"] = true;
+        const EvalContext bctx{bit(SkillTag::Attack) | bit(SkillTag::Melee) | bit(SkillTag::Area), 0, &burstCfg, "Burst", nullptr};
+        const double scale = (1.0 + db.sum(ModType::Increased, {"SkillArea", "BurstArea"}, bctx) / 100.0) * db.more({"SkillArea", "BurstArea"}, bctx);
+        row("Burst radius", std::format("{:.2f} m", kBurstRadius * std::max(0.0, scale)),
+            {{"Base", std::format("{:g} m", kBurstRadius)}, {"Skill Area and Burst Area", std::format("x{:.3f}", scale)}});
+    }
+    return r;
+}
+
+static SkillDpsResult mainSkillDpsOnce(const BuildState& build) {
     SkillDpsResult r = magusGrowthAveraged(build);
     if (build.vigilantPlain && build.main.troops > 1) {
         const SkillDpsResult merged = r;

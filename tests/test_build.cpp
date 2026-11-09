@@ -1893,6 +1893,109 @@ TEST_CASE("Vendetta's Sting: Twinblade Onslaught and Feline Fury (owner, 2026-11
     CHECK(lots.castsPerSecond - without.castsPerSecond == Approx(0.5 / 3.0));
 }
 
+TEST_CASE("Anger: Rage, Berserk and Burst (owner, 2026-11-09)") {
+    GameData data = attackData();
+    data.skills["Burst"] = {{"name", "Burst"}, {"tags", {"Attack", "Melee", "Physical", "Triggered", "Area", "Strength", "Dexterity"}},
+                            {"stats", {{"Main Stat", "Strength, Dexterity"}}}, {"level_damage_step", 10},
+                            {"levels", {{{"level", 20}, {"text", {"Burst:", "Deals 340% Weapon Attack Damage"}}}}}};
+    auto node = [](const char* name, std::vector<std::string> affix) {
+        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
+    };
+    data.traits.push_back(
+        {{"slug", "Anger"},
+         {"nodes",
+          {node("Anger", {"When not in the Berserk state, each Melee Attack Skill generates 10 Rage",
+                          "0.22% additional damage and 0.1% Movement Speed for every 1 Rage you have", "Enter Berserk automatically at Max Rage",
+                          "While Berserk is active, 15 Rage is consumed per second",
+                          "Attacks trigger Burst once on hit while Berserk is active. Cooldown: 0.3 s"}),
+           node("Moon", {"1.5% Burst Cooldown Recovery Speed for every 10 Rage"}),
+           node("Righteous Fury", {"Generates 40 Rage per second instead of consuming Rage while Berserk is active",
+                                   "When triggering Burst, consumes 4 Rage"}),
+           node("Frenzy Furious", {"When Burst lands a Critical Strike, generates 3 Rage. Interval: 0.03 s"}),
+           node("Tunnel Vision", {"-80% additional damage for non-Burst skills", "+110% additional Burst Damage"}),
+           node("Rampaging", {"110% of the bonus and additional bonus to Attack Speed is also applied to Burst's Cooldown Recovery Speed"}),
+           node("Uncontrolled Anger", {"+200% additional Burst Area", "For every +2% Skill Area, +1% additional Burst Damage, up to +90%"}),
+           node("Levels", {"3.7% additional Burst Damage per 1 levels"})}}});
+    auto rehan = [&](std::vector<std::string> nodes, std::vector<const char*> lines = {}, bool always = false) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        build["traits"] = {{"tree", "Anger"}, {"nodes", picked}};
+        if (always) build["config"]["flags"] = {"always berserk"};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const double hit = 240 * 1.0375;    // Test Strike's cast (attackBuild), 1.8 a second
+    const double burstHit = hit * 1.7;  // 340% of the weapon against its 200%
+    // The cycle: 100 Rage at 10 a cast (1.8 a second) is 5.56 s at 50 Rage (x1.11); Berserk lasts 100 / 15 = 6.67 s at
+    // twice Max Rage (x1.44), and Burst follows every hit (1.8 a second, under its 0.3 s cooldown).
+    {
+        const SkillDpsResult r = rehan({"Anger"});
+        const double buildUp = 100.0 / 18.0, lasts = 100.0 / 15.0, up = lasts / (lasts + buildUp);
+        CHECK(r.rageBuildUp == Approx(buildUp));
+        CHECK(r.berserkDuration == Approx(lasts));
+        CHECK(r.berserkUptime == Approx(up));
+        CHECK(r.burstsPerSecond == Approx(1.8));
+        CHECK(r.burstDps == Approx(up * 1.8 * burstHit * 1.44));
+        CHECK(r.dps == Approx((1.0 - up) * 1.8 * hit * 1.11 + up * 1.8 * (hit + burstHit) * 1.44));
+        // Burst is shown as a skill of its own, so the Sheet has no split rows (owner, 2026-11-09).
+        CHECK(std::ranges::none_of(r.sheet, [](const SheetStat& s) { return s.name == "Burst DPS" || s.name == "Skill DPS"; }));
+        // Burst's own calculation, over the whole time, for the app's skill list (owner, 2026-11-09).
+        REQUIRE(r.burst);
+        CHECK(r.burst->dps == Approx(r.burstDps));
+        CHECK(r.burst->castsPerSecond == Approx(up * 1.8));
+        CHECK(r.burst->averageHit == Approx(burstHit * 1.44));
+    }
+    // Config "always berserk": Berserk alone. Righteous Fury: 40 a second against 4 x 1.8 for the Bursts, so it never ends.
+    // Tunnel Vision: -80% on the main skill, +110% on Burst.
+    const double berserk = 1.8 * (hit + burstHit) * 1.44;
+    CHECK(rehan({"Anger"}, {}, true).dps == Approx(berserk));
+    {
+        const SkillDpsResult r = rehan({"Anger", "Righteous Fury", "Tunnel Vision"});
+        CHECK(r.berserkUptime == Approx(1.0));
+        CHECK(r.berserkDuration == Approx(0.0));
+        CHECK(r.dps == Approx(1.8 * (hit * 0.2 + burstHit * 2.1) * 1.44));
+    }
+    // Frenzy Furious: 3 Rage for each Burst crit (7.5%), so Berserk drains 15 - 3 x 1.8 x 0.075 a second.
+    CHECK(rehan({"Anger", "Frenzy Furious"}).berserkDuration == Approx(100.0 / (15.0 - 3.0 * 1.8 * 0.075)));
+    // The cooldown: +100% Attack Speed gives 3.6 hits a second; Burst comes every 0.3 s at most, and Artificial Moon's +30% at
+    // 200 Rage or Rampaging's 110% of the +100% shortens it.
+    CHECK(rehan({"Anger"}, {"+100% Attack Speed"}, true).burstsPerSecond == Approx(1.0 / 0.3));
+    CHECK(rehan({"Anger", "Moon"}, {"+100% Attack Speed"}, true).burstCooldown == Approx(0.3 / 1.3));
+    CHECK(rehan({"Anger", "Rampaging"}, {"+100% Attack Speed"}, true).burstCooldown == Approx(0.3 / 2.1));
+    CHECK(rehan({"Anger", "Rampaging"}, {"+100% Attack Speed"}, true).burstsPerSecond == Approx(3.6));
+    // Burst's damage: x1.1 for each level past 20 (here +12, where other skills take x1.1 to 30 and x1.08 past it), 3.7% for
+    // each character level (100), whole 2% steps of Skill Area (+75%: +37%).
+    const double plain = rehan({"Anger"}, {}, true).burstDps;
+    CHECK(rehan({"Anger"}, {"+12 Melee Skill Level"}, true).burstDps == Approx(plain * std::pow(1.1, 12)));
+    CHECK(rehan({"Anger", "Levels"}, {}, true).burstDps == Approx(plain * 4.7));
+    CHECK(rehan({"Anger", "Uncontrolled Anger"}, {"+75% Skill Area"}, true).burstDps == Approx(plain * 1.37));
+    // The trigger (owner, 2026-11-09): the Attack you use with the most hits a second, the main skill or one ticked for Full
+    // DPS. A Spell main skill triggers nothing, so a ticked Test Strike (1.8 hits a second) does.
+    data.skills["Test Bolt"] = {{"name", "Test Bolt"}, {"tags", {"Spell", "Fire"}}, {"stats", {{"Cast Speed", "1"}}},
+                                {"levels", {{{"level", 20}, {"text", {"Deals 10-10 Spell Fire Damage"}}}}}};
+    auto spellMain = [&](bool ticked) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Strike"}, {"full_dps", ticked}}};
+        build["traits"] = {{"tree", "Anger"}, {"nodes", {{{"name", "Anger"}, {"level", 1}}}}};
+        build["config"]["flags"] = {"always berserk"};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    CHECK(spellMain(false).burstsPerSecond == Approx(0.0));
+    CHECK(spellMain(true).burstsPerSecond == Approx(1.8));
+    // Rage too comes from the Melee Attack that gains the most, here the ticked Test Strike: 10 x 1.8 a second.
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Strike"}, {"full_dps", true}}};
+        build["traits"] = {{"tree", "Anger"}, {"nodes", {{{"name", "Anger"}, {"level", 1}}}}};
+        CHECK(calculateMainSkillDps(loadBuild(data, build)).rageBuildUp == Approx(100.0 / 18.0));
+    }
+}
+
 TEST_CASE("Vendetta's Sting: Leisurely Stroll, Endless Vendetta and the Phantom (owner, 2026-11-08)") {
     GameData data = attackData();
     data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},

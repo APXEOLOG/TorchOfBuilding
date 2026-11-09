@@ -13,6 +13,14 @@
 #include <sstream>
 #include <stdexcept>
 
+// Keeps a block out of its caller: MSVC's optimizer is superlinear in a function's size, and loadBuild inlined whole
+// would take long to compile in Release.
+#if defined(_MSC_VER)
+#define TOB_NOINLINE __declspec(noinline)
+#else
+#define TOB_NOINLINE __attribute__((noinline))
+#endif
+
 namespace tob {
 
 namespace {
@@ -1000,6 +1008,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     // Facts read from the skill's own row up to level 20; damaging skills repeat the level-20 row above 20 and
     // scale with the per-level multiplier instead.
     const int row = std::clamp(s.level, 1, kBaseSkillLevel);
+    if (card.contains("level_damage_step") && card["level_damage_step"].is_number())
+        s.levelDamageStep = card["level_damage_step"].get<double>() / 100.0;
     const auto& levels = card.value("levels", nlohmann::json::array());
     if (static_cast<int>(levels.size()) >= row && levels[row - 1].contains("added_damage_effectiveness") &&
         levels[row - 1]["added_damage_effectiveness"].is_number())
@@ -1477,6 +1487,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     const nlohmann::json cfg = build.value("config", nlohmann::json::object());
     for (const auto& f : arr(cfg, "flags")) b.config.flags[f.get<std::string>()] = true;
     const nlohmann::json vars = cfg.value("vars", nlohmann::json::object());
+    [&]() TOB_NOINLINE {
     for (auto it = vars.begin(); it != vars.end(); ++it) b.config.vars[it.key()] = it.value().get<double>();
     // "When holding a one-handed weapon / a two-handed weapon / a shield" from the worn weapons' types (a crafted item's
     // "craft.type", e.g. "One-Handed Sword", "STR Shield"); without a type the Config switches stay as set.
@@ -1527,9 +1538,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Energy (owner's character sheet): +1 per character level plus each worn item's Energy (up to 61, 122 on
     // chests and two-handed weapons, rolled by Gear Empowerment), plus "Max Energy" mods added at the end.
     // The level is the Config tab's, else the build's own (the Talents tab and the game-log import set that one).
+    }();
     double energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
     b.characterLevel = static_cast<int>(b.config.var("character level").value_or(build.value("character_level", 100.0)));
     const nlohmann::json wornItems = build.value("items", nlohmann::json::array());
+    [&]() TOB_NOINLINE {
     int plainRings = 0;
     for (const auto& item : wornItems) {
         // Almighty ("Own massive Energy"): the chest's Energy at its max (owner, 2026-11-05).
@@ -1669,8 +1682,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // the board or is over its kind's cap; it counts once moved to a free spot).
     // Copies are the same talent at any values (Judgment or a projection scales one copy's numbers, which must not
     // let both apply): the strongest copy applies (owner, 2026-11-02), the first of equal ones.
+    }();
     const nlohmann::json& boardSlates = build.value("slates", nlohmann::json::array());
     auto slateLines = [](const nlohmann::json& slate) { return arr(slate, slate.contains("effective_lines") ? "effective_lines" : "lines"); };
+    [&]() TOB_NOINLINE {
     std::map<std::string, std::pair<double, std::string>> activeDivinity;   // talent -> strongest copy (size, text)
     for (const auto& slate : boardSlates)
         if (slate.contains("cell") && !slate.contains("unsettled"))
@@ -1749,8 +1764,10 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     addLines(b, arr(build, "extra_lines"), "Extra modifiers");
 
     // Skills last: their levels depend on every "+X Skill Level" mod loaded above.
+    }();
     nlohmann::json skills = build.value("skills", nlohmann::json::object());
     // Necklace of Inverse: 5 active and 4 passive skill slots, less the ones with a skill in them.
+    [&]() TOB_NOINLINE {
     for (const auto& [part, slots] : {std::pair{"active", 5}, {"passive", 4}}) {
         int filled = 0;
         for (const auto& s : skills.value(part, nlohmann::json::array())) filled += s.is_object() && !s.value("name", "").empty() ? 1 : 0;
@@ -1778,6 +1795,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     b.main.name = skills.value("main", "");
     // Full DPS works out other skills in the main skill's place; "Main Skill" lines stay with the build's own main skill
     // (owner, 2026-11-01): its Main tag, gear supports and triggers.
+    }();
     const std::string realMain = skills.value("real_main", b.main.name);
     struct EmpowerBuff {
         std::string name;
@@ -1879,6 +1897,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // Allies an aura affects ("+5% Aura Effect for each ally affected", Precise: Safety in Numbers): your minions and
     // your follower (owner, 2026-11-02). A Summon skill's "summons up to N Minions" or "Summons N ...", else 1.
     // Config "allies affected" sets it.
+    [&]() TOB_NOINLINE {
     {
         double allies = build.contains("follower") && !build["follower"].value("name", "").empty() ? 1.0 : 0.0;
         static const std::regex kSummons(R"(summons (?:up to )?(\d+) )", std::regex::icase);
@@ -1914,6 +1933,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             b.config.flags.try_emplace("moved recently", true);
     }
     // A line reading "you are Ignited" gets the Config switch (owner, 2026-11-05), off unless a line Ignites you.
+    }();
     for (const Mod& m : b.mods.mods())
         if (std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "you are ignited"; }))
             b.config.flags.try_emplace("you are ignited", false);
@@ -1921,6 +1941,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // worn, up to 10. Config "corrosion affixes" sets the count. At its threshold a Flash triggers every Lv. 20 skill of its kind in
     // the game. ASSUMED: the player's own, not the followers' Tartarus ones; a Dew is up for its duration in each Interval;
     // Scutum and Defensive Skills change no damage; each stack's "additional" Elixir Skill Effect adds.
+    [&]() TOB_NOINLINE {
     std::vector<std::pair<std::string, double>> constellations;
     for (const Mod& m : b.mods.mods())
         if (m.stat == "Constellation") constellations.emplace_back(m.group, m.value);
@@ -2044,6 +2065,8 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 if (tags & bit(tag)) b.config.flags[std::string(kind) + " skill in " + kOrdinals[i] + " slot"] = true;
         }
     }
+    }();
+    [&]() TOB_NOINLINE {
     for (const auto& s : skills.value("active", nlohmann::json::array())) {
         if (!s.is_object() || s.value("name", "").empty()) continue;   // empty skill slot
         const std::string name = s.value("name", "");
@@ -2300,12 +2323,14 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
 
     // "110.0%" -> 1.1, "50%" -> 50.
+    }();
     auto percentStat = [](const nlohmann::json* card, const char* key, double fallback) {
         if (!card || !card->contains("stats") || !(*card)["stats"].contains(key)) return fallback;
         try { return std::stod((*card)["stats"][key].get<std::string>()); } catch (...) { return fallback; }
     };
     // Elixir skills (Sage, owner 2026-10-28): the Elixir Effect's lines and, for the Basic Scent Bottle's skill, its
     // Ingredients (kept in the build: the game log does not record them), read at the trait levels the build has.
+    [&]() TOB_NOINLINE {
     {
         const nlohmann::json traits = build.value("traits", nlohmann::json::object());
         const nlohmann::json* tree = data.traitTree(traits.value("tree", ""));
@@ -2395,6 +2420,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             b.elixirs.push_back(std::move(e));
         }
     }
+    }();
     int auras = 0;
     struct FocusPassive {
         nlohmann::json slot;
@@ -2404,6 +2430,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     std::vector<FocusPassive> focusPassives;
     // Headless Crown (owner, 2026-11-03): "The first 2 / last 2 / All Passive Skill slots are supported by Lv. 40
     // Precise: Restrain", by the Skills tab's slot order, with level bonuses.
+    [&]() TOB_NOINLINE {
     const nlohmann::json passiveSlots = skills.value("passive", nlohmann::json::array());
     std::vector<nlohmann::json> slotSupports(passiveSlots.size(), nlohmann::json::array());
     for (const Mod& m : b.mods.mods()) {
@@ -2507,6 +2534,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     // "When affected by 5 or more Auras" counts all Auras (owner, 2026-11-05): those of the passive slots and items here,
     // Precise: Rejuvenation once the Config's flags are in (below). No follower's skill pool has an Aura; one a follower's
     // line grants counts as an item's. Config "auras" sets the count.
+    }();
     const bool aurasSet = b.config.var("auras").has_value();
     if (!aurasSet) b.config.vars["auras"] = auras;
 
@@ -2517,6 +2545,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     std::vector<CommandBurst> commandBursts;   // "Gains 19.5 Command" in a Euphoria: once per cycle (owner, 2026-11-03)
     // "Unable to use Empower Skills" / "Unable to trigger Empower Skills" (Tyrant's Smoldering Hold): no Empower buffs
     // (owner, 2026-11-03: a restriction removes what it names). Warcries are not Empower skills.
+    [&]() TOB_NOINLINE {
     const bool noEmpower = b.mods.flag("NoEmpowerSkills", EvalContext{0, 0, &b.config, "", nullptr});
     for (const EmpowerBuff& buff : empowerBuffs) {
         const EvalContext ctx{buff.tags, 0, &b.config, buff.name, nullptr};
@@ -2603,9 +2632,11 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     }
 
     // Boss's "Can obtain Bond": Bond is up on the dummy (owner, 2026-11-04).
+    }();
     if (std::ranges::any_of(b.lines, [](const auto& l) { return normalizeText(l.line) == "can obtain bond"; }))
         b.config.flags.try_emplace("having bond", true);
     // Uros's Bond: Bond sits at its max on the dummy, as Alloy Covenant (owner, 2026-11-05), 3 stacks by tlidb's hover.
+    [&]() TOB_NOINLINE {
     b.config.vars.try_emplace("stack of bond", b.config.flag("having bond") ? 3.0 : 0.0);
 
     // Synthetic Troops (owner, 2026-11-03). Command is the build's, from its gains a second (Config "command" sets it).
@@ -2671,10 +2702,12 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
 
     // Merging Stream (Vigilant Breeze, owner 2026-11-07): the basic Origin effects go to every Spirit Magus and not to Iris, at
     // the Magus' Origin Effect (its "for every 2 Growth" line too). The main skill's own card lines ("Skill: ") are not its Origin.
+    }();
     if (std::ranges::any_of(b.mods.mods(), [](const Mod& m) { return m.stat == "MergingStream"; }))
         for (Mod& m : b.mods.mutableMods())
             if (m.effectStat == "OriginEffect" && !m.source.starts_with("Skill: ")) m.requiredTags |= bit(SkillTag::Minion) | bit(SkillTag::SpiritMagus);
 
+    [&]() TOB_NOINLINE {
     if ((b.main.tags & bit(SkillTag::SpiritMagus)) && (b.main.tags & bit(SkillTag::Summon)) && data.minions.is_object())
         if (const nlohmann::json* card = data.skill(b.main.name)) {
             const bool empowerDown = skills.value("magus_empower_down", false);
@@ -2908,6 +2941,46 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
             }
         }
     }
+    // Rehan's Anger (owner, 2026-11-09; docs/review/anger-questions.md): Burst, worked out like Cold Pulse: its card
+    // (skills_owner.json, from tlidb's hover), level 20 with your level lines (each +10% additional, multiplying), no
+    // supports, a triggered skill, and the trait's "Burst" lines ("burst skill"). SkillDps times it and adds it.
+    {
+        const EvalContext character{0, 0, &b.config, "", nullptr};
+        if (b.mods.flag("BerserkSource", character) && b.mods.sum(ModType::Base, {"BurstCooldown"}, character) > 0.0 &&
+            !skills.contains("real_main") && data.skill("Burst")) {
+            nlohmann::json burst = build;
+            burst["skills"] = skills;
+            burst["skills"]["main"] = "Burst";
+            burst["skills"]["real_main"] = realMain;
+            burst["skills"]["full_dps"] = nlohmann::json::array();
+            if (!burst["skills"]["active"].is_array()) burst["skills"]["active"] = nlohmann::json::array();
+            burst["skills"]["active"].push_back({{"name", "Burst"}, {"level", kBaseSkillLevel}, {"supports", nlohmann::json::array()}});
+            auto state = std::make_shared<BuildState>(loadBuild(data, burst));
+            state->main.autoCast = true;
+            state->config.flags["skill triggered"] = true;
+            state->config.flags["burst skill"] = true;
+            state->config.flags["berserk"] = true;
+            b.burst = std::move(state);
+            std::vector<std::string> others;
+            if (!realMain.empty() && realMain != b.main.name) others.push_back(realMain);
+            for (const auto& slot : skills.value("active", nlohmann::json::array())) {
+                if (!slot.is_object() || !slot.value("full_dps", false)) continue;
+                const std::string name = slot.value("name", "");
+                const nlohmann::json* card = data.skill(name);
+                if (!name.empty() && name != b.main.name && card && (cardTags(*card) & bit(SkillTag::Attack)) &&
+                    std::ranges::find(others, name) == others.end())
+                    others.push_back(name);
+            }
+            for (const std::string& name : others) {
+                nlohmann::json other = build;
+                other["skills"] = skills;
+                other["skills"]["main"] = name;
+                other["skills"]["real_main"] = realMain;
+                other["skills"]["uses_only"] = true;
+                b.burstTriggers.push_back(std::make_shared<BuildState>(loadBuild(data, other)));
+            }
+        }
+    }
     // Focus strikes (owner, 2026-11-03: "part of the focus skill's damage"): each worked out like a Full DPS skill, the
     // Focus skill in the main skill's place with its own level and supports, cast only by its Focus Pts (SkillDps).
     // Flame Focus: Flint (tlidb hover): "other skills consume 100 Focus Pts on hit and trigger the supported skill",
@@ -2921,6 +2994,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
         b.main.dotPerSecond = 498.0;
         b.main.dotDuration = 1.0;
     }
+    }();
     if (!skills.contains("real_main"))
         for (FocusPassive& fp : focusPassives) {
             if (fp.strike.trigger == "defeat" &&
@@ -2990,6 +3064,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
                 b.config.vars["auras"] += 1.0;
     // Two weapons held: dual wielding, whatever the Config says (as SkillDps), so its block and "while Dual Wielding"
     // lines reach the defences too.
+    [&]() TOB_NOINLINE {
     if (b.weapons.size() >= 2) b.config.flags["dual wielding"] = true;
 
     // Life and Mana states (owner, 2026-11-02): from what the seals leave, as Config switches a build can set (some
@@ -3033,6 +3108,7 @@ BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     b.config.vars["energy"] = energy;
     b.config.vars["energy spent"] = spent;
     if (!b.config.var("remaining energy")) b.config.vars["remaining energy"] = energy - spent;
+    }();
     return b;
 }
 

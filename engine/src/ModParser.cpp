@@ -85,6 +85,12 @@ bool applyQualifiers(const std::string& words, Mod& mod, std::string& error) {
             continue;
         }
         if (w == "skill" || w == "skills" || w == "all" || w == "and" || w == "the") continue;
+        // Anger's Burst (owner, 2026-11-09): "+110% additional Burst Damage", "Burst Cooldown Recovery Speed": only in Burst's
+        // own pass (SkillDps sets "burst skill"). "Spell Burst" is another thing.
+        if (w == "burst" && !words.starts_with("spell")) {
+            mod.conditions.push_back({"burst skill"});
+            continue;
+        }
         // "Shadow Strike (Skill) Damage" is the skill's tag (two words); "Shadow Damage" reaches only the Shadows'
         // hits (owner).
         // "Spirit Magus Skill Level", as "Synthetic Troop Skill Level" (owner, 2026-11-04).
@@ -196,6 +202,7 @@ constexpr StatWords kPercentStats[] = {
     {"skill effect duration", "SkillEffectDuration", ModType::Increased},
     {"duration", "SkillEffectDuration", ModType::Increased},
     {"cooldown recovery speed", "CooldownRecoverySpeed", ModType::Increased},
+    {"rage gained", "RageGained", ModType::Increased},   // Rehan: shortens the Berserk build-up (SkillDps)
     {"sealed mana compensation", "SealedManaCompensation", ModType::Increased},
     // Defences (tlidb Life, Mana, Shield; owner 2026-10-27), worked out by Defence.cpp. "gear Energy Shield" is local
     // to the item it is on.
@@ -4306,6 +4313,55 @@ const std::vector<Rule>& wholeLineRules() {
             effect.conditions.push_back({"burning red"});
             out.push_back(std::move(effect));
         });
+        // Anger (Berserker Rehan; owner, 2026-11-09, anger-questions.md). SkillDps works out the Berserk cycle from these:
+        // Rage from Melee Attack uses while not Berserk, Berserk at Max Rage (per-Rage lines at twice Max Rage), its drain,
+        // and Burst, triggered on hit while Berserk, every 0.3 s at most.
+        escapist(R"(^when not in the berserk state, each melee attack skill generates ([\d.]+) rage$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("RagePerMeleeUse", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^when not in the berserk state, each stack of melee attack skill channeled generates ([\d.]+) rage$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("RagePerChannelStack", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^enter berserk automatically at max rage$)",
+                 [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("BerserkSource", ModType::Flag, 1.0)); });
+        escapist(R"(^while berserk is active, ([\d.]+) rage is consumed per second$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BerserkDrain", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^attacks trigger burst once on hit while berserk is active\. cooldown: ?([\d.]+) ?s$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BurstCooldown", ModType::Base, std::stod(m[1].str()))); });
+        // Righteous Fury: Berserk gains Rage instead of draining it, and each Burst costs some.
+        escapist(R"(^generates ([\d.]+) rage per second instead of consuming rage while berserk is active$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BerserkRageGain", ModType::Base, std::stod(m[1].str()))); });
+        escapist(R"(^when triggering burst, consumes ([\d.]+) rage$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BurstRageCost", ModType::Base, std::stod(m[1].str()))); });
+        // Frenzy Furious: Rage from Burst crits, at most once per interval (group).
+        escapist(R"(^when burst lands a critical strike, generates ([\d.]+) rage(?:\. interval: ?([\d.]+) ?s)?$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("BurstCritRage", ModType::Base, std::stod(m[1].str()));
+            mod.group = m[2].matched ? m[2].str() : "0.03";   // the interval, cut off before this rule on the card's line
+            out.push_back(std::move(mod));
+        });
+        // Artificial Moon: Cooldown Recovery Speed for Burst alone, for whole steps of Rage.
+        escapist(R"(^([+-]?[\d.]+)% burst cooldown recovery speed(?: for every (\d+) rage)?$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("CooldownRecoverySpeed", ModType::Increased, std::stod(m[1].str()));
+            mod.conditions.push_back({"burst skill"});
+            if (m[2].matched) mod.per = PerStat{.var = "rage", .per = std::stod(m[2].str())};
+            out.push_back(std::move(mod));
+        });
+        // Tunnel Vision: every skill but Burst.
+        escapist(R"(^([+-]?[\d.]+)% additional damage for non-burst skills$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+            mod.conditions.push_back({"burst skill", true});
+            out.push_back(std::move(mod));
+        });
+        // Rampaging: a share of your Attack Speed bonuses (increased and each additional) as Burst's Cooldown Recovery Speed.
+        escapist(R"(^([\d.]+)% of the bonus and additional bonus to attack speed is also applied to burst's cooldown recovery speed$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BurstCdrFromAttackSpeed", ModType::Base, std::stod(m[1].str()))); });
+        // Uncontrolled Anger: Burst's area (the Sheet's radius, no DPS effect) and damage for whole 2% steps of Skill Area.
+        escapist(R"(^([+-]?[\d.]+)% additional burst area$)",
+                 [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BurstArea", ModType::Additional, std::stod(m[1].str()))); });
+        escapist(R"(^for every \+?([\d.]+)% skill area, \+?([\d.]+)% additional burst damage, up to \+?([\d.]+)%$)", [](const std::smatch& m, std::vector<Mod>& out) {
+            Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+            mod.conditions.push_back({"burst skill"});
+            mod.per = PerStat{.var = "skill area", .per = std::stod(m[1].str()), .limit = std::stod(m[3].str())};
+            out.push_back(std::move(mod));
+        });
         // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
         // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
         r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),
@@ -5827,6 +5883,8 @@ std::string canonicalVar(std::string v) {
     if (v == "enemy affected by warcry" || v == "enemies affected by warcry") return "enemies affected by warcry";
     // Divineshot's Heat Up (SkillDps sets the stacks in each pass of its cycle).
     if (v == "stack of heat up" || v == "stacks of heat up") return "heat up stacks";
+    // Rehan's Rage (SkillDps sets it in each part of the Berserk cycle): "for every 1 Rage you have", "every 5 points of Rage".
+    if (v == "rage" || v == "rage you have" || v == "points of rage" || v == "points of rage you have") return "rage";
     // "For every stack of Max Spell Burst" (SkillDps reads Max Spell Burst).
     if (v == "stack of max spell burst" || v == "stacks of max spell burst") return "max spell burst";
     // Sentries (SkillDps): the ones up, the Max Sentry Quantity bonus, and how many one cast places.
@@ -5914,6 +5972,7 @@ std::string canonicalFlag(std::string f) {
         return std::string(type) + " blessing active";
     }
     if (contains(f, "fervor")) return "fervor";
+    if (f == "berserk is active" || f == "berserk" || f == "in the berserk state") return "berserk";
     // "while you are wielding a Two-Handed weapon" (Onslaughter's Dirge): the worn weapon's switch.
     if (f == "you are wielding a two-handed weapon" || f == "wielding a two-handed weapon") return "holding a two-handed weapon";
     if (f == "blur" || f == "blur is active" || f == "having blur") return "blur";
@@ -6634,7 +6693,7 @@ static ParseResult parseUncached(std::string_view line, const std::string& sourc
         R"(inflicts trauma that deals [\d.]+ damage on yourself on critical strike|takes [\d.]+ true damage every [\d.]+ ?s|)"
         // Area and radius do nothing on one target (owner); projectile spread waits for a shotgun setting (owner,
         // 2026-10-27); aiming and targeting.
-        R"([+-]?[\d.]+% (?:additional )?(?:warcry|burst|explosion) area(?: for the supported skill)?|)"
+        R"([+-]?[\d.]+% (?:additional )?(?:warcry|explosion) area(?: for the supported skill)?|)"
         R"([+-]?[\d.]+% base radius for (?:each explosion|the explosions(?:'s| of the supported skill's) projectiles)|)"
         R"(for each stack of debuff, [+-]?[\d.]+% base radius for explosions generated by the supported skill|)"
         R"(when a projectile(?: of the supported skill)? hits, for every 1 frostbite rating the enemy has, [\d.]+% base radius for the generated explosion\b.*|)"

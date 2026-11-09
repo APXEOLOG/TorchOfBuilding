@@ -1700,6 +1700,17 @@ void TalentEditor::setBuild(nlohmann::json* build) {
         talents.push_back({{"board", ""}, {"slot", kSlots[talents.size()]}, {"core", nlohmann::json::array()},
                            {"nodes", nlohmann::json::array()}});
     refresh();
+    // The shown page, when empty and open, is its panel selection (a new build opens on "Select a Base Talent
+    // Panel", owner 2026-11-09), as clicking its tab shows it; one that has a panel now shows it.
+    int row = 0;
+    for (int r = 0; r < 4; ++r)
+        if (rows_[r].tab->isChecked()) row = r;
+    if (panel(row).value("board", "").empty() && build_->value("character_level", kDefaultLevel) >= kPageLevel[row])
+        showSelection(row);
+    else if (pickerRow_ >= 0) {
+        pickerRow_ = -1;
+        showPage(row);
+    }
 }
 
 nlohmann::json& TalentEditor::panel(int row) { return (*build_)["talents"][row]; }
