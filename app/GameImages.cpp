@@ -62,14 +62,14 @@ std::string slug(std::string name) {
 
 } // namespace
 
-void loadGameImages(const QString& dataDir) {
+void loadGameImages(const QString& dataDir, const QString& iconDir) {
     Index& k = index();
     k = Index{};
     QFile f(QDir(dataDir).filePath("json/images.json"));
     if (!f.open(QIODevice::ReadOnly)) return;
     const auto j = nlohmann::json::parse(f.readAll().toStdString(), nullptr, false);
     if (!j.is_object()) return;
-    k.iconDir = QDir(dataDir).filePath("icons");
+    k.iconDir = iconDir.isEmpty() ? QDir(dataDir).filePath("icons") : iconDir;
     for (const auto& e : j.value("slates", nlohmann::json::array())) k.slates[e.value("slug", "")].push_back(e.value("image", ""));
     for (const auto& e : j.value("board_icons", nlohmann::json::array())) k.boards[e.value("slug", "")] = e.value("image", "");
     for (const auto& e : j.value("core_talents", nlohmann::json::array()))

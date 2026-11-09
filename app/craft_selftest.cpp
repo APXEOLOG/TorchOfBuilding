@@ -95,6 +95,27 @@ void check(bool ok, const std::string& what) {
     failures += ok ? 0 : 1;
 }
 
+// The game pictures (data/icons) are the game's art and kept out of git, so a git worktree has none: TOB_ICON_DIR
+// names the folder to read them from instead (tools\check.ps1 -Full passes the main checkout's; owner, 2026-11-09).
+// The picture checks run where the scraper's "images" are (icons/talents) and are skipped with a note elsewhere.
+bool havePictures = false;
+
+QString loadPictures(const QString& dataDir) {
+    const QString given = qEnvironmentVariable("TOB_ICON_DIR");
+    const QString dir = given.isEmpty() ? QDir(dataDir).filePath("icons") : given;
+    loadGameImages(dataDir, dir);
+    havePictures = QDir(dir).exists("talents");
+    if (!havePictures)
+        std::cout << "  note: no game pictures in " << QDir::toNativeSeparators(dir).toStdString() << ", so the picture checks are skipped"
+                  << std::endl;
+    return dir;
+}
+
+void checkPicture(bool ok, const std::string& what) {
+    if (havePictures) check(ok, what);
+    else std::cout << "  skip " << what << std::endl;
+}
+
 nlohmann::json craft(const CraftData& data, const char* slot, const nlohmann::json& craftBlock) {
     CraftDialog dialog(data, slot, {{"slot", slot}, {"name", "x"}, {"lines", nlohmann::json::array()}, {"craft", craftBlock}});
     nlohmann::json item = dialog.item();
@@ -130,16 +151,14 @@ int main(int argc, char* argv[]) {
     data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
     if (data.itemIds.is_object()) data.itemIds["heroes"] = readJson(json / "hero_ids_owner.json").value("heroes", nlohmann::json::object());
 
-    // Game pictures (scraper "images", not in git): checked only where they were downloaded.
+    // Game pictures (scraper "images", not in git): checked only where they were downloaded (loadPictures).
     const QString dataRoot = QString::fromStdString(json.parent_path().string());
-    loadGameImages(dataRoot);
-    if (std::filesystem::exists(json.parent_path() / "icons" / "talents")) {
-        check(!slateImage("", "Goddess of Knowledge", "S", false).isNull() && !slateImage("Pedigree of Gods", "", "", false).isNull(),
-              "god and named slates have their pictures");
-        check(!boardImage("God_of_Might").isNull() && !coreTalentImage("God_of_Might", "Elimination").isNull() &&
-                  !talentImage("God_of_Might", 2, 0).isNull(),
-              "talent pages, core talents and talents have their pictures");
-    }
+    const QString iconDir = loadPictures(dataRoot);
+    checkPicture(!slateImage("", "Goddess of Knowledge", "S", false).isNull() && !slateImage("Pedigree of Gods", "", "", false).isNull(),
+                 "god and named slates have their pictures");
+    checkPicture(!boardImage("God_of_Might").isNull() && !coreTalentImage("God_of_Might", "Elimination").isNull() &&
+                     !talentImage("God_of_Might", 2, 0).isNull(),
+                 "talent pages, core talents and talents have their pictures");
 
     // tob_craft_selftest <data> --resolve <build.json>: writes the lines the editors derive from a build's choices
     // (crafted items, Pactspirit Fates) back into it, for build files written by hand or converted from custom lines.
@@ -1078,7 +1097,7 @@ int main(int argc, char* argv[]) {
                   "an Offspring cell's card shows its own Brand with Judgment's -30%");
             check(texts(pedigreeCard).contains("Last Stand") && texts(pedigreeCard).contains("(Max Active Divinity Slate: 1)"),
                   "Pedigree of Gods' card lists its core talent and its cap");
-            nlohmann::json mia = readJson(dataDir / "builds" / "mia2.json");
+            nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
             SlateEditor miaCards(data.slates);
             miaCards.setBuild(&mia);
             const ItemCard prairie = miaCards.slateCard(find(mia, "sparks", "When Sparks Set the Prairie Ablaze"));
@@ -1393,7 +1412,7 @@ int main(int argc, char* argv[]) {
         check(mainLevel && levelBoxes == 17 && mainLevel->isEnabled() && mainLevel->value() == 20,
               "every skill and support slot has a gem level box");
         if (const char* shot = env("TOB_SKILLS_SHOT")) {   // optional screenshot for a visual check
-            setSkillIconDir(QString::fromStdString((dataDir / "icons").string()));
+            setSkillIconDir(iconDir);
             levels.setBuild(&leveled);
             levels.setEnergy(188, 175);
             levels.resize(1300, 720);
@@ -1431,7 +1450,7 @@ int main(int argc, char* argv[]) {
     {
         nlohmann::json gemma = readJson(dataDir / "builds" / "Min_Maxed_Gemma2_Chromeshot.json");
         SkillsEditor::normalize(gemma, game.skills);
-        setSkillIconDir(QString::fromStdString((dataDir / "icons").string()));
+        setSkillIconDir(iconDir);
         SkillsEditor cards(game.skills, game.traits);
         cards.setBuild(&gemma);
         cards.setSkillLevels(tob::loadBuild(game, gemma).skillLevels);
@@ -2592,7 +2611,7 @@ int main(int argc, char* argv[]) {
                     QApplication::sendEvent(b, &leave);
                     break;
                 }
-                check(anyChosen && pictured, "a core talent's hover card shows its picture");
+                checkPicture(anyChosen && pictured, "a core talent's hover card shows its picture");
             }
             {   // An installed prism's hover is the Gear tab's item card (owner, 2026-11-08).
                 nlohmann::json mia = readJson(dataDir / "builds" / "Mia_Sage_2.json");
@@ -2624,8 +2643,8 @@ int main(int argc, char* argv[]) {
                       "an installed prism's hover is a Gear-style card with its area and affixes");
                 {   // the prism whose base amplifies its Random Affixes is Phantasmagoria (tlidb), with its picture
                     const nlohmann::json old = {{"name", "Ethereal Prism"}, {"base_text", "+75% to the effects of Random Affixes on this Prism"}};
-                    check(prismName(old) == "Ethereal Prism: Phantasmagoria" && !prismImage(prismName(old).toStdString()).isNull(),
-                          "a prism with the Random Affix amplifying base is Phantasmagoria, with its picture");
+                    checkPicture(prismName(old) == "Ethereal Prism: Phantasmagoria" && !prismImage(prismName(old).toStdString()).isNull(),
+                                 "a prism with the Random Affix amplifying base is Phantasmagoria, with its picture");
                 }
                 prismPage.hide();
             }
@@ -3304,9 +3323,9 @@ int main(int argc, char* argv[]) {
                                   "Residence of Stars", "Space Rift", "Pedigree of Gods", "Nether King's Divinity"})
                 icons.addSlate(icons.newSlate(n));
             const ItemCard godCard = icons.slateCard(0), pedigreeCard = icons.slateCard(12), kingCard = icons.slateCard(13);
-            check(!godCard.picture.isNull() && godCard.picture.devicePixelRatio() == 2.0 && !pedigreeCard.picture.isNull() &&
-                      pedigreeCard.picture.devicePixelRatio() == 1.0 && !kingCard.picture.isNull() && kingCard.picture.devicePixelRatio() == 1.0,
-                  "a slate's card shows it as the board draws it; Pedigree of Gods its portrait, a Nether King its skulls");
+            checkPicture(!godCard.picture.isNull() && godCard.picture.devicePixelRatio() == 2.0 && !pedigreeCard.picture.isNull() &&
+                             pedigreeCard.picture.devicePixelRatio() == 1.0 && !kingCard.picture.isNull() && kingCard.picture.devicePixelRatio() == 1.0,
+                         "a slate's card shows it as the board draws it; Pedigree of Gods its portrait, a Nether King its skulls");
             if (const char* shot = env("TOB_TALENT_SHOT")) {
                 icons.resize(1300, 820);
                 icons.show();

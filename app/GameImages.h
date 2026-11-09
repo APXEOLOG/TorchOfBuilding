@@ -9,7 +9,9 @@
 // belongs to which slate, talent page, core talent, talent, Pactspirit, Fate and piece of gear. They are the game's
 // art and kept out of git, so every lookup returns a null pixmap when a picture is missing.
 
-void loadGameImages(const QString& dataDir);
+// iconDir: the folder the pictures are in when it is not data/icons (the Crafter self-check in a git worktree reads
+// the main checkout's).
+void loadGameImages(const QString& dataDir, const QString& iconDir = {});
 
 // A named slate by its name ("Pedigree of Gods"); a god slate by its god, shape ("L", "T", "Box", "S") and flip.
 QPixmap slateImage(const std::string& named, const std::string& god, const std::string& shape, bool flip);

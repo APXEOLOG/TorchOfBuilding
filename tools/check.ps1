@@ -72,6 +72,15 @@ if ($Full) {
     Step "app and Crafter build (Release)" "cmake --build --preset msvc-release --target tob_craft_selftest tob_app_linkcheck"
     SlowObjects "build\msvc"
     $env:QT_QPA_PLATFORM = "offscreen"
+    # The game pictures (data\icons) are kept out of git, so a git worktree has none: the self-check then reads the main
+    # checkout's (TOB_ICON_DIR; owner, 2026-11-09), nothing copied or linked, and still checks this tree's JSON and builds.
+    $env:TOB_ICON_DIR = $null
+    if (-not (Test-Path (Join-Path $root "data\icons\talents"))) {
+        try { $common = git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null } catch { $common = $null }
+        $icons = if ($common) { Join-Path (Split-Path -Parent $common) "data\icons" } else { "" }
+        if ($icons -and (Test-Path (Join-Path $icons "talents"))) { $env:TOB_ICON_DIR = $icons }
+        else { Write-Host "note  no game pictures (data\icons): the Crafter self-check skips its picture checks" }
+    }
     $env:QT_PLUGIN_PATH = "C:\Qt\6.8.0\msvc2022_64\plugins"
     $env:PATH = "C:\Qt\6.8.0\msvc2022_64\bin;$env:PATH"
     Step "Crafter self-check (Release)" "build\msvc\app\Release\tob_craft_selftest.exe data" "app and Crafter build (Release)"
