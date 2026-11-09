@@ -19,6 +19,7 @@ add_executable(tob_tests
     test_moddb.cpp
     test_calc.cpp
     test_parser.cpp
+    test_parser_golden.cpp
     build_fixtures.h
     build_fixtures.cpp
     test_build.cpp

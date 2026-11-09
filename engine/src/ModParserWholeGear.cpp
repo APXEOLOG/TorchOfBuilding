@@ -1,0 +1,512 @@
+// wholeLineRules(), fourth part (ModParserLine.cpp tries the parts in order; the first rule that matches wins).
+// Legendary gear and slates (Dragon Breath, Sun's Embrace, Sage's Insight, ...), troop support slots, minion
+// Multistrike, Elites, follower effects, Dirges, Mystic Mercury, Kitty Express, Elixirs, Cohesion, lines left out
+// with a reason, Burning Shot and Scorching Beam.
+
+#include "ModParserInternal.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <format>
+#include <functional>
+#include <optional>
+#include <regex>
+#include <set>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+namespace tob::parser {
+
+namespace {
+
+// Legendary gear and slates, troop support slots, minion Multistrike, Elites, follower effects and Dirges.
+TOB_NOINLINE void addLegendaryAndFollowerRules(std::vector<Rule>& r) {
+    // Dragon Breath Armor, corroded (owner, 2026-11-05): with Config "you are ignited". Your own line: troops keep the
+    // enemy's resistance.
+    r.push_back(Rule{re(R"(^damage ignores enemy fire resistance when you are ignited$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("IgnoreEnemyResistance", ModType::Flag, 1.0);
+                         mod.damageTypes = bit(DamageType::Fire);
+                         mod.conditions.push_back(Condition{"you are ignited"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Sun's Embrace (owner, 2026-11-05): multiplies the enemy's resistance after its "-X% Resistance" cuts, so negative
+    // resistance goes further negative; Penetration comes after (SkillDps enemyRes).
+    r.push_back(Rule{re(R"(^additionally increases ignited enemies'? fire resistance by ([\d.]+)%$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("EnemyResistanceIncrease", ModType::Base, std::stod(m[1].str()));
+                         mod.damageTypes = bit(DamageType::Fire);
+                         mod.conditions.push_back(Condition{"ignited"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Sage's Insight (owner, 2026-11-05): each line counts when the Spell deals its type in any amount (SkillDps).
+    r.push_back(Rule{re(R"(^when a spell hit inflicts (fire|cold|lightning|erosion) damage, -([\d.]+)% (.+) resistance for the target for [\d.]+ ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("SpellHitResistanceCut", ModType::Base, std::stod(m[2].str()));
+                         mod.group = m[1].str();
+                         mod.requiredTags = bit(SkillTag::Spell);
+                         const std::string types = m[3].str();
+                         for (const auto& [name, type] : {std::pair{"fire", DamageType::Fire}, std::pair{"cold", DamageType::Cold},
+                                                          std::pair{"lightning", DamageType::Lightning},
+                                                          std::pair{"erosion", DamageType::Erosion}})
+                             if (types.find(name) != std::string::npos) mod.damageTypes |= bit(type);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // When Winter Comes: at its max stacks on Barrage Skills (owner, 2026-11-05).
+    r.push_back(Rule{re(R"(^barrage hit elemental resistance cut ([\d.]+) cap (\d+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Penetration", ModType::Base, std::stod(m[1].str()) * std::stod(m[2].str()));
+                         mod.damageTypes = kElementalMask;
+                         mod.requiredTags = bit(SkillTag::Barrage);
+                         mod.group = kEnemyDebuffGroup;
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Alloy Covenant: always at Max Bond stacks (owner, 2026-11-05).
+    r.push_back(Rule{re(R"(^\+?([\d.]+)% additional minion damage at max bond stacks$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Minion);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Each empty Support slot of a troop skill that is not the main skill (Build.cpp). No "(multiplies)", so they add.
+    r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage for a non-main synthetic troop skill for each empty support skill slot this skill has$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("NonMainTroopEmptySlotDamage", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Minions' Multistrike (SkillDps troop block). Iron and Bloom: "additional" multiplies the increment, as yours
+    // (owner, 2026-11-05).
+    r.push_back(Rule{re(R"(^\+?([\d.]+)% minion multistrike chance$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("MultistrikeChance", ModType::Base, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Minion);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^minions'? multistrikes deal ([\d.]+)% increasing damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("MultistrikeIncrement", ModType::Base, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Minion);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^the damage of minion multistrikes increments by an additional ([\d.]+)%$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("MultistrikeIncrement", ModType::Additional, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Minion);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^\+?(\d+) to the initial multistrike count for (synthetic troops|spirit magi)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("MultistrikeInitialCount", ModType::Base, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Minion) | bit(m[2].str() == "spirit magi" ? SkillTag::SpiritMagus : SkillTag::SyntheticTroop);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // The dummy is an Elite (owner): "upon hitting an Elite" and "Elites nearby" effects are up while the build hits.
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% attack speed for [\d.]+ ?s upon hitting an elite\. effect cannot stack$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AttackSpeed", ModType::Increased, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage for [\d.]+ ?s if there are elites within the area$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("Damage", ModType::Additional, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% additional attack damage when there are elites within [\d.]+ ?m nearby$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Attack);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(std::string("^(?:the supported skill )?") + kNum + R"(% aura effect if there is an elite within [\d.]+ ?m\. otherwise, .*$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AuraEffect", ModType::Increased, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Wilt Duration while the enemy has fewer than 30 stacks (owner, 2026-11-03: a longer Wilt holds more stacks):
+    // SkillDps lengthens the stacks until they reach the 30.
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% additional wilt duration if enemies' wilt stacks are less than (\d+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("WiltDurationBelow", ModType::Additional, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Ailment spreading does nothing on one dummy (owner), but the line's damage part counts (the dummy is nearby).
+    r.push_back(Rule{re(std::string(R"(^when ignite is inflicted, ignite spreads and )") + kNum + R"(% additional ignite damage taken by nearby enemies$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("IgniteDamage", ModType::Additional, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Heels of Hands: "Triggers Lv. 20 Aim while standing still. Interval: 1 s". A player stands still for a moment
+    // every so often to trigger it and the buff lasts while moving (owner, 2026-11-02): its own Config switch, on
+    // by default (Build.cpp), not "standing still while attacking".
+    r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?) while standing still(?:\. cooldown: [\d.]+ ?s)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         mod.conditions.push_back({"stands still to trigger gear skills"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Weakness Infiltration: "+30% Infiltration Effect taken by enemies for 4 s when the supported skill deals damage":
+    // every Infiltration's effect, always up on the dummy.
+    r.push_back(Rule{re(std::string("^") + kNum +
+                        R"(% infiltration effect taken by enemies for [\d.]+ ?s when the supported skill deals damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         for (const char* stat : {"FireInfiltrationEffect", "ColdInfiltrationEffect", "LightningInfiltrationEffect"})
+                             out.push_back(make(stat, ModType::Increased, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Follower (Ishtar's Coercion): "Inflicts Paralysis on enemies within 10m of this unit when casting the
+    // supported skill": the dummy, by the Follower, is Paralyzed.
+    r.push_back(Rule{re(R"(^inflicts paralysis on enemies within [\d.]+ ?m of this unit when casting the supported skill$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("InflictParalysis", ModType::Flag, 100.0));
+                         return true;
+                     }});
+    // Follower: "+8% additional Affliction Effect for allies for 4 s when this skill deals damage" (its uptime is the
+    // Follower line's).
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional affliction effect for allies for [\d.]+ ?s when this skill deals damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AfflictionEffect", ModType::Additional, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Grudge: "When the supported skill deals damage to a Cursed target, there is a +50% chance to Paralyze it".
+    r.push_back(Rule{re(std::string(R"(^when the supported skill deals damage to a cursed target, there is an? )") + kNum +
+                        R"(% chance to paralyze it$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("InflictParalysis", ModType::Flag, std::stod(m[1].str()));
+                         mod.conditions.push_back({"cursed"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Ishtar's Arcane Circle (follower): "Grants 1 stack of Mystic Spread to allies when casting this skill. ...".
+    // Mystic Spread (tlidb): "+14% additional Spell Damage for 8s, stacks up to 4 time(s)"; the engine counts the
+    // stacks held (Config "mystic spread stacks").
+            // Trinity: "Law of Trinity" (5x) / "Edict of Trinity" (6x), tlidb hovers; SkillDps (trinityHit).
+    // Ranger's Dirge: "While having Fervor, gains Attack Aggression and Spell Aggression, and +200% Attack Aggression and
+    // Spell Aggression Effect": both Aggressions and their Effect while the build has Fervor. Its "Loses Fervor when
+    // there are no enemies in Proximity" changes nothing: the player stands in Proximity of the dummy (owner).
+    r.push_back(Rule{re(R"(^while having fervor, gains attack aggression and spell aggression, and \+?([\d.]+)% attack aggression and spell aggression effect$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         for (Mod mod : {make("GainAttackAggression", ModType::Flag, 1.0), make("GainSpellAggression", ModType::Flag, 1.0),
+                                         make("AttackAggressionEffect", ModType::Increased, std::stod(m[1].str())),
+                                         make("SpellAggressionEffect", ModType::Increased, std::stod(m[1].str()))}) {
+                             mod.conditions.push_back({"fervor"});
+                             out.push_back(std::move(mod));
+                         }
+                         return true;
+                     }});
+    // Goddess of Knowledge's Dirge: "+2% additional damage per 3 points of your lowest attribute among Strength,
+    // Dexterity, and Intelligence. (Up to 80%. If the lowest attributes are tied, ...)": SkillDps (group "per|cap").
+    r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage per (\d+) points of your lowest attribute among strength, dexterity,? and intelligence\.? ?\(up to ([\d.]+)%.*$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("LowestAttributeDamage", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str() + "|" + m[3].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^(law|edict) of trinity$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("TrinityMultiplier", ModType::Base, m[1].str() == "law" ? 5.0 : 6.0));
+                         return true;
+                     }});
+}
+
+// Mystic Mercury, Kitty Express, Elixirs, Cohesion, lines left out with a reason, Burning Shot and Scorching Beam.
+TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
+    // Unsullied Blade's Mystic Mercury and Realm of Mercury (SkillDps works out the cycle).
+    r.push_back(Rule{re(R"(^gains mystic mercury$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MysticMercurySource", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^upon reaching max mercury pts, mystic mercury becomes realm of mercury\. realm of mercury consumes ([\d.]+) mercury pts every second\..*$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("RealmDrain", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^mystic mercury still exists when it becomes realm of mercury and retains ([\d.]+)% effect$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MysticRetain", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Baptism of Purity: "... records 20% of the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every
+    // 0.5 s, it casts Mercury Baptism on all enemies within it and gains 5 Mercury Pts".
+    r.push_back(Rule{re(R"(^inside realm of mercury, selects the enemy .*records ([\d.]+)% of the non-channeled attack elemental hit damage .*gains ([\d.]+) mercury pts$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("BaptismRecord", ModType::Base, std::stod(m[1].str())));
+                         out.push_back(make("BaptismPts", ModType::Base, std::stod(m[2].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^mercury baptism inflicts an infiltration effect of the same type as the highest recorded damage\..*$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("BaptismInfiltration", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    // Unsullied Blade: "Bonus and additional bonus to Spell Damage and also apply to Attack Damage" (SkillDps copies them).
+    r.push_back(Rule{re(R"(^bonus and additional bonus to spell damage (?:and )?also apply to attack damage$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("SpellDamageAlsoAttack", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    // Trinity: "Gains Elemental Resistance Penetration equal to your minimum effective Elemental Resistance" (SkillDps).
+    r.push_back(Rule{re(R"(^gains elemental resistance penetration equal to your minimum effective elemental resistance$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("PenFromMinElementalResistance", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    // Precise: Cruelty's stacks at max (rewritten in preprocess): one additional Aura Effect multiplier.
+    r.push_back(Rule{re(R"(^aura buff stacks ([\d.]+) (\d+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AuraEffect", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str())));
+                         return true;
+                     }});
+    // Kitty Express: "Gains 1 stack of Feline Stimulant when triggering a Main Skill"; Azure Gunslinger: "Gains 1 stack of
+    // Pure Heart when using an Attack Mobility Skill". Both at max on the dummy (owner, 2026-10-31); the buffs are in
+    // SkillDps. Their max stacks: "+2 to Max Feline Stimulant stacks", "+1 Max Pure Heart Stacks".
+    r.push_back(Rule{re(R"(^gains 1 stack of (feline stimulant|pure heart) when (?:triggering a main skill|using an attack mobility skill)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make(m[1].str() == "pure heart" ? "PureHeartSource" : "FelineStimulantSource", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^\+?(\d+) (?:to )?max (feline stimulant|pure heart) stacks$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make(m[2].str() == "pure heart" ? "MaxPureHeart" : "MaxFelineStimulant", ModType::Base,
+                                            std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^grants 1 stack of mystic spread to allies when casting this skill(?:\..*)?$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MysticSpread", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    // Pedigree of Gods (slate): "Gains Blur per 5 stacks of Wilt inflicted": a Blur source once that many Wilt stacks
+    // land recently.
+    r.push_back(Rule{re(R"(^gains blur per (\d+) stacks? of wilt inflicted$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("BlurSource", ModType::Flag, 1.0);
+                         mod.conditions.push_back({"", false, "wilt stacks recently", std::stod(m[1].str())});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Elixir Skill Effect (Sage, owner 2026-10-28: it scales everything an Elixir gives). group: "bottle" for the Scent
+    // Bottles' Elixirs only (Artificial Moon), "max|N" while affected by no more than N Elixirs (Tailored Remedy),
+    // "after|N|T" for T s after every N Elixir casts (Scent of Ambition).
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ElixirEffect", m[2].matched ? ModType::Additional : ModType::Increased,
+                                            std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect for the elixir skills from any scent bottle$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ElixirEffect", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                         mod.group = "bottle";
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional elixir skill effect while affected by no more than (\d+) elixir skills?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ElixirEffect", ModType::Additional, std::stod(m[1].str()));
+                         mod.group = "max|" + m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% additional elixir skill effect after casting elixir skills? (\d+) times?(?:\(s\))?\.? lasts for ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ElixirEffect", ModType::Additional, std::stod(m[1].str()));
+                         mod.group = "after|" + m[2].str() + "|" + m[3].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?elixir skill effect duration$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ElixirDuration", m[2].matched ? ModType::Additional : ModType::Increased,
+                                            std::stod(m[1].str())));
+                         return true;
+                     }});
+    // "Elixir Skills gain 4 Charging Progress every second" (15 make a charge).
+    // Hyper Metabolism: "The supported skill gains 0.95 Charging Progress every second" (the support's own Elixir).
+    r.push_back(Rule{re(R"(^gains ([\d.]+) charging progress every second\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^elixir skills gain ([\d.]+) charging progress every second$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Everlasting Nectar: "140% of the bonus applied to Max Life or Max Mana is also applied to Elixir Skill Effect,
+    // up to +50%". group = the cap.
+    r.push_back(Rule{re(R"(^([\d.]+)% of the bonus applied to max life or max mana is also applied to elixir skill effect, up to \+?([\d.]+)%$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ElixirEffectFromLife", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Licorice Note: "Obtain a Basic Scent Bottle, ... The second Active Skill slot is treated as the Basic Scent
+    // Bottle"; its Ingredients are kept with that skill in the build.
+    r.push_back(Rule{re(R"(^obtain a basic scent bottle,.* the (second|third) active skill slot is treated as the basic scent bottle$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ScentBottleSlot", ModType::Base, m[1].str() == "second" ? 2.0 : 3.0));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^elixir skills from (?:basic|any) scent bottle can be equipped with \d+ (?:additional )?ingredients?.*$)"),
+                     [](const std::smatch&, std::vector<Mod>&, std::string&) { return true; }});
+    // Pungent Stimulant Salt: "Every 6 s, randomly prepares an installed Empower or Curse Skill while an Elixir Skill
+    // of the Basic Scent Bottle is active" and "260% of the Skill Effect Bonus applied to Elixir Skills of the Basic
+    // Scent Bottle is also applied to its prepared Curse Skills, up to +70%" (group = "curse|70").
+    r.push_back(Rule{re(R"(^every ([\d.]+) ?s, randomly prepares an installed empower or curse skill while an elixir skill of the basic scent bottle is active$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("PreparesSkill", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([\d.]+)% of the skill effect bonus applied to elixir skills of the basic scent bottle is also applied to its prepared (empower|curse) skills, up to \+?([\d.]+)%$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("PreparedEffectShare", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str() + "|" + m[3].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Cohesion: "+40% additional Critical Strike Rating for the next Main Skill used every 1 s". One use per interval
+    // gets it (owner, 2026-10-28); the engine blends a boosted and a plain pass by that share of uses. group = the
+    // interval in seconds.
+    r.push_back(Rule{re(std::string("^") + kNum +
+                        R"(% additional critical strike rating for the next main skill used every ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("CritRating", ModType::Additional, std::stod(m[1].str()));
+                         mod.conditions.push_back({"cohesion boost"});
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Blend and core talent lines for skill kinds or mechanics the engine does not model yet: they fail with a
+    // reason, never silently.
+    for (auto [pattern, reason] : {
+             // Dual Kismet: Banshee: a buff after each Ill Omen trigger, whose uptime needs the enemy's Max Life (owner:
+         // left out until there is a way to model it).
+         std::pair{R"(after triggering ill omen)",
+                   "buffs after triggering Ill Omen depend on the enemy's Max Life, which is not modelled"},
+             std::pair{R"(^doubles max warcry skill effects$)", "Warcry skill effects are not modelled yet"},
+             // Origin Tartarus's Safeguard Ring: takes the player's Ignite, Numbed, Frostbite and Wilt off the dummy and
+             // curses it instead (left out for now, owner 2026-10-30).
+             std::pair{R"(removes ignite, numbed, frostbite, and wilt from all units within sentry range)",
+                       "Safeguard Ring's removal of the player's ailments is not modelled yet"},
+             // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
+             std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
+                       "enemy Damage Over Time taken is not modelled yet"},
+
+         }) {
+        const std::string why = reason;
+        r.push_back(Rule{re(std::string("^(?=.*(?:") + pattern + ")).*$"),
+                         [why](const std::smatch&, std::vector<Mod>&, std::string& err) {
+                             err = why;
+                             return false;
+                         }});
+    }
+    // Sacrifice (core talent): "Changes the base effect of Tenacity Blessing to: +8% additional damage" per stack.
+    r.push_back(Rule{re(std::string(R"(^changes the base effect of tenacity blessing to: )") + kNum + R"(% additional damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("TenacityBase", ModType::Override, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Spell Ripple (prism core talent): "Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True
+    // Damage equal to 150% of Hit Damage. Interval: 0.03s" (the interval is cut off in preprocessing; the engine uses
+    // the card's 0.03 s).
+    r.push_back(Rule{re(std::string("^main spell skills on hit have an? ") + kNum +
+                        "% chance to spawn a pulse, dealing true damage equal to " + kNum + R"(% of hit damage\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("RippleChance", ModType::Base, std::stod(m[1].str())));
+                         out.push_back(make("RipplePercent", ModType::Base, std::stod(m[2].str())));
+                         return true;
+                     }});
+    // Burning Shot's explosion (tlidb): "This skill causes an explosion upon hitting an Ignited enemy, dealing True
+    // Damage equal to 100% of the Ignite DPS taken by the enemy to enemies within a 3m radius. This effect's
+    // Cooldown for the same enemy: 5s". Value = % of Ignite DPS, group = cooldown (s).
+    r.push_back(Rule{re(R"(^this skill causes an explosion upon hitting an ignited enemy, dealing true damage equal to )"
+                        R"((\d+(?:\.\d+)?)% of the ignite dps taken by the enemy to enemies within an? [\d.]+ ?m radius\.? )"
+                        R"(this effect's cooldown for the same enemy: ([\d.]+) ?s\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("IgniteExplosion", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Burning Shot: Fiery Blast: "When a Projectile of the supported skill hits, +20% additional damage for the
+    // explosion for every stack of Ignite the enemy has" (one line: the stacks add into one multiplier).
+    r.push_back(Rule{re(std::string(R"(^when a projectile hits, )") + kNum +
+                        R"(% additional damage for the explosion for every stack of ignite the enemy has$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ExplosionDamage", ModType::Additional, std::stod(m[1].str()));
+                         mod.per = PerStat{"ignite stacks", 1.0, std::nullopt, false, std::nullopt};
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Burning Shot: Ignition: "When the supported skill's explosions deal damage, +34% additional Ignite Damage
+    // taken by enemies for 4 s". group = duration (s).
+    r.push_back(Rule{re(std::string(R"(^when the supported skill's explosions deal damage, )") + kNum +
+                        R"(% additional ignite damage taken by enemies for ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ExplosionIgniteDamageTaken", ModType::Additional, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Scorching Beam: Disintegrate: "For each stack of Ignite additionally inflicted, +21% additional Ignite Damage".
+    r.push_back(Rule{re(std::string(R"(^for each stack of (ignite|wilt|trauma) additionally inflicted, )") + kNum +
+                        R"(% additional (ignite|wilt|trauma) damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                         if (m[1].str() != m[3].str()) {
+                             err = "counts one ailment's stacks for another's damage";
+                             return false;
+                         }
+                         Mod mod = make(std::string(m[3].str() == "ignite" ? "IgniteDamage" : m[3].str() == "wilt" ? "WiltDamage" : "TraumaDamage"),
+                                        ModType::Additional, std::stod(m[2].str()));
+                         mod.per = PerStat{"additional " + m[1].str() + " stacks", 1.0, std::nullopt, false, std::nullopt};
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // "Inflicts 2 additional stack(s) of Numbed": faster to max stacks, where the dummy is assumed to sit already
+    // (owner), so no DPS effect unless the Config sets fewer "numbed stacks".
+    r.push_back(Rule{re(std::string("^inflicts ") + kNum + R"( additional stacks? of numbed$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("NumbedExtraStacks", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Thunder Manipulator: "+45% additional Max Lightning Damage to an enemy when they have at least 10 stack(s)
+    // of Numbed".
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% additional max lightning damage to an enemy when they have )"
+                        R"(at least (\d+) stacks? of numbed$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("MaxDamage", ModType::Additional, std::stod(m[1].str()));
+                         mod.damageTypes = bit(DamageType::Lightning);
+                         mod.conditions.push_back({"", false, "numbed stacks", std::stod(m[2].str())});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+}
+
+} // namespace
+
+void addGearLineRules(std::vector<Rule>& r) {
+    addLegendaryAndFollowerRules(r);
+    addMercuryAndElixirRules(r);
+}
+
+} // namespace tob::parser
