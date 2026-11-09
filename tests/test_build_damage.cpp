@@ -1,0 +1,429 @@
+// Build tests: the damage sum (crit and luck, conversions, damage caps, skill and support levels, which skills a line reaches).
+#include "build_fixtures.h"
+
+using namespace tob;
+using namespace buildtest;
+using Catch::Approx;
+
+TEST_CASE("Lucky Critical Strike rolls crit twice") {
+    nlohmann::json build = youga();
+    const double base = calculateMainSkillDps(loadBuild(gameData(), build)).critChance;
+    build["items"][0]["lines"].push_back("Lucky Critical Strike");
+    const double lucky = calculateMainSkillDps(loadBuild(gameData(), build)).critChance;
+    CHECK(lucky == Approx(1.0 - (1.0 - base) * (1.0 - base)));
+}
+
+TEST_CASE("Main Skill Level only raises the main skill") {
+    nlohmann::json build = youga();
+    build["items"][0]["lines"].push_back("+4 Main Skill Level");
+    CHECK(loadBuild(gameData(), build).main.level == 40);
+}
+
+TEST_CASE("Fight duration averages ramp-up effects; unset means steady state") {
+    auto timed = [](std::initializer_list<const char*> lines, double fight, const std::string& skill = "Test Strike") {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json gloves = {{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) gloves["lines"].push_back(l);
+        build["items"].push_back(gloves);
+        if (fight > 0) build["config"]["vars"]["fight duration"] = fight;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Wilt: 2.7 steady stacks reached after 1.5 s; over 60 s that averages 1 - 1.5 / 120.
+    const double wilt = 20 * 2.7 * 0.7;
+    CHECK(ailmentDps(timed({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}, 0), "wilt") == Approx(wilt));
+    CHECK(ailmentDps(timed({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}, 60), "wilt") ==
+          Approx(wilt * (1 - 1.5 / 120)));
+
+    // Affliction builds at 30/s: 100 points after 3.33 s, averaging 1 - 3.33 / 120 of max over 60 s.
+    const double afflictionAvg = 1 - (100.0 / 30) / 120;
+    CHECK(ailmentDps(timed({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance",
+                            "+30 Affliction inflicted per second", "+50% Affliction Effect"}, 60), "ignite") ==
+          Approx(100 * 0.7 * (1 + afflictionAvg * 1.5)));
+
+    // Deterioration pays out only after 1 s, so a 60 s fight keeps 59/60 of it.
+    SkillDpsResult steady = timed({"+50% Deterioration Chance"}, 0, "Test Rot");
+    SkillDpsResult fight = timed({"+50% Deterioration Chance"}, 60, "Test Rot");
+    CHECK(fight.deteriorationDps == Approx(steady.deteriorationDps * 59.0 / 60.0));
+    CHECK(fight.hitDps == Approx(steady.hitDps));
+}
+
+TEST_CASE("Lucky damage and min/max damage change the average roll") {
+    const double plain = skillWith("Test Spark", {}).averageHit;   // 0-300 rolls 150 on average
+    CHECK(skillWith("Test Spark", {"Lucky Damage"}).averageHit == Approx(plain * 200.0 / 150.0));
+    CHECK(skillWith("Test Spark", {"+50% additional Max Damage"}).averageHit == Approx(plain * 225.0 / 150.0));
+    CHECK(skillWith("Test Spark", {"Lucky Damage", "+50% additional Max Damage"}).averageHit == Approx(plain * 2.0));
+}
+
+TEST_CASE("A support's \"The supported skill gains the Fire Tag\" counts for the skill's level and its tag lines") {
+    // Chromatic Shot: Condensed Cold's tag grant is on its card only, not in the canvas support's rolled lines.
+    auto run = [](bool condensed) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        if (condensed)
+            build["skills"]["active"][0]["supports"] = {
+                {{"name", "Test Condensed Fire (Noble)"}, {"stars", 1}, {"lines", nlohmann::json::array()}}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+3 Fire Skill Level"}}});
+        return loadBuild(attackData(), build);
+    };
+    const BuildState plain = run(false), fire = run(true);
+    CHECK((plain.main.tags & bit(SkillTag::Fire)) == 0);
+    CHECK((fire.main.tags & bit(SkillTag::Fire)) != 0);
+    CHECK(fire.skillLevels.at("Test Bolt") == plain.skillLevels.at("Test Bolt") + 3);
+    for (const char* tag : {"Cold", "Fire", "Lightning", "Erosion"})
+        CHECK(parseModLine(std::string("The supported skill gains the ") + tag + " Tag").inert);
+}
+
+TEST_CASE("Damage gained as another type is added on top and scaled by both types") {
+    // Physical attack: the gained fire meets resistance and non-physical armor (0.7 x 0.7) instead of
+    // 50% physical armor.
+    const double plain = withLines({}).hitDps;
+    CHECK(withLines({"Adds 50% of Physical Damage as Fire Damage"}).hitDps == Approx(plain * (1 + 0.5 * 0.49 / 0.5)));
+    CHECK(withLines({"Adds 50% of Physical Damage as Fire Damage", "+100% additional Fire Damage"}).hitDps ==
+          Approx(plain * (1 + 2 * 0.5 * 0.49 / 0.5)));
+    CHECK(withLines({"Adds 50% of Physical Damage as Fire Damage", "+100% additional Physical Damage"}).hitDps ==
+          Approx(plain * 2 * (1 + 0.5 * 0.49 / 0.5)));
+    // Increased mods of both types, in one bucket (owner's sheet test: +81% Physical with +157% damage and +43%
+    // Fire): physical 1 + 1 + 0.5, the gained fire 1 + 1 + 0.5 + 0.5.
+    CHECK(withLines({"Adds 50% of Physical Damage as Fire Damage", "+100% damage", "+50% Physical Damage", "+50% Fire Damage"})
+              .hitDps == Approx(plain * (2.5 + 0.5 * 3.0 * 0.49 / 0.5)));
+    // Cold spell: fire meets the same mitigation as cold.
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    CHECK(skillWith("Test Bolt", {"Adds 50% of Cold Damage as Fire Damage"}).hitDps == Approx(bolt * 1.5));
+    CHECK(skillWith("Test Bolt", {"Adds 50% of Cold Damage as Fire Damage", "+100% additional Fire Damage"}).hitDps ==
+          Approx(bolt * 2.0));
+}
+
+TEST_CASE("Conversions from gear and talents apply to attacks and spells") {
+    // Physical attack converted to cold: resistance and non-physical armor (0.7 x 0.7) instead of 50% armor.
+    const double plain = withLines({}).hitDps;
+    CHECK(withLines({"Converts 100% of Physical Damage to Cold Damage"}).hitDps == Approx(plain * 0.49 / 0.5));
+    // Mods of the original type still apply, increased and additional (owner's sheet tests).
+    CHECK(withLines({"Converts 100% of Physical Damage to Cold Damage", "+100% additional Physical Damage"}).hitDps ==
+          Approx(plain * 2 * 0.49 / 0.5));
+    CHECK(withLines({"Converts 100% of Physical Damage to Cold Damage", "+100% Physical Damage"}).hitDps ==
+          Approx(plain * 2 * 0.49 / 0.5));
+    // Cold spell, half converted to fire: +50% increased Cold reaches both halves, +100% Fire only the fire half
+    // (in the same bucket), +100% additional Cold both halves, +100% additional Fire only the fire half.
+    const double bolt = skillWith("Test Bolt", {"+50% Cold Damage"}).hitDps;   // x1.5
+    CHECK(skillWith("Test Bolt", {"+50% Cold Damage", "Converts 50% of Cold Damage to Fire Damage"}).hitDps == Approx(bolt));
+    CHECK(skillWith("Test Bolt", {"+50% Cold Damage", "Converts 50% of Cold Damage to Fire Damage", "+100% Fire Damage"}).hitDps ==
+          Approx(bolt / 1.5 * (0.5 * 1.5 + 0.5 * 2.5)));
+    CHECK(skillWith("Test Bolt", {"+50% Cold Damage", "Converts 50% of Cold Damage to Fire Damage", "+100% additional Cold Damage",
+                                  "+100% additional Fire Damage"})
+              .hitDps == Approx(bolt / 1.5 * (0.5 * 1.5 * 2 + 0.5 * 1.5 * 2 * 2)));
+    // A mod for both types counts once, not once per type (owner: +81% Elemental on Chain Lightning's lightning->cold
+    // raised the bucket by 81, not 162).
+    const double plainBolt = skillWith("Test Bolt", {}).hitDps;
+    CHECK(skillWith("Test Bolt", {"Converts 100% of Cold Damage to Fire Damage", "+50% Elemental Damage"}).hitDps ==
+          Approx(plainBolt * 1.5));
+}
+
+TEST_CASE("Damage cap: 15T a second, only with Config \"damage cap\"") {
+    // 3T per 6 frames at 30 frames a second (owner). Off by default: DPS shows uncapped.
+    BuildState b = loadBuild(gameData(), youga3());
+    b.config.flags["damage cap"] = true;
+    const SkillDpsResult small = calculateMainSkillDps(b);
+    CHECK(small.dps == Approx(small.uncappedDps));   // under the cap: unchanged
+    for (Mod m : parseModLine("+1000% additional damage").mods) b.mods.add(m);
+    b.config.flags["damage cap"] = false;
+    const SkillDpsResult off = calculateMainSkillDps(b);
+    REQUIRE(off.dps > constants::kDamageCapPerSecond);
+    CHECK(off.uncappedDps == off.dps);
+    b.config.flags["damage cap"] = true;
+    const SkillDpsResult on = calculateMainSkillDps(b);
+    CHECK(on.dps == Approx(constants::kDamageCapPerSecond));
+    CHECK(on.uncappedDps > on.dps);
+}
+
+TEST_CASE("Damage cap per window: 3T in every 6 frames") {
+    // Test Bolt casts 2 times a second, one hit each: 2 of every 5 windows hold one cast. With every hit (crit or not)
+    // past 3T, each of those windows keeps 3T, so 6T a second, though the average is far over 15T.
+    const nlohmann::json on = {{"damage cap", true}, {"damage cap per window", true}};
+    auto capped = [&](std::initializer_list<const char*> lines, const nlohmann::json& flags) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        BuildState b = loadBuild(attackData(), build);
+        for (const auto& [k, v] : flags.items()) b.config.flags[k] = v.get<bool>();
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult big = capped({"+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage"}, on);
+    REQUIRE(big.uncappedDps / big.castsPerSecond > 10 * constants::kDamageCapPerWindow);
+    CHECK(big.dps == Approx(big.castsPerSecond * constants::kDamageCapPerWindow).epsilon(0.01));
+    CHECK(big.cappedWindows == Approx(big.castsPerSecond / 5.0).epsilon(0.01));
+    // The flat cap alone keeps 15T.
+    CHECK(capped({"+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage"}, {{"damage cap", true}}).dps ==
+          Approx(constants::kDamageCapPerSecond));
+    // Far under the cap nothing changes.
+    const SkillDpsResult small = capped({}, on);
+    CHECK(small.dps == Approx(small.uncappedDps));
+    CHECK(small.cappedWindows == 0.0);
+}
+
+TEST_CASE("Attack and cast speed stop at 30 per second") {
+    CHECK(skillWith("Test Bolt", {"+4000% Cast Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
+    CHECK(skillWith("Test Strike", {"+4000% Attack Speed"}).castsPerSecond == Approx(constants::kMaxActionsPerSecond));
+    CHECK(skillWith("Test Bolt", {}).castsPerSecond < constants::kMaxActionsPerSecond);
+}
+
+TEST_CASE("Guaranteed Critical Strikes and Passive Skill Level") {
+    CHECK(withLines({"This skill is guaranteed to land Critical Strikes"}).critChance == Approx(1.0));
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                std::format("+{}% additional damage", i)}}});
+    data.skills["Test Wrath"] = {{"name", "Test Wrath"}, {"tags", {"Aura", "Area"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", rows}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = {{{"name", "Test Wrath"}, {"level", 20}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build)).hitDps;
+    };
+    // The aura's level 22 line replaces its level 20 one.
+    CHECK(run({"+2 Passive Skill Level"}) / run({}) == Approx(1.22 / 1.20));
+}
+
+TEST_CASE("Unlucky Critical Strike keeps the worse roll; Lucky and Unlucky together cancel (owner)") {
+    const double c = withLines({}).critChance;
+    REQUIRE(c > 0.0);
+    CHECK(withLines({"Unlucky Critical Strike"}).critChance == Approx(c * c));
+    CHECK(withLines({"Lucky Critical Strike"}).critChance == Approx(1 - (1 - c) * (1 - c)));
+    CHECK(withLines({"Lucky Critical Strike", "Unlucky Critical Strike"}).critChance == Approx(c));
+}
+
+TEST_CASE("Passive skills: Passive Skill Level reaches them, Active Skill Level does not (owner)") {
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                std::format("+{}% additional damage", i)}}});
+    data.skills["Test Wrath"] = {{"name", "Test Wrath"}, {"tags", {"Aura", "Area"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", rows}};
+    data.skills["Summon Test Magus"] = {{"name", "Summon Test Magus"}, {"tags", {"Spell", "Summon"}},
+                                        {"stats", {{"Sealed Mana", "20%"}}}, {"levels", rows}};
+    auto build = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["passive"] = {{{"name", "Test Wrath"}, {"level", 20}}, {{"name", "Summon Test Magus"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return loadBuild(data, b);
+    };
+    // The aura's line is read at its level: 20 with Active Skill Level, 22 with Passive Skill Level.
+    auto auraValue = [](const BuildState& b) {
+        for (const Mod& m : b.mods.mods())
+            if (m.source == "Aura: Test Wrath" && m.stat == "Damage") return m.value;
+        return -1.0;
+    };
+    CHECK(auraValue(build({})) == Approx(20));
+    CHECK(auraValue(build({"+2 Active Skill Level"})) == Approx(20));
+    CHECK(auraValue(build({"+2 Passive Skill Level"})) == Approx(22));
+    // Levels for all skills and for the card's own tags still reach it; ones for other tags do not.
+    CHECK(auraValue(build({"+2 Skill Level"})) == Approx(22));
+    CHECK(auraValue(build({"+2 Aura Skill Level"})) == Approx(22));
+    CHECK(auraValue(build({"+2 Fire Skill Level"})) == Approx(20));
+    CHECK(auraValue(build({"+2 Support Skill Level"})) == Approx(20));
+    // An Aura granted by gear keeps its written level: no level bonus reaches it (owner, 2026-11-03, tested in game).
+    auto grantedValue = [](const BuildState& b) {
+        for (const Mod& m : b.mods.mods())
+            if (m.source.starts_with("Granted: ") && m.stat == "Damage") return m.value;
+        return -1.0;
+    };
+    CHECK(grantedValue(build({"You have a Lv. 15 Test Wrath"})) == Approx(15));
+    CHECK(grantedValue(build({"You have a Lv. 15 Test Wrath", "+2 Skill Level", "+2 Aura Skill Level", "+2 Passive Skill Level"})) ==
+          Approx(15));
+    // Spirit Magus skills' compensation reaches "Summon ... Magus".
+    const Defences d = calculateDefences(build({"+25% Sealed Mana Compensation for Spirit Magus Skills"}));
+    for (const Defences::Seal& s : d.seals)
+        if (s.skill == "Summon Test Magus") CHECK(s.percent == Approx(20 / 1.25));
+}
+
+TEST_CASE("Supports gain the levels of every tag on their card (owner)") {
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {std::format("+{}% additional damage for the supported skill", i)}}});
+    data.skills["Test Fire Support"] = {{"name", "Test Fire Support"}, {"tags", {"Fire", "Support"}},
+                                        {"stats", nlohmann::json::object()}, {"levels", rows}};
+    auto level = [&](std::initializer_list<const char*> lines, bool socketed = true, bool onWeapon = false) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        const nlohmann::json support = {{"name", "Test Fire Support"}};
+        nlohmann::json bolt = {{"name", "Test Bolt"}};
+        if (socketed) bolt["supports"] = nlohmann::json::array({support});
+        b["skills"]["active"] = nlohmann::json::array({bolt});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) (onWeapon ? b["items"][0]["lines"] : ring["lines"]).push_back(l);   // [0]: the Main Hand
+        b["items"].push_back(ring);
+        const BuildState state = loadBuild(data, b);
+        for (const Mod& m : state.mods.mods())
+            if (m.source == "Support: Test Fire Support (Test Bolt)" && m.stat == "Damage") return m.value;
+        return -1.0;
+    };
+    CHECK(level({}) == Approx(20));
+    // Its card's Fire tag, Support Skill Level and All Skills' levels reach it; levels for a tag it lacks do not.
+    CHECK(level({"+2 Fire Skill Level"}) == Approx(22));
+    CHECK(level({"+2 Fire Skill Level", "+1 Support Skill Level", "+1 Skill Level"}) == Approx(24));
+    CHECK(level({"+2 Cold Skill Level"}) == Approx(20));
+    // Gear's "Main Skill is supported by Lv. 30 ..." gains level bonuses as a socketed support does, on a weapon or any
+    // other gear (owner, 2026-11-03, tested in game; this replaced the 2026-10-29 ruling).
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level", "+1 Support Skill Level"}, false, true) ==
+          Approx(33));
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Cold Skill Level"}, false, true) == Approx(30));
+    CHECK(level({"Main Skill is supported by Lv. 30 Test Fire Support", "+2 Fire Skill Level"}, false) == Approx(32));
+
+    // The Skills tab shows these levels (BuildState::skillLevels): the skill by name, a support as "<skill>|<support>".
+    nlohmann::json b = attackBuild(false, false);
+    b["skills"]["main"] = "Test Bolt";
+    b["skills"]["active"] = nlohmann::json::array({{{"name", "Test Bolt"}, {"level", 18},
+                                                    {"supports", nlohmann::json::array({{{"name", "Test Fire Support"}}})}}});
+    b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                          {"lines", {"+2 Fire Skill Level", "+1 Support Skill Level", "+1 Main Skill Level"}}});
+    const BuildState state = loadBuild(data, b);
+    CHECK(state.skillLevels.at("Test Bolt") == 19);   // gem 18, Main Skill Level; Fire and Support levels miss it
+    CHECK(state.skillLevels.at("Test Bolt|Test Fire Support") == 23);
+
+    // The Sheet's "Not on the in-game sheet" lists them with the gem level and each line that adds levels.
+    const SkillDpsResult r = calculateMainSkillDps(state);
+    auto row = [&](const std::string& name) -> const SheetStat* {
+        for (const SheetStat& s : r.sheet)
+            if (s.name == name) return &s;
+        return nullptr;
+    };
+    const SheetStat* bolt = row("Skill Level: Test Bolt");
+    const SheetStat* support = row("Support Level: Test Fire Support");
+    REQUIRE(bolt);
+    REQUIRE(support);
+    CHECK(bolt->group == "Not on the in-game sheet");
+    CHECK(bolt->value == "19");
+    REQUIRE(bolt->sources.size() == 2);
+    CHECK(bolt->sources[0].source == "Gem level");
+    CHECK(bolt->sources[0].value == "18");
+    CHECK(bolt->sources[1].value == "+1");
+    CHECK(support->value == "23");
+    CHECK(support->sources.size() == 3);   // gem 20, +2 Fire, +1 Support
+}
+
+TEST_CASE("A skill with two main stats adds both into one sum (owner)") {
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", {"Deals 100-100 Spell Fire Damage"}}});
+    data.skills["Test Twin"] = {{"name", "Test Twin"}, {"tags", {"Spell", "Fire"}},
+                                {"stats", {{"Cast Speed", "1"}, {"Main Stat", "Strength, Intelligence"}}}, {"levels", rows}};
+    auto run = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Twin";
+        b["skills"]["active"][0]["name"] = "Test Twin";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, b)).hitDps;
+    };
+    const double plain = run({});
+    REQUIRE(plain > 0.0);
+    // +0.5% per point of either (True Flame Immolation): 200 points are x2, not x1.5 x1.5.
+    CHECK(run({"+100 Strength"}) == Approx(plain * 1.5));
+    CHECK(run({"+100 Strength", "+100 Intelligence"}) == Approx(plain * 2.0));
+    CHECK(run({"+100 Dexterity"}) == Approx(plain));
+}
+
+TEST_CASE("Armor DMG Mitigation Penetration counts in full against the dummy's 30% non-physical armour cut (owner)") {
+    // Ring of Ice on the dummy: +8% read x1.08-1.10 and +16% x1.21 (full value: x1.114 and x1.229; taking it off
+    // before armour's 60% non-physical share, as the in-game sheet's range average suggests, would be x1.069 and x1.137).
+    auto hit = [](const char* line) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        b["skills"]["active"] = nlohmann::json::array({{{"name", "Test Bolt"}}});
+        if (*line) b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {line}}});
+        return calculateMainSkillDps(loadBuild(attackData(), b)).hitDps;
+    };
+    const double none = hit("");
+    CHECK(hit("+8% Armor DMG Mitigation Penetration") == Approx(none * 78.0 / 70.0));
+    CHECK(hit("+16% Armor DMG Mitigation Penetration") == Approx(none * 86.0 / 70.0));
+}
+
+TEST_CASE("Typed crit lines apply to the hit's own type and what it was converted from") {
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Test Bolt is Cold: the Cold line multiplies its crits, the Fire one does not, until the Cold is converted to Fire.
+    const SkillDpsResult plain = run({});
+    CHECK(run({"+14% additional Cold Damage on Critical Strike"}).critHitRatio == Approx(plain.critHitRatio * 1.14));
+    CHECK(run({"+14% additional Fire Damage on Critical Strike"}).critHitRatio == Approx(plain.critHitRatio));
+    CHECK(run({"+50% Fire Critical Strike Damage"}).critMultiplier == Approx(plain.critMultiplier));
+    constexpr const char* kConvert = "Converts 100% of Cold Damage to Fire Damage";
+    CHECK(run({kConvert, "+14% additional Fire Damage on Critical Strike"}).critHitRatio == Approx(plain.critHitRatio * 1.14));
+    CHECK(run({kConvert, "+50% Fire Critical Strike Damage"}).critMultiplier == Approx(plain.critMultiplier + 0.5));
+}
+
+TEST_CASE("Additional damage applied to Life: the lines add together and multiply every hit") {
+    // Owner (2026-10-31): the dummy takes hits to Life, so it counts; Mia's sheet shows it as "additional damage
+    // against Life" (6% from an 8% talent that her Inverse Image reduces).
+    const ParseResult life = parseModLine("8% additional damage applied to Life");
+    REQUIRE(life.ok);
+    REQUIRE(life.mods.size() == 1);
+    CHECK(life.mods[0].stat == "Damage");
+    CHECK(life.mods[0].type == ModType::Additional);
+    CHECK(life.mods[0].value == Approx(8.0));
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    CHECK(run({"8% additional damage applied to Life"}).hitDps == Approx(run({}).hitDps * 1.08));
+    // Owner: these lines add together, then multiply once.
+    CHECK(run({"8% additional damage applied to Life", "10% additional damage applied to Life"}).hitDps ==
+          Approx(run({}).hitDps * 1.18));
+}
+
+TEST_CASE("The same support twice on a skill: only the higher-level copy applies") {
+    // Owner, 2026-11-01: a socketed Control Spell and a wand's "Main Skill is supported by Lv. 25 Control Spell" do
+    // not stack; the higher level applies.
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"+" + std::to_string(i) + "% additional damage for the supported skill"}}});
+    data.skills["Test Amp"] = {{"name", "Test Amp"}, {"tags", {"Support"}}, {"levels", rows}};
+    auto dps = [&](bool socketed, int gearLevel) {
+        nlohmann::json build = attackBuild(false, false);
+        if (socketed) build["skills"]["active"][0]["supports"] = {{{"name", "Test Amp"}}};
+        if (gearLevel > 0)
+            build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                      {"lines", {"Main Skill is supported by Lv. " + std::to_string(gearLevel) + " Test Amp"}}});
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    const double none = dps(false, 0);
+    CHECK(dps(true, 0) == Approx(none * 1.20));
+    CHECK(dps(false, 25) == Approx(none * 1.25));
+    CHECK(dps(true, 25) == Approx(none * 1.25));   // the gear's Lv 25, not both
+    CHECK(dps(true, 10) == Approx(none * 1.20));   // the socketed Lv 20
+}
+
+TEST_CASE("Attack and Spell lines reach either kind of skill (2026-11-07)") {
+    const ParseResult both = parseModLine("+115 Attack and Spell Critical Strike Rating", "test");
+    REQUIRE(both.ok);
+    CHECK(both.mods.at(0).requiredTags == 0);
+    CHECK(both.mods.at(0).anyTags == (bit(SkillTag::Attack) | bit(SkillTag::Spell)));
+    CHECK(skillWith("Test Spark", {"+500 Attack and Spell Critical Strike Rating"}).critChance ==
+          Approx(skillWith("Test Spark", {"+500 Spell Critical Strike Rating"}).critChance));
+}
