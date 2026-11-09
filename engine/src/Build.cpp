@@ -171,6 +171,20 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
     int idx = std::clamp(level, 1, static_cast<int>(levels.size())) - 1;
     nlohmann::json text = nlohmann::json::array();
     for (const auto& l : levels[idx]["text"]) text.push_back(l);
+    // Electric Overload's buff on two lines ("The supported skill gains a buff on Critical Strike. The buff lasts 2 s." and
+    // "Buffs grant +10% additional Lightning Damage to this skill"): one line in the form its other cards use,
+    // "... gains a buff on Critical Strike: <effect> for 2 s".
+    static const std::regex kCritBuff(R"(^(.*gains a buff on Critical Strike)\. The buff lasts ([\d.]+) ?s\.?$)");
+    static const std::regex kGrant(R"(^Buffs grant (.+?)(?: to this skill)?$)");
+    for (std::size_t i = 0; i + 1 < text.size(); ++i) {
+        if (!text[i].is_string() || !text[i + 1].is_string()) continue;
+        const std::string line = text[i].get<std::string>(), next = text[i + 1].get<std::string>();
+        std::smatch cm, gm;
+        if (std::regex_match(line, cm, kCritBuff) && std::regex_match(next, gm, kGrant)) {
+            text[i] = cm[1].str() + ": " + gm[1].str() + " for " + cm[2].str() + " s";
+            text.erase(i + 1);
+        }
+    }
     return text;
 }
 

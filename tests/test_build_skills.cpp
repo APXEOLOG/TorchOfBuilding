@@ -21,6 +21,29 @@ TEST_CASE("Spell Tangle on True Flame Immolation adds only its additional damage
 }
 
 // Its "-20% additional ... Sealed Mana Compensation" changes nothing here: the boots' aura seals no Mana.
+// Electric Overload's card has its buff on two lines ("gains a buff on Critical Strike. The buff lasts 2 s." and "Buffs
+// grant +10% additional Lightning Damage to this skill"): read as one buff on Critical Strike for 2 s.
+TEST_CASE("Electric Overload: its buff on Critical Strike, written over two card lines, is read") {
+    GameData data = attackData();
+    data.skills["Test Overload"] = {{"name", "Test Overload"},
+                                    {"tags", {"Support", "Lightning"}},
+                                    {"levels",
+                                     {{{"level", 1},
+                                       {"text",
+                                        {"Supports skills that deal damage.", "The supported skill gains a buff on Critical Strike. The buff lasts 2 s.",
+                                         "Buffs grant +10% additional Lightning Damage to this skill"}}}}}};
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["active"][0]["supports"] = {{{"name", "Test Overload"}, {"level", 1}}};
+    const BuildState state = loadBuild(data, build);
+    int read = 0;
+    for (const LineReport& l : state.lines)
+        if (l.source.find("Test Overload") != std::string::npos) {
+            CHECK(l.ok);
+            read += l.line.find("Lightning Damage") != std::string::npos;
+        }
+    CHECK(read == 1);
+}
+
 TEST_CASE("The Spell Amp Sequence scales a Precise Spell Amplification") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
     nlohmann::json build = nlohmann::json::parse(in);

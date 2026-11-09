@@ -493,7 +493,7 @@
 {"in":"+15% Energy Shield Charge Speed for this unit and nearby allies for 3s when this skill is used","inert":true,"ok":true}
 {"in":"+15% Erosion Penetration","mods":[{"damageTypes":16,"stat":"Penetration","type":"Base","value":15.0}],"ok":true}
 {"in":"+15% Life Regain","mods":[{"stat":"LifeRegain","type":"Base","value":15.0}],"ok":true}
-{"in":"+15% Life Regeneration Speed for this unit and nearby allies for 3s when this skill is used","inert":true,"ok":true}
+{"in":"+15% Life Regeneration Speed for this unit and nearby allies for 3s when this skill is used","mods":[{"stat":"LifeRegenSpeed","type":"Increased","value":15.0}],"ok":true}
 {"in":"+15% Main-Hand Weapon Attack Speed","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"HandAttackSpeed","type":"Increased","value":15.0}],"ok":true}
 {"in":"+15% Minion Affliction Effect","mods":[{"requiredTags":35184372088832,"stat":"AfflictionEffect","type":"Increased","value":15.0}],"ok":true}
 {"in":"+15% Minion Critical Strike Rating","mods":[{"requiredTags":35184372088832,"stat":"CritRating","type":"Increased","value":15.0}],"ok":true}
@@ -1060,7 +1060,7 @@
 {"in":"+3% Elemental Resistance Penetration every time you hit an enemy with Elemental Damage recently. Stacks up to 4 times","mods":[{"damageTypes":14,"per":{"exact":false,"maxStacks":4.0,"multiplies":false,"per":1.0,"var":"stacks"},"stat":"Penetration","type":"Base","value":3.0}],"ok":true}
 {"in":"+3% Energy Shield Charge Speed","inert":true,"ok":true}
 {"in":"+3% Fire Resistance","mods":[{"stat":"FireResistance","type":"Base","value":3.0}],"ok":true}
-{"in":"+3% Life Regeneration Speed per stack of Tenacity Blessing owned","inert":true,"ok":true}
+{"in":"+3% Life Regeneration Speed per stack of Tenacity Blessing owned","mods":[{"per":{"exact":false,"multiplies":false,"per":1.0,"var":"tenacity blessing"},"stat":"LifeRegenSpeed","type":"Increased","value":3.0}],"ok":true}
 {"in":"+3% Max Cold Resistance","mods":[{"stat":"MaxColdResistance","type":"Base","value":3.0}],"ok":true}
 {"in":"+3% Max Elemental Resistance","mods":[{"stat":"MaxColdResistance","type":"Base","value":3.0},{"stat":"MaxFireResistance","type":"Base","value":3.0},{"stat":"MaxLightningResistance","type":"Base","value":3.0}],"ok":true}
 {"in":"+3% Max Energy Shield","mods":[{"stat":"MaxEnergyShield","type":"Increased","value":3.0}],"ok":true}
@@ -2191,7 +2191,7 @@
 {"in":"2.5% Energy Shield Regain","mods":[{"stat":"ShieldRegain","type":"Base","value":2.5}],"ok":true}
 {"in":"2.5% Life Regain","mods":[{"stat":"LifeRegain","type":"Base","value":2.5}],"ok":true}
 {"in":"2.5% Reload Speed for every 1% Projectile Speed","mods":[{"stat":"ReloadSpeedPerProjectileSpeed","type":"Base","value":2.5}],"ok":true}
-{"in":"2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)","mods":[{"stat":"AuraEffect","type":"Additional","value":100.0}],"ok":true}
+{"in":"2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)","mods":[{"stat":"AuraBuffPerStack","type":"Base","value":2.5},{"stat":"AuraBuffMaxStacks","type":"Base","value":40.0},{"stat":"AuraBuffDuration","type":"Base","value":8.0}],"ok":true}
 {"in":"2.9% additional Burst Damage per 1 levels","mods":[{"conditions":[{"atLeast":0.0,"flag":"burst skill","negate":false,"var":""}],"per":{"exact":false,"multiplies":false,"per":1.0,"var":"character level"},"stat":"Damage","type":"Additional","value":2.9}],"ok":true}
 {"in":"20 - 20 Physical Damage","mods":[{"damageTypes":1,"stat":"WeaponBaseMin","type":"Base","value":20.0},{"damageTypes":1,"stat":"WeaponBaseMax","type":"Base","value":20.0}],"ok":true}
 {"in":"20% of damage is taken from Mana before Life","mods":[{"stat":"ManaBeforeLife","type":"Base","value":20.0}],"ok":true}
@@ -2881,7 +2881,7 @@
 {"in":"Gains 1 stack(s) of Tenacity Blessing when Regaining","mods":[{"stat":"TenacityBlessingSourceOffDummy","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s","interval":2.0,"mods":[{"stat":"TenacityBlessingSource","type":"Flag","value":1.0},{"stat":"AgilityBlessingSource","type":"Flag","value":1.0},{"stat":"FocusBlessingSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of buff for every 20% of Max Life lost to damage","inert":true,"ok":true}
-{"in":"Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs when hitting an Elite","inert":true,"ok":true}
+{"in":"Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs when hitting an Elite","mods":[{"stat":"AuraBuffGain","type":"Base","value":2.0}],"ok":true}
 {"in":"Gains 10 Fervor Rating when the supported skill hits an enemy","mods":[{"stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 10% - 10% of the added Flat Damage's Base value as Ailment Damage","mods":[{"group":"ignite","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"ignite","stat":"AilmentFromFlatMax","type":"Base","value":10.0},{"group":"wilt","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"wilt","stat":"AilmentFromFlatMax","type":"Base","value":10.0},{"group":"trauma","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"trauma","stat":"AilmentFromFlatMax","type":"Base","value":10.0}],"ok":true}
 {"in":"Gains 10% - 20% of the added Flat Damage's value as Base Ignite Damage","mods":[{"group":"ignite","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"ignite","stat":"AilmentFromFlatMax","type":"Base","value":20.0}],"ok":true}
@@ -3240,7 +3240,7 @@
 {"in":"Records 50% of Damage Over Time, Reaping Damage, and Additional Damage dealt to enemies while Twisted Spacetime is active","mods":[{"stat":"TurbulenceRecord","type":"Base","value":50.0}],"ok":true}
 {"in":"Refreshes Blur upon gaining Blur, Interval: 1s. +45% Blur Effect","interval":1.0,"mods":[{"stat":"BlurRefreshInterval","type":"Base","value":1.0},{"stat":"BlurEffect","type":"Increased","value":45.0}],"ok":true}
 {"in":"Refreshes Blur upon gaining Blur. Interval: 1s","interval":1.0,"mods":[{"stat":"BlurRefreshInterval","type":"Base","value":1.0}],"ok":true}
-{"in":"Regenerate 25 Life per second per stack of Tenacity Blessing owned(Max Active Divinity: 1)","inert":true,"ok":true}
+{"in":"Regenerate 25 Life per second per stack of Tenacity Blessing owned(Max Active Divinity: 1)","mods":[{"per":{"exact":false,"multiplies":false,"per":1.0,"var":"tenacity blessing"},"stat":"LifeRegenFlat","type":"Base","value":25.0}],"ok":true}
 {"in":"Regenerates (2–3)% Life per second","mods":[{"stat":"LifeRegenPct","type":"Base","value":3.0}],"ok":true}
 {"in":"Regenerates 0.4% Mana per second while Focus Blessing is active(Max Active Divinity: 1)","inert":true,"ok":true}
 {"in":"Regenerates 1% Life per second","mods":[{"stat":"LifeRegenPct","type":"Base","value":1.0}],"ok":true}

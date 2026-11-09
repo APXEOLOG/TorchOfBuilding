@@ -27,6 +27,10 @@ using calc::calculateUncapped;
 using calc::magusGrowthAveraged;
 using calc::MixPart;
 using calc::mixResults;
+using calc::LifeLoad;
+using calc::LifeSwing;
+using calc::lifeCycle;
+using calc::lifeSwing;
 using calc::scaleDps;
 
 bool isModelledStat(std::string_view stat) {
@@ -115,7 +119,7 @@ bool isModelledStat(std::string_view stat) {
         "ConsumesAmmo", "AutoReload", "MagazineCapacity", "ReloadTime", "ReloadQuantity", "ReloadSpeedFromSpeed", "ReloadSpeedPerProjectileSpeed",
         "ReloadQuantityPerProjectileSpeed", "MagazinePerQuantity", "SpecialAmmoChance", "SpecialAmmoChanceFromSpeed",
         "SpecialAmmoInOrder", "MagicShotChance", "MagicShotDuration", "MagicShotWholeMagazine", "MagicShotExtension",
-        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained", "BerserkTwiceMaxRage", "BerserkRagePerUse", "SeethingSpirit", "SeethingSpiritAlways", "DisarmedInBerserk", "SeethingSpiritDuration", "BerserkNoDrain", "SpiritCastRage", "DisarmedFor", "SelfDamageCurrentLife", "RagePerDamageTaken", "PassiveLifeRegain", "RagePerLifeConsumed", "AuraBuffPerStack", "AuraBuffMaxStacks", "AuraBuffDuration", "AuraBuffGain",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -174,6 +178,7 @@ SkillDpsResult calc::CalcContext::run() {
     sagesInsight();   // Legendaries.cpp
     infiltrationEffects();   // EnemyDebuffs.cpp
     stackBuffs();   // Buffs.cpp
+    auraBuffStacks();   // Buffs.cpp
     if (flagSet("MysticMercurySource")) mysticMercury();   // Rosa.cpp
     lowestAttributeDirge();   // Dirges.cpp
     mysticSpread();   // Buffs.cpp
@@ -445,6 +450,7 @@ SkillDpsResult calculateFiring(const BuildState& build) {
                      (m.per && m.per->var == "hits recently") || m.stat == "LifeConsumedPerCast" || m.stat == "ManaCostToLife" ||
                      (m.per && m.per->var == "mana consumed recently") ||
                      m.stat == "StabInTheBack" ||   // its share of casts with Blur needs casts per second
+                     m.stat == "AuraBuffGain" ||   // Cruelty's stacks come from uses a second
                      (m.per && m.per->var == "double damage hits recently") ||
                      std::ranges::any_of(m.conditions, [](const Condition& c) { return c.var.starts_with("deterioration stacks in "); });
     }
@@ -656,116 +662,446 @@ void blendShares(SkillDpsResult& r, const std::vector<std::pair<double, SkillDps
 
 static SkillDpsResult mainSkillDpsOnce(const BuildState& build);
 
-// Rehan's Anger (owner, 2026-11-09; docs/review/anger-questions.md 8-13). Rage (Max Rage 100, tlidb) climbs 10 for each use
-// of a Melee Attack skill (5 for each channelled stack) while not Berserk, with "Rage gained" bonuses; the dummy does not
-// hit you, so taking damage gives none. At Max Rage you are Berserk: every per-Rage line reads twice Max Rage the whole
-// time, and attacks trigger Burst on hit (no more often than its cooldown). Berserk drains 15 Rage a second until it runs
-// out (Righteous Fury: gains 40 a second instead, and each Burst costs 4; Frenzy Furious: 3 Rage for each Burst crit, once
+// Seething Silhouette's Life (owner, 2026-11-09, rulings 9, 15-17): Life swings under self-damage and Life costs, and
+// Regain gives it back (LifeSwing.cpp). Run when something takes Life (self-damage, "Consumes X% of current Life") or a
+// line reads it (Hysteria's Rage, "per 1% Missing Life", "per X Life consumed recently", a Life consumed threshold).
+static bool swingsLife(const ModDB& db) {
+    auto readsLife = [](const std::string& var) {
+        return var == "missing life" || var == "life lost" || var == "life consumed recently" || var == "life points consumed recently";
+    };
+    return std::ranges::any_of(db.mods(), [&](const Mod& m) {
+        return m.stat == "SelfDamageCurrentLife" || m.stat == "RagePerDamageTaken" || m.stat == "RagePerLifeConsumed" ||
+               m.stat == "LifeConsumedPerCast" || m.stat == "LifeConsumedPerSecond" || (m.per && readsLife(m.per->var)) ||
+               std::ranges::any_of(m.conditions, [&](const Condition& c) { return !c.var.empty() && readsLife(c.var); });
+    });
+}
+
+// One part of the cycle's load: its self-damage, the skill's Life costs at `casts` uses a second, and Regain (your hits,
+// or Split Form's passive Regain).
+static LifeLoad berserkLifeLoad(const BuildState& build, const SkillDpsResult& pass, const EvalContext& ctx, double casts, bool hits) {
+    const ModDB& db = build.mods;
+    LifeLoad load;
+    for (const Mod& m : db.mods())
+        if (m.stat == "SelfDamageCurrentLife" && db.applies(m, ctx) && !m.group.empty()) {
+            load.selfDamageShare += m.value;
+            load.selfDamageInterval = std::stod(m.group);
+        }
+    load.casts = casts;
+    load.perCastFlat = pass.lifeCostPerCast;
+    load.perCastShare = pass.lifeConsumedPerCast;
+    load.perSecondShare = pass.lifeConsumedPerSecond;
+    load.regains = hits || db.flag("PassiveLifeRegain", ctx);
+    return load;
+}
+
+// Hysteria: Rage for each share of Max Life + Max Energy Shield taken as damage (any self-damage, ruling 9) and for each
+// share of Max Life consumed (Life costs, ruling 15). Rage a second, before "Rage gained" bonuses.
+static double lifeRage(const BuildState& build, const Defences& d, const LifeSwing& life, const EvalContext& ctx) {
+    const ModDB& db = build.mods;
+    const double pool = std::max(0.0, d.maxLife) + std::max(0.0, d.maxEnergyShield);
+    double rage = 0.0;
+    for (const Mod& m : db.mods()) {
+        if ((m.stat != "RagePerDamageTaken" && m.stat != "RagePerLifeConsumed") || m.group.empty() || !db.applies(m, ctx)) continue;
+        const double share = std::stod(m.group) / 100.0;
+        if (share <= 0.0) continue;
+        if (m.stat == "RagePerDamageTaken" && pool > 0.0) rage += m.value * life.selfDamagePerSecond / (share * pool);
+        else if (m.stat == "RagePerLifeConsumed" && d.maxLife > 0.0) rage += m.value * life.consumedPerSecond / (share * d.maxLife);
+    }
+    return rage;
+}
+
+// Rehan's Berserk (Anger: owner, 2026-11-09, docs/review/anger-questions.md 8-13; Seething Silhouette: owner, 2026-11-09,
+// seething-silhouette-questions.md 1-3). Rage (Max Rage 100, tlidb) climbs for each use of a Melee Attack skill while not
+// Berserk (Anger: 5 for each channelled stack; Seething Silhouette's 10 a use counts channelled skills too), with "Rage
+// gained" bonuses; the dummy does not hit you, so taking damage gives none. At Max Rage you are Berserk: every per-Rage
+// line reads twice Max Rage the whole time, and (Anger) attacks trigger Burst on hit (no more often than its cooldown).
+// Berserk drains its Rage a second (Seething Silhouette: and the Rage each Melee Attack use costs) until it runs out
+// (Righteous Fury: gains 40 a second instead, and each Burst costs 4; Frenzy Furious: 3 Rage for each Burst crit, once
 // per 0.03 s at most), so it lasts Max Rage / the net drain, for ever when there is none. The time blends the build-up
-// (per-Rage lines at Max Rage / 2) and Berserk, by their shares; Config "always berserk" counts Berserk alone. ASSUMED: a
-// channelled skill's stacks come at its casts a second; the other skills ticked for Full DPS read their Rage from Config.
+// (per-Rage lines at Max Rage / 2) and Berserk, by their shares; Config "always berserk" counts Berserk alone. Rage, its
+// uses and their cost come from one skill, the Melee Attack gaining the most Rage a second. ASSUMED: a channelled skill's
+// stacks come at its casts a second; the other skills ticked for Full DPS read their Rage from Config.
+//
+// Each part's Life (the Life swing) is known only after its passes, but lines reading it can change those passes' speed
+// (Warrior's "0.3% Attack Speed for every 1% of Life lost"): a first round finds the Life, each part settled on its own;
+// the next runs every pass with it, the Life now one swing across the cycle's two parts at the last round's lengths
+// (lifeCycle), and rounds go on while those lengths move.
+namespace {
+struct CycleLife {
+    LifeSwing building, berserk;
+    bool known = false;
+    double maxLife = 0.0;
+    LifeLoad berserkLoad;               // the last round's Berserk load
+    double buildUp = 0.0, duration = 0.0;   // the last round's part lengths (0: none, each part settles on its own)
+};
+} // namespace
+
+static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life);
+
+// "Lost Life recently" from the Life swing (owner, 2026-11-09: Ritual of Offering's self-damage keeps Warrior's "+8%
+// additional damage if you have lost Life recently" up; the dummy run standing still read 187.4K, the app 185.5K with it,
+// 171.8K without): on in a part of the cycle that loses Life (self-damage or Life costs), and in the other part too when
+// that one lasts no longer than "recently". The Config's own setting wins.
+static void lostLifeRecently(Config& cfg, const Config& own, const LifeSwing& part, const LifeSwing& other, double partSeconds) {
+    constexpr const char* kFlag = "lost life recently";
+    if (own.flags.contains(kFlag)) return;
+    auto loses = [](const LifeSwing& l) { return l.selfDamagePerSecond + l.consumedPerSecond > 0.0; };
+    cfg.flags[kFlag] = loses(part) || (loses(other) && partSeconds > 0.0 && partSeconds <= constants::kRecentlySeconds);
+}
+
+// Low Life and Full Life from the Life swing (owner, 2026-11-09): each part of the cycle is at Low Life (under 35% of Max
+// Life; any loss with "Non-Full Life state will be considered as Low Life") or Full Life (95% or more) when its Life is
+// there at least half its time. ASSUMED: the switch goes by the larger share, not a blend of both states. The Config's
+// own setting wins.
+static void lifeStates(Config& cfg, const BuildState& build, const LifeSwing& part) {
+    const EvalContext character{0, 0, &build.config, "", nullptr};
+    if (!build.fullLifeSet) cfg.flags["full life"] = part.fullShare >= 0.5;
+    if (!build.lowLifeSet)
+        cfg.flags["low life"] = part.lowShare >= 0.5 || (part.fullShare < 0.5 && build.mods.flag("NonFullLifeIsLow", character));
+}
+
+// The Life consumed "recently" (the last 4 s) in a part of the cycle (owner, 2026-11-09): the cycle's parts are shorter
+// than that, so at each moment the window reaches back through this part and the ones before it. Averaged over the part,
+// `rate` (a second) for `seconds`, then the other part at `otherRate` for `otherSeconds`, over and over. A part with no
+// length known (no cycle, or Berserk for ever) counts its own rate alone.
+static double recentAcrossCycle(double rate, double seconds, double otherRate, double otherSeconds) {
+    const double window = constants::kRecentlySeconds;
+    if (seconds <= 0.0 || otherSeconds <= 0.0) return rate * window;
+    constexpr int kSamples = 64;
+    double sum = 0.0;
+    for (int i = 0; i < kSamples; ++i) {
+        double left = window;
+        const double now = std::min(left, (i + 0.5) / kSamples * seconds);
+        double amount = now * rate;
+        left -= now;
+        for (bool other = true; left > 0.0; other = !other) {
+            const double take = std::min(left, other ? otherSeconds : seconds);
+            amount += take * (other ? otherRate : rate);
+            left -= take;
+        }
+        sum += amount;
+    }
+    return sum / kSamples;
+}
+
+// Fury's Onslaught's Spirit appears only some time into each Berserk (owner's recordings, 2026-11-09, the Rage number read
+// frame by frame: at 5.9 attacks a second Rage fell by your uses alone down to 70, at 3.7 down to 85, both ~0.9 s in;
+// "a fixed frame animation", owner), then casts at its rate. Until then Berserk drains by your uses alone. Berserk's
+// length and the share of it the Spirit attacks in, from the drain with it and its own part (its casts' cost less the
+// Rage they give).
+namespace {
+struct SpiritArrival {
+    double duration, share;
+};
+} // namespace
+static SpiritArrival spiritArrival(double maxRage, double drain, double spiritDrain) {
+    constexpr double kArrivalSeconds = 0.9;
+    const double early = drain - spiritDrain;
+    if (early > 0.0 && maxRage / early <= kArrivalSeconds) return {maxRage / early, 0.0};   // over before it comes
+    if (drain <= 0.0) return {0.0, 1.0};                                                     // never ends
+    const double duration = kArrivalSeconds + (maxRage - std::max(0.0, early) * kArrivalSeconds) / drain;
+    return {duration, (duration - kArrivalSeconds) / duration};
+}
+
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
-    if (!build.burst) return mainSkillDpsOnce(build);
+    if (!build.berserkCycle) return mainSkillDpsOnce(build);
+    CycleLife life;
+    SkillDpsResult r = berserkCycle(build, life);
+    if (!life.known) return r;   // no line reads the Life swing
+    constexpr int kRounds = 4;
+    for (int round = 1; round < kRounds; ++round) {
+        const double buildUp = life.buildUp, duration = life.duration;
+        r = berserkCycle(build, life);
+        auto moved = [](double was, double now) { return std::abs(now - was) > 0.01 * std::max(was, now); };
+        if (round > 1 && !moved(buildUp, life.buildUp) && !moved(duration, life.duration)) break;
+    }
+    return r;
+}
+
+static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life) {
     constexpr double kMaxRage = 100.0;
     const ModDB& db = build.mods;
     const EvalContext character{0, 0, &build.config, "", nullptr};
     const double maxRage = kMaxRage + db.sum(ModType::Base, {"MaxRage"}, character);
+    double berserkAuraUses = 0.0;   // set below: uses a second that roll for Cruelty's stacks while Berserk
     auto withRage = [&](const BuildState& from, double rage, bool berserk) {
         BuildState s = from;
         s.config.vars["rage"] = rage;
         s.config.flags["berserk"] = berserk;
+        if (berserk && berserkAuraUses > 0.0) s.config.vars["aura stack uses"] = berserkAuraUses;
+        if (life.known) {   // the first round's Life for this part (the Config's own values win)
+            const LifeSwing& part = berserk ? life.berserk : life.building;
+            for (const char* var : {"missing life", "life lost"})
+                if (!build.config.var(var)) s.config.vars[var] = part.missingPercent;
+            const LifeSwing& other = berserk ? life.building : life.berserk;
+            const double seconds = berserk ? life.duration : life.buildUp, otherSeconds = berserk ? life.buildUp : life.duration;
+            if (!build.config.var("life consumed recently") && life.maxLife > 0.0)
+                s.config.vars["life consumed recently"] =
+                    recentAcrossCycle(part.consumedPerSecond, seconds, other.consumedPerSecond, otherSeconds) / life.maxLife * 100.0;
+            lostLifeRecently(s.config, build.config, part, other, seconds);
+            lifeStates(s.config, build, part);
+        }
         return s;
     };
-    const SkillDpsResult inBerserk = mainSkillDpsOnce(withRage(build, 2.0 * maxRage, true));
-    // "Attacks trigger Burst on hit": the Attack you use with the most hits a second, the main skill or one ticked for Full
-    // DPS (owner, 2026-11-09), while Berserk.
-    double hits = 0.0;
-    std::string trigger;
-    if (build.main.tags & bit(SkillTag::Attack)) {
-        hits = inBerserk.castsPerSecond * std::max(1.0, inBerserk.hitsPerCast);
-        trigger = build.main.name;
+    SkillDpsResult inBerserk = mainSkillDpsOnce(withRage(build, 2.0 * maxRage, true));
+    std::vector<SkillDpsResult> othersBerserk;
+    for (const auto& other : build.burstTriggers) othersBerserk.push_back(mainSkillDpsOnce(withRage(*other, 2.0 * maxRage, true)));
+    // Seething Silhouette's Spirit casts your skill while Berserk (owner, 2026-11-09, rulings 4-8). With Ritual of Offering
+    // you are Disarmed then: Berserk's DPS is the Spirit's alone, and you use no skill that costs Rage.
+    const bool disarmed = build.seethingSpirit && build.seethingSpirit->config.flag("disarmed");
+    std::optional<SkillDpsResult> spirit;
+    if (build.seethingSpirit) spirit = mainSkillDpsOnce(withRage(*build.seethingSpirit, 2.0 * maxRage, true));
+    // Cruelty's stacks are yours (CalcContext::auraBuffStacks): while Berserk your uses and the Spirit's casts both roll
+    // for them. ASSUMED: the Spirit's hits count as yours for it.
+    if (spirit && std::ranges::any_of(db.mods(), [](const Mod& m) { return m.stat == "AuraBuffGain"; })) {
+        berserkAuraUses = (disarmed ? 0.0 : inBerserk.castsPerSecond) + spirit->castsPerSecond;
+        inBerserk = mainSkillDpsOnce(withRage(build, 2.0 * maxRage, true));
+        spirit = mainSkillDpsOnce(withRage(*build.seethingSpirit, 2.0 * maxRage, true));
     }
-    for (const auto& other : build.burstTriggers) {
-        const SkillDpsResult o = mainSkillDpsOnce(withRage(*other, 2.0 * maxRage, true));
-        const double h = o.castsPerSecond * std::max(1.0, o.hitsPerCast);
-        if (h > hits) {
-            hits = h;
-            trigger = other->main.name;
+    SkillDpsResult playerBerserk = inBerserk;
+
+    // Rage comes from the Melee Attack that gains the most a second, the main skill or one ticked for Full DPS (owner,
+    // 2026-11-09: you use one skill at a time, so uses are never summed); its uses while Berserk are the ones that cost.
+    const SkillDpsResult building = mainSkillDpsOnce(withRage(build, maxRage / 2.0, false));
+    auto rageFrom = [&](const BuildState& s, const SkillDpsResult& res) {
+        if (!(s.main.tags & bit(SkillTag::Melee)) || !(s.main.tags & bit(SkillTag::Attack))) return 0.0;
+        double perUse = db.sum(ModType::Base, {"RagePerMeleeUse"}, character);
+        if (s.main.tags & bit(SkillTag::Channeled))
+            if (const double stack = db.sum(ModType::Base, {"RagePerChannelStack"}, character); stack > 0.0) perUse = stack;
+        return perUse * res.castsPerSecond;
+    };
+    double perSecond = rageFrom(build, building);
+    std::string rageSkill = perSecond > 0.0 ? build.main.name : std::string();
+    double berserkUses = perSecond > 0.0 ? inBerserk.castsPerSecond : 0.0;
+    for (std::size_t i = 0; i < build.burstTriggers.size(); ++i) {
+        const BuildState s = withRage(*build.burstTriggers[i], maxRage / 2.0, false);
+        if (const double v = rageFrom(s, mainSkillDpsOnce(s)); v > perSecond) {
+            perSecond = v;
+            rageSkill = s.main.name;
+            berserkUses = othersBerserk[i].castsPerSecond;
         }
     }
-    const double bursts = inBerserk.burstCooldown > 0.0 ? std::min(hits, 1.0 / inBerserk.burstCooldown) : hits;
-    BuildState burstState = withRage(*build.burst, 2.0 * maxRage, true);
-    burstState.config.vars["triggered casts per second"] = bursts;
-    const SkillDpsResult burst = calculateMainOnly(burstState);
+    const double armedUses = berserkUses;
+    if (disarmed) berserkUses = 0.0;
+    // "Rage gained" bonuses, with the Sheet's Max Life for Split Form's "for every 40 Max Life" (owner, ruling 11).
+    Config lifeCfg = build.config;
+    if (!lifeCfg.var("max life")) lifeCfg.vars["max life"] = inBerserk.defences.maxLife;
+    const EvalContext lifeCtx{0, 0, &lifeCfg, "", nullptr};
+    const double rageMult = (1.0 + db.sum(ModType::Increased, {"RageGained"}, lifeCtx) / 100.0) * db.more({"RageGained"}, lifeCtx);
+    const bool swinging = swingsLife(db);
+    const Defences& defences = inBerserk.defences;
+    LifeSwing buildingLife, berserkLife;
+    double buildUpLifeRage = 0.0;
+    const bool cycles = life.known && life.buildUp > 0.0 && life.duration > 0.0;
+    const LifeLoad buildingLoad = berserkLifeLoad(build, building, character, building.castsPerSecond, true);
+    if (swinging) {
+        buildingLife = cycles ? lifeCycle(defences, buildingLoad, life.buildUp, life.berserkLoad, life.duration).first
+                              : lifeSwing(defences, buildingLoad);
+        buildUpLifeRage = lifeRage(build, defences, buildingLife, character);
+    }
+    const double gained = (perSecond + buildUpLifeRage) * rageMult;
+    const double buildUp = gained > 0.0 ? maxRage / gained : 0.0;
+
+    // Burst (Anger): triggered by the Attack you use with the most hits a second, the main skill or one ticked for Full DPS
+    // (owner, 2026-11-09), while Berserk.
+    double hits = 0.0, bursts = 0.0;
+    std::string trigger;
+    std::optional<SkillDpsResult> burst;
+    if (build.burst) {
+        if (build.main.tags & bit(SkillTag::Attack)) {
+            hits = inBerserk.castsPerSecond * std::max(1.0, inBerserk.hitsPerCast);
+            trigger = build.main.name;
+        }
+        for (std::size_t i = 0; i < build.burstTriggers.size(); ++i) {
+            const SkillDpsResult& o = othersBerserk[i];
+            if (const double h = o.castsPerSecond * std::max(1.0, o.hitsPerCast); h > hits) {
+                hits = h;
+                trigger = build.burstTriggers[i]->main.name;
+            }
+        }
+        bursts = inBerserk.burstCooldown > 0.0 ? std::min(hits, 1.0 / inBerserk.burstCooldown) : hits;
+        BuildState burstState = withRage(*build.burst, 2.0 * maxRage, true);
+        burstState.config.vars["triggered casts per second"] = bursts;
+        burst = calculateMainOnly(burstState);
+    }
 
     // Berserk's net drain a second.
     Config berserkCfg = build.config;
     berserkCfg.flags["berserk"] = true;
     berserkCfg.vars["rage"] = 2.0 * maxRage;
     const EvalContext berserkCtx{build.main.tags, 0, &berserkCfg, build.main.name, nullptr};
-    double drain = db.sum(ModType::Base, {"BerserkDrain"}, berserkCtx);
+    double drain = db.flag("BerserkNoDrain", berserkCtx) ? 0.0 : db.sum(ModType::Base, {"BerserkDrain"}, berserkCtx);
     if (const double gain = db.sum(ModType::Base, {"BerserkRageGain"}, berserkCtx); gain > 0.0)
         drain = db.sum(ModType::Base, {"BurstRageCost"}, berserkCtx) * bursts - gain;
-    for (const Mod& m : db.mods())
-        if (m.stat == "BurstCritRage" && db.applies(m, berserkCtx)) {
-            const double interval = m.group.empty() ? 0.0 : std::stod(m.group);
-            const double crits = bursts * std::min(1.0, burst.critChance);
-            drain -= m.value * (interval > 0.0 ? std::min(crits, 1.0 / interval) : crits);
-        }
-    const bool always = build.config.flag("always berserk");
-    const double duration = drain > 0.0 ? maxRage / drain : 0.0;   // 0: never ends
-
-    // The build-up.
-    const SkillDpsResult building = mainSkillDpsOnce(withRage(build, maxRage / 2.0, false));
-    // Rage comes from the Melee Attack that gains the most a second, the main skill or one ticked for Full DPS (owner,
-    // 2026-11-09: you use one skill at a time, so uses are never summed).
-    auto rageFrom = [&](const BuildState& s, const SkillDpsResult& res) {
-        const TagMask tags = s.main.tags;
-        if (!(tags & bit(SkillTag::Melee)) || !(tags & bit(SkillTag::Attack))) return 0.0;
-        return db.sum(ModType::Base, {(tags & bit(SkillTag::Channeled)) ? "RagePerChannelStack" : "RagePerMeleeUse"}, character) *
-               res.castsPerSecond;
-    };
-    double perSecond = rageFrom(build, building);
-    std::string rageSkill = perSecond > 0.0 ? build.main.name : std::string();
-    for (const auto& other : build.burstTriggers) {
-        const BuildState s = withRage(*other, maxRage / 2.0, false);
-        if (const double v = rageFrom(s, mainSkillDpsOnce(s)); v > perSecond) {
-            perSecond = v;
-            rageSkill = other->main.name;
-        }
+    const double useCost = db.sum(ModType::Base, {"BerserkRagePerUse"}, berserkCtx) * db.more({"BerserkRagePerUse"}, berserkCtx);
+    drain += useCost * berserkUses;
+    if (burst)
+        for (const Mod& m : db.mods())
+            if (m.stat == "BurstCritRage" && db.applies(m, berserkCtx)) {
+                const double interval = m.group.empty() ? 0.0 : std::stod(m.group);
+                const double crits = bursts * std::min(1.0, burst->critChance);
+                drain -= m.value * (interval > 0.0 ? std::min(crits, 1.0 / interval) : crits);
+            }
+    // Growing Anger (owner, 2026-11-09, ruling 10): Rage for each Spirit cast, twice on a Double Damage one, once per
+    // interval at most. ASSUMED: "Rage gained" bonuses scale it, as they do the build-up's.
+    double spiritRage = 0.0;
+    if (spirit) {
+        const BuildState& sp = *build.seethingSpirit;
+        Config spiritCfg = sp.config;
+        spiritCfg.vars["rage"] = 2.0 * maxRage;
+        const EvalContext spiritCtx{sp.main.tags, 0, &spiritCfg, sp.main.name, nullptr};
+        const double doubled = std::clamp(sp.mods.sum(ModType::Base, {"DoubleDamageChance"}, spiritCtx) / 100.0, 0.0, 1.0);
+        for (const Mod& m : db.mods())
+            if (m.stat == "SpiritCastRage" && db.applies(m, berserkCtx)) {
+                const double interval = m.group.empty() ? 0.0 : std::stod(m.group);
+                const double casts = interval > 0.0 ? std::min(spirit->castsPerSecond, 1.0 / interval) : spirit->castsPerSecond;
+                spiritRage += m.value * (1.0 + doubled) * casts;
+            }
+        spiritRage *= rageMult;
+        drain -= spiritRage;
+        // Its casts cost Rage as your uses do, Disarmed or not (owner's recordings, 2026-11-09, the Rage globe: with Fury's
+        // Onslaught Berserk lasted ~2.2 s, 5 for each of your 5.8 uses and its 4.0 casts a second, less Hysteria's; with
+        // Ritual of Offering, Disarmed, 10 at each of its casts besides the natural 10 a second, 1.9-2.0 s).
+        drain += useCost * spirit->castsPerSecond;
     }
-    const double gained = perSecond * (1.0 + db.sum(ModType::Increased, {"RageGained"}, character) / 100.0) * db.more({"RageGained"}, character);
-    const double buildUp = gained > 0.0 ? maxRage / gained : 0.0;
+    // ASSUMED: while Disarmed you use no skill and land no hit (no Life costs of your own), for the whole of Berserk even
+    // when Rage Infusion arms you after 5 s. The Spirit's hits give you Regain (owner, 2026-11-09).
+    double hysteriaRage = 0.0;
+    if (swinging) {
+        LifeLoad load = berserkLifeLoad(build, inBerserk, berserkCtx, disarmed ? 0.0 : berserkUses, !disarmed || spirit.has_value());
+        if (spirit) {   // its casts cost your Life (owner's recordings, 2026-11-09)
+            load.spiritCasts = spirit->castsPerSecond;
+            load.spiritPerCastFlat = spirit->lifeCostPerCast;
+            load.spiritPerCastShare = spirit->lifeConsumedPerCast;
+        }
+        berserkLife = cycles ? lifeCycle(defences, buildingLoad, life.buildUp, load, life.duration).second : lifeSwing(defences, load);
+        life.building = buildingLife;
+        life.berserk = berserkLife;
+        life.known = true;
+        life.maxLife = defences.maxLife;
+        life.berserkLoad = load;
+        hysteriaRage = lifeRage(build, defences, berserkLife, berserkCtx) * rageMult;
+    }
+    drain -= hysteriaRage;
+    const bool always = build.config.flag("always berserk");
+    double duration = drain > 0.0 ? maxRage / drain : 0.0;   // 0: never ends
+    double spiritShare = 1.0;   // the share of Berserk the Spirit attacks in
+    if (spirit && !disarmed && drain > 0.0 && db.sum(ModType::Base, {"SeethingSpiritDuration"}, berserkCtx) > 0.0) {
+        const SpiritArrival a = spiritArrival(maxRage, drain, useCost * spirit->castsPerSecond - spiritRage);
+        duration = a.duration;
+        spiritShare = a.share;
+    }
+    // Rage Infusion with Ritual of Offering (owner, ruling 13): Disarmed for Berserk's first seconds only; then you attack
+    // too, and your uses cost Rage. The share of Berserk you attack in scales your own Berserk DPS.
+    double armedShare = disarmed ? 0.0 : 1.0;
+    const double disarmedFor = disarmed ? db.sum(ModType::Base, {"DisarmedFor"}, berserkCtx) : 0.0;
+    double armedDrain = drain;
+    if (disarmedFor > 0.0 && !(drain > 0.0 && maxRage / drain <= disarmedFor)) {
+        armedDrain = drain + useCost * armedUses;
+        const double left = maxRage - disarmedFor * drain;
+        if (armedDrain > 0.0) {
+            duration = disarmedFor + left / armedDrain;
+            armedShare = (duration - disarmedFor) / duration;
+        } else {
+            duration = 0.0;
+            armedShare = 1.0;   // armed for ever after the first seconds
+        }
+        berserkUses = armedUses * armedShare;
+    }
+    if (swinging) {   // the next round's Life swings across both parts at these lengths
+        life.buildUp = always ? 0.0 : buildUp;
+        life.duration = always ? 0.0 : duration;
+    }
     double uptime = 0.0;
     if (always || (gained > 0.0 && duration <= 0.0)) uptime = 1.0;
     else if (gained > 0.0) uptime = duration / (duration + buildUp);
 
-    SkillDpsResult r = uptime >= 1.0 ? inBerserk
-                       : uptime <= 0.0 ? building
-                                       : mixResults({{uptime, 1.0, &inBerserk}, {1.0 - uptime, 1.0, &building}});
-    r.burstCooldown = inBerserk.burstCooldown;
-    r.burstsPerSecond = uptime > 0.0 ? bursts : 0.0;
-    r.burstDps = uptime * burst.dps;
-    {
-        auto shown = std::make_shared<SkillDpsResult>(burst);
+    // Rage Infusion (owner, ruling 12): "Rage gained recently" is the last 4 s: the build-up's gain and Berserk's own.
+    // ASSUMED: Berserk's stacks come only from what Berserk gains (Growing Anger, Hysteria), none carried over.
+    constexpr double kRecently = 4.0;
+    const bool readsRecent = std::ranges::any_of(db.mods(), [](const Mod& m) { return m.per && m.per->var == "rage gained recently"; });
+    SkillDpsResult buildingPass = building;
+    if (readsRecent || swinging) {
+        // Each part's Rage gained recently, and its Life: the average Missing Life (sealed Life counts, as for "Life
+        // lost") and the Life consumed in the last 4 s (Crimson King; self-damage is not consumed, ruling 15).
+        auto recent = [&](BuildState s, double perSec, const LifeSwing& life, const LifeSwing& other, double seconds, double otherSeconds) {
+            if (readsRecent) s.config.vars["rage gained recently"] = perSec * kRecently;
+            if (swinging) {
+                for (const char* var : {"missing life", "life lost"})
+                    if (!build.config.var(var)) s.config.vars[var] = life.missingPercent;
+                if (!build.config.var("life consumed recently") && defences.maxLife > 0.0)
+                    s.config.vars["life consumed recently"] =
+                        recentAcrossCycle(life.consumedPerSecond, always ? 0.0 : seconds, other.consumedPerSecond, always ? 0.0 : otherSeconds) /
+                        defences.maxLife * 100.0;
+                lostLifeRecently(s.config, build.config, life, other, always ? 0.0 : seconds);
+                lifeStates(s.config, build, life);
+            }
+            return s;
+        };
+        const double berserkGain = spiritRage + hysteriaRage;
+        buildingPass = mainSkillDpsOnce(recent(withRage(build, maxRage / 2.0, false), gained, buildingLife, berserkLife, buildUp, duration));
+        playerBerserk = mainSkillDpsOnce(recent(withRage(build, 2.0 * maxRage, true), berserkGain, berserkLife, buildingLife, duration, buildUp));
+        if (spirit) spirit = mainSkillDpsOnce(recent(withRage(*build.seethingSpirit, 2.0 * maxRage, true), berserkGain, berserkLife, buildingLife, duration, buildUp));
+    }
+    if (armedShare < 1.0) scaleDps(playerBerserk, armedShare);
+    if (spirit && spiritShare < 1.0) scaleDps(*spirit, spiritShare);
+    SkillDpsResult r = uptime >= 1.0 ? playerBerserk
+                       : uptime <= 0.0 ? buildingPass
+                                       : mixResults({{uptime, 1.0, &playerBerserk}, {1.0 - uptime, 1.0, &buildingPass}});
+    if (burst) {
+        r.burstCooldown = inBerserk.burstCooldown;
+        r.burstsPerSecond = uptime > 0.0 ? bursts : 0.0;
+        r.burstDps = uptime * burst->dps;
+        auto shown = std::make_shared<SkillDpsResult>(*burst);
         scaleDps(*shown, uptime);
         shown->breakdown.add("DPS", std::format("Burst: {:.3g} a second while Berserk, Berserk up {:.1f}% of the time: {:.4g} DPS over the time",
                                                 bursts, uptime * 100.0, shown->dps));
         r.burst = std::move(shown);
+        r.dps += r.burstDps;
+        r.uncappedDps += uptime * burst->uncappedDps;
     }
-    r.dps += r.burstDps;
-    r.uncappedDps += uptime * burst.uncappedDps;
+    if (spirit) {
+        r.seethingSpiritDps = uptime * spirit->dps;
+        auto shown = std::make_shared<SkillDpsResult>(*spirit);
+        scaleDps(*shown, uptime);
+        // Its own group on its Sheet (owner, ruling 14): the skill it casts and its rates.
+        const double outFor = db.sum(ModType::Base, {"SeethingSpiritDuration"}, berserkCtx);
+        shown->sheet.insert(shown->sheet.begin(),
+                            {{"Seething Spirit", "Skill cast", build.seethingSpirit->main.name, {}},
+                             {"Seething Spirit", "Casts a second", std::format("{:.3f}", spirit->castsPerSecond), {{"While Berserk", ""}}},
+                             {"Seething Spirit", "Out",
+                              disarmed || outFor <= 0.0 ? std::string("The whole of Berserk")
+                                                        : std::format("From {:.2f} s into Berserk ({:g} s after each use of your skill)",
+                                                                      (1.0 - spiritShare) * duration, outFor),
+                              {}},
+                             {"Seething Spirit", "Berserk uptime", SheetRows::pct(uptime * 100.0), {}},
+                             {"Seething Spirit", "DPS while Berserk", std::format("{:.4g}", spirit->dps), {}}});
+        shown->breakdown.add("DPS", std::format("Seething Spirit: casts {} {:.3g} a second while Berserk, Berserk up {:.1f}% of the time: {:.4g} "
+                                                "DPS over the time",
+                                                build.seethingSpirit->main.name, spirit->castsPerSecond, uptime * 100.0, shown->dps));
+        r.seethingSpirit = std::move(shown);
+        r.seethingSpiritSkill = build.seethingSpirit->main.name;
+        r.dps += r.seethingSpiritDps;
+        r.uncappedDps += uptime * spirit->uncappedDps;
+        if (disarmed)
+            r.breakdown.add("DPS", std::format("Disarmed while Berserk (Ritual of Offering): you attack {:.1f}% of Berserk", armedShare * 100.0));
+    }
     r.maxRage = maxRage;
     r.rageBuildUp = buildUp;
     r.berserkDuration = always ? 0.0 : duration;
     r.berserkUptime = uptime;
     if (!trigger.empty()) r.breakdown.add("DPS", std::format("Burst is triggered by {} ({:.3g} hits a second while Berserk)", trigger, hits));
-    r.breakdown.add("DPS", std::format("Berserk: up {:.1f}% of the time ({}; build-up {:.2f} s at {:.3g} Rage a second); Burst {:.3g} a "
-                                       "second while Berserk ({:.3f} s cooldown), {:.4g} per hit ({:.1f}% crit), {:.4g} DPS over the time",
-                                       uptime * 100.0, always ? std::string("Config \"always berserk\"")
-                                                       : duration <= 0.0 ? std::string("it never ends") : std::format("lasts {:.2f} s", duration),
-                                       buildUp, gained, r.burstsPerSecond, r.burstCooldown, burst.averageHit, burst.critChance * 100.0, r.burstDps));
-    // The Sheet's Berserk group (owner, ruling 13).
+    const std::string lasts = always ? std::string("Config \"always berserk\"")
+                              : duration <= 0.0 ? std::string("it never ends") : std::format("lasts {:.2f} s", duration);
+    if (burst)
+        r.breakdown.add("DPS", std::format("Berserk: up {:.1f}% of the time ({}; build-up {:.2f} s at {:.3g} Rage a second); Burst {:.3g} a "
+                                           "second while Berserk ({:.3f} s cooldown), {:.4g} per hit ({:.1f}% crit), {:.4g} DPS over the time",
+                                           uptime * 100.0, lasts, buildUp, gained, r.burstsPerSecond, r.burstCooldown, burst->averageHit,
+                                           burst->critChance * 100.0, r.burstDps));
+    else
+        r.breakdown.add("DPS", std::format("Berserk: up {:.1f}% of the time ({}; build-up {:.2f} s at {:.3g} Rage a second)", uptime * 100.0,
+                                           lasts, buildUp, gained));
+    // The Sheet's Berserk group (owner, Anger ruling 13).
     auto row = [&](const std::string& name, const std::string& value, std::vector<SheetSource> sources = {}) {
         r.sheet.push_back({"Berserk", name, value, std::move(sources)});
     };
@@ -774,9 +1110,30 @@ SkillDpsResult calculateMainSkillDps(const BuildState& build) {
     row("Rage build-up", gained > 0.0 ? std::format("{:.2f} s", buildUp) : std::string("none"),
         {{"Rage a second", std::format("{:.3g}", gained)},
          {rageSkill.empty() ? std::string("No Melee Attack in use") : "From " + rageSkill + "'s uses", ""}});
-    row("Berserk duration", always || duration <= 0.0 ? std::string("Always Up") : std::format("{:.2f} s", duration),
-        {{"Net Rage drain a second", std::format("{:.3g}", std::max(0.0, drain))}});
+    std::vector<SheetSource> drainSources{{"Net Rage drain a second", std::format("{:.3g}", std::max(0.0, drain))}};
+    if (hysteriaRage > 0.0) drainSources.push_back({"Rage from Life lost and consumed (Hysteria)", std::format("-{:.3g} a second", hysteriaRage)});
+    if (disarmedFor > 0.0 && armedShare > 0.0)
+        drainSources.push_back({std::format("Disarmed for the first {:g} s, then", disarmedFor), std::format("{:.3g} a second", std::max(0.0, armedDrain))});
+    if (spiritRage > 0.0) drainSources.push_back({"Rage from the Seething Spirit's casts", std::format("-{:.3g} a second", spiritRage)});
+    if (useCost > 0.0)
+        drainSources.push_back({std::format("{:g} Rage for each use of {}", useCost, rageSkill.empty() ? std::string("a Melee Attack") : rageSkill),
+                                std::format("{:.3g} a second", berserkUses)});
+    row("Berserk duration", always || duration <= 0.0 ? std::string("Always Up") : std::format("{:.2f} s", duration), std::move(drainSources));
     row("Berserk uptime", SheetRows::pct(uptime * 100.0));
+    if (swinging) {
+        row("Missing Life (build-up)", SheetRows::pct(buildingLife.missingPercent),
+            {{"Average, as Life costs take it and Regain gives it back", ""},
+             {"Life consumed a second", std::format("{:.4g}", buildingLife.consumedPerSecond)}});
+        row("Missing Life (Berserk)", SheetRows::pct(berserkLife.missingPercent),
+            {{"Average, as self-damage and Life costs take it and Regain gives it back", ""},
+             {"Self-damage a second", std::format("{:.4g}", berserkLife.selfDamagePerSecond)},
+             {"Life consumed a second", std::format("{:.4g}", berserkLife.consumedPerSecond)}});
+    }
+    if (spirit)
+        row("Seething Spirit", std::format("{:.3f} casts a second", spirit->castsPerSecond),
+            {{"Casts " + build.seethingSpirit->main.name + " while Berserk", ""},
+             {disarmed ? std::string("You are Disarmed while Berserk") : std::string("You attack too while Berserk"), ""}});
+    if (!burst) return r;
     row("Burst cooldown", std::format("{:.3f} s", r.burstCooldown), {{"Base", std::format("{:g} s", db.sum(ModType::Base, {"BurstCooldown"}, character))}});
     row("Bursts per second", std::format("{:.3f}", bursts),
         {{"The cooldown, or the hits a second of the Attack that triggers it if fewer", ""},

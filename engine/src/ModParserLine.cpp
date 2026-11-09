@@ -141,9 +141,8 @@ const std::vector<Re>& inertPatterns() {
         // Resurrection Warcry: Weaken lowers the damage you take ("-2% additional damage taken by you for each enemy
         // affected"), and its restoration ignores Warcry effects; neither touches damage dealt.
         re(R"(^(weakens nearby enemies|the effect is not affected by warcry effects)\.?$)"),
-        // Precise: Cruelty's stack gains: its stacks are counted at max (owner, 2026-10-31).
-        re(R"(^gains \d+ stacks? of buffs upon defeating an enemy(?:\. \+?[\d.]+% chance to gain \d+ stacks? of buffs when hitting an elite)?$)"),
-        re(R"(^\+?[\d.]+% chance to gain \d+ stacks? of buffs when hitting an elite$)"),
+        // Cruelty's stacks for defeating an enemy: the dummy is never defeated (its Elite chance: ModParserWholeGear).
+        re(R"(^gains \d+ stacks? of buffs upon defeating an enemy$)"),
         // Mercury Pts sources and Realm of Mercury's area: the cycle in SkillDps counts attacks and Baptisms; the dummy is
         // never defeated, and area does nothing on one target.
         re(R"(^((?:while mystic mercury is active, )?using non-channeled attack skills grants mercury pts|)"

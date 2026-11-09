@@ -137,6 +137,7 @@ struct LoadContext {
     void specialAmmoSlots();
     void coldPulseTrait();
     void rehansAnger();
+    void seethingSpirit();   // called from rehansAnger
 
     // --- Slates.cpp -----------------------------------------------------------------------------------------
     void divinitySlates();

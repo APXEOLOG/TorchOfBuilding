@@ -150,7 +150,7 @@ const std::set<std::string> kDerivedFlags = {
     "affected by focus", "affected by origin of spirit magus", "only 1 ring equipped",
     "focus blessing consumed recently", "agility blessing consumed recently", "tenacity blessing consumed recently",
     "blank firing", "burning red", "special ammo consumed",   // Divineshot's cycles set them (SkillDps)
-    "berserk", "burst skill",   // Rehan's Berserk cycle and Burst's own pass (SkillDps)
+    "berserk", "burst skill", "seething spirit", "disarmed",   // Rehan's Berserk cycle and Burst's own pass (SkillDps)
 };
 const std::set<std::string> kDerivedVars = {
     "stacks", "activated tangles", "ailment types", "ailment types without freeze", "projectile speed", "attack or spell block chance",
@@ -1809,10 +1809,17 @@ void MainWindow::calculateBuild() {
     std::vector<Entry> entries;
     auto addEntry = [&entries](const QString& label, double dps, const SkillDpsResult& result) {
         entries.push_back({label, dps, result});
-        if (result.burst) {
-            entries.back().dps -= result.burst->dps;
-            entries.push_back({QString("Burst (Berserk %1% of the time)").arg(result.berserkUptime * 100.0, 0, 'f', 0), result.burst->dps, *result.burst});
-        }
+        // Burst (Anger) and the Seething Spirit (Seething Silhouette): skills of their own (owner, 2026-11-09).
+        const std::size_t at = entries.size() - 1;
+        for (const auto& [name, extra] : {std::pair{"Burst", result.burst}, std::pair{"Seething Spirit", result.seethingSpirit}})
+            if (extra) {
+                entries[at].dps -= extra->dps;
+                const QString casts = extra == result.seethingSpirit && !result.seethingSpiritSkill.empty()
+                                          ? QString(": %1").arg(QString::fromStdString(result.seethingSpiritSkill))
+                                          : QString();
+                entries.push_back({QString("%1%2 (Berserk %3% of the time)").arg(name, casts).arg(result.berserkUptime * 100.0, 0, 'f', 0),
+                                   extra->dps, *extra});
+            }
     };
     if (full.parts.empty()) addEntry(QString::fromStdString(state_.main.name), r.dps, r);
     for (const FullDpsPart& part : full.parts)
@@ -1879,6 +1886,10 @@ void MainWindow::calculateBuild() {
     };
     regain("Life Regain", d.lifeRegain, d.lifeRegainInterval, d.lifeRegainAsRestoration);
     regain("Shield Regain", d.shieldRegain, d.shieldRegainInterval, d.shieldRegainAsRestoration);
+    if (d.lifeRegenPerSecond > 0.0)
+        defRow("Life Regeneration", QString("%1 <span style='color:%2'>a second (%3 of Max Life)</span>")
+                                        .arg(QString::number(d.lifeRegenPerSecond, 'f', 1), muted,
+                                             pct(d.maxLife > 0.0 ? d.lifeRegenPerSecond / d.maxLife * 100.0 : 0.0)));
     def += "</table>";
     // Effective HP by incoming damage type (Defence.h): the biggest hit survived, the average over many attack or
     // spell hits, and damage over time.
@@ -2030,7 +2041,7 @@ void MainWindow::showSkillDetails() {
         if (groups.empty() || groups.back().text != group) groups.push_back({group, {}, {}});
         QString value = QString::fromStdString(s.value);
         if (s.group == "Overall" && name.endsWith("DPS")) {
-            value = shortNumber(total ? r.dps - (r.burst ? r.burst->dps : 0.0) : value.toDouble());
+            value = shortNumber(total ? r.dps - (r.burst ? r.burst->dps : 0.0) - (r.seethingSpirit ? r.seethingSpirit->dps : 0.0) : value.toDouble());
             total = false;
         }
         groups.back().kids.push_back({name, value, nestSources(s.sources)});

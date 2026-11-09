@@ -1161,3 +1161,33 @@ TEST_CASE("Elixir skills take +Skill Level lines") {
         if (skill.is_object() && skill.value("name", "") == "Scorpion Stinger Distillate") skill["level"] = 18;
     CHECK(speed(build) == Approx(20.0));
 }
+
+TEST_CASE("Cruelty's stacks come from its chance to gain them and the attack rate") {
+    // Owner, 2026-11-09: the game shows no count. Test Strike uses 1.8 a second (attackBuild); "+40% chance to gain 5
+    // stack(s) of buffs when hitting an Elite" (the dummy) is 2 stacks a use, each held for the card's seconds, up to 40.
+    // Each stack is +2.5% additional Aura Effect on the aura's own +20%.
+    GameData data = attackData();
+    auto card = [&](const std::string& seconds) {
+        data.skills["Test Cruelty"] = {
+            {"name", "Test Cruelty"}, {"tags", {"Aura", "Area", "Attack"}}, {"stats", nlohmann::json::object()},
+            {"levels", {{{"level", 1},
+                         {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                   "+20% additional Attack Damage",
+                                   "Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs "
+                                   "when hitting an Elite",
+                                   "2.5% additional Aura Effect per stack of the buff for " + seconds +
+                                       " s. Stacks up to 40 time(s) (Not affected by Aura Effects)"}}}}}};
+    };
+    auto run = [&](const std::string& seconds, std::optional<double> stacks = {}) {
+        card(seconds);
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = {{{"name", "Test Cruelty"}, {"level", 1}}};
+        if (stacks) build["config"]["vars"]["test cruelty stacks"] = *stacks;
+        return calculateMainSkillDps(loadBuild(data, build)).hitDps;
+    };
+    const double none = run("4", 0.0) / 1.2;   // no stacks: the aura's +20% alone
+    CHECK(run("1") == Approx(none * (1.0 + 0.2 * (1.0 + 0.025 * 2.0 * 1.8 * 1.0))));   // 3.6 stacks
+    CHECK(run("4") == Approx(none * (1.0 + 0.2 * (1.0 + 0.025 * 2.0 * 1.8 * 4.0))));   // 14.4 stacks
+    CHECK(run("100") == Approx(none * (1.0 + 0.2 * 2.0)));                               // capped at 40
+    CHECK(run("4", 10.0) == Approx(none * (1.0 + 0.2 * 1.25)));                         // Config sets them
+}

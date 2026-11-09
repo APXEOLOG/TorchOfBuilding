@@ -41,6 +41,7 @@ add_library(tob_engine STATIC
     src/mechanics/Hit.cpp
     src/mechanics/IllOmen.cpp
     src/mechanics/Legendaries.cpp
+    src/mechanics/LifeSwing.cpp
     src/mechanics/Magazine.cpp
     src/mechanics/Magi.cpp
     src/mechanics/Projectiles.cpp

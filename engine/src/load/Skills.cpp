@@ -426,8 +426,10 @@ bool loadAura(BuildState& b, const GameData& data, const std::string& name, int 
     }
     const std::string auraName = card->value("name", name);
     // Precise: Cruelty's "+2.5% additional Aura Effect per stack of the buff ... (Not affected by Aura Effects)" raises only
-    // Cruelty's own buff (owner, 2026-10-31), so it is scoped to the aura.
-    static const std::regex kOwnAuraEffect(R"(additional aura effect per stack of the buff)", std::regex::icase);
+    // Cruelty's own buff (owner, 2026-10-31), so it is scoped to the aura; so is its chance to gain stacks, which Aura
+    // Effect does not scale.
+    static const std::regex kOwnAuraEffect(R"(additional aura effect per stack of the buff|stack(?:s|\(s\))? of buffs when hitting an elite)",
+                                           std::regex::icase);
     nlohmann::json shared = nlohmann::json::array();
     for (const auto& l : levelText(*card, level)) {
         if (l.is_string() && std::regex_search(l.get<std::string>(), kOwnAuraEffect)) addLine(b, l.get<std::string>(), source, {.scope = auraName});

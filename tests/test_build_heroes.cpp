@@ -460,6 +460,365 @@ TEST_CASE("Anger: Rage, Berserk and Burst (owner, 2026-11-09)") {
     }
 }
 
+TEST_CASE("Seething Silhouette: the Berserk cycle and the Seething Spirit (owner, 2026-11-09)") {
+    GameData data = attackData();
+    auto node = [](const char* name, std::vector<std::string> affix) {
+        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
+    };
+    data.traits.push_back(
+        {{"slug", "Seething_Silhouette"},
+         {"nodes",
+          {node("Seething Silhouette",
+                {"When not in the Berserk state, each Melee Attack Skill generates 10 Rage", "+1% Attack Speed for every 5 Rage",
+                 "Enter Berserk automatically at Max Rage", "+20% Movement Speed while Berserk is active",
+                 "Gains bonuses twice the Max Rage while Berserk is active", "While Berserk is active, 10 Rage is consumed per second",
+                 "Casting Melee Attack Skills no longer generates Rage and consumes 10 points of Rage instead while Berserk is active. The mode "
+                 "ends when Rage runs out",
+                 "+45% Skill Area while Berserk is active", "+34% additional damage while Berserk is active", "Artificial Moon:",
+                 "+1% chance to deal Double Damage every 5 points of Rage you have"}),
+           node("Ritual of Offering", {"Own Seething Spirit", "Seething Spirit will always exist and attack automatically while Berserk is active",
+                                       "You are Disarmed while Berserk is active", "+40% additional Seething Spirit Damage"}),
+           node("Fury's Onslaught", {"Own Seething Spirit",
+                                     "When a Melee Main Skill is used while Berserk is active, Seething Spirit appears and automatically attacks for 2 s. "
+                                     "Using the Melee Main Skill again will refresh the Seething Spirit's duration",
+                                     "-30% additional Seething Spirit Attack Speed",
+                                     "Rage will no longer be naturally consumed while Berserk is active. The Rage consumed by Melee Attack Skills will be "
+                                     "halved. +68% additional damage dealt by the player"}),
+           node("Growing Anger", {"Gains 13 additional Rage when Seething Spirit uses a skill. The Rage gained is doubled when Seething Spirit deals "
+                                  "Double Damage. Interval: 0.03s"}),
+           node("Self-damage", {"While Berserk is active, takes Secondary Physical Damage equal to 1% of current Life every 0.2 s. This damage is "
+                                "not affected by bonuses"}),
+           node("Hysteria", {"Generates 1 points of Rage when taking damage equal to 3% of the sum of Max Life and Max Energy Shield"}),
+           node("Life Rage", {"Generate 1 Rage for every 3% Max Life consumed"}),
+           node("Missing Life", {"0.7% additional Attack Damage for every 1% Missing Life"}),
+           node("Split Form", {"Life Regain no longer requires a hit to activate", "+5% additional Max Life", "+2% Rage gained for every 40 Max Life"}),
+           node("Rage Infusion", {"+5% additional damage per 25 points of Rage gained recently. Stacks up to 8 times",
+                                  "You will no longer be Disarmed after Berserk has been active for 5s. +40% Rage gained"})}}});
+    auto rehan = [&](std::vector<std::string> nodes, std::vector<const char*> lines = {}, bool always = false, bool offHand = false) {
+        nlohmann::json build = attackBuild(offHand, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        build["traits"] = {{"tree", "Seething_Silhouette"}, {"nodes", picked}};
+        if (always) build["config"]["flags"] = {"always berserk"};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const double hit = 240 * 1.0375;   // Test Strike's cast (attackBuild), 1.8 a second
+    // Build-up at 50 Rage: +10% Attack Speed (1.98 uses a second, 10 Rage each) and +10% Double Damage chance. Berserk at
+    // 200 Rage: +40% Attack Speed (2.52 uses a second), +40% Double Damage, +34% additional damage; it drains 10 a second
+    // and 10 for each use.
+    const double building = 1.98 * hit * 1.1, berserk = 2.52 * hit * 1.34 * 1.4, buildUp = 100.0 / (10.0 * 1.98);
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette"});
+        const double lasts = 100.0 / (10.0 + 10.0 * 2.52), up = lasts / (lasts + buildUp);
+        CHECK(r.rageBuildUp == Approx(buildUp));
+        CHECK(r.berserkDuration == Approx(lasts));
+        CHECK(r.berserkUptime == Approx(up));
+        CHECK(r.burstDps == 0.0);
+        CHECK(!r.burst);
+        CHECK(!r.seethingSpirit);
+        CHECK(r.dps == Approx((1.0 - up) * building + up * berserk));
+        CHECK(rehan({"Seething Silhouette"}, {}, true).dps == Approx(berserk));
+        bool burstRows = false;
+        for (const auto& row : r.sheet) burstRows = burstRows || row.name.starts_with("Burst");
+        CHECK(!burstRows);
+    }
+    // Ritual of Offering: you are Disarmed while Berserk, so only the Spirit attacks then (+40%). The natural 10 a second
+    // drains, and 10 for each Spirit cast (2.52 a second; owner's dummy run, 2026-11-09: its casts cost Rage as yours do).
+    const double ritualDrain = 10.0 + 10.0 * 2.52;
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering"});
+        const double lasts = 100.0 / ritualDrain, up = lasts / (lasts + buildUp);
+        CHECK(r.berserkDuration == Approx(lasts));
+        REQUIRE(r.seethingSpirit);
+        CHECK(r.seethingSpiritDps == Approx(up * berserk * 1.4));
+        CHECK(r.dps == Approx((1.0 - up) * building + up * berserk * 1.4));
+    }
+    // Disarmed: no Dual Wielding for the Spirit either (Fury's Onslaught leaves you armed, so the line counts there).
+    {
+        const char* dual = "+50% additional damage while Dual Wielding";
+        CHECK(rehan({"Seething Silhouette", "Ritual of Offering"}, {dual}, true, true).seethingSpiritDps ==
+              Approx(rehan({"Seething Silhouette", "Ritual of Offering"}, {}, true, true).seethingSpiritDps));
+        CHECK(rehan({"Seething Silhouette", "Fury's Onslaught"}, {dual}, true, true).seethingSpiritDps ==
+              Approx(rehan({"Seething Silhouette", "Fury's Onslaught"}, {}, true, true).seethingSpiritDps * 1.5));
+    }
+    // Fury's Onslaught: you and the Spirit (-30% additional Attack Speed: 1.764 casts a second) both attack; +68% on your
+    // hits alone and only while Berserk (owner's sheet recording, 2026-11-09); no natural drain, and each of your uses
+    // and the Spirit's casts costs 5 (half of 10). The Spirit comes 0.9 s into each Berserk (owner's recordings,
+    // 2026-11-09, the Rage number frame by frame; a fixed animation): until then only your uses drain Rage, and it attacks
+    // in the rest of Berserk.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Fury's Onslaught"});
+        const double alone = 5.0 * 2.52, both = alone * 1.7;
+        const double lasts = 0.9 + (100.0 - 0.9 * alone) / both, up = lasts / (lasts + buildUp);
+        const double spirit = 2.52 * 0.7 * hit * 1.34 * 1.4 * (lasts - 0.9) / lasts;
+        CHECK(r.berserkDuration == Approx(lasts));
+        CHECK(r.seethingSpiritDps == Approx(up * spirit));
+        CHECK(r.dps == Approx((1.0 - up) * building + up * (berserk * 1.68 + spirit)));
+    }
+    // Growing Anger with Ritual of Offering: 13 Rage for each Spirit cast (2.52 a second), twice on Double Damage (40%):
+    // 45.9 a second against the 35.2 drained, so Berserk never ends.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering", "Growing Anger"});
+        CHECK(r.berserkUptime == Approx(1.0));
+        CHECK(r.dps == Approx(berserk * 1.4));
+    }
+    // Hysteria with Ritual of Offering and Split Form's passive Regain (+30%, every 0.2 s with -60% additional Regain
+    // Interval): every 0.2 s the self-damage takes 1% of current Life and Regain gives back 30% of the missing, so Life
+    // settles at 0.3 / 0.307 of its top. 1 Rage for each 3% of Max Life + Max Energy Shield taken (Split Form's Rage gained
+    // too); 0.7% additional Attack Damage for every 1% Missing Life, in fractions
+    // (owner, 2026-10-31: "per X%" steps count fractions).
+    {
+        const std::vector<std::string> nodes{"Seething Silhouette", "Ritual of Offering", "Self-damage", "Hysteria", "Split Form"};
+        const std::vector<const char*> regain{"+30% Life Regain", "-60% additional Regain Interval"};
+        const SkillDpsResult r = rehan(nodes, regain);
+        const Defences& d = r.defences;
+        REQUIRE(d.maxLife > 0.0);
+        const double life = 0.3 / 0.307 * d.unsealedLife;
+        const double rage = 0.05 * life / (0.03 * (d.maxLife + d.maxEnergyShield)) * (1.0 + 0.02 * std::floor(d.maxLife / 40.0));
+        CHECK(r.berserkDuration == Approx(100.0 / (ritualDrain - rage)).epsilon(0.005));
+        const double missing = (d.maxLife - life) / d.maxLife * 100.0;
+        std::vector<std::string> withLine = nodes;
+        withLine.push_back("Missing Life");
+        CHECK(rehan(withLine, regain).seethingSpiritDps == Approx(r.seethingSpiritDps * (1.0 + 0.007 * missing)).epsilon(0.002));
+        bool rows = false;
+        for (const auto& row : r.sheet) rows = rows || row.name == "Missing Life (Berserk)";
+        CHECK(rows);
+    }
+    // The Life is one swing across the cycle (owner's recording, 2026-11-09: Ritual of Offering, Life 1332-1439 of 1491):
+    // Berserk takes it down, the build-up gives it back. Hysteria's Rage comes from what Berserk takes: 1 for each 3% of
+    // Max Life + Max Energy Shield, the self-damage 5% of current Life a second at Berserk's average Life.
+    auto missingIn = [](const SkillDpsResult& r, const std::string& part) {
+        for (const auto& row : r.sheet)
+            if (row.name == "Missing Life (" + part + ")") return std::stod(row.value);
+        return -1.0;
+    };
+    auto selfDamageRage = [&](const SkillDpsResult& r) {
+        const Defences& d = r.defences;
+        const double life = d.maxLife * (1.0 - missingIn(r, "Berserk") / 100.0);
+        return 0.05 * life / (0.03 * (d.maxLife + d.maxEnergyShield));
+    };
+    // Without Split Form, Regain needs a hit, and the Spirit's hits give it while you are Disarmed (owner, 2026-11-09):
+    // every 0.2 s the self-damage takes 1% of current Life and Regain gives back 30% of the missing, so Berserk's Life
+    // stays near the top, as with Split Form's passive Regain (0.3 / 0.307 of it: 2.3% missing).
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering", "Self-damage", "Hysteria"},
+                                       {"+30% Life Regain", "-60% additional Regain Interval"});
+        const double berserk = missingIn(r, "Berserk");
+        CHECK(berserk > 0.0);
+        CHECK(berserk < 2.5);
+        CHECK(r.berserkDuration == Approx(100.0 / (ritualDrain - selfDamageRage(r))).epsilon(0.01));
+    }
+    // Life Regeneration: 1% of Max Life a second, +100% Life Regeneration Speed: 2% of Max Life a second, all the time,
+    // against Ritual of Offering's self-damage (5% of current Life a second) while Berserk: Life dips in Berserk and the
+    // Regeneration fills it back in the build-up.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering", "Self-damage", "Hysteria"},
+                                       {"Regenerates 1% Life per second", "+100% Life Regeneration Speed"});
+        const Defences& d = r.defences;
+        CHECK(d.lifeRegenPerSecond == Approx(0.02 * d.maxLife));
+        const double berserk = missingIn(r, "Berserk");
+        CHECK(berserk > missingIn(r, "build-up"));
+        CHECK(berserk > 1.0);
+        CHECK(berserk < 14.0);
+        CHECK(r.berserkDuration == Approx(100.0 / (ritualDrain - selfDamageRage(r))).epsilon(0.01));
+    }
+    // The Spirit's casts cost your Life (owner's recordings, 2026-11-09). Ritual of Offering, Warrior's 2% of current Life
+    // for each Attack use, 2% of Max Life regenerated a second: while Disarmed the Spirit's 2.52 casts a second and the
+    // self-damage take Life. Hysteria's 1 Rage for every 3% of Max Life consumed: 0.0504 x Berserk's average Life a second.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering", "Self-damage", "Life Rage"},
+                                       {"Consumes 2% of current Life when you use Attack Skills", "Regenerates 2% Life per second"});
+        const double life = 1.0 - missingIn(r, "Berserk") / 100.0;
+        CHECK(missingIn(r, "Berserk") > 1.0);
+        CHECK(r.berserkDuration == Approx(100.0 / (ritualDrain - 0.0504 * life / 0.03)).epsilon(0.01));
+        const double withoutCost = rehan({"Seething Silhouette", "Ritual of Offering", "Self-damage", "Life Rage"},
+                                         {"Regenerates 2% Life per second"}).berserkDuration;
+        CHECK(withoutCost == Approx(100.0 / ritualDrain));
+    }
+    // "Lost Life recently" comes from the Life swing (owner, 2026-11-09): Ritual of Offering's self-damage keeps it up
+    // while Berserk, so "+8% additional damage if you have lost Life recently" reaches the Spirit (2% of Max Life
+    // regenerated a second keeps Life off 1, where the self-damage would take nothing). The build-up (5.05 s) is longer
+    // than "recently" (4 s), so your own build-up hits do not have it. The Config's own setting wins.
+    {
+        const std::vector<std::string> nodes{"Seething Silhouette", "Ritual of Offering", "Self-damage"};
+        const char* regen = "Regenerates 2% Life per second";
+        const char* line = "+8% additional damage if you have lost Life recently";
+        const SkillDpsResult without = rehan(nodes, {regen});
+        const SkillDpsResult with = rehan(nodes, {regen, line});
+        CHECK(with.seethingSpiritDps == Approx(without.seethingSpiritDps * 1.08));
+        CHECK(with.dps - with.seethingSpiritDps == Approx(without.dps - without.seethingSpiritDps));
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {regen, line}}});
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        build["traits"] = {{"tree", "Seething_Silhouette"}, {"nodes", picked}};
+        build["config"]["flags_off"] = {"lost life recently"};
+        CHECK(calculateMainSkillDps(loadBuild(data, build)).seethingSpiritDps == Approx(without.seethingSpiritDps));
+    }
+    // Low Life and Full Life from the Life swing (owner, 2026-11-09): always Berserk, Ritual of Offering's self-damage (5% of
+    // current Life a second) against 2% of Max Life regenerated a second settles Life at 40%: neither Low (under 35%) nor
+    // Full. "Non-Full Life state will be considered as Low Life" (Tide of the Styx) makes it Low Life. The Config's own
+    // switch wins.
+    {
+        const std::vector<std::string> nodes{"Seething Silhouette", "Ritual of Offering", "Self-damage"};
+        const std::vector<const char*> regen{"Regenerates 1% Life per second", "+100% Life Regeneration Speed"};
+        auto spiritWith = [&](std::vector<const char*> extra) {
+            std::vector<const char*> lines = regen;
+            lines.insert(lines.end(), extra.begin(), extra.end());
+            return rehan(nodes, lines, true).seethingSpiritDps;
+        };
+        const double plain = spiritWith({});
+        const char* low = "+20% additional damage while at Low Life";
+        const char* tide = "Non-Full Life state will be considered as Low Life";
+        CHECK(spiritWith({low}) == Approx(plain));
+        CHECK(spiritWith({"+20% additional damage at Full Life"}) == Approx(plain));
+        CHECK(spiritWith({low, tide}) == Approx(plain * 1.2));
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {regen[0], regen[1], low, tide}}});
+        nlohmann::json picked = nlohmann::json::array();
+        for (const std::string& n : nodes) picked.push_back({{"name", n}, {"level", 1}});
+        build["traits"] = {{"tree", "Seething_Silhouette"}, {"nodes", picked}};
+        build["config"]["flags"] = {"always berserk"};
+        build["config"]["flags_off"] = {"low life"};
+        CHECK(calculateMainSkillDps(loadBuild(data, build)).seethingSpiritDps == Approx(plain));
+    }
+    // The Life consumed "recently" (4 s) reaches back across the cycle's parts (owner, 2026-11-09): Fury's Onslaught, 10%
+    // of current Life consumed on each use. In Berserk's first 4 s the window holds the Berserk so far and the end of
+    // the build-up before it, which consumes less, so the Berserk's own rate x 4 s overstates it. A line
+    // whose threshold sits between the two is off.
+    {
+        const std::vector<std::string> nodes{"Seething Silhouette", "Fury's Onslaught"};
+        const std::vector<const char*> lines{"Consumes 10% of current Life on skill use", "Regenerates 5% Life per second"};
+        const SkillDpsResult r = rehan(nodes, lines);
+        auto consumed = [&](const std::string& part) {
+            for (const auto& row : r.sheet)
+                if (row.name == "Missing Life (" + part + ")")
+                    for (const auto& src : row.sources)
+                        if (src.source == "Life consumed a second") return std::stod(src.value);
+            return -1.0;
+        };
+        const double berserk = consumed("Berserk"), building = consumed("build-up");
+        REQUIRE(berserk > building);
+        REQUIRE(building > 0.0);
+        const double lasts = r.berserkDuration, buildUp = r.rageBuildUp, maxLife = r.defences.maxLife;
+        double window = 0.0;   // the window's Life at moments spread over Berserk, averaged
+        constexpr int kSamples = 64;
+        for (int i = 0; i < kSamples; ++i) {
+            const double now = std::min(4.0, (i + 0.5) / kSamples * lasts);
+            double left = 4.0 - now, amount = now * berserk;
+            for (bool other = true; left > 0.0; other = !other) {
+                const double take = std::min(left, other ? buildUp : lasts);
+                amount += take * (other ? building : berserk);
+                left -= take;
+            }
+            window += amount / kSamples;
+        }
+        const double own = berserk * 4.0;
+        REQUIRE(own > window * 1.02);
+        const std::string threshold = std::format("{:.2f}", (own + window) / 2.0 / maxLife * 100.0);
+        const std::string line = "+20% additional damage if you have consumed more than " + threshold + "% of Max Life recently";
+        std::vector<const char*> withLine = lines;
+        withLine.push_back(line.c_str());
+        CHECK(rehan(nodes, withLine).seethingSpiritDps == Approx(r.seethingSpiritDps).epsilon(0.002));
+    }
+    // Cruelty's stacks while Berserk (owner, 2026-11-09: from the chance and the attack rate): your 2.52 uses and the
+    // Spirit's 1.764 casts a second each gain 2 on average, held 1 s here: 8.57 stacks, for you and the Spirit alike.
+    {
+        data.skills["Test Cruelty"] = {
+            {"name", "Test Cruelty"}, {"tags", {"Aura", "Area", "Attack"}}, {"stats", nlohmann::json::object()},
+            {"levels", {{{"level", 1},
+                         {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                   "+20% additional Attack Damage",
+                                   "Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs "
+                                   "when hitting an Elite",
+                                   "2.5% additional Aura Effect per stack of the buff for 1 s. Stacks up to 40 time(s) (Not "
+                                   "affected by Aura Effects)"}}}}}};
+        auto withCruelty = [&](std::optional<double> stacks) {
+            nlohmann::json build = attackBuild(false, false);
+            build["skills"]["passive"] = {{{"name", "Test Cruelty"}, {"level", 1}}};
+            build["traits"] = {{"tree", "Seething_Silhouette"},
+                               {"nodes", {{{"name", "Seething Silhouette"}, {"level", 1}}, {{"name", "Fury's Onslaught"}, {"level", 1}}}}};
+            build["config"]["flags"] = {"always berserk"};
+            if (stacks) build["config"]["vars"]["test cruelty stacks"] = *stacks;
+            return calculateMainSkillDps(loadBuild(data, build));
+        };
+        const SkillDpsResult computed = withCruelty({}), set = withCruelty(2.0 * (2.52 + 2.52 * 0.7));
+        CHECK(computed.seethingSpiritDps == Approx(set.seethingSpiritDps));
+        CHECK(computed.dps == Approx(set.dps));
+        CHECK(computed.dps < withCruelty(40.0).dps);
+    }
+    // Lines whose group is not a number (a conversion, "physical>fire") are left alone by the Life swing's readers.
+    CHECK_NOTHROW(rehan({"Seething Silhouette", "Ritual of Offering", "Self-damage", "Hysteria", "Life Rage"},
+                        {"Converts 50% of Physical Damage to Fire Damage"}));
+    // Hysteria's Rage for Life consumed (a Life cost of 10% of current Life on each use, Regain while you hit): it adds to
+    // the build-up's Rage, so the build-up is shorter.
+    {
+        const std::vector<const char*> lines{"Consumes 10% of current Life on skill use", "+30% Life Regain"};
+        const double plain = rehan({"Seething Silhouette"}, lines).rageBuildUp;
+        const double faster = rehan({"Seething Silhouette", "Life Rage"}, lines).rageBuildUp;
+        CHECK(faster < plain * 0.99);
+    }
+    // Warrior's "0.3% Attack Speed for every 1% of Life lost" reads the Life swing, and its speed reaches the Rage cycle
+    // too: a second round runs the passes with the first round's Life, so the build-up is shorter than without it.
+    {
+        const char* speed = "0.3% Attack Speed for every 1% of Life lost";
+        CHECK(parseModLine(speed).mods.at(0).per->var == "life lost");
+        const std::vector<const char*> lines{"Consumes 10% of current Life on skill use", "+30% Life Regain"};
+        std::vector<const char*> withSpeed = lines;
+        withSpeed.push_back(speed);
+        const double plain = rehan({"Seething Silhouette"}, lines).rageBuildUp;
+        CHECK(rehan({"Seething Silhouette"}, withSpeed).rageBuildUp < plain * 0.97);
+    }
+    // Split Form: +2% Rage gained for every whole 40 of the Sheet's Max Life.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Split Form"});
+        const double steps = std::floor(r.defences.maxLife / 40.0);
+        CHECK(r.rageBuildUp == Approx(100.0 / (19.8 * (1.0 + 0.02 * steps))));
+    }
+    // Rage Infusion with Ritual of Offering: +40% Rage gained (27.72 a second: 110.9 in 4 s, 4 whole stacks of 25, +20%
+    // in the build-up; none while Berserk, which gains none). Disarmed only for Berserk's first 5 s, but the Spirit's casts
+    // end it sooner (100 / 35.2 = 2.84 s), so you never attack in it.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering", "Rage Infusion"});
+        const double up5 = 100.0 / (19.8 * 1.4), lasts = 100.0 / ritualDrain, up = lasts / (lasts + up5);
+        CHECK(r.rageBuildUp == Approx(up5));
+        CHECK(r.berserkDuration == Approx(lasts));
+        CHECK(r.seethingSpiritDps == Approx(up * berserk * 1.4));
+        CHECK(r.dps == Approx((1.0 - up) * building * 1.2 + up * berserk * 1.4));
+    }
+    // Disarmed for 5 s and then armed: Growing Anger (13 for each of the Spirit's 2.52 casts, twice on 40% Double Damage,
+    // +40% Rage gained: 64.2 a second) outlasts the Spirit's 35.2 for the first 5 s; then your uses cost 10 each too
+    // (25.2 a second more), 60.4 in all, and Berserk still never ends.
+    CHECK(rehan({"Seething Silhouette", "Ritual of Offering", "Rage Infusion", "Growing Anger"}).berserkUptime == Approx(1.0));
+    // Only the main skill (tlidb: "Main Melee Attack Skills"; owner): a Mobility main skill, or a Spell main skill with a
+    // Melee Attack ticked for Full DPS, gives no Spirit.
+    {
+        auto withMain = [&](const char* main, const char* other) {
+            nlohmann::json build = attackBuild(false, false);
+            build["skills"]["main"] = main;
+            build["skills"]["active"] = nlohmann::json::array({{{"name", main}}, {{"name", other}, {"full_dps", true}}});
+            build["traits"] = {{"tree", "Seething_Silhouette"},
+                               {"nodes", {{{"name", "Seething Silhouette"}, {"level", 1}}, {{"name", "Ritual of Offering"}, {"level", 1}}}}};
+            return calculateMainSkillDps(loadBuild(data, build));
+        };
+        CHECK(!withMain("Test Leap", "Test Strike").seethingSpirit);
+        CHECK(!withMain("Test Rot", "Test Strike").seethingSpirit);
+        CHECK(withMain("Test Strike", "Test Leap").seethingSpiritSkill == "Test Strike");
+    }
+    // The Spirit's own Sheet starts with its group: the skill it casts.
+    {
+        const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering"});
+        REQUIRE(r.seethingSpirit);
+        CHECK(r.seethingSpiritSkill == "Test Strike");
+        REQUIRE(!r.seethingSpirit->sheet.empty());
+        CHECK(r.seethingSpirit->sheet.front().name == "Skill cast");
+        CHECK(r.seethingSpirit->sheet.front().value == "Test Strike");
+    }
+}
+
 TEST_CASE("Vendetta's Sting: Leisurely Stroll, Endless Vendetta and the Phantom (owner, 2026-11-08)") {
     GameData data = attackData();
     data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},

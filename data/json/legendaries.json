@@ -3272,43 +3272,39 @@
     "+1 to Max Agility Blessing Stacks",
     "+10% additional damage",
     "Gains 1 stack of Agility Blessing upon inflicting damage. Interval: 0.5 s"
+   ],
+   "<Random Blessing>": [
+    "+4% Lightning Resistance | +1 to Max Agility Blessing Stacks | Gains 1 stack of Agility Blessing upon inflicting damage. Interval: 1 s",
+    "+4% Cold Resistance | +1 to Max Focus Blessing Stacks | Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s",
+    "+4% Fire Resistance | +1 to Max Tenacity Blessing Stacks | Gains 1 stack of Tenacity Blessing upon inflicting damage. Interval: 1 s"
+   ],
+   "<Random Blessing> Corroded": [
+    "+4% Lightning Resistance | +1 to Max Agility Blessing Stacks | +10% additional damage | Gains 1 stack of Agility Blessing upon inflicting damage. Interval: 0.5 s",
+    "+4% Cold Resistance | +1 to Max Focus Blessing Stacks | +10% additional damage | Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 0.5 s",
+    "+4% Fire Resistance | +1 to Max Tenacity Blessing Stacks | +10% additional damage | Gains 1 stack of Tenacity Blessing upon inflicting damage. Interval: 0.5 s"
    ]
   },
-  "implicit": [
-   "+4% Lightning Resistance"
-  ],
-  "lines": [
-   {
-    "id": 5452650,
-    "text": "+1 to Max Agility Blessing Stacks",
-    "corroded": "+1 to Max Agility Blessing Stacks | +10% additional damage"
-   },
-   {
-    "id": 5452653,
-    "text": "Gains 1 stack of Agility Blessing upon inflicting damage. Interval: 1 s",
-    "corroded": "Gains 1 stack of Agility Blessing upon inflicting damage. Interval: 0.5 s"
-   },
-   {
-    "id": 5452658,
-    "text": "+1 to Max Focus Blessing Stacks",
-    "corroded": "+1 to Max Focus Blessing Stacks | +10% additional damage"
-   },
-   {
-    "id": 5452659,
-    "text": "Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s",
-    "corroded": "Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 0.5 s"
-   },
-   {
-    "id": 5452654,
-    "text": "+1 to Max Tenacity Blessing Stacks",
-    "corroded": "+1 to Max Tenacity Blessing Stacks | +10% additional damage"
-   },
-   {
-    "id": 5452657,
-    "text": "Gains 1 stack of Tenacity Blessing upon inflicting damage. Interval: 1 s",
-    "corroded": "Gains 1 stack of Tenacity Blessing upon inflicting damage. Interval: 0.5 s"
-   }
-  ]
+  "implicit": [],
+  "lines": [],
+  "random_at": {
+   "<Random Blessing>": 0
+  },
+  "pair_ids": {
+   "<Random Blessing>": [
+    [
+     5452650,
+     5452653
+    ],
+    [
+     5452658,
+     5452659
+    ],
+    [
+     5452654,
+     5452657
+    ]
+   ]
+  }
  },
  "Lady's Tears": {
   "slug": "Ladys_Tears",

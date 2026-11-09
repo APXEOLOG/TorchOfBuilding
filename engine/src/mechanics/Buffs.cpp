@@ -4,6 +4,11 @@
 
 #include "CalcContext.h"
 
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <map>
+
 namespace tob::calc {
 
 // Enemies a Warcry affects: the enemy count plus "+N to the minimum number of enemies affected by Warcry" (owner,
@@ -229,6 +234,42 @@ void CalcContext::stackBuffs() {
         Mod m = builtin("Damage", ModType::Additional, (std::pow(1.05, stacks) - 1.0) * 100.0,
                         std::format("{} ({:g} stacks, multiplying)", name, stacks));
         m.requiredTags = bit(SkillTag::Attack);
+        db.add(m);
+    }
+}
+
+// Cruelty's buff (and Precise: Cruelty's): "+40% chance to gain 5 stack(s) of buffs when hitting an Elite", "2.5% additional
+// Aura Effect per stack of the buff for 4 s. Stacks up to 40 time(s)". The game shows no count; the stacks held come from
+// the chance to gain them and the attack rate (owner, 2026-11-09): stacks gained a use x uses a second x each stack's
+// duration, up to the max. The dummy counts as an Elite. ASSUMED: one roll for each use of the skill (not each hit or
+// Shadow), each stack timed on its own. The uses a second come from the first pass; in the first pass the stacks are at
+// max. Config "<aura> stacks" ("cruelty stacks") sets them.
+void CalcContext::auraBuffStacks() {
+    struct Stacks {
+        double perStack = 0.0, max = 0.0, duration = 0.0, gain = 0.0;
+    };
+    std::map<std::string, Stacks> auras;
+    for (const Mod& m : db.mods()) {
+        if (!m.stat.starts_with("AuraBuff")) continue;
+        Stacks& a = auras[m.skillScope];
+        if (m.stat == "AuraBuffPerStack") a.perStack += m.value;
+        else if (m.stat == "AuraBuffMaxStacks") a.max = std::max(a.max, m.value);
+        else if (m.stat == "AuraBuffDuration") a.duration = std::max(a.duration, m.value);
+        else if (m.stat == "AuraBuffGain") a.gain = std::max(a.gain, m.value);
+    }
+    // Seething Silhouette's Berserk: your uses and the Spirit's casts together (SkillDps.cpp, "aura stack uses").
+    const std::optional<double> uses = cfg.var("aura stack uses") ? cfg.var("aura stack uses") : cfg.var("casts per second");
+    for (const auto& [aura, a] : auras) {
+        if (a.perStack <= 0.0 || a.max <= 0.0) continue;
+        std::string key = aura;
+        std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        double stacks = a.max;
+        if (const auto set = cfg.var(key + " stacks")) stacks = std::clamp(*set, 0.0, a.max);
+        else if (uses) stacks = std::min(a.max, a.gain * *uses * a.duration);
+        Mod m = builtin("AuraEffect", ModType::Additional, a.perStack * stacks,
+                        std::format("{} ({:.1f} of {:g} stacks: {:g} gained a use, {:.2f} uses a second, {:g} s each)", aura,
+                                    stacks, a.max, a.gain, uses.value_or(0.0), a.duration));
+        m.skillScope = aura;
         db.add(m);
     }
 }

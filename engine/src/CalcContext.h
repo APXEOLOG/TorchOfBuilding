@@ -114,6 +114,27 @@ struct MixPart {
     const SkillDpsResult* result;
 };
 SkillDpsResult mixResults(const std::vector<MixPart>& parts);
+// Life swinging under self-damage and Life costs, with Regain giving it back (LifeSwing.cpp). Life points; shares in %.
+struct LifeLoad {
+    double selfDamageShare = 0.0, selfDamageInterval = 0.0;   // % of current Life, every interval (s)
+    double casts = 0.0;                                       // uses a second
+    double perCastFlat = 0.0, perCastShare = 0.0;             // a flat Life cost, and % of current Life, each use
+    double spiritCasts = 0.0;                                 // the Seething Spirit's casts a second (they cost your Life)
+    double spiritPerCastFlat = 0.0, spiritPerCastShare = 0.0; // the same costs for each of its casts
+    double perSecondShare = 0.0;                              // % of current Life a second
+    bool regains = true;                                      // Regain comes (your hits, or Split Form's passive Regain)
+};
+struct LifeSwing {
+    double missingPercent = 0.0;       // average Missing Life, % of Max Life (sealed Life counts as missing)
+    double averageLife = 0.0;          // average current Life
+    double consumedPerSecond = 0.0;    // Life consumed a second (costs; not self-damage)
+    double selfDamagePerSecond = 0.0;  // Life taken by self-damage a second
+    double lowShare = 0.0;             // share of the time at Low Life (under 35% of Max Life)
+    double fullShare = 0.0;            // share of the time at Full Life (95% of Max Life or more)
+};
+LifeSwing lifeSwing(const Defences& d, const LifeLoad& load);
+// The Berserk cycle's two parts, one after the other, as one swing: {build-up, Berserk}.
+std::pair<LifeSwing, LifeSwing> lifeCycle(const Defences& d, const LifeLoad& a, double secondsA, const LifeLoad& b, double secondsB);
 SkillDpsResult calculateMainOnly(const BuildState& build);
 SkillDpsResult calculateWithCastShares(const BuildState& build);
 void blendShares(SkillDpsResult& r, const std::vector<std::pair<double, SkillDpsResult>>& parts);
@@ -405,6 +426,7 @@ struct CalcContext {
     void hasten();
     void ferocity();
     void stackBuffs();
+    void auraBuffStacks();
     void mysticSpread();
     void skillBuffStacks();
 

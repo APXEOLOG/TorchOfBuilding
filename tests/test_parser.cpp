@@ -1517,8 +1517,20 @@ TEST_CASE("Rosa's build lines (owner, 2026-10-31)") {
     CHECK(sanctuary.effectStat == "RealmOfMercuryEffect");
     CHECK(parseModLine("When inflicting Numbed, gains Baptism: Indolent for 8s").mods.at(0).stat == "MaxDamage");
     CHECK(parseModLine("When inflicting Ignite, gains Baptism: Rage for 8s").mods.at(0).stat == "CritHitDamage");
-    CHECK(parseModLine("2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)")
-              .mods.at(0).value == 100.0);
+    // Precise: Cruelty's stacks: per stack, max and duration; the stacks held are worked out from the attack rate
+    // (owner, 2026-11-09).
+    const ParseResult cruelty =
+        parseModLine("2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected by Aura Effects)");
+    REQUIRE(cruelty.mods.size() == 3);
+    CHECK(cruelty.mods[0].stat == "AuraBuffPerStack");
+    CHECK(cruelty.mods[0].value == 2.5);
+    CHECK(cruelty.mods[1].value == 40.0);
+    CHECK(cruelty.mods[2].value == 8.0);
+    const ParseResult gain = parseModLine(
+        "Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs when hitting an Elite");
+    REQUIRE(gain.mods.size() == 1);
+    CHECK(gain.mods[0].stat == "AuraBuffGain");
+    CHECK(gain.mods[0].value == Approx(2.0));
     CHECK(parseModLine("Triggers the supported skill upon starting to move. Interval: 0.1s").inert);
 }
 
@@ -2136,6 +2148,22 @@ TEST_CASE("Divineshot Heat Up lines are read (owner, 2026-11-08)") {
         CAPTURE(line);
         CHECK(r.ok);
         CHECK(r.inert);
+    }
+}
+
+TEST_CASE("Third time's a charm: Speed per 3 m moved recently, stacking 3 times, when you have Hasten") {
+    const ParseResult r = parseModLine("When you have Hasten, +7% Attack Speed and Cast Speed for every 3m of movement made recently. "
+                                       "Stacks up to 3 time(s)");
+    REQUIRE(r.ok);
+    REQUIRE(r.mods.size() == 2);
+    for (const Mod& m : r.mods) {
+        CHECK((m.stat == "AttackSpeed" || m.stat == "CastSpeed"));
+        REQUIRE(m.per);
+        CHECK(m.per->var == "metres moved recently");
+        CHECK(m.per->per == Approx(3));
+        bool hasten = false;
+        for (const Condition& c : m.conditions) hasten = hasten || c.flag == "hasten";
+        CHECK(hasten);
     }
 }
 

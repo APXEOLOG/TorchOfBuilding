@@ -426,6 +426,76 @@ TOB_NOINLINE void addVendettaAndRehanRules(std::vector<Rule>& r) {
         mod.per = PerStat{.var = "skill area", .per = std::stod(m[1].str()), .limit = std::stod(m[3].str())};
         out.push_back(std::move(mod));
     });
+    // Seething Silhouette (owner, 2026-11-09; seething-silhouette-questions.md 1-3). The Berserk rule itself (SkillDps
+    // reads per-Rage lines at twice Max Rage while Berserk), the Rage each Melee Attack use costs while Berserk, and
+    // Artificial Moon's Double Damage for whole steps of Rage.
+    escapist(R"(^gains bonuses twice the max rage while berserk is active$)",
+             [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("BerserkTwiceMaxRage", ModType::Flag, 1.0)); });
+    escapist(R"(^casting melee attack skills no longer generates rage and consumes ([\d.]+) points? of rage instead while berserk is active(?:\. the mode ends when rage runs out)?$)",
+             [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("BerserkRagePerUse", ModType::Base, std::stod(m[1].str()))); });
+    escapist(R"(^([+-]?[\d.]+)% chance to deal double damage (?:for )?every (\d+) points? of rage you have$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("DoubleDamageChance", ModType::Base, std::stod(m[1].str()));
+        mod.per = PerStat{.var = "rage", .per = std::stod(m[2].str())};
+        out.push_back(std::move(mod));
+    });
+    // Seething Spirit (owner, 2026-11-09, rulings 4-8): it casts your skill while Berserk (SkillDps adds its pass).
+    // Ritual of Offering: always out, and you are Disarmed. Fury's Onslaught: out for a while after each use of your
+    // skill (the whole of Berserk), no natural drain, half the Rage a use costs, and more damage for your own hits.
+    // Growing Anger (ruling 10): Rage for each Spirit cast (twice on Double Damage), at most once per interval (group).
+    escapist(R"(^gains ([\d.]+) additional rage when seething spirit uses a skill\. the rage gained is doubled when seething spirit deals double damage(?:\. interval: ?([\d.]+) ?s)?$)",
+             [](const std::smatch& m, std::vector<Mod>& out) {
+                 Mod mod = make("SpiritCastRage", ModType::Base, std::stod(m[1].str()));
+                 mod.group = m[2].matched ? m[2].str() : "0.03";   // the interval, cut off before this rule on the card's line
+                 out.push_back(std::move(mod));
+             });
+    // Rage Infusion (ruling 13): with Ritual of Offering, you attack again from Berserk's 5th second; and Rage gained.
+    escapist(R"(^you will no longer be disarmed after berserk has been active for ([\d.]+) ?s(?:\. \+?([\d.]+)% rage gained)?$)",
+             [](const std::smatch& m, std::vector<Mod>& out) {
+                 out.push_back(make("DisarmedFor", ModType::Base, std::stod(m[1].str())));
+                 if (m[2].matched) out.push_back(make("RageGained", ModType::Increased, std::stod(m[2].str())));
+             });
+    // Self-damage (Ritual of Offering: a share of current Life every interval, group) and Hysteria's Rage for damage
+    // taken (group: the share of Max Life + Max Energy Shield each point takes). Ruling 9: any self-damage counts.
+    escapist(R"(^while berserk is active, takes secondary physical damage equal to ([\d.]+)% of current life every ([\d.]+) ?s\. this damage is not affected by bonuses$)",
+             [](const std::smatch& m, std::vector<Mod>& out) {
+                 Mod mod = make("SelfDamageCurrentLife", ModType::Base, std::stod(m[1].str()));
+                 mod.group = m[2].str();
+                 mod.conditions.push_back({"berserk"});
+                 out.push_back(std::move(mod));
+             });
+    escapist(R"(^generates ([\d.]+) points? of rage when taking damage equal to ([\d.]+)% of the sum of max life and max energy shield$)",
+             [](const std::smatch& m, std::vector<Mod>& out) {
+                 Mod mod = make("RagePerDamageTaken", ModType::Base, std::stod(m[1].str()));
+                 mod.group = m[2].str();
+                 out.push_back(std::move(mod));
+             });
+    // Hysteria: Rage for each share of Max Life consumed (group: the share; owner, ruling 15: Life costs, not self-damage).
+    escapist(R"(^generates? ([\d.]+) rage for every ([\d.]+)% max life consumed$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("RagePerLifeConsumed", ModType::Base, std::stod(m[1].str()));
+        mod.group = m[2].str();
+        out.push_back(std::move(mod));
+    });
+    // Split Form: Life Regain without a hit (the Life swing, SkillDps).
+    escapist(R"(^life regain no longer requires a hit to activate$)",
+             [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("PassiveLifeRegain", ModType::Flag, 1.0)); });
+    escapist(R"(^own seething spirit$)", [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("SeethingSpirit", ModType::Flag, 1.0)); });
+    escapist(R"(^seething spirit will always exist and attack automatically while berserk is active$)",
+             [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("SeethingSpiritAlways", ModType::Flag, 1.0)); });
+    escapist(R"(^you are disarmed while berserk is active$)",
+             [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("DisarmedInBerserk", ModType::Flag, 1.0)); });
+    escapist(R"(^when a melee main skill is used while berserk is active, seething spirit appears and automatically attacks for ([\d.]+) ?s\. using the melee main skill again will refresh the seething spirit's duration$)",
+             [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("SeethingSpiritDuration", ModType::Base, std::stod(m[1].str()))); });
+    escapist(R"(^rage will no longer be naturally consumed while berserk is active\. the rage consumed by melee attack skills will be halved\. \+?([\d.]+)% additional damage dealt by the player$)",
+             [](const std::smatch& m, std::vector<Mod>& out) {
+                 out.push_back(make("BerserkNoDrain", ModType::Flag, 1.0));
+                 out.push_back(make("BerserkRagePerUse", ModType::Additional, -50.0));
+                 // Yours alone, and only while Berserk (owner's sheet recording, 2026-11-09: Additional Damage Bonus
+                 // ~660% in the build-up, ~1070% in Berserk; the app's build-up matched only without it).
+                 Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                 mod.conditions.push_back({"seething spirit", true});
+                 mod.conditions.push_back({"berserk", false});
+                 out.push_back(std::move(mod));
+             });
     // Spell Burst (owner, 2026-10-30). The game's Chinese text: "when activating Spell Burst, if at least 4 stacks of
     // Spell Burst Charge are consumed, damage is Lucky", so Lucky for casts by Spell Burst at that Max Spell Burst.
     r.push_back(Rule{re(R"(^damage becomes lucky and at least (\d+) stacks? of spell burst charge (?:is|are) consumed when spell burst is activated$)"),

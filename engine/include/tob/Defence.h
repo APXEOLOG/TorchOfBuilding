@@ -73,6 +73,8 @@ struct Defences {
     // a Restoration of that % of the missing Life at the hit, given evenly over 2 s in 0.1 s ticks, the first at once;
     // several run side by side. The share left as Regain comes at once, as usual.
     double regainRestorationSeconds = 2.0;
+    // Life Regeneration a second (Life points): % of Max Life and flat, times Life Regeneration Speed (Defence.cpp).
+    double lifeRegenPerSecond = 0.0;
 
     // Effective HP by incoming damage type (see calculateDefences).
     double ehpPool = 0.0;   // damage it takes to empty Life, before mitigation
@@ -104,6 +106,9 @@ struct Defences {
 //                Damage" multiplies it). Avoid = Chance to Avoid Damage, at most 60% (tlidb).
 //   DoT EHP    = pool / taken(T) without Armor: no Armor, Block, Evade or Avoid (tlidb Damage Form).
 Defences calculateDefences(const BuildState& build);
+// Life Regeneration a second (Life points) from the build's lines, read with `ctx` (Defences::lifeRegenPerSecond; the
+// calculation works it out again once Blessing stacks are known, for "per stack of Tenacity Blessing owned").
+double lifeRegeneration(const ModDB& db, const EvalContext& ctx, double maxLife);
 
 // A sealing skill's Sealed Mana Compensation: the stats of lines naming it ("for Steadfast", also read for its Precise
 // version; "for Spirit Magus Skills" for a "Summon ... Magus" skill), and its total increased compensation asked as

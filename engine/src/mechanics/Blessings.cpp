@@ -231,6 +231,8 @@ void CalcContext::blessingEffects() {
     }
     cfg.vars["highest blessing"] = std::max({focus, agility, tenacity});
     cfg.vars["total blessing"] = focus + agility + tenacity;
+    // Life Regeneration again with the stacks known ("per stack of Tenacity Blessing owned").
+    r.defences.lifeRegenPerSecond = lifeRegeneration(db, character, r.defences.maxLife);
     // Prophecy of Punishment: the two counts are equal.
     if (std::abs(agility - focus) < 0.5) cfg.flags["agility equals focus blessing"] = true;
     // Desecration (tlidb): +15% additional Erosion Damage taken (multiplies) per stack; it builds to the max (owner).

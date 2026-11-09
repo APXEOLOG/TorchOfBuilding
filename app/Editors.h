@@ -28,6 +28,7 @@ std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup);
 SkillCard::Roll supportRollOf(const nlohmann::json& skillData, const nlohmann::json& sup);
 
 class QButtonGroup;
+class QGridLayout;
 class QFormLayout;
 class HexButton;
 class SkillBoard;
@@ -148,6 +149,7 @@ private:
     void openSkillPicker(const std::string& kind, int index);
     void openSupportPicker(int slot);
     void refreshAmmo();
+    void addSlotChecks(int i, QGridLayout* activeGrid);   // slot i's Full DPS box
     void selectAmmo(int slot);   // -1: none (a skill or support slot is selected)
     void openAmmoPicker(int slot);
     nlohmann::json* ammoEntry(int slot);   // the slot's support entry in the build (made an object), or null

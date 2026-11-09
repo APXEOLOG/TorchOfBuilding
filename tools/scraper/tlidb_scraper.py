@@ -506,7 +506,37 @@ def parse_legendary(slug: str, html: str) -> dict:
              "implicit": implicit, "lines": lines}
     if random_at:
         entry["random_at"] = random_at
+    pick_one_pair(entry)
     return entry
+
+
+# Legendaries whose fixed lines tlidb lists are really alternatives: the item rolls one pair of them, with its own
+# implicit (owner, 2026-11-09: an Unholy Prayer has one Blessing's two lines; his Focus one has +4% Cold Resistance,
+# tlidb's Agility one +4% Lightning). slug -> (group, [(pair word, implicit)]). ASSUMED: Tenacity's is Fire.
+PICK_ONE_PAIRS = {
+    "Unholy_Prayer": ("<Random Blessing>", [("Agility", "+4% Lightning Resistance"), ("Focus", "+4% Cold Resistance"),
+                                           ("Tenacity", "+4% Fire Resistance")]),
+}
+
+
+def pick_one_pair(entry: dict) -> None:
+    """Turns the alternative pairs of a PICK_ONE_PAIRS legendary into one random line (a choice of three)."""
+    rule = PICK_ONE_PAIRS.get(entry["slug"])
+    if not rule:
+        return
+    group, pairs = rule
+    normal, corroded, ids = [], [], []
+    for word, implicit in pairs:
+        mine = [l for l in entry["lines"] if f" {word} " in l["text"]]
+        normal.append(" | ".join([implicit] + [l["text"] for l in mine]))
+        corroded.append(" | ".join([implicit] + [l.get("corroded", l["text"]) for l in mine]))
+        ids.append([l["id"] for l in mine])
+    entry["variants"][group] = normal
+    entry["variants"][group + " Corroded"] = corroded
+    entry["implicit"] = []
+    entry["lines"] = []
+    entry["random_at"] = {group: 0}
+    entry["pair_ids"] = {group: ids}   # the game log names the pair by its lines' ids (app/GameLog.cpp)
 
 
 def cmd_bulk(f: Fetcher, kind: str, dry_run: bool) -> None:

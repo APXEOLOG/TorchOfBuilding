@@ -51,6 +51,23 @@ double sealedManaCompensation(const ModDB& db, const std::string& skillName, con
     return total;
 }
 
+// Life Regeneration (tlidb: Life Restoration Over Time; no base rate for you): "% Life per second" of Max Life plus flat
+// Life a second, times Life Regeneration Speed (increased, then each additional), as the Spirit Magi read it (owner,
+// 2026-11-07). Minion lines are not yours. ASSUMED: no base regeneration.
+double lifeRegeneration(const ModDB& db, const EvalContext& ctx, double maxLife) {
+    double pct = 0.0, flat = 0.0, inc = 0.0, more = 1.0;
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "LifeRegenPct" && m.stat != "LifeRegenFlat" && m.stat != "LifeRegenSpeed") continue;
+        if ((m.requiredTags & bit(SkillTag::Minion)) || !db.applies(m, ctx)) continue;
+        const double v = db.effectiveValue(m, ctx);
+        if (m.stat == "LifeRegenPct") pct += v;
+        else if (m.stat == "LifeRegenFlat") flat += v;
+        else if (m.type == ModType::Increased) inc += v;
+        else if (m.type == ModType::Additional) more *= 1.0 + v / 100.0;
+    }
+    return std::max(0.0, (pct / 100.0 * maxLife + flat) * (1.0 + inc / 100.0) * more);
+}
+
 Defences calculateDefences(const BuildState& build) {
     Defences d;
     const ModDB& db = build.mods;
@@ -146,6 +163,7 @@ Defences calculateDefences(const BuildState& build) {
     d.shieldRegainAsRestoration = shieldRegain * toRestoration;
     d.lifeRegainInterval = kBaseRegainInterval * db.more({"RegainInterval", "LifeRegainInterval"}, ctx);
     d.shieldRegainInterval = kBaseRegainInterval * db.more({"RegainInterval", "ShieldRegainInterval"}, ctx);
+    d.lifeRegenPerSecond = lifeRegeneration(db, ctx, d.maxLife);
     d.attackBlock = std::clamp(db.sum(ModType::Base, {"AttackBlock"}, ctx) + dualWield, 0.0, kBlockChanceCap);
     d.spellBlock = std::clamp(db.sum(ModType::Base, {"SpellBlock"}, ctx), 0.0, kBlockChanceCap);
     const double maxRatio = std::min(kBlockRatioCap, kBaseMaxBlockRatio + db.sum(ModType::Base, {"MaxBlockRatio"}, ctx));

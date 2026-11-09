@@ -68,6 +68,13 @@ bool applyQualifiers(const std::string& words, Mod& mod, std::string& error) {
             mod.conditions.push_back({"burst skill"});
             continue;
         }
+        // Seething Silhouette's Spirit (owner, 2026-11-09): "+40% additional Seething Spirit Damage" only in the Spirit's
+        // pass (SkillDps sets "seething spirit").
+        if (w == "seething" && words.compare(i, 6, "spirit") == 0) {
+            mod.conditions.push_back({"seething spirit"});
+            i += 7;
+            continue;
+        }
         // "Shadow Strike (Skill) Damage" is the skill's tag (two words); "Shadow Damage" reaches only the Shadows'
         // hits (owner).
         // "Spirit Magus Skill Level", as "Synthetic Troop Skill Level" (owner, 2026-11-04).
@@ -332,6 +339,10 @@ std::string canonicalVar(std::string v) {
     if (v == "stack of heat up" || v == "stacks of heat up") return "heat up stacks";
     // Rehan's Rage (SkillDps sets it in each part of the Berserk cycle): "for every 1 Rage you have", "every 5 points of Rage".
     if (v == "rage" || v == "rage you have" || v == "points of rage" || v == "points of rage you have") return "rage";
+    // Warrior's "0.3% Attack Speed for every 1% of Life lost": the same Life lost as Desperation's "every 5% Life lost".
+    if (v == "of life lost") return "life lost";
+    // Rage Infusion: the Rage gained in the last 4 s (owner, 2026-11-09), set for each part of the cycle.
+    if (v == "rage gained recently" || v == "points of rage gained recently") return "rage gained recently";
     // "For every stack of Max Spell Burst" (SkillDps reads Max Spell Burst).
     if (v == "stack of max spell burst" || v == "stacks of max spell burst") return "max spell burst";
     // Sentries (SkillDps): the ones up, the Max Sentry Quantity bonus, and how many one cast places.

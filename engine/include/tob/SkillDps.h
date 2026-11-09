@@ -142,6 +142,14 @@ struct SkillDpsResult {
     // Burst's own calculation (sheet, breakdown), its DPS and rates over the whole time (Berserk's share), for the app to
     // show as a skill of its own (owner, 2026-11-09). Its dps is burstDps; dps above includes it.
     std::shared_ptr<const SkillDpsResult> burst;
+    // Seething Silhouette's Seething Spirit: its DPS over the whole time (it attacks while Berserk; dps above includes it)
+    // and its own calculation, shown as a skill of its own as Burst is (owner, 2026-11-09).
+    double seethingSpiritDps = 0.0;
+    std::shared_ptr<const SkillDpsResult> seethingSpirit;
+    std::string seethingSpiritSkill;   // the skill it casts
+    // The main skill's Life costs (skillCosts): a flat Life cost per cast (Life points), and "consumes X% of current Life"
+    // per cast and per second (%). Seething Silhouette's Life swing reads them (owner, 2026-11-09).
+    double lifeCostPerCast = 0.0, lifeConsumedPerCast = 0.0, lifeConsumedPerSecond = 0.0;
     double focusDps = 0.0;      // Focus skills' strikes (Acute Strike, Glacial Spikes, ...), in dps
     double illOmenDps = 0.0;    // Ill Omen's True Damage on an Elite; in dps only with Config "ill omen" (the dummy never stacks it)
     double dps = 0.0;

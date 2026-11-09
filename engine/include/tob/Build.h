@@ -318,8 +318,18 @@ struct BuildState {
     // Rehan's Anger (owner, 2026-11-09): the build with Burst as the skill worked out, triggered by your hits while Berserk;
     // its DPS is added for Berserk's share of the time (SkillDps). Empty without the trait, and in other-skill passes.
     std::shared_ptr<const BuildState> burst;
+    // Rehan's Berserk cycle (Anger, Seething Silhouette): SkillDps blends the build-up and Berserk. False without a trait
+    // that enters Berserk, and in other-skill passes.
+    bool berserkCycle = false;
+    // The Config's own Low Life / Full Life (its switches, or "life lost"): SkillDps then leaves them as they are instead
+    // of setting them from the Berserk cycle's Life swing.
+    bool lowLifeSet = false, fullLifeSet = false;
+    // Seething Silhouette (owner, 2026-11-09): the build with the skill the Seething Spirit casts worked out as the main
+    // skill, "seething spirit" and "berserk" on ("disarmed" too with Ritual of Offering); SkillDps adds it while Berserk.
+    std::shared_ptr<const BuildState> seethingSpirit;
     // The other Attacks you use (the skills ticked for Full DPS), each worked out as the main skill: the one with the most
-    // hits a second triggers Burst (owner, 2026-11-09: Rehan builds often trigger it with a skill that is not the main one).
+    // hits a second triggers Burst (owner, 2026-11-09: Rehan builds often trigger it with a skill that is not the main one),
+    // and the Melee Attack gaining the most Rage a second fills it.
     std::vector<std::shared_ptr<const BuildState>> burstTriggers;
     // Ranger of Glory's Special Ammo (owner, 2026-11-08): the supports in the build's slots ("traits.special_ammo") and,
     // for every set of them a shot can carry, the build with those supports on the main skill and "special ammo consumed"

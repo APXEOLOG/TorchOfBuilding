@@ -228,8 +228,9 @@ void LoadContext::coldPulseTrait() {
 void LoadContext::rehansAnger() {
     {
         const EvalContext character{0, 0, &b.config, "", nullptr};
-        if (b.mods.flag("BerserkSource", character) && b.mods.sum(ModType::Base, {"BurstCooldown"}, character) > 0.0 &&
-            !skills.contains("real_main") && data.skill("Burst")) {
+        if (!b.mods.flag("BerserkSource", character) || skills.contains("real_main")) return;
+        b.berserkCycle = true;
+        if (b.mods.sum(ModType::Base, {"BurstCooldown"}, character) > 0.0 && data.skill("Burst")) {
             nlohmann::json burst = build;
             burst["skills"] = skills;
             burst["skills"]["main"] = "Burst";
@@ -243,6 +244,8 @@ void LoadContext::rehansAnger() {
             state->config.flags["burst skill"] = true;
             state->config.flags["berserk"] = true;
             b.burst = std::move(state);
+        }
+        {
             std::vector<std::string> others;
             if (!realMain.empty() && realMain != b.main.name) others.push_back(realMain);
             for (const auto& slot : skills.value("active", nlohmann::json::array())) {
@@ -262,7 +265,37 @@ void LoadContext::rehansAnger() {
                 b.burstTriggers.push_back(std::make_shared<BuildState>(loadBuild(data, other)));
             }
         }
+        seethingSpirit();
     }
+}
+
+// Seething Silhouette's Seething Spirit (owner, 2026-11-09; seething-silhouette-questions.md 4-8): it casts your main
+// skill when that is a Melee Attack, not Mobility or Channeled (tlidb: "Non-Mobility and Non-Channeled Main Melee Attack
+// Skills"; owner: only the main skill), else nothing. It casts it as you would (your lines, its supports, your Attack Speed;
+// not a minion), with its own "Seething Spirit" lines, while Berserk. With Ritual of Offering you are Disarmed then,
+// and so is it: no Dual Wielding or Shield.
+void LoadContext::seethingSpirit() {
+    const EvalContext character{0, 0, &b.config, "", nullptr};
+    if (!b.mods.flag("SeethingSpirit", character)) return;
+    auto qualifies = [&](const std::string& name) {
+        const nlohmann::json* card = name.empty() ? nullptr : data.skill(name);
+        if (!card) return false;
+        const TagMask tags = cardTags(*card);
+        return (tags & bit(SkillTag::Melee)) && (tags & bit(SkillTag::Attack)) && !(tags & bit(SkillTag::Mobility)) &&
+               !(tags & bit(SkillTag::Channeled));
+    };
+    const std::string mainName = realMain.empty() ? b.main.name : realMain;
+    if (!qualifies(mainName)) return;
+    const std::string& cast = mainName;
+    nlohmann::json spirit = build;
+    spirit["skills"] = skills;
+    spirit["skills"]["main"] = cast;
+    spirit["skills"]["real_main"] = mainName;
+    auto state = std::make_shared<BuildState>(loadBuild(data, spirit));
+    state->config.flags["seething spirit"] = true;
+    state->config.flags["berserk"] = true;
+    if (b.mods.flag("DisarmedInBerserk", character)) state->config.flags["disarmed"] = true;
+    b.seethingSpirit = std::move(state);
 }
 
 } // namespace tob::load

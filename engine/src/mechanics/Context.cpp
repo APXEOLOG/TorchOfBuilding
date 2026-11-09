@@ -197,6 +197,13 @@ double CalcContext::attribute(std::string_view stat) {
 // sheet: 6% -> 17% Additional Attack Speed). On whenever two weapons are held, also with Conspire / Joined
 // Forces, where the off-hand does not attack (owner).
 void CalcContext::weaponSituation() {
+    // Disarmed (Seething Silhouette's Ritual of Offering while Berserk, owner 2026-11-09; tlidb: "not deemed to be Dual
+    // Wielding or holding a Shield"): no Dual Wielding or Shield lines, and no Dual Wielding bonuses.
+    if (cfg.flag("disarmed")) {
+        for (const char* f : {"dual wielding", "holding a shield", "dual wielding the same type of weapons", "dual wielding different types of weapons"})
+            cfg.flags[f] = false;
+        return;
+    }
     if (build.weapons.size() >= 2) cfg.flags["dual wielding"] = true;
     if (build.weapons.empty()) cfg.flags["unarmed"] = true;
     // Twinblade Onslaught (owner, 2026-11-08) replaces each of the two with something else.
@@ -245,14 +252,18 @@ void CalcContext::skillCosts() {
     const bool costsLife = flagSet("ManaCostToLife");
     if (!cfg.var("mana consumed recently"))
         cfg.vars["mana consumed recently"] = costsLife ? 0.0 : skillCost * cfg.var("casts per second").value_or(r.castsPerSecond) * kRecentlySeconds;
+    double consumedPerCast = 0.0, lifePerSecond = 0.0;
+    for (const Mod& m : db.mods()) {
+        if (!db.applies(m, ctx)) continue;
+        if (m.stat == "LifeConsumedPerCast") consumedPerCast += m.value;
+        else if (m.stat == "LifeConsumedPerSecond") lifePerSecond += m.value;
+    }
+    r.lifeCostPerCast = costsLife ? skillCost : 0.0;
+    r.lifeConsumedPerCast = consumedPerCast;
+    r.lifeConsumedPerSecond = lifePerSecond;
     if (!cfg.var("life consumed recently")) {
-        double perCast = 0.0, lifePerSecond = 0.0;
+        double perCast = consumedPerCast;
         if (const double maxLife = cfg.var("max life").value_or(0.0); costsLife && maxLife > 0.0) perCast += skillCost / maxLife * 100.0;
-        for (const Mod& m : db.mods()) {
-            if (!db.applies(m, ctx)) continue;
-            if (m.stat == "LifeConsumedPerCast") perCast += m.value;
-            else if (m.stat == "LifeConsumedPerSecond") lifePerSecond += m.value;
-        }
         // Casts from the first pass (an attack's rate is worked out later in this one).
         const double casts = cfg.var("casts per second").value_or(r.castsPerSecond);
         cfg.vars["life consumed recently"] = kRecentlySeconds * (perCast * casts + lifePerSecond);

@@ -88,11 +88,11 @@ std::vector<std::pair<Re, std::string>> followerGearAndSentryRewrites() {
          "slow stack hit damage boost $1%"},
         {re(R"(^gains 1 stack of buff when this skill hits\. lasts [\d.]+ ?s\. stacks up to (\d+) times?$)"),
          "skill buff max stacks $1"},
-        // Precise: Cruelty: "2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not affected
-        // by Aura Effects)": at its 40 stacks on the dummy (owner, 2026-10-31), added up into one multiplier; Build.cpp scopes
-        // it to Cruelty itself. Its stacking line adds nothing at max.
-        {re(R"(^\+?([\d.]+)% additional aura effect per stack of the buff for [\d.]+ ?s\. stacks up to (\d+) times?(?: \(not affected by aura effects\))?$)"),
-         "aura buff stacks $1 $2"},
+        // Cruelty, Precise: Cruelty: "2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not
+        // affected by Aura Effects)": the stacks held come from the chance to gain them and the attack rate
+        // (CalcContext::auraBuffStacks; owner, 2026-11-09); loadAura scopes it to the aura itself.
+        {re(R"(^\+?([\d.]+)% additional aura effect per stack of the buff for ([\d.]+) ?s\. stacks up to (\d+) times?(?: \(not affected by aura effects\))?$)"),
+         "aura buff stacks $1 $3 for $2"},
         // Memory of Progress (Mercury Purged revival, tlidb hovers): "When inflicting Numbed, gains Baptism: Indolent for 8s"
         // (+30% additional Max Damage), "... Ignite ... Baptism: Rage" (+30% additional damage on Critical Strike); up
         // while the build inflicts that ailment. Their "-30% additional <type> Damage taken" and Impassive's Skill Area
@@ -289,6 +289,10 @@ std::vector<std::pair<Re, std::string>> skillAndRulingRewrites() {
         {re(R"(^adds ([\d.]+ - [\d.]+) (\w+) damage to your and your minions' attacks and spells$)"), "adds $1 $2 damage to attacks and spells"},
         // Hasten's "+10% Attack Speed, Cast Speed, and Movement Speed when having Hasten" (Movement Speed does nothing here).
         {re(R"(^\+?([\d.]+)% attack speed, cast speed,? and movement speed when having hasten$)"), "+$1% attack and cast speed when having hasten"},
+        // Third time's a charm (core talent): "When you have Hasten, +7% Attack Speed and Cast Speed for every 3m of
+        // movement made recently. Stacks up to 3 time(s)": the condition read as it is elsewhere.
+        {re(R"(^when you have hasten, (.+?)\. (stacks up to .+)$)"), "$1 when having hasten. $2"},
+        {re(R"(^when you have hasten, (.+)$)"), "$1 when having hasten"},
         // Block to speed: "+1% Attack Speed and Movement Speed for every 5% of Attack or Spell Block", "+1% Cast Speed and
         // Skill Area for every 2% of Spell Block" (the Movement Speed and Skill Area do nothing here).
         {re(R"(^\+?([\d.]+)% attack speed and movement speed for every ([\d.]+)% of attack or spell block$)"),

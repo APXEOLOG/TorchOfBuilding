@@ -4,7 +4,7 @@
 # that fell under 400 (commit this file with the change). Renamed one? Rename it here. Raising a size is the owner's say.
 # lines  file  function
   440  app/CraftDialog.cpp     CraftDialog::CraftDialog
-  462  app/Editors.cpp         SkillsEditor::SkillsEditor
+  447  app/Editors.cpp         SkillsEditor::SkillsEditor
   412  app/MainWindow.cpp      MainWindow::MainWindow
- 5162  app/craft_selftest.cpp  main
+ 5151  app/craft_selftest.cpp  main
   444  app/main.cpp            main

@@ -269,10 +269,19 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
                          out.push_back(make("PenFromMinElementalResistance", ModType::Flag, 1.0));
                          return true;
                      }});
-    // Precise: Cruelty's stacks at max (rewritten in preprocess): one additional Aura Effect multiplier.
-    r.push_back(Rule{re(R"(^aura buff stacks ([\d.]+) (\d+)$)"),
+    // Cruelty's buff (rewritten in preprocess): additional Aura Effect per stack, its max stacks and each stack's
+    // duration; and the stacks gained a hit on an Elite (the dummy is one), on average. CalcContext::auraBuffStacks works
+    // out the stacks held from these and the attack rate (owner, 2026-11-09).
+    r.push_back(Rule{re(R"(^aura buff stacks ([\d.]+) (\d+) for ([\d.]+)$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("AuraEffect", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str())));
+                         out.push_back(make("AuraBuffPerStack", ModType::Base, std::stod(m[1].str())));
+                         out.push_back(make("AuraBuffMaxStacks", ModType::Base, std::stod(m[2].str())));
+                         out.push_back(make("AuraBuffDuration", ModType::Base, std::stod(m[3].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^(?:gains \d+ stacks? of buffs upon defeating an enemy\. )?\+?([\d.]+)% chance to gain (\d+) stacks? of buffs when hitting an elite$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AuraBuffGain", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str())));
                          return true;
                      }});
     // Kitty Express: "Gains 1 stack of Feline Stimulant when triggering a Main Skill"; Azure Gunslinger: "Gains 1 stack of

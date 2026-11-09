@@ -17,6 +17,20 @@ TEST_CASE("Dual wielding's +30% Attack Block reaches the defences, with the line
     CHECK(lined.spellBlock == Approx(two.spellBlock + 10.0));
 }
 
+TEST_CASE("Life Regeneration: % of Max Life and flat, times Life Regeneration Speed, Tenacity stacks and a follower's buff") {
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Ring 1"},
+                              {"name", "Test Ring"},
+                              {"lines",
+                               {"Regenerates 1% Life per second", "+3% Life Regeneration Speed per stack of Tenacity Blessing owned",
+                                "Regenerate 25 Life per second per stack of Tenacity Blessing owned",
+                                "+15% Life Regeneration Speed for this unit and nearby allies for 3s when this skill is used"}}});
+    build["config"]["vars"]["tenacity blessing"] = 4;
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    // 4 Tenacity stacks: +100 Life a second and +12%; the follower's +15% is up the whole time.
+    CHECK(r.defences.lifeRegenPerSecond == Approx((0.01 * r.defences.maxLife + 100.0) * (1.0 + 0.12 + 0.15)));
+}
+
 TEST_CASE("Defences: Max Life, Max Mana and Max Energy Shield from level, flat, increased and additional lines") {
     auto run = [](std::initializer_list<const char*> lines, double level = 0.0) {
         nlohmann::json build = attackBuild(false, false);

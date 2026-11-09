@@ -132,6 +132,42 @@ bool hasLine(const nlohmann::json& item, const std::string& text) {
 
 } // namespace
 
+// A log line without its roll is set to the top of its tier, with a note to check the item.
+void checkRolllessImport(const CraftData& data, const nlohmann::json& ids) {
+    const std::string rollless =
+        "|   +equip+1+PageId [-1]\n"
+        "|   |     | +Item+Level [100]\n"
+        "|   |     | |    +BaseId [999]\n"
+        "|   |     | |    +Prefix+1+Id [104700001]\n"
+        "|   |     | |    +Suffix+1+Id [104700101]\n"
+        "|   |     | |    |      | +DynArgs+1 [300.0]\n"
+        "|   |     | +Index [1]\n";
+    const auto topped = gamelog::importGear(gamelog::wornItems(rollless), data, ids);
+    for (const auto& n : topped.empty() ? std::vector<std::string>() : topped[0].notes) std::cout << "    rollless note: " << n << "\n";
+    check(topped.size() == 1 && topped[0].notes.size() == 1 &&
+              topped[0].notes[0].find("no rolls for 1 value, set to the top of the tier") != std::string::npos,
+          "a log line without its roll is set to the top of its tier, with a note to check the item");
+}
+
+// Unholy Prayer rolls one Blessing's pair with its own resistance (owner, 2026-11-09): its Focus lines' ids name the
+// legendary and pick the Focus pair, once.
+void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
+    const std::string prayer =
+        "|   +equip+2+PageId [-1]\n"
+        "|   |     | +Item+UniqueItmId [777]\n"
+        "|   |     | |    +Prefix+1+Id [54526581]\n"
+        "|   |     | |    +Prefix+2+Id [54526591]\n"
+        "|   |     | +Index [2]\n";
+    const auto prayed = gamelog::importGear(gamelog::wornItems(prayer), data, ids);
+    for (const auto& n : prayed.empty() ? std::vector<std::string>() : prayed[0].notes) std::cout << "    prayer note: " << n << "\n";
+    const nlohmann::json prayerChoices =
+        prayed.size() == 1 ? prayed[0].craft.value("legendary", nlohmann::json::object()).value("choices", nlohmann::json::array())
+                           : nlohmann::json::array();
+    check(prayed.size() == 1 && prayed[0].notes.empty() && prayerChoices.size() == 1 &&
+              prayerChoices[0].value("group", "") == "<Random Blessing>" && prayerChoices[0].value("index", -1) == 1,
+          "a game-log Unholy Prayer is its one Blessing pair (Focus)");
+}
+
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
     // Headless runs: debug asserts and abort() report on stderr instead of opening a dialog that never closes.
@@ -4167,19 +4203,7 @@ int main(int argc, char* argv[]) {
                   return std::any_of(i.notes.begin(), i.notes.end(), [](const std::string& n) { return n.find("no rolls") != std::string::npos; });
               }),
               "items with every roll logged get no missing-roll note");
-        const std::string rollless =
-            "|   +equip+1+PageId [-1]\n"
-            "|   |     | +Item+Level [100]\n"
-            "|   |     | |    +BaseId [999]\n"
-            "|   |     | |    +Prefix+1+Id [104700001]\n"
-            "|   |     | |    +Suffix+1+Id [104700101]\n"
-            "|   |     | |    |      | +DynArgs+1 [300.0]\n"
-            "|   |     | +Index [1]\n";
-        const auto topped = gamelog::importGear(gamelog::wornItems(rollless), data, ids);
-        for (const auto& n : topped.empty() ? std::vector<std::string>() : topped[0].notes) std::cout << "    rollless note: " << n << "\n";
-        check(topped.size() == 1 && topped[0].notes.size() == 1 &&
-                  topped[0].notes[0].find("no rolls for 1 value, set to the top of the tier") != std::string::npos,
-              "a log line without its roll is set to the top of its tier, with a note to check the item");
+        checkRolllessImport(data, ids);
         nlohmann::json logBuild = nlohmann::json::object();
         GearEditor logTab(data);
         logTab.setBuild(&logBuild);
@@ -4197,6 +4221,7 @@ int main(int argc, char* argv[]) {
         check(logBuild["items"].size() == 2 && hasLine("Helmet", "+200 Max Life") && hasLine("Helmet", "+60 Max Life") &&
                   hasLine("Main Hand", "+85% Gear Physical Damage"),
               "imported game-log items are worn with their rolled lines");
+        checkPrayerImport(data, ids);
 
         // The owner's worn items (2026-10-28 log), with the real id table: tier 80 is the corroded T0 ("0+"), a two-part
         // base affix and Blending line ("Immune to Slow Immune to Weaken" in the id table, " | " in ours), a shield's

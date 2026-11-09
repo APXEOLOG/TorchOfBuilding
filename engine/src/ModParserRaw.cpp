@@ -196,6 +196,22 @@ const std::vector<Rule>& vigilantRules() {
         r.push_back(Rule{re(R"(^([+-])\(?(?:-?[\d.]+–)?-?([\d.]+)\)?% life regeneration speed$)"), regen("LifeRegenSpeed", ModType::Increased, false)});
         r.push_back(Rule{re(R"(^([+-])\(?(?:[\d.]+–)?([\d.]+)\)?% additional life regeneration speed$)"), regen("LifeRegenSpeed", ModType::Additional, false)});
         r.push_back(Rule{re(R"(^([+-])\(?(?:[\d.]+–)?([\d.]+)\)?% minion life regeneration speed$)"), regen("LifeRegenSpeed", ModType::Increased, true)});
+        // Per stack of Tenacity Blessing owned (owner asked, 2026-11-09): the stacks the calculation works out.
+        auto perTenacity = [](const char* stat) {
+            return [=](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                const double sign = m.size() > 2 && m[1].matched && m[1].str() == "-" ? -1.0 : 1.0;
+                Mod mod = make(stat, stat == std::string("LifeRegenSpeed") ? ModType::Increased : ModType::Base, sign * std::stod(m[m.size() - 1].str()));
+                mod.per = PerStat{.var = "tenacity blessing", .per = 1.0};
+                out.push_back(mod);
+                return true;
+            };
+        };
+        r.push_back(Rule{re(R"(^([+-])\(?(?:[\d.]+–)?([\d.]+)\)?% life regeneration speed per stack of tenacity blessing owned(?:\(max active divinity: \d+\))?$)"), perTenacity("LifeRegenSpeed")});
+        r.push_back(Rule{re(R"(^regenerates? \(?(?:[\d.]+–)?([\d.]+)\)? life per second per stack of tenacity blessing owned(?:\(max active divinity: \d+\))?$)"), perTenacity("LifeRegenFlat")});
+        // A follower skill's buff on you and nearby allies: up the whole time, as the follower's other "for N s when this
+        // skill is used" buffs (Hasten).
+        r.push_back(Rule{re(R"(^([+-])\(?(?:[\d.]+–)?([\d.]+)\)?% life regeneration speed for this unit and nearby allies for [\d.]+ ?s when this skill is used$)"),
+                         regen("LifeRegenSpeed", ModType::Increased, false)});
         return r;
     }();
     return rules;

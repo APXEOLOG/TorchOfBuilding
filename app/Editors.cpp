@@ -492,6 +492,25 @@ nlohmann::json* SkillsEditor::ammoEntry(int slot) {
 }
 
 // The Special Ammo section: the open slots, each with its support, gem level and modified level.
+// Slot i's Full DPS box: a skill that deals the damage without being the main skill (the main skill kept to trigger
+// something, e.g. Kitty Express) adds its DPS, worked out as if it were the main skill.
+void SkillsEditor::addSlotChecks(int i, QGridLayout* activeGrid) {
+    auto* full = new QCheckBox("Full DPS");
+    full->setObjectName(QString("fullDps_%1").arg(i));
+    full->setToolTip(i == 0 ? QString("The main skill is always in the full DPS.")
+                            : QString("Include this skill's damage in the full DPS (worked out as if it were the main skill)."));
+    activeGrid->addWidget(full, i, 3);
+    activeFullDps_[i] = full;
+    connect(full, &QCheckBox::toggled, this, [this, i](bool on) {
+        if (updating_ || !build_ || i == 0) return;
+        nlohmann::json& active = arrayAt((*build_)["skills"], "active");
+        if (i >= static_cast<int>(active.size()) || !active[i].is_object()) return;
+        if (on) active[i]["full_dps"] = true;
+        else active[i].erase("full_dps");
+        emit changed();
+    });
+}
+
 void SkillsEditor::refreshAmmo() {
     if (!ammoBox_) return;
     const std::vector<int> open = build_ ? HeroEditor::ammoSlotsOf(*build_) : std::vector<int>{};
@@ -655,22 +674,7 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
             return i < static_cast<int>(active.size()) && active[i].is_object() ? &active[i] : nullptr;
         });
         activeGrid->addWidget(withModifiedLevel(activeLevel_[i]), i, 2);
-        // Full DPS: a skill that deals the damage without being the main skill (the main skill kept to trigger
-        // something, e.g. Kitty Express) adds its DPS, worked out as if it were the main skill.
-        auto* full = new QCheckBox("Full DPS");
-        full->setObjectName(QString("fullDps_%1").arg(i));
-        full->setToolTip(i == 0 ? QString("The main skill is always in the full DPS.")
-                                : QString("Include this skill's damage in the full DPS (worked out as if it were the main skill)."));
-        activeGrid->addWidget(full, i, 3);
-        activeFullDps_[i] = full;
-        connect(full, &QCheckBox::toggled, this, [this, i](bool on) {
-            if (updating_ || !build_ || i == 0) return;
-            nlohmann::json& active = arrayAt((*build_)["skills"], "active");
-            if (i >= static_cast<int>(active.size()) || !active[i].is_object()) return;
-            if (on) active[i]["full_dps"] = true;
-            else active[i].erase("full_dps");
-            emit changed();
-        });
+        addSlotChecks(i, activeGrid);
         activeGrid->setColumnStretch(1, 1);
         skillGroup_->addButton(pick, i);
         activeSlots_[i] = combo;

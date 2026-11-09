@@ -149,6 +149,14 @@ void LoadContext::lifeAndManaStates() {
         const EvalContext character{0, 0, &b.config, "", nullptr};
         const Defences d = calculateDefences(b);
         const double lifeLost = b.config.var("life lost").value_or(d.sealedLifePercent);
+        auto named = [&](const char* flag) {   // in the Config's flags or flags_off
+            for (const char* list : {"flags", "flags_off"})
+                for (const auto& f : arr(cfg, list))
+                    if (f.is_string() && f.get<std::string>() == flag) return true;
+            return false;
+        };
+        b.lowLifeSet = named("low life") || b.config.var("life lost").has_value();
+        b.fullLifeSet = named("full life") || b.config.var("life lost").has_value();
         b.config.flags.try_emplace("full life", 100.0 - lifeLost >= kFullPercent);
         b.config.flags.try_emplace("low life", 100.0 - lifeLost < kLowPercent ||
                                                    (lifeLost > 0.0 && b.mods.flag("NonFullLifeIsLow", character)));
