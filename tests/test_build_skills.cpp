@@ -1,0 +1,1036 @@
+// Build tests: skill mechanics (spells, channels, projectiles, sentries, Terra, Tangles, Spell Burst and Ripple, triggers, Mobility and Focus skills, Energy).
+#include "build_fixtures.h"
+
+using namespace tob;
+using namespace buildtest;
+using Catch::Approx;
+
+// True Flame Immolation cannot be cast as a Tangle (owner, 2026-11-08): Spell Tangle adds only its "+27.9% additional
+// damage" (Lv. 20 with Mia's level bonuses), so her Acquaintance's Dormant Entanglement has no inactivated Tangle to
+// count (it read 7.02T, x1.40 more, when the skill was tangled).
+TEST_CASE("Spell Tangle on True Flame Immolation adds only its additional damage") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    build["skills"]["active"][0]["supports"][0] = {{"name", "Spell Tangle"}, {"level", 20}};
+    const BuildState b = loadBuild(gameData(), build);
+    CHECK_FALSE(b.main.spellTangle);
+    CHECK_FALSE((b.main.tags & bit(SkillTag::Tangle)) != 0);
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    CHECK(r.tangles == Approx(1.0));
+    CHECK(r.dps == Approx(3.920e12 * 1.279).epsilon(0.005));
+}
+
+// Its "-20% additional ... Sealed Mana Compensation" changes nothing here: the boots' aura seals no Mana.
+TEST_CASE("The Spell Amp Sequence scales a Precise Spell Amplification") {
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    const double plain = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    for (auto& item : build["items"]) {
+        if (item["slot"] != "Off Hand") continue;
+        item["lines"].push_back("+120% Spell Amplification Aura");
+        item["lines"].push_back("-20% additional Spell Amplification Sealed Mana Compensation");
+    }
+    const BuildState b = loadBuild(gameData(), build);
+    for (const LineReport& l : b.lines)
+        if (l.source.starts_with("Gear: Off Hand")) CHECK(l.ok);
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * 2.02 / 1.54).epsilon(0.002));
+}
+
+TEST_CASE("Channelling: held stacks at max, Beams spend them and start again from 1 + Min") {
+    auto channel = [](const std::string& skill, std::initializer_list<const char*> lines,
+                      const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    auto bolt = [&](std::initializer_list<const char*> lines) { return channel("Test Bolt", lines); };
+    const double base = bolt({}).hitDps;
+
+    // Kept stacks sit at max (5): +50%.
+    CHECK(channel("Test Channel", {}).hitDps == Approx(base * 1.5));
+    // +2 Max: 7 stacks, and the per-additional-max line counts the 2.
+    CHECK(channel("Test Channel", {"+2 Max Channeled Stacks"}).hitDps == Approx(base * 1.7));
+    CHECK(channel("Test Channel", {"+2 Max Channeled Stacks",
+                                   "+10% additional damage for every +1 additional Max Channeled Stack(s)"}).hitDps ==
+          Approx(base * 1.7 * 1.2));
+    // Min does nothing for kept stacks.
+    CHECK(channel("Test Channel", {"+2 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.5));
+    // Config sets the current stacks.
+    CHECK(channel("Test Channel", {}, {{"channeled stacks", 2}}).hitDps == Approx(base * 1.2));
+    // Time spent channelling is unlimited on the dummy.
+    CHECK(channel("Test Channel", {"+9% additional damage for every 1 s spent channeling, up to 3 time(s)"}).hitDps ==
+          Approx(base * 1.5 * 1.27));
+
+    // A Beam rises from 1 to 5 and spends them: 3 on average. +2 Min: rounds start at 3, so 4 on average.
+    CHECK(channel("Test Beam", {}).hitDps == Approx(base * 1.3));
+    CHECK(channel("Test Beam", {"+2 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.4));
+    // Spells hitting at their own rate (2 casts/s here; base is one 100-damage hit per cast).
+    const double perHit = base / 2.0;
+    CHECK(channel("Thundercloud", {}).hitDps == Approx(perHit * 5.0));                              // 1 hit/s per stack
+    CHECK(channel("Thundercloud", {"+6 Max Channeled Stacks"}).hitDps == Approx(perHit * 9.0));     // max at 9
+    CHECK(channel("Thundercloud", {"+100% Cast Speed"}).hitDps == Approx(perHit * 5.0));            // not cast speed
+    CHECK(channel("Ring of Blades", {}).hitDps == Approx(perHit * 5.0));                            // 5 blades, 1 hit/s each
+    CHECK(channel("Ring of Blades", {}, {{"ring of blades hits per blade", 2.0}}).hitDps == Approx(perHit * 10.0));
+    CHECK(channel("Howling Gale", {}).hitDps == Approx(perHit * 1.5));
+    CHECK(channel("Howling Gale", {"+100% Cast Speed"}).hitDps == Approx(perHit * 3.0));
+    // Beams: the beam every round, the at-max part once per 5 rounds; Icebound's Icy Blades are 2 projectiles, the
+    // second at 35%.
+    CHECK(channel("Scorching Beam", {}).hitDps == Approx(perHit * (2.0 + 2.0 / 5.0 * 3.0)));
+    CHECK(channel("Icebound Beam", {}).hitDps == Approx(perHit * (2.0 + 2.0 / 5.0 * 3.0 * 1.35)));
+
+    // Min caps at Max - 1 and the rest is excess (owner): +5 Min with Max 5 is 1 excess, and a Beam is at max every round.
+    const char* perExcess = "+26% additional Channeled Skill Damage for every 1 excess stack of Min Channeled Stacks";
+    const char* atLeast2 = "+50% additional Channeled Skill Damage when there are at least 2 excess stack(s) of Min Channeled Stacks";
+    CHECK(channel("Test Channel", {"+5 to the Min Channeled Stacks", perExcess, atLeast2}).hitDps ==
+          Approx(base * 1.5 * 1.26));
+    CHECK(channel("Test Channel", {"+6 to the Min Channeled Stacks", perExcess, atLeast2}).hitDps ==
+          Approx(base * 1.5 * 1.52 * 1.5));
+    CHECK(channel("Test Channel", {"+4 to the Min Channeled Stacks", perExcess}).hitDps == Approx(base * 1.5));
+    CHECK(channel("Test Beam", {"+5 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.5));
+    // Min caps at Max - 1: +4 Min already starts a Beam at max, so it is at max (and spends) every round.
+    CHECK(channel("Test Beam", {"+4 to the Min Channeled Stacks"}).hitDps == Approx(base * 1.5));
+
+    // Whirlwind spends its stacks too, though it is not a Beam (owner): every round sweeps (100%), and the round at
+    // max (one in 5) also has the 20% chance of a 400% Steep Strike; its stacks average 3 (+30%).
+    const double strike = channel("Test Strike", {}).hitDps;   // 200% weapon damage, same attack speed
+    CHECK(channel("Whirlwind", {}).hitDps == Approx(strike / 2.0 * (1.0 + 0.04 * 4.0) * 1.3));
+    CHECK(channel("Whirlwind", {"+4 to the Min Channeled Stacks"}).hitDps ==
+          Approx(strike / 2.0 * (1.0 + 0.2 * 4.0) * 1.5));
+
+    // Beam reaps once per trip to max: 2 rounds/s over 5 rounds, or 3 rounds with +2 Min.
+    const double wilt = 20 * 3 * 0.7;
+    const char* reap = "Reaps enemies within the Beam Area, dealing 0.5s of Damage Over Time.";
+    CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap}).reapingDps ==
+          Approx(0.5 * wilt * 1.3 * 0.4));
+    CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap,
+                                "+2 to the Min Channeled Stacks"}).reapingDps == Approx(0.5 * wilt * 1.4 * 2.0 / 3.0));
+    CHECK(channel("Test Channel", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap}).reapingDps == 0.0);
+    // +4 Min: at max every round, so a reap every cast.
+    CHECK(channel("Test Beam", {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance", reap,
+                                "+4 to the Min Channeled Stacks"}).reapingDps == Approx(0.5 * wilt * 1.5 * 2.0));
+}
+
+TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with a Shotgun Effect") {
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines,
+                  const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Without a Shotgun Effect only one of the 3 projectiles hits the dummy.
+    const double arrow = run("Test Arrow", {}).hitDps;
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity"}).hitDps == Approx(arrow));
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity"}).projectiles == 1.0);
+    // With one (70% falloff) all 3 hit, later ones at 30%; Config caps how many land.
+    CHECK(run("Test Volley", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.6));
+    CHECK(run("Test Volley", {"+2 Projectile Quantity"}, {{"projectiles hitting the dummy", 2}}).hitDps == Approx(arrow * 1.3));
+    // A support can grant the Shotgun Effect.
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect. The Shotgun Effect falloff "
+                                                      "coefficient is 70%, but it has a shorter range"}).hitDps ==
+          Approx(arrow * 1.6));
+    // The falloff applies to ailment damage too (in-game tooltip), which matters for Wilt's independent stacks: three
+    // projectiles apply three stacks, worth 1.6 / 3 each. Ignite keeps its strongest, full-damage instance (owner).
+    const char* wilt[] = {"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"};
+    CHECK(ailmentDps(run("Test Volley", {wilt[0], wilt[1], "+2 Projectile Quantity"}), "wilt") ==
+          Approx(ailmentDps(run("Test Volley", {wilt[0], wilt[1]}), "wilt") * 1.6));
+    const char* ignite[] = {"Adds 10 - 30 Base Ignite Damage", "+100% Ignite chance"};
+    CHECK(ailmentDps(run("Test Volley", {ignite[0], ignite[1], "+2 Projectile Quantity"}), "ignite") ==
+          Approx(ailmentDps(run("Test Volley", {ignite[0], ignite[1]}), "ignite")));
+    // A support without a number: later hits at 36% (in-game tooltip); "-20% base damage coefficient for subsequent
+    // effects" multiplies it (owner's reading): 36% x 0.8.
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect"}).hitDps ==
+          Approx(arrow * (1.0 + 2.0 * 0.36)));
+    CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect",
+                             "-20% base damage coefficient for subsequent effects of Shotgun Effect for the supported skill"})
+              .hitDps == Approx(arrow * (1.0 + 2.0 * 0.288)));
+    // A fixed count from the card ignores Projectile Quantity: 2 projectiles, the second at 50%.
+    CHECK(run("Test Spikes", {}).hitDps == Approx(arrow * 1.5));
+    CHECK(run("Test Spikes", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.5));
+}
+
+TEST_CASE("Released channels and Demolisher Charge") {
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double per100 = run("Test Strike", {}).hitDps / 2.0;   // 1.8 attacks/s, Test Strike deals 200%
+    // A cycle is 5 rounds + the release: 6 attacks, 3.33 s at 1.8/s. A charge restores in 3 s, counted only while the
+    // skill has none: consumed at a channel's start every cycle.
+    // Savage Charge: 5 Charges (100%) and a Savage Strike (600%, x1.9 with the charge) per 6 attacks.
+    CHECK(run("Savage Charge", {}).hitDps == Approx(per100 * (5.0 * 1.0 + 6.0 * 1.9) / 6.0));
+    // +100% Restoration Speed: still one charge per cycle.
+    CHECK(run("Savage Charge", {"+100% Demolisher Charge Restoration Speed"}).hitDps ==
+          Approx(per100 * (5.0 + 6.0 * 1.9) / 6.0));
+    // +100% Attack Speed: cycles of 1.67 s; a charge used at a start is back by the release but kept for the next
+    // start (owner), so every other cycle.
+    const SkillDpsResult fast = run("Savage Charge", {"+100% Attack Speed"});
+    CHECK(fast.hitDps == Approx(per100 * 2.0 * (5.0 + 6.0 * 1.45) / 6.0));
+    // Charged Pummel: nothing while channelling; the Pummel (400%) gets +70% per stack (x4.5 at 5) with a charge, and
+    // the charge brings an Electric Field: 30% every 0.3 s for 2 s + 0.2 s per stack = 10 ticks.
+    CHECK(run("Charged Pummel", {}).hitDps == Approx(per100 * (4.0 * 4.5 + 0.3 * 10.0) / 6.0));
+    // Inexhaustible Barrage: 1 + 5 waves of 1 + 5 projectiles (100%) on release.
+    CHECK(run("Inexhaustible Barrage", {}).hitDps == Approx(per100 * 36.0 / 6.0));
+    CHECK(run("Inexhaustible Barrage", {"+1 to the Min Channeled Stacks"}).hitDps == Approx(per100 * 36.0 / 5.0));
+    // Barrage waves (owner, 2026-11-01): "+1 to Barrage Skill Total Waves" at its chance (ASSUMED: no more past 100%);
+    // "+60% damage increase per wave" averages +150% increased over 6 waves.
+    CHECK(run("Inexhaustible Barrage", {"+125% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"}).hitDps ==
+          Approx(per100 * 42.0 / 6.0));
+    CHECK(run("Inexhaustible Barrage", {"+50% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"}).hitDps ==
+          Approx(per100 * 39.0 / 6.0));
+    CHECK(run("Inexhaustible Barrage", {"Barrage Skills +60% damage increase per wave"}).hitDps ==
+          Approx(run("Inexhaustible Barrage", {"+150% damage"}).hitDps));
+    CHECK(run("Test Strike", {"Barrage Skills +60% damage increase per wave"}).hitDps == Approx(per100 * 2.0));
+    // Other Demolisher skills consume a charge on a cast when they have one: casts 0.556 s apart and a 4 s restore
+    // put a charge on every 8th cast.
+    CHECK(run("Test Strike", {"This skill gains Demolisher Charge once every 4s.",
+                              "+100% additional Hit Damage when the skill consumes Demolisher Charge"}).hitDps ==
+          Approx(per100 * 2.0 * (1.0 + 1.0 / 8.0)));
+}
+
+TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max Spell Burst times") {
+    auto burst = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = burst({});
+    CHECK(plain.spellBurstsPerSecond == 0.0);
+
+    // 2 casts/s, 2 s recharge: every 4th cast bursts 3 times -> 1.5 normal + 1.5 burst casts/s.
+    const SkillDpsResult three = burst({"+3 Max Spell Burst"});
+    CHECK(three.spellBurstsPerSecond == Approx(0.5));
+    CHECK(three.hitDps == Approx(plain.hitDps * 1.5));
+
+    // Recharge 1 s: every 2nd cast bursts.
+    CHECK(burst({"+3 Max Spell Burst", "+100% Spell Burst Charge Speed"}).hitDps == Approx(plain.hitDps * 2.0));
+    // Recharge 1.33 s is not a whole number of casts: the burst waits for the 3rd cast.
+    CHECK(burst({"+3 Max Spell Burst", "+50% Spell Burst Charge Speed"}).spellBurstsPerSecond == Approx(2.0 / 3.0));
+    // Casting slower than the recharge bursts on every cast.
+    CHECK(burst({"+3 Max Spell Burst", "-75% Cast Speed"}).hitDps == Approx(plain.hitDps * 0.25 * 3));
+
+    // Burst-only hit damage scales the burst casts alone: 1.5 + 1.5 x 1.5 = 3.75 of 2 casts.
+    CHECK(burst({"+3 Max Spell Burst", "+50% additional Hit Damage for skills cast by Spell Burst"}).hitDps ==
+          Approx(plain.hitDps * 3.75 / 2));
+
+    // Burst casts roll ailments too: 3 casts/s x 1.5 s Wilt = 4.5 stacks.
+    CHECK(ailmentDps(burst({"+3 Max Spell Burst", "Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance"}), "wilt") ==
+          Approx(20 * 4.5 * 0.7));
+
+    // Owner, 2026-10-30. Lucky for casts by Spell Burst once a burst consumes at least 4 charges (the game's Chinese
+    // text): with 0-300 added, a roll averages 250, Lucky 300. At +4: 1.5 normal + 2 burst casts a second.
+    const char* lucky = "Damage becomes Lucky and at least 4 stack(s) of Spell Burst Charge is consumed when Spell Burst is activated";
+    const double four = burst({"+4 Max Spell Burst", "Adds 0 - 300 Cold Damage"}).hitDps;
+    CHECK(burst({"+4 Max Spell Burst", "Adds 0 - 300 Cold Damage", lucky}).hitDps == Approx(four * (1.5 + 2 * 1.2) / 3.5));
+    CHECK(burst({"+3 Max Spell Burst", "Adds 0 - 300 Cold Damage", lucky}).hitDps ==
+          Approx(burst({"+3 Max Spell Burst", "Adds 0 - 300 Cold Damage"}).hitDps));
+    // Charge on each cast adds to the recharge: 3 / (3 / 2 s + 0.5 x 2 casts/s) = 1.2 s, so every 3rd cast bursts.
+    CHECK(burst({"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill. Interval: 0.03s"})
+              .spellBurstsPerSecond == Approx(2.0 / 3.0));
+    // Halves the upper limit (ASSUMED: rounding down): 5 -> 2 casts a burst.
+    CHECK(burst({"+5 Max Spell Burst", "Halves Spell Burst Upper Limit"}).hitDps == Approx(plain.hitDps * 2.5 / 2));
+    // One crit stack per charge consumed, for 10 s, up to 10: 0.5 bursts/s x 3 charges x 10 s = 15 -> 10 (+400%);
+    // 1 charge a burst: 5 stacks (+200%). Spells start at 5%.
+    const char* crit = "When activating Spell Burst, +40% Spell Critical Strike Rating for every 1 Spell Burst Charge stack "
+                       "consumed. Lasts 10s. Stacks up to 10 times";
+    CHECK(burst({"+3 Max Spell Burst", crit}).critChance == Approx(0.05 * 5));
+    CHECK(burst({"+1 Max Spell Burst", crit}).critChance == Approx(0.05 * 3));
+    // "For every stack of Max Spell Burst" and "For every +40% Spell Burst Charge Speed" in front of the bonus.
+    CHECK(burst({"+3 Max Spell Burst", "For every stack of Max Spell Burst, +4% additional Spell Damage, up to +16% additional Spell Damage"})
+              .hitDps == Approx(three.hitDps * 1.12));
+
+    // tlidb's Chinese manual: skills with a cooldown, triggered skills and Combo skills cannot activate Spell Burst,
+    // unless a line lets them.
+    auto blocked = [](std::initializer_list<const char*> lines, void (*change)(BuildState&)) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        BuildState st = loadBuild(attackData(), build);
+        change(st);
+        return calculateMainSkillDps(st);
+    };
+    for (auto change : {+[](BuildState& st) { st.main.tags |= bit(SkillTag::Combo); },
+                        +[](BuildState& st) { st.main.autoCast = true; },
+                        +[](BuildState& st) { st.main.cardCooldown = 4.0; }}) {
+        CHECK(blocked({"+3 Max Spell Burst"}, change).spellBurstsPerSecond == 0.0);
+        CHECK(blocked({"+3 Max Spell Burst", "The supported skill can activate Spell Burst"}, change).spellBurstsPerSecond > 0.0);
+    }
+    // Triggered by Activation Medium: Burst Activation, it still bursts; Activation Medium: Spell Burst only triggers
+    // the skill when Spell Burst activates (owner).
+    // Burst Activation casts only when Spell Burst is full, and every cast bursts: 3 casts per 2 s recharge = 1.5 burst
+    // casts a second against 2 hand casts; Cast Speed does not count, Spell Burst Charge Speed does.
+    auto medium = +[](BuildState& st) { st.main.autoCast = st.main.triggerCanBurst = true; };
+    const SkillDpsResult triggered = blocked({"+3 Max Spell Burst"}, medium);
+    CHECK(triggered.spellBurstsPerSecond == Approx(0.5));
+    CHECK(triggered.castsPerSecond == Approx(0.5));
+    CHECK(triggered.hitDps == Approx(plain.hitDps * 0.75));
+    CHECK(blocked({"+3 Max Spell Burst", "+100% Cast Speed"}, medium).hitDps == Approx(triggered.hitDps));
+    CHECK(blocked({"+3 Max Spell Burst", "+100% Spell Burst Charge Speed"}, medium).hitDps == Approx(triggered.hitDps * 2));
+    CHECK(blocked({"+3 Max Spell Burst", "+50% additional Hit Damage for skills cast by Spell Burst"}, medium).hitDps ==
+          Approx(triggered.hitDps * 1.5));
+    // Charge on cast, once per trigger (ASSUMED): 3 x t = 3 / 2 s + 0.5 x t -> t = 0.6 triggers a second.
+    CHECK(blocked({"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill. Interval: 0.03s"},
+                  medium).spellBurstsPerSecond == Approx(0.6));
+    for (const char* mediumName : {"Activation Medium: Burst Activation", "Activation Medium: Spell Burst"}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["active"][0]["supports"] = {{{"name", mediumName}}};
+        const BuildState st = loadBuild(attackData(), build);
+        CHECK(st.main.autoCast);
+        CHECK(st.main.triggerCanBurst == (std::string_view(mediumName) == "Activation Medium: Burst Activation"));
+    }
+}
+
+TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
+    // Frost Core (tlidb): one hit every 1 s, base 1 Sentry. Cast Speed only places it.
+    auto core = [](std::initializer_list<const char*> lines, nlohmann::json supports = nlohmann::json::array()) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Frost Core";
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = "Frost Core";
+        skill["supports"] = supports;
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"] = nlohmann::json::array({ring});
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const SkillDpsResult one = core({});
+    CHECK(one.castsPerSecond == Approx(1.0));
+    CHECK(core({"Max Sentry Quantity +1"}).castsPerSecond == Approx(2.0));
+    CHECK(core({"Max Sentry Quantity +1"}).hitDps == Approx(one.hitDps * 2.0));
+    CHECK(core({"Max Sentry Quantity +5"}).castsPerSecond == Approx(4.0));   // the map's cap
+    CHECK(core({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(1.5));
+    CHECK(core({"+50% additional Sentry Skill Cast Frequency"}).castsPerSecond == Approx(1.5));
+    CHECK(core({"+100% Cast Speed"}).castsPerSecond == Approx(1.0));
+    // Co-resonance: all of the increased Cast Speed and half of the additional.
+    const char* coResonance = "Cast Speed bonus and 50% of additional bonus are also applied to Spell Sentries' Cast Frequency";
+    CHECK(core({"+100% Cast Speed", coResonance}).castsPerSecond == Approx(2.0));
+    CHECK(core({"+100% additional Cast Speed", coResonance}).castsPerSecond == Approx(1.5));
+    // Multifaceted Guard: +1 Sentry up at once (the Chinese: 数量上限) and +20% additional damage.
+    const SkillDpsResult guard = core({}, nlohmann::json::array({nlohmann::json{{"name", "Multifaceted Guard"}}}));
+    CHECK(guard.castsPerSecond == Approx(2.0));
+    CHECK(guard.hitDps == Approx(one.hitDps * 2.0 * 1.2));
+    // Sentry Modification: one more placed per cast does nothing once they are all up; +25% additional Cast Frequency.
+    CHECK(core({}, nlohmann::json::array({nlohmann::json{{"name", "Sentry Modification"}}})).castsPerSecond == Approx(1.25));
+    // "If Sentry Skill has been cast recently" is on by default, "not used in the last 1 s" off (Config, owner).
+    CHECK(core({"+30% additional Sentry Damage if Sentry Skill has been cast recently"}).hitDps == Approx(one.hitDps * 1.3));
+    CHECK(core({"+10% additional Sentry Damage if Sentry Skill is not used in the last 1 s"}).hitDps == Approx(one.hitDps));
+    {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Frost Core";
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = "Frost Core";
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                               {"lines", {"+30% additional Sentry Damage if Sentry Skill has been cast recently",
+                                          "+10% additional Sentry Damage if Sentry Skill is not used in the last 1 s"}}};
+        build["items"] = nlohmann::json::array({ring});
+        CHECK(calculateMainSkillDps(loadBuild(gameData(), build)).hitDps == Approx(one.hitDps * 1.3));
+        build["config"]["flags_off"] = nlohmann::json::array({"sentry skill cast recently"});
+        CHECK(calculateMainSkillDps(loadBuild(gameData(), build)).hitDps == Approx(one.hitDps * 1.1));
+    }
+    // No Spell Burst unless "Sentries can activate Spell Burst".
+    CHECK(core({"+3 Max Spell Burst"}).spellBurstsPerSecond == 0.0);
+    CHECK(core({"+3 Max Spell Burst", "Sentries can activate Spell Burst"}).spellBurstsPerSecond > 0.0);
+
+    // Attack Sentries (Ghost Blade Einherjar): the weapon's attack speed (1.5 x 1.2 gear = 1.8) is the base, Attack
+    // Speed does not count, Cast Frequency does. Its card lets it Multistrike (+100% chance: 2 attacks per chain).
+    auto blade = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Ghost Blade Einherjar";
+        build["skills"]["active"][0]["name"] = "Ghost Blade Einherjar";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const SkillDpsResult ghost = blade({});
+    CHECK(ghost.multistrikeAttacks == Approx(2.0));
+    // A chain's damage: the blade (93%) on each attack, with its multiplier, and the Explosion (185%) once, on the last
+    // attack (owner, 2026-10-30: the max Multistrike Count is wherever the chain ends).
+    auto chain = [](double all, double last) { return 93.0 * all + 185.0 * last; };
+    CHECK(blade({"+100% Attack Speed"}).hitDps == Approx(ghost.hitDps));
+    // 1.8 a second, 2 attacks a chain, the follow-up at +20% speed: 3.6 / (1 + 1 / 1.2); with +50% Cast Frequency
+    // 2.7, the follow-up at 1.7 / 1.5 of it: 5.4 / (1 + 1.5 / 1.7).
+    CHECK(ghost.castsPerSecond == Approx(3.6 / (1.0 + 1.0 / 1.2)));
+    CHECK(blade({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(5.4 / (1.0 + 1.5 / 1.7)));
+    // Its card: "Multistrikes deal 15% increasing damage for every 1 Sentry(ies) deployed": a chain deals 1 + 1.15 with
+    // one Sentry, 1 + 1.30 with two.
+    CHECK(blade({"Max Sentry Quantity +1"}).hitDps == Approx(ghost.hitDps * 2.0 * chain(2.30, 1.30) / chain(2.15, 1.15)));
+    // "Can only attack again 1 s after launching a Multistrike": a chain sped up to 0.88 s (follow-up at +70%) still
+    // waits 1 s, so 2 attacks a second.
+    CHECK(blade({"+50% Attack Speed when performing Multistrikes"}).castsPerSecond == Approx(2.0));
+    // "+60% additional damage for deployed Sentries when they Multistrike": the extra attack only (tlidb manual).
+    CHECK(blade({"+60% additional damage for deployed Sentries when they Multistrike"}).hitDps ==
+          Approx(ghost.hitDps * chain(1.0 + 1.15 * 1.6, 1.15 * 1.6) / chain(2.15, 1.15)));
+    // The Explosion's share: 185 x 1.15 of the chain.
+    const auto explosion = std::find_if(ghost.components.begin(), ghost.components.end(),
+                                        [](const auto& c) { return c.name == "explosion"; });
+    REQUIRE(explosion != ghost.components.end());
+    CHECK(explosion->dps == Approx(ghost.hitDps * 185.0 * 1.15 / chain(2.15, 1.15)));
+}
+
+TEST_CASE("Sentry supports: Lone Vanguard, Ghost Blade's Heroes, Arrow Einherjar's Advancement and Arrowstorm") {
+    auto with = [](const char* skillName, bool attack, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attack ? attackBuild(false, false) : nlohmann::json::object();
+        build["skills"]["main"] = skillName;
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = skillName;
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        if (!build.contains("items")) build["items"] = nlohmann::json::array();
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    // Harmonious Field (owner, 2026-10-30): channelled to max (5 stacks) and recast before its 9 s end: Euphoria's +12%
+    // additional Sentry damage, x(1 + 5 x 33%) Empower Effect, up all the time; Haze's +30% Empower Skill Effect on top.
+    auto field = [](const char* mainSkill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = mainSkill;
+        build["skills"]["active"] = nlohmann::json::array({nlohmann::json{{"name", mainSkill}}, nlohmann::json{{"name", "Harmonious Field"}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"] = nlohmann::json::array({ring});
+        return calculateMainSkillDps(loadBuild(gameData(), build)).hitDps;
+    };
+    const double frost = with("Frost Core", false, {}).hitDps;
+    CHECK(field("Frost Core", {}) == Approx(frost * (1.0 + 0.12 * 2.65)));
+    CHECK(field("Frost Core", {"+30% Empower Skill Effect for Harmonious Field"}) == Approx(frost * (1.0 + 0.12 * 1.3 * 2.65)));
+    CHECK(field("Frost Core", {"+1 Max Channeled Stacks"}) == Approx(frost * (1.0 + 0.12 * 2.98)));
+    // Only Sentries take it.
+    CHECK(field("Split Firebolt", {}) == Approx(with("Split Firebolt", false, {}).hitDps));
+
+    // Lone Vanguard: one Sentry whatever the Max Sentry Quantity; +75% additional hit damage for each Max Sentry Quantity
+    // (the card's 1 and the bonuses), and its distance bonus in full (ASSUMED: the Sentry is placed at the dummy).
+    constexpr const char* kOnlyOne = "The supported skill can only deploy 1 Sentry(ies)";
+    constexpr const char* kPerQuantity = "For every +1 Max Sentry Quantity, +75% additional Hit Damage for the supported "
+                                         "skill (Sentry Skills have +1 Max Sentry Quantity by default)";
+    const SkillDpsResult core = with("Frost Core", false, {});
+    CHECK(with("Frost Core", false, {"Max Sentry Quantity +2", kOnlyOne}).castsPerSecond == Approx(1.0));
+    CHECK(with("Frost Core", false, {kPerQuantity}).hitDps == Approx(core.hitDps * 1.75));
+    CHECK(with("Frost Core", false, {"Max Sentry Quantity +2", kOnlyOne, kPerQuantity}).hitDps == Approx(core.hitDps * 3.25));
+    CHECK(with("Frost Core", false, {"Damage dealt by Sentries deployed by the supported skill is additionally increased "
+                                     "based on the distance between them and the enemy, up to +38% additional damage to "
+                                     "enemies in proximity"})
+              .hitDps == Approx(core.hitDps * 1.38));
+
+    // Ghost Blade Einherjar's Heroes: the card's 15% increment per Sentry, x1.12 per Sentry: one chain 1 + 1.168.
+    const SkillDpsResult ghost = with("Ghost Blade Einherjar", true, {});
+    CHECK(with("Ghost Blade Einherjar", true,
+               {"+12% additional Multistrike Damage Increment for every 1 Sentry(ies) deployed by the supported skill"})
+              .hitDps == Approx(ghost.hitDps * (93.0 * 2.168 + 185.0 * 1.168) / (93.0 * 2.15 + 185.0 * 1.15)));
+    // With Erika's Stalker at 6 stacks (+78% on Multistrike attacks) and Cat's Punches' +2 initial count, the card's 2
+    // attacks are both at the max count (1): both deal x1.15 x 1.78 and both explode (owner, 2026-10-30, ASSUMED until
+    // tested), where without the initial count only the second does.
+    constexpr const char* kStalker = "Gains 1 stack of Stalker for every 1 m of movement";
+    constexpr const char* kVision = "At Max Multistrike Count, +1 to Max Stalker Stacks, up to +3 , until Stalker ends";
+    const double stalkerOnly = with("Ghost Blade Einherjar", true, {kStalker, kVision}).hitDps;
+    const double atMax = 1.15 * 1.78;
+    CHECK(with("Ghost Blade Einherjar", true,
+               {kStalker, kVision, "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker"})
+              .hitDps == Approx(stalkerOnly * (93.0 + 185.0) * 2.0 * atMax / (93.0 * (1.0 + atMax) + 185.0 * atMax)));
+    // Unbroken: no Explosion (and no wait after a chain, which this one does not reach: 1.02 s a chain).
+    const double ghostChain = 93.0 * 2.15 + 185.0 * 1.15;
+    CHECK(with("Ghost Blade Einherjar", true,
+               {"Sentries deployed by the supported skill no longer stop after performing a Multistrike and no longer "
+                "cause explosions"})
+              .hitDps == Approx(ghost.hitDps * 93.0 * 2.15 / ghostChain));
+    // Prestige: +0.3% additional Explosion damage per 1% of the Sentry's chance (the card's 100%): x1.3.
+    CHECK(with("Ghost Blade Einherjar", true,
+               {"0.3% additional Detonation Hit Damage for every 1% Multistrike chance of the Sentry deployed by the "
+                "supported skill. Stacks up to 200 time(s)"})
+              .hitDps == Approx(ghost.hitDps * (93.0 * 2.15 + 185.0 * 1.15 * 1.3) / ghostChain));
+    // Its card converts the Physical Damage to Erosion: Erosion bonuses count.
+    CHECK(with("Ghost Blade Einherjar", true, {"+50% Erosion Damage"}).hitDps == Approx(ghost.hitDps * 1.5));
+
+    // Arrow Einherjar: its buff (+8% additional Sentry Damage, multiplying, per stack) at max, 5 stacks, 10 with
+    // Advancement; Arrowstorm's +1 Base Projectile Quantity counts though Projectile Quantity bonuses do not: 4 arrows
+    // instead of 3 at the card's 70% Shotgun falloff, 1 + 3 x 0.3 hits instead of 1 + 2 x 0.3.
+    const SkillDpsResult arrow = with("Arrow Einherjar", true, {});
+    CHECK(with("Arrow Einherjar", true, {"+5 buff stack upper limit for Sentries deployed by the supported skill"}).hitDps ==
+          Approx(arrow.hitDps * std::pow(1.08, 5)));
+    CHECK(with("Arrow Einherjar", true, {"+1 Projectile Quantity"}).hitDps == Approx(arrow.hitDps));
+    CHECK(with("Arrow Einherjar", true,
+               {"+1 Base Projectile Quantity when the Sentries deployed by the supported skill reach max buffs"})
+              .hitDps == Approx(arrow.hitDps * 1.9 / 1.6));
+}
+
+TEST_CASE("Forking Thunder: forked projectiles miss the dummy but feed the lines that count them") {
+    auto thunder = [](std::initializer_list<const char*> lines, nlohmann::json traits = nullptr) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Forking Thunder";
+        nlohmann::json skill = nlohmann::json::object();
+        skill["name"] = "Forking Thunder";
+        build["skills"]["active"] = nlohmann::json::array({skill});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"] = nlohmann::json::array({ring});
+        if (!traits.is_null()) build["traits"] = traits;
+        return loadBuild(gameData(), build);
+    };
+    const SkillDpsResult plain = calculateMainSkillDps(thunder({}));
+    // The spear hits with both forks left (owner): Disintegration's bonus twice.
+    CHECK(calculateMainSkillDps(thunder({"+20% additional Hit Damage for each remaining fork"})).hitDps ==
+          Approx(plain.hitDps * 1.4));
+    // 2 + 4 forked projectiles a cast (the spear not counted, owner), 1.25 casts a second, 4 s: 30 -> +90%.
+    const char* generated = "+3% additional Projectile Damage for each Projectile generated by this skill recently, up to +120%";
+    CHECK(calculateMainSkillDps(thunder({generated})).hitDps == Approx(plain.hitDps * 1.9));
+    // +1 Projectile Quantity: 3 + 9 a cast, 60 -> capped at +120%. The spear itself stays one.
+    const SkillDpsResult more = calculateMainSkillDps(thunder({generated, "+1 Projectile Quantity"}));
+    CHECK(more.hitDps == Approx(plain.hitDps * 2.2));
+    CHECK(more.hitsPerCast == Approx(plain.hitsPerCast));
+    // Alternate Spacetime Youga's entry, two sentences run together in tlidb's data, reads as two lines.
+    const BuildState youga = thunder({}, {{"tree", "The_Ultimate_One"}});
+    int selvesLines = 0;
+    for (const LineReport& l : youga.lines)
+        if (l.source == "Alternate Spacetime Youga") {
+            ++selvesLines;
+            CHECK(l.ok);
+        }
+    CHECK(selvesLines == 2);
+    // Its "+50% additional Projectile Speed" is an additional bonus that Selves effect does not scale.
+    bool speed = false;
+    for (const Mod& m : youga.mods.mods())
+        if (m.source == "Alternate Spacetime Youga" && m.stat == "ProjectileSpeed") {
+            speed = true;
+            CHECK(m.type == ModType::Additional);
+            CHECK(m.value == Approx(50));
+            CHECK(m.effectStat.empty());
+        }
+    CHECK(speed);
+}
+
+TEST_CASE("Terra: a cast consumes the charges restored during one Terra, +26% each, added together") {
+    // tlidb manual + owner: charges add up, the bonus lasts the whole Terra, a recast replaces the Terra.
+    const SkillDpsResult plain = skillWith("Test Terra", {});
+    REQUIRE(plain.dps > 0.0);
+    const double perCharge = plain.dps / 1.26;   // 1 charge by default; 3 charges add up to +78%
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +2"}).dps == Approx(perCharge * 1.78));
+    // 21 max, but a 6 s Terra restores only 12 at 0.5 s each.
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20"}).dps == Approx(perCharge * (1 + 0.26 * 12)));
+    // Faster restoring: 0.25 s, 24 restored, capped at 21. Longer Terra: 9 s, 18 restored.
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20", "+100% Terra Charge Recovery Speed"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 21)));
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20", "+50% Terra Skill Duration"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 18)));
+    // Kingly Armor sets the speed instead: 50% of default is a 1 s restore, 6 per Terra.
+    CHECK(skillWith("Test Terra", {"Max Terra Charge Stacks +20", "+100% Terra Charge Recovery Speed",
+                                   "Terra Charge's Restoration Speed is set to 50% of the default value"}).dps ==
+          Approx(perCharge * (1 + 0.26 * 6)));
+    // The Config sets the count.
+    CHECK(skillWith("Test Terra", {}, {{"terra charges consumed", 0}}).dps == Approx(perCharge));
+}
+
+TEST_CASE("Flame Jet's Fire Bombs, Storm Field's Currents targets, Nether Grasp, Voltaic Ripple, Tidewell's Slow") {
+    // Flame Jet (owner): 2 Fire Bombs land with each eruption (the eruption's own hit too, ASSUMED): 10 + 2 x 100,
+    // twice a second. Storm Field: the dummy and you are 2 Currents targets (+6%), no Thunderstrike.
+    const SkillDpsResult jet = skillWith("Test Jet", {});
+    const SkillDpsResult field = skillWith("Test Field", {});
+    CHECK(jet.castsPerSecond == Approx(2.0));
+    CHECK(field.castsPerSecond == Approx(1.0));
+    CHECK(jet.hitDps / field.hitDps == Approx(210.0 * 2 / (100.0 * 1.06)));
+    // 3 targets: the Thunderstrike joins (100 + 200) and +9%; the boost stops at 8 targets.
+    CHECK(skillWith("Test Field", {}, {{"currents targets", 3}}).hitDps == Approx(field.hitDps * 3 * 1.09 / 1.06));
+    CHECK(skillWith("Test Field", {}, {{"currents targets", 12}}).hitDps == Approx(field.hitDps * 3 * 1.24 / 1.06));
+    // Nether Grasp hits every 0.5 s whatever the Cast Speed (owner).
+    CHECK(skillWith("Test Grasp", {}).castsPerSecond == Approx(2.0));
+    CHECK(skillWith("Test Grasp", {"+50% Cast Speed"}).castsPerSecond == Approx(2.0));
+    // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% with Lucky Damage (owner).
+    const double ripple = skillWith("Test Ripple", {}).dps;
+    CHECK(skillWith("Test Ripple", {"Lucky Damage"}).dps == Approx(ripple * 7 / 6));
+    // Tidewell: +5% additional Hit Damage per Slow stack, the dummy at 5 (owner).
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    const char* slow = "This skill deals +5% additional Hit Damage to an enemy for every stack of Slow that enemy has";
+    CHECK(skillWith("Test Bolt", {slow}).hitDps == Approx(bolt * 1.25));
+    CHECK(skillWith("Test Bolt", {slow}, {{"slow stacks", 2}}).hitDps == Approx(bolt * 1.10));
+    // Barrage Wave Interval shortens a Barrage Terra's waves (owner).
+    CHECK(skillWith("Test Star", {"-50% Barrage Wave Interval"}).castsPerSecond == Approx(2.5));
+}
+
+TEST_CASE("Thunder Core's Jumps, Formation Breaker and Origin Tartarus's Sentry lines") {
+    // Owner, 2026-10-30.
+    auto run = [](const char* skill, std::initializer_list<const char*> lines, nlohmann::json config = nlohmann::json::object()) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = skill;
+        build["skills"]["active"] = nlohmann::json::array({nlohmann::json{{"name", skill}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"] = nlohmann::json::array({ring});
+        if (!config.empty()) build["config"] = config;
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const nlohmann::json numbed = {{"flags", {"numbed"}}};
+    // Thunder Core: no Jumps of its own; each one hits the dummy again at its card's 70% falloff (the player by the Sentry).
+    const SkillDpsResult thunder = run("Thunder Core", {});
+    CHECK(thunder.hitsPerCast == Approx(1.0));
+    CHECK(run("Thunder Core", {"+4 Jumps for the supported skill"}).hitDps == Approx(thunder.hitDps * 2.2));
+    // Augmentation: x1.08 for every Jump, multiplying.
+    CHECK(run("Thunder Core", {"+4 Jumps for the supported skill",
+                               "+8% additional Hit Damage (multiplies) for the supported skill for every Jump"})
+              .hitDps == Approx(thunder.hitDps * 2.2 * std::pow(1.08, 4)));
+    // Lightning Lasso: no Jumps; 2 bolts, 3 at a Numbed dummy, the later ones at 30%.
+    constexpr const char* kLasso = "The supported skill cannot Jump, launches 2 bolt(s) of lightning in its base state, and "
+                                   "launches 1 additional bolt of lightning at Numbed enemies within 10m nearby, up to "
+                                   "4 bolts of lightning";
+    CHECK(run("Thunder Core", {kLasso, "+4 Jumps for the supported skill"}).hitsPerCast == Approx(1.3));
+    CHECK(run("Thunder Core", {kLasso}, numbed).hitsPerCast == Approx(1.6));
+    // Electric Field: the Numbed dummy, +6% additional Cast Frequency.
+    constexpr const char* kField = "For each Numbed enemy within 10m of a Sentry generated by this skill, +6% additional "
+                                   "Sentry Cast Frequency. Stacks up to 8 time(s)";
+    CHECK(run("Thunder Core", {kField}).castsPerSecond == Approx(thunder.castsPerSecond));
+    CHECK(run("Thunder Core", {kField}, numbed).castsPerSecond == Approx(thunder.castsPerSecond * 1.06));
+
+    // Formation Breaker: the dummy by the Sentries takes +30%; no Sentries, nothing.
+    const SkillDpsResult frost = run("Frost Core", {});
+    CHECK(run("Frost Core", {"+30% additional damage taken by enemies in proximity to Sentries"}).hitDps == Approx(frost.hitDps * 1.3));
+    const double bolt = run("Split Firebolt", {}).hitDps;
+    CHECK(run("Split Firebolt", {"+30% additional damage taken by enemies in proximity to Sentries"}).hitDps == Approx(bolt));
+    // Its Demolisher Charge every 0.25 s of Sentry casts: at 1 cast a second every cast consumes one; at 6 a second
+    // (4 Sentries, +50% Cast Frequency) 4 of every 6.
+    constexpr const char* kCharge = "Gains Demolisher Charge when using Sentry Skills. Interval: 0.25s";
+    constexpr const char* kConsumed = "+40% additional skill damage when Demolisher Charge is consumed";
+    CHECK(run("Frost Core", {kCharge, kConsumed}).hitDps == Approx(frost.hitDps * 1.4));
+    const SkillDpsResult fast = run("Frost Core", {"Max Sentry Quantity +3", "+50% Sentry Skill cast frequency"});
+    CHECK(fast.castsPerSecond == Approx(6.0));
+    CHECK(run("Frost Core", {"Max Sentry Quantity +3", "+50% Sentry Skill cast frequency", kCharge, kConsumed}).hitDps ==
+          Approx(fast.hitDps * (1.0 + 0.4 * 4.0 / 6.0)));
+
+    // Origin Tartarus (follower lines): Bond of Archery's +1 Max Sentry Quantity and its penalty to non-Sentry skills,
+    // Sentry Array Deployment's Multifaceted Guard, Clinging Curse per Curse on the dummy; its own skill's lines nothing.
+    CHECK(run("Frost Core", {"+1 to Max Sentry Quantity for the caster and you if there is a Sentry placed by this skill"})
+              .castsPerSecond == Approx(2.0));
+    CHECK(run("Split Firebolt", {"-50% additional Non-Sentry Skill Damage for you"}).hitDps == Approx(bolt * 0.5));
+    CHECK(run("Frost Core", {"-50% additional Non-Sentry Skill Damage for you"}).hitDps == Approx(frost.hitDps));
+    CHECK(run("Frost Core", {"Sentry Array Deployment : Your Main Skill is supported by Lv. 20 Multifaceted Guard"})
+              .castsPerSecond == Approx(2.0));
+    CHECK(run("Frost Core", {"Clinging Curse : +3% additional damage taken by enemies within the area of Sentries summoned "
+                             "by this skill for each Curse affecting them"},
+              {{"vars", {{"curses on enemy", 2}}}})
+              .hitDps == Approx(frost.hitDps * 1.06));
+    CHECK(run("Frost Core", {"Close Guard Sentry : +200% additional Cooldown Recovery Speed for this skill"}).hitDps ==
+          Approx(frost.hitDps));
+}
+
+TEST_CASE("Projectile Speed bonuses as additional damage: increased bonuses only, up to the cap") {
+    // Owner, 2026-10-28: additional Projectile Speed is not a bonus for this. ASSUMED: the cap is on the speed bonus.
+    const double plain = skillWith("Test Arrows", {}).hitDps;
+    CHECK(skillWith("Test Arrows", {"+100% Projectile Speed"}).hitDps == Approx(plain * 1.25));
+    CHECK(skillWith("Test Arrows", {"+100% Projectile Speed", "-20% additional Projectile Speed"}).hitDps == Approx(plain * 1.25));
+    CHECK(skillWith("Test Arrows", {"+300% Projectile Speed"}).hitDps == Approx(plain * 1.5));
+    CHECK(skillWith("Test Arrows", {"+100% Projectile Speed", "Increases the Projectile Speed additional damage bonus for "
+                                                              "the supported skill to 30%"}).hitDps == Approx(plain * 1.3));
+    CHECK(skillWith("Test Strike", {"+100% Projectile Speed"}).hitDps == Approx(skillWith("Test Strike", {}).hitDps));
+}
+
+TEST_CASE("Gale: a share of the increased Projectile Speed bonus as additional Projectile Damage") {
+    // Owner, 2026-10-30: additional Projectile Speed (Forking Thunder's Selves +50%) does not count, as for Rain of Arrows.
+    constexpr const char* kGale = "60% of the Projectile Speed bonus is also applied to the additional bonus for Projectile Damage";
+    const double plain = skillWith("Test Arrow", {"+100% Projectile Speed"}).hitDps;
+    CHECK(skillWith("Test Arrow", {kGale, "+100% Projectile Speed"}).hitDps == Approx(plain * 1.6));
+    CHECK(skillWith("Test Arrow", {kGale, "+100% Projectile Speed", "+50% additional Projectile Speed"}).hitDps ==
+          Approx(plain * 1.6));
+    CHECK(skillWith("Test Strike", {kGale, "+100% Projectile Speed"}).hitDps ==
+          Approx(skillWith("Test Strike", {"+100% Projectile Speed"}).hitDps));
+}
+
+TEST_CASE("Mobility Skills: cast every 4 s for their effects, the cast time taken from the main skill") {
+    // Owner, 2026-10-28.
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines, bool leap, bool used) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        if (leap) build["skills"]["active"].push_back({{"name", "Test Leap"}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (used) build["config"]["flags"].push_back("used mobility skill recently");
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run("Test Strike", {}, false, false);
+    const double aps = plain.castsPerSecond;
+    const double share = 1.0 - 1.0 / aps / 4.0;   // one Leap (at the same speed) every 4 s
+    // Nothing happens without the switch; with it the Leap costs its cast time.
+    CHECK(run("Test Strike", {}, true, false).hitDps == Approx(plain.hitDps));
+    CHECK(run("Test Strike", {}, true, true).hitDps == Approx(plain.hitDps * share));
+    // "+10% additional damage for 4s after using Mobility Skills" stays up.
+    const char* after = "+10% additional damage for 4s after using Mobility Skills";
+    CHECK(run("Test Strike", {after}, true, true).hitDps == Approx(plain.hitDps * share * 1.1));
+    CHECK(run("Test Strike", {after}, false, false).hitDps == Approx(plain.hitDps));
+    // Nether King's Shadow Strike effect: 2 full casts per Leap and +5% Shadow Strike damage.
+    const double spike = run("Test Spike", {}, false, false).hitDps;
+    const SkillDpsResult king = run("Test Spike", {"+5% additional Shadow Strike Skill Damage for 4s after casting an Attack "
+                                                   "Mobility Skill",
+                                                   "Triggers the Main Shadow Strike Skill 2 time(s) when casting an Attack "
+                                                   "Mobility Skill"},
+                                    true, true);
+    CHECK(king.hitDps == Approx(spike * share * 1.05 * (1.0 + 0.5 / (aps * share))));
+    // No time cost when the main skill is not cast by hand (owner): an Activation Medium casts it here.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Strike";
+    build["skills"]["active"][0]["name"] = "Test Strike";
+    build["skills"]["active"][0]["supports"] = {{{"name", "Activation Medium: Start"}}};
+    build["skills"]["active"].push_back({{"name", "Test Leap"}});
+    build["config"]["flags"].push_back("used mobility skill recently");
+    const BuildState state = loadBuild(attackData(), build);
+    CHECK(state.main.autoCast);
+    nlohmann::json alone = attackBuild(false, false);
+    alone["skills"]["main"] = "Test Strike";
+    alone["skills"]["active"][0]["name"] = "Test Strike";
+    alone["skills"]["active"][0]["supports"] = {{{"name", "Activation Medium: Start"}}};
+    CHECK(calculateMainSkillDps(state).hitDps == Approx(calculateMainSkillDps(loadBuild(attackData(), alone)).hitDps));
+}
+
+TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {
+    const SkillDpsResult star = skillWith("Test Star", {});
+    CHECK(star.castsPerSecond == Approx(1 / 0.8));
+    CHECK(star.hitsPerCast == Approx(1 + 2 * 0.3));   // 3 Comets, the later two at 30% (Shotgun Effect)
+    CHECK(skillWith("Test Star", {"+25% Cast Speed"}).castsPerSecond == Approx(1.25 / 0.8));
+    CHECK(skillWith("Test Star", {"+25% additional Cast Speed"}).castsPerSecond == Approx(1 / 0.8));
+    // Fewer Comets landing on the dummy (they fall anywhere in the Terra).
+    CHECK(skillWith("Test Star", {}, {{"projectiles hitting the dummy", 2}}).hitsPerCast == Approx(1.3));
+    // Owner, 2026-11-01: each Comet wave is a fresh wave; the Comets take 80% of "damage increase per wave" as
+    // increased Hit Damage, the same on every wave (+60% per wave -> +48%).
+    const double plain = star.hitDps;
+    CHECK(skillWith("Test Star", {"Barrage Skills +60% damage increase per wave"}).hitDps ==
+          Approx(skillWith("Test Star", {"+48% Hit Damage"}).hitDps));
+    CHECK(skillWith("Test Star", {"Barrage Skills +60% damage increase per wave"}).hitDps > plain);
+}
+
+TEST_CASE("Immolating World: True Flame Immolation replaces the main skill, 233 per Blessing stack consumed") {
+    // Owner, 2026-10-28: 233 per Focus or Tenacity stack consumed at level 20; each cast refills 2.5% of their max per
+    // 1% Cooldown Recovery Speed, so 40% refills them fully and 20% half; only triggered.
+    const char* replaces = "Replaces the Main Skill with Lv. 20 True Flame Immolation";
+    const char* trigger = "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The "
+                          "interval is affected by Cast Speed";
+    // 10 max stacks of each Blessing: 30 for the trigger, 20 Focus and Tenacity to consume.
+    auto run = [&](const char* recovery) {
+        return skillWith("Test Bolt", {replaces, trigger, "+6 to Max Tenacity Blessing Stacks", "+6 to Max Focus Blessing Stacks",
+                                       "+6 to Max Agility Blessing Stacks", recovery});
+    };
+    const SkillDpsResult full = run("+40% Cooldown Recovery Speed"), half = run("+20% Cooldown Recovery Speed");
+    REQUIRE(full.hitDps > 0.0);
+    CHECK(full.castsPerSecond == Approx(2.0));   // 30 max stacks: once every 0.5 s
+    CHECK(full.hitDps == Approx(half.hitDps * 2.0));   // 20 stacks consumed against 10
+    // Its Cold damage is all converted to Fire.
+    bool converted = false;
+    for (const auto& f : full.factors) converted = converted || f.name.find("Conversion") != std::string::npos;
+    CHECK(converted);
+}
+
+TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nether King's Tangle Damage per minion Life") {
+    // Owner, 2026-11-01: each Tangle casts at your Cast Speed. Owner, 2026-11-02: 1 Tangle affects a target at a time
+    // (more with "You can apply N additional Tangle(s) to enemies"), unless the Nether King's "Tangle attaches to Minions
+    // instead of enemies" puts them on the build's minions, where all of them work.
+    auto tangled = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
+                      bool minions = false, bool troop = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["skills"]["active"][0]["supports"] = {{{"name", "Spell Tangle"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        if (minions) {
+            build["skills"]["active"].push_back({{"name", "Test Magus"}});
+            ring["lines"].push_back("Tangle attaches to Minions instead of enemies");
+        }
+        if (troop) build["skills"]["active"].push_back({{"name", "Test Troop"}});
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = skillWith("Test Bolt", {});
+    const SkillDpsResult one = tangled({});
+    CHECK(plain.tangles == 1.0);
+    CHECK(one.tangles == 1.0);
+    CHECK(one.dps == Approx(plain.dps));
+    CHECK(tangled({"+2 Max Tangle Quantity"}).tangles == 1.0);
+    CHECK(tangled({"+2 Max Tangle Quantity", "You can apply 1 additional Tangle(s) to enemies"}).tangles == 2.0);
+    // On minions: every Tangle works.
+    const SkillDpsResult two = tangled({}, {}, true);
+    CHECK(two.tangles == 2.0);
+    CHECK(tangled({"+2 Max Tangle Quantity"}, {}, true).tangles == 4.0);
+    CHECK(tangled({"+5 Max Tangle Quantity"}, {}, true).tangles == 4.0);
+    CHECK(tangled({"+2 Max Tangle Quantity"}, {}, true).dps == Approx(two.dps * 2));
+    // The line without minions in the build does nothing.
+    CHECK(tangled({"Tangle attaches to Minions instead of enemies"}).tangles == 1.0);
+    // Dormant Entanglement (tlidb): +40% additional Tangle Damage for each inactivated Tangle: 4 Tangles, 1 active, 3
+    // inactive is +120%; on minions none is inactive.
+    CHECK(tangled({"+2 Max Tangle Quantity", "Has Dormant Entanglement"}).dps ==
+          Approx(tangled({"+2 Max Tangle Quantity"}).dps * 2.2));
+    CHECK(tangled({"+2 Max Tangle Quantity", "Has Dormant Entanglement"}, {}, true).dps ==
+          Approx(tangled({"+2 Max Tangle Quantity"}, {}, true).dps));
+    CHECK(parseModLine("Has Dormant Entanglement").mods.at(0).stat == "DormantEntanglement");
+    // "+1% additional Tangle Damage for every 80 Max Life the nearest Synthetic Troop Minion has, up to +130%": the
+    // minion's Max Life is the Config's; Tangles only, and only with a Synthetic Troop skill slotted.
+    const char* nether = "When Tangle casts a skill, +1% additional Tangle Damage for every 80 Max Life the nearest "
+                         "Synthetic Troop Minion has, up to +130%";
+    const SkillDpsResult withTroop = tangled({}, {}, false, true);
+    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}, false, true).dps == Approx(withTroop.dps * 2.0));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 20000}}, false, true).dps == Approx(withTroop.dps * 2.3));
+    CHECK(tangled({nether}, {}, false, true).dps == Approx(withTroop.dps));
+    CHECK(tangled({nether}, {{"synthetic troop max life", 8000}}).dps == Approx(one.dps));
+    CHECK(skillWith("Test Bolt", {nether}, {{"synthetic troop max life", 8000}}).dps == Approx(plain.dps));
+}
+
+TEST_CASE("Energy: character level, item Energy and Max Energy feed remaining Energy lines") {
+    // 100 levels + 122 on the two-handed weapon = 222 Energy: +44% additional damage at +1% per 5.
+    nlohmann::json build = attackBuild(false, false);
+    build["config"]["vars"]["character level"] = 100;
+    build["items"][0]["energy"] = 122;
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                           {"lines", {"+1% additional damage and +1% additional Minion Damage for every 5 remaining Energy, up to +50% additional damage"}}};
+    build["items"].push_back(ring);
+    BuildState b = loadBuild(attackData(), build);
+    CHECK(b.config.var("energy").value_or(0) == Approx(222));
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * 1.44));
+    // +1000 Max Energy: capped at +50%.
+    build["items"][1]["lines"].push_back("+1000 Max Energy");
+    b = loadBuild(attackData(), build);
+    CHECK(b.config.var("energy").value_or(0) == Approx(1222));
+    CHECK(calculateMainSkillDps(b).dps == Approx(plain * 1.5));
+    // Without a Config level, the build's own character_level (Talents tab, game-log import) counts.
+    build["config"]["vars"].erase("character level");
+    build["character_level"] = 97;
+    CHECK(loadBuild(attackData(), build).config.var("energy").value_or(0) == Approx(1219));
+}
+
+TEST_CASE("Energy unlocks support skill slots: 0/10/15/50/100 for actives, 10/10/15/50/100 for passives") {
+    // Owner's screenshot: rows unlocked to slots 4, 4, 3, 2 and 1 spend 75 + 75 + 25 + 10 + 0 = 185 of 188.
+    nlohmann::json build = attackBuild(false, false);
+    build["config"]["vars"]["character level"] = 103;
+    build["items"][0]["energy"] = 85;
+    auto withSupportIn = [](int slot) {
+        nlohmann::json supports = nlohmann::json::array({nullptr, nullptr, nullptr, nullptr, nullptr});
+        supports[slot - 1] = {{"name", "Test Support"}};
+        return supports;
+    };
+    nlohmann::json active = nlohmann::json::array();
+    for (int last : {4, 4, 3, 2}) active.push_back({{"name", "Test Strike"}, {"supports", withSupportIn(last)}});
+    active.push_back({{"name", "Test Shot"}, {"supports", nlohmann::json::array()}});
+    build["skills"]["active"] = active;
+    BuildState b = loadBuild(attackData(), build);
+    CHECK(b.config.var("energy spent").value_or(0) == Approx(185));
+    CHECK(b.config.var("remaining energy").value_or(0) == Approx(3));
+    // A passive skill's first support slot already costs 10.
+    build["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Aura"}, {"supports", withSupportIn(1)}}});
+    CHECK(loadBuild(attackData(), build).config.var("energy spent").value_or(0) == Approx(195));
+}
+
+TEST_CASE("Immolating World's trigger ignores Cast Speed for the supported skill only") {
+    // ASSUMED (owner, 2026-10-29): the trigger is the gear's, so a support's Cast Speed (Quick Decision) does not
+    // shorten its interval, though it still speeds up casting the skill by hand.
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"+50% additional Attack and Cast Speed for the supported skill"}}});
+    data.skills["Test Quick"] = {{"name", "Test Quick"}, {"tags", {"Support"}}, {"stats", nlohmann::json::object()},
+                                 {"levels", rows}};
+    auto casts = [&](std::initializer_list<const char*> lines, bool supported) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        nlohmann::json bolt = {{"name", "Test Bolt"}};
+        if (supported) bolt["supports"] = nlohmann::json::array({{{"name", "Test Quick"}}});
+        b["skills"]["active"] = nlohmann::json::array({bolt});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, b)).castsPerSecond;
+    };
+    const char* trigger = "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval "
+                          "is affected by Cast Speed";
+    CHECK(casts({trigger, "+8 to Max Focus Blessing Stacks"}, true) == Approx(2.0));
+    // The character's own additional Cast Speed still counts: 0.333 s, 10 frames.
+    CHECK(casts({trigger, "+8 to Max Focus Blessing Stacks", "+50% additional Cast Speed"}, true) == Approx(3.0));
+    CHECK(casts({}, true) == Approx(casts({}, false) * 1.5));
+}
+
+TEST_CASE("Spell Ripple: Pulses of 150% of the final hit, 50% of hits, at most one per 0.03 s") {
+    const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
+                         "150% of Hit Damage. Interval: 0.03s";
+    // Test Bolt: 2 casts/s, one bolt: 1 Pulse/s of 1.5 hits, so +75% of the hit DPS.
+    const SkillDpsResult r = skillWith("Test Bolt", {ripple});
+    CHECK(r.rippleDps == Approx(0.75 * r.hitDps));
+    CHECK(r.dps == Approx(r.hitDps * 1.75));
+    CHECK(r.hitDps == Approx(skillWith("Test Bolt", {}).hitDps));   // nothing else changes
+    // Each Tangle copy rolls, one Pulse per hit at most (owner's runs, 2026-11-08): 4 Tangles, 1 - 0.5^4 of hits Pulse.
+    auto youga = [&](std::initializer_list<const char*> lines) {
+        BuildState b = loadBuild(gameData(), youga3());
+        for (const char* l : lines)
+            for (Mod m : parseModLine(l).mods) b.mods.add(m);
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult y = youga({ripple});
+    CHECK(y.tangles == 4);
+    CHECK(y.rippleDps == Approx(1.5 * (1.0 - 0.0625) / 4 * y.hitDps));
+    // Fast enough to pass the 0.03 s timer: at most 33.3 Pulses/s. Casts stop at 30/s, so it takes several bolts:
+    // 30 casts x 3 bolts = 90 hits/s, 45 rolls, 33.3 Pulses.
+    const SkillDpsResult fast = youga({ripple, "+4000% Cast Speed"});
+    REQUIRE(fast.castsPerSecond == Approx(constants::kMaxActionsPerSecond));
+    const double hits = fast.castsPerSecond * 3.0, allHits = hits * fast.tangles;
+    REQUIRE(hits * 0.5 > 1.0 / 0.03);
+    CHECK(fast.rippleDps == Approx((1.0 / 0.03) * 1.5 * fast.hitDps / allHits));
+    // Attacks do not spawn Pulses.
+    CHECK(skillWith("Test Strike", {ripple}).rippleDps == 0.0);
+}
+
+TEST_CASE("Spell Ripple: each Tangle copy rolls, one Pulse per hit (owner's dummy runs)") {
+    // Owner's asdasd on the dummy (2026-11-08), Pulses alone: +35% at 4 Tangles (3 and 2 bolts), +54% at 2 Tangles.
+    // Each copy rolls 50% and the copies' frame lets one Pulse through: 1.5 x (1 - 0.5^T) / T = +35.2% and +56.3%
+    // (one roll per hit would give +18.75% and +37.5%, as the 2026-10-27 runs on the old build read; unexplained).
+    // Here only Malign Embrace's "+2 Max Tangle Quantity" is taken away.
+    const char* ripple = "[Spell Ripple] Main Spell Skills on hit have a 50% chance to spawn a Pulse, dealing True Damage equal to "
+                         "150% of Hit Damage. Interval: 0.03s";
+    auto youga = [&](bool malignTangles) {
+        nlohmann::json build = youga3();
+        if (!malignTangles)
+            for (auto& item : build["items"]) {
+                auto& lines = item["lines"];
+                lines.erase(std::remove(lines.begin(), lines.end(), "+2 Max Tangle Quantity"), lines.end());
+            }
+        BuildState b = loadBuild(gameData(), build);
+        for (Mod m : parseModLine(ripple).mods) b.mods.add(m);
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult four = youga(true), two = youga(false);
+    REQUIRE(four.tangles == 4);
+    REQUIRE(two.tangles == 2);
+    CHECK(four.rippleDps == Approx(1.5 * 0.9375 / 4 * four.hitDps));
+    CHECK(two.rippleDps == Approx(1.5 * 0.75 / 2 * two.hitDps));
+}
+
+TEST_CASE("Tangles attach to a target once; additional Tangles attach more; I Am the Ultimate One attaches all (owner)") {
+    auto tangles = [](bool ultimate, int additional) {
+        nlohmann::json build = youga3();
+        if (!ultimate) build["traits"]["nodes"][0]["name"] = "Kept Out";
+        BuildState b = loadBuild(gameData(), build);
+        for (int i = 0; i < additional; ++i)
+            for (Mod m : parseModLine("You can apply 1 additional Tangle(s) to enemies").mods) b.mods.add(m);
+        return calculateMainSkillDps(b).tangles;
+    };
+    REQUIRE(tangles(true, 0) == 4);
+    CHECK(tangles(true, 1) == 4);
+    CHECK(tangles(false, 0) == 1);
+    CHECK(tangles(false, 1) == 2);
+    CHECK(tangles(false, 5) == 4);
+}
+
+TEST_CASE("Gear that triggers the main skill every interval adds a cast each interval") {
+    // Owner, 2026-11-01: "Triggers the Main Active Skill every 1.5 s" and Hunter's Hand's "Trigger the Main Skill for
+    // every 2 m of movement. Interval: 3 s" are one more cast every interval, beside your own.
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        for (const char* l : lines) build["items"][0]["lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult plain = run({});
+    REQUIRE(plain.castsPerSecond == Approx(2.0));
+    const SkillDpsResult every = run({"Triggers the Main Active Skill every 1.5 s"});
+    CHECK(every.castsPerSecond == Approx(2.0 + 1.0 / 1.5));
+    CHECK(every.dps == Approx(plain.dps * (2.0 + 1.0 / 1.5) / 2.0));
+    CHECK(run({"Trigger the Main Skill for every 2 m of movement. Interval: 3 s"}).castsPerSecond == Approx(2.0 + 1.0 / 3.0));
+    // Cast Speed speeds up your own casts only.
+    CHECK(run({"Triggers the Main Active Skill every 1.5 s", "+50% Cast Speed"}).castsPerSecond == Approx(3.0 + 1.0 / 1.5));
+}
+
+// Focus skills (owner, 2026-11-03): each gains Focus Pts its own way (its card) and spends them on a strike, worked out
+// as the Focus skill with its own supports and added to the main skill's DPS.
+TEST_CASE("Focus skills strike from their Focus Pts (owner, 2026-11-03)") {
+    auto withFocus = [](const char* buildFile, const char* main, const char* focus, nlohmann::json supports,
+                        double metres = -1.0) {
+        std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/" + buildFile);
+        nlohmann::json build = nlohmann::json::parse(in);
+        build["skills"]["main"] = main;
+        build["skills"]["passive"][3] = {{"name", focus}, {"supports", supports}};
+        if (metres >= 0.0) build["config"]["vars"]["metres moved per second"] = metres;
+        return calculateMainSkillDps(loadBuild(gameData(), build));
+    };
+    const nlohmann::json none = nlohmann::json::array();
+    const nlohmann::json faster = {{{"name", "Focus Acceleration"}}};
+    // Corrosion Focus: 65 Pts a second, 50 per orb explosion, set off by casts of the main skill (at most every 0.15 s).
+    const SkillDpsResult corrosion = withFocus("Mia_Sage_2.json", "True Flame Immolation", "Corrosion Focus", none);
+    INFO("casts " << corrosion.castsPerSecond << " focus " << corrosion.focusDps);
+    CHECK(corrosion.focusDps > 0.0);
+    // Focus Acceleration's +75% Focus Speed: 75% more Focus Pts, so 75% more explosions while casts keep up.
+    const SkillDpsResult quicker = withFocus("Mia_Sage_2.json", "True Flame Immolation", "Corrosion Focus", faster);
+    const double rate = std::min(corrosion.castsPerSecond, 65.0 / 50.0), quickRate = std::min(corrosion.castsPerSecond, 65.0 * 1.75 / 50.0);
+    // (Within 2%: effects that last a while after a hit, as Weakness Infiltration's, are up a little more often.)
+    CHECK(quicker.focusDps == Approx(corrosion.focusDps * quickRate / rate).epsilon(0.02));
+    // Flame Focus strikes only on a defeat.
+    CHECK(withFocus("Mia_Sage_2.json", "True Flame Immolation", "Flame Focus", none).focusDps == 0.0);
+    // Acuteness Focus: 25 Pts per Melee hit at most every 0.2 s, so 1.25 Acute Strikes a second at most.
+    const SkillDpsResult acute = withFocus("Girth_Rosa.json", "Berserking Blade", "Acuteness Focus", none);
+    INFO("hits " << acute.castsPerSecond * acute.hitsPerCast << " focus " << acute.focusDps);
+    CHECK(acute.focusDps > 0.0);
+    // Thunder Focus: 5 Pts per 2 m moved, from Config "metres moved per second"; none when standing still.
+    CHECK(withFocus("Girth_Rosa.json", "Berserking Blade", "Thunder Focus", none).focusDps == 0.0);
+    const SkillDpsResult thunder = withFocus("Girth_Rosa.json", "Berserking Blade", "Thunder Focus", none, 8.0);
+    const SkillDpsResult thunderFast = withFocus("Girth_Rosa.json", "Berserking Blade", "Thunder Focus", none, 16.0);
+    CHECK(thunder.focusDps > 0.0);
+    // 2.5 Pts a metre: 20 then 40 Pts a second, 0.2 then 0.4 Thunderstrikes a second. (Its DPS does not quite double on
+    // this build: Rosa's Realm of Mercury fills from the strike's own attacks, as for a Full DPS skill.)
+    auto said = [](const SkillDpsResult& r, const std::string& text) {
+        return std::ranges::any_of(r.breakdown.sections.at("DPS"), [&](const std::string& l) { return l.find(text) != std::string::npos; });
+    };
+    CHECK(said(corrosion, "Corrosion Focus: 65 Focus Pts a second, 1.3 strikes a second"));
+    CHECK(said(acute, "Acuteness Focus: 125 Focus Pts a second, 1.25 strikes a second"));   // 6 hits a second, gains at 5
+    // Ice Focus: 30 Pts every 0.4 s on the Frostbitten dummy, 45 per Glacial Spike every 0.5 s at most.
+    CHECK(said(withFocus("Girth_Rosa.json", "Berserking Blade", "Ice Focus", none), "Ice Focus: 75 Focus Pts a second, 1.67 strikes a second"));
+    CHECK(said(withFocus("Girth_Rosa.json", "Berserking Blade", "Ice Focus", faster), "Ice Focus: 138 Focus Pts a second, 2 strikes a second"));   // +84% at its level
+    CHECK(said(thunder, "Thunder Focus: 20 Focus Pts a second, 0.2 strikes a second"));
+    CHECK(said(thunderFast, "Thunder Focus: 40 Focus Pts a second, 0.4 strikes a second"));
+}
+
+// A Focus skill's buff takes Focus Effect (owner, 2026-11-03); the card's "for this skill" lines stay the skill's own.
+TEST_CASE("Focus Effect scales a Focus skill's buff (owner, 2026-11-03)") {
+    auto run = [](std::initializer_list<const char*> lines) {
+        GameData data = attackData();
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i)
+            rows.push_back({{"level", i},
+                            {"text", {"Activates Focus and gains a buff:", "+20% additional Physical Damage",
+                                      "This skill gains 25 Focus Pts on Melee hits. Interval: 0.2 s",
+                                      "+4% additional damage for this skill", "Test Spikes:", "Deals 100% Weapon Attack Damage."}}});
+        data.skills["Test Focus"] = {{"name", "Test Focus"}, {"tags", {"Area", "Focus", "Physical", "Attack"}},
+                                     {"stats", {{"Sealed Mana", "20%"}}}, {"levels", rows}};
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Focus"}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), attackBuild(false, false))).hitDps;
+    const SkillDpsResult focused = run({});
+    CHECK(focused.hitDps == Approx(plain * 1.2));   // the buff; "+4% ... for this skill" is the Focus skill's only
+    CHECK(focused.focusDps > 0.0);
+    CHECK(run({"+100% Focus Effect"}).hitDps == Approx(plain * 1.4));
+    CHECK(run({"When Focus Skills are equipped in the Passive Skill Slot: -70% additional Focus Skill Damage, +70% Focus "
+               "Buff Effect"}).hitDps == Approx(plain * 1.34));
+    CHECK(run({"When Focus Skills are equipped in the Active Skill Slot: +30% additional Focus Skill Damage, -10% Focus "
+               "Buff Effect"}).hitDps == Approx(plain * 1.2));
+}

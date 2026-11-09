@@ -8,11 +8,14 @@ if(NOT Qt6_FOUND)
 endif()
 
 qt_standard_project_setup()
+# The app compiles alongside the engine, not after it: moc reads only the app's own headers, so it need not wait for
+# the engine to be built (CMake's default), and the libraries below are plain add_library (qt_add_library would add
+# QML type extraction, which waits for the engine too).
+set(CMAKE_AUTOGEN_ORIGIN_DEPENDS OFF)
 
-qt_add_executable(TorchOfBuilding
-    main.cpp
-    MainWindow.h
-    MainWindow.cpp
+# The tabs, editors and dialogs that TorchOfBuilding and tob_craft_selftest share, in one library: each is compiled
+# once per configuration, however many of the two get built.
+add_library(tob_app_ui STATIC
     Editors.h
     Editors.cpp
     GearView.h
@@ -56,13 +59,28 @@ qt_add_executable(TorchOfBuilding
     UpgradesPage.cpp
     ShareCode.h
     ShareCode.cpp
+)
+target_link_libraries(tob_app_ui PUBLIC tob_engine Qt6::Widgets)
+
+# The app's own code (main() and its window), as objects that both TorchOfBuilding.exe and tob_app_linkcheck.exe link:
+# tools\check.ps1 -Full builds the Release app through the second, so it never replaces TorchOfBuilding.exe (the owner
+# may have it open, and the link would fail).
+add_library(tob_app_main OBJECT
+    main.cpp
+    MainWindow.h
+    MainWindow.cpp
     DefenceGlance.h
     DefenceGlance.cpp
 )
-target_link_libraries(TorchOfBuilding PRIVATE tob_engine Qt6::Widgets)
+target_link_libraries(tob_app_main PUBLIC tob_app_ui)
 if(WIN32)
-    target_link_libraries(TorchOfBuilding PRIVATE dwmapi)   # dark title bars
+    target_link_libraries(tob_app_main PUBLIC dwmapi)   # dark title bars
 endif()
+# Shown in the window title, so testers' screenshots say which build they used.
+target_compile_definitions(tob_app_main PRIVATE TOB_VERSION="${PROJECT_VERSION}-alpha")
+
+qt_add_executable(TorchOfBuilding)
+target_link_libraries(TorchOfBuilding PRIVATE tob_app_main)
 set_target_properties(TorchOfBuilding PROPERTIES WIN32_EXECUTABLE ON)
 # App icon (source: icon/TorchOfBuilding.svg): the exe's icon on Windows, and every window's.
 if(WIN32)
@@ -71,9 +89,12 @@ endif()
 qt_add_resources(TorchOfBuilding app_icon PREFIX "/" FILES
     icon/TorchOfBuilding_16.png icon/TorchOfBuilding_24.png icon/TorchOfBuilding_32.png icon/TorchOfBuilding_48.png
     icon/TorchOfBuilding_64.png icon/TorchOfBuilding_128.png icon/TorchOfBuilding_256.png)
-# Shown in the window title, so testers' screenshots say which build they used.
-target_compile_definitions(TorchOfBuilding PRIVATE TOB_VERSION="${PROJECT_VERSION}-alpha")
+
+# The same code linked to another file, only for the checks (not shipped, not built unless asked for).
+add_executable(tob_app_linkcheck EXCLUDE_FROM_ALL)
+target_link_libraries(tob_app_linkcheck PRIVATE tob_app_main)
+set_target_properties(tob_app_linkcheck PROPERTIES WIN32_EXECUTABLE ON)
 
 # Headless crafter check (not shipped): QT_QPA_PLATFORM=offscreen tob_craft_selftest <data dir>
-qt_add_executable(tob_craft_selftest craft_selftest.cpp CraftDialog.h CraftDialog.cpp CraftBoard.h CraftBoard.cpp Editors.h Editors.cpp GearView.h GearView.cpp NewItemWizard.h NewItemWizard.cpp HeroEditor.h HeroEditor.cpp HeroBoard.h HeroBoard.cpp TalentEditor.h TalentEditor.cpp PrismDialog.h PrismDialog.cpp SlateEditor.h SlateEditor.cpp PactEditor.h PactEditor.cpp FollowerEditor.h FollowerEditor.cpp Searchable.h Searchable.cpp SkillBoard.h SkillBoard.cpp SkillCard.h SkillCard.cpp SkillPicker.h SkillPicker.cpp GameImages.h GameImages.cpp Effects.h HoverStyle.h HoverStyle.cpp UpgradesPage.h UpgradesPage.cpp ShareCode.h ShareCode.cpp GameLog.h GameLog.cpp)
-target_link_libraries(tob_craft_selftest PRIVATE tob_engine Qt6::Widgets)
+qt_add_executable(tob_craft_selftest craft_selftest.cpp)
+target_link_libraries(tob_craft_selftest PRIVATE tob_app_ui)

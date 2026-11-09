@@ -1,0 +1,554 @@
+// Build tests: attacks and weapons (dual wielding, multi-part attacks, Slash-Strike, Multistrike, Combo, Shadows, attack speed).
+#include "build_fixtures.h"
+
+using namespace tob;
+using namespace buildtest;
+using Catch::Approx;
+
+TEST_CASE("Weapons are built from base plus local gear modifiers") {
+    BuildState b = loadBuild(attackData(), attackBuild(false, false));
+    REQUIRE(b.weapons.size() == 1);
+    CHECK(b.weapons[0].damage[index(DamageType::Physical)].avg() == Approx(240));   // (100 + 20) x 2
+    CHECK(b.weapons[0].attackSpeed == Approx(1.8));                                  // 1.5 x 1.2
+    CHECK(b.weapons[0].critRating == Approx(750));                                   // 500 x 1.5
+}
+
+TEST_CASE("Attack DPS uses the weapon, skill weapon %, and enemy mitigation") {
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), attackBuild(false, false)));
+    // 240 x 200% = 480 physical, x0.5 armor = 240; crit 7.5% at 150% -> x1.0375; 1.8 attacks/s
+    CHECK(r.averageHit == Approx(240 * 1.0375));
+    CHECK(r.castsPerSecond == Approx(1.8));
+    CHECK(r.dps == Approx(240 * 1.0375 * 1.8));
+}
+
+TEST_CASE("Dual wielding alternates weapons; Conspire merges the off-hand into the main hand") {
+    // Both hands attack at the average weapon speed, (1.8 + 1.0) / 2, and dual wielding gives +10% additional
+    // Attack Speed (owner's sheet).
+    SkillDpsResult dual = calculateMainSkillDps(loadBuild(attackData(), attackBuild(true, false)));
+    const double mainHit = 240 * 1.0375, offHit = 50 * 1.025;   // off hand: 50 x 200% x 0.5 armor, 5% crit
+    CHECK(dual.castsPerSecond == Approx(1.4 * 1.1));
+    CHECK(dual.dps == Approx((mainHit + offHit) / 2 * 1.4 * 1.1));
+
+    SkillDpsResult merged = calculateMainSkillDps(loadBuild(attackData(), attackBuild(true, true)));
+    CHECK(merged.dps == Approx(290 * 1.0375 * 1.8 * 1.1));   // (240 + 50) x 200% x 0.5, main-hand crit and speed
+}
+
+TEST_CASE("Main-hand and off-hand lines count only on that hand's swings") {
+    // Owner: the sheet shows main-hand and off-hand crit separately.
+    nlohmann::json build = attackBuild(true, false);
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                              {"lines", {"+50% additional damage for Main-Hand Weapons",
+                                         "+100% Critical Strike Rating for the Main-Hand Weapon"}}});
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    const double mainHit = 240 * 1.5 * (1 + 0.15 * 0.5), offHit = 50 * 1.025;   // main: 750 x 2 = 15% crit
+    CHECK(r.dps == Approx((mainHit + offHit) / 2 * 1.4 * 1.1));
+
+    // Main-hand Attack Speed raises the main-hand weapon's own speed, then both hands attack at the average (owner's
+    // sheet: a 1.5 Severed Wrist with +15% and a 1.5 off hand show 1.77 on both hands).
+    nlohmann::json wrist = attackBuild(true, false);
+    wrist["items"][0]["lines"] = {"100 - 100 Physical Damage", "1.5 Attack Speed", "+15% Main-Hand Weapon Attack Speed"};
+    wrist["items"][1]["lines"] = {"100 - 100 Physical Damage", "1.5 Attack Speed"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), wrist)).castsPerSecond == Approx((1.5 * 1.15 + 1.5) / 2 * 1.1));
+    // From gloves it adds to the weapon's gear Attack Speed (owner's sheet: +9% gear and Death's Touch +16% gave
+    // 1.5 x 1.25 = 1.88): with the axe's +20%, 1.5 x 1.7 = 2.55 main hand.
+    build["items"].back()["lines"] = {"+50% Main-Hand Weapon Attack Speed"};
+    r = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK(r.castsPerSecond == Approx((2.55 + 1.0) / 2 * 1.1));
+
+    // Main-hand added damage (Death's Touch) joins the weapon's base flat, so the axe's +100% Gear Physical Damage
+    // doubles it (owner): (100 + 20 + 20) x 2 = 280.
+    build["items"].back()["lines"] = {"Adds 20 - 20 Physical Damage to the Main-Hand Weapon"};
+    r = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK(r.dps == Approx((280 * 1.0375 + offHit) / 2 * 1.4 * 1.1));
+
+    // Off-hand base damage scales the off-hand weapon before Conspire adds it to the main hand.
+    build = attackBuild(true, true);
+    build["items"].push_back({{"slot", "Belt"}, {"name", "Test Belt"},
+                              {"lines", {"+40% additional Base Damage for Off-Hand Weapons"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx((240 + 50 * 1.4) * 1.0375 * 1.8 * 1.1));
+}
+
+TEST_CASE("Dual-wield speed matches the owner's character sheet") {
+    // 1.35 and 1.46 swords with +38% Attack Speed and +6% additional: 1.405 x 1.38 x 1.06 x 1.10 = 2.26 per hand.
+    nlohmann::json build = attackBuild(true, false);
+    build["items"][0]["lines"] = {"100 - 100 Physical Damage", "1.35 Attack Speed"};
+    build["items"][1]["lines"] = {"100 - 100 Physical Damage", "1.46 Attack Speed"};
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                              {"lines", {"+38% Attack Speed", "+6% additional Attack Speed"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond == Approx(1.405 * 1.38 * 1.06 * 1.1));
+}
+
+TEST_CASE("Joined Forces adds 60% of the off-hand to the main hand") {
+    nlohmann::json build = attackBuild(true, false);
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"Joined Forces"}}});
+    SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK(r.dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8 * 1.1));   // (240 + 30) x 200% x 0.5 armor; still dual wielding
+    // Joined Force (core talent / blend) writes the share out.
+    build["items"].back()["lines"] = {"Off-Hand Weapons do not participate in Attacks while Dual Wielding",
+                                      "Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8 * 1.1));
+}
+
+TEST_CASE("Multi-part attacks report each part and can leave parts out of the total") {
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Shot";
+    build["skills"]["active"][0]["name"] = "Test Shot";
+    const double per100 = 120 * 1.0375 * 1.8;   // 240 at 100% weapon damage x 0.5 armor, crit, speed
+
+    SkillDpsResult all = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE(all.components.size() == 2);
+    CHECK(all.components[0].name == "lance");
+    CHECK(all.components[0].dps == Approx(per100 * 3));
+    CHECK(all.components[1].name == "blast");
+    CHECK(all.components[1].dps == Approx(per100));
+    CHECK(all.dps == Approx(per100 * 4));
+
+    build["config"]["flags"] = {"exclude blast"};
+    SkillDpsResult lanceOnly = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK_FALSE(lanceOnly.components[1].included);
+    CHECK(lanceOnly.dps == Approx(per100 * 3));
+}
+
+TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep Strike chance") {
+    auto slash = [](const std::string& skill, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double per100 = slash("Test Strike", {}).hitDps / 2.0;   // Test Strike deals 200%
+    // 20% from the card: 0.8 x 100% + 0.2 x 300%.
+    CHECK(slash("Test Slash", {}).hitDps == Approx(per100 * 1.4));
+    CHECK(slash("Test Slash", {"+30% Steep Strike chance."}).hitDps == Approx(per100 * 2.0));
+    // The chance stops at 100%.
+    CHECK(slash("Test Slash", {"+150% Steep Strike chance"}).hitDps == Approx(per100 * 3.0));
+
+    // Each form's own additional damage, every line its own multiplier (owner, 2026-10-29).
+    CHECK(slash("Test Slash", {"+25% additional Steep Strike Damage"}).hitDps == Approx(per100 * (0.8 + 0.6 * 1.25)));
+    CHECK(slash("Test Slash", {"+25% additional Steep Strike Damage", "+7% additional Steep Strike Damage"}).hitDps ==
+          Approx(per100 * (0.8 + 0.6 * 1.25 * 1.07)));
+    // Highest Glance: both forms in one line.
+    CHECK(slash("Test Slash", {"-90% additional Sweep Slash Damage; +160% additional Steep Strike Damage"}).hitDps ==
+          Approx(per100 * (0.8 * 0.1 + 0.6 * 2.6)));
+    // Behead: always a Steep Strike; Wind Barrier: never.
+    CHECK(slash("Test Slash", {"This skill is guaranteed to land a Steep Strike"}).hitDps == Approx(per100 * 3.0));
+    CHECK(slash("Test Slash", {"This skill no longer launches Steep Strike"}).hitDps == Approx(per100 * 1.0));
+    // Hidden Edge: +1.2% additional Hit Damage on the Steep Strike per 1% chance, counting chance above 100%; and no
+    // Steep Strikes from the chance itself (only from attempts).
+    const char* hidden = "For every +1% Steep Strike chance, +1.2% additional Hit Damage for this skill's Steep Strike form";
+    CHECK(slash("Test Slash", {hidden}).hitDps == Approx(per100 * (0.8 + 0.6 * 1.24)));
+    CHECK(slash("Test Slash", {hidden, "+130% Steep Strike chance"}).hitDps == Approx(per100 * 3.0 * 2.8));
+    CHECK(slash("Test Slash", {"The supported skill cannot obtain Steep Strike attempts with Steep Strike Chance"}).hitDps ==
+          Approx(per100 * 1.0));
+    // Blazing Sun (Dual Kismet: Sun Slash): at 60% chance, +10% additional Steep Strike Damage and +10% Slash-Strike Skill
+    // Area, which Rampage's 29% turns into x1.029 more (owner, 2026-11-01: the area reaches Berserking Blade).
+    const char* rampage = "29% of the bonuses and additional bonuses to Skill Area is also applied to the skill's additional Steep Strike Damage";
+    CHECK(slash("Test Slash", {"Gains Blazing Sun", "+40% Steep Strike chance"}).hitDps == Approx(per100 * (0.4 + 0.6 * 3 * 1.1)));
+    CHECK(slash("Test Slash", {"Gains Blazing Sun", "+40% Steep Strike chance", rampage}).hitDps ==
+          Approx(per100 * (0.4 + 0.6 * 3 * 1.1 * 1.029)));
+    // Mammoth follower's Origin Thunder Slash (owner, 2026-11-01): +7% additional Steep Strike Damage (multiplies) per
+    // Steep Strike the follower cast in the last 4 s, up to 8; its editor counts them (Icy Blade at 5 attacks a second
+    // and 50% chance: 10).
+    auto withFollower = [&](double steeps) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Slash";
+        build["skills"]["active"][0]["name"] = "Test Slash";
+        build["follower"] = {{"name", "Mammoth Follower"},
+                             {"steep_strikes_recently", steeps},
+                             {"player_lines", {"+7% additional Steep Strike Damage (multiplies) for the Follower and nearby "
+                                               "allies for each Steep Strike cast recently. Stacks up to 8 time(s)"}}};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(withFollower(10) == Approx(per100 * (0.8 + 0.6 * std::pow(1.07, 8))));
+    CHECK(withFollower(3) == Approx(per100 * (0.8 + 0.6 * std::pow(1.07, 3))));
+    // Moon Strike: Rainbow: the chance per 100 Max Mana.
+    const ParseResult rainbow = parseModLine("+1% Steep Strike chance for the supported skill for every 100 Max Mana, up to +44%", "test");
+    REQUIRE(rainbow.ok);
+    CHECK(rainbow.mods.at(0).stat == "SteepStrikeChance");
+    REQUIRE(rainbow.mods.at(0).per.has_value());
+    CHECK(rainbow.mods.at(0).per->limit == Approx(44.0));
+}
+
+TEST_CASE("Multistrike: extra attacks with compounding increment and faster follow-ups") {
+    const SkillDpsResult plain = withLines({});
+    CHECK(plain.multistrikeAttacks == 1.0);
+
+    // 100%: one guaranteed extra attack at +20% increased attack speed (no global attack speed here).
+    const SkillDpsResult one = withLines({"+100% Multistrike Chance for this skill"});
+    CHECK(one.multistrikeAttacks == Approx(2.0));
+    CHECK(one.hitDps == Approx(plain.hitDps * 2.0 / (1.0 + 1.0 / 1.2)));
+    // Moving interrupts Multistrike: none with Config "standing still while attacking" off (owner).
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                                  {"lines", {"+100% Multistrike Chance for this skill"}}});
+        build["config"]["flags_off"] = nlohmann::json::array({"standing still while attacking"});
+        const SkillDpsResult moving = calculateMainSkillDps(loadBuild(attackData(), build));
+        CHECK(moving.multistrikeAttacks == 1.0);
+        CHECK(moving.hitDps == Approx(plain.hitDps));
+    }
+
+    // 150% with 10% increment: attacks deal 1, 1.1 and (half the time) 1.1^2.
+    const double time = 1.0 + 1.5 / 1.2;
+    CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 1.1 + 0.5 * 1.21) / time));
+    // Additional increment multiplies the increment: 10% x 1.5 = 15%.
+    CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
+                     "+50% additional Multistrike damage increment"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 1.15 + 0.5 * 1.15 * 1.15) / time));
+    // Increments from several sources add (owner's sheet: talent +16 and slate +32 = 48%): 10% + 10% = 20%.
+    CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
+                     "Multistrikes deal 10% increasing damage"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 1.2 + 0.5 * 1.2 * 1.2) / time));
+    // Extra speed during Multistrike is one flat bonus, not growing per strike (confirmed).
+    CHECK(withLines({"+200% Multistrike Chance", "+10% Attack Speed for this skill for every attack made during Multistrike"}).hitDps ==
+          Approx(plain.hitDps * 3.0 / (1.0 + 2.0 / 1.3)));
+
+    // The increment does not raise ailment damage (one refreshed Ignite stack either way).
+    const double ignite = ailmentDps(withLines({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"}), "ignite");
+    CHECK(ailmentDps(withLines({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance", "+100% Multistrike Chance",
+                                "Multistrikes deal 50% increasing damage"}), "ignite") == Approx(ignite));
+
+    // Spells do not Multistrike in this model's attack branch.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"+100% Multistrike Chance"}}});
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).multistrikeAttacks == 1.0);
+}
+
+TEST_CASE("Shadows: Shadow Quantity Shadows attack with each cast, the first at full damage, the rest at 30%") {
+    // tlidb Shadow Strike manual + owner, 2026-10-28.
+    const double plain = skillWith("Test Strike", {}).hitDps;
+    CHECK(skillWith("Test Spike", {}).hitDps == Approx(plain));   // no Shadows by default
+    // 2 Shadows: you, the first Shadow, and the second at 30%.
+    CHECK(skillWith("Test Spike", {"+2 Shadow Quantity"}).hitDps == Approx(plain * 2.3));
+    // Shadow Quantity does nothing for other skills.
+    CHECK(skillWith("Test Strike", {"+2 Shadow Quantity"}).hitDps == Approx(plain));
+    // Shadow Damage reaches only the Shadows: 1 + (1 + 0.3 + 0.3) x 1.5.
+    CHECK(skillWith("Test Spike", {"+3 Shadow Quantity", "+50% additional Shadow Damage"}).hitDps == Approx(plain * 3.4));
+    // Shadow Strike Damage reaches the whole skill, and only Shadow Strike skills.
+    CHECK(skillWith("Test Spike", {"+2 Shadow Quantity", "+10% additional Shadow Strike Damage"}).hitDps ==
+          Approx(plain * 2.3 * 1.1));
+    CHECK(skillWith("Test Strike", {"+10% additional Shadow Strike Damage"}).hitDps == Approx(plain));
+    // Despised Shadow's chance counts as its average: 0.99 Shadows, all of the first one's share.
+    CHECK(skillWith("Test Spike", {"33% chance to gain +3 Shadows when using the Shadow Strike skill"}).hitDps ==
+          Approx(plain * 1.99));
+    // Wilt Spike's buff at max (owner): 5 stacks of +3% (multiplies) and its +1 Shadow.
+    CHECK(skillWith("Test Buff Spike", {}).hitDps == Approx(plain * std::pow(1.03, 5) * 2.0));
+    CHECK(skillWith("Test Buff Spike", {}, {{"skill buff stacks", 2}}).hitDps == Approx(plain * std::pow(1.03, 2) * 2.0));
+}
+
+TEST_CASE("Shadow skills: Icy Blades, Double Thrusts, Recourse, Mirage, the follower's Shadow Damage, Ferocity") {
+    // Owner, 2026-10-28.
+    const SkillDpsResult strike = skillWith("Test Strike", {});
+    const double plain = strike.hitDps;
+    // Frost Spike: the thrust and both Icy Blades hit. 30 Frostbite Rating: +10%; 60: a third blade, and +8% for it.
+    CHECK(skillWith("Test Frost Spike", {}).hitDps == Approx(plain * 3.0));
+    CHECK(skillWith("Test Frost Spike", {"+2 Projectile Quantity"}).hitDps == Approx(plain * 3.0));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 30}}).hitDps == Approx(plain * 3.0 * 1.1));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 60}}).hitDps == Approx(plain * 4.0 * 1.1 * 1.08));
+    CHECK(skillWith("Test Frost Spike", {}, {{"icy blades hitting the dummy", 1}}).hitDps == Approx(plain * 2.0));
+    // Glaciate's Shotgun Effect: the second blade at 70%.
+    CHECK(skillWith("Test Frost Spike", {"Icy Blades launched by the supported skill also deal damage to enemies hit by "
+                                         "Thrust, and the Icy Blades have a 30% Shotgun Effect"}).hitDps ==
+          Approx(plain * 2.7));
+    // Shadows repeat the whole cast, blades included.
+    CHECK(skillWith("Test Frost Spike", {"+1 Shadow Quantity"}).hitDps == Approx(plain * 6.0));
+    // Double Thrusts: two thrusts of 100% = one 200% strike.
+    CHECK(skillWith("Test Thrusts", {}).hitDps == Approx(plain));
+    // Recourse with 2 Shadows: 3 hits a cast, so every 11 casts one Shadow hit (average 1.3 / 2) deals +640%.
+    CHECK(skillWith("Test Spike", {"+2 Shadow Quantity",
+                                   "Inflicts 1 stack of debuff when the supported skill hits. +640% additional hit damage "
+                                   "for this hit and removes all debuff stacks when the supported skill's Shadows hit an "
+                                   "enemy with 33 or more stacks of debuffs"}).hitDps ==
+          Approx(plain * (2.3 + 6.4 * 3.0 / 33.0 * 1.3 / 2.0)));
+    // Mirage: the Shadow alone attacks every 2 s besides each cast.
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity",
+                                   "Triggers the supported skill every 2s. Skills triggered by this effect can only generate "
+                                   "Shadows that attack enemies. The number of Shadows generated is equal to the Shadow "
+                                   "Quantity of this skill."}).hitDps ==
+          Approx(plain * 2.0 * (1.0 + 0.5 / strike.castsPerSecond * 0.5)));
+    // The Origin follower's Frost Spike: +0.9% Shadow Damage (multiplies) per hit recently, full 60 stacks by default.
+    const char* origin = "0.9% additional Shadow Damage (multiplies) for the Follower and nearby allies for each hit "
+                         "recently. Stacks up to 60 time(s)";
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity", origin}).hitDps == Approx(plain * (1.0 + std::pow(1.009, 60))));
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity", origin}, {{"follower hits recently", 10}}).hitDps ==
+          Approx(plain * (1.0 + std::pow(1.009, 10))));
+    CHECK(skillWith("Test Spike", {"+1 Shadow Quantity", "+12% additional Shadow Damage for nearby allies for 4 s when "
+                                                         "this skill hits"}).hitDps == Approx(plain * 2.12));
+    // Ferocity: +10% additional Physical Damage.
+    CHECK(skillWith("Test Strike", {"Gains Ferocity when dealing Physical Damage"}).hitDps == Approx(plain * 1.1));
+}
+
+TEST_CASE("Wilt Spike supports and Frantic Shadow: Languish, Evanescence, Shadow-hit Attack Speed") {
+    // Owner, 2026-10-28.
+    const double plain = skillWith("Test Strike", {}).hitDps;
+    // Languish: the buff's +3% (multiplies) per stack is gone; the +1 Shadow at max stays.
+    const char* languish = "Changes the buff effect of the supported skill to: +6% additional Deterioration Damage";
+    CHECK(skillWith("Test Buff Spike", {languish}).hitDps == Approx(plain * 2.0));
+    // Its +6% per stack adds up: 5 stacks, +30% Deterioration Damage.
+    const SkillDpsResult rot = skillWith("Test Rot", {"+50% Deterioration Chance"}, {{"skill buff stacks", 5}});
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", languish}, {{"skill buff stacks", 5}}).deteriorationDps ==
+          Approx(rot.deteriorationDps * 1.3));
+    // Evanescence: +0.8% per Wilt stack inflicted in the last 4 s, added up, at most 80.
+    const char* evanescence = "For every stack of Wilt inflicted by the supported skill recently, 0.8% additional "
+                              "Deterioration Damage and -0.2% additional Deterioration Duration for the supported skill. "
+                              "Stacks up to 80 time(s)";
+    const SkillDpsResult wilt = skillWith("Test Rot", {"+50% Deterioration Chance", "+100% Wilt chance"});
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", "+100% Wilt chance", evanescence}).deteriorationDps ==
+          Approx(wilt.deteriorationDps * (1.0 + 0.008 * std::min(80.0, wilt.castsPerSecond * 4.0))));
+    CHECK(skillWith("Test Rot", {"+50% Deterioration Chance", "+100% Wilt chance", evanescence},
+                    {{"wilt stacks recently", 200}}).deteriorationDps == Approx(wilt.deteriorationDps * 1.64));
+    // Frantic Shadow: each proc is its own buff, up 1 - e^(-chance x Shadow hits/s x seconds) of the time.
+    const SkillDpsResult one = skillWith("Test Spike", {"+1 Shadow Quantity"});
+    const char* frantic = "100% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies";
+    const SkillDpsResult fast = skillWith("Test Spike", {"+1 Shadow Quantity", frantic});
+    CHECK(fast.castsPerSecond > one.castsPerSecond);
+    CHECK(fast.castsPerSecond <= one.castsPerSecond * 1.1 + 1e-9);
+    CHECK(skillWith("Test Spike", {frantic}).castsPerSecond == Approx(skillWith("Test Spike", {}).castsPerSecond));
+    const SkillDpsResult rare = skillWith("Test Spike", {"+1 Shadow Quantity",
+                                                         "1% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies"});
+    CHECK(rare.castsPerSecond > one.castsPerSecond);
+    CHECK(rare.castsPerSecond < fast.castsPerSecond);
+}
+
+TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive, Interest") {
+    // Owner, 2026-10-30: Stalker sits at max stacks; the max Multistrike Count is wherever a chain ends.
+    const SkillDpsResult plain = withLines({});
+    constexpr const char* kStalker = "Gains 1 stack of Stalker for every 1 m of movement";
+    const double two = 1.0 + 1.0 / 1.2;   // a 2-attack chain's time
+    const double three = 1.0 + 2.0 / 1.2;
+    auto chain = [&](std::initializer_list<const char*> lines) { return withLines(lines).hitDps / plain.hitDps; };
+    // 100%, 50% increment: 1 + 1.5. Stalker's 3 stacks: +39% additional damage on the Multistrike attack.
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage"}) == Approx(2.5 / two));
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker}) ==
+          Approx((1.0 + 1.5 * 1.39) / two));
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
+                 "Your Multistrike Count will not be interrupted during Stalker"}) == Approx((1.0 + 1.5 * 1.39) / two));
+    // Cat's Vision: +3 max stacks, 6 in all (+78%).
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
+                 "At Max Multistrike Count, +1 to Max Stalker Stacks, up to +3 , until Stalker ends"}) ==
+          Approx((1.0 + 1.5 * 1.78) / two));
+    // Cat's Scratch: +55% additional increment, always (a chain ends every few seconds).
+    CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage",
+                 "+55% additional Multistrike damage increment for 4 s when the Max Multistrike Count is reached"}) ==
+          Approx((1.0 + 1.775) / two));
+    // Cat's Punches at 3 stacks: +1 initial count; at 200% the counts go 1, 2, 2 (owner) instead of 0, 1, 2, every one a
+    // Multistrike attack.
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker}) ==
+          Approx((1.0 + 1.39 * (1.5 + 2.25)) / three));
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
+                 "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker"}) ==
+          Approx(1.39 * (1.5 + 2.25 + 2.25) / three));
+    // Bladerunner's Preemptive Strike: "+1 initial Multistrike Count" works the same way (counts 1, 2, 2).
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+1 initial Multistrike Count"}) ==
+          Approx((1.5 + 2.25 + 2.25) / three));
+    // "+10% additional Attack Speed when performing Multistrikes" multiplies the extra attacks' speed.
+    CHECK(chain({"+200% Multistrike Chance", "+10% additional Attack Speed when performing Multistrikes"}) ==
+          Approx(3.0 / (1.0 + 2.0 / (1.2 * 1.1))));
+    // Cat Dive with +100% Movement Speed: a 36% chance for a Multistrike attack below the max to deal the max count's.
+    CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+100% Movement Speed",
+                 "During Multistrike, there is a 0.36% chance for this attack to deal damage equal to the Max Multistrike "
+                 "Count for every +1% Movement Speed you have"}) ==
+          Approx((1.0 + 0.64 * 1.5 + 0.36 * 2.25 + 2.25) / three));
+    // Interest: 36% of the sheet's Movement Speed as additional Attack Damage, up to +54%.
+    constexpr const char* kInterest = "36% of the increase/decrease on Movement Speed is also applied to additional Attack "
+                                      "Damage, up to +54% additional Attack Damage";
+    CHECK(chain({kInterest, "+100% Movement Speed"}) == Approx(1.36));
+    CHECK(chain({kInterest, "+100% Movement Speed", "+50% additional Movement Speed"}) == Approx(1.54));
+    CHECK(chain({kInterest, "+50% Movement Speed", "+20% additional Movement Speed"}) == Approx(1.0 + 0.36 * 0.8));
+}
+
+TEST_CASE("Combo: Starter 1, Starter 2 and Finisher in turn; the Finisher hits once more per Combo Point") {
+    // At 100% weapon damage a hit is 240 x 0.5 armor x 1.0375 crit; 1.8 attacks/s before a stage's own speed.
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
+    // Starter 1: 200%. Starter 2: 4 hits of 50%, -50% additional attack speed. Finisher: 100% x (1 + 2 points)
+    // x (1 + 30% Amplification per point consumed). "When this skill is triggered" never holds for the main skill.
+    const SkillDpsResult r = skillWith("Test Combo", {});
+    REQUIRE(r.components.size() == 3);
+    CHECK(r.components[0].name == "combo starter 1");
+    CHECK(r.components[2].name == "combo finisher");
+    CHECK(r.dps == Approx(per100 * (2.0 + 2.0 + 3.0 * 1.6) / (4 * t)));
+    CHECK(r.components[2].dps == Approx(per100 * 3.0 * 1.6 / (4 * t)));
+    CHECK(r.castsPerSecond == Approx(3 / (4 * t)));
+
+    // +1 Combo Point per Starter: 4 points, 5 Finisher hits; Amplification sources add (50% x 4 points).
+    CHECK(skillWith("Test Combo", {"+1 Combo Points gained from Combo Starters", "+20% Combo Finisher Amplification"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 5.0 * 3.0) / (4 * t)));
+    // More points than the card's cap: still 4 extra hits, but "at least 8 points consumed" holds. Combo Damage
+    // Enhancement affixes add together (2 x 50% = x2) and multiply every stage.
+    CHECK(skillWith("Test Combo", {"+3 Combo Points gained from Combo Starters",
+                                   "+50% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)",
+                                   "+50% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)"}).dps ==
+          Approx(2.0 * per100 * (2.0 + 2.0 + 5.0 * (1 + 0.3 * 8)) / (4 * t)));
+    CHECK(skillWith("Test Combo", {"+2 Combo Points gained from Combo Starters",
+                                   "+50% Combo Damage Enhancement if the Combo Finisher cast recently consumes at least 8 Combo Point(s)"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (4 * t)));
+    // Combo Damage Enhancement does nothing for other skills.
+    CHECK(skillWith("Test Strike", {"+50% Combo Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
+
+    // Stage-only lines apply to their stage.
+    CHECK(skillWith("Test Combo", {"+50% additional damage for Combo Finishers"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 3.0 * 1.6 * 1.5) / (4 * t)));
+    CHECK(skillWith("Test Combo", {"+100% additional Attack Speed for Combo Starters"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 3.0 * 1.6) / (t / 2 + t + t)));
+}
+
+TEST_CASE("Combo: an extra Finisher charge casts the Finisher again with the same points") {
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
+    CHECK(skillWith("Test Combo", {"+1 Combo Finisher charge(s)"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 2 * 3.0 * 1.6) / (5 * t)));
+}
+
+TEST_CASE("Combo: Spectral Slash style Clones, a full-damage base Clone plus 30% Clones per point") {
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
+    // Owner's dummy with 2 points: the Finisher's hit and the base Clone at full damage, 2 Clones at 30%
+    // (268, ~268, 80, 81). Starter 1 inflicts Mark, +30% additional damage taken for Starter 2 and the Finisher.
+    CHECK(skillWith("Test Clones", {}).dps == Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 2 * 0.3)) / (3 * t)));
+    // "Up to 4 Clone(s)" caps the Clones from points, on top of the base Clone (owner's recording with 4 points:
+    // 455, 455 and four 136/137s); 6 points still make 4.
+    CHECK(skillWith("Test Clones", {"+1 Combo Points gained from Combo Starters"}).dps ==
+          Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 4 * 0.3)) / (3 * t)));
+    CHECK(skillWith("Test Clones", {"+2 Combo Points gained from Combo Starters"}).dps ==
+          Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 4 * 0.3)) / (3 * t)));
+}
+
+TEST_CASE("Combo: Multistrike's extra attacks are the next stages") {
+    const double per100 = 120 * 1.0375, t = 1.0 / 1.8, e = 1.0 / 1.2;
+    const double s1 = 2.0, s2 = 2.0, fin = 3.0 * 1.6;
+    // 200%: every chain is Starter 1, Starter 2, Finisher, with 10% compounding increment and faster follow-ups.
+    CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", "Multistrikes deal 10% increasing damage"}).dps ==
+          Approx(per100 * (s1 + s2 * 1.1 + fin * 1.21) / (t + 2 * t * e + t * e)));
+    // 100%: chains of two start on every stage in turn, so each stage is a first and a follow-up attack equally often.
+    CHECK(skillWith("Test Combo", {"+100% Multistrike Chance"}).dps ==
+          Approx(per100 * 2 * (s1 + s2 + fin) / ((t + 2 * t + t) * (1 + e))));
+}
+
+TEST_CASE("Combo skill cards load as Starter 1, Starter 2 and Finisher") {
+    nlohmann::json build = youga();
+    build["skills"]["main"] = "Crescent Slash";
+    build["skills"]["active"] = nlohmann::json::array({{{"name", "Crescent Slash"}}});
+    const MainSkill crescent = loadBuild(gameData(), build).main;
+    CHECK((crescent.tags & bit(SkillTag::Combo)) != 0);
+    REQUIRE(crescent.attackComponents.size() == 3);
+    CHECK(crescent.attackComponents[0].name == "combo starter 1");
+    CHECK(crescent.attackComponents[1].hits == 6);
+    CHECK(crescent.attackComponents[1].weaponDamagePct == Approx(83));
+    CHECK(crescent.attackComponents[2].name == "combo finisher");
+    CHECK(crescent.attackComponents[2].hitsPerPointCap == 4);
+
+    build["skills"]["main"] = "Spectral Slash";
+    build["skills"]["active"][0]["name"] = "Spectral Slash";
+    const MainSkill spectral = loadBuild(gameData(), build).main;
+    REQUIRE(spectral.attackComponents.size() == 3);
+    CHECK(spectral.attackComponents[2].hitsPerPointCap == 4);
+    CHECK(spectral.attackComponents[2].baseExtraHits == 1);
+    CHECK(spectral.attackComponents[2].extraHitFalloffPct == Approx(70));
+    CHECK(crescent.attackComponents[2].baseExtraHits == 0);
+
+    // A gem below level 20 reads its own row of the card.
+    nlohmann::json bare;
+    bare["skills"]["main"] = "Spectral Slash";
+    bare["skills"]["active"] = nlohmann::json::array({{{"name", "Spectral Slash"}, {"level", 17}}});
+    const MainSkill level17 = loadBuild(gameData(), bare).main;
+    CHECK(level17.level == 17);
+    REQUIRE(level17.attackComponents.size() == 3);
+    CHECK(level17.attackComponents[0].weaponDamagePct == Approx(375));
+    CHECK(level17.attackComponents[2].weaponDamagePct == Approx(117));}
+
+TEST_CASE("Hand attacks and casts run at the sheet speed, with no frame steps (owner's dummy runs, 2026-10-29)") {
+    // Thunder Spike at 1.64-3.20 attacks a second and Ring of Ice at 1.62-2.45 casts a second read the sheet speed on
+    // the dummy (within 1%); rounding to 30 fps frames, nearest or up, missed by 4-6%. Only Immolating World's trigger
+    // rounds to frames.
+    auto run = [](const char* skill, const char* speed) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = skill;
+        b["skills"]["active"] = nlohmann::json::array({{{"name", skill}}});
+        b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {speed}}});
+        return calculateMainSkillDps(loadBuild(attackData(), b));
+    };
+    // 2.42 and 2.54 attacks a second (+21% and +27% on a 1.626 weapon, 23% additional) are 12.4 and 11.8 frames.
+    const SkillDpsResult a = run("Test Strike", "+21% Attack Speed"), b = run("Test Strike", "+27% Attack Speed");
+    CHECK(b.castsPerSecond / a.castsPerSecond == Approx(1.27 / 1.21));
+    CHECK(b.hitDps / a.hitDps == Approx(1.27 / 1.21));
+    const SkillDpsResult c = run("Test Bolt", "+89% Cast Speed"), d = run("Test Bolt", "+96% Cast Speed");
+    CHECK(d.castsPerSecond / c.castsPerSecond == Approx(1.96 / 1.89));
+    CHECK(d.hitDps / c.hitDps == Approx(1.96 / 1.89));
+}
+
+TEST_CASE("Weapon damage lines without \"Deals\": Berserking Blade's Sweep Slash and Steep Strike") {
+    nlohmann::json b = youga();
+    b["skills"]["active"][2] = {{"name", "Berserking Blade"}, {"supports", nlohmann::json::array()}, {"level", 20}};
+    b["skills"]["main"] = "Berserking Blade";
+    const BuildState s = loadBuild(gameData(), b);
+    REQUIRE(s.main.attackComponents.size() == 2);
+    CHECK(s.main.attackComponents[0].name == "sweep slash");
+    CHECK(s.main.attackComponents[1].name == "steep strike");
+    CHECK(s.main.attackComponents[1].weaponDamagePct == Approx(2.0 * s.main.attackComponents[0].weaponDamagePct).epsilon(0.01));
+}
+
+TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and Frostbite reach the worked-out skill") {
+    nlohmann::json build = attackBuild(true, false);
+    build["items"][0]["craft"] = {{"type", "One-Handed Axe"}};
+    build["items"][1]["craft"] = {{"type", "STR Shield"}};
+    const BuildState held = loadBuild(attackData(), build);
+    CHECK(held.config.flag("holding a one-handed weapon"));
+    CHECK(held.config.flag("holding a shield"));
+    CHECK_FALSE(held.config.flag("holding a two-handed weapon"));
+    CHECK_FALSE(held.config.flag("off-hand slot empty"));
+    CHECK(loadBuild(attackData(), attackBuild(false, false)).config.flag("off-hand slot empty"));
+    CHECK_FALSE(held.config.flag("wielding a wand or tin staff"));
+    // Prophet: Mind Blade's "when (not) wielding a Wand or Tin Staff" (coverage pass, 2026-11-03).
+    nlohmann::json caster = attackBuild(false, false);
+    caster["items"][0]["craft"] = {{"type", "Tin Staff"}};
+    CHECK(loadBuild(attackData(), caster).config.flag("wielding a wand or tin staff"));
+
+    // Owner, 2026-10-31: Thunder Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade.
+    GameData data = attackData();
+    auto table = [](std::vector<std::string> text) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i) rows.push_back({{"level", i}, {"text", text}});
+        return rows;
+    };
+    data.skills["Test Spike"] = {{"name", "Test Spike"}, {"tags", {"Attack", "Lightning"}},
+                                 {"levels", table({"Inflicts Numbed when this skill deals Hit Lightning Damage"})}};
+    data.skills["Test Freeze"] = {{"name", "Test Freeze"}, {"tags", {"Support", "Cold"}},
+                                  {"levels", table({"Inflicts Frostbite when the supported skill deals Hit Cold Damage"})}};
+    nlohmann::json both = attackBuild(false, false);
+    const double alone = calculateMainSkillDps(loadBuild(data, both)).dps;
+    both["skills"]["active"].push_back({{"name", "Test Spike"}, {"supports", {{{"name", "Test Freeze"}}}}});
+    const BuildState b = loadBuild(data, both);
+    CHECK(std::ranges::find(b.externalAilments, "Numbed") != b.externalAilments.end());
+    CHECK(std::ranges::find(b.externalAilments, "Frostbite") != b.externalAilments.end());
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    CHECK(r.frostbiteRating > 0.0);
+    CHECK(r.dps == Approx(alone));   // Physical hits: Numbed's Lightning Damage taken does nothing here
+
+    // Owner, 2026-11-01: every source of an enemy debuff counts, not only the main skill's. Another skill's support
+    // Paralyzes (+15% additional damage taken) and its Wilt (chance and base damage) is an Ailment on the enemy.
+    data.skills["Test Paralyze"] = {{"name", "Test Paralyze"}, {"tags", {"Support"}},
+                                    {"levels", table({"There is a 100% chance to paralyze it", "+30% Wilt Chance",
+                                                      "Adds 10 - 20 Base Wilt Damage"})}};
+    nlohmann::json para = attackBuild(false, false);
+    para["skills"]["active"].push_back({{"name", "Test Spike"}, {"supports", {{{"name", "Test Paralyze"}}}}});
+    const BuildState p = loadBuild(data, para);
+    CHECK(p.externalDebuffs.contains("InflictParalysis"));
+    CHECK(std::ranges::find(p.externalAilments, "Wilt") != p.externalAilments.end());
+    CHECK(calculateMainSkillDps(p).dps == Approx(alone * 1.15));
+}
+
+TEST_CASE("Rumbling Thunder: increased Movement Speed as additional Attack Speed, capped; Focus Speed into Movement Speed") {
+    const char* rumbling = "75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed";
+    const double plain = skillWith("Test Strike", {}).castsPerSecond;
+    REQUIRE(plain > 0.0);
+    CHECK(skillWith("Test Strike", {rumbling, "+40% Movement Speed"}).castsPerSecond == Approx(plain * 1.30));
+    CHECK(skillWith("Test Strike", {rumbling, "+200% Movement Speed"}).castsPerSecond == Approx(plain * 1.60));   // the cap
+    CHECK(skillWith("Test Strike", {rumbling, "+40% additional Movement Speed"}).castsPerSecond == Approx(plain));   // bonuses only
+    CHECK(skillWith("Test Strike", {rumbling, "+100% Focus Speed",
+                                    "30% of the bonuses to Focus Speed is also applied to Movement Speed, up to +50% Movement Speed"})
+              .castsPerSecond == Approx(plain * (1.0 + 0.75 * 0.30)));
+}

@@ -1,0 +1,16 @@
+# Functions over 400 lines, counted by tools/function_sizes.py (MSVC's optimizer is superlinear in a function's size).
+# The quick check fails when one of these grows or another function crosses 400 lines, so new code goes in new
+# functions. They may only shrink: tools\check.ps1 -Full lowers a size here when its function shrank and drops one
+# that fell under 400 (commit this file with the change). Renamed one? Rename it here. Raising a size is the owner's say.
+# lines  file  function
+  440  app/CraftDialog.cpp       CraftDialog::CraftDialog
+  462  app/Editors.cpp           SkillsEditor::SkillsEditor
+  412  app/MainWindow.cpp        MainWindow::MainWindow
+ 5164  app/craft_selftest.cpp    main
+  444  app/main.cpp              main
+ 1631  engine/src/Build.cpp      loadBuild
+ 2756  engine/src/ModParser.cpp  wholeLineRules
+ 1478  engine/src/ModParser.cpp  rules
+ 1357  engine/src/ModParser.cpp  parseUncached
+  808  engine/src/ModParser.cpp  preprocess
+ 4988  engine/src/SkillDps.cpp   calculateOnce
