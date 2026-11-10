@@ -1,6 +1,36 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.7.0-alpha
+-----------
+Dummy tab
+- A new tab that plays a dummy run hit by hit and reads it as the game's meter does. Nothing runs until Recount, as in
+  game; Live plays the run until you stop it, Instant runs the whole length at once.
+- Advanced Dummy opens it in a window with a Pre-buffed or Cold Start (each buff built up from town) and the Buff and
+  Debuff Timelines. Chance-based buffs and debuffs are rolled on each run's own hits and crits.
+
+Start
+- The app now opens on a fresh new build instead of Mia's Sage build. Her build is still in the builds folder.
+
+Heroes
+- Rehan: Rehan's Anger and Burst. Seething Silhouette's Fury and Ritual of Offering now match dummy runs to within
+  about 3%, standing and moving (Life over the Berserk cycle, the Spirit's Rage cost and arrival, Cruelty stacks).
+- Youga: the Stasis Vault branch (Recalled Projectiles hit again, Centralization, Clockwork Core) and the Chains of
+  Enslavement branch. "+1 Max Youga Count in the Universe" opens a fourth trait, and the Spacetime traits place their
+  skills in their slots.
+
+Slates
+- Dragging a slate shows its shape on the cells it would land on (blue where it counts, red where not); R turns it,
+  F flips it, Esc cancels.
+- The game's divinity emblem, and the game's own moving nebulae on the six gods' slates and several named ones.
+
+Fixes
+- True Flame Immolation can no longer be cast as a Tangle.
+- Ailment Termination no longer counts Freeze; Spell Ripple rolls for each Tangle copy.
+- Unholy Prayer's Blessing is one pick-one pair. Born in Fire's Max Life reaches the defences. "+N Penetration" lines
+  count.
+- Opening builds is a little faster (the line reader was sped up).
+
 0.6.1-alpha
 -----------
 Divineshot
