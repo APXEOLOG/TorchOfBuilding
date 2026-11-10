@@ -996,15 +996,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     nlohmann::json autosave;
     if (QFile in(autosavePath()); in.open(QIODevice::ReadOnly))
         autosave = nlohmann::json::parse(in.readAll().toStdString(), nullptr, false);
-    // Dev: TOB_OPEN=<build.json> opens that build instead of the example (for TOB_SHOT screenshots).
-    const QString openPath = qEnvironmentVariable("TOB_OPEN");
-    // The example build: Mia's second Sage setup (owner, 2026-10-31), else the owner's Youga.
-    const QString example = QDir(dataDir_).filePath("builds/Mia_Sage_2.json");
-    const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
-    if (!openPath.isEmpty() && QFileInfo::exists(openPath)) loadBuildPath(openPath);
-    else if (QFileInfo::exists(example)) loadBuildPath(example);
-    else if (QFileInfo::exists(youga)) loadBuildPath(youga);
-    else newBuild();
+    openStartBuild();
 
     // The first time a version opens, its patch notes come up once (not for the TOB_SHOT and TOB_UITEST dev hooks).
     if (QSettings().value("patchNotesSeen").toString() != TOB_VERSION && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
@@ -1060,6 +1052,22 @@ bool MainWindow::confirmDiscard() {
     if (answer == QMessageBox::Save) return saveBuild();
     if (answer == QMessageBox::Discard) removeAutosave();
     return answer == QMessageBox::Discard;
+}
+
+// The app opens on a fresh new build (owner, 2026-11-10; it opened Mia's second Sage setup before).
+// Dev: TOB_OPEN=<build.json> opens that build instead. The TOB_SHOT and TOB_UITEST hooks open Mia_Sage_2 (else the
+// owner's Youga) unless TOB_OPEN says otherwise: their checks are written against a full build. TOB_UITEST_FRESH checks
+// the plain start, so it opens as the app does.
+void MainWindow::openStartBuild() {
+    const QString openPath = qEnvironmentVariable("TOB_OPEN");
+    const bool devHook = (!qEnvironmentVariableIsEmpty("TOB_SHOT") || !qEnvironmentVariableIsEmpty("TOB_UITEST")) &&
+                         !qEnvironmentVariableIsSet("TOB_UITEST_FRESH");
+    const QString example = QDir(dataDir_).filePath("builds/Mia_Sage_2.json");
+    const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
+    if (!openPath.isEmpty() && QFileInfo::exists(openPath)) loadBuildPath(openPath);
+    else if (devHook && QFileInfo::exists(example)) loadBuildPath(example);
+    else if (devHook && QFileInfo::exists(youga)) loadBuildPath(youga);
+    else newBuild();
 }
 
 void MainWindow::newBuild() {
@@ -1628,7 +1636,7 @@ void MainWindow::offerRecovery(const nlohmann::json& autosave) {
         QString("TorchOfBuilding closed with unsaved changes to %1 (autosaved %2).\n\nRecover them?")
             .arg(name, time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : "earlier"),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-    if (answer != QMessageBox::Yes) return;   // loading the example build at start already removed the file
+    if (answer != QMessageBox::Yes) return;   // opening the start build (a clean one) already removed the file
     buildPath_ = path;
     setBuild(autosave["build"]);
     setDirty(true);

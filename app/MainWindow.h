@@ -76,6 +76,7 @@ private:
     bool saveBuildAs();
     bool confirmDiscard();
     void loadBuildPath(const QString& path);
+    void openStartBuild();   // the build the window opens on: a fresh new one, or a dev hook's
     // A build into the editors. A new document (open, new, reload) starts a fresh undo history and is clean; with
     // keepHistory (a game-log import) the build it replaces is one undo step.
     void setBuild(nlohmann::json build, bool keepHistory = false);

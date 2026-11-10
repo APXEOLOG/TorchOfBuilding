@@ -59,7 +59,26 @@ static void checkSelectionKept(QWidget& w, QAction* undo, QAction* redo, const s
 // UI test: the Dummy tab (owner, 2026-11-09). Nothing runs until Recount. Instant runs the whole run length at once;
 // Live plays the run, Stop recounting freezes it where it is, and it stops by itself at the run length. Once stopped,
 // the spread over runs of that length is shown, around the long-run average. Every Recount rolls afresh.
-static void checkDummyTab(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines) {
+// TOB_UITEST with TOB_UITEST_FRESH: the window opens as the app does with no build named, on a fresh, clean new build
+// (owner, 2026-11-10), with nothing added to Recent. Writes the report and quits.
+static int checkFreshStart(QWidget& w, const QString& report) {
+    QTimer::singleShot(1500, &w, [&w, report] {
+        QStringList lines;
+        auto check = [&lines](bool ok, const QString& what) { lines << QString(ok ? "ok   " : "FAIL ") + what; };
+        QAction* undo = nullptr;
+        for (QAction* a : w.findChildren<QAction*>())
+            if (a->text() == "Undo") undo = a;
+        check(w.windowTitle().startsWith("Untitled build - ") && undo && !undo->isEnabled(),
+              "the app starts on a fresh new build, clean, with nothing to undo");
+        check(QSettings().value("recentBuilds").toStringList().isEmpty(), "starting adds nothing to Recent");
+        QFile out(report);
+        if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines.join('\n').toUtf8() + '\n');
+        QApplication::exit(0);
+    });
+    return QApplication::exec();
+}
+
+static void checkDummyTab(QWidget& w,const std::function<void(bool, const QString&)>& check, QStringList& lines) {
     auto* page = w.findChild<DummyPage*>();
     QTabWidget* tabs = nullptr;
     for (QTabWidget* t : w.findChildren<QTabWidget*>())
@@ -424,8 +443,7 @@ int main(int argc, char* argv[]) {
             QTimer::singleShot(ms, &loop, &QEventLoop::quit);
             loop.exec();
         };
-        // With TOB_UITEST_RECOVER the settings folder holds an autosave (the extra line "+7% Cast Speed"): the window
-        // must come up with it, unsaved.
+        // TOB_UITEST_RECOVER: the settings folder holds an autosave ("+7% Cast Speed"); the window comes up with it, unsaved.
         if (qEnvironmentVariableIsSet("TOB_UITEST_RECOVER")) {
             QTimer::singleShot(1500, &w, [=, &w] {
                 QPlainTextEdit* box = extra();
@@ -437,6 +455,7 @@ int main(int argc, char* argv[]) {
             });
             return QApplication::exec();
         }
+        if (qEnvironmentVariableIsSet("TOB_UITEST_FRESH")) return checkFreshStart(w, report);
         QTimer::singleShot(1500, &w, [=, &w] {
             QAction* undo = action("Undo");
             QAction* redo = action("Redo");
