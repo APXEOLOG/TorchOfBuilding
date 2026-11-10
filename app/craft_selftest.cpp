@@ -350,6 +350,29 @@ void checkYougaSlotSkills(const tob::GameData& game, const nlohmann::json& youga
           "unpicking I Arrive Alongside Destiny takes Supreme Descent out");
 }
 
+// One memory slot open at a time (owner, 2026-11-11): clicking another slot closes the open slot's inventory and its
+// Enhancing window.
+void checkOneMemorySlotOpen(HeroEditor& page) {
+    auto* board = page.findChild<TraitBoard*>();
+    std::vector<int> memorySlots;
+    for (int k = 0; board && k < static_cast<int>(board->nodes().size()); ++k)
+        if (board->nodes()[k].kind == BoardNode::Memory) memorySlots.push_back(k);
+    bool one = false;
+    if (memorySlots.size() >= 2) {
+        const int first = board->nodes()[memorySlots[0]].tier, second = board->nodes()[memorySlots[1]].tier;
+        emit board->clicked(memorySlots[0]);
+        QDialog* enhance = page.enhancingDialog(first);
+        enhance->show();
+        const bool opened = page.memoryInventoryDialog(first)->isVisible();
+        emit board->clicked(memorySlots[1]);
+        QApplication::processEvents();
+        one = opened && !page.memoryInventoryDialog(first)->isVisible() && !enhance->isVisible() &&
+              page.memoryInventoryDialog(second)->isVisible();
+        page.memoryInventoryDialog(second)->close();
+    }
+    check(one, "opening a memory slot closes the other slot's inventory and Enhancing window");
+}
+
 // The Ultimate One's tree on the Hero page: unpicking a trait takes off the ones that hang on it and picking them again
 // gives the same build; then the revival's fourth trait.
 void checkTraitBranches(HeroEditor& page, nlohmann::json& youga, const tob::GameData& game, const CraftData& data) {
@@ -364,6 +387,7 @@ void checkTraitBranches(HeroEditor& page, nlohmann::json& youga, const tob::Game
     check(!hanging && locked && youga["traits"]["nodes"] == nodes, "a tree trait's branch comes off with it and goes back on");
     checkFourthTrait(game, data, youga, nodes.size());
     checkYougaSlotSkills(game, youga);
+    checkOneMemorySlotOpen(page);
 }
 
 int main(int argc, char* argv[]) {

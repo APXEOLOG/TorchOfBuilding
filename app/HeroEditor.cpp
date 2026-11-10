@@ -1856,6 +1856,16 @@ void HeroEditor::refreshInventory(int slot) {
     if (auto* remove = d->findChild<QPushButton*>("delete")) remove->setEnabled(inventorySelected_[slot] != 0);
 }
 
+// One memory slot open at a time (owner, 2026-11-11): opening a slot closes the other slots' inventories and their
+// Enhancing windows.
+void HeroEditor::closeOtherMemorySlots(int slot) {
+    for (int i = 0; i < 4; ++i) {
+        if (i == slot) continue;
+        if (enhancing_[i]) enhancing_[i]->close();
+        if (inventoryDialogs_[i]) inventoryDialogs_[i]->close();
+    }
+}
+
 QDialog* HeroEditor::enhancingDialog(int slot) {
     refreshEnhancing(slot);
     return enhancing_[slot];
@@ -2597,6 +2607,7 @@ void HeroEditor::boardClicked(int index) {
         return;
     }
     if (n.kind == BoardNode::Memory) {
+        closeOtherMemorySlots(n.tier);
         QDialog* d = memoryInventoryDialog(n.tier);
         d->show();
         d->raise();
