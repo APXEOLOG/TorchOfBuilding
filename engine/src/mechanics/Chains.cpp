@@ -36,9 +36,9 @@ void CalcContext::governance() {
     const double perHit = base("GovernancePerHit");
     if (perHit <= 0.0 || cfg.var("governance stacks") || !flagSet("SpacetimeConqueror") || !cfg.flag("chains of enslavement linked"))
         return;
-    const double hitsPerSecond = r.castsPerSecond * r.tangles * r.hitsPerCast;
-    cfg.vars["governance stacks"] = std::min(base("MaxGovernance"), std::floor(perHit * hitsPerSecond * kStackSeconds));
-    r.breakdown.add("Buffs", std::format("Governance: {:.1f} hits a second on the linked dummy, {:g} stacks", hitsPerSecond,
+    const double linkedHits = r.castsPerSecond * r.tangles * r.hitsPerCast;   // a second
+    cfg.vars["governance stacks"] = std::min(base("MaxGovernance"), std::floor(perHit * linkedHits * kStackSeconds));
+    r.breakdown.add("Buffs", std::format("Governance: {:.1f} hits a second on the linked dummy, {:g} stacks", linkedHits,
                                          cfg.vars["governance stacks"]));
 }
 

@@ -66,7 +66,6 @@ double CalcContext::enemyRes(const ModDB& d, const EvalContext& c) {
     // Ice to Blaze: "The Fire Resistance of Frostbitten enemies is fixed at -5%" (owner, 2026-11-10): "-X% Resistance"
     // cuts on the enemy do nothing then, your own Penetration still lowers it.
     for (const Mod& m : d.mods())
-    for (const Mod& m : d.mods())
         if (m.stat == "EnemyResistanceFixed" && d.applies(m, c)) {
             double cuts = 0.0;
             for (const Mod& p : d.mods())

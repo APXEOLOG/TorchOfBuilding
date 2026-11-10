@@ -574,9 +574,9 @@ TEST_CASE("Seething Silhouette: the Berserk cycle and the Seething Spirit (owner
     {
         const SkillDpsResult r = rehan({"Seething Silhouette", "Ritual of Offering", "Self-damage", "Hysteria"},
                                        {"+30% Life Regain", "-60% additional Regain Interval"});
-        const double berserk = missingIn(r, "Berserk");
-        CHECK(berserk > 0.0);
-        CHECK(berserk < 2.5);
+        const double berserkMissing = missingIn(r, "Berserk");
+        CHECK(berserkMissing > 0.0);
+        CHECK(berserkMissing < 2.5);
         CHECK(r.berserkDuration == Approx(100.0 / (ritualDrain - selfDamageRage(r))).epsilon(0.01));
     }
     // Life Regeneration: 1% of Max Life a second, +100% Life Regeneration Speed: 2% of Max Life a second, all the time,
@@ -587,10 +587,10 @@ TEST_CASE("Seething Silhouette: the Berserk cycle and the Seething Spirit (owner
                                        {"Regenerates 1% Life per second", "+100% Life Regeneration Speed"});
         const Defences& d = r.defences;
         CHECK(d.lifeRegenPerSecond == Approx(0.02 * d.maxLife));
-        const double berserk = missingIn(r, "Berserk");
-        CHECK(berserk > missingIn(r, "build-up"));
-        CHECK(berserk > 1.0);
-        CHECK(berserk < 14.0);
+        const double berserkMissing = missingIn(r, "Berserk");
+        CHECK(berserkMissing > missingIn(r, "build-up"));
+        CHECK(berserkMissing > 1.0);
+        CHECK(berserkMissing < 14.0);
         CHECK(r.berserkDuration == Approx(100.0 / (ritualDrain - selfDamageRage(r))).epsilon(0.01));
     }
     // The Spirit's casts cost your Life (owner's recordings, 2026-11-09). Ritual of Offering, Warrior's 2% of current Life
@@ -668,23 +668,23 @@ TEST_CASE("Seething Silhouette: the Berserk cycle and the Seething Spirit (owner
                         if (src.source == "Life consumed a second") return std::stod(src.value);
             return -1.0;
         };
-        const double berserk = consumed("Berserk"), building = consumed("build-up");
-        REQUIRE(berserk > building);
-        REQUIRE(building > 0.0);
-        const double lasts = r.berserkDuration, buildUp = r.rageBuildUp, maxLife = r.defences.maxLife;
+        const double berserkRate = consumed("Berserk"), buildingRate = consumed("build-up");
+        REQUIRE(berserkRate > buildingRate);
+        REQUIRE(buildingRate > 0.0);
+        const double lasts = r.berserkDuration, buildUpTime = r.rageBuildUp, maxLife = r.defences.maxLife;
         double window = 0.0;   // the window's Life at moments spread over Berserk, averaged
         constexpr int kSamples = 64;
         for (int i = 0; i < kSamples; ++i) {
             const double now = std::min(4.0, (i + 0.5) / kSamples * lasts);
-            double left = 4.0 - now, amount = now * berserk;
+            double left = 4.0 - now, amount = now * berserkRate;
             for (bool other = true; left > 0.0; other = !other) {
-                const double take = std::min(left, other ? buildUp : lasts);
-                amount += take * (other ? building : berserk);
+                const double take = std::min(left, other ? buildUpTime : lasts);
+                amount += take * (other ? buildingRate : berserkRate);
                 left -= take;
             }
             window += amount / kSamples;
         }
-        const double own = berserk * 4.0;
+        const double own = berserkRate * 4.0;
         REQUIRE(own > window * 1.02);
         const std::string threshold = std::format("{:.2f}", (own + window) / 2.0 / maxLife * 100.0);
         const std::string line = "+20% additional damage if you have consumed more than " + threshold + "% of Max Life recently";

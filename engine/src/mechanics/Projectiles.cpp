@@ -131,9 +131,9 @@ double CalcContext::recalledPasses() {
     const double recalls = 1.0 + std::max(0.0, std::floor(base("MaxRecallCount")));
     const double more = db.more({"RecalledProjectileDamage"}, ctx);
     if (const double perRecall = base("CentralizationPerRecall"); perRecall > 0.0 && !cfg.var("centralization stacks")) {
-        const double perSecond = r.castsPerSecond * r.tangles * firedProjectiles * recalls;
-        cfg.vars["centralization stacks"] = std::min(base("MaxCentralization"), std::floor(perRecall * perSecond * kRecentlySeconds));
-        r.breakdown.add("Buffs", std::format("Centralization: {:.1f} Recalls a second, {:g} stacks", perSecond, cfg.vars["centralization stacks"]));
+        const double recallsPerSecond = r.castsPerSecond * r.tangles * firedProjectiles * recalls;
+        cfg.vars["centralization stacks"] = std::min(base("MaxCentralization"), std::floor(perRecall * recallsPerSecond * kRecentlySeconds));
+        r.breakdown.add("Buffs", std::format("Centralization: {:.1f} Recalls a second, {:g} stacks", recallsPerSecond, cfg.vars["centralization stacks"]));
     }
     r.breakdown.add("Speed", std::format("Stasis Vault: Projectiles Recalled {:g} time(s), hitting again at x{:.2f}", recalls, more));
     return recalls * more;

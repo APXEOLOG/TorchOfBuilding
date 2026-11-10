@@ -62,6 +62,18 @@ add_library(tob_app_ui STATIC
 )
 target_link_libraries(tob_app_ui PUBLIC tob_engine Qt6::Widgets)
 
+# One precompiled header per app library (2026-11-10), as the engine has: the Qt widget headers, json and the standard
+# headers most files use, parsed once instead of in each file. Without it every file spent 3-4 s parsing them, and a
+# parallel Release build of ~25 such files took 30+ s per file (the check's slow-compile WARN). Only headers that never
+# change go here; each file still includes what it uses (the build works without this header).
+set(TOB_APP_PCH
+    <QApplication> <QCheckBox> <QComboBox> <QDialog> <QFrame> <QHBoxLayout> <QLabel> <QLineEdit> <QMouseEvent>
+    <QPainter> <QPainterPath> <QPixmap> <QPushButton> <QRegularExpression> <QScrollArea> <QSpinBox> <QTimer>
+    <QToolButton> <QVBoxLayout> <QWidget>
+    <nlohmann/json.hpp>
+    <algorithm> <cmath> <functional> <map> <set> <vector>)
+target_precompile_headers(tob_app_ui PRIVATE ${TOB_APP_PCH})
+
 # The app's own code (main() and its window), as objects that both TorchOfBuilding.exe and tob_app_linkcheck.exe link:
 # tools\check.ps1 -Full builds the Release app through the second, so it never replaces TorchOfBuilding.exe (the owner
 # may have it open, and the link would fail).
@@ -75,6 +87,7 @@ add_library(tob_app_main OBJECT
     DummyPage.cpp
 )
 target_link_libraries(tob_app_main PUBLIC tob_app_ui)
+target_precompile_headers(tob_app_main PRIVATE ${TOB_APP_PCH})
 if(WIN32)
     target_link_libraries(tob_app_main PUBLIC dwmapi)   # dark title bars
 endif()

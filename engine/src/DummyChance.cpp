@@ -541,9 +541,9 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
         }
         // Command with Overload: each Command value again at each Overload value, the two set together.
         if (c.event == "command" && overload && !overload->casts.empty()) {
-            const int states = overload->firstDiffers ? 3 : 2;
-            d.byOverload.assign(states, {});
-            for (int o = 0; o < states; ++o)
+            const int overloadValues = overload->firstDiffers ? 3 : 2;
+            d.byOverload.assign(overloadValues, {});
+            for (int o = 0; o < overloadValues; ++o)
                 for (double v : d.at) {
                     nlohmann::json at = build;
                     nlohmann::json& config = at["config"];

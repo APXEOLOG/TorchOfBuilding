@@ -913,8 +913,8 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
                 if (groupValues.contains(static_cast<int>(g))) continue;
                 nlohmann::json probe = {{"line_tiers", nlohmann::json::array()}};
                 for (std::size_t k = 0; k < groups.size(); ++k) probe["line_tiers"].push_back(k == g ? tier : lineTiers[k]);
-                for (const char* bonus : {"cooldown", "duration"}) {
-                    probe["bonus"] = bonus;
+                for (const char* choice : {"cooldown", "duration"}) {
+                    probe["bonus"] = choice;
                     for (const tob::MediumLine& l : tob::mediumTemplate(card, probe))
                         if (l.group == static_cast<int>(g) && std::find(groups[g].tiers.begin(), groups[g].tiers.end(), tier) != groups[g].tiers.end() &&
                             (a.values.empty() ? ranges(l.text).empty() : !ranges(l.text).empty() && fits(a.values, l.text)))
@@ -1189,8 +1189,7 @@ Character importCharacter(const std::string& text, const nlohmann::json& skills,
     } else if (out.level > 0) {
         // The game does not write the pages at every login (the owner's log of 2026-10-28 had two logins without them),
         // and for some characters it cuts the whole section at every login ("+geniusInfos+...", the owner's second
-        // character, 2026-10-28).
-        const Node* genius = findLast(dumps, "geniusInfos");
+        // character, 2026-10-28). `genius` is the if's own: the section, or null.
         out.talentNotes.push_back(genius && cutOff(*genius)
                                       ? "the game's log cut this character's talent pages (it writes only so much at a login), "
                                         "so the build's pages were kept; set them in the Talents tab"

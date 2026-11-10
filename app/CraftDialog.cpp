@@ -354,10 +354,10 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     slotColumn->addWidget(baseHead_);
     addSlot(8);
     addSlot(9);
-    for (const auto& [slot, head] : {std::pair{6, &sequenceHead_}, std::pair{7, &blendHead_}}) {
-        *head = boldHead();
-        slotColumn->addWidget(*head);
-        addSlot(slot);
+    for (const auto& [extraSlot, extraHead] : {std::pair{6, &sequenceHead_}, std::pair{7, &blendHead_}}) {
+        *extraHead = boldHead();
+        slotColumn->addWidget(*extraHead);
+        addSlot(extraSlot);
     }
     for (auto [side, rows] : {std::pair{0, &prefixes_}, std::pair{1, &suffixes_}}) {
         sideHead_[side] = boldHead();
@@ -1401,7 +1401,7 @@ void CraftDialog::refreshBoard() {
                                         corroded ? QColor("#a68cf0") : QColor());
         slotButtons_[8 + i]->setVisible(i < maxBase);
     }
-    baseHead_->setText(QString("Base Affix (%1/%2)").arg(std::min<int>(baseAffixes_.size(), maxBase)).arg(maxBase));
+    baseHead_->setText(QString("Base Affix (%1/%2)").arg(std::min(static_cast<int>(baseAffixes_.size()), maxBase)).arg(maxBase));
     baseHead_->setVisible(maxBase > 0);
     const bool hasSequence = !towerRoll_->text().isEmpty(), hasBlend = !blendingRoll_->text().isEmpty();
     // A Sequence in T1's colour, an Advanced one in T0's (owner, 2026-10-31), with its ring as on the item's card.
