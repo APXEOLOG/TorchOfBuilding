@@ -1807,17 +1807,23 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
         // A random line ("<You have a random Lv. 20 Precise Bonus Damage Aura>"): pick which one the item rolled.
         const nlohmann::json variants = l->value("variants", nlohmann::json::object());
         const nlohmann::json savedChoices = saved.is_object() ? saved.value("choices", nlohmann::json::array()) : nlohmann::json::array();
-        for (auto it = variants.begin(); it != variants.end(); ++it) {
-            const std::string group = it.key();
-            if (group.empty() || group[0] != '<' || group.ends_with(" Corroded")) continue;
-            // A group the item rolls more than once (Pantheon's Elegy: two "Six Gods and Lesser Deities" Dirges,
-            // legendaries.json random_count) gets a row for each; saved picks go to them in order.
-            std::vector<nlohmann::json> saves;
+        // Its random lines in the card's order (legendaries.json random_order), a repeated one each time (Pantheon's
+        // Elegy: the Six Gods Dirge, then two Six Gods and Lesser Deities Dirges); else each group once. Saved picks
+        // go to a group's lines in order.
+        std::vector<std::string> groups;
+        for (const auto& g : l->value("random_order", nlohmann::json::array()))
+            if (g.is_string() && variants.contains(g.get<std::string>())) groups.push_back(g.get<std::string>());
+        if (groups.empty())
+            for (auto it = variants.begin(); it != variants.end(); ++it)
+                if (!it.key().empty() && it.key()[0] == '<' && !it.key().ends_with(" Corroded")) groups.push_back(it.key());
+        std::map<std::string, int> used;
+        for (const std::string& group : groups) {
+            const int k = used[group]++;
+            int seen = 0;
+            nlohmann::json pick = nlohmann::json::object();
             for (const auto& c : savedChoices)
-                if (c.value("group", "") == group) saves.push_back(c);
-            const int count = std::max(1, l->value("random_count", nlohmann::json::object()).value(group, 1));
-            for (int k = 0; k < count; ++k)
-                addLegendaryChoice(*l, group, k < static_cast<int>(saves.size()) ? saves[k] : nlohmann::json::object());
+                if (c.value("group", "") == group && seen++ == k) pick = c;
+            addLegendaryChoice(*l, group, pick);
         }
         refreshChoiceDuplicates();
         std::size_t i = 0;

@@ -401,9 +401,21 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
             // legendary's choice groups; "... Corroded" groups hold the corroded texts.
             const std::string text = known && known->contains("lines") ? idText((*known)["lines"], a.id) : std::string();
             const nlohmann::json variants = leg->value("variants", nlohmann::json::object());
+            // The groups in the card's order (random_order: Pantheon's Elegy's Six Gods Dirge comes before its Six Gods
+            // and Lesser Deities ones, which sort first by name), each with its Corroded list after it.
+            const nlohmann::json order = leg->value("random_order", nlohmann::json::array());
+            std::vector<std::string> groups;
+            for (const auto& g : order)
+                if (g.is_string() && std::find(groups.begin(), groups.end(), g.get<std::string>()) == groups.end()) {
+                    groups.push_back(g.get<std::string>());
+                    groups.push_back(g.get<std::string>() + " Corroded");
+                }
+            for (const auto& [group, options] : variants.items())
+                if (std::find(groups.begin(), groups.end(), group) == groups.end()) groups.push_back(group);
             if (!placed && !text.empty())
-                for (const auto& [group, options] : variants.items()) {
-                    if (group.empty() || group[0] != '<') continue;
+                for (const std::string& group : groups) {
+                    if (group.empty() || group[0] != '<' || !variants.contains(group)) continue;
+                    const nlohmann::json& options = variants[group];
                     const std::string found = findLine(options, text);
                     if (found.empty()) continue;
                     const bool corrodedGroup = group.size() > 9 && group.ends_with(" Corroded");
@@ -413,7 +425,8 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
                     const int rolled = static_cast<int>(std::count_if(choices.begin(), choices.end(), [&](const nlohmann::json& c) {
                         return c.value("group", "") == base;
                     }));
-                    if (rolled >= std::max(1, leg->value("random_count", nlohmann::json::object()).value(base, 1))) continue;
+                    const long long rolls = order.empty() ? 1 : std::count(order.begin(), order.end(), nlohmann::json(base));
+                    if (rolled >= std::max(1LL, rolls)) continue;
                     int index = static_cast<int>(
                         std::find(options.begin(), options.end(), nlohmann::json(found)) - options.begin());
                     // A Corroded list twice the group's length pairs each option with its corroded line.

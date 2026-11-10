@@ -494,9 +494,9 @@ def parse_legendary(slug: str, html: str) -> dict:
     # Where each random line ("<A Random Blessing Buff Affix>") sits among the fixed lines on the Normal card: the
     # number of fixed lines above it (first on Lone Walker's Boots, last on Immolating World), as the game orders them.
     random_at: dict[str, int] = {}
-    # How many times the item rolls each random line: Pantheon's Elegy has two "<Random Dirge of the Six Gods and
-    # Lesser Deities>" (owner, 2026-11-11); written only when more than once.
-    random_count: dict[str, int] = {}
+    # Every random line in the card's order, a repeated one each time (Pantheon's Elegy: the Six Gods Dirge, then two
+    # Six Gods and Lesser Deities Dirges; owner, 2026-11-11). Written when the item has more than one.
+    random_order: list[str] = []
     for card in soup.select("div.card"):
         if (card_header(card) or "Normal") != "Normal":
             continue
@@ -507,7 +507,7 @@ def parse_legendary(slug: str, html: str) -> dict:
                 if (text.startswith("<") and text.endswith(">") and text in variants
                         and not el.find_parent("span", attrs={"data-modifier-id": True})):
                     random_at.setdefault(text, above)
-                    random_count[text] = random_count.get(text, 0) + 1
+                    random_order.append(text)
             elif (el.name == "span" and el.has_attr("data-modifier-id") and el.find_parent(class_="tierParent")
                   and not el.find_parent("span", attrs={"data-modifier-id": True})):
                 above += 1
@@ -521,8 +521,8 @@ def parse_legendary(slug: str, html: str) -> dict:
              "implicit": implicit, "lines": lines}
     if random_at:
         entry["random_at"] = random_at
-    if any(n > 1 for n in random_count.values()):
-        entry["random_count"] = {group: n for group, n in random_count.items() if n > 1}
+    if len(random_order) > 1:
+        entry["random_order"] = random_order
     pick_one_pair(entry)
     return entry
 

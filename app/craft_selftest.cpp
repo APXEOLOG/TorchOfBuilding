@@ -170,6 +170,11 @@ void checkPantheonsElegy(const CraftData& data) {
         if (QString::fromStdString(l.get<std::string>()).endsWith("'s Dirge")) dirges << QString::fromStdString(l.get<std::string>());
     const bool three = gods && lesser.size() == 2 && dirges.size() == 3 &&
                        QSet<QString>(dirges.begin(), dirges.end()).size() == 3;
+    // The game's order: the Six Gods Dirge first, then the two Lesser Deities ones (owner, 2026-11-11).
+    const QStringList board = dialog.legendaryBoardLines();
+    check(gods && gods->currentItem() && board.size() == 7 && board[4] == gods->currentItem()->text() &&
+              dirges.size() == 3 && dirges[0] == board[4],
+          "Pantheon's Elegy's lines in the game's order: the Six Gods Dirge, then the two Lesser Deities Dirges");
     bool greyed = false, picked = false;
     if (gods && lesser.size() == 2) {
         const QString held = gods->currentItem() ? gods->currentItem()->text() : QString();
