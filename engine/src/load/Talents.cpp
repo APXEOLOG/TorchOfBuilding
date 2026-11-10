@@ -7,10 +7,24 @@ namespace tob::load {
 
 namespace {
 
-void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& talents) {
+// Thea's Prophecy of Revelation: "Replaces some Talents on the No. 4 activated Talent Panel (only supports panels belonging
+// to the God of Might, Goddess of Knowledge, or Goddess of Hunting) with Blessing-related Talents". The 4th page (as the
+// Talents tab orders them) takes each Legendary Medium node's alternate version where it has one (tlidb's tree pages:
+// talent_boards.json "prophecy_mods"; only those gods' profession trees have them); the rest of the page is as usual
+// (owner, 2026-11-10).
+bool prophecyOfRevelation(const nlohmann::json& build) {
+    const nlohmann::json traits = build.value("traits", nlohmann::json::object());
+    for (const auto& n : traits.value("nodes", nlohmann::json::array()))
+        if (n.value("name", "") == "Prophecy of Revelation") return true;
+    return false;
+}
+
+void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& talents, bool revelation) {
     static const std::regex kWithinArea(R"(^All (Micro|Medium|Legendary Medium) Talent within the area also gain: (.*)$)");
     static const std::regex kActivating(R"(^When activating (\d+) Legendary Medium Talent within the area, (.*)$)");
-    for (const auto& panel : talents) {
+    for (std::size_t page = 0; page < talents.size(); ++page) {
+        const nlohmann::json& panel = talents[page];
+        const bool alternates = revelation && page == 3;
         const std::string slug = panel.value("board", "");
         if (slug.empty()) continue;   // empty panel row
         const nlohmann::json* board = data.board(slug);
@@ -46,7 +60,8 @@ void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& tale
                 continue;
             }
             const double scale = mirrored ? inverseEffect(panel, talentType(*node)) : 1.0;
-            if (scale != 0.0) addLines(b, (*node)["mods"], source, {.multiplier = points * scale});
+            const char* mods = alternates && node->contains("prophecy_mods") ? "prophecy_mods" : "mods";
+            if (scale != 0.0) addLines(b, (*node)[mods], source, {.multiplier = points * scale});
             if (std::find(area.begin(), area.end(), cell) != area.end()) {
                 areaPoints[std::clamp(talentType(*node), 0, 4)] += points;
                 if (talentType(*node) == 4 && points > 0) ++areaLegendaryActive;
@@ -97,7 +112,7 @@ void loadTalents(BuildState& b, const GameData& data, const nlohmann::json& tale
 } // namespace
 
 void LoadContext::talentTrees() {
-    loadTalents(b, data, build.value("talents", nlohmann::json::array()));
+    loadTalents(b, data, build.value("talents", nlohmann::json::array()), prophecyOfRevelation(build));
 }
 
 } // namespace tob::load

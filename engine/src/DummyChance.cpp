@@ -325,6 +325,13 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
             live_.push_back(std::move(s));
             continue;
         }
+        if (c.event == "mercury") {   // the cycle from a Mystic phase's start (Cold Start), or from a rolled point
+            const std::vector<float>& cycle = plan.stages.back().skills.front().mercuryCycle;
+            const auto into = plan.coldStart ? std::size_t{0} : static_cast<std::size_t>(roll_(rng_) * static_cast<double>(cycle.size()));
+            for (std::size_t f = 0; f < frames; ++f) s.series.push_back(cycle[(f + into) % cycle.size()]);
+            live_.push_back(std::move(s));
+            continue;
+        }
         if (c.event == "frostfire") {
             s.series = radianceSeries(1.0 / c.eventsPerSecond, c.seconds, c.interval, frames, shift, plan.coldStart);
             live_.push_back(std::move(s));
@@ -495,6 +502,11 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
     // the least).
     if (last.front().blurDecay > 0.0)
         states.push_back({"blur rating", "Blur", "Buffs", "", last.front().blurRating, constants::kMaxBlurRating, 1.0, 1.0, 1.0, 1.0, 0.0, false, "blur"});
+    // Rosa's Mercury Pts (owner, 2026-11-11): stepped along the Mystic / Realm cycle for "for every Mercury Pt you have"
+    // (one additional multiplier: the DPS is a straight line in the Pts). Realm's own effects stay averaged.
+    if (!last.front().mercuryCycle.empty())
+        states.push_back({"mercury pts", "Mercury Pts", "Buffs", "", last.front().mercuryPtsHeld, last.front().mercuryPtsMax, 1.0, 1.0, 1.0, 1.0,
+                          0.0, false, "mercury"});
     for (const ChanceState& c : states) {
         if (c.eventsPerSecond <= 0.0 || c.chance <= 0.0 || c.seconds <= 0.0 || c.var.empty()) continue;
         std::vector<double> values{0.0};
@@ -507,6 +519,8 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
             for (int n = 1; n <= static_cast<int>(std::ceil(mostBreeze)); ++n) values.push_back(n);
         } else if (c.event == "blur") {
             values = {0.0, 0.001, 25.0, 50.0, 75.0, constants::kMaxBlurRating};
+        } else if (c.event == "mercury") {
+            values = {0.0, c.max};
         } else if (c.event == "frostfire") {
             values = {0.0, 100.0};   // Radiance is one additional multiplier: the DPS is a straight line in it
         } else if (c.event == "growth") {

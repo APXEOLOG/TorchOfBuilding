@@ -181,6 +181,25 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
         if (m.baseDamagePct > 0.0 && !(m.cooldown > 0.0 && m.cooldown < kGapCloserCooldown)) s.minions.skills.push_back(m);
     }
     loadMinionSupports(b, data);
+    // Moto's Charge Calling (owner, 2026-11-10; docs/review/moto-charge-calling-questions.md 1-8): held up all fight; its
+    // troops never use their skills, each explodes once within 1 s of its summon: Self-Destruct, a skill every troop
+    // gains, one Physical hit of 115% of Base Damage (tlidb: Attack, Melee, Physical, Area; Strength, Dexterity,
+    // Intelligence), crits, Double Damage and ailments as any troop skill. Its own lines ("+44% additional Self-Destruct
+    // Damage") are multipliers on it alone.
+    if (b.mods.flag("ChargeCalling", EvalContext{0, 0, &b.config, "", nullptr})) {
+        MainSkill::MinionSkill m{"Self-Destruct", bit(SkillTag::Attack) | bit(SkillTag::Melee) | bit(SkillTag::Physical) | bit(SkillTag::Area)};
+        m.damageType = DamageType::Physical;
+        m.baseDamagePct = 115.0;
+        m.selfDestruct = true;
+        m.mainStats = {"Strength", "Dexterity", "Intelligence"};
+        for (const Mod& mod : b.mods.mods())
+            if (mod.stat == "SelfDestructDamage") {
+                Mod own = mod;
+                own.stat = "Damage";
+                m.own.push_back(std::move(own));
+            }
+        s.minions.skills = {std::move(m)};
+    }
     s.minions.troops = troopCount(b, card, s.level);
     s.minions.troopsAutoSummon = cardText.find("automatically summons") != std::string::npos;
     if (levelText(card, s.level).empty()) addLines(b, troopText(card, s.level), "Skill: " + s.name, {.scope = s.name});

@@ -2878,7 +2878,7 @@
 {"in":"Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently","mods":[{"stat":"TenacityBlessingSourceOffDummy","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of Tenacity Blessing every 1 s if you have Blocked recently(Max Active Divinity: 1)","mods":[{"stat":"TenacityBlessingSourceOffDummy","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of Tenacity Blessing every 1 s when having Barrier","mods":[{"stat":"TenacityBlessingSourceOffDummy","type":"Flag","value":1.0}],"ok":true}
-{"in":"Gains 1 stack(s) of Tenacity Blessing when Regaining","mods":[{"stat":"TenacityBlessingSourceOffDummy","type":"Flag","value":1.0}],"ok":true}
+{"in":"Gains 1 stack(s) of Tenacity Blessing when Regaining","mods":[{"group":"regain|0|1","stat":"TenacityBlessingSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s","interval":2.0,"mods":[{"stat":"TenacityBlessingSource","type":"Flag","value":1.0},{"stat":"AgilityBlessingSource","type":"Flag","value":1.0},{"stat":"FocusBlessingSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of buff for every 20% of Max Life lost to damage","inert":true,"ok":true}
 {"in":"Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs when hitting an Elite","mods":[{"group":"5","stat":"AuraBuffGain","type":"Base","value":2.0}],"ok":true}
@@ -3598,7 +3598,7 @@
 {"in":"Upon inflicting damage, +15% Hit Damage for every type of Ailment the enemy has","mods":[{"per":{"exact":false,"multiplies":false,"per":1.0,"var":"ailment types"},"stat":"HitDamage","type":"Increased","value":15.0}],"ok":true}
 {"in":"Upon inflicting damage, +2% additional damage taken (multiplies) for enemies for each stack of Wilt they have. Stacks up to 30 time(s)","mods":[{"per":{"exact":false,"maxSteps":30.0,"multiplies":true,"per":1.0,"var":"wilt stacks"},"stat":"DamageTaken","type":"Additional","value":2.0}],"multiplies":true,"ok":true}
 {"in":"Upon inflicting damage, +8% additional Elemental Damage for each type of Infiltration Effect the enemy has","mods":[{"damageTypes":14,"per":{"exact":false,"multiplies":false,"per":1.0,"var":"infiltration effects"},"stat":"Damage","type":"Additional","value":8.0}],"ok":true}
-{"in":"Upon inflicting damage, deem this enemy to be at Low Life for 4.5 s. This effect's Cooldown for the same enemy: 10 s","mods":[{"stat":"DeemEnemyLowLife","type":"Flag","value":1.0}],"ok":true}
+{"in":"Upon inflicting damage, deem this enemy to be at Low Life for 4.5 s. This effect's Cooldown for the same enemy: 10 s","mods":[{"group":"10","stat":"IncarnationLowLife","type":"Base","value":4.5}],"ok":true}
 {"in":"Upon inflicting damage, inflicts Frostbite","mods":[{"stat":"InflictFrostbite","type":"Flag","value":1.0}],"ok":true}
 {"in":"Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy has","mods":[{"damageTypes":14,"per":{"exact":false,"multiplies":false,"per":1.0,"var":"elemental ailment types"},"stat":"Penetration","type":"Base","value":3.0}],"ok":true}
 {"in":"Upon inflicting damage, there is a 100% chance to paralyze it","mods":[{"stat":"InflictParalysis","type":"Flag","value":100.0}],"ok":true}
@@ -3613,7 +3613,7 @@
 {"in":"Weapon Attack Speed is fixed at 1.35","mods":[{"stat":"WeaponFixedAttackSpeed","type":"Base","value":1.35}],"ok":true}
 {"in":"When Banishment is active, for every 1 adjacent Divinity Slate, gains:","inert":true,"ok":true}
 {"in":"When Banishment is active, for every 1 non-adjacent Divinity Slate, gains:","inert":true,"ok":true}
-{"in":"When Blocking in the Holy Domain, +20% additional damage for 10s, up to +80%","inert":true,"ok":true}
+{"in":"When Blocking in the Holy Domain, +20% additional damage for 10s, up to +80%","mods":[{"conditions":[{"atLeast":0.0,"flag":"inside the holy domain","negate":false,"var":""},{"atLeast":1.0,"flag":"","negate":false,"var":"holy domain up"}],"per":{"exact":false,"maxSteps":4.0,"multiplies":false,"per":1.0,"var":"improvision stacks"},"stat":"Damage","type":"Additional","value":20.0}],"ok":true}
 {"in":"When Burst Charge Recovery Speed is at least (230–250)% of the base value, reaching the Max Spell Burst Charge triggers the Main Skill on the nearest enemy within 25m and attempts to activate the Main Spell Skill's Spell Burst","inert":true,"ok":true}
 {"in":"When Burst lands a Critical Strike, generates 3 Rage. Interval: 0.03 s","interval":0.03,"mods":[{"group":"0.03","stat":"BurstCritRage","type":"Base","value":3.0}],"ok":true}
 {"in":"When Contamination is active, +12% Projection Effect for all Divinity Slate (Max Divinity Effect: 1)","inert":true,"ok":true}

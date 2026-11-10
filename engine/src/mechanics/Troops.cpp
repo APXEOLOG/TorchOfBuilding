@@ -134,6 +134,9 @@ void CalcContext::troopUses() {
     if (s.name.starts_with("Module: "))
         for (const Mod& m : db.mods())
             if (m.stat == "ModuleCooldownSet" && db.applies(m, ctx)) troopCooldown = std::min(troopCooldown, m.value);
+    // Moto's Fuel War with War: the troop skill triggered every 0.1 s, past a Modularization Skill's cooldown.
+    if (flagSet("IgnoreModuleCooldown") && s.name.starts_with("Module: ")) troopCooldown = 0.0;
+    if (const double every = base("FuelWarEvery"); every > 0.0) recasts = std::max(recasts, 1.0 / every);
     if (troopCooldown > 0.0 && characterRecovery > 0.0) recasts = std::min(recasts, characterRecovery / troopCooldown);
     recasts = std::max(0.0, cfg.var("troop skill casts per second").value_or(recasts));
     const double atATime = std::max(1.0, 1.0 + base("TroopsSummonedAtATime"));
@@ -277,6 +280,36 @@ void CalcContext::troopOverload() {
     }
 }
 
+// Charge Calling's Self-Destruct (owner, 2026-11-10): a troop explodes about at once at the dummy (Config "self-destruct
+// seconds", at most 1 s), and a new one comes only when the troop skill is cast again into the empty slot, each cast
+// bringing its "at a time" count (2 with Charge Calling, 3 with Rally too). So each troop explodes once every
+// max(seconds to explode, rounded up to Fuel War's 0.1 s triggers; the troops' share of the casts). On the Dummy's Cold
+// Start nothing explodes until those seconds after the first cast (owner).
+double CalcContext::selfDestructRate(bool report) {
+    const double seconds = std::clamp(cfg.var("self-destruct seconds").value_or(0.0), 0.0, 1.0);
+    const double every = base("FuelWarEvery");
+    const double period = every > 0.0 ? std::ceil(seconds / every - 1e-9) * every : seconds;
+    const double atATime = std::max(1.0, 1.0 + base("TroopsSummonedAtATime"));
+    const double troops = std::max(1, s.minions.troops);
+    const double byCasts = recasts * atATime / troops;
+    const double rate = (period > 0.0 ? std::min(1.0 / period, byCasts) : byCasts) * cfg.var("self-destruct started").value_or(1.0);
+    if (report && seconds > 0.0) r.coldRamps.push_back({"self-destruct started", "Self-Destruct", 1.0, 0.0, 1.0 / seconds, 1.0});
+    // Mechanical Parts (owner, 2026-11-10): a chance on each explosion, each pick-up counted for 4 s on its own; Artificial
+    // Moon's bonus is up while one came in the last 4 s. Config "mechanical parts picked up recently" sets the count.
+    const double chance = std::clamp(base("MechanicalPartChance") / 100.0, 0.0, 1.0);
+    const double inFourSeconds = troops * rate * kRecentlySeconds;
+    if (!build.config.var("mechanical parts picked up recently")) cfg.vars["mechanical parts picked up recently"] = chance * inFourSeconds;
+    if (!build.config.var("mechanical part recently uptime"))
+        cfg.vars["mechanical part recently uptime"] = chance > 0.0 ? 1.0 - std::pow(1.0 - chance, inFourSeconds) : 0.0;
+    if (report && chance > 0.0)
+        r.breakdown.add("Troops", std::format("Mechanical Parts picked up in the last 4 s: {:.3g} (one up {:.0f}% of the time)",
+                                              *cfg.var("mechanical parts picked up recently"), *cfg.var("mechanical part recently uptime") * 100.0));
+    if (report)
+        r.breakdown.add("Troops", std::format("Self-Destruct: each troop explodes {:.3g} times a second ({:g} s to explode, {} cast {:.3g} "
+                                              "times a second, {:g} at a time)", rate, seconds, s.name, recasts, atATime));
+    return rate;
+}
+
 // Uses a second: cooldown skills whenever ready, the others in the time left.
 void CalcContext::troopRotation() {
     n = s.minions.skills.size();
@@ -381,6 +414,10 @@ for (std::size_t i = 0; i < n; ++i) {
                                               recasts, perSecond[i]));
         continue;
     }
+    if (ms.selfDestruct) {
+        perSecond[i] = selfDestructRate(report);
+        continue;
+    }
     if (ms.ultimate && (tango || cannotUseUltimate)) continue;   // set below
     if (ms.cooldown <= 0.0) continue;
     const double cooldown = ms.cooldown / ((1.0 + troopDb.sum(ModType::Increased, {"CooldownRecoverySpeed"}, mc) / 100.0) *
@@ -409,7 +446,7 @@ for (std::size_t i = 0; i < n; ++i) {
     if (report && !(tango && !cannotUseUltimate))
         r.breakdown.add("Troops", std::format("{} whenever ready (cooldown {:.3g} s): {:.3g} a second", ms.name, cooldown, perSecond[i]));
 }
-auto filler = [](const MainSkill::MinionSkill& ms) { return ms.cooldown <= 0.0 && !ms.withSummon; };
+auto filler = [](const MainSkill::MinionSkill& ms) { return ms.cooldown <= 0.0 && !ms.withSummon && !ms.selfDestruct; };
 const auto fillers = std::ranges::count_if(s.minions.skills, filler);
 // A Magus' uses split by the Enhanced chance, each at its own cast speed.
 double useTime = 0.0;
@@ -475,6 +512,31 @@ void CalcContext::troopSkillMods() {
             }
             skillDbs[i].add(std::move(m));
         }
+    // Moto's Essential Speed (owner, 2026-11-10): a share of all the troop's Attack Speed bonuses (Command and Overload
+    // included) is Self-Destruct Damage: the plain ones as plain damage, each additional one as its own multiplier.
+    // Heroic Sacrifice reads the troop's Max Life and Energy Shield (Config "synthetic troop max life and energy shield").
+    cfg.vars.try_emplace("synthetic troop max life and energy shield",
+                         cfg.var("synthetic troop max life").value_or(0.0) + cfg.var("synthetic troop max energy shield").value_or(0.0));
+    const double share = base("EssentialSpeed") / 100.0;
+    for (std::size_t i = 0; i < n && share > 0.0; ++i) {
+        const MainSkill::MinionSkill& ms = s.minions.skills[i];
+        if (!ms.selfDestruct) continue;
+        const EvalContext mc = skillCtx(ms);
+        const double plain = troopDb.sum(ModType::Increased, {"AttackSpeed", "Speed"}, mc);
+        Mod inc = builtin("Damage", ModType::Increased, share * plain, "Essential Speed");
+        inc.requiredTags = troopTags;
+        skillDbs[i].add(std::move(inc));
+        double more = 1.0;
+        for (const Mod& m : troopDb.mods())
+            if (m.type == ModType::Additional && (m.stat == "AttackSpeed" || m.stat == "Speed") && troopDb.applies(m, mc)) {
+                Mod extra = builtin("Damage", ModType::Additional, share * troopDb.effectiveValue(m, mc), "Essential Speed: " + m.source);
+                extra.requiredTags = troopTags;
+                more *= 1.0 + extra.value / 100.0;
+                skillDbs[i].add(std::move(extra));
+            }
+        r.breakdown.add("Troops", std::format("Essential Speed: +{:.3g}% Self-Destruct Damage from +{:g}% Attack Speed, x{:.3f} from the "
+                                              "additional ones", share * plain, plain, more));
+    }
 }
 
 void CalcContext::troopHits() {

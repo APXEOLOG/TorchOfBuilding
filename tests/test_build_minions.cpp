@@ -827,3 +827,95 @@ TEST_CASE("Spirit Magi cast in whole frames, rounded up (owner's Fire Magus clip
     CHECK(speed(48, false) == "1.76 /s");   // 30 / 17
     CHECK(speed(108, true) == "3.00 /s");   // 30 / 10
 }
+
+// Moto's Charge Calling (owner, 2026-11-10; docs/review/moto-charge-calling-questions.md 1-8): troops only explode, once
+// each per summon, 115% of Base Damage as one Physical hit; new troops come with the troop skill's casts (Fuel War with
+// War: every 0.1 s), each cast filling its "at a time" count, +1 with Charge Calling.
+TEST_CASE("Charge Calling: Self-Destruct, one explosion per troop summoned, Fuel War with War") {
+    const GameData& data = gameData();
+    const char* calling = "Allows you to click the Trait Skill to gain Charge Calling for 6 s. Cooldown: 6 s";
+    const char* atATime = "During Charge Calling, Synthetic Troop Minions summoned at a time +1 . All Synthetic Troop Minions will "
+                          "activate Self-Destruct Protocol and Charge at the enemy in the next 1 s, self-destructing upon colliding "
+                          "with an enemy or being defeated to deal Physical Attack Damage to enemies within the area";
+    const char* fuel = "Triggers the Main Summon Skill on the closest enemy within 20m every 0.1 s";
+    auto troopBuild = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json skill = {{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", "Summon Machine Guard"}, {"active", {skill}}}},
+                                {"items", nlohmann::json::array()}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        return build;
+    };
+    const double crit = 0.95 + 0.05 * 1.5;
+    const BuildState guards = loadBuild(data, troopBuild({calling, atATime, fuel}));
+    REQUIRE(guards.main.minions.skills.size() == 1);
+    CHECK(guards.main.minions.skills[0].name == "Self-Destruct");
+    const double troops = guards.main.minions.troops;
+    // Troops explode at once (owner, 2026-11-10): Fuel War's 10 casts a second x 2 at a time = 20 explosions a second,
+    // each 115% of 300, half taken by the dummy's armor.
+    const double each = 300 * 1.15 * 0.5 * crit;
+    CHECK(calculateMainSkillDps(guards).dps == Approx(20.0 * each));
+    // The Dummy's Cold Start: nothing explodes until those seconds after the first cast (none by default).
+    auto started = [&](const nlohmann::json& vars) {
+        for (const ColdRamp& c : calculateMainSkillDps(loadBuild(data, troopBuild({calling, atATime, fuel}, vars))).coldRamps)
+            if (c.var == "self-destruct started") return c.perSecond;
+        return 0.0;
+    };
+    CHECK(started({}) == 0.0);
+    CHECK(started({{"self-destruct seconds", 0.5}}) == Approx(2.0));
+    // 1 s to explode: each troop once a second at most.
+    CHECK(calculateMainSkillDps(loadBuild(data, troopBuild({calling, atATime, fuel}, {{"self-destruct seconds", 1.0}}))).dps ==
+          Approx(troops * std::min(1.0, 20.0 / troops) * each));
+    CHECK(calculateMainSkillDps(loadBuild(data, troopBuild({calling, atATime, fuel, "+44% additional Self-Destruct Damage triggered by "
+                                                                                    "Self-Destruct Protocol"}))).dps ==
+          Approx(20.0 * each * 1.44));
+    // 0.45 s to explode: Fuel War's next trigger at 0.5 s, each troop twice a second at most.
+    CHECK(calculateMainSkillDps(loadBuild(data, troopBuild({calling, atATime, fuel}, {{"self-destruct seconds", 0.45}}))).dps ==
+          Approx(troops * std::min(2.0, 20.0 / troops) * each));
+    // Without Fuel War, troops come back only with casts: 0.25 a second, 2 at a time.
+    CHECK(calculateMainSkillDps(loadBuild(data, troopBuild({calling, atATime}, {{"troop skill casts per second", 0.25}}))).dps ==
+          Approx(0.25 * 2.0 * each));
+    // No recasts: the troops explode once and never come back.
+    CHECK(calculateMainSkillDps(loadBuild(data, troopBuild({calling, atATime}))).dps == Approx(0.0));
+
+    // Mechanical Parts (answers 9-11): 30% of explosions drop one, each counted for 4 s: 0.3 x troops x 4 held, whole
+    // stacks. Unstoppable Wave +5% each (up to 10), Guerilla Tactics +3% each on Self-Destruct (up to 20), Artificial
+    // Moon +12% for the share of time one came in the last 4 s.
+    const char* drop = "+30% chance for a Synthetic Troop Minion to drop 1 Mechanical Part When it initiates Self-Destruct Protocol. "
+                       "Mechanical Parts last 1 s";
+    const char* wave = "+5% additional Minion Damage for each Mechanical Part picked up recently. Stacks up to 10 time(s)";
+    const char* guerilla = "+2% additional Self-Destruct Protocol Charge Speed and +3% additional Self-Destruct Protocol Damage for each "
+                           "Mechanical Part collected recently. Stacks up to 20 time(s)";
+    const char* moon = "+12% additional Minion Damage if any Mechanical Part is picked up recently. +40% Skill Area for Self-Destruct Protocol";
+    const double held = std::floor(0.3 * 20.0 * 4.0);
+    const double base = calculateMainSkillDps(guards).dps;
+    auto with = [&](std::initializer_list<const char*> extra, const nlohmann::json& vars = nlohmann::json::object()) {
+        std::vector<const char*> lines{calling, atATime, fuel};
+        lines.insert(lines.end(), extra.begin(), extra.end());
+        nlohmann::json b = troopBuild({}, vars);
+        for (const char* l : lines) b["items"][0]["lines"].push_back(l);
+        return calculateMainSkillDps(loadBuild(data, b)).dps;
+    };
+    CHECK(with({wave}) == Approx(base));   // no drop chance, no parts
+    CHECK(with({drop, wave}) == Approx(base * (1.0 + 0.05 * std::min(10.0, held))));
+    CHECK(with({drop, guerilla}) == Approx(base * (1.0 + 0.03 * std::min(20.0, held))));
+    CHECK(with({drop, moon}) == Approx(base * (1.0 + 0.12 * (1.0 - std::pow(0.7, 20.0 * 4.0)))));
+    CHECK(with({drop, wave}, {{"mechanical parts picked up recently", 30.0}}) == Approx(base * 1.5));   // capped at 10
+
+    // Heroic Sacrifice (answer 12): +1% additional Self-Destruct Damage for every whole 40 Max Life and Energy Shield.
+    const char* heroic = "For every 40 Max Life and Max Energy Shield a Synthetic Troop Minion has, +1% additional damage for the "
+                         "Self-Destruct triggered by Self-Destruct Protocol";
+    CHECK(with({heroic}, {{"synthetic troop max life and energy shield", 4030.0}}) == Approx(base * 2.0));
+    const double life = loadBuild(data, troopBuild({calling})).config.var("synthetic troop max life").value_or(0.0);
+    CHECK(life > 0.0);
+    CHECK(with({heroic}) == Approx(base * (1.0 + std::floor(life / 40.0) / 100.0)));
+    // Essential Speed (answer 13): 45% of the troop's plain Attack Speed as plain Self-Destruct Damage, each additional one
+    // as its own multiplier; the explosions do not come faster.
+    const char* essential = "45% of the bonus and additional bonus to Minion Attack Speed is also applied to the bonus and additional "
+                            "bonus of Self-Destruct Protocol Damage";
+    CHECK(with({"+100% Minion Attack Speed"}) == Approx(base));
+    CHECK(with({essential, "+100% Minion Attack Speed"}) == Approx(base * 1.45));
+    CHECK(with({essential, "+20% additional Minion Attack Speed"}) == Approx(base * 1.09));
+}

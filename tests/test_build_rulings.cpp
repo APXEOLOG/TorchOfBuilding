@@ -122,8 +122,9 @@ TEST_CASE("Second round of dropped lines (owner, 2026-11-02): Life/Mana states, 
     // The enemy at Low Life: off, unless a trait deems it so or the Config says it is.
     const char* againstLow = "+12% additional damage against Low Life enemies";
     CHECK(skillWith("Test Bolt", {againstLow}).hitDps == Approx(plain.hitDps));
+    // Thea's Incarnation deems it so 4.5 s of every 10 s (owner, 2026-11-10): 45% of the time.
     CHECK(skillWith("Test Bolt", {againstLow, "Upon inflicting damage, deem this enemy to be at Low Life for 4.5 s. This "
-                                              "effect's Cooldown for the same enemy: 10 s"}).hitDps == Approx(plain.hitDps * 1.12));
+                                              "effect's Cooldown for the same enemy: 10 s"}).hitDps == Approx(plain.hitDps * (1.0 + 0.12 * 0.45)));
     CHECK(with({againstLow}, {}, {"enemy at low life"}, {}).hitDps == Approx(plain.hitDps * 1.12));
 
     // "For every 1% Lightning Resistance, ...": the uncapped total.

@@ -57,6 +57,19 @@ void CalcContext::addTurbulence() {
                                                         record, dot, bonus, r.turbulenceDps));
 }
 
+// Onset of Depravity (owner, 2026-11-10): "deals True Damage equal to 15% of Max Life" the first time an Elite is
+// Desecrated: never on the dummy (its Life is infinite). As Ill Omen, shown as what it is worth against an Elite with
+// real Life: taking 15% off each Elite at once, the rest goes 1 / (1 - 15%) as fast, so dps x 15 / 85. ASSUMED. Config
+// "onset of depravity" counts it in the DPS.
+void CalcContext::addDepravity() {
+    const double share = std::clamp(base("DepravityTrueDamage") / 100.0, 0.0, 0.95);
+    if (share <= 0.0 || !enemyGets("InflictDesecration")) return;
+    r.depravityDps = r.dps * share / (1.0 - share);
+    if (cfg.flag("onset of depravity")) r.dps += r.depravityDps;
+    r.breakdown.add("Onset of Depravity", std::format("{:g}% of an Elite's Max Life at its first Desecration: worth {:.4g} DPS{}", share * 100.0,
+                                                      r.depravityDps, cfg.flag("onset of depravity") ? "" : " (predicted only, never on the dummy)"));
+}
+
 TOB_NOINLINE void CalcContext::addIllOmen() {
     if (!illOmen) return;
     // tlidb's hover (every language) also counts Reaping, Spacetime Turbulence and "additionally settled" damage

@@ -1717,6 +1717,22 @@ nlohmann::json& TalentEditor::panel(int row) { return (*build_)["talents"][row];
 
 const nlohmann::json* TalentEditor::boardData(const std::string& slug) const { return findBoard(boards_, slug); }
 
+// Thea's Prophecy of Revelation swaps the 4th page's Legendary Medium talents for their alternates where they have one
+// (owner, 2026-11-10; load/Talents.cpp): that page shows its board with them in place.
+const nlohmann::json* TalentEditor::pageBoard(int page) const {
+    if (!build_) return nullptr;
+    const nlohmann::json* board = boardData((*build_)["talents"][page].value("board", ""));
+    if (!board || page != 3) return board;
+    bool revelation = false;
+    for (const auto& n : build_->value("traits", nlohmann::json::object()).value("nodes", nlohmann::json::array()))
+        revelation = revelation || n.value("name", "") == "Prophecy of Revelation";
+    if (!revelation) return board;
+    revelationBoard_ = *board;
+    for (auto& n : revelationBoard_["nodes"])
+        if (n.contains("prophecy_mods")) n["mods"] = n["prophecy_mods"];
+    return &revelationBoard_;
+}
+
 int TalentEditor::panelPoints(int row) { return panel(row).value("board", "").empty() ? 0 : panelTotal(panel(row)); }
 
 int TalentEditor::spent() {
@@ -2296,7 +2312,7 @@ void TalentEditor::refreshRow(int r) {
 void TalentEditor::refreshNodes(int r) {
     Row& row = rows_[r];
     const nlohmann::json& p = panel(r);
-    const nlohmann::json* board = boardData(p.value("board", ""));
+    const nlohmann::json* board = pageBoard(r);
     const QColor accent = godColour(p.value("board", ""));
 
     const auto alloc = allocation(p);
@@ -2507,7 +2523,7 @@ void TalentEditor::stopPlacing() {
 // What a prism or Inverse Image placed on (col, row) would replace and reach, for the hover preview.
 QString TalentEditor::placementPreview(int page, int col, int row) const {
     const nlohmann::json& p = (*build_)["talents"][page];
-    const nlohmann::json* board = findBoard(boards_, p.value("board", ""));
+    const nlohmann::json* board = pageBoard(page);
     if (!board) return {};
     const nlohmann::json& item = (*build_)[inventory_key(placingInverse_)][placingIndex_];
     auto label = [&](const nlohmann::json* n) {

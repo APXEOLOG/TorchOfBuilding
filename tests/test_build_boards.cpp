@@ -364,3 +364,39 @@ TEST_CASE("Nether King board lines are recognised") {
         CHECK(r.inert);
     }
 }
+
+TEST_CASE("Prophecy of Revelation swaps the 4th page's Legendary Medium talents for their alternates") {
+    // Owner, 2026-11-10: on the 4th talent page (as the Talents tab orders them) each Legendary Medium node with an
+    // alternate version (tlidb's tree hovers, talent_boards.json "prophecy_mods") takes it; the rest is as usual, and
+    // without the trait, or on other pages, the normal talents count.
+    const GameData& data = gameData();
+    auto lines = [&](std::size_t page, bool revelation) {
+        nlohmann::json build = youga();
+        build["talents"][page] = {{"board", "Elementalist"}, {"core", nlohmann::json::array()},
+                                  {"nodes", {{6, 2, 1}, {6, 3, 1}, {4, 1, 1}}}};
+        if (revelation) build["traits"] = {{"tree", "Wisdom_of_The_Gods"}, {"nodes", {{{"name", "Prophecy of Revelation"}, {"level", 5}}}}};
+        std::vector<std::string> out;
+        for (const LineReport& l : loadBuild(data, build).lines)
+            if (l.source == "Talents: Elementalist") out.push_back(l.line);
+        return out;
+    };
+    auto has = [](const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); };
+    const std::string fire = "If you have dealt Fire Damage recently, 0.6% additional Lightning and Cold Damage for each stack of "
+                             "Max Focus Blessing. Stacks up to 18 time(s)";
+    const auto swapped = lines(3, true);
+    CHECK(has(swapped, "+1 Fire Skill Level"));
+    CHECK(has(swapped, fire));
+    CHECK(has(swapped, "+1 Lightning Skill Level"));
+    CHECK(has(swapped, "+60% damage while standing still"));   // a Medium talent: as usual
+    CHECK_FALSE(has(lines(3, false), fire));
+    CHECK_FALSE(has(lines(2, true), fire));
+    // The trait's own line is the swap, recognised; the alternates are no longer slate lines.
+    const LineReport* trait = nullptr;
+    nlohmann::json build = youga();
+    build["traits"] = {{"tree", "Wisdom_of_The_Gods"}, {"nodes", {{{"name", "Prophecy of Revelation"}, {"level", 1}}}}};
+    const BuildState state = loadBuild(data, build);
+    for (const LineReport& l : state.lines)
+        if (l.line.starts_with("Replaces some Talents on the No. 4")) trait = &l;
+    REQUIRE(trait != nullptr);
+    CHECK(trait->ok);
+}

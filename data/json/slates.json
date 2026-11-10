@@ -381,10 +381,6 @@
     "kind": "legendary"
    },
    {
-    "text": "100% of Attack Block Chance bonuses also applies to Spell Block Chance while having at least 10 stack(s) of Tenacity BlessingSource:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+9% Attack Damage when holding a One-Handed Weapon",
     "kind": "micro"
    },
@@ -429,15 +425,7 @@
     "kind": "legendary"
    },
    {
-    "text": "+5% Max Block Ratio while having at least 10 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+4 to the minimum number of enemies affected by Warcry(Max Active Divinity: 1)",
-    "kind": "legendary"
-   },
-   {
-    "text": "+4 to the minimum number of enemies affected by Warcry | When casting a Warcry Skill, gains 1 stack of Tenacity Blessing for each enemy affected(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -446,10 +434,6 @@
    },
    {
     "text": "0.5% Elemental Resistance per 3000 Armor. Stacks up to 6% | 0.5% Erosion Resistance per 3000 Armor. Stacks up to 6%",
-    "kind": "legendary"
-   },
-   {
-    "text": "1.5% Elemental Resistance and Erosion Resistance for each stack of Tenacity Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    }
   ],
@@ -555,10 +539,6 @@
     "kind": "legendary"
    },
    {
-    "text": "+1 Max Tenacity Blessing stacks at Full Life(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+4% additional Base Damage for Two-Handed Weapons",
     "kind": "medium"
    },
@@ -579,15 +559,7 @@
     "kind": "legendary"
    },
    {
-    "text": "+6% Skill Area for each stack of Tenacity Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+10% additional Base Damage for Two-Handed Weapons",
-    "kind": "legendary"
-   },
-   {
-    "text": "1.5% Strength per stack of Tenacity Blessing while wielding a Two-Handed Weapon. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -595,15 +567,7 @@
     "kind": "legendary"
    },
    {
-    "text": "-10% additional Attack and Cast Speed while wielding a Two-Handed Weapon | +3% chance for Attack Skills to deal Double Damage per stack of Tenacity Blessing while wielding a Two-Handed Weapon. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+12% Strength",
-    "kind": "legendary"
-   },
-   {
-    "text": "+12% Strength | +12% Strength when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence tagsSource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    }
   ],
@@ -697,10 +661,6 @@
     "kind": "legendary"
    },
    {
-    "text": "+3% Ignite Chance per stack of Tenacity Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+2% Fire Penetration against Ignited enemies | +2% Minion Fire Penetration against Ignited enemies",
     "kind": "micro"
    },
@@ -733,23 +693,11 @@
     "kind": "legendary"
    },
    {
-    "text": "Gains 1 stack of Tenacity Blessing when dealing damage to Ignited enemies. Interval: 0.1s | +10 Affliction per second for each stack of Tenacity Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+40% Ignite Chance against enemies that haven't been Ignited(Max Active Divinity: 1)",
     "kind": "legendary"
    },
    {
-    "text": "The inflicted Ignite is replaced with Scorch while having at least 10 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "Inflicts 1 additional stack(s) of Ignite",
-    "kind": "legendary"
-   },
-   {
-    "text": "+1 to Max Ignite Stacks while having at least 10 stack(s) of Tenacity BlessingSource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    }
   ],
@@ -851,10 +799,6 @@
     "kind": "legendary"
    },
    {
-    "text": "-30% additional Life Regain Interval while having at least 3 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+8% additional damage if you have lost Life recently",
     "kind": "legendary"
    },
@@ -879,19 +823,11 @@
     "kind": "legendary"
    },
    {
-    "text": "+60% additional damage against enemies at Low Life or Full Life while having at least 10 stack(s) of Tenacity Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+30% Life Regeneration Speed(Max Active Divinity: 1)",
     "kind": "legendary"
    },
    {
     "text": "Gains a stack of Fortitude when using a Melee Skill(Max Active Divinity: 1)",
-    "kind": "legendary"
-   },
-   {
-    "text": "Gains a stack of Fortitude when using a Melee Skill | Gains 1 stack(s) of Tenacity Blessing when casting a Melee Skill(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -1125,15 +1061,7 @@
     "kind": "legendary"
    },
    {
-    "text": "Projectile Damage increases with the distance traveled, dealing up to +60% damage to Distant enemies | Gains 1 stack of Agility Blessing when a Projectile Skill hits a distant enemySource:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+60% Projectile Damage against enemies in proximity",
-    "kind": "legendary"
-   },
-   {
-    "text": "There is a 50% chance to consume 1 stack of Agility Blessing when casting a Projectile Skill | +140% Critical Strike Rating when a Projectile Skill consumes Agility BlessingSource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -1142,10 +1070,6 @@
    },
    {
     "text": "+50% Evasion gained from Helmet",
-    "kind": "legendary"
-   },
-   {
-    "text": "When hit while having at least 10 stack(s) of Agility Blessing, consumes 10 stack(s) of Agility Blessing instead of losing Deflection. Interval: 3 sSource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -1161,23 +1085,11 @@
     "kind": "legendary"
    },
    {
-    "text": "+70% Skill Area for Projectile Skills if Agility Blessing was consumed recently(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+1 Jumps",
     "kind": "legendary"
    },
    {
-    "text": "If Agility Blessing was consumed recently, +32% Projectile Speed for every +1 Jump(s). Stacks up to 4 time(s)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+2 Horizontal Projectile Penetration(s)",
-    "kind": "legendary"
-   },
-   {
-    "text": "+12% Armor DMG Mitigation Penetration for Projectile Skills if Agility Blessing was consumed recentlySource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -1267,10 +1179,6 @@
     "kind": "legendary"
    },
    {
-    "text": "Gains Attack Aggression on hit | +100% Attack Aggression Effect if Agility Blessing was consumed recently(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "2.5% Life Regain | 2.5% Energy Shield Regain",
     "kind": "medium"
    },
@@ -1315,10 +1223,6 @@
     "kind": "legendary"
    },
    {
-    "text": "Consumes 1 stack of Agility Blessing when casting an Attack Skill | 90% of Multistrike Chance also applies to Attack Damage bonuses when an Attack Skill consumes Agility Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding",
     "kind": "legendary"
    },
@@ -1327,15 +1231,7 @@
     "kind": "legendary"
    },
    {
-    "text": "Gains a stack Agility Blessing when using Mobility Skills | Gains max stacks of Agility Blessing and +6% additional Attack Speed for 4s upon reaching Max Multistrike Count(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "Multistrikes deal 16% increasing damage",
-    "kind": "legendary"
-   },
-   {
-    "text": "Multistrike will not be interrupted if Agility Blessing was consumed recently | Multistrikes deal 16% increasing damageSource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -1437,10 +1333,6 @@
     "kind": "legendary"
    },
    {
-    "text": "-16% additional Regain Interval | Gains 1 stack of Agility Blessing upon RegainingSource:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "Regains additional Life based on Missing Energy Shield | Regains additional Energy Shield based on Missing Life(Max Active Divinity: 1)",
     "kind": "legendary"
    },
@@ -1465,23 +1357,11 @@
     "kind": "legendary"
    },
    {
-    "text": "+2% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s) | +3% Attack Speed for each time Agility Blessing was consumed recently. Stacks up to 12 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+2% additional Cast Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)(Max Active Divinity: 1)",
     "kind": "legendary"
    },
    {
-    "text": "+2% additional Cast Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s) | +3% Cast Speed for each time Agility Blessing was consumed recently. Stacks up to 12 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "When Regaining, inflicts Paralysis on enemies within 10m(Max Active Divinity: 1)",
-    "kind": "legendary"
-   },
-   {
-    "text": "Upon Regaining, consumes 1 stack of Agility Blessing to inflict Paralysis, Weaken, Slow, and Taunt on enemies within 10m(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    }
   ],
@@ -1567,10 +1447,6 @@
     "kind": "legendary"
    },
    {
-    "text": "While having Lucky Damage, consumes 1 stack of Agility Blessing every 4s, making Hit Damage Very Lucky for the next 4s(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+9% Lightning Damage",
     "kind": "micro"
    },
@@ -1607,23 +1483,11 @@
     "kind": "legendary"
    },
    {
-    "text": "+50% Numbed Effect if Agility Blessing was consumed recently(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "-4% to the Max Life and Energy Shield thresholds for inflicting Numbed | Inflicts 1 additional stack(s) of Numbed(Max Active Divinity: 1)",
     "kind": "legendary"
    },
    {
-    "text": "Consumes 3 stack(s) of Agility Blessing when dealing Lightning Damage to inflict 2 stack(s) of Numbed on enemies within 10m around the target. Interval: 1 s | Inflicts 1 additional stack(s) of Numbed(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "Inflicts Numbed when dealing Hit Lightning Damage",
-    "kind": "legendary"
-   },
-   {
-    "text": "Inflicts Numbed when dealing Hit Lightning Damage | Gains 1 stack(s) of Agility Blessing when dealing damage to a Numbed enemySource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -1853,10 +1717,6 @@
     "kind": "legendary"
    },
    {
-    "text": "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s | Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s | +2% Energy Shield Charge Speed for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "1.25% Energy Shield Regain",
     "kind": "micro"
    },
@@ -1897,10 +1757,6 @@
     "kind": "legendary"
    },
    {
-    "text": "+1 to Max Focus Blessing Stacks while having at least 500 IntelligenceSource:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+2 Max Energy Shield per 5 Intelligence(Max Active Divinity: 1)",
     "kind": "legendary"
    },
@@ -1914,10 +1770,6 @@
    },
    {
     "text": "Inflicts Frail when dealing Spell Damage(Max Active Divinity: 1)",
-    "kind": "legendary"
-   },
-   {
-    "text": "Inflicts Frail when dealing Spell Damage | +8% Frail Effect for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -2019,10 +1871,6 @@
     "kind": "legendary"
    },
    {
-    "text": "+3% Attack and Cast Speed for each stack of Max Focus Blessing while at Full Mana. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+20% Spell Damage at Low Mana | +15% Max Mana",
     "kind": "legendary"
    },
@@ -2048,10 +1896,6 @@
    },
    {
     "text": "8% of damage is taken from Mana before life",
-    "kind": "legendary"
-   },
-   {
-    "text": "8% of damage is taken from Mana before life | Gains 1 stack(s) of Focus Blessing for every 10% Mana consumed. Interval: 0.3sSource:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -2153,10 +1997,6 @@
     "kind": "legendary"
    },
    {
-    "text": "Gains 1 stack of Focus Blessing when hitting an enemy with Elemental Ailments | Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy hasSource:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+3% Attack and Cast Speed for Channeled Skills",
     "kind": "micro"
    },
@@ -2193,10 +2033,6 @@
     "kind": "legendary"
    },
    {
-    "text": "Converts 1% of Physical Damage taken and 2% of Erosion Damage taken to random Elemental Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "At max channeled stacks, +8% additional damage for Channeled Skills for 4 s",
     "kind": "legendary"
    },
@@ -2209,23 +2045,11 @@
     "kind": "legendary"
    },
    {
-    "text": "+1 Fire Skill Level | If you have dealt Fire Damage recently, 0.6% additional Lightning and Cold Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+1 Lightning Skill Level",
     "kind": "legendary"
    },
    {
-    "text": "+1 Lightning Skill Level | If you have dealt Lightning Damage recently, 0.6% additional Cold and Fire Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+1 Cold Skill Level",
-    "kind": "legendary"
-   },
-   {
-    "text": "+1 Cold Skill Level | If you have dealt Cold Damage recently, 0.6% additional Fire and Lightning Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    }
   ],
@@ -2307,15 +2131,7 @@
     "kind": "legendary"
    },
    {
-    "text": "Inflicts Frostbite when dealing Hit Cold Damage | +5% Frost-Seal Duration for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+18% Cold Resistance | Minions are immune to Cold Damage | Minions are immune to Frostbite and Freeze(Max Active Divinity: 1)",
-    "kind": "legendary"
-   },
-   {
-    "text": "Immune to Frostbite while having at least 10 stack(s) of Max Focus Blessing(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {
@@ -2347,10 +2163,6 @@
     "kind": "legendary"
    },
    {
-    "text": "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies | +5 Critical Strike Rating against Frostbitten enemies for each stack of Max Focus Blessing. Stacks up to 18 time(s)(Max Active Divinity: 1)Source:Hero Trait -Prophecy of Revelation",
-    "kind": "legendary"
-   },
-   {
     "text": "+5 to Max Frostbite Rating",
     "kind": "medium"
    },
@@ -2368,10 +2180,6 @@
    },
    {
     "text": "+10% additional damage against Frozen enemies",
-    "kind": "legendary"
-   },
-   {
-    "text": "+4 Max Frostbite Rating per stack of Max Focus Blessing. Stacks up to 18 time(s)Source:Hero Trait -Prophecy of Revelation",
     "kind": "legendary"
    },
    {

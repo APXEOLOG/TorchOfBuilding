@@ -172,6 +172,7 @@ struct MainSkill {
         std::string nextSkill;
         std::vector<Mod> own;            // the card's own conversion and ailment lines (Frostclaw, Sin of the Fallen)
         bool withSummon = false;         // cast when you cast the troop skill (Grim Phantom's Destructive Light Cannon)
+        bool selfDestruct = false;       // Moto's Charge Calling: each troop explodes once per summon (Troops.cpp)
         std::vector<std::string> mainStats;   // the card's Main Stat: yours add damage, as to your own skills
         bool persistent = false;         // "Deals Persistent Fire Damage": that much a second (Pyromania, owner 2026-11-03)
         double persistentSeconds = 0.0;  // an Empower Skill's: only while its buff lasts (0: while it is cast)
@@ -263,9 +264,11 @@ struct BuildState {
         std::string name;
         TagMask tags = 0;
         bool scentBottle = false;          // the Basic Scent Bottle's skill (Ingredients, Pungent Stimulant Salt)
+        bool specialBottle = false;        // the Special Scent Bottle's skill (Licorice Tincture Blend's Ingredient)
         double duration = 3.0;             // "Lasts for 3s", before Skill Effect Duration
         double cooldown = 0.0;
         std::vector<Mod> effects;          // the Elixir Effect's lines and Ingredients' base effects, at full value
+        std::vector<Mod> fixedEffects;     // Ingredients' effects "not affected by the effects of Elixir Skills"
         double huskProgress = 0.0, huskInterval = 0.0;                 // Husk: progress per Critical Strike
         double sporeValue = 0.0, sporeStacks = 0.0, sporeDuration = 0.0;   // Scattered Spore
     };

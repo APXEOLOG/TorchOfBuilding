@@ -44,6 +44,7 @@ add_library(tob_engine STATIC
     src/mechanics/Escapist.cpp
     src/mechanics/Hit.cpp
     src/mechanics/Tides.cpp
+    src/mechanics/HolyDomain.cpp
     src/mechanics/IllOmen.cpp
     src/mechanics/Legendaries.cpp
     src/mechanics/LifeSwing.cpp

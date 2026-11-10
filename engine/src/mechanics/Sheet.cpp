@@ -132,7 +132,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         if (spell) row.sources.push_back({"Skill base", num(s.baseCastSpeed, 3) + " /s"});
         if (triggerTiming) row.sources.push_back({"Cast by Immolating World's trigger instead", num(r.castsPerSecond, 2) + " /s"});
         if (loopShare < 1.0)
-            row.sources.push_back({"Time left after Mobility casts", num(loopShare * 100.0, 1) + "%"});
+            row.sources.push_back({"Time left after Mobility casts and channels", num(loopShare * 100.0, 1) + "%"});
     }
     bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx);
     additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);

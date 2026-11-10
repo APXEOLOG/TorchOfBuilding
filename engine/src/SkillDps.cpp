@@ -38,6 +38,13 @@ using calc::scaleDps;
 bool isModelledStat(std::string_view stat) {
     if (stat.starts_with("SealedManaCompensationFor:")) return true;   // Defence.cpp, per named skill
     if (stat.starts_with("AuraEffectFor:")) return true;               // ModDB::effectScale, per named aura
+    // Blessing sources (Blessings.cpp sourceWorks), and Prophecy of Revelation's spends (blessingStacks).
+    if (stat.ends_with("BlessingSourceIgnited") || stat.ends_with("BlessingSourceNumbed") ||
+        stat.ends_with("BlessingSourceElementalAilment") || stat.ends_with("BlessingSourceWarcry") || stat.ends_with("BlessingSourceMultistrike"))
+        return true;
+    if (stat == "BlessingSpendBonus" || stat == "BlessingVeryLucky" || stat == "MultistrikeMaxSpeed" || stat == "FrostSealDuration" ||
+        stat == "AttackBlockToSpell")
+        return true;
     static const std::set<std::string, std::less<>> kUsed = {
         "MaxMultistrikeProc", "BeamLength", "BeamLengthToArea", "TroopLifeConsume", "ManaCostToLife", "SkillCost", "MinionLuckyOnCrit", "AilmentBaseMore",
         "DemolisherRestoreFixed", "CurseCap", "DefensiveCastEffect", "ReapRemovesAffliction", "ElixirsToMinions", "MinionCritShare",
@@ -52,7 +59,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "CondensedFrost", "BardSong", "TideEffect", "TideSource", "UnderseaBallad", "BardMinTwice", "ElectrifySource", "MaxElectrify", "FelineFigure", "FelineFigureNumbs", "FelineNumbedDuration", "FelineCharging", "FelineCanCrit", "NumbedOwnStacks", "ShadowNumbChance", "NumbedPerInterval", "NumbedFromAgility", "NumbedPerFocus", "ConsumesNumbed", "FelineCritNumbed", "CondensedFrostEffect", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "CondensedFrost", "BardSong", "TideEffect", "TideSource", "UnderseaBallad", "BardMinTwice", "ElectrifySource", "MaxElectrify", "FelineFigure", "FelineFigureNumbs", "FelineNumbedDuration", "FelineCharging", "FelineCanCrit", "NumbedOwnStacks", "ShadowNumbChance", "NumbedPerInterval", "HolyDomainSource", "ChargeCalling", "SelfDestructDamage", "FuelWarEvery", "IgnoreModuleCooldown", "MechanicalPartChance", "DesecrationOnBlessing", "SacrificialPawn", "MountainOfSins", "DepravityTrueDamage", "IncarnationLowLife", "EssentialSpeed", "DesperationStacks", "NoGuardSource", "NoGuardEffect", "NoGuardEffectSelf", "MurderousIntentRegen", "MurderousIntentRestoration", "NumbedFromAgility", "NumbedPerFocus", "ConsumesNumbed", "FelineCritNumbed", "CondensedFrostEffect", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictDealtInfiltration", "OnlyDealDamage", "SpellHitResistanceCut", "EnemyResistanceIncrease", "IgnoreEnemyResistance", "IgnoreEnemyArmor", "OneMinionPerTroopSkill", "NonMainTroopEmptySlotDamage", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -77,7 +84,7 @@ bool isModelledStat(std::string_view stat) {
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
         // Defences (Defence.cpp), read by "for every 100 Max Mana" style lines.
-        "MaxLife", "MaxMana", "MaxEnergyShield", "GearEnergyShield", "LifeToEnergyShield", "SealsLife",
+        "MaxLife", "MaxMana", "MaxEnergyShield", "GearEnergyShield", "LifeToEnergyShield", "SealsLife", "NonMainTerraNoDamage", "MaxMercuryPtsPerMana", "MercuryPtsFromMana", "BaptismAttackSpeed", "CostFreeBelowTenthMana", "SpecialScentBottleSlot",
         "SealedManaToEnergyShield", "SealedLifeToEnergyShield", "FixedSupportManaMultiplier", "Armor", "Evasion",
         "ArmorNonPhysicalRate", "FireResistance", "ColdResistance", "LightningResistance", "ErosionResistance",
         "MaxFireResistance", "MaxColdResistance", "MaxLightningResistance", "MaxErosionResistance", "BlockRatio",
@@ -149,6 +156,11 @@ SkillDpsResult calc::CalcContext::runSteps() {
     unsulliedBlade();   // Rosa.cpp
     situationDefaults();   // Context.cpp
     escapistBombs();   // Escapist.cpp
+    // Dance of the Deep: "Non-Main Terra Skill cannot deal damage" (a Terra skill ticked for Full DPS that is not the main one).
+    if ((s.tags & bit(SkillTag::Terra)) && !isMain && flagSet("NonMainTerraNoDamage")) {
+        r.breakdown.add("DPS", "Dance of the Deep: a Terra skill other than the Main Terra Skill deals no damage");
+        return std::move(r);
+    }
     varResolver();   // Context.cpp
     enemySide();   // Hit.cpp
     sentryCounts();   // Sentries.cpp
@@ -168,6 +180,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     fervor();   // Buffs.cpp
     channelling();   // Channelling.cpp
     tides();   // Tides.cpp
+    holyDomain();   // HolyDomain.cpp
     blur();   // Buffs.cpp
     playerBuffs();   // Buffs.cpp
     bonusShares();   // BonusShares.cpp
@@ -308,7 +321,7 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
 SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
     r.uncappedDps = r.dps;
     if (!cfg.flag("damage cap")) return r;
-    const double uncapped = cfg.flag("ill omen") ? std::min(r.illOmenDps, r.dps) : 0.0;
+    const double uncapped = std::min((cfg.flag("ill omen") ? r.illOmenDps : 0.0) + (cfg.flag("onset of depravity") ? r.depravityDps : 0.0), r.dps);
     r.dps -= uncapped;
     if (cfg.flag("damage cap per window")) {
         r.dps = std::min(r.dps, windowCappedDps(r, cfg, r.cappedWindows));
@@ -425,6 +438,39 @@ double radianceIntegral(double a, double b, double falloff) {
 // the falloff. Config "frostfire rampage uptime" (%) sets the uptime. ASSUMED: the main skill's casts are the Fire and
 // Cold casts; "Frostfire Rampage Duration" and "... Cooldown Recovery Speed" add to the general lines; the falloff is
 // linear.
+// Thea's Incarnation (owner, 2026-11-10): the dummy is deemed at Low Life for 6.5 s (x Skill Effect Duration) once every
+// 10 s (/ Cooldown Recovery Speed), counted from the first damage. A pass with the dummy at Low Life and one without are
+// blended by that uptime; Config "enemy low life uptime" (%) sets it. A line that always deems it so keeps it on.
+TOB_NOINLINE std::optional<SkillDpsResult> incarnationBlend(const BuildState& build) {
+    const EvalContext character{0, 0, &build.config, "", nullptr};
+    const ModDB& db = build.mods;
+    if (build.config.flags.contains("incarnation done") || !build.config.flag("enemy at low life") ||
+        db.flag("DeemEnemyLowLife", character))
+        return std::nullopt;
+    const Mod* source = nullptr;
+    for (const Mod& m : db.mods())
+        if (m.stat == "IncarnationLowLife" && db.applies(m, character)) source = &m;
+    if (!source || source->group.empty()) return std::nullopt;
+    const double duration = source->value * (1.0 + db.sum(ModType::Increased, {"SkillEffectDuration"}, character) / 100.0) *
+                            db.more({"SkillEffectDuration"}, character);
+    const double cooldown = std::stod(source->group) / ((1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character) / 100.0) *
+                                                        db.more({"CooldownRecoverySpeed"}, character));
+    double uptime = cooldown > 0.0 ? std::min(1.0, duration / cooldown) : 1.0;
+    if (const auto set = build.config.var("enemy low life uptime")) uptime = std::clamp(*set / 100.0, 0.0, 1.0);
+    BuildState in = build;
+    in.config.flags["incarnation done"] = true;
+    SkillDpsResult r = calculateMainOnly(in);
+    if (uptime < 1.0) {
+        BuildState out = in;
+        out.config.flags["enemy at low life"] = false;
+        out.config.flags["enemy at low life or full life"] = out.config.flag("enemy at full life");
+        blendResults(r, calculateMainOnly(out), 1.0 - uptime);
+    }
+    r.breakdown.add("Buffs", std::format("Incarnation: the enemy at Low Life {:.2f} s of every {:.2f} s, {:.0f}% of the time",
+                                         duration, cooldown, uptime * 100.0));
+    return r;
+}
+
 TOB_NOINLINE std::optional<SkillDpsResult> frostfireBlend(const BuildState& build) {
     const EvalContext character{0, 0, &build.config, "", nullptr};
     const ModDB& db = build.mods;
@@ -497,6 +543,7 @@ TOB_NOINLINE std::optional<SkillDpsResult> frostfireBlend(const BuildState& buil
 SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
     if (auto frostfire = frostfireBlend(build)) return std::move(*frostfire);
     if (auto purgatory = purgatoryBlend(build)) return std::move(*purgatory);
+    if (auto incarnation = incarnationBlend(build)) return std::move(*incarnation);
     // Curse limit (owner, 2026-10-28): an enemy carries 1 Curse, plus 1 for each "You can cast N additional Curses";
     // curses past the limit overwrite each other. For now the best ones stay (owner): every choice of curses within
     // the limit is calculated and the highest DPS kept.
@@ -601,7 +648,9 @@ SkillDpsResult calculateFiring(const BuildState& build) {
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
         numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat == "ShadowNumbChance" || m.stat == "NumbedFromAgility" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
-                     m.stat == "BlessingConsumePerCast" ||
+                     m.stat == "BlessingConsumePerCast" || m.stat == "BlessingVeryLucky" || m.stat == "MultistrikeMaxSpeed" ||
+                     // Prophecy of Revelation's sources: on an ailing enemy, Regain, Mana spent, Warcries, chains.
+                     (m.stat.find("BlessingSource") != std::string::npos && !m.group.empty()) ||
                      m.stat == "BanquetLoss" || m.stat == "MysticMercurySource" ||   // Rosa's Mercury cycle counts attacks
                      (m.per && m.per->var == "hits recently") || m.stat == "LifeConsumedPerCast" || m.stat == "ManaCostToLife" ||
                      (m.per && m.per->var == "mana consumed recently") ||
@@ -625,6 +674,11 @@ SkillDpsResult calculateFiring(const BuildState& build) {
     again.config.vars["crit chance"] = r.critChance;
     again.config.vars["hits per second"] = hits;
     again.config.vars["casts per second"] = r.castsPerSecond;
+    again.config.vars.try_emplace("mana consumed per second", r.manaConsumedPerSecond);
+    for (const std::string& a : r.enemyAilments) {   // Blessing sources on an Ignited / Numbed / Frostbitten enemy
+        const std::string flag = a == "Ignite" ? "ignited" : a == "Numbed" ? "numbed" : a == "Frostbite" ? "frostbitten" : "";
+        if (!flag.empty()) again.config.flags["first pass " + flag] = true;
+    }
     again.config.vars.try_emplace("shadow hits per second", r.shadowHitsPerSecond);   // Thunder Spike: Numb
     // Double Damage hits of the last 4 s, and Deterioration stacks inflicted over "Lasts for N s" (owner, 2026-11-03).
     again.config.vars.try_emplace("double damage hits recently", hits * r.doubleDamageChance * constants::kRecentlySeconds);
@@ -644,7 +698,7 @@ SkillDpsResult calculateFiring(const BuildState& build) {
 // Every DPS figure and rate times share (the time spent firing).
 void scaleDps(SkillDpsResult& r, double share) {
     for (double* v : {&r.dps, &r.uncappedDps, &r.hitDps, &r.reapingDps, &r.explosionDps, &r.rippleDps, &r.deteriorationDps,
-                      &r.baptismDps, &r.turbulenceDps, &r.illOmenDps, &r.castsPerSecond, &r.actionsPerSecond,
+                      &r.baptismDps, &r.turbulenceDps, &r.illOmenDps, &r.depravityDps, &r.castsPerSecond, &r.actionsPerSecond,
                       &r.spellBurstsPerSecond, &r.deteriorationStacksPerSecond})
         *v *= share;
     for (AilmentDps& a : r.ailments) a.dps *= share;
@@ -654,7 +708,7 @@ void scaleDps(SkillDpsResult& r, double share) {
 SkillDpsResult mixResults(const std::vector<MixPart>& parts) {
     SkillDpsResult out = *parts.front().result;
     double* dpsFields[] = {&out.dps, &out.uncappedDps, &out.hitDps, &out.reapingDps, &out.explosionDps, &out.rippleDps,
-                           &out.deteriorationDps, &out.baptismDps, &out.turbulenceDps, &out.illOmenDps, &out.averageHit};
+                           &out.deteriorationDps, &out.baptismDps, &out.turbulenceDps, &out.illOmenDps, &out.depravityDps, &out.averageHit};
     double* rateFields[] = {&out.castsPerSecond, &out.actionsPerSecond, &out.spellBurstsPerSecond, &out.deteriorationStacksPerSecond,
                             &out.critChance};
     for (double* v : dpsFields) *v = 0.0;
@@ -665,7 +719,7 @@ SkillDpsResult mixResults(const std::vector<MixPart>& parts) {
         const SkillDpsResult& r = *part.result;
         const double d = part.share * part.factor;
         const double dpsFrom[] = {r.dps, r.uncappedDps, r.hitDps, r.reapingDps, r.explosionDps, r.rippleDps,
-                                  r.deteriorationDps, r.baptismDps, r.turbulenceDps, r.illOmenDps, r.averageHit};
+                                  r.deteriorationDps, r.baptismDps, r.turbulenceDps, r.illOmenDps, r.depravityDps, r.averageHit};
         const double rateFrom[] = {r.castsPerSecond, r.actionsPerSecond, r.spellBurstsPerSecond, r.deteriorationStacksPerSecond, r.critChance};
         for (std::size_t i = 0; i < std::size(dpsFields); ++i) *dpsFields[i] += d * dpsFrom[i];
         for (std::size_t i = 0; i < std::size(rateFields); ++i) *rateFields[i] += part.share * rateFrom[i];

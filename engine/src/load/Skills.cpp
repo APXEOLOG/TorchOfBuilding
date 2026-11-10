@@ -696,6 +696,20 @@ void LoadContext::auraAllies() {
             b.config.flags.try_emplace("on the tide", true);
             b.config.flags.try_emplace("enemy on the tide", true);
         }
+        // Rosa's Holy Domain (owner, 2026-11-10): up with you and the dummy inside, Murderous Intent at its max 100,
+        // unless the Config says not (HolyDomain.cpp; set here so Defences sees them too). Desperation's No Guard
+        // counts the channeled stacks lost: its max 2 plus Max Channeled Stacks lines.
+        if (m.stat == "HolyDomainSource") {
+            b.config.flags.try_emplace("inside the holy domain", true);
+            b.config.vars.try_emplace("murderous intent", 100.0);
+            b.config.vars.try_emplace("holy domain up", 1.0);
+            b.config.vars.try_emplace("improvision stacks", 0.0);   // Improvision: no Block on a dummy unless set
+        }
+        if (m.stat == "DesperationStacks") {
+            const EvalContext ctx{0, 0, &b.config, "", nullptr};
+            b.config.vars.try_emplace("no guard stacks lost",
+                                      m.value + std::max(0.0, b.mods.sum(ModType::Base, {"MaxChanneledStacks"}, ctx)));
+        }
         if (m.stat == "TriggeredSkill" &&
             std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; }))
             b.config.flags.try_emplace("moved recently", true);
@@ -995,6 +1009,26 @@ void LoadContext::mainSkillTags() {
     if (b.main.spellTangle) b.main.tags |= bit(SkillTag::Tangle);
 }
 
+// An Ingredient's base effect "(not affected by the effects of Elixir Skills)" (Licorice Tincture Blend's Special
+// Ingredients): its sentences as lines of their own, up while the Elixir Effect is, with no Elixir Skill Effect on them.
+// ASSUMED: up for the Elixir Effect's uptime, as the other base effects.
+static void fixedIngredient(BuildState& b, BuildState::ElixirSkill& e, const std::string& source, const std::string& text) {
+    std::string rest = text.substr(text.find(':') + 2);
+    if (const auto cut = rest.find(" (not affected by the effects of Elixir Skills)"); cut != std::string::npos) rest.resize(cut);
+    static const std::regex kSpacedPlus(R"(\+ (\d))");
+    rest = std::regex_replace(rest, kSpacedPlus, "+$1");   // "+ 5% additional damage" (tlidb's spacing)
+    for (std::size_t from = 0; from < rest.size();) {
+        std::size_t to = rest.find(". ", from);
+        // "dealing True Damage equal to 6 of their Max Life" keeps no number-ending sentence apart; split on ". " only.
+        std::string line = rest.substr(from, to == std::string::npos ? std::string::npos : to - from);
+        from = to == std::string::npos ? rest.size() : to + 2;
+        if (line.empty()) continue;
+        ParseResult pr = parseModLine(line, source);
+        b.lines.push_back({source, line, pr.ok, pr.inert, pr.error});
+        if (pr.ok) e.fixedEffects.insert(e.fixedEffects.end(), pr.mods.begin(), pr.mods.end());
+    }
+}
+
 void LoadContext::elixirSkills() {
     // Elixir skills (Sage, owner 2026-10-28): the Elixir Effect's lines and, for the Basic Scent Bottle's skill, its
     // Ingredients (kept in the build: the game log does not record them), read at the trait levels the build has.
@@ -1015,9 +1049,11 @@ void LoadContext::elixirSkills() {
             }
             return {};
         };
-        int bottleSlot = 0;
-        for (const Mod& m : b.mods.mods())
+        int bottleSlot = 0, specialSlot = 0;
+        for (const Mod& m : b.mods.mods()) {
             if (m.stat == "ScentBottleSlot") bottleSlot = static_cast<int>(m.value);
+            if (m.stat == "SpecialScentBottleSlot") specialSlot = static_cast<int>(m.value);
+        }
         static const std::regex kLasts(R"(^lasts(?: for)? \+?(\d+(?:\.\d+)?) ?s$)");
         static const std::regex kSpore(
             R"(^\+?(\d+(?:\.\d+)?)% additional damage taken by enemies within [\d.]+ ?m when casting this skill\. stacks up to (\d+) times?\. lasts for (\d+(?:\.\d+)?) ?s$)");
@@ -1033,6 +1069,7 @@ void LoadContext::elixirSkills() {
             e.name = name;
             e.tags = cardTags(*card);
             e.scentBottle = bottleSlot == static_cast<int>(i) + 1;
+            e.specialBottle = specialSlot == static_cast<int>(i) + 1;
             if (const auto stats = card->value("stats", nlohmann::json::object()); stats.contains("Cooldown")) {
                 static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
                 const std::string cd = stats["Cooldown"].get<std::string>();
@@ -1055,7 +1092,7 @@ void LoadContext::elixirSkills() {
                     inEffect = false;
                 } else if (inEffect) addEffect(l.get<std::string>());
             }
-            if (e.scentBottle)
+            if (e.scentBottle || e.specialBottle)
                 for (const auto& ing : entry.value("ingredients", nlohmann::json::array())) {
                     const std::string ingName = ing.is_string() ? ing.get<std::string>() : std::string();
                     if (ingName.empty()) continue;   // an empty Ingredient slot
@@ -1080,6 +1117,8 @@ void LoadContext::elixirSkills() {
                     } else if (norm.starts_with(kBase) && norm.find("not affected by the effects of elixir skills") == std::string::npos) {
                         // Any other base effect is part of the Elixir Effect.
                         addEffect(text.substr(text.find(':') + 2));
+                    } else if (norm.starts_with(kBase)) {
+                        fixedIngredient(b, e, source + " (" + ingName + ")", text);
                     } else {
                         b.lines.push_back({source + " (" + ingName + ")", text, false, false, "this Ingredient is not modelled yet"});
                     }

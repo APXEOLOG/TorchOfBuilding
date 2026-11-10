@@ -33,6 +33,12 @@ const std::vector<Re>& inertPatterns() {
            R"(non-main skills|tanglable main|bonuses and additional bonuses to cooldown|duration increases apply|)"
            R"(spacetime overlord|nearby enemies are guaranteed|consumes \d+% of current mana|)"
            R"(automatically summons|)"
+           // Vendetta's Sting and Swift Stalk: load/Hero.cpp puts Vendetta / Endless Vendetta in the third slot.
+           R"(replace the skill in the third slot with vendetta$|replace vendetta with endless vendetta$|)"
+           // Gargoyle Horn (Special Ingredient): Block Chance and the self damage after a block, no DPS on the dummy.
+           R"(additionally increases block chance by .*mitigated damage every second after each successful block$|)"
+           // Prophecy of Revelation: load/Talents.cpp swaps the 4th page's talents (owner, 2026-11-10).
+           R"(replaces some talents on the no\. 4 activated talent panel|)"
            // "The supported skill gains the Cold Tag": Build.cpp reads it from the support's card and tags the skill.
            R"((?:the supported skill )?gains the \w+ tag$|)"
            R"(the supported curse skill becomes|replaces sealed mana|this skill can only be installed|)"
@@ -248,8 +254,8 @@ const std::vector<Re>& inertPatterns() {
            R"(^creates a nether grasp to hit enemies every [\d.]+ ?s, dealing [\d.]+-[\d.]+ spell \w+ damage and reverse knocking back enemies toward the central area of nether terra$|)"
            // Split projectiles hit other enemies; the dummy takes the first (ASSUMED).
            R"(^the skill's projectiles' effect after splitting [+-]?[\d.]+% additional damage$|)"
-           // Selena: placement, other Terra skills, the medium's exclusivity and the Dance Step timer.
-           R"(^the main terra skill is always centered on you and follows you$|^non-main terra skill cannot deal damage$|)"
+           // Selena: placement, the medium's exclusivity and the Dance Step timer.
+           R"(^the main terra skill is always centered on you and follows you$|)"
            R"(^[+-]?[\d.]+% (?:shadows? )?tracking area(?: for shadow strike skills)?$|)"
            R"(^[+-]?[\d.]+% shadow tracking area for [\d.]+ ?s when the true body of this skill hits(?:\. stacks up to \d+ times?)?$|)"
            // Frost Spike's card facts, read in Build.cpp; Glaciate's penetration and Rumbling Thunder's charge do
@@ -540,6 +546,11 @@ TOB_NOINLINE bool readWholeLine(const std::string& s, ParseResult& result, const
         R"(adds [\d.]+-[\d.]+ ailment base damage(?: to this skill)?|)"
         // Flame Focus strikes only on a defeat.
         R"(this skill gains [\d.]+ focus pts when inflicting ignite\b.*|)"
+        // Rosa's Holy Domain support slot: an Activation Medium there casts it by itself (owner, 2026-11-10); the
+        // Domain is held up anyway.
+        R"(gains a skill slot, in which a support skill or activation medium support skill can be installed to support trait skill (?:holy domain|charge calling)|)"
+        // Moto's Mechanical Parts are picked up by themselves (Charge Calling).
+        R"(player will automatically pick up nearby mechanical parts|)"
         // The dummy is an Elite: effects that only pick Elites as targets.
         R"(massive fangs only target elites)$)");
     if (rxMatch(s, kInertWhole) || rxMatch(s, kDummyRules) || rxMatch(s, kRulings)) {
@@ -592,6 +603,22 @@ TOB_NOINLINE bool readLeadingClauses(std::string& s, ParseResult& result, const 
     // Cast Speed for Sentry Skills only places Sentries (owner, 2026-10-30): left for its inert rule.
     if (rxMatch(s, m, kForKind) && !(m[4].str() == "sentry" && m[3].str().ends_with("speed")))
         s = m[1].str() + m[4].str() + " " + m[2].str() + m[3].str();
+    // Two or three skill tags: "+20% Attack Speed for Attack Projectile Skills", "+20% Cast Speed for Spell Projectile
+    // Skills" (Archery Bond), "+15% additional damage for Attack Horizontal Projectiles" (Dual Kismet: Star-Chasing
+    // Arrow): skills with every tag named, as "+20% Attack Projectile Attack Speed". Only when each word is a tag.
+    static const Re kForTags = re(
+        R"(^(.*?% (?:additional )?)(.*?)(damage|critical strike rating|attack and cast speed|attack speed|cast speed) )"
+        R"(for ((?:\w+ ){1,2})(?:(projectile)s|(\w+) skills)$)");
+    if (rxMatch(s, m, kForTags)) {
+        const std::string tags = m[4].str() + (m[5].matched ? m[5].str() : m[6].str());
+        bool allTags = true;
+        for (std::size_t from = 0; from < tags.size();) {
+            const std::size_t to = std::min(tags.find(' ', from), tags.size());
+            allTags = allTags && skillTagFromString(tags.substr(from, to - from)).has_value();
+            from = to + 1;
+        }
+        if (allTags) s = m[1].str() + tags + " " + m[2].str() + m[3].str();
+    }
     // "Damage penetrates 35% Elemental Resistance of Frostbitten enemies": a condition on the target.
     static const Re kPenOf = re(R"(^(damage penetrates .*resistance) of (\w+) enemies$)");
     if (rxMatch(s, m, kPenOf)) s = m[1].str() + " against " + m[2].str() + " enemies";
@@ -894,10 +921,13 @@ TOB_NOINLINE bool readTrailingClauses(std::string& s, ParseResult& result, Claus
     // Trailing conditions, repeatedly ("... against Frozen enemies for ..." etc.).
     // "when having at least 3 ...", "when you have at least 8 stack(s) of Agility Blessing".
     static const Re kAtLeast =
-        re(R"(^(.*) when (?:having|you have|there are) at least (\d+) (?:stacks? of )?(.+)$)");
+        re(R"(^(.*) (?:when|while) (?:having|you have|there are) at least (\d+) (?:stacks? of )?(.+)$)");
     static const Re kOrMore = re(R"(^(.*) when affected by (\d+) or more (.+)$)");
     static const Re kWhenHaving = re(R"(^(.*) when (?:having|you have) (.+)$)");
     static const Re kWhile = re(R"(^(.*) while (not )?(.+)$)");
+    // Onslaughter (owner, 2026-11-10): "when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence
+    // tags", read from the main skill's tags (Context.cpp situationDefaults sets the flag).
+    static const Re kMainSkillTags = re(R"(^(.*) when the main skill has the (\w+) tag, but lacks both (\w+) and (\w+) tags$)");
     // "+12% Spell Damage when holding a Shield": a Config switch, like "dual wielding".
     static const Re kWhenHolding = re(R"(^(.*) when holding an? (shield|one-handed weapon|two-handed weapon)$)");
     // Prophet: Mind Blade's "Adds 30% Physical Damage as Cold Damage when not wielding a Wand or Tin Staff" and "+25%
@@ -1024,6 +1054,10 @@ TOB_NOINLINE bool readTrailingClauses(std::string& s, ParseResult& result, Claus
         } else if (rxMatch(s, m, kCastByBurst)) {
             conditions.push_back({"cast by spell burst"});
             s = m[1].str() + m[2].str();   // a per clause after it stays
+            changed = true;
+        } else if (rxMatch(s, m, kMainSkillTags)) {
+            conditions.push_back({"main skill tags +" + m[2].str() + " -" + m[3].str() + " -" + m[4].str()});
+            s = m[1].str();
             changed = true;
         } else if (rxMatch(s, m, kAtLeast) || rxMatch(s, m, kOrMore)) {
             conditions.push_back({{}, false, canonicalVar(m[3].str()), std::stod(m[2].str())});
@@ -1156,7 +1190,10 @@ TOB_NOINLINE void readParts(std::string& s, ParseResult& result, const std::stri
     std::optional<double>& limit = clauses.limit;
     std::optional<PerStat> per;
     static const Re kPer = re(R"(^(.*) (?:for every|for each|per) \+?(\d+(?:\.\d+)?)?(%?) ?(.+)$)");
-    if (rxMatch(s, m, kPer) && m[4].str() != "second") {   // "per second" is a rate, not a scaling clause
+    // "per second" is a rate, not a scaling clause; a count running into another sentence ("for each stack of buff. +8%
+    // Attack Speed") would swallow that sentence.
+    static const Re kSecondStat = re(R"(\. [+-]?\d)");
+    if (rxMatch(s, m, kPer) && m[4].str() != "second" && !rxSearch(m[4].str(), kSecondStat)) {
         PerStat p;
         p.per = m[2].matched ? std::stod(m[2].str()) : 1.0;
         p.exact = !m[3].str().empty();
@@ -1192,7 +1229,8 @@ TOB_NOINLINE void readParts(std::string& s, ParseResult& result, const std::stri
     // sentences: "+230 Dexterity. -100 Strength and Intelligence" (the second with its sign, so "Lv. 20" stays whole),
     // or two parts joined by ";" ("-90% additional Sweep Slash Damage; +160% additional Steep Strike Damage").
     std::vector<std::string> cores;
-    static const Re kAnd = re(R"(^(.+?)(?: and ([+-]?\d.*)|\. ([+-]\d.*)|; ([+-]?\d.*))$)");
+    // "+100% Wilt chance and Adds 5 - 5 Base Wilt Damage" too.
+    static const Re kAnd = re(R"(^(.+?)(?: and ((?:adds )?[+-]?\d.*)|\. ([+-]\d.*)|; ([+-]?\d.*))$)");
     if (rxMatch(s, m, kAnd)) {
         cores = {trim(m[1].str()), trim(m[m[2].matched ? 2 : m[3].matched ? 3 : 4].str())};
     } else {

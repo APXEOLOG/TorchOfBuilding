@@ -1141,3 +1141,33 @@ TEST_CASE("Dummy: Frostfire Rampage on its cycle, Ice-Fire Radiance falling off 
     // Many runs average the app's DPS.
     CHECK(simulateDummy(pre, s).span.mean == Approx(r.dps).epsilon(0.03));
 }
+
+TEST_CASE("Dummy: Rosa's Mercury Pts are stepped along the Mystic and Realm cycle (owner, 2026-11-11)") {
+    // "0.1% additional Elemental Damage for every Mercury Pt you have": on a Cold Start the Pts start at 0 and climb
+    // attack by attack to the max, then Realm drains them; many Pre-buffed runs average the app's DPS.
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {"Adds 50 - 50 Lightning Damage", "Converts 100% of Physical Damage to Lightning Damage",
+                                         "Gains Mystic Mercury",
+                                         "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes "
+                                         "30 Mercury Pts every second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again",
+                                         "0.1% additional Elemental Damage for every Mercury Pt you have"}}});
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE_FALSE(r.mercuryCycle.empty());
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, attackData(), build);
+    DummySettings s;
+    s.seconds = 30.0;
+    s.runs = 40;
+    DummyPlan cold = pre;
+    cold.coldStart = true;
+    const DummyRun run = simulateDummyRun(cold, s, 0);
+    const DummyTrack* row = rowOf(run, "Mercury Pts");
+    REQUIRE(row);
+    CHECK(rowAt(*row, 0.0) == Approx(0.0));
+    CHECK(rowAt(*row, 2.0) > 0.0);
+    CHECK(simulateDummy(pre, s).span.mean == Approx(r.dps).epsilon(0.02));
+    // Pts the Config sets are held: no row.
+    build["config"]["vars"]["mercury pts"] = 60;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).mercuryCycle.empty());
+}

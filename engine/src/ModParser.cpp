@@ -262,6 +262,10 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"the main terra skill is supported by activation medium: terra", "TerraMedium"},
         {"creates a crimson tide while the main terra skill lasts", "CrimsonTide"},
         {"enemies within the main terra skill's area are cursed with lv. 1 ominous", "TerraCurse"},
+        // Dance of the Deep: another Terra skill ticked for Full DPS deals nothing (SkillDps.cpp runSteps).
+        {"non-main terra skill cannot deal damage", "NonMainTerraNoDamage"},
+        // Utmost Devotion: skill costs take no Mana below 10% (Rosa.cpp mercuryCycle).
+        {"the cost is fixed at 0 when mana is lower than 10%", "CostFreeBelowTenthMana"},
         // Immolating World: the max stack bonuses (not the base 4) of Tenacity also raise Focus.
         {"bonuses to max stacks of tenacity blessing also apply to focus blessing", "TenacityMaxBonusToFocus"},
         // Predicted Justice: Focus gets the bigger of Agility's and Tenacity's max stack bonuses as well.
@@ -379,6 +383,12 @@ std::string canonicalVar(std::string v) {
         return "channeled stacks";
     if (contains(v, "spent channeling")) return "seconds channeling";
     if (contains(v, "highest blessing")) return "highest blessing";
+    // Prophecy of Revelation (owner, 2026-11-10): "for each stack of Max Focus Blessing" counts the max stacks, and
+    // "for each time Agility Blessing was consumed recently" the stacks spent in the last 4 s (Blessings.cpp).
+    for (const char* type : {"focus", "agility", "tenacity"}) {
+        if (contains(v, std::string("max ") + type + " blessing")) return std::string("max ") + type + " blessing";
+        if (contains(v, std::string(type) + " blessing was consumed recently")) return std::string(type) + " blessing consumed recently times";
+    }
     if (contains(v, "focus blessing")) return "focus blessing";
     if (contains(v, "agility blessing")) return "agility blessing";
     if (contains(v, "tenacity blessing")) return "tenacity blessing";

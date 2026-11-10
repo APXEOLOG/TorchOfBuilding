@@ -122,6 +122,14 @@ TOB_NOINLINE void addAilmentAndTerraRules(std::vector<Rule>& r) {
                      }});
     // "+1 Ignite limit" (also "for Numbed enemies", "+2 TraumaLimit") and "Inflicts 2 additional stack(s) of
     // Ignite": more stacks of that ailment (owner).
+    // "+1 to Max Ignite Stacks" (Prophecy of Revelation's Warlord) is the same.
+    r.push_back(Rule{re(std::string("^") + kNum + R"( to max (ignite|wilt|trauma) stacks$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("AilmentLimit", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
     r.push_back(Rule{re(std::string("^") + kNum + R"( (ignite|wilt|trauma) ?limit( for numbed enemies)?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          Mod mod = make("AilmentLimit", ModType::Base, std::stod(m[1].str()));
@@ -554,16 +562,18 @@ TOB_NOINLINE void addSkillCardAndDamageRules(std::vector<Rule>& r) {
 
     // Extra damage of another type: "Adds 30% of Physical Damage as Fire Damage". group = "<from>><to>". Several
     // types ("... as Fire, Cold, and Lightning Damage") each gain the %.
-    // "Adds 12% of Elemental Damage as Erosion Damage": each of Fire, Cold and Lightning gains it.
+    // "Adds 12% of Elemental Damage as Erosion Damage": each of Fire, Cold and Lightning gains it; "Adds 25% Non-Erosion
+    // Damage as Erosion Damage" (Dual Kismet: Wraith): each of Physical, Fire, Cold and Lightning.
     // Prophet: Mind Blade leaves out the "of" ("Adds 30% Physical Damage as Cold Damage when not wielding ...").
-    r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% (?:of )?(physical|fire|cold|lightning|erosion|elemental) damage (?:as|to) )"
+    r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% (?:of )?(physical|fire|cold|lightning|erosion|elemental|non-erosion) damage (?:as|to) )"
                                                       R"(((?:physical|fire|cold|lightning|erosion)(?:(?:,| and|, and) (?:physical|fire|cold|lightning|erosion))*) damage( during multistrike)?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          static const std::regex kType(R"(physical|fire|cold|lightning|erosion)");
                          const std::string to = m[3].str();
-                         const std::vector<std::string> from = m[2].str() == "elemental"
-                                                                   ? std::vector<std::string>{"fire", "cold", "lightning"}
-                                                                   : std::vector<std::string>{m[2].str()};
+                         const std::vector<std::string> from =
+                             m[2].str() == "elemental"     ? std::vector<std::string>{"fire", "cold", "lightning"}
+                             : m[2].str() == "non-erosion" ? std::vector<std::string>{"physical", "fire", "cold", "lightning"}
+                                                           : std::vector<std::string>{m[2].str()};
                          for (const std::string& f : from)
                              for (auto it = std::sregex_iterator(to.begin(), to.end(), kType); it != std::sregex_iterator(); ++it) {
                                  // "... during Multistrike" (Devouring Tide): only on a chain's attacks with a count (SkillDps).
@@ -576,7 +586,8 @@ TOB_NOINLINE void addSkillCardAndDamageRules(std::vector<Rule>& r) {
     // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".
     // A skill's or support's own line is limited to that skill by where it is loaded. group = "<from>><to>".
     // (" of the supported skill" is stripped earlier, which leaves "converts 100%'s physical damage ...".)
-    r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:(?:the (?:supported )?skill|this skill)'s |the )?))"
+    // [Sweet Pain] leaves out the "of" ("Converts 99% Fire Damage to Erosion Damage").
+    r.push_back(Rule{re(std::string("^converts ") + kNum + R"(%(?:'s | of (?:(?:the (?:supported )?skill|this skill)'s |the )?| ))"
                                                       R"((physical|fire|cold|lightning|erosion) damage to )"
                                                       R"((physical|fire|cold|lightning|erosion) damage$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {

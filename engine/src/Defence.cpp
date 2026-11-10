@@ -165,7 +165,11 @@ Defences calculateDefences(const BuildState& build) {
     d.shieldRegainInterval = kBaseRegainInterval * db.more({"RegainInterval", "ShieldRegainInterval"}, ctx);
     d.lifeRegenPerSecond = lifeRegeneration(db, ctx, d.maxLife);
     d.attackBlock = std::clamp(db.sum(ModType::Base, {"AttackBlock"}, ctx) + dualWield, 0.0, kBlockChanceCap);
-    d.spellBlock = std::clamp(db.sum(ModType::Base, {"SpellBlock"}, ctx), 0.0, kBlockChanceCap);
+    // "100% of Attack Block Chance bonuses also applies to Spell Block Chance" (The Brave, Prophecy of Revelation): the
+    // Attack Block lines, not dual wielding's.
+    d.spellBlock = std::clamp(db.sum(ModType::Base, {"SpellBlock"}, ctx) +
+                                  db.sum(ModType::Base, {"AttackBlock"}, ctx) * db.sum(ModType::Base, {"AttackBlockToSpell"}, ctx) / 100.0,
+                              0.0, kBlockChanceCap);
     const double maxRatio = std::min(kBlockRatioCap, kBaseMaxBlockRatio + db.sum(ModType::Base, {"MaxBlockRatio"}, ctx));
     d.blockRatio = std::clamp(kBaseBlockRatio + db.sum(ModType::Base, {"BlockRatio"}, ctx), 0.0, maxRatio);
     if (const Mod* set = db.findOverride("BlockRatio", ctx)) d.blockRatio = std::clamp(set->value, 0.0, maxRatio);   // Last Stand
@@ -173,7 +177,8 @@ Defences calculateDefences(const BuildState& build) {
     // EHP. Lines that read the character's defences ("when having at least 50000 Armor") see the values above.
     Config cfg = build.config;
     for (const auto& [var, value] : {std::pair{"armor", d.armor}, {"evasion", d.evasion}, {"max life", d.maxLife},
-                                     {"max mana", d.maxMana}, {"max energy shield", d.maxEnergyShield}})
+                                     {"max mana", d.maxMana}, {"max energy shield", d.maxEnergyShield},
+                                     {"block ratio", d.blockRatio}})
         if (!cfg.var(var)) cfg.vars[var] = value;
     const EvalContext ectx{0, 0, &cfg, "", nullptr};
 

@@ -346,6 +346,8 @@ struct CalcContext {
     double tenacityBonus{};
     double focusBonus{};
     double desecrationMax = 3.0;
+    void desecration();   // Blessings.cpp
+    void addDepravity();   // IllOmen.cpp
     const Mod* fixedMax{};
     double maxFocus{};
     double maxAgility{};
@@ -365,6 +367,12 @@ struct CalcContext {
     bool hasSource(const std::string& t);
     double blessingStacks(const std::string& t, double max, bool canGain, const std::string& alsoFrom = {});
     bool sourceWorks(std::string_view need);
+    double blessingMax(const std::string& t);
+    double chainChance();   // the Multistrike chance a chain of the main skill has (0 when it cannot Multistrike)
+    void spendBonuses(const std::string& t, double rate, double spentPerCast, double regular, bool configured);
+    void veryLuckySpend(const std::string& t, double rate, double regular, bool configured);
+    void multistrikeMaxSpeed();
+    double blessingSpends = 0.0;   // stacks of the type being counted spent a second, for "consumed recently"
 
     // --- Channelling.cpp ------------------------------------------------------------------------------------
     bool channelled{};
@@ -378,11 +386,13 @@ struct CalcContext {
     double extraAilmentHits = 0.0;   // the same weighted by the Shotgun falloff, for ailments
     void channelling();
     void tides();   // Tides.cpp
+    void holyDomain();   // HolyDomain.cpp
     void channelledParts();
     void channelledSpell();
 
     // --- Speed.cpp ------------------------------------------------------------------------------------------
     double loopShare = 1.0;   // the main skill's share of the time
+    bool mainCastByHand();     // Speed.cpp
     double mobilityInterval = 0.0;   // seconds between Mobility casts, 0 = none
     double castInc{};
     double castMore{};
@@ -492,6 +502,7 @@ struct CalcContext {
     TagMask troopTags{};
     double recasts = 0.0;
     double life{};
+    double selfDestructRate(bool report);   // Troops.cpp
     double alive = 1.0;
     std::size_t n{};
     std::vector<double> perSecond;
@@ -577,6 +588,13 @@ struct CalcContext {
     // --- Rosa.cpp -------------------------------------------------------------------------------------------
     void unsulliedBlade();
     void mysticMercury();
+    double skillCostPerCast();   // Context.cpp: the main skill's Mana Cost a cast (0 when it costs Life)
+    struct MercuryCycle {
+        double mysticSeconds = 0.0, realmSeconds = 0.0, averagePts = 0.0;
+        std::vector<float> frames;   // Pts each 1/30 s of one cycle; empty when Realm never ends
+    };
+    MercuryCycle mercuryCycle(double maxPts, double aps);
+    void baptismSpeed(double mysticSeconds, double realmSeconds, double realmShare);
 
     // --- BonusShares.cpp ------------------------------------------------------------------------------------
     void bonusShares();

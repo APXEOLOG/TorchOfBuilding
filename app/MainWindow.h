@@ -94,6 +94,7 @@ private:
     void removeAutosave();
     void offerRecovery(const nlohmann::json& autosave);
     void buildEdited(bool linesChanged);
+    void heroChanged();   // the Hero tab changed the traits
     void setDirty(bool dirty);
     void rebuildConfigPanel();
     void calculateBuild();

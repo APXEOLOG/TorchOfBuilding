@@ -1,6 +1,8 @@
 // Build tests: buffs, debuffs, curses, Blessings, Elixirs and the conditions they read (Recently, movement, enemy counts).
 #include "build_fixtures.h"
 
+#include <fstream>
+
 using namespace tob;
 using namespace buildtest;
 using Catch::Approx;
@@ -1190,4 +1192,255 @@ TEST_CASE("Cruelty's stacks come from its chance to gain them and the attack rat
     CHECK(run("4") == Approx(none * (1.0 + 0.2 * (1.0 + 0.025 * 2.0 * 1.8 * 4.0))));   // 14.4 stacks
     CHECK(run("100") == Approx(none * (1.0 + 0.2 * 2.0)));                               // capped at 40
     CHECK(run("4", 10.0) == Approx(none * (1.0 + 0.2 * 1.25)));                         // Config sets them
+}
+
+// Thea's Blasphemer (owner, 2026-11-10; docs/review/thea-traits-questions.md 1-6): Sacrificial Pawn on the lone Desecrated
+// dummy (+10% additional Erosion Damage taken, a crowd control effect), Mountain of Sins (-20% Erosion Resistance while
+// it is under crowd control), Tarnished Sage's speed up all fight, Onset of Depravity's True Damage predicted only, and
+// Desecration's build-up on the Dummy's Cold Start.
+TEST_CASE("Blasphemer: Sacrificial Pawn, Mountain of Sins, Tarnished Sage, Onset of Depravity, Desecration's build-up") {
+    const char* desecrate = "Click the Trait Skill to inflict Desecration on the enemy with the highest rarity within 15m. "
+                            "Cooldown: 5s. Inflicts one-third of the max stacks each time (rounded up)";
+    const char* erosion = "Converts 100% of Cold Damage to Erosion Damage";
+    const char* pawn = "When there are no other enemies within 6m of the Desecrated target, the target gains Sacrificial Pawn";
+    const char* mountain = "When a Desecrated target is under a crowd control effect, the target gains Mountain of Sins";
+    const char* sage = "+ 60% Attack and Cast Speed when dealing damage to a Desecrated target. Lasts 5s. This effect cannot stack";
+    const char* onset = "When inflicting Desecration on an Elite for the first time, deals True Damage equal to 15% of Max Life";
+    auto run = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
+                  std::initializer_list<const char*> flags = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        build["config"]["flags"] = nlohmann::json::array();
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    for (const char* line : {pawn, mountain, sage, onset}) {
+        INFO(line);
+        CHECK(parseModLine(line).ok);
+        CHECK_FALSE(parseModLine(line).inert);
+    }
+    const double desecrated = run({erosion, desecrate}).hitDps;
+    CHECK(run({erosion, desecrate, pawn}).hitDps == Approx(desecrated * 1.1));
+    // Mountain of Sins needs a crowd control effect: none without Sacrificial Pawn here; with it, a 20% cut.
+    CHECK(run({erosion, desecrate, mountain}).hitDps == Approx(desecrated));
+    CHECK(run({erosion, desecrate, pawn, mountain}).hitDps ==
+          Approx(run({erosion, desecrate, pawn, "Damage Penetrates 20% Erosion Resistance"}).hitDps));
+    CHECK(run({erosion, desecrate, mountain}, {}, {"slowed"}).hitDps ==
+          Approx(run({erosion, desecrate, "Damage Penetrates 20% Erosion Resistance"}, {}, {"slowed"}).hitDps));
+    // Tarnished Sage: +60% Cast Speed while the dummy is Desecrated.
+    CHECK(run({desecrate, sage}).castsPerSecond == Approx(run({desecrate}).castsPerSecond * 1.6));
+    CHECK(run({sage}).castsPerSecond == Approx(run({}).castsPerSecond));
+    // Onset of Depravity: 15% of an Elite's Life once, worth dps x 15 / 85, counted only with its Config switch.
+    const SkillDpsResult predicted = run({erosion, desecrate, onset});
+    CHECK(predicted.dps == Approx(run({erosion, desecrate}).dps));
+    CHECK(predicted.depravityDps == Approx(predicted.dps * 15.0 / 85.0));
+    CHECK(run({erosion, desecrate, onset}, {}, {"onset of depravity"}).dps == Approx(predicted.dps * 100.0 / 85.0));
+    // Desecration's Cold Start: a third of the max (rounded up) every 5 s; Config "desecration stacks" sets it.
+    auto ramp = [](const SkillDpsResult& r) {
+        for (const ColdRamp& c : r.coldRamps)
+            if (c.var == "desecration stacks") return c.perSecond;
+        return 0.0;
+    };
+    CHECK(ramp(run({erosion, desecrate})) == Approx(1.0 / 5.0));
+    CHECK(run({erosion, desecrate}, {{"desecration stacks", 1.0}}).hitDps == Approx(desecrated / std::pow(1.15, 2)));
+}
+
+// Thea's Incarnation of the Gods and Wisdom of The Gods (owner, 2026-11-10; thea-traits-questions.md 7-13).
+TEST_CASE("Tenacious Divinity, Agile Godhood, Incarnation's Low Life uptime, Prophecy of Shelter") {
+    auto run = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
+                  std::initializer_list<const char*> flags = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        // Room for the Config's stacks (the counts are capped at the max).
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},
+                               {"lines", {"+20 to Max Tenacity Blessing Stacks", "+20 to Max Agility Blessing Stacks"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        build["config"]["flags"] = nlohmann::json::array();
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return loadBuild(attackData(), build);
+    };
+    auto dps = [&](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
+                   std::initializer_list<const char*> flags = {}) { return calculateMainSkillDps(run(lines, vars, flags)); };
+    const char* tenacious = "When Tenacity Blessing is at least at 6 stack(s), +38% additional damage. When Tenacity Blessing is at least "
+                            "at 10 stack(s), this effect becomes: Deals +11% additional damage to enemies at Low Life for every stack of "
+                            "Tenacity Blessing. Stacks up to 17 time(s)";
+    const char* agile = "When Agility Blessing is at least at 6 stack(s), +34% additional Attack and Cast Speed. When Agility Blessing is "
+                        "at least at 10 stack(s), this effect becomes: When at Low Life, +4% additional damage for every stack of Agility "
+                        "Blessing. Stacks up to 17 time(s)";
+    const char* incarnation = "Upon inflicting damage, deem this enemy to be at Low Life for 6.5 s. This effect's Cooldown for the same "
+                              "enemy: 10 s";
+    for (const char* line : {tenacious, agile, incarnation}) {
+        INFO(line);
+        CHECK(parseModLine(line).ok);
+        CHECK_FALSE(parseModLine(line).inert);
+    }
+    // Tenacious Divinity: +38% at 6-9 Tenacity; from 10, +11% a stack (one multiplier, up to 17) on a Low Life enemy only.
+    for (double t : {4.0, 7.0, 10.0, 20.0}) {
+        INFO(t);
+        const nlohmann::json v = {{"tenacity blessing", t}};
+        const double plain = dps({}, v).hitDps;
+        CHECK(dps({tenacious}, v).hitDps == Approx(plain * (t >= 6.0 && t < 10.0 ? 1.38 : 1.0)));
+        CHECK(dps({tenacious}, v, {"enemy at low life"}).hitDps ==
+              Approx(plain * (t >= 10.0 ? 1.0 + 0.11 * std::min(t, 17.0) : t >= 6.0 ? 1.38 : 1.0)));
+    }
+    // Incarnation: Low Life 6.5 s of every 10 s; Skill Effect Duration lengthens it, Cooldown Recovery Speed shortens the wait.
+    const nlohmann::json ten = {{"tenacity blessing", 10.0}};
+    const double plain10 = dps({}, ten).hitDps;
+    CHECK(dps({tenacious, incarnation}, ten).hitDps == Approx(plain10 * (1.0 + 1.1 * 0.65)));
+    CHECK(dps({tenacious, incarnation, "+20% Skill Effect Duration"}, ten).hitDps == Approx(plain10 * (1.0 + 1.1 * 0.78)));
+    CHECK(dps({tenacious, incarnation, "+25% Cooldown Recovery Speed"}, ten).hitDps == Approx(plain10 * (1.0 + 1.1 * 0.8125)));
+    // Agile Godhood: +34% additional Attack and Cast Speed at 6-9 Agility; from 10, +4% a stack while you are at Low Life.
+    const nlohmann::json seven = {{"agility blessing", 7.0}}, twelve = {{"agility blessing", 12.0}};
+    CHECK(dps({agile}, seven).castsPerSecond == Approx(dps({}, seven).castsPerSecond * 1.34));
+    CHECK(dps({agile}, twelve).castsPerSecond == Approx(dps({}, twelve).castsPerSecond));
+    CHECK(dps({agile}, twelve).hitDps == Approx(dps({}, twelve).hitDps));
+    CHECK(dps({agile}, twelve, {"low life"}).hitDps == Approx(dps({}, twelve, {"low life"}).hitDps * 1.48));
+    // Prophecy of Shelter: +5% additional Defense a Tenacity stack while Tenacity equals Focus (Defences).
+    const char* shelter = "+5% additional Defense per stack of Tenacity Blessing when the number of Tenacity Blessing stacks equals the "
+                          "number of Focus Blessing stacks";
+    const nlohmann::json four = {{"tenacity blessing", 4.0}};
+    const double armor = calculateDefences(run({"+1000 Armor"}, four, {"tenacity equals focus blessing"})).armor;
+    CHECK(calculateDefences(run({"+1000 Armor", shelter}, four, {"tenacity equals focus blessing"})).armor == Approx(armor * 1.2));
+    CHECK(calculateDefences(run({"+1000 Armor", shelter}, four)).armor == Approx(armor));
+
+    // Prophecy of Revelation: +24% additional damage while you have all three Blessings.
+    const char* revelation = "+24% additional damage while having Tenacity Blessing, Agility Blessing, and Focus Blessing";
+    const ParseResult rev = parseModLine(revelation);
+    REQUIRE(rev.ok);
+    CHECK(rev.mods.at(0).conditions.size() == 3);
+    const nlohmann::json all = {{"tenacity blessing", 2.0}, {"agility blessing", 2.0}, {"focus blessing", 2.0}};
+    const nlohmann::json two = {{"tenacity blessing", 2.0}, {"agility blessing", 2.0}, {"focus blessing", 0.0}};
+    CHECK(dps({revelation}, all).hitDps == Approx(dps({}, all).hitDps * 1.24));
+    CHECK(dps({revelation}, two).hitDps == Approx(dps({}, two).hitDps));
+    const nlohmann::json focusOnly = {{"tenacity blessing", 0.0}, {"agility blessing", 0.0}, {"focus blessing", 2.0}};
+    CHECK(dps({revelation}, focusOnly).hitDps == Approx(dps({}, focusOnly).hitDps));   // read only Focus before 2026-11-10
+}
+
+TEST_CASE("Prophecy of Revelation's Blessing talents: max stacks, thresholds, spends, gains on ailing enemies") {
+    // Owner, 2026-11-10 (docs/review/thea-prophecy-of-revelation-questions.md 8): "Max Focus Blessing" stacks are the
+    // max; gains on hits sit at max on the dummy, their rate kept for the Cold Start; a spend takes one stack, back at
+    // the build's gain; Bladerunner's burst follows the Multistrike chain; Onslaughter reads the main skill's tags.
+    auto run = [](const std::string& skill, std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(),
+                  std::initializer_list<const char*> flags = {}, GameData data = attackData()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+20 to Max Tenacity Blessing Stacks"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        build["config"]["flags"] = nlohmann::json::array();
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    for (const char* line : {"If you have dealt Fire Damage recently, 0.6% additional Lightning and Cold Damage for each stack of Max Focus "
+                             "Blessing. Stacks up to 18 time(s)",
+                             "There is a 50% chance to consume 1 stack of Agility Blessing when casting a Projectile Skill",
+                             "+140% Critical Strike Rating when a Projectile Skill consumes Agility Blessing",
+                             "90% of Multistrike Chance also applies to Attack Damage bonuses when an Attack Skill consumes Agility Blessing",
+                             "Gains max stacks of Agility Blessing and +6% additional Attack Speed for 4s upon reaching Max Multistrike Count",
+                             "While having Lucky Damage, consumes 1 stack of Agility Blessing every 4s, making Hit Damage Very Lucky for the next 4s",
+                             "Gains 1 stack of Tenacity Blessing when dealing damage to Ignited enemies. Interval: 0.1s",
+                             "Gains 1 stack of Agility Blessing upon Regaining",
+                             "+12% Strength when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence tags",
+                             "+5 Critical Strike Rating against Frostbitten enemies for each stack of Max Focus Blessing. Stacks up to 18 time(s)",
+                             "+4 Max Frostbite Rating per stack of Max Focus Blessing. Stacks up to 18 time(s)",
+                             "+1 to Max Ignite Stacks while having at least 10 stack(s) of Tenacity Blessing"}) {
+        INFO(line);
+        const ParseResult p = parseModLine(line);
+        CHECK(p.ok);
+        CHECK_FALSE(p.inert);
+    }
+    // Max Focus Blessing: the max (4 + 3), however many are held.
+    const char* elementalist = "If you have dealt Fire Damage recently, 0.6% additional Lightning and Cold Damage for each stack of Max "
+                               "Focus Blessing. Stacks up to 18 time(s)";
+    for (double held : {0.0, 2.0}) {
+        const nlohmann::json v = {{"focus blessing", held}};
+        const double plain = run("Test Bolt", {"+3 to Max Focus Blessing Stacks"}, v, {"dealt fire damage recently"}).hitDps;
+        CHECK(run("Test Bolt", {"+3 to Max Focus Blessing Stacks", elementalist}, v, {"dealt fire damage recently"}).hitDps ==
+              Approx(plain * (1.0 + 0.006 * 7.0)));
+    }
+    // "while having at least 10 stack(s)" is a threshold, not "while active".
+    const char* warrior = "+60% additional damage against enemies at Low Life or Full Life while having at least 10 stack(s) of Tenacity Blessing";
+    for (double t : {9.0, 10.0}) {
+        const nlohmann::json v = {{"tenacity blessing", t}};
+        CHECK(run("Test Strike", {warrior}, v, {"enemy at full life"}).hitDps ==
+              Approx(run("Test Strike", {}, v, {"enemy at full life"}).hitDps * (t >= 10.0 ? 1.6 : 1.0)));
+    }
+    // Marksman: half the Projectile casts spend a stack (the hits bring them back), and those get +140% Crit Rating.
+    const char* onHit = "Gains 1 stack of Agility Blessing on hit";
+    const char* spend = "There is a 50% chance to consume 1 stack of Agility Blessing when casting a Projectile Skill";
+    CHECK(run("Test Arrows", {onHit, spend, "+140% Critical Strike Rating when a Projectile Skill consumes Agility Blessing"}).critChance ==
+          Approx(run("Test Arrows", {onHit, spend, "+70% Critical Strike Rating"}).critChance));
+    // No gain: nothing to spend.
+    CHECK(run("Test Arrows", {spend, "+140% Critical Strike Rating when a Projectile Skill consumes Agility Blessing"}).critChance ==
+          Approx(run("Test Arrows", {spend}).critChance));
+    // Assassin: Very Lucky all the time while the gain brings a stack every 4 s.
+    const char* assassin = "While having Lucky Damage, consumes 1 stack of Agility Blessing every 4s, making Hit Damage Very Lucky for the next 4s";
+    CHECK(run("Test Strike", {"Deals Lucky Damage", onHit, assassin}).hitDps ==
+          Approx(run("Test Strike", {"Deals Lucky Damage", onHit, "Very Lucky Damage"}).hitDps));
+    CHECK(run("Test Strike", {"Deals Lucky Damage", assassin}).hitDps == Approx(run("Test Strike", {"Deals Lucky Damage"}).hitDps));
+    // Bladerunner: chains come well within 4 s, so the +6% additional Attack Speed is always up; none without Multistrike.
+    const char* burst = "Gains max stacks of Agility Blessing and +6% additional Attack Speed for 4s upon reaching Max Multistrike Count";
+    const char* multistrike = "+100% chance to Multistrike";
+    CHECK(run("Test Strike", {multistrike, burst}, {}, {"standing still while attacking"}).castsPerSecond ==
+          Approx(run("Test Strike", {multistrike, "+6% additional Attack Speed", onHit}, {}, {"standing still while attacking"}).castsPerSecond));
+    CHECK(run("Test Strike", {burst}).castsPerSecond == Approx(run("Test Strike", {}).castsPerSecond));
+    // Onslaughter: from the main skill's tags as written.
+    const char* onslaught = "+40% additional damage when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence tags";
+    CHECK(run("Test Strike", {onslaught}).hitDps == Approx(run("Test Strike", {}).hitDps));
+    GameData strength = attackData();
+    strength.skills["Test Strike"]["tags"].push_back("Strength");
+    CHECK(run("Test Strike", {onslaught}, {}, {}, strength).hitDps == Approx(run("Test Strike", {}, {}, {}, strength).hitDps * 1.4));
+    strength.skills["Test Strike"]["tags"].push_back("Dexterity");
+    CHECK(run("Test Strike", {onslaught}, {}, {}, strength).hitDps == Approx(run("Test Strike", {}, {}, {}, strength).hitDps));
+    // Warlord: Tenacity on an Ignited enemy only; held at max then.
+    const char* ignited = "Gains 1 stack of Tenacity Blessing when dealing damage to Ignited enemies. Interval: 0.1s";
+    const char* tenacityDamage = "+10% additional damage while Tenacity Blessing is active";
+    CHECK(run("Test Strike", {ignited, tenacityDamage}).hitDps == Approx(run("Test Strike", {}).hitDps));
+    CHECK(run("Test Strike", {ignited, tenacityDamage}, {}, {"ignited"}).hitDps ==
+          Approx(run("Test Strike", {}, {}, {"ignited"}).hitDps * 1.1));
+    // Druid: Agility on Regain, a hit at most once a Regain Interval (0.5 s): the Cold Start's rate.
+    const SkillDpsResult regain = run("Test Strike", {"Gains 1 stack of Agility Blessing upon Regaining"});
+    const auto ramp = std::ranges::find_if(regain.coldRamps, [](const ColdRamp& c) { return c.var == "agility blessing"; });
+    REQUIRE(ramp != regain.coldRamps.end());
+    CHECK(ramp->perSecond == Approx(std::min(regain.castsPerSecond * regain.hitsPerCast, 2.0)));
+}
+
+TEST_CASE("Licorice Tincture Blend: the third slot is the Special Scent Bottle, its Ingredient unscaled by Elixir Skill Effect") {
+    // "Obtain a Special Scent Bottle ... The third Active Skill slot is treated as the Special Scent Bottle" with "1
+    // Ingredient": Mia's Tenacity Dew in the third slot takes Thunder Dragon Scale (Lv. 3: +10% additional damage for you
+    // and your Minions, "not affected by the effects of Elixir Skills"), up with the Elixir Effect.
+    std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    nlohmann::json build = nlohmann::json::parse(in);
+    for (auto& n : build["traits"]["nodes"])
+        if (n["name"] == "Everlasting Nectar") n = {{"name", "Licorice Tincture Blend"}, {"level", 3}};
+    build["traits"]["picks"][2] = "Licorice Tincture Blend";
+    REQUIRE(build["skills"]["active"][2]["name"] == "Tenacity Dew");
+    const double plain = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    build["skills"]["active"][2]["ingredients"] = {"Thunder Dragon Scale"};
+    const BuildState state = loadBuild(gameData(), build);
+    const auto dew = std::ranges::find_if(state.elixirs, [](const auto& e) { return e.name == "Tenacity Dew"; });
+    REQUIRE(dew != state.elixirs.end());
+    CHECK(dew->specialBottle);
+    CHECK_FALSE(dew->scentBottle);
+    REQUIRE(dew->fixedEffects.size() >= 1);
+    for (const LineReport& l : state.lines)
+        if (l.source.find("Thunder Dragon Scale") != std::string::npos) {
+            INFO(l.line << " -> " << l.error);
+            CHECK(l.ok);
+        }
+    // The Basic Scent Bottle in the second slot keeps its Ingredients.
+    const auto stinger = std::ranges::find_if(state.elixirs, [](const auto& e) { return e.name == "Scorpion Stinger Distillate"; });
+    REQUIRE(stinger != state.elixirs.end());
+    CHECK(stinger->scentBottle);
+    CHECK(calculateMainSkillDps(state).dps > plain);
 }

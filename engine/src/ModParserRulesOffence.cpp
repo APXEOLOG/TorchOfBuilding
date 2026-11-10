@@ -106,6 +106,8 @@ constexpr StatWords kPercentStats[] = {
     {"curse duration", "CurseDuration", ModType::Increased},
     {"fervor duration", "FervorDuration", ModType::Increased},
     {"numbed duration", "NumbedDuration", ModType::Increased},
+    // Frost-Seal: Deep Chill's nova fires while it lasts (Hit.cpp), so its duration counts there.
+    {"frost-seal duration", "FrostSealDuration", ModType::Increased},
     {"tangle duration", "TangleDuration", ModType::Increased},
     {"aura area", "AuraArea", ModType::Increased},
     {"holy domain radius", "HolyDomainRadius", ModType::Increased},
@@ -170,6 +172,10 @@ constexpr StatWords kAdditionalStats[] = {
 constexpr StatWords kFlatStats[] = {
     {"max tangle quantity", "MaxTangle", ModType::Base},
     {"to max frostbite rating", "FrostbiteRating", ModType::Base},
+    // "+1 Max Tenacity Blessing stacks at Full Life" (Prophecy of Revelation).
+    {"max focus blessing stacks", "MaxFocusBlessing", ModType::Base},
+    {"max tenacity blessing stacks", "MaxTenacityBlessing", ModType::Base},
+    {"max agility blessing stacks", "MaxAgilityBlessing", ModType::Base},
     {"to max focus blessing stacks", "MaxFocusBlessing", ModType::Base},
     {"to max tenacity blessing stacks", "MaxTenacityBlessing", ModType::Base},
     {"to max agility blessing stacks", "MaxAgilityBlessing", ModType::Base},
@@ -408,7 +414,8 @@ TOB_NOINLINE void addSkillRules(std::vector<Rule>& r) {
                      }});
     // Nether King: "+15% additional Physical Damage against enemies in Proximity": the dummy is in Proximity unless
     // the Config says the player stands further away (as "damage taken by enemies in Proximity").
-    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?((?:[a-z-]+ )*)damage against enemies in proximity$)"),
+    // "The supported skill deals -10% additional damage to enemies in proximity" (Mind Control: Entice) the same.
+    r.push_back(Rule{re(R"(^([+-]?[\d.]+)% (additional )?((?:[a-z-]+ )*)damage (?:against|to|dealt to) enemies in proximity$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
                          Mod mod = make("Damage", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
                          if (!applyQualifiers(m[3].str(), mod, err)) return false;
@@ -683,12 +690,20 @@ TOB_NOINLINE void addDebuffAndStatRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Counts the calculator does not use yet, recorded so the coverage report can show them.
-    r.push_back(Rule{re(std::string("^you can cast ") + kNum + " additional curses?$"),
+    // "You can inflict 1 additional Curse" (Dual Kismet: Two-Headed Crow) is the same limit.
+    r.push_back(Rule{re(std::string("^you can (?:cast|inflict) ") + kNum + R"( additional curses?(?:\(s\))?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          out.push_back(make("MaxCurses", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
 
+    // "+60% Demolisher Charge Restoration Speed when wielding a hammer" (Kismet: War Hammer): the whole-line rule's stat
+    // (ModParserWholeBlessings.cpp) with its condition taken off.
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% demolisher charge (?:restoration|recovery) speed$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("DemolisherRestorationSpeed", ModType::Increased, std::stod(m[1].str())));
+                         return true;
+                     }});
     r.push_back(qualifiedRule("critical strike rating", "CritRating", ModType::Additional));
     r.push_back(qualifiedRule("critical strike rating", "CritRating", ModType::Increased));
     r.push_back(qualifiedRule("critical strike rating", "CritRating", ModType::Base, /*percent=*/false));

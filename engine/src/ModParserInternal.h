@@ -77,6 +77,8 @@ void addGearLineRules(std::vector<Rule>& r);       // ModParserWholeGear.cpp
 
 // Rewrites that make wording uniform before any matching (ModParserPreprocess.cpp).
 std::string preprocess(std::string_view line, ParseResult& result);
+void addTheaRawRules(std::vector<Rule>& r);
+void addRosaRawRules(std::vector<Rule>& r);   // ModParserWholeHeroes.cpp: Utmost Devotion, read whole   // ModParserWholeHeroes.cpp: Thea's lines read whole
 // Lines read whole as written, before preprocess() (ModParserRaw.cpp): the result, or nothing when `line` is none of them.
 // `result` is the caller's, with its line set.
 std::optional<ParseResult> parseRawLine(std::string_view line, const std::string& source, ParseResult& result);

@@ -3244,6 +3244,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+40% Defense gained from Chest Armor"
+    ],
+    "prophecy_mods": [
+     "100% of Attack Block Chance bonuses also applies to Spell Block Chance while having at least 10 stack(s) of Tenacity Blessing"
     ]
    },
    {
@@ -3367,6 +3370,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+5% Block Ratio when holding a Shield"
+    ],
+    "prophecy_mods": [
+     "+5% Max Block Ratio while having at least 10 stack(s) of Tenacity Blessing"
     ]
    },
    {
@@ -3378,6 +3384,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+4 to the minimum number of enemies affected by Warcry"
+    ],
+    "prophecy_mods": [
+     "+4 to the minimum number of enemies affected by Warcry",
+     "When casting a Warcry Skill, gains 1 stack of Tenacity Blessing for each enemy affected"
     ]
    },
    {
@@ -3401,6 +3411,9 @@
     "mods": [
      "0.5% Elemental Resistance per 3000 Armor. Stacks up to 6%",
      "0.5% Erosion Resistance per 3000 Armor. Stacks up to 6%"
+    ],
+    "prophecy_mods": [
+     "1.5% Elemental Resistance and Erosion Resistance for each stack of Tenacity Blessing. Stacks up to 18 time(s)"
     ]
    }
   ],
@@ -3847,6 +3860,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Gains 1 stack(s) of Tenacity Blessing per second when at Full Life"
+    ],
+    "prophecy_mods": [
+     "+1 Max Tenacity Blessing stacks at Full Life"
     ]
    },
    {
@@ -3913,6 +3929,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+40% Skill Area if Main Skill is not used in the last 2 s"
+    ],
+    "prophecy_mods": [
+     "+6% Skill Area for each stack of Tenacity Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -3924,6 +3943,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+10% additional Base Damage for Two-Handed Weapons"
+    ],
+    "prophecy_mods": [
+     "1.5% Strength per stack of Tenacity Blessing while wielding a Two-Handed Weapon. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -3935,6 +3957,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+80% inflicted Paralysis Effect when holding a Two-Handed Weapon"
+    ],
+    "prophecy_mods": [
+     "-10% additional Attack and Cast Speed while wielding a Two-Handed Weapon",
+     "+3% chance for Attack Skills to deal Double Damage per stack of Tenacity Blessing while wielding a Two-Handed Weapon. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -3946,6 +3972,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+12% Strength"
+    ],
+    "prophecy_mods": [
+     "+12% Strength",
+     "+12% Strength when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence tags"
     ]
    }
   ],
@@ -4385,6 +4415,9 @@
     "mods": [
      "+4% additional Fire Damage",
      "+8% chance to Ignite targets"
+    ],
+    "prophecy_mods": [
+     "+3% Ignite Chance per stack of Tenacity Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -4482,6 +4515,10 @@
     "mods": [
      "+1% Fire Damage per 12 Strength",
      "+1% Minion Fire Damage per 12 Strength"
+    ],
+    "prophecy_mods": [
+     "Gains 1 stack of Tenacity Blessing when dealing damage to Ignited enemies. Interval: 0.1s",
+     "+10 Affliction per second for each stack of Tenacity Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -4493,6 +4530,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+40% Ignite Chance against enemies that haven't been Ignited"
+    ],
+    "prophecy_mods": [
+     "The inflicted Ignite is replaced with Scorch while having at least 10 stack(s) of Tenacity Blessing"
     ]
    },
    {
@@ -4504,6 +4544,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Inflicts 1 additional stack(s) of Ignite"
+    ],
+    "prophecy_mods": [
+     "+1 to Max Ignite Stacks while having at least 10 stack(s) of Tenacity Blessing"
     ]
    }
   ],
@@ -4941,6 +4984,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Restores 3% of Life on defeat"
+    ],
+    "prophecy_mods": [
+     "-30% additional Life Regain Interval while having at least 3 stack(s) of Tenacity Blessing"
     ]
    },
    {
@@ -5018,6 +5064,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+25% additional damage against Low Life enemies"
+    ],
+    "prophecy_mods": [
+     "+60% additional damage against enemies at Low Life or Full Life while having at least 10 stack(s) of Tenacity Blessing"
     ]
    },
    {
@@ -5040,6 +5089,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Gains a stack of Fortitude when using a Melee Skill"
+    ],
+    "prophecy_mods": [
+     "Gains a stack of Fortitude when using a Melee Skill",
+     "Gains 1 stack(s) of Tenacity Blessing when casting a Melee Skill"
     ]
    },
    {
@@ -5494,6 +5547,10 @@
     "mods": [
      "+8% Projectile Speed",
      "Projectile Damage increases with the distance traveled, dealing up to +48% damage to Distant enemies"
+    ],
+    "prophecy_mods": [
+     "Projectile Damage increases with the distance traveled, dealing up to +60% damage to Distant enemies",
+     "Gains 1 stack of Agility Blessing when a Projectile Skill hits a distant enemy"
     ]
    },
    {
@@ -5505,6 +5562,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+60% Projectile Damage against enemies in proximity"
+    ],
+    "prophecy_mods": [
+     "There is a 50% chance to consume 1 stack of Agility Blessing when casting a Projectile Skill",
+     "+140% Critical Strike Rating when a Projectile Skill consumes Agility Blessing"
     ]
    },
    {
@@ -5527,6 +5588,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+50% Evasion gained from Helmet"
+    ],
+    "prophecy_mods": [
+     "When hit while having at least 10 stack(s) of Agility Blessing, consumes 10 stack(s) of Agility Blessing instead of losing Deflection. Interval: 3 s"
     ]
    },
    {
@@ -5583,6 +5647,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+1 to Parabolic Projectile Splits quantity"
+    ],
+    "prophecy_mods": [
+     "+70% Skill Area for Projectile Skills if Agility Blessing was consumed recently"
     ]
    },
    {
@@ -5594,6 +5661,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+1 Jumps"
+    ],
+    "prophecy_mods": [
+     "If Agility Blessing was consumed recently, +32% Projectile Speed for every +1 Jump(s). Stacks up to 4 time(s)"
     ]
    },
    {
@@ -5605,6 +5675,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+2 Horizontal Projectile Penetration(s)"
+    ],
+    "prophecy_mods": [
+     "+12% Armor DMG Mitigation Penetration for Projectile Skills if Agility Blessing was consumed recently"
     ]
    },
    {
@@ -6018,6 +6091,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "25% chance to gain Attack Aggression on defeat"
+    ],
+    "prophecy_mods": [
+     "Gains Attack Aggression on hit",
+     "+100% Attack Aggression Effect if Agility Blessing was consumed recently"
     ]
    },
    {
@@ -6142,6 +6219,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+6% additional Attack Speed while Dual Wielding"
+    ],
+    "prophecy_mods": [
+     "Consumes 1 stack of Agility Blessing when casting an Attack Skill",
+     "90% of Multistrike Chance also applies to Attack Damage bonuses when an Attack Skill consumes Agility Blessing"
     ]
    },
    {
@@ -6164,6 +6245,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Gains a stack Agility Blessing when using Mobility Skills"
+    ],
+    "prophecy_mods": [
+     "Gains a stack Agility Blessing when using Mobility Skills",
+     "Gains max stacks of Agility Blessing and +6% additional Attack Speed for 4s upon reaching Max Multistrike Count"
     ]
    },
    {
@@ -6174,6 +6259,10 @@
     "type": 4,
     "name": "Legendary Medium Talent",
     "mods": [
+     "Multistrikes deal 16% increasing damage"
+    ],
+    "prophecy_mods": [
+     "Multistrike will not be interrupted if Agility Blessing was consumed recently",
      "Multistrikes deal 16% increasing damage"
     ]
    },
@@ -6609,6 +6698,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "-16% additional Regain Interval"
+    ],
+    "prophecy_mods": [
+     "-16% additional Regain Interval",
+     "Gains 1 stack of Agility Blessing upon Regaining"
     ]
    },
    {
@@ -6688,6 +6781,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+2% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)"
+    ],
+    "prophecy_mods": [
+     "+2% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)",
+     "+3% Attack Speed for each time Agility Blessing was consumed recently. Stacks up to 12 time(s)"
     ]
    },
    {
@@ -6699,6 +6796,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+2% additional Cast Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)"
+    ],
+    "prophecy_mods": [
+     "+2% additional Cast Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)",
+     "+3% Cast Speed for each time Agility Blessing was consumed recently. Stacks up to 12 time(s)"
     ]
    },
    {
@@ -6710,6 +6811,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "When Regaining, inflicts Paralysis on enemies within 10m"
+    ],
+    "prophecy_mods": [
+     "Upon Regaining, consumes 1 stack of Agility Blessing to inflict Paralysis, Weaken, Slow, and Taunt on enemies within 10m"
     ]
    }
   ],
@@ -7095,6 +7199,9 @@
     "mods": [
      "Immune to Numbed",
      "Minions are immune to Lightning Damage"
+    ],
+    "prophecy_mods": [
+     "While having Lucky Damage, consumes 1 stack of Agility Blessing every 4s, making Hit Damage Very Lucky for the next 4s"
     ]
    },
    {
@@ -7208,6 +7315,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+20% Numbed Effect"
+    ],
+    "prophecy_mods": [
+     "+50% Numbed Effect if Agility Blessing was consumed recently"
     ]
    },
    {
@@ -7220,6 +7330,10 @@
     "mods": [
      "-4% to the Max Life and Energy Shield thresholds for inflicting Numbed",
      "Inflicts 1 additional stack(s) of Numbed"
+    ],
+    "prophecy_mods": [
+     "Consumes 3 stack(s) of Agility Blessing when dealing Lightning Damage to inflict 2 stack(s) of Numbed on enemies within 10m around the target. Interval: 1 s",
+     "Inflicts 1 additional stack(s) of Numbed"
     ]
    },
    {
@@ -7231,6 +7345,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Inflicts Numbed when dealing Hit Lightning Damage"
+    ],
+    "prophecy_mods": [
+     "Inflicts Numbed when dealing Hit Lightning Damage",
+     "Gains 1 stack(s) of Agility Blessing when dealing damage to a Numbed enemy"
     ]
    },
    {
@@ -7647,6 +7765,11 @@
     "mods": [
      "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s",
      "Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s"
+    ],
+    "prophecy_mods": [
+     "When consuming Spell Burst, immediately starts Charging Energy Shield. Interval: 2 s",
+     "Immediately starts Charging Energy Shield when Tangle casts a skill. Interval: 2 s",
+     "+2% Energy Shield Charge Speed for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -7761,6 +7884,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+12% Intelligence"
+    ],
+    "prophecy_mods": [
+     "+1 to Max Focus Blessing Stacks while having at least 500 Intelligence"
     ]
    },
    {
@@ -7816,6 +7942,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Inflicts Frail when dealing Spell Damage"
+    ],
+    "prophecy_mods": [
+     "Inflicts Frail when dealing Spell Damage",
+     "+8% Frail Effect for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -8249,6 +8379,9 @@
     "mods": [
      "+10% Attack and Cast Speed when at Full Mana",
      "+15% Max Mana"
+    ],
+    "prophecy_mods": [
+     "+3% Attack and Cast Speed for each stack of Max Focus Blessing while at Full Mana. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -8351,6 +8484,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "8% of damage is taken from Mana before life"
+    ],
+    "prophecy_mods": [
+     "8% of damage is taken from Mana before life",
+     "Gains 1 stack(s) of Focus Blessing for every 10% Mana consumed. Interval: 0.3s"
     ]
    },
    {
@@ -8780,6 +8917,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy has"
+    ],
+    "prophecy_mods": [
+     "Gains 1 stack of Focus Blessing when hitting an enemy with Elemental Ailments",
+     "Upon inflicting damage, penetrates 3% of Elemental Resistance for each type of Elemental Ailment the enemy has"
     ]
    },
    {
@@ -8881,6 +9022,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "-5% additional Elemental Damage taken for every type of Elemental Damage recently received"
+    ],
+    "prophecy_mods": [
+     "Converts 1% of Physical Damage taken and 2% of Erosion Damage taken to random Elemental Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -8914,6 +9058,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+1 Fire Skill Level"
+    ],
+    "prophecy_mods": [
+     "+1 Fire Skill Level",
+     "If you have dealt Fire Damage recently, 0.6% additional Lightning and Cold Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -8925,6 +9073,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+1 Lightning Skill Level"
+    ],
+    "prophecy_mods": [
+     "+1 Lightning Skill Level",
+     "If you have dealt Lightning Damage recently, 0.6% additional Cold and Fire Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -8936,6 +9088,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+1 Cold Skill Level"
+    ],
+    "prophecy_mods": [
+     "+1 Cold Skill Level",
+     "If you have dealt Cold Damage recently, 0.6% additional Fire and Lightning Damage for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    }
   ],
@@ -9323,6 +9479,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Inflicts Frostbite when dealing Hit Cold Damage"
+    ],
+    "prophecy_mods": [
+     "Inflicts Frostbite when dealing Hit Cold Damage",
+     "+5% Frost-Seal Duration for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -9336,6 +9496,9 @@
      "+18% Cold Resistance",
      "Minions are immune to Cold Damage",
      "Minions are immune to Frostbite and Freeze"
+    ],
+    "prophecy_mods": [
+     "Immune to Frostbite while having at least 10 stack(s) of Max Focus Blessing"
     ]
    },
    {
@@ -9416,6 +9579,10 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies"
+    ],
+    "prophecy_mods": [
+     "Inflicts Cold Infiltration when dealing damage to Frostbitten enemies",
+     "+5 Critical Strike Rating against Frostbitten enemies for each stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {
@@ -9484,6 +9651,9 @@
     "name": "Legendary Medium Talent",
     "mods": [
      "+10% additional damage against Frozen enemies"
+    ],
+    "prophecy_mods": [
+     "+4 Max Frostbite Rating per stack of Max Focus Blessing. Stacks up to 18 time(s)"
     ]
    },
    {

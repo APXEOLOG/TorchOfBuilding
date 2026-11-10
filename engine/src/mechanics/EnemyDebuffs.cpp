@@ -107,9 +107,19 @@ void CalcContext::crowdControl() {
     // those the build inflicts, and the rest from the Config.
     if (!cfg.var("crowd control types")) {
         double types = 0.0;
-        for (const char* f : {"frostbitten", "frozen", "paralyzed", "knocked back", "weakened", "slowed", "taunted", "blinded"})
+        for (const char* f : {"frostbitten", "frozen", "paralyzed", "knocked back", "weakened", "slowed", "taunted", "blinded",
+                              "sacrificial pawn"})
             types += cfg.flag(f) ? 1.0 : 0.0;
         cfg.vars["crowd control types"] = types;
+    }
+    // Thea's Mountain of Sins (owner, 2026-11-10): -20% Erosion Resistance on the Desecrated dummy while it is under any
+    // crowd control effect (Sacrificial Pawn among them), taken off its resistance as other cuts.
+    if (flagSet("MountainOfSins") && cfg.flag("desecrated") && *cfg.var("crowd control types") > 0.0) {
+        Mod m = builtin("Penetration", ModType::Base, 20.0, "Mountain of Sins");
+        m.group = kEnemyDebuffGroup;
+        m.damageTypes = bit(DamageType::Erosion);
+        db.add(std::move(m));
+        debuffRow("Mountain of Sins");
     }
 
     // Dance Step: Eternal Sleep (tlidb): +66% additional damage taken. Crimson Endless Dance picks a random Dance Step,

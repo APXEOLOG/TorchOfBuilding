@@ -29,16 +29,139 @@ void CalcContext::unsulliedBlade() {
 // the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
 // Max Mercury Pts is 100 (owner, 2026-11-01; Config "max mercury pts" overrides it). ASSUMED: each Mystic phase
 // starts at full Mana (Realm restores 15% per attack), and buffs on part of the time count by their share of it.
+// Utmost Devotion (owner, 2026-11-11; docs/review/rosa-unsullied-blade-questions.md 1-5):
+// - +10% Max Mercury Pts for each whole 1000 Unsealed Max Mana, up to its cap; filling works as without it.
+// - The skills' Mana costs spend Mana too, eating into what Mystic Mercury takes. Realm still refills Mana to full before
+//   the next Mystic phase.
+// - Each whole 3000 Mana spent (Mystic Mercury's and the costs) gives 10% of Max Mercury Pts.
+// - "0.08% additional Elemental Damage for every Mercury Pt you have" reads the cycle's time-average Pts (Config "mercury
+//   pts"); the Dummy steps it frame by frame along the cycle (SkillDpsResult::mercuryCycle).
+// ASSUMED: a cast pays its cost before Mystic Mercury takes its share, and a cost is paid with what Mana is left. The
+// attacks come evenly, the first one 1/aps into the phase. Realm's drain and its gains from the costs are spread evenly.
+CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
+    MercuryCycle c;
+    if (aps <= 0.0 || maxPts <= 0.0) return c;
+    const double unsealed = cfg.var("max mana").value_or(r.defences.maxMana) * std::max(0.0, 100.0 - r.defences.sealedManaPercent) / 100.0;
+    const Mod* fromMana = nullptr;
+    for (const Mod& m : db.mods())
+        if (m.stat == "MercuryPtsFromMana" && db.applies(m, ctx)) fromMana = &m;
+    const double per = fromMana && !fromMana->group.empty() ? std::stod(fromMana->group) : 0.0;
+    const double gain = fromMana ? fromMana->value / 100.0 * maxPts : 0.0;   // Pts for each whole `per` Mana
+    const double cost = fromMana ? skillCostPerCast() : 0.0;                  // costs spend Mana only with Utmost Devotion
+    const bool freeBelow = flagSet("CostFreeBelowTenthMana");
+    // Mystic Mercury, attack by attack, from full Mana.
+    double mana = unsealed, pts = 0.0, spent = 0.0, integral = 0.0;
+    int attacks = 0;
+    std::vector<double> after;   // Pts after each attack
+    while (pts < maxPts - 1e-9 && attacks < 100000) {
+        ++attacks;
+        // "The cost is fixed at 0 when Mana is lower than 10%" (ASSUMED: 10% of Unsealed Max Mana).
+        double used = freeBelow && mana < 0.1 * unsealed - 1e-9 ? 0.0 : std::min(cost, mana);
+        mana -= used;
+        if (mana >= 0.1 * unsealed - 1e-9 && unsealed > 0.0) {
+            mana -= 0.1 * unsealed;
+            used += 0.1 * unsealed;
+            pts += 10.0;
+        } else {
+            const double share = std::min(0.01 * unsealed, mana);
+            mana -= share;
+            used += share;
+            pts += 5.0;
+        }
+        if (per > 0.0) pts += gain * (std::floor((spent + used) / per + 1e-9) - std::floor(spent / per + 1e-9));
+        spent += used;
+        pts = std::min(pts, maxPts);
+        after.push_back(pts);
+    }
+    c.mysticSeconds = attacks / aps;
+    for (std::size_t k = 0; k + 1 < after.size(); ++k) integral += after[k] / aps;   // held from each attack to the next
+    // Realm: drains its Pts a second, less Mercury Baptism's every 0.5 s and the costs' Pts a second.
+    const double drain = base("RealmDrain") - 2.0 * base("BaptismPts") - (per > 0.0 ? gain * cost * aps / per : 0.0);
+    if (drain <= 0.0) {
+        c.realmSeconds = 1e9;
+        c.averagePts = maxPts;
+        return c;
+    }
+    c.realmSeconds = maxPts / drain;
+    integral += maxPts / 2.0 * c.realmSeconds;
+    c.averagePts = integral / (c.mysticSeconds + c.realmSeconds);
+    const auto frames = static_cast<std::size_t>(std::ceil((c.mysticSeconds + c.realmSeconds) * 30.0));
+    c.frames.reserve(frames);
+    for (std::size_t f = 0; f < frames; ++f) {
+        const double t = static_cast<double>(f) / 30.0;
+        if (t < c.mysticSeconds) {
+            const auto k = static_cast<std::size_t>(std::floor(t * aps + 1e-9));   // attacks landed by t
+            c.frames.push_back(k == 0 ? 0.0f : static_cast<float>(after[std::min(k, after.size()) - 1]));
+        } else {
+            c.frames.push_back(static_cast<float>(std::max(0.0, maxPts - drain * (t - c.mysticSeconds))));
+        }
+    }
+    return c;
+}
+
+// Unsullied Blade at level 5 (owner, 2026-11-11, question 6): a stack for each Mercury Baptism cast (every 0.5 s in Realm,
+// with Baptism of Purity), up to 4, each lasting 8 s; they stop coming when Realm ends but last out their time. The stacks
+// multiply: (1.02)^n. Their time-average over the cycle (casts of the cycle before counted) is one additional Attack Speed.
+// With Config "realm of mercury uptime" (the Dummy's Cold Start ramp) the gain scales with the uptime set.
+void CalcContext::baptismSpeed(double mysticSeconds, double realmSeconds, double realmShare) {
+    const Mod* line = nullptr;
+    for (const Mod& m : db.mods())
+        if (m.stat == "BaptismAttackSpeed" && db.applies(m, ctx)) line = &m;
+    if (!line || base("BaptismPts") <= 0.0) return;
+    const double lasts = std::stod(line->group.substr(0, line->group.find('|')));
+    const double most = std::stod(line->group.substr(line->group.find('|') + 1));
+    const double each = 1.0 + line->value / 100.0;
+    double average = std::pow(each, most);
+    const double cycle = mysticSeconds + realmSeconds;
+    if (realmSeconds < 1e9 && cycle > 0.0) {
+        std::vector<double> casts;   // this cycle's and the one before's, from this cycle's start
+        for (double from : {-cycle, 0.0})
+            for (double t = from + mysticSeconds + 0.5; t <= from + cycle + 1e-9; t += 0.5) casts.push_back(t);
+        constexpr int kSteps = 600;
+        double sum = 0.0;
+        for (int i = 0; i < kSteps; ++i) {
+            const double t = cycle * (i + 0.5) / kSteps;
+            const auto stacks = static_cast<double>(std::ranges::count_if(casts, [&](double c) { return c <= t && t < c + lasts; }));
+            sum += std::pow(each, std::min(most, stacks));
+        }
+        average = sum / kSteps;
+    }
+    if (const auto set = cfg.var("realm of mercury uptime"); set && realmShare > 0.0)
+        average = 1.0 + (average - 1.0) * std::min(1.0, std::clamp(*set / 100.0, 0.0, 1.0) / realmShare);
+    db.add(builtin("AttackSpeed", ModType::Additional, (average - 1.0) * 100.0, line->source));
+    r.breakdown.add("Realm of Mercury", std::format("Mercury Baptism's Attack Speed stacks: x{:.4f} on average", average));
+}
+
 void CalcContext::mysticMercury() {
     const double aps = cfg.var("casts per second").value_or(1.0);
-    const double maxPts = cfg.var("max mercury pts").value_or(kDefaultMaxMercuryPts);
-    const double attacksToFill = maxPts <= 100.0 ? maxPts / 10.0 : 10.0 + (maxPts - 100.0) / 5.0;
-    const double mysticSeconds = aps > 0.0 ? attacksToFill / aps : 0.0;
-    const double drain = base("RealmDrain") - 2.0 * base("BaptismPts");
-    const double realmSeconds = drain > 0.0 ? maxPts / drain : 1e9;
+    double maxPts = cfg.var("max mercury pts").value_or(kDefaultMaxMercuryPts);
+    if (!cfg.var("max mercury pts"))
+        for (const Mod& m : db.mods()) {
+            if (m.stat != "MaxMercuryPtsPerMana" || !db.applies(m, ctx)) continue;
+            const double step = std::stod(m.group.substr(0, m.group.find('|')));
+            const double cap = std::stod(m.group.substr(m.group.find('|') + 1));
+            const double unsealed = cfg.var("max mana").value_or(r.defences.maxMana) * std::max(0.0, 100.0 - r.defences.sealedManaPercent) / 100.0;
+            maxPts *= 1.0 + std::min(cap, m.value * std::floor(unsealed / step + 1e-9)) / 100.0;
+        }
+    const MercuryCycle cycle = mercuryCycle(maxPts, aps);
+    const double mysticSeconds = cycle.mysticSeconds, realmSeconds = cycle.realmSeconds;
+    const double drain = realmSeconds > 0.0 && realmSeconds < 1e9 ? maxPts / realmSeconds : 0.0;
     double realmShare = mysticSeconds + realmSeconds > 0.0 ? realmSeconds / (mysticSeconds + realmSeconds) : 0.0;
+    // Cold Start (owner, 2026-11-11, question 7): Realm comes only after the first Mystic fill, so its uptime ramps from 0 to
+    // its share over that fill.
+    if (!cfg.var("realm of mercury uptime") && realmShare > 0.0 && mysticSeconds > 0.0)
+        r.coldRamps.push_back({"realm of mercury uptime", "Realm of Mercury", realmShare * 100.0, 100.0, realmShare * 100.0 / mysticSeconds, 5.0});
+    const double computedShare = realmShare;
+    // The Dummy steps the Pts along the cycle when a line reads them and the Config does not set them.
+    const bool ptsSet = cfg.var("mercury pts").has_value();
+    const bool readsPts = std::ranges::any_of(db.mods(), [](const Mod& m) { return m.per && m.per->var == "mercury pts"; });
+    cfg.vars.try_emplace("mercury pts", cycle.averagePts);
+    r.mercuryPtsHeld = *cfg.var("mercury pts");
+    r.mercuryPtsMax = maxPts;
+    if (!ptsSet && readsPts) r.mercuryCycle = cycle.frames;
     if (const auto set = cfg.var("realm of mercury uptime")) realmShare = std::clamp(*set / 100.0, 0.0, 1.0);
     r.realmUptime = realmShare;
+    baptismSpeed(mysticSeconds, realmSeconds, computedShare);
     // Mystic Mercury's effects: full while it is up, the retained share inside Realm.
     const double mystic = (1.0 - realmShare) + realmShare * base("MysticRetain") / 100.0;
     cfg.vars["realm of mercury uptime"] = realmShare * 100.0;
@@ -54,10 +177,10 @@ void CalcContext::mysticMercury() {
     elemental.effectStat = "RealmOfMercuryEffect";
     db.add(elemental);
     r.breakdown.add("Realm of Mercury",
-                    std::format("{:.2f} s to fill {:g} Pts at {:.2f} attacks/s, {:.2f} s draining {:g} Pts/s: Realm up {:.0f}% of "
-                                "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% Unsealed Max Mana",
+                    std::format("{:.2f} s to fill {:g} Pts at {:.2f} attacks/s, {:.2f} s draining {:.3g} Pts/s: Realm up {:.0f}% of "
+                                "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% Unsealed Max Mana; {:.1f} Pts on average",
                                 mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realmShare * 100.0, mystic * 100.0,
-                                unsealedSteps * 10.0));
+                                unsealedSteps * 10.0, cycle.averagePts));
     // Mercury Baptism inflicts the Infiltration of the highest recorded type while Realm is up; Infiltration lasts 6 s
     // (owner, 2026-11-01), so it is on for Realm's share plus 6 s of each cycle. Under Law of Trinity each hit is a
     // random Elemental type, so the recorded type swaps hit to hit and all three Infiltrations stay on (owner,

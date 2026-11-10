@@ -4,12 +4,28 @@
 
 #include "CalcContext.h"
 
+#include <sstream>
+
 namespace tob::calc {
 
 // Enemy counts ("for each enemy affected / within 8 m / in Proximity"): the dummy alone, an Elite counting as 5
 // (owner), or 1 with Config "not fighting an elite". ASSUMED: the dummy is in range of every such area. Config var
 // "enemy count" overrides it.
 void CalcContext::situationDefaults() {
+    // "when the Main Skill has the Strength tag, but lacks both Dexterity and Intelligence tags" (owner, 2026-11-10): the
+    // main skill's tags as written (condition "main skill tags +a -b -c", ModParserLine.cpp).
+    for (const Mod& m : db.mods())
+        for (const Condition& c : m.conditions) {
+            if (!c.flag.starts_with("main skill tags ") || cfg.flags.contains(c.flag)) continue;
+            bool holds = true;
+            std::istringstream words(c.flag.substr(16));
+            for (std::string w; words >> w;) {
+                const auto tag = skillTagFromString(w.substr(1));
+                const bool has = tag && (build.main.tags & bit(*tag));
+                holds = holds && (w[0] == '+' ? has : !has);
+            }
+            cfg.flags[c.flag] = holds;
+        }
     if (!cfg.var("enemy count")) cfg.vars["enemy count"] = cfg.flag("not fighting an elite") ? 1.0 : kEliteEnemyCount;
     // Nearby is within 6 m, Proximity within 4 m (owner, 2026-10-28): assumed unless the Config switches say the player
     // stands further away; out of Nearby is out of Proximity too. Enemies counted "nearby" or "in proximity" are the
@@ -256,12 +272,19 @@ double CalcContext::characterDuration(double seconds) {
 // The skill's cost (owner, 2026-11-06): its Mana Cost is fixed at every level, raised by its supports' multipliers and cost lines.
 // ASSUMED: (the card's Mana Cost x supports + flat Skill Cost) x Skill Cost bonuses. It is Mana, or Life with "Converts 100% of Mana
 // Cost to Life Cost". Config "mana consumed recently" sets the Mana of the last 4 s.
+double CalcContext::skillCostPerCast() {
+    if (flagSet("ManaCostToLife")) return 0.0;
+    return std::max(0.0, (s.manaCost + base("SkillCost")) * (1.0 + db.sum(ModType::Increased, {"SkillCost"}, ctx) / 100.0) *
+                             db.more({"SkillCost"}, ctx));
+}
+
 void CalcContext::skillCosts() {
     const double skillCost = std::max(0.0, (s.manaCost + base("SkillCost")) * (1.0 + db.sum(ModType::Increased, {"SkillCost"}, ctx) / 100.0) *
                                                db.more({"SkillCost"}, ctx));
     const bool costsLife = flagSet("ManaCostToLife");
     if (!cfg.var("mana consumed recently"))
         cfg.vars["mana consumed recently"] = costsLife ? 0.0 : skillCost * cfg.var("casts per second").value_or(r.castsPerSecond) * kRecentlySeconds;
+    r.manaConsumedPerSecond = *cfg.var("mana consumed recently") / kRecentlySeconds;
     double consumedPerCast = 0.0, lifePerSecond = 0.0;
     for (const Mod& m : db.mods()) {
         if (!db.applies(m, ctx)) continue;

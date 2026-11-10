@@ -118,20 +118,26 @@ void CalcContext::damageRolls() {
 // Asked in the hit's context, so a line Lucky only for casts by Spell Burst counts there.
 // Extremity (No Gray Between): a hit deals its highest or lowest value, half each, so the rolls keep the better or worse
 // of those: 1/4 Unlucky, 3/4 Lucky. ASSUMED: 7/8 Very Lucky (three rolls). It is on Hit Damage only.
+// Very Lucky for a share of the time (Assassin's spent Agility, Blessings.cpp): the rolls with and without it, by that share.
 double CalcContext::rollShare(const EvalContext& c, bool hit) {
-    const bool veryLucky = db.flag("VeryLuckyDamage", c);
+    const auto [veryOn, veryShare] = timeShared("VeryLuckyDamage", c);
     const bool extreme = hit && db.flag("Extremity", c);
-    auto share = [veryLucky, extreme](bool lucky, bool unlucky) {
-        if (lucky == unlucky) return 0.5;
-        if (unlucky) return extreme ? 1.0 / 4.0 : 1.0 / 3.0;
-        if (extreme) return veryLucky ? 7.0 / 8.0 : 3.0 / 4.0;
-        return veryLucky ? 3.0 / 4.0 : 2.0 / 3.0;
+    auto rolls = [&](bool veryLucky) {
+        auto share = [veryLucky, extreme](bool lucky, bool unlucky) {
+            if (lucky == unlucky) return 0.5;
+            if (unlucky) return extreme ? 1.0 / 4.0 : 1.0 / 3.0;
+            if (extreme) return veryLucky ? 7.0 / 8.0 : 3.0 / 4.0;
+            return veryLucky ? 3.0 / 4.0 : 2.0 / 3.0;
+        };
+        auto [lucky, luckyShare] = timeShared("LuckyDamage", c);
+        lucky = lucky || veryLucky;
+        const auto [unlucky, unluckyShare] = timeShared("UnluckyDamage", c);
+        const double rest = std::max(0.0, 1.0 - luckyShare - unluckyShare);
+        return rest * share(lucky, unlucky) + luckyShare * share(true, unlucky) + unluckyShare * share(lucky, true);
     };
-    auto [lucky, luckyShare] = timeShared("LuckyDamage", c);
-    lucky = lucky || veryLucky;
-    const auto [unlucky, unluckyShare] = timeShared("UnluckyDamage", c);
-    const double rest = std::max(0.0, 1.0 - luckyShare - unluckyShare);
-    return rest * share(lucky, unlucky) + luckyShare * share(true, unlucky) + unluckyShare * share(lucky, true);
+    if (veryOn) return rolls(true);
+    const double very = std::min(1.0, veryShare);
+    return very > 0.0 ? (1.0 - very) * rolls(false) + very * rolls(true) : rolls(false);
 }
 
 // Average of one damage roll. "additional Min/Max Damage" scale that end of the range; Lucky damage
@@ -370,7 +376,9 @@ void CalcContext::spellCrit() {
     // It fires only while the target is Frost-Sealed (owner's recording, 2026-10-25): 1 s in every 3 s by default,
     // or the config var "frost-seal uptime".
     if (const double extra = base("ExtraHitChance"); extra > 0.0) {
-        const double sealed = std::clamp(cfg.var("frost-seal uptime").value_or(kFrostSealDuration / kFrostSealInterval), 0.0, 1.0);
+        // Frost-Seal Duration lengthens the seal (Prophecy of Revelation's Prophet; ASSUMED: within the same 3 s).
+        const double sealFor = kFrostSealDuration * (1.0 + db.sum(ModType::Increased, {"FrostSealDuration"}, ctx) / 100.0);
+        const double sealed = std::clamp(cfg.var("frost-seal uptime").value_or(sealFor / kFrostSealInterval), 0.0, 1.0);
         factor(std::format("Extra hit chance (once per cast, Frost-Sealed {:.0f}% of the time)", sealed * 100.0),
                1.0 + std::min(1.0, extra / 100.0) * sealed / r.hitsPerCast);
     }
@@ -427,6 +435,7 @@ void CalcContext::spellDps() {
                                        r.hitsPerCast, projectiles, r.castsPerSecond, r.tangles, r.unfiredBolts));
     addTurbulence();
     addIllOmen();
+    addDepravity();   // IllOmen.cpp
     r.breakdown.add("DPS", std::format("DPS {:.4g}", r.dps));
     fillSheet();
 }

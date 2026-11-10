@@ -76,6 +76,7 @@ public:
     void showCard(QAbstractButton* b, bool dps = true);
     // After a change: the card shown again for what is under the pointer, so it shows the new points.
     void refreshCard();
+    void traitsChanged() { if (build_) refresh(); }   // Prophecy of Revelation changes the 4th page's talents
 
 signals:
     void changed();
@@ -98,6 +99,7 @@ private:
 
     nlohmann::json& panel(int row);
     const nlohmann::json* boardData(const std::string& slug) const;
+    const nlohmann::json* pageBoard(int page) const;   // the board as the page shows it (Prophecy of Revelation)
     int panelPoints(int row);
     int spent();
     void refresh();
@@ -126,6 +128,7 @@ private:
     int nodeSize_ = 96;
 
     const nlohmann::json& boards_;
+    mutable nlohmann::json revelationBoard_;   // pageBoard: the 4th page's board under Prophecy of Revelation
     const nlohmann::json& prisms_;
     nlohmann::json* build_ = nullptr;
     bool updating_ = false;

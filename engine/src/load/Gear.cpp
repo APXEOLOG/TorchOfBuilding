@@ -147,6 +147,10 @@ void LoadContext::weaponConditions() {
                                          {"Hammer", "wielding a hammer"}, {"Dagger", "wielding a dagger"}, {"Claw", "wielding claws"}})
             if (type.ends_with(kind)) b.config.flags[flag] = true;
         if (type.ends_with("Wand") || type.ends_with("Tin Staff")) b.config.flags["wielding a wand or tin staff"] = true;
+        // "... when using a gun / a cannon" (Inexhaustible Barrage; tlidb keeps "guns and cannons" apart). ASSUMED: Pistols
+        // and Muskets are the guns.
+        if (type == "Pistol" || type == "Musket") b.config.flags["wielding a gun"] = true;
+        if (type == "Fire Cannon") b.config.flags["wielding a cannon"] = true;
     }
     b.config.vars.try_emplace("unique type of weapon equipped", static_cast<double>(weaponTypes.size()));
     // "When Dual Wielding the same type of weapons" / "different types" (Feline Fury; owner, 2026-11-08): from the two

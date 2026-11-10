@@ -985,11 +985,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(slateEditor_, &SlateEditor::changed, this, [this] { buildEdited(true); });
     connect(pactEditor_, &PactEditor::changed, this, [this] { buildEdited(true); });
     connect(followerEditor_, &FollowerEditor::changed, this, [this] { buildEdited(true); });
-    // Trait changes can add or remove supports a trait grants (Clockwork Core).
-    connect(heroEditor_, &HeroEditor::changed, this, [this] {
-        if (SkillsEditor::applyTraitSupports(build_, data_.skills, data_.traits)) skillsEditor_->setBuild(&build_);
-        buildEdited(true);
-    });
+    connect(heroEditor_, &HeroEditor::changed, this, &MainWindow::heroChanged);
 
     // An autosave left by a run that ended with unsaved changes; read before the example build (loading it, a clean
     // build, removes the file).
@@ -1652,6 +1648,14 @@ void MainWindow::setDirty(bool dirty) {
 
 // Skill and gear edits can add or remove conditions, so they also rebuild the config panel. Config
 // edits only recalculate, so the box being edited keeps its focus.
+// Trait changes can add or remove supports a trait grants (Clockwork Core), and Prophecy of Revelation changes the 4th
+// talent page's talents.
+void MainWindow::heroChanged() {
+    if (SkillsEditor::applyTraitSupports(build_, data_.skills, data_.traits)) skillsEditor_->setBuild(&build_);
+    talentEditor_->traitsChanged();
+    buildEdited(true);
+}
+
 void MainWindow::buildEdited(bool linesChanged) {
     if (updating_) return;
     setDirty(true);
@@ -1718,13 +1722,21 @@ void MainWindow::rebuildConfigPanel() {
         if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
         else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
         else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
+        else if (m.stat == "DepravityTrueDamage") flagNames.insert("onset of depravity");   // Thea: off, never on the dummy
+        else if (m.stat == "SacrificialPawn") flagNames.insert("sacrificial pawn");         // Thea: on with Desecration
+        else if (m.stat == "InflictDesecration") varNames.insert("desecration stacks");     // Thea: at its max unless set
         else if (m.stat == "BerserkSource") flagNames.insert("always berserk");   // Anger: Berserk alone, no build-up (owner)
         else if (m.stat == "SpacetimeDictator") flagNames.insert("stasis vault active");   // Youga's trait skills (Projectiles.cpp)
         else if (m.stat == "PurgatorySource") varNames.insert("purgatory uptime");   // Gemma's Purgatory, worked out unless set (%)
         else if (m.stat == "FrostfireCasts") varNames.insert("frostfire rampage uptime");   // Gemma's Frostfire Rampage, worked out unless set (%)
         else if (m.stat == "BardSong") flagNames.insert("loud song");   // Selena: Bard unless set (Speed.cpp bardSong)
         else if (m.stat == "TideSource") flagNames.insert({"on the tide", "enemy on the tide"});   // on unless set (load/Skills.cpp)
-        else if (m.stat == "ElectrifySource") varNames.insert("electrify stacks");   // Erika: held at max unless set (Context.cpp)
+        else if (m.stat == "ElectrifySource") varNames.insert("electrify stacks");
+        else if (m.stat == "DesperationStacks") varNames.insert("no guard stacks lost");   // Rosa: Desperation's max channeled stacks
+        else if (m.stat == "HolyDomainSource") {   // Rosa: the Domain up and Murderous Intent at max unless set (HolyDomain.cpp)
+            flagNames.insert({"inside the holy domain", "entered or left the holy domain recently"});
+            varNames.insert({"murderous intent", "improvision stacks"});
+        }   // Erika: held at max unless set (Context.cpp)
         else if (m.stat == "SpacetimeConqueror") {   // and Chains.cpp: linked, and how many enemies are
             flagNames.insert("chains of enslavement linked");
             varNames.insert("chains linked enemies");
@@ -2038,6 +2050,9 @@ void MainWindow::showDpsRows(const SkillDpsResult& shown) {
     if (shown.baptismDps > 0) row("Mercury Baptism DPS", shortNumber(shown.baptismDps));
     if (shown.deteriorationDps > 0) row("Deterioration DPS", shortNumber(shown.deteriorationDps));
     // Not on the dummy (infinite life): a prediction for an Elite, in the DPS above only with Config "ill omen".
+    if (shown.depravityDps > 0)
+        row(state_.config.flag("onset of depravity") ? "Onset of Depravity DPS" : "Predicted Onset of Depravity DPS (not on dummy)",
+            shortNumber(shown.depravityDps));
     if (shown.illOmenDps > 0)
         row(state_.config.flag("ill omen") ? "Ill Omen DPS" : "Predicted Ill Omen DPS (not on dummy)", shortNumber(shown.illOmenDps));
     row("Average hit", shortNumber(shown.averageHit));

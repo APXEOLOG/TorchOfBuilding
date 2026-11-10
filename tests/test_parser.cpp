@@ -1160,8 +1160,7 @@ TEST_CASE("Block: chance lines parse, block triggers are inert (the dummy never 
     CHECK(ronin.mods[1].value == -30.0);
     for (const Mod& mod : ronin.mods) CHECK(mod.conditions.at(0).flag == "dual wielding");
     for (const char* line : {"Counterattack triggered on Block", "Paralyze enemies Nearby when Blocking",
-                             "You take 500 Secondary Physical Damage when Blocking",
-                             "When Blocking in the Holy Domain, +20% additional damage for 10s, up to +80%"}) {
+                             "You take 500 Secondary Physical Damage when Blocking"}) {
         INFO(line);
         const ParseResult r = parseModLine(line);
         CHECK(r.ok);
@@ -1697,7 +1696,7 @@ TEST_CASE("Lines the dummy rules settle have no DPS effect") {
           "+10% chance to Wilt when you are hit by a Cursed enemy",
           "+100% Vigilance Effect gained by the supported skill if damage was taken in the last 8 s",
           "Gains 1 stack(s) of buff for every 20% of Max Life lost to damage",
-          "When hit while having at least 10 stack(s) of Agility Blessing, consumes 10 stack(s) of Agility Blessing instead of losing Deflection. Interval: 3 sSource:Hero Trait -Prophecy of Revelation",
+          "When hit while having at least 10 stack(s) of Agility Blessing, consumes 10 stack(s) of Agility Blessing instead of losing Deflection. Interval: 3 s",
           "Effects of Control Effects received +50%",
           "-30% Ignite Effect received",
           "-45% Numbed Effect received",
@@ -2331,4 +2330,71 @@ TEST_CASE("Skill buff stacks keep their card's gain (the Dummy's Cold Start)") {
         CHECK(p.mods[0].group == gain);
         CHECK(!p.mods[0].per);
     }
+}
+
+TEST_CASE("Coverage pass 2026-11-11: new wordings of modelled stats") {
+    // Two and three skill tags after "for": every tag named (Archery Bond, Dual Kismet: Star-Chasing Arrow).
+    const ParseResult as = parseModLine("+20% Attack Speed for Attack Projectile Skills");
+    REQUIRE(as.ok);
+    CHECK(as.mods[0].stat == "AttackSpeed");
+    CHECK(as.mods[0].requiredTags == (bit(SkillTag::Attack) | bit(SkillTag::Projectile)));
+    const ParseResult cs = parseModLine("+20% Cast Speed for Spell Projectile Skills");
+    REQUIRE(cs.ok);
+    CHECK(cs.mods[0].requiredTags == (bit(SkillTag::Spell) | bit(SkillTag::Projectile)));
+    const ParseResult hp = parseModLine("+15% additional damage for Attack Horizontal Projectiles");
+    REQUIRE(hp.ok);
+    CHECK(hp.mods[0].type == ModType::Additional);
+    CHECK(hp.mods[0].requiredTags == (bit(SkillTag::Attack) | bit(SkillTag::Horizontal) | bit(SkillTag::Projectile)));
+    CHECK_FALSE(parseModLine("+20% Attack Speed for Supported Projectile Skills").ok);   // not every word a tag
+    // In Proximity: as "against enemies in Proximity".
+    const ParseResult prox = parseModLine("The supported skill deals -10% additional damage to enemies in proximity");
+    REQUIRE(prox.ok);
+    REQUIRE(prox.mods[0].conditions.size() == 1);
+    CHECK(prox.mods[0].conditions[0].flag == "not in proximity of the enemy");
+    CHECK(prox.mods[0].conditions[0].negate);
+    // The worn weapon's switches.
+    const ParseResult gun = parseModLine("+29% additional damage for the supported skill when using a gun");
+    REQUIRE(gun.ok);
+    REQUIRE(gun.mods[0].conditions.size() == 1);
+    CHECK(gun.mods[0].conditions[0].flag == "wielding a gun");
+    const ParseResult cannon = parseModLine("+24% additional damage for the supported skill when using a cannon");
+    REQUIRE(cannon.ok);
+    CHECK(cannon.mods[0].conditions[0].flag == "wielding a cannon");
+    // A leading stat threshold.
+    const ParseResult dex = parseModLine("When having at least 240 Dexterity, +44% additional damage for the supported skill");
+    REQUIRE(dex.ok);
+    REQUIRE(dex.mods[0].conditions.size() == 1);
+    CHECK(dex.mods[0].conditions[0].var == "dexterity");
+    CHECK(dex.mods[0].conditions[0].atLeast == 240.0);
+    // "when it lands a Critical Strike" is damage on Critical Strike.
+    const ParseResult crit = parseModLine("+35.5% additional damage for the supported skill when it lands a Critical Strike");
+    REQUIRE(crit.ok);
+    CHECK(crit.mods[0].stat == "CritHitDamage");
+    CHECK(crit.mods[0].value == 35.5);
+    // Curse limit.
+    const ParseResult curse = parseModLine("You can inflict 1 additional Curse");
+    REQUIRE(curse.ok);
+    CHECK(curse.mods[0].stat == "MaxCurses");
+    // Non-Erosion: each of Physical, Fire, Cold and Lightning.
+    const ParseResult wraith = parseModLine("Adds 25% Non-Erosion Damage as Erosion Damage");
+    REQUIRE(wraith.ok);
+    REQUIRE(wraith.mods.size() == 4);
+    for (const Mod& m : wraith.mods) CHECK(m.group.ends_with(">erosion"));
+    CHECK(wraith.mods[0].group == "physical>erosion");
+    // "and Adds" joins two lines; "Converts" without "of"; "when wielding a hammer" is the worn weapon's switch.
+    const ParseResult wilt = parseModLine("+100% Wilt chance and Adds 5 - 5 Base Wilt Damage");
+    REQUIRE(wilt.ok);
+    REQUIRE(wilt.mods.size() == 3);
+    CHECK(wilt.mods[0].stat == "AilmentChance");
+    CHECK(wilt.mods[1].stat == "AilmentBaseMin");
+    const ParseResult sweet = parseModLine("Converts 99% Fire Damage to Erosion Damage");
+    REQUIRE(sweet.ok);
+    CHECK(sweet.mods[0].stat == "ConvertDamage");
+    CHECK(sweet.mods[0].group == "fire>erosion");
+    const ParseResult hammer = parseModLine("+60% Demolisher Charge Restoration Speed when wielding a hammer");
+    REQUIRE(hammer.ok);
+    REQUIRE(hammer.mods[0].conditions.size() == 1);
+    CHECK(hammer.mods[0].conditions[0].flag == "wielding a hammer");
+    // A count running into another sentence is not a count: Hare's Agility's buff stays unread.
+    CHECK_FALSE(parseModLine("+14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed").ok);
 }

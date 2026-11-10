@@ -788,6 +788,24 @@ TOB_NOINLINE void rewriteWordings(std::string& s, ParseResult& result) {
     // Will: "... when any Blessing is at least at 6 stack(s)": the type with the most stacks (canonicalVar).
     static const Re kAnyAtLeast = re(R"(^(.*) when any blessing is at least at (\d+) stacks?$)");
     s = rxReplace(s, kAnyAtLeast, "$1 when having at least $2 stacks of highest blessing");
+    // Elementalist (Prophecy of Revelation): "If you have dealt Fire Damage recently, 0.6% additional ...".
+    static const Re kLeadingDealt = re(R"(^if you have dealt (\w+) damage recently, (.+)$)");
+    s = rxReplace(s, kLeadingDealt, "$2 if you have dealt $1 damage recently");
+    // Crossed Lightning: "When having at least 240 Dexterity, +44% additional damage": the trailing form.
+    static const Re kLeadingHavingAtLeast =
+        re(R"(^when having at least (\d+) (strength|dexterity|intelligence|max life|max mana|max energy shield), (.+)$)");
+    s = rxReplace(s, kLeadingHavingAtLeast, "$3 when having at least $1 $2");
+    // "+35.5% additional damage for the supported skill when it lands a Critical Strike": the same as "additional damage
+    // on Critical Strike".
+    static const Re kWhenItCrits = re(R"(^([+-]?[\d.]+% additional (?:hit )?damage) when it lands a critical strike$)");
+    s = rxReplace(s, kWhenItCrits, "$1 on critical strike");
+    // Inexhaustible Barrage: "... for the supported skill when using a gun / a cannon": the worn weapon's switch
+    // (load/Gear.cpp weaponConditions).
+    static const Re kWhenUsingGun = re(R"(^(.*) when using an? (gun|cannon)$)");
+    s = rxReplace(s, kWhenUsingGun, "$1 while wielding a $2");
+    // Kismet: War Hammer: "... when wielding a hammer": the same switch as "while wielding a Hammer" (load/Gear.cpp).
+    static const Re kWhenWielding = re(R"(^(.*) when wielding (an? (?:sword|axe|hammer|dagger)|claws)$)");
+    s = rxReplace(s, kWhenWielding, "$1 while wielding $2");
     // "When having Agility Blessing, has Hasten".
     static const Re kLeadingHaving = re(R"(^when having (focus|agility|tenacity) blessing, (.+)$)");
     s = rxReplace(s, kLeadingHaving, "$2 while $1 blessing is active");

@@ -166,7 +166,8 @@ void LoadContext::lifeAndManaStates() {
         b.config.flags.try_emplace("low energy shield", false);
         // The enemy: at Low Life only with a line that deems it so (a trait's "deem this enemy to be at Low Life");
         // ASSUMED: the dummy is never at Full Life. "Low Life or Full Life" is either one.
-        b.config.flags.try_emplace("enemy at low life", b.mods.flag("DeemEnemyLowLife", character));
+        b.config.flags.try_emplace("enemy at low life", b.mods.flag("DeemEnemyLowLife", character) ||
+                                                             b.mods.sum(ModType::Base, {"IncarnationLowLife"}, character) > 0.0);
         b.config.flags.try_emplace("enemy at full life", false);
         b.config.flags["enemy at low life or full life"] = b.config.flag("enemy at low life") || b.config.flag("enemy at full life");
     }

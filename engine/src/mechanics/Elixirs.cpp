@@ -59,7 +59,7 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
                 continue;
             }
             if (m.stat != "ElixirEffect") continue;
-            if (m.group == "bottle" && !e.scentBottle) continue;
+            if (m.group == "bottle" && !e.scentBottle && !e.specialBottle) continue;   // "from any Scent Bottle"
             double v = db.effectiveValue(m, ectx);
             if (m.group.starts_with("max|") && static_cast<double>(build.elixirs.size()) > std::stod(m.group.substr(4))) continue;
             if (m.group.starts_with("after|")) {
@@ -73,9 +73,14 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
         const double scale = (1.0 + increased / 100.0) * more;
         breakdown.add("Buffs", std::format("{}: {:.2f} casts/s, lasts {:.2f} s, up {:.0f}% of the time, Elixir Skill Effect "
                                            "+{:.1f}% x{:.3f} additional = x{:.3f}{}", e.name, casts[i], duration,
-                                           uptime * 100.0, increased, more, scale, e.scentBottle ? " (Basic Scent Bottle)" : ""));
+                                           uptime * 100.0, increased, more, scale, e.scentBottle ? " (Basic Scent Bottle)" : e.specialBottle ? " (Special Scent Bottle)" : ""));
         for (Mod m : e.effects) {
             m.value *= scale * uptime;
+            if (db.flag("ElixirsToMinions", character)) m.requiredTags |= bit(SkillTag::Minion);
+            out.push_back(std::move(m));
+        }
+        for (Mod m : e.fixedEffects) {   // "not affected by the effects of Elixir Skills": up with the Elixir, unscaled
+            m.value *= uptime;
             if (db.flag("ElixirsToMinions", character)) m.requiredTags |= bit(SkillTag::Minion);
             out.push_back(std::move(m));
         }

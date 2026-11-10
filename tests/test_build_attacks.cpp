@@ -512,6 +512,16 @@ TEST_CASE("Worn weapon types set the holding switches; other skills' Numbed and 
     nlohmann::json caster = attackBuild(false, false);
     caster["items"][0]["craft"] = {{"type", "Tin Staff"}};
     CHECK(loadBuild(attackData(), caster).config.flag("wielding a wand or tin staff"));
+    // Inexhaustible Barrage's "when using a gun / a cannon" (coverage pass, 2026-11-11): Pistols and Muskets, the Fire Cannon.
+    for (const auto& [type, gun, cannon] : {std::tuple{"Pistol", true, false}, {"Musket", true, false}, {"Fire Cannon", false, true},
+                                            {"Bow", false, false}}) {
+        nlohmann::json shooter = attackBuild(false, false);
+        shooter["items"][0]["craft"] = {{"type", type}};
+        const BuildState s = loadBuild(attackData(), shooter);
+        INFO(type);
+        CHECK(s.config.flag("wielding a gun") == gun);
+        CHECK(s.config.flag("wielding a cannon") == cannon);
+    }
 
     // Owner, 2026-10-31: Thunder Spike's Numbed and its Glacial Freeze's Frostbite count for Berserking Blade.
     GameData data = attackData();

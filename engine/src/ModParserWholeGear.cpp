@@ -372,13 +372,15 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Licorice Note: "Obtain a Basic Scent Bottle, ... The second Active Skill slot is treated as the Basic Scent
-    // Bottle"; its Ingredients are kept with that skill in the build.
-    r.push_back(Rule{re(R"(^obtain a basic scent bottle,.* the (second|third) active skill slot is treated as the basic scent bottle$)"),
+    // Bottle"; Licorice Tincture Blend: "Obtain a Special Scent Bottle, ... The third Active Skill slot is treated as the
+    // Special Scent Bottle". Their Ingredients are kept with that skill in the build (the Hero tab's Scent Bottle page).
+    r.push_back(Rule{re(R"(^obtain a (basic|special) scent bottle,.* the (second|third) active skill slot is treated as the (?:basic|special) scent bottle$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("ScentBottleSlot", ModType::Base, m[1].str() == "second" ? 2.0 : 3.0));
+                         out.push_back(make(m[1].str() == "basic" ? "ScentBottleSlot" : "SpecialScentBottleSlot", ModType::Base,
+                                            m[2].str() == "second" ? 2.0 : 3.0));
                          return true;
                      }});
-    r.push_back(Rule{re(R"(^elixir skills from (?:basic|any) scent bottle can be equipped with \d+ (?:additional )?ingredients?.*$)"),
+    r.push_back(Rule{re(R"(^elixir skills from (?:basic|special|any) scent bottle can be equipped with \d+ (?:additional )?ingredients?.*$)"),
                      [](const std::smatch&, std::vector<Mod>&, std::string&) { return true; }});
     // Pungent Stimulant Salt: "Every 6 s, randomly prepares an installed Empower or Curse Skill while an Elixir Skill
     // of the Basic Scent Bottle is active" and "260% of the Skill Effect Bonus applied to Elixir Skills of the Basic

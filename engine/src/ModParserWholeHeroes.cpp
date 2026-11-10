@@ -1181,13 +1181,367 @@ TOB_NOINLINE void addGemmaRules(std::vector<Rule>& r) {
     addFrostfireRules(r);
 }
 
+// Rosa, High Court Chariot (owner, 2026-11-10; docs/review/rosa-high-court-chariot-questions.md): the Holy Domain is up
+// all fight with you and the dummy inside (Config "inside the holy domain"; on the Cold Start once 15 Murderous Intent
+// are in, var "holy domain up"), and Murderous Intent sits at its max 100 (var "murderous intent"; HolyDomain.cpp).
+void holyDomainCondition(Mod& mod) {
+    mod.conditions.push_back({"inside the holy domain"});
+    mod.conditions.push_back({"", false, "holy domain up", 1.0});
+}
+
+TOB_NOINLINE void addRosaRules(std::vector<Rule>& r) {
+    const auto rosa = escapistRules(r);
+    rosa(R"(^when having at least (\d+) murderous intent, you can cast the trait skill and consume \d+ murderous intent to create a holy domain.*$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("HolyDomainSource", ModType::Base, std::stod(m[1].str()))); });
+    rosa(R"(^restores ([\d.]+) murderous intent per second$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MurderousIntentRegen", ModType::Base, std::stod(m[1].str()))); });
+    rosa(R"(^while inside the holy domain, \+?([\d.]+)% additional damage$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+        holyDomainCondition(mod);
+        out.push_back(std::move(mod));
+    });
+    // Unbreakable Stand: the dummy counts as 5 enemies (owner).
+    rosa(R"(^\+?([\d.]+)% additional damage for each enemy in the holy domain, up to \+?([\d.]+)% additional damage$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             const double each = std::stod(m[1].str());
+             Mod mod = make("Damage", ModType::Additional, each);
+             mod.per = PerStat{.var = "enemy count", .per = 1.0, .maxSteps = std::stod(m[2].str()) / each};
+             holyDomainCondition(mod);
+             out.push_back(std::move(mod));
+         });
+    // Divine Intervention: one multiplier of its own, +58% at 100 Murderous Intent (owner).
+    rosa(R"(^for every 1 murderous intent you currently have, ([\d.]+)% additional damage dealt to enemies in the holy domain and \+?([\d.]+)% murderous intent restoration$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+             mod.per = PerStat{.var = "murderous intent", .per = 1.0};
+             holyDomainCondition(mod);
+             out.push_back(std::move(mod));
+             Mod rest = make("MurderousIntentRestoration", ModType::Increased, std::stod(m[2].str()));
+             rest.per = PerStat{.var = "murderous intent", .per = 1.0};
+             out.push_back(std::move(rest));
+         });
+    rosa(R"(^\+?([\d.]+)% murderous intent restoration for every 1% block ratio$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("MurderousIntentRestoration", ModType::Increased, std::stod(m[1].str()));
+        mod.per = PerStat{.var = "block ratio", .per = 1.0, .exact = true};
+        out.push_back(std::move(mod));
+    });
+    // Invulnerability: Block Ratio and its limit inside the Domain (Defences, Murderous Intent restoration).
+    rosa(R"(^while inside the holy domain, \+?([\d.]+)% block ratio and block ratio upper limit$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        for (const char* stat : {"BlockRatio", "MaxBlockRatio"}) {
+            Mod mod = make(stat, ModType::Base, std::stod(m[1].str()));
+            holyDomainCondition(mod);
+            out.push_back(std::move(mod));
+        }
+    });
+    // Desperation (owner, 2026-11-10): channelling the Trait Skill to its max stacks (2, plus Max Channeled Stacks lines)
+    // recasts the Domain and puts No Guard on all in it, once every 8 s to keep it up. No Guard: +10% additional damage
+    // taken, +100% effect for each stack lost (the first 2 together +100%): 10% a stack lost. It is a debuff on the
+    // dummy; on you it counts for Defences only. "+X% additional No Guard Effect" multiplies the whole (ModDB).
+    rosa(R"(^trait skills can be continuously channeled\. during this time, the holy domain moves with the player, and no murderous intent is consumed while channeling\. max channeled stacks: (\d+)$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("DesperationStacks", ModType::Base, std::stod(m[1].str()))); });
+    // (Preprocessing has taken "At max channeled stacks, " and the duration off by now.)
+    rosa(R"(^(?:at max channeled stacks, )?loses all channeled stacks and casts holy domain again\. inflicts no guard on all units in the holy domain\. no guard lasts(?: for [\d.]+ ?s)?$)",
+         [](const std::smatch&, std::vector<Mod>& out) {
+             out.push_back(make("NoGuardSource", ModType::Flag, 1.0));
+             Mod enemy = make("DamageTaken", ModType::Additional, 10.0);
+             enemy.per = PerStat{.var = "no guard stacks lost", .per = 1.0};
+             enemy.effectStat = "NoGuardEffect";
+             holyDomainCondition(enemy);
+             out.push_back(std::move(enemy));
+             Mod you = make("IncomingDamage", ModType::Additional, 10.0);
+             you.per = PerStat{.var = "no guard stacks lost", .per = 1.0};
+             you.effectStat = "NoGuardEffectSelf";
+             holyDomainCondition(you);
+             out.push_back(std::move(you));
+         });
+    rosa(R"(^for every 1% block ratio, \+?([\d.]+)% additional no guard effect for enemies and ([+-]?[\d.]+)% additional no guard effect on you$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod enemy = make("NoGuardEffect", ModType::Additional, std::stod(m[1].str()));
+             enemy.per = PerStat{.var = "block ratio", .per = 1.0, .exact = true};
+             out.push_back(std::move(enemy));
+             Mod you = make("NoGuardEffectSelf", ModType::Additional, std::stod(m[2].str()));
+             you.per = PerStat{.var = "block ratio", .per = 1.0, .exact = true};
+             out.push_back(std::move(you));
+         });
+    // Whirlwind Advance: tracked as Movement Speed while the Config says you entered or left the Domain in the last 8 s
+    // (owner, 2026-11-10: track it; off by default, as you stay inside).
+    rosa(R"(^\+?([\d.]+)% movement speed(?: for [\d.]+ ?s)? after entering or leaving the holy domain(?: for [\d.]+ ?s)?$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("MovementSpeed", ModType::Increased, std::stod(m[1].str()));
+             mod.conditions.push_back({"entered or left the holy domain recently"});
+             out.push_back(std::move(mod));
+         });
+    // Improvision: some self damage can be blocked (owner, 2026-11-10), so Config "improvision stacks" sets the stacks
+    // (0 unless set; the dummy never hits you).
+    rosa(R"(^when blocking in the holy domain, \+?([\d.]+)% additional damage(?: for [\d.]+ ?s)?, up to \+?([\d.]+)%$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             const double each = std::stod(m[1].str());
+             Mod mod = make("Damage", ModType::Additional, each);
+             mod.per = PerStat{.var = "improvision stacks", .per = 1.0, .maxSteps = std::stod(m[2].str()) / each};
+             holyDomainCondition(mod);
+             out.push_back(std::move(mod));
+         });
+    // Artificial Moon.
+    rosa(R"(^for every (\d+) murderous intent you currently have, \+?([\d.]+)% holy domain radius and \+?([\d.]+)% attack and spell block chance$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             const double per = std::stod(m[1].str());
+             Mod radius = make("HolyDomainRadius", ModType::Increased, std::stod(m[2].str()));
+             radius.per = PerStat{.var = "murderous intent", .per = per};
+             out.push_back(std::move(radius));
+             for (const char* stat : {"AttackBlock", "SpellBlock"}) {
+                 Mod mod = make(stat, ModType::Base, std::stod(m[3].str()));
+                 mod.per = PerStat{.var = "murderous intent", .per = per};
+                 out.push_back(std::move(mod));
+             }
+         });
+}
+
+// Moto, Charge Calling (owner, 2026-11-10; docs/review/moto-charge-calling-questions.md): held up all fight, the troops
+// explode instead of fighting (load/Minions.cpp, Troops.cpp selfDestructRate).
+TOB_NOINLINE void addChargeCallingRules(std::vector<Rule>& r) {
+    const auto moto = escapistRules(r);
+    moto(R"(^allows you to click the trait skill to gain charge calling\b.*$)",
+         [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("ChargeCalling", ModType::Flag, 1.0)); });
+    moto(R"(^during charge calling, synthetic troop minions summoned at a time \+(\d+) ?\..*$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("TroopsSummonedAtATime", ModType::Base, std::stod(m[1].str()))); });
+    moto(R"(^\+?([\d.]+)% additional self-destruct damage triggered by self-destruct protocol$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("SelfDestructDamage", ModType::Additional, std::stod(m[1].str()))); });
+    // Fuel War with War: the Main Summon Skill every 0.1 s, past Modularization Skills' cooldown.
+    moto(R"(^triggers the main summon skill on the closest enemy within [\d.]+ ?m every ([\d.]+) ?s$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("FuelWarEvery", ModType::Base, std::stod(m[1].str()))); });
+    moto(R"(^skills triggered this way ignore the cooldown of modularization skills$)",
+         [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("IgnoreModuleCooldown", ModType::Flag, 1.0)); });
+    // Mechanical Parts (owner, 2026-11-10): a chance on each Self-Destruct, picked up at once; each pick-up counts on its
+    // own for 4 s ("recently"), so the stacks are the parts of the last 4 s (Troops.cpp selfDestructRate).
+    moto(R"(^\+?([\d.]+)% chance for a synthetic troop minion to drop 1 mechanical part when it initiates self-destruct protocol\b.*$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MechanicalPartChance", ModType::Base, std::stod(m[1].str()))); });
+    // Unstoppable Wave: for every troop attack, Self-Destruct included.
+    moto(R"(^\+?([\d.]+)% additional minion damage for each mechanical part picked up recently\. stacks up to (\d+) time.*$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+             mod.requiredTags = bit(SkillTag::Minion);
+             mod.per = PerStat{.var = "mechanical parts picked up recently", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+             out.push_back(std::move(mod));
+         });
+    // Guerilla Tactics: on Self-Destruct alone. Its Charge Speed is read but not counted yet (seconds to explode open).
+    moto(R"(^\+?([\d.]+)% additional self-destruct protocol charge speed and \+?([\d.]+)% additional self-destruct protocol damage for each mechanical part collected recently\. stacks up to (\d+) time.*$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             const PerStat per{.var = "mechanical parts picked up recently", .per = 1.0, .maxSteps = std::stod(m[3].str())};
+             Mod speed = make("SelfDestructChargeSpeed", ModType::Additional, std::stod(m[1].str()));
+             speed.per = per;
+             out.push_back(std::move(speed));
+             Mod damage = make("SelfDestructDamage", ModType::Additional, std::stod(m[2].str()));
+             damage.per = per;
+             out.push_back(std::move(damage));
+         });
+    // Heroic Sacrifice (owner, 2026-11-10): whole steps of the troop's Max Life and Energy Shield, no cap.
+    moto(R"(^for every (\d+) max life and max energy shield a synthetic troop minion has, \+?([\d.]+)% additional damage for the self-destruct triggered by self-destruct protocol$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("SelfDestructDamage", ModType::Additional, std::stod(m[2].str()));
+             mod.per = PerStat{.var = "synthetic troop max life and energy shield", .per = std::stod(m[1].str())};
+             out.push_back(std::move(mod));
+         });
+    // Essential Speed: a share of the troop's Attack Speed bonuses as Self-Destruct Damage (Troops.cpp troopSkillMods).
+    moto(R"(^([\d.]+)% of the bonus and additional bonus to minion attack speed is also applied to the bonus and additional bonus of self-destruct protocol damage$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("EssentialSpeed", ModType::Base, std::stod(m[1].str()))); });
+    // Artificial Moon: up the share of the time a part came in the last 4 s.
+    moto(R"(^\+?([\d.]+)% additional minion damage if any mechanical part is picked up recently\..*$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+             mod.requiredTags = bit(SkillTag::Minion);
+             mod.per = PerStat{.var = "mechanical part recently uptime", .per = 1.0, .exact = true};
+             out.push_back(std::move(mod));
+         });
+}
+
+// Thea, Blasphemer (owner, 2026-11-10; docs/review/thea-traits-questions.md 1-6).
+TOB_NOINLINE void addBlasphemerRules(std::vector<Rule>& r) {
+    const auto thea = escapistRules(r);
+    // The Trait Skill again on each Blessing gained: only how fast Desecration builds (the Dummy's Cold Start).
+    thea(R"(^triggers the trait skill and ignores its cooldown when gaining any blessing(?:\. interval: ?([\d.]+) ?s)?$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             out.push_back(make("DesecrationOnBlessing", ModType::Base, m[1].matched ? std::stod(m[1].str()) : 0.3));
+         });
+    // Disgraced Minister: a lone Desecrated dummy has Sacrificial Pawn (+10% additional Erosion Damage taken, a Crowd
+    // Control Effect).
+    thea(R"(^when there are no other enemies within [\d.]+ ?m of the desecrated target, the target gains sacrificial pawn$)",
+         [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("SacrificialPawn", ModType::Flag, 1.0)); });
+    // Tarnished Sage: up all fight on the Desecrated dummy.
+    thea(R"(^\+ ?([\d.]+)% attack and cast speed when dealing damage to a desecrated target(?:\. lasts [\d.]+ ?s)?(?:\. this effect cannot stack)?\.?$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                 Mod mod = make(stat, ModType::Increased, std::stod(m[1].str()));
+                 mod.conditions.push_back({"desecrated"});
+                 out.push_back(std::move(mod));
+             }
+         });
+    // Onset of Depravity: Mountain of Sins (-20% Erosion Resistance) while the Desecrated dummy is under crowd control;
+    // its True Damage never shows on the dummy, so it is a prediction as Ill Omen's (IllOmen.cpp addDepravity).
+    thea(R"(^when a desecrated target is under a crowd control effect, the target gains mountain of sins$)",
+         [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("MountainOfSins", ModType::Flag, 1.0)); });
+    thea(R"(^when inflicting desecration on an elite for the first time, deals true damage equal to ([\d.]+)% of max life$)",
+         [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("DepravityTrueDamage", ModType::Base, std::stod(m[1].str()))); });
+}
+
 } // namespace
+
+// Thea, Incarnation of the Gods (owner, 2026-11-10; docs/review/thea-traits-questions.md 7-11).
+// Rosa's Utmost Devotion (owner, 2026-11-11; docs/review/rosa-unsullied-blade-questions.md 1-5), read whole: Rosa.cpp's
+// Mercury cycle reads them.
+void addRosaRawRules(std::vector<Rule>& r) {
+    const auto rosa = escapistRules(r);
+    // "For every 1000 Max Mana you have, +10% Max Mercury Pts, up to +200%": whole 1000s of Unsealed Max Mana.
+    rosa(R"(^for every (\d+) max mana you have, \+?([\d.]+)% max mercury pts, up to \+?([\d.]+)%$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("MaxMercuryPtsPerMana", ModType::Base, std::stod(m[2].str()));
+             mod.group = m[1].str() + "|" + m[3].str();
+             out.push_back(std::move(mod));
+         });
+    // "Mana can be consumed via methods other than Mystic Mercury. Gains 10% Mercury Pts for every 3000 Mana consumed":
+    // 10% of Max Mercury Pts for each whole 3000 Mana spent, Mystic Mercury's and the skills' costs alike.
+    rosa(R"(^mana can be consumed via methods other than mystic mercury\. gains ([\d.]+)% mercury pts for every (\d+) mana consumed$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("MercuryPtsFromMana", ModType::Base, std::stod(m[1].str()));
+             mod.group = m[2].str();
+             out.push_back(std::move(mod));
+         });
+    // Unsullied Blade at level 5: "While Realm of Mercury exists, +2% additional Attack Speed for every Mercury Baptism cast,
+    // lasts for 8 s, up to 4 stack(s) (multiplies)" (Rosa.cpp baptismSpeed). Group "<seconds>|<stacks>".
+    rosa(R"(^while realm of mercury exists, \+?([\d.]+)% additional attack speed for every mercury baptism cast, lasts for ([\d.]+) ?s, up to (\d+) stacks?(?:\(s\))? \(multiplies\)$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("BaptismAttackSpeed", ModType::Base, std::stod(m[1].str()));
+             mod.group = m[2].str() + "|" + m[3].str();
+             out.push_back(std::move(mod));
+         });
+    // "0.08% additional Elemental Damage for every Mercury Pt you have": one multiplier, by the Pts held (Config
+    // "mercury pts"; the cycle's average, stepped on the Dummy).
+    rosa(R"(^([\d.]+)% additional elemental damage for every mercury pts? you have$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+             mod.damageTypes = bit(DamageType::Fire) | bit(DamageType::Cold) | bit(DamageType::Lightning);
+             mod.per = PerStat{.var = "mercury pts", .per = 1.0, .exact = true};
+             out.push_back(std::move(mod));
+         });
+}
+
+// Read whole before preprocessing (ModParserRaw.cpp), which would split the thresholds and drop Incarnation's numbers.
+void addTheaRawRules(std::vector<Rule>& r) {
+    const auto thea = escapistRules(r);
+    // Prophecy of Revelation's talents read whole (owner, 2026-11-10): "for each stack of Max Focus Blessing" is the max
+    // stacks; "while having at least 10 stack(s) of Tenacity Blessing" a threshold.
+    const auto perMaxFocus = [](Mod mod, const std::smatch& m, int cap) {
+        mod.per = PerStat{.var = "max focus blessing", .per = 1.0, .maxSteps = std::stod(m[cap].str())};
+        return mod;
+    };
+    // Prophet: "+4 Max Frostbite Rating per stack of Max Focus Blessing", the rating applied (as "+N to Max Frostbite Rating").
+    thea(R"(^\+?(\d+) max frostbite rating per stack of max focus blessing\. stacks up to (\d+) times?(?:\(s\))?$)",
+         [perMaxFocus](const std::smatch& m, std::vector<Mod>& out) {
+             out.push_back(perMaxFocus(make("FrostbiteRating", ModType::Base, std::stod(m[1].str())), m, 2));
+         });
+    thea(R"(^\+?(\d+) critical strike rating against frostbitten enemies for each stack of max focus blessing\. stacks up to (\d+) times?(?:\(s\))?$)",
+         [perMaxFocus](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = perMaxFocus(make("CritRating", ModType::Base, std::stod(m[1].str())), m, 2);
+             mod.conditions.push_back({"frostbitten"});
+             out.push_back(std::move(mod));
+         });
+    // The Brave: "100% of Attack Block Chance bonuses also applies to Spell Block Chance while having at least 10 stack(s)
+    // of Tenacity Blessing" (Defence.cpp).
+    thea(R"(^([\d.]+)% of attack block chance bonuses also applies to spell block chance while having at least (\d+) stacks?(?:\(s\))? of tenacity blessing$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("AttackBlockToSpell", ModType::Base, std::stod(m[1].str()));
+             mod.conditions.push_back({"", false, "tenacity blessing", std::stod(m[2].str())});
+             out.push_back(std::move(mod));
+         });
+    // Marksman: "+12% Armor DMG Mitigation Penetration for Projectile Skills if Agility Blessing was consumed recently".
+    thea(R"(^\+?([\d.]+)% armor dmg mitigation penetration for projectile skills if (focus|agility|tenacity) blessing was consumed recently$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("ArmorPenetration", ModType::Base, std::stod(m[1].str()));
+             mod.requiredTags = bit(SkillTag::Projectile);
+             mod.conditions.push_back({m[2].str() + " blessing consumed recently"});
+             out.push_back(std::move(mod));
+         });
+    // "+5% Max Block Ratio while having at least 10 stack(s) of Tenacity Blessing" (block ratio is tracked for defences).
+    thea(R"(^\+?([\d.]+)% max block ratio while having at least (\d+) stacks?(?:\(s\))? of tenacity blessing$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("MaxBlockRatio", ModType::Base, std::stod(m[1].str()));
+             mod.conditions.push_back({"", false, "tenacity blessing", std::stod(m[2].str())});
+             out.push_back(std::move(mod));
+         });
+    // Tenacious Divinity: +38% at 6-9 Tenacity; from 10, +11% a Tenacity stack (one multiplier, up to 17) against an
+    // enemy at Low Life only (the dummy is not, unless something deems it so).
+    thea(R"(^when tenacity blessing is at least at (\d+) stacks?(?:\(s\))?, \+?([\d.]+)% additional damage\. when tenacity blessing is at least at (\d+) stacks?(?:\(s\))?, this effect becomes: deals \+?([\d.]+)% additional damage to enemies at low life for every stack of tenacity blessing\. stacks up to (\d+) times?(?:\(s\))?$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             const double low = std::stod(m[1].str()), high = std::stod(m[3].str());
+             Mod flat = make("Damage", ModType::Additional, std::stod(m[2].str()));
+             flat.conditions.push_back({"", false, "tenacity blessing", low});
+             flat.conditions.push_back({"", true, "tenacity blessing", high});
+             out.push_back(std::move(flat));
+             Mod each = make("Damage", ModType::Additional, std::stod(m[4].str()));
+             each.per = PerStat{.var = "tenacity blessing", .per = 1.0, .maxSteps = std::stod(m[5].str())};
+             each.conditions.push_back({"", false, "tenacity blessing", high});
+             each.conditions.push_back({"enemy at low life"});
+             out.push_back(std::move(each));
+         });
+    // Agile Godhood: +34% additional Attack and Cast Speed at 6-9 Agility; from 10, +4% additional damage an Agility stack
+    // (up to 17) while you are at Low Life.
+    thea(R"(^when agility blessing is at least at (\d+) stacks?(?:\(s\))?, \+?([\d.]+)% additional attack and cast speed\. when agility blessing is at least at (\d+) stacks?(?:\(s\))?, this effect becomes: when at low life, \+?([\d.]+)% additional damage for every stack of agility blessing\. stacks up to (\d+) times?(?:\(s\))?$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             const double low = std::stod(m[1].str()), high = std::stod(m[3].str());
+             for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                 Mod speed = make(stat, ModType::Additional, std::stod(m[2].str()));
+                 speed.conditions.push_back({"", false, "agility blessing", low});
+                 speed.conditions.push_back({"", true, "agility blessing", high});
+                 out.push_back(std::move(speed));
+             }
+             Mod each = make("Damage", ModType::Additional, std::stod(m[4].str()));
+             each.per = PerStat{.var = "agility blessing", .per = 1.0, .maxSteps = std::stod(m[5].str())};
+             each.conditions.push_back({"", false, "agility blessing", high});
+             each.conditions.push_back({"low life"});
+             out.push_back(std::move(each));
+         });
+    // Incarnation: the dummy at Low Life 6.5 s of every 10 s (Skill Effect Duration and Cooldown Recovery Speed count;
+    // SkillDps.cpp incarnationBlend).
+    thea(R"(^upon inflicting damage, deem this enemy to be at low life for ([\d.]+) ?s\. this effect's cooldown for the same enemy: ([\d.]+) ?s$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("IncarnationLowLife", ModType::Base, std::stod(m[1].str()));
+             mod.group = m[2].str();
+             out.push_back(std::move(mod));
+         });
+    // Prophecy of Revelation: all three Blessings needed (the condition reader kept only the last one).
+    thea(R"(^\+?([\d.]+)% additional damage while having tenacity blessing, agility blessing,? and focus blessing$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+             for (const char* f : {"tenacity blessing active", "agility blessing active", "focus blessing active"}) mod.conditions.push_back({f});
+             out.push_back(std::move(mod));
+         });
+    // Prophecy of Shelter (owner, 2026-11-10): Defences only, while the two counts are equal; one multiplier.
+    thea(R"(^\+?([\d.]+)% additional defense per stack of tenacity blessing when the number of tenacity blessing stacks equals the number of focus blessing stacks$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             for (const char* stat : {"Armor", "Evasion", "MaxEnergyShield"}) {
+                 Mod mod = make(stat, ModType::Additional, std::stod(m[1].str()));
+                 mod.per = PerStat{.var = "tenacity blessing", .per = 1.0};
+                 mod.group = "prophecy of shelter";
+                 mod.conditions.push_back({"tenacity equals focus blessing"});
+                 out.push_back(std::move(mod));
+             }
+         });
+    // Divine Realm Power: Movement Speed, tracked.
+    thea(R"(^when defeating an enemy outside the divine realm while the divine realm is active, \+?([\d.]+)% movement speed for [\d.]+ ?s\. stacks up to (\d+) times?(?:\(s\))?$)",
+         [](const std::smatch& m, std::vector<Mod>& out) {
+             Mod mod = make("MovementSpeed", ModType::Increased, std::stod(m[1].str()));
+             mod.per = PerStat{.var = "divine realm movement stacks", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+             out.push_back(std::move(mod));
+         });
+}
 
 void addHeroLineRules(std::vector<Rule>& r) {
     addYougaRules(r);
     addGemmaRules(r);
     addSelenaRules(r);
     addErikaRules(r);
+    addRosaRules(r);
+    addChargeCallingRules(r);
+    addBlasphemerRules(r);
     addEscapistAndDivineshotRules(r);
     addVendettaAndRehanRules(r);
     addSupportAndSentryRules(r);

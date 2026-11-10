@@ -700,6 +700,7 @@ void CalcContext::attackResults() {
 
     addTurbulence();
     addIllOmen();
+    addDepravity();   // IllOmen.cpp
     r.breakdown.add("DPS", std::format("{:.2f} attacks/s, hits {:.4g}, total {:.4g}", r.castsPerSecond, r.hitDps, r.dps));
     fillSheet();
 }

@@ -275,6 +275,7 @@ void CalcContext::ailmentTypeCounts() {
         r.breakdown.add("Ailments", std::format("{} ailment types on the enemy: {}", ailments.size(), list));
     }
     cfg.vars["ailment types"] = static_cast<double>(ailments.size());
+    r.enemyAilments.assign(ailments.begin(), ailments.end());
     // Ailment Termination leaves Freeze out (owner's dummy runs, 2026-11-08; see ModParser canonicalVar).
     cfg.vars["ailment types without freeze"] = static_cast<double>(ailments.size() - ailments.count("Freeze"));
     // Elemental ailments: those of Fire, Cold and Lightning Damage (Trauma is physical, Wilt erosion).

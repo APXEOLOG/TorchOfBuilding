@@ -297,6 +297,14 @@ def _tooltip(el: Tag) -> tuple[str, list[str]]:
     return (name_el.get_text(strip=True) if name_el else "", text_lines(attr) if attr else [])
 
 
+def _prophecy(el: Tag) -> list[str]:
+    """A Legendary Medium node's alternate version, which Prophecy of Revelation (Thea's trait) swaps in on the
+    4th talent page (owner, 2026-11-10): tlidb's tooltip has it in a second block marked "prophecy"."""
+    tip = BeautifulSoup(el.get("data-bs-title", ""), "html.parser")
+    alt = tip.select_one(".mt-2 [data-source=\"attr\"]")
+    return text_lines(alt) if alt and tip.select_one(".prophecy") else []
+
+
 def parse_talent_board(slug: str, html: str) -> dict:
     """A god/goddess talent panel: core talent options and the 7x5 node grid.
 
@@ -330,7 +338,7 @@ def parse_talent_board(slug: str, html: str) -> dict:
         img = circle.find_next_sibling("image")
         name, mods = _tooltip(img) if img else ("", [])
         kind = next((c.replace("talent_type", "") for c in circle.get("class", []) if c.startswith("talent_type")), "")
-        nodes.append({
+        node = {
             "col": col,
             "row": row,
             "required_points": col * POINTS_PER_COLUMN,
@@ -338,7 +346,10 @@ def parse_talent_board(slug: str, html: str) -> dict:
             "type": int(kind) if kind.isdigit() else None,
             "name": name,
             "mods": mods,
-        })
+        }
+        if img and (alt := _prophecy(img)):
+            node["prophecy_mods"] = alt
+        nodes.append(node)
 
     links = []
     for line in svg.select("g.connections > line"):
@@ -483,6 +494,9 @@ def parse_legendary(slug: str, html: str) -> dict:
     # Where each random line ("<A Random Blessing Buff Affix>") sits among the fixed lines on the Normal card: the
     # number of fixed lines above it (first on Lone Walker's Boots, last on Immolating World), as the game orders them.
     random_at: dict[str, int] = {}
+    # How many times the item rolls each random line: Pantheon's Elegy has two "<Random Dirge of the Six Gods and
+    # Lesser Deities>" (owner, 2026-11-11); written only when more than once.
+    random_count: dict[str, int] = {}
     for card in soup.select("div.card"):
         if (card_header(card) or "Normal") != "Normal":
             continue
@@ -493,10 +507,8 @@ def parse_legendary(slug: str, html: str) -> dict:
                 if (text.startswith("<") and text.endswith(">") and text in variants
                         and not el.find_parent("span", attrs={"data-modifier-id": True})):
                     random_at.setdefault(text, above)
+                    random_count[text] = random_count.get(text, 0) + 1
             elif (el.name == "span" and el.has_attr("data-modifier-id") and el.find_parent(class_="tierParent")
-    # How many times the item rolls each random line: Pantheon's Elegy has two "<Random Dirge of the Six Gods and
-    # Lesser Deities>" (owner, 2026-11-11); written only when more than once.
-    random_count: dict[str, int] = {}
                   and not el.find_parent("span", attrs={"data-modifier-id": True})):
                 above += 1
         break
@@ -507,9 +519,10 @@ def parse_legendary(slug: str, html: str) -> dict:
                 options[i:i + 4] = [" ".join(options[i:i + 4])]
     entry = {"slug": slug, "name": h1.get_text(strip=True) if h1 else slug, "variants": variants,
              "implicit": implicit, "lines": lines}
-                    random_count[text] = random_count.get(text, 0) + 1
     if random_at:
         entry["random_at"] = random_at
+    if any(n > 1 for n in random_count.values()):
+        entry["random_count"] = {group: n for group, n in random_count.items() if n > 1}
     pick_one_pair(entry)
     return entry
 
@@ -521,8 +534,6 @@ PICK_ONE_PAIRS = {
     "Unholy_Prayer": ("<Random Blessing>", [("Agility", "+4% Lightning Resistance"), ("Focus", "+4% Cold Resistance"),
                                            ("Tenacity", "+4% Fire Resistance")]),
 }
-    if any(n > 1 for n in random_count.values()):
-        entry["random_count"] = {group: n for group, n in random_count.items() if n > 1}
 
 
 def pick_one_pair(entry: dict) -> None:
@@ -778,6 +789,8 @@ def cmd_slates(f: Fetcher) -> None:
         for r in table["rows"]:
             god = _cell(r, "Type") or "Other"
             text = _cell(r, "Affix Effect")
+            if "Source:Hero Trait" in text:   # Prophecy of Revelation's talents: board nodes, not slates (owner)
+                continue
             m = re.match(r"\[([^\]]+)\]\s*(.*)$", text, re.S)
             label, effect = (m.group(1), m.group(2)) if m else ("", text)
             kind = {"Micro Talent": "micro", "Medium Talent": "medium",

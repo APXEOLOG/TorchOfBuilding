@@ -31,6 +31,75 @@ Mod blessingSource(const std::string& stat, const std::string& trigger = {}, dou
     return mod;
 }
 
+// Prophecy of Revelation's Blessing talents (owner, 2026-11-10; docs/review/thea-prophecy-of-revelation-questions.md 8):
+// spends take one stack each, back as fast as the build's gains bring them (Blessings.cpp blessingStacks).
+TOB_NOINLINE void addBlessingSpendRules(std::vector<Rule>& r) {
+    // Marksman: "There is a 50% chance to consume 1 stack of Agility Blessing when casting a Projectile Skill".
+    r.push_back(Rule{re(R"(^there is a ([\d.]+)% chance to consume (\d+) stacks? of (focus|agility|tenacity) blessing when casting an? (\w+) skill$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string& error) {
+                         const auto tag = skillTagFromString(m[4].str());
+                         if (!tag) {
+                             error = "unknown skill tag '" + m[4].str() + "'";
+                             return false;
+                         }
+                         Mod mod = make("BlessingConsumePerCast", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str()));
+                         mod.group = capitalised(m[3].str());
+                         mod.requiredTags = bit(*tag);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Bonuses on the casts that spend a stack: "+140% Critical Strike Rating when a Projectile Skill consumes Agility
+    // Blessing", "90% of Multistrike Chance also applies to Attack Damage bonuses when an Attack Skill consumes Agility
+    // Blessing". Group "<Type>|<stat>|<scaling var>"; Blessings.cpp adds them for the share of casts that spend one.
+    r.push_back(Rule{re(R"(^\+?([\d.]+)% critical strike rating when an? (\w+) skill consumes (focus|agility|tenacity) blessing$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string& error) {
+                         const auto tag = skillTagFromString(m[2].str());
+                         if (!tag) {
+                             error = "unknown skill tag '" + m[2].str() + "'";
+                             return false;
+                         }
+                         Mod mod = make("BlessingSpendBonus", ModType::Base, std::stod(m[1].str()));
+                         mod.group = capitalised(m[3].str()) + "|CritRating|";
+                         mod.requiredTags = bit(*tag);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([\d.]+)% of multistrike chance also applies to attack damage bonuses when an attack skill consumes (focus|agility|tenacity) blessing$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("BlessingSpendBonus", ModType::Base, std::stod(m[1].str()) / 100.0);
+                         mod.group = capitalised(m[2].str()) + "|Damage|multistrike chance";
+                         mod.requiredTags = bit(SkillTag::Attack);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Assassin: "While having Lucky Damage, consumes 1 stack of Agility Blessing every 4s, making Hit Damage Very Lucky
+    // for the next 4s". The value is the period.
+    r.push_back(Rule{re(R"(^while having lucky damage, consumes 1 stacks? of (focus|agility|tenacity) blessing every ([\d.]+) ?s, making hit damage very lucky for the next [\d.]+ ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("BlessingVeryLucky", ModType::Base, std::stod(m[2].str()));
+                         mod.group = capitalised(m[1].str());
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // The Brave: "When casting a Warcry Skill, gains 1 stack of Tenacity Blessing for each enemy affected": the dummy's
+    // count plus the minimum number of enemies affected, on each Warcry cast (Blessings.cpp).
+    r.push_back(Rule{re(R"(^when casting a warcry skill, gains? (\d+) stacks? of (focus|agility|tenacity) blessing for each enemy affected$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(blessingSource(capitalised(m[2].str()) + "BlessingSourceWarcry", "warcry", 1.0, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Bladerunner: "Gains max stacks of Agility Blessing and +6% additional Attack Speed for 4s upon reaching Max
+    // Multistrike Count": every Multistrike chain ends at its max count (owner, 2026-10-30), so both come once a chain.
+    r.push_back(Rule{re(R"(^gains max stacks of (focus|agility|tenacity) blessing and \+?([\d.]+)% additional attack speed for ([\d.]+) ?s upon reaching max multistrike count$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(blessingSource(capitalised(m[1].str()) + "BlessingSourceMultistrike", "chain", 1.0, 0.0));
+                         Mod speed = make("MultistrikeMaxSpeed", ModType::Base, std::stod(m[2].str()));
+                         speed.group = m[3].str();
+                         out.push_back(std::move(speed));
+                         return true;
+                     }});
+}
+
 // Numbed and Ignite stacks, Blur from moving, Blessing sources and consumption.
 TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
     // Electric Punishment: "+16% additional damage to Numbed enemies. For every stack of Numbed the enemy has,
@@ -95,7 +164,7 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                              R"(when casting an? (?:\w+ )?skill|)"
                              R"(when casting this skill|per [\d.]+ ?s while standing still|per second when at full life)$)");
                          static const Re kOffDummy = re(
-                             R"(^(on defeat|on taking damage|when taking (?:\w+ )?damage|when blocking|when regaining|)"
+                             R"(^(on defeat|on taking damage|when taking (?:\w+ )?damage|when blocking|)"
                              R"(if you have blocked recently|after taking a hit.*|)"
                              R"(every [\d.]+ ?s if you have blocked recently|)"
                              // ASSUMED: a dummy test has no Barrier unless a skill grants one; the Config can set stacks.
@@ -105,10 +174,17 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                              {re(R"(^upon inflicting damage to a frostbitten enemy$)"), "Frostbite"},
                              {re(R"(^when reaping$)"), "Reaping"},
                              {re(R"(^when consuming spell burst$)"), "SpellBurst"},
+                             // Prophecy of Revelation (owner, 2026-11-10): gains on hits held at max on the dummy, their
+                             // rate worked out for the Dummy's Cold Start; each needs the enemy to have the ailment.
+                             {re(R"(^when dealing damage to ignited enemies$)"), "Ignited"},
+                             {re(R"(^when dealing damage to an? numbed enemy$)"), "Numbed"},
+                             {re(R"(^when hitting an enemy with elemental ailments$)"), "ElementalAilment"},
                          };
-                         static const Re kHit = re(R"(^(when hitting an enemy|upon inflicting damage.*|upon dealing damage|on hit)$)");
+                         static const Re kHit = re(R"(^(when hitting an enemy.*|upon inflicting damage.*|upon dealing damage|on hit|)"
+                                                   R"(when dealing damage to .+)$)");
                          static const Re kCast = re(R"(^when casting (an? (?:\w+ )?skill|this skill)$)");
                          static const Re kEvery = re(R"(^per ([\d.]+) ?s while standing still$)");
+                         static const Re kManaConsumed = re(R"(^for every ([\d.]+)% mana consumed$)");
                          const double chance = m[1].matched ? std::stod(m[1].str()) / 100.0 : 1.0;
                          const double stacks = m[2].matched && m[2].str() != "a " ? std::stod(m[2].str()) : 1.0;
                          const std::string name = capitalised(m[3].str());
@@ -120,6 +196,22 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                          else if (rxMatch(trigger, kCast)) rate = "cast";
                          else if (rxMatch(trigger, tm, kEvery)) rate = "every " + tm[1].str();
                          else if (trigger == "per second when at full life") rate = "every 1";
+                         // Regain (owner, 2026-11-10): on a hit, at most once a Regain Interval (Blessings.cpp).
+                         else if (trigger == "upon regaining" || trigger == "when regaining") rate = "regain";
+                         // "for every 10% Mana consumed": the Mana the build spends a second (Blessings.cpp).
+                         else if (rxMatch(trigger, tm, kManaConsumed)) rate = "mana " + tm[1].str();
+                         // A Projectile Skill hitting a distant enemy: its hits, while the Config says the dummy is distant.
+                         if (trigger == "when a projectile skill hits a distant enemy") {
+                             Mod mod = blessingSource(name + "BlessingSource", "hit", chance, stacks);
+                             mod.requiredTags = bit(SkillTag::Projectile);
+                             mod.conditions.push_back({"distant"});
+                             out.push_back(std::move(mod));
+                             return true;
+                         }
+                         if (rate == "regain" || rate.starts_with("mana ")) {
+                             out.push_back(blessingSource(name + "BlessingSource", rate, chance, stacks));
+                             return true;
+                         }
                          for (const auto& [pattern, need] : kNeeds)
                              if (rxMatch(trigger, pattern)) {
                                  out.push_back(blessingSource(name + "BlessingSource" + need, rate, chance, stacks));
@@ -257,6 +349,7 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                          out.push_back(std::move(mod));
                          return true;
                      }});
+    addBlessingSpendRules(r);
 }
 
 // Thea and Blessing-linked gear, God's Boon, the Shotgun Effect, Demolisher, Steep Strike, Channelling, Pactspirit

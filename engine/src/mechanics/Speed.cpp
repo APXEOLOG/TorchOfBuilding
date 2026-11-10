@@ -39,11 +39,8 @@ void CalcContext::mobilitySkills() {
             castTime = speed > 0.0 ? 1.0 / speed : 0.0;
         }
         mobilityInterval = kRecentlySeconds;
-        const bool byHand = !tangled && !s.autoCast &&
-                            std::none_of(db.mods().begin(), db.mods().end(), [&](const Mod& b) {
-                                return b.stat == "BlessingTrigger" && b.value > 0.0 && db.applies(b, ctx);
-                            });
-        if (byHand) loopShare = std::max(0.0, 1.0 - castTime / mobilityInterval);
+        const bool byHand = mainCastByHand();
+        if (byHand) loopShare = std::max(0.0, loopShare - castTime / mobilityInterval);
         if (attack) cfg.flags["used attack mobility skill recently"] = true;
         r.breakdown.add("Speed", std::format("{} cast every {:g} s for its effects: {:.3f} s each, the main skill keeps "
                                              "{:.1f}% of the time{}", m.name, mobilityInterval, castTime, loopShare * 100.0,
@@ -63,6 +60,14 @@ void CalcContext::mobilitySkills() {
         if ((s.tags & bit(SkillTag::Mobility)) && castsPerSecond) recent = std::max(recent, *castsPerSecond * kRecentlySeconds);
         cfg.vars["mobility skills cast recently"] = recent;
     }
+}
+
+// You cast or attack with the main skill yourself: not Tangled, not cast by Clockwork Core or an Activation Medium (other
+// than Still Attack and Motionless), not by a Blessing trigger (owner).
+bool CalcContext::mainCastByHand() {
+    return !tangled && !s.autoCast && std::none_of(db.mods().begin(), db.mods().end(), [&](const Mod& b) {
+        return b.stat == "BlessingTrigger" && b.value > 0.0 && db.applies(b, ctx);
+    });
 }
 
 // --- Speed and projectiles ---------------------------------------------------------------------

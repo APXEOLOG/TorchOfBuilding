@@ -219,6 +219,18 @@ const std::vector<Rule>& vigilantRules() {
 
 // Iris's Vigilant Breeze, and Shamed, Ruinous Star and Heart of the Storm.
 TOB_NOINLINE std::optional<ParseResult> rawHeroLines(const std::string& whole, std::smatch& nm, const std::string& source, ParseResult& result) {
+    static const std::vector<Rule> thea = [] {
+        std::vector<Rule> r;
+        addTheaRawRules(r);
+        addRosaRawRules(r);
+        return r;
+    }();
+    for (const Rule& rule : thea)
+        if (rxMatch(whole, nm, rule.pattern)) {
+            result.ok = rule.build(nm, result.mods, result.error);
+            for (Mod& mod : result.mods) mod.source = std::string(source);
+            return result;
+        }
     for (const Rule& rule : vigilantRules())
         if (rxMatch(whole, nm, rule.pattern)) {
             result.ok = rule.build(nm, result.mods, result.error);

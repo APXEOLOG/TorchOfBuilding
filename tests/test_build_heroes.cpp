@@ -2111,3 +2111,202 @@ TEST_CASE("Lightning Shadow: Electrify at max, Feline Figure, Charging Equation,
     CHECK(hit({electrify, numb, dazzling, speed, wild, "+50% additional Movement Speed"}) == Approx(plain * (1.0 + 0.05 * 1.196)));
     CHECK(hit({electrify, numb, dazzling, speed, wild}, {{"electrify stacks", 0}}) == Approx(plain * 1.05));
 }
+
+// Rosa, High Court Chariot (owner, 2026-11-10; docs/review/rosa-high-court-chariot-questions.md 1-6): the Holy Domain
+// up all fight, Murderous Intent at its max 100, the dummy 5 enemies; on the Cold Start both come from none.
+TEST_CASE("Holy Domain: up by default, Murderous Intent at max, Unbreakable Stand, Divine Intervention, Cold Start") {
+    const char* domain = "When having at least 15 Murderous Intent, you can cast the Trait Skill and consume 15 Murderous Intent to "
+                         "create a Holy Domain centered around you and pull enemies within 8 m inside";
+    const char* regen = "Restores 4 Murderous Intent per second";
+    const char* inside = "While inside the Holy Domain, +44% additional damage";
+    const char* stand = "+10% additional damage for each enemy in the Holy Domain, up to +90% additional damage";
+    const char* divine = "For every 1 Murderous Intent you currently have, 0.58% additional damage dealt to enemies in the Holy Domain "
+                         "and +1% Murderous Intent restoration";
+    const char* invuln = "+2% Murderous Intent restoration for every 1% Block Ratio";
+    auto run = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object(), bool off = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        if (off) build["config"]["flags_off"] = {"inside the holy domain"};
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    for (const char* line : {domain, regen, inside, stand, divine, invuln}) {
+        INFO(line);
+        const ParseResult p = parseModLine(line);
+        CHECK(p.ok);
+        CHECK_FALSE(p.inert);
+    }
+    const double plain = run({domain, regen}).hitDps;
+    CHECK(run({domain, regen, inside}).hitDps == Approx(plain * 1.44));
+    CHECK(run({domain, regen, inside}, {}, true).hitDps == Approx(plain));   // Config: not inside
+    CHECK(run({inside}).hitDps == Approx(run({}).hitDps));                    // no Domain without the Trait Skill
+    CHECK(run({domain, regen, stand}).hitDps == Approx(plain * 1.5));         // the dummy is 5 enemies
+    CHECK(run({domain, regen, divine}).hitDps == Approx(plain * 1.58));       // 100 Murderous Intent
+    CHECK(run({domain, regen, divine}, {{"murderous intent", 50.0}}).hitDps == Approx(plain * 1.29));
+    // Cold Start: 15 at 4 a second casts the Domain at 3.75 s.
+    auto ramp = [](const SkillDpsResult& r, const std::string& var) {
+        for (const ColdRamp& c : r.coldRamps)
+            if (c.var == var) return c.perSecond;
+        return 0.0;
+    };
+    CHECK(ramp(run({domain, regen}), "holy domain up") == Approx(1.0 / 3.75));
+    CHECK(ramp(run({domain, regen}), "murderous intent") == Approx(100.0 / (3.75 + 25.0)));   // then 100 more
+    // Divine Intervention's +1% a Murderous Intent: b = 4, k = 0.04; ln(1.15) / 0.04 to cast, ln(2) / 0.04 to refill.
+    const SkillDpsResult cold = run({domain, regen, divine});
+    CHECK(ramp(cold, "holy domain up") == Approx(0.04 / std::log(1.15)));
+    CHECK(ramp(cold, "murderous intent") == Approx(100.0 / (std::log(1.15) / 0.04 + std::log(2.0) / 0.04)));
+    // Improvision (owner: some self damage can be blocked): Config "improvision stacks", 0 unless set, +20% each up to 4.
+    const char* improvision = "When Blocking in the Holy Domain, +20% additional damage for 10s, up to +80%";
+    CHECK(run({domain, regen, improvision}).hitDps == Approx(plain));
+    CHECK(run({domain, regen, improvision}, {{"improvision stacks", 2.0}}).hitDps == Approx(plain * 1.4));
+    CHECK(run({domain, regen, improvision}, {{"improvision stacks", 9.0}}).hitDps == Approx(plain * 1.8));
+    // Whirlwind Advance: Movement Speed, tracked while the Config says you entered or left the Domain recently.
+    const ParseResult whirl = parseModLine("+50% Movement Speed for 8 s after entering or leaving the Holy Domain");
+    REQUIRE(whirl.ok);
+    CHECK(whirl.mods.at(0).stat == "MovementSpeed");
+    CHECK(whirl.mods.at(0).conditions.at(0).flag == "entered or left the holy domain recently");
+    // Invulnerability at the base 30% Block Ratio: +60% restoration, 6.4 a second.
+    CHECK(ramp(run({domain, regen, invuln}), "holy domain up") == Approx(6.4 / 15.0));
+}
+
+// Desperation's No Guard (owner, 2026-11-10; rosa-high-court-chariot-questions.md 7-10): +10% additional damage taken a
+// channeled stack lost (2, more with Max Channeled Stacks), x (1 + 2.8% a 1% Block Ratio) on the sheet; on you it counts
+// for Defences only.
+TEST_CASE("Desperation: No Guard on the dummy from the channeled stacks lost and your Block Ratio, and on you") {
+    const char* domain = "When having at least 15 Murderous Intent, you can cast the Trait Skill and consume 15 Murderous Intent to "
+                         "create a Holy Domain centered around you and pull enemies within 8 m inside";
+    const char* channel = "Trait Skills can be continuously channeled. During this time, the Holy Domain moves with the player, and no "
+                          "Murderous Intent is consumed while channeling. Max channeled stacks: 2";
+    const char* noGuard = "At max channeled stacks, loses all channeled stacks and casts Holy Domain again. Inflicts No Guard on all "
+                          "units in the Holy Domain. No Guard lasts for 8s";
+    const char* ratio = "For every 1% Block Ratio, 2.8% additional No Guard Effect for enemies and -1.2% additional No Guard Effect on you";
+    auto build = [](std::initializer_list<const char*> lines) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        b["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        return loadBuild(attackData(), b);
+    };
+    for (const char* line : {channel, noGuard, ratio}) {
+        INFO(line);
+        CHECK(parseModLine(line).ok);
+        CHECK_FALSE(parseModLine(line).inert);
+    }
+    const double plain = calculateMainSkillDps(build({domain, channel})).hitDps;
+    // Test Bolt is cast by hand: the channel (0.165 s a stack lost) every 8 s takes its time (owner, 2026-11-10).
+    const double two = 1.0 - 2.0 * 0.165 / 8.0, three = 1.0 - 3.0 * 0.165 / 8.0;
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard})).dps / calculateMainSkillDps(build({domain, channel})).dps ==
+          Approx(1.2 * two));
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard})).hitDps == Approx(plain * 1.2 * two));
+    // Block Ratio 30% (base): x (1 + 84%).
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard, ratio})).hitDps == Approx(plain * (1.0 + 0.2 * 1.84) * two));
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard, ratio, "+15% Block Ratio"})).hitDps ==
+          Approx(plain * (1.0 + 0.2 * (1.0 + 0.028 * 45.0)) * two));
+    // A third stack lost: 30%, and a longer channel.
+    const char* more = "+1 Max Channeled Stacks";
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard, more})).hitDps == Approx(plain * 1.3 * three));
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard, more})).dps / calculateMainSkillDps(build({domain, channel, more})).dps ==
+          Approx(1.3 * three));
+    // A triggered main skill keeps going while you channel.
+    const char* trigger = "Triggers a Main Skill once every 0.5 s while having at least 20 Max Blessing Stack(s). The interval is "
+                          "affected by Cast Speed";
+    CHECK(calculateMainSkillDps(build({domain, channel, noGuard, trigger})).dps /
+              calculateMainSkillDps(build({domain, channel, trigger})).dps == Approx(1.2));
+    // On you: Defences only, +20% x (1 - 36%) at 30% Block Ratio.
+    const Defences without = calculateDefences(build({domain, channel}));
+    const Defences with = calculateDefences(build({domain, channel, noGuard, ratio}));
+    CHECK(with.fireEhp.taken == Approx(without.fireEhp.taken * (1.0 + 0.2 * (1.0 - 0.012 * 30.0))));
+}
+
+TEST_CASE("Dance of the Deep: a Terra skill other than the Main Terra Skill deals no damage") {
+    // "Non-Main Terra Skill cannot deal damage": a second Terra skill ticked for Full DPS adds nothing; other skills still do.
+    auto full = [](std::initializer_list<const char*> lines, const std::string& second) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Terra";
+        build["skills"]["active"] = {{{"name", "Test Terra"}}, {{"name", second}, {"full_dps", true}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateFullDps(attackData(), build);
+    };
+    const char* line = "Non-Main Terra Skill cannot deal damage";
+    REQUIRE(parseModLine(line).ok);
+    CHECK_FALSE(parseModLine(line).inert);
+    const FullDpsResult without = full({}, "Test Star"), with = full({line}, "Test Star");
+    REQUIRE(without.parts.size() == 2);
+    CHECK(without.parts[1].dps > 0.0);
+    CHECK(with.parts[1].dps == 0.0);
+    CHECK(with.parts[0].dps == Approx(without.parts[0].dps));
+    CHECK(full({line}, "Test Bolt").parts[1].dps > 0.0);
+}
+
+TEST_CASE("Rosa's Utmost Devotion: Max Mercury Pts, Pts from Mana spent, costs, the per-Pt damage; Baptism's Attack Speed") {
+    // Owner, 2026-11-11 (docs/review/rosa-unsullied-blade-questions.md): +10% Max Mercury Pts for each whole 1000 Unsealed
+    // Max Mana; filling as without it (10 Pts for 10% Mana, then 5); 10% of Max Pts for each whole 3000 Mana spent
+    // (Mystic's and the costs); the costs eat into Mystic's Mana; the per-Pt damage is one multiplier by the Pts held.
+    const char* realm = "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes 30 Mercury "
+                        "Pts every second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again";
+    const char* baptism = "Inside Realm of Mercury, selects the enemy with the highest rarity that took damage from you recently and "
+                          "records 20% of the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every 0.5 s, it casts "
+                          "Mercury Baptism on all enemies within it and gains 5 Mercury Pts";
+    const char* maxPts = "For every 1000 Max Mana you have, +10% Max Mercury Pts, up to +200%";
+    const char* fromMana = "Mana can be consumed via methods other than Mystic Mercury. Gains 10% Mercury Pts for every 3000 Mana consumed";
+    const char* perPt = "0.1% additional Elemental Damage for every Mercury Pt you have";
+    for (const char* line : {maxPts, fromMana, perPt, "The cost is fixed at 0 when Mana is lower than 10%",
+                             "While Realm of Mercury exists, +2% additional Attack Speed for every Mercury Baptism cast, lasts for 8 s, up "
+                             "to 4 stack(s) (multiplies)"}) {
+        INFO(line);
+        CHECK(parseModLine(line).ok);
+        CHECK_FALSE(parseModLine(line).inert);
+    }
+    auto rosa = [&](std::initializer_list<const char*> more, const nlohmann::json& vars) {
+        std::vector<const char*> lines = {"Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury", realm, baptism};
+        lines.insert(lines.end(), more);
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", lines}};
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // 2500 Unsealed Max Mana: +20%, 120 Pts: 10 attacks at 10 Pts and 4 at 5; Realm drains 30 - 2 x 5 = 20 a second, 6 s.
+    const SkillDpsResult a = rosa({maxPts, perPt}, {{"max mana", 2500.0}});
+    CHECK(a.mercuryPtsMax == Approx(120.0));
+    CHECK(a.realmUptime == Approx(6.0 / (6.0 + 14.0 / a.castsPerSecond)).epsilon(0.05));
+    // 6000: +60%, 160 Pts; each whole 3000 spent gives 16: 10 attacks (100 + 32), then 6 at 5. Realm 8 s.
+    const SkillDpsResult b = rosa({maxPts, fromMana}, {{"max mana", 6000.0}});
+    CHECK(b.mercuryPtsMax == Approx(160.0));
+    CHECK(b.realmUptime == Approx(8.0 / (8.0 + 16.0 / b.castsPerSecond)).epsilon(0.05));
+    // Without the Mana's Pts: 10 + 12 attacks.
+    const SkillDpsResult c = rosa({maxPts}, {{"max mana", 6000.0}});
+    CHECK(c.realmUptime == Approx(8.0 / (8.0 + 22.0 / c.castsPerSecond)).epsilon(0.05));
+    // The Pts row for the Dummy: one cycle from a Mystic phase's start, 0 at first and at the max when Realm begins; its
+    // average is what the calculation used.
+    REQUIRE_FALSE(a.mercuryCycle.empty());
+    CHECK(a.mercuryCycle.front() == 0.0f);
+    CHECK(*std::ranges::max_element(a.mercuryCycle) == Approx(120.0).epsilon(0.01));   // the frame after Realm begins
+    double mean = 0.0;
+    for (float v : a.mercuryCycle) mean += v;
+    CHECK(a.mercuryPtsHeld == Approx(mean / static_cast<double>(a.mercuryCycle.size())).epsilon(0.03));
+    // Per Pt: one multiplier on Elemental damage, from the Pts held (set here).
+    const char* lightning = "Converts 100% of Physical Damage to Lightning Damage";
+    const nlohmann::json held = {{"mercury pts", 100.0}, {"realm of mercury uptime", 30.0}};
+    CHECK(rosa({lightning, perPt}, held).hitDps == Approx(rosa({lightning}, held).hitDps * 1.1));
+    // Cold Start: Realm's uptime ramps from 0 over the first Mystic fill.
+    const auto ramp = std::ranges::find_if(a.coldRamps, [](const ColdRamp& r) { return r.var == "realm of mercury uptime"; });
+    REQUIRE(ramp != a.coldRamps.end());
+    CHECK(ramp->held == Approx(a.realmUptime * 100.0));
+    CHECK(ramp->perSecond > 0.0);
+    // Unsullied Blade at level 5: Baptism's stacks raise Attack Speed over the cycle, none with Realm never up.
+    const char* speed = "While Realm of Mercury exists, +2% additional Attack Speed for every Mercury Baptism cast, lasts for 8 s, up to 4 "
+                        "stack(s) (multiplies)";
+    CHECK(rosa({speed}, {}).castsPerSecond > rosa({}, {}).castsPerSecond);
+    CHECK(rosa({speed}, {}).castsPerSecond < rosa({"+8.3% additional Attack Speed"}, {}).castsPerSecond);
+    CHECK(rosa({speed}, {{"realm of mercury uptime", 0.0}}).castsPerSecond ==
+          Approx(rosa({}, {{"realm of mercury uptime", 0.0}}).castsPerSecond));
+}
