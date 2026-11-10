@@ -151,6 +151,55 @@ void checkRolllessImport(const CraftData& data, const nlohmann::json& ids) {
 
 // Unholy Prayer rolls one Blessing's pair with its own resistance (owner, 2026-11-09): its Focus lines' ids name the
 // legendary and pick the Focus pair, once.
+// Pantheon's Elegy (owner, 2026-11-11): one Six Gods Dirge and two Six Gods and Lesser Deities Dirges, each
+// picked from a list beside its line; a Dirge on one line is greyed on the others. A Corroded Dirge shows its
+// extra line (the Corroded list pairs them).
+void checkPantheonsElegy(const CraftData& data) {
+    const nlohmann::json elegy = {{"slot", "Belt"}, {"name", "Pantheon's Elegy"},
+                                  {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "Pantheon's Elegy"}}}}}};
+    CraftDialog dialog(data, "Belt", elegy);
+    // The six Gods' list, then the two lists with the Lesser Deities too.
+    QListWidget* gods = nullptr;
+    std::vector<QListWidget*> lesser;
+    for (QListWidget* l : dialog.findChildren<QListWidget*>("legendaryChoiceList"))
+        if (l->count() == 6) gods = l;
+        else if (l->count() == 24) lesser.push_back(l);
+    const nlohmann::json made = dialog.item();
+    QStringList dirges;
+    for (const auto& l : made["lines"])
+        if (QString::fromStdString(l.get<std::string>()).endsWith("'s Dirge")) dirges << QString::fromStdString(l.get<std::string>());
+    const bool three = gods && lesser.size() == 2 && dirges.size() == 3 &&
+                       QSet<QString>(dirges.begin(), dirges.end()).size() == 3;
+    bool greyed = false, picked = false;
+    if (gods && lesser.size() == 2) {
+        const QString held = gods->currentItem() ? gods->currentItem()->text() : QString();
+        const auto same = lesser[0]->findItems(held, Qt::MatchExactly);
+        greyed = !same.isEmpty() && !(same[0]->flags() & Qt::ItemIsEnabled);
+        lesser[0]->setCurrentRow(lesser[0]->count() - 1);   // Alchemist's Dirge
+        QApplication::processEvents();
+        picked = dialog.item()["lines"].dump().find("Alchemist's Dirge") != std::string::npos &&
+                 !(lesser[1]->item(lesser[1]->count() - 1)->flags() & Qt::ItemIsEnabled);
+    }
+    check(three && greyed && picked,
+          "Pantheon's Elegy shows three Dirge lines, each with its list; a Dirge on one line is greyed on the others");
+    nlohmann::json corroded = elegy;
+    corroded["craft"]["corrosion"] = "arrogance";
+    corroded["craft"]["legendary"]["choices"] = {
+        {{"group", "<Random Dirge of the Six Gods>"}, {"index", 3}, {"corroded", true}, {"values", {20}}}};
+    CraftDialog war(data, "Belt", corroded);
+    const std::string lines = war.item()["lines"].dump();
+    check(lines.find("God of War's Dirge") != std::string::npos &&
+              lines.find("+20% additional damage on Critical Strike") != std::string::npos,
+          "a Corroded Dirge comes with its extra line (God of War's: +20% additional damage on Critical Strike)");
+    if (const char* shot = env("TOB_ELEGY_SHOT")) {   // dev: the Crafter on the second Dirge line
+        dialog.selectLegendaryLine(5);
+        dialog.resize(1000, 900);
+        dialog.show();
+        for (int k = 0; k < 3; ++k) QApplication::processEvents();
+        dialog.grab().save(shot);
+    }
+}
+
 void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
     const std::string prayer =
         "|   +equip+2+PageId [-1]\n"
@@ -166,6 +215,7 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
     check(prayed.size() == 1 && prayed[0].notes.empty() && prayerChoices.size() == 1 &&
               prayerChoices[0].value("group", "") == "<Random Blessing>" && prayerChoices[0].value("index", -1) == 1,
           "a game-log Unholy Prayer is its one Blessing pair (Focus)");
+    checkPantheonsElegy(data);   // another legendary's random lines: three Dirges in the Crafter
 }
 
 // "[+1 Max Youga Count in the Universe]" (owner, 2026-11-10): with the three picks made, a fourth trait reachable
@@ -692,9 +742,9 @@ int main(int argc, char* argv[]) {
                     CraftDialog world(data, "Amulet", it);
                     const QStringList lines = world.legendaryBoardLines();
                     world.selectLegendaryLine(static_cast<int>(lines.size()) - 1);
-                    QComboBox* pick = nullptr;   // the random line's choice: shown with its line
-                    for (QComboBox* c : world.findChildren<QComboBox*>())
-                        if (c->findText("+(6", Qt::MatchStartsWith) >= 0) pick = c;
+                    QListWidget* pick = nullptr;   // the random line's choices: shown with its line
+                    for (QListWidget* c : world.findChildren<QListWidget*>("legendaryChoiceList"))
+                        if (!c->findItems("+(6", Qt::MatchStartsWith).isEmpty()) pick = c;
                     const bool pickShown = pick && pick->isVisibleTo(&world);
                     world.selectLegendaryLine(1);
                     const bool pickHidden = pick && !pick->isVisibleTo(&world);

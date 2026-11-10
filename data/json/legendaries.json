@@ -16841,6 +16841,9 @@
   "random_at": {
    "<Random Dirge of the Six Gods>": 3,
    "<Random Dirge of the Six Gods and Lesser Deities>": 3
+  },
+  "random_count": {
+   "<Random Dirge of the Six Gods and Lesser Deities>": 2
   }
  }
 }

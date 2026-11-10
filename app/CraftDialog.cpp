@@ -23,6 +23,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStackedWidget>
+#include <QListWidget>
 #include <QStandardItemModel>
 #include <QTabBar>
 #include <QTimer>
@@ -1682,6 +1683,104 @@ void CraftDialog::forEachLegendaryLine(const std::function<void(std::size_t)>& f
     for (; next < legendaryChoices_.size(); ++next) random(legendaryChoices_[next]);
 }
 
+// One random line ("<You have a random Lv. 20 Precise Bonus Damage Aura>"): pick which one the item rolled, from a
+// list beside its roll. A "<group> Corroded" list twice as long as the group pairs each option with its corroded line
+// (Pantheon's Elegy: "God of Might's Dirge", "+(15–20)% additional Skill Area"); a Corroded pick shows both.
+void CraftDialog::addLegendaryChoice(const nlohmann::json& legendary, const std::string& group, const nlohmann::json& saved) {
+    const nlohmann::json variants = legendary.value("variants", nlohmann::json::object());
+    const nlohmann::json options = variants.value(group, nlohmann::json::array());
+    const nlohmann::json corrodedList = variants.value(group + " Corroded", nlohmann::json::array());
+    const bool paired = !options.empty() && corrodedList.size() == 2 * options.size();
+    ChoiceRow choice{group, new QComboBox, new RollEditor, new QCheckBox("Corroded"), !corrodedList.empty(),
+                     legendary.value("random_at", nlohmann::json::object()).value(group, 0), new QListWidget};
+    for (const auto& option : options) {
+        choice.pick->addItem(qs(option.get<std::string>()));
+        choice.list->addItem(qs(option.get<std::string>()));
+    }
+    int index = saved.value("index", -1);
+    if (index < 0) {   // a new line: the first option no other line holds
+        index = 0;
+        for (int o = 0; o < choice.pick->count(); ++o) {
+            const bool held = std::any_of(legendaryChoices_.begin(), legendaryChoices_.end(),
+                                          [&](const ChoiceRow& c) { return c.pick->currentText() == choice.pick->itemText(o); });
+            if (!held) {
+                index = o;
+                break;
+            }
+        }
+    }
+    choice.pick->setCurrentIndex(std::clamp(index, 0, std::max(0, choice.pick->count() - 1)));
+    choice.list->setCurrentRow(choice.pick->currentIndex());
+    choice.corroded->setChecked(saved.value("corroded", false));
+    choice.corroded->setEnabled(!corrodedList.empty());
+    auto show = [choice, options, corrodedList, paired](const std::vector<double>& values) {
+        const int i = choice.pick->currentIndex();
+        QString text;
+        if (choice.corroded->isChecked() && paired && i >= 0 && 2 * i + 1 < static_cast<int>(corrodedList.size()))
+            text = qs(corrodedList[2 * i].get<std::string>()) + " | " + qs(corrodedList[2 * i + 1].get<std::string>());
+        else if (choice.corroded->isChecked() && !paired && i >= 0 && i < static_cast<int>(corrodedList.size()))
+            text = qs(corrodedList[i].get<std::string>());
+        else if (i >= 0 && i < static_cast<int>(options.size()))
+            text = qs(options[i].get<std::string>());
+        choice.roll->setText(text, values);
+    };
+    show(toValues(saved.value("values", nlohmann::json::array())));
+    auto* head = new QWidget;
+    auto* row = new QHBoxLayout(head);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(new QLabel(qs(group.substr(1, group.size() - 2))));
+    row->addSpacing(12);
+    row->addWidget(choice.corroded);
+    choice.pick->hide();   // the list under the roll picks; the box keeps the choice
+    row->addWidget(choice.pick);
+    row->addStretch();
+    choice.list->setObjectName("legendaryChoiceList");
+    choice.list->setMinimumWidth(280);
+    const int rowHeight = std::max(18, choice.list->sizeHintForRow(0));
+    choice.list->setFixedHeight(std::min(16, choice.list->count()) * rowHeight + 2 * choice.list->frameWidth() + 2);
+    auto* wrap = new QWidget;   // the pick, its roll and its options; deleting it takes them all
+    auto* v = new QVBoxLayout(wrap);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->addWidget(head);
+    v->addWidget(choice.roll);
+    v->addWidget(new QLabel("Rolled from:"));
+    v->addWidget(choice.list);
+    legendaryLines_->addWidget(wrap);
+    connect(choice.list, &QListWidget::currentRowChanged, choice.pick, [pick = choice.pick](int r) {
+        if (r >= 0) pick->setCurrentIndex(r);
+    });
+    connect(choice.pick, &QComboBox::currentIndexChanged, this, [this, show, list = choice.list](int i) {
+        if (list->currentRow() != i) list->setCurrentRow(i);
+        show({});
+        refreshChoiceDuplicates();
+        updateSummary();
+    });
+    connect(choice.corroded, &QCheckBox::toggled, this, [this, show] {
+        show({});
+        refreshLegendaryCorrosion();
+    });
+    connect(choice.roll, &RollEditor::changed, this, &CraftDialog::updateSummary);
+    legendaryChoices_.push_back(choice);
+}
+
+// Greys each option another random line holds, in that line's list and box (an item never rolls one twice).
+void CraftDialog::refreshChoiceDuplicates() {
+    for (const ChoiceRow& c : legendaryChoices_) {
+        auto* model = qobject_cast<QStandardItemModel*>(c.pick->model());
+        for (int o = 0; o < c.pick->count(); ++o) {
+            const QString option = c.pick->itemText(o);
+            const bool held = std::any_of(legendaryChoices_.begin(), legendaryChoices_.end(), [&](const ChoiceRow& other) {
+                return other.pick != c.pick && other.pick->currentText() == option;
+            });
+            if (model && model->item(o)) model->item(o)->setEnabled(!held);
+            if (QListWidgetItem* item = c.list->item(o)) {
+                item->setFlags(held ? item->flags() & ~Qt::ItemIsEnabled : item->flags() | Qt::ItemIsEnabled);
+                item->setToolTip(held ? "Already on another line of this item: an item never rolls one twice" : QString());
+            }
+        }
+    }
+}
+
 // A legendary's implicit lines stay as they are; each other line has exactly one corroded counterpart,
 // which Arrogance (1 line) or Desecration (2 lines) switches to. Mutation adds a Corrosion Base affix of
 // the legendary's gear type (owner).
@@ -1711,46 +1810,16 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
         for (auto it = variants.begin(); it != variants.end(); ++it) {
             const std::string group = it.key();
             if (group.empty() || group[0] != '<' || group.ends_with(" Corroded")) continue;
-            nlohmann::json pickSaved = nlohmann::json::object();
+            // A group the item rolls more than once (Pantheon's Elegy: two "Six Gods and Lesser Deities" Dirges,
+            // legendaries.json random_count) gets a row for each; saved picks go to them in order.
+            std::vector<nlohmann::json> saves;
             for (const auto& c : savedChoices)
-                if (c.value("group", "") == group) pickSaved = c;
-            auto* holder = new QWidget;
-            auto* row = new QHBoxLayout(holder);
-            row->setContentsMargins(0, 0, 0, 0);
-            const nlohmann::json corrodedList = variants.value(group + " Corroded", nlohmann::json::array());
-            ChoiceRow choice{group, new QComboBox, new RollEditor, new QCheckBox("Corroded"), !corrodedList.empty(),
-                             l->value("random_at", nlohmann::json::object()).value(group, 0)};
-            for (const auto& option : it.value()) choice.pick->addItem(qs(option.get<std::string>()));
-            choice.pick->setCurrentIndex(std::clamp(pickSaved.value("index", 0), 0, std::max(0, choice.pick->count() - 1)));
-            choice.corroded->setChecked(pickSaved.value("corroded", false));
-            choice.corroded->setEnabled(!corrodedList.empty());
-            auto show = [choice, list = it.value(), corrodedList](const std::vector<double>& values) {
-                const int i = choice.pick->currentIndex();
-                const bool corroded = choice.corroded->isChecked() && i < static_cast<int>(corrodedList.size());
-                const nlohmann::json& from = corroded ? corrodedList : list;
-                choice.roll->setText(i >= 0 && i < static_cast<int>(from.size()) ? qs(from[i].get<std::string>()) : QString(), values);
-            };
-            show(toValues(pickSaved.value("values", nlohmann::json::array())));
-            row->addWidget(new QLabel(qs(group.substr(1, group.size() - 2))));
-            row->addWidget(choice.pick, 1);
-            row->addWidget(choice.corroded);
-            auto* wrap = new QWidget;   // the pick over its roll; deleting it takes both
-            auto* v = new QVBoxLayout(wrap);
-            v->setContentsMargins(0, 0, 0, 0);
-            v->addWidget(holder);
-            v->addWidget(choice.roll);
-            legendaryLines_->addWidget(wrap);
-            connect(choice.pick, &QComboBox::currentIndexChanged, this, [this, show] {
-                show({});
-                updateSummary();
-            });
-            connect(choice.corroded, &QCheckBox::toggled, this, [this, show] {
-                show({});
-                refreshLegendaryCorrosion();
-            });
-            connect(choice.roll, &RollEditor::changed, this, &CraftDialog::updateSummary);
-            legendaryChoices_.push_back(choice);
+                if (c.value("group", "") == group) saves.push_back(c);
+            const int count = std::max(1, l->value("random_count", nlohmann::json::object()).value(group, 1));
+            for (int k = 0; k < count; ++k)
+                addLegendaryChoice(*l, group, k < static_cast<int>(saves.size()) ? saves[k] : nlohmann::json::object());
         }
+        refreshChoiceDuplicates();
         std::size_t i = 0;
         for (const auto& line : l->value("lines", nlohmann::json::array())) {
             const bool corroded = i < lines.size() && lines[i].value("corroded", false);

@@ -494,6 +494,9 @@ def parse_legendary(slug: str, html: str) -> dict:
                         and not el.find_parent("span", attrs={"data-modifier-id": True})):
                     random_at.setdefault(text, above)
             elif (el.name == "span" and el.has_attr("data-modifier-id") and el.find_parent(class_="tierParent")
+    # How many times the item rolls each random line: Pantheon's Elegy has two "<Random Dirge of the Six Gods and
+    # Lesser Deities>" (owner, 2026-11-11); written only when more than once.
+    random_count: dict[str, int] = {}
                   and not el.find_parent("span", attrs={"data-modifier-id": True})):
                 above += 1
         break
@@ -504,6 +507,7 @@ def parse_legendary(slug: str, html: str) -> dict:
                 options[i:i + 4] = [" ".join(options[i:i + 4])]
     entry = {"slug": slug, "name": h1.get_text(strip=True) if h1 else slug, "variants": variants,
              "implicit": implicit, "lines": lines}
+                    random_count[text] = random_count.get(text, 0) + 1
     if random_at:
         entry["random_at"] = random_at
     pick_one_pair(entry)
@@ -517,6 +521,8 @@ PICK_ONE_PAIRS = {
     "Unholy_Prayer": ("<Random Blessing>", [("Agility", "+4% Lightning Resistance"), ("Focus", "+4% Cold Resistance"),
                                            ("Tenacity", "+4% Fire Resistance")]),
 }
+    if any(n > 1 for n in random_count.values()):
+        entry["random_count"] = {group: n for group, n in random_count.items() if n > 1}
 
 
 def pick_one_pair(entry: dict) -> None:

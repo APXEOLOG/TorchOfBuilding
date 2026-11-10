@@ -408,8 +408,16 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
                     if (found.empty()) continue;
                     const bool corrodedGroup = group.size() > 9 && group.ends_with(" Corroded");
                     const std::string base = corrodedGroup ? group.substr(0, group.size() - 9) : group;
-                    const int index = static_cast<int>(
+                    // A group fills as many lines as the item rolls of it (Pantheon's Elegy: one Six Gods Dirge, then
+                    // two that may be Lesser Deities'), so a God's Dirge after the first goes to the next group.
+                    const int rolled = static_cast<int>(std::count_if(choices.begin(), choices.end(), [&](const nlohmann::json& c) {
+                        return c.value("group", "") == base;
+                    }));
+                    if (rolled >= std::max(1, leg->value("random_count", nlohmann::json::object()).value(base, 1))) continue;
+                    int index = static_cast<int>(
                         std::find(options.begin(), options.end(), nlohmann::json(found)) - options.begin());
+                    // A Corroded list twice the group's length pairs each option with its corroded line.
+                    if (corrodedGroup && options.size() == 2 * variants.value(base, nlohmann::json::array()).size()) index /= 2;
                     choices.push_back({{"group", base}, {"index", index}, {"corroded", corrodedGroup}, {"values", fit(a.values, found)}});
                     placed = true;
                     break;

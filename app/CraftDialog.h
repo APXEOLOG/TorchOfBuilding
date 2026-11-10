@@ -24,6 +24,7 @@ class QGroupBox;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QVBoxLayout;
 
 // Game data the crafter draws from (data/json): gear_types.json, vorax.json, crafting.json, legendaries.json.
@@ -213,8 +214,12 @@ private:
         QCheckBox* corroded;
         bool canCorrode;   // the group has a Corroded list
         int at = 0;        // fixed lines above it (legendaries.json random_at, the game's order)
+        QListWidget* list = nullptr;   // the group's options beside the line; picking one sets `pick`
     };
     std::vector<ChoiceRow> legendaryChoices_;
+    // An option one random line holds cannot roll on another (owner, 2026-11-11: Pantheon's Elegy's Dirges).
+    void refreshChoiceDuplicates();
+    void addLegendaryChoice(const nlohmann::json& legendary, const std::string& group, const nlohmann::json& saved);
     // The crafting board (crafted gear and Vorax limbs).
     AffixRow& rowAt(int slot);
     const AffixRow& rowAt(int slot) const;
