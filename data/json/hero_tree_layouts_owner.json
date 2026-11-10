@@ -1,5 +1,5 @@
 {
-  "_about": "Hand-kept (not scraped): where the game draws a linked trait tree's nodes, read off the owner's in-game screenshots. Coordinates are the screenshot's pixels; the app scales them round the base trait. `nodes`: each trait's centre. `bends`: links the game draws curved, as a quadratic curve's control point (\"parent|child\"); the rest are straight.",
+  "_about": "Hand-kept (not scraped): where the game draws a linked trait tree's nodes, read off the owner's in-game screenshots. Coordinates are the screenshot's pixels; the app scales them round the base trait, or round `centre` when given (trees whose base sits at the top or bottom), by `scale` when given (else 0.52: shots at the game's full-screen size). `nodes`: each trait's centre. `bends`: links the game draws curved, as a quadratic curve's control point (\"parent|child\"); the rest are straight. `accent`: the page's colour when the game's differs from the one read off the base icon.",
   "The_Ultimate_One": {
     "source": "owner's screenshot, 2026-11-10 (1083 x 969)",
     "nodes": {
@@ -20,6 +20,48 @@
       "I Meet the Selves|I Need Not Lift a Finger": [224, 622],
       "I Will Hunt You Down|I Come to Claim My Due": [1146, 508],
       "I Will Hunt You Down|I See No Doomsday Today": [538, 985]
+    }
+  },
+  "Dance_of_the_Deep": {
+    "source": "owner's screenshot, 2026-11-11 (1315 x 976)",
+    "centre": [648, 512],
+    "nodes": {
+      "Dance of the Deep": [636, 177],
+      "The Paradise I Curse": [316, 276],
+      "The Cycle I Resist": [130, 476],
+      "Silencing Severance": [978, 285],
+      "Drenched Hem": [1167, 516],
+      "Dreambreaker's Gyre": [636, 425],
+      "Layered Hem": [378, 610],
+      "Lonely Ensemble": [636, 848],
+      "Crimson Endless Dance": [897, 608]
+    },
+    "bends": {}
+  },
+  "Wisdom_of_The_Gods": {
+    "source": "owner's screenshot, 2026-11-11 (891 x 772, a smaller shot: scale 0.75); Shelter left of Predicted Justice, Punishment above it (owner)",
+    "accent": "#3f7fd8",
+    "centre": [437, 410],
+    "scale": 0.75,
+    "nodes": {
+      "Wisdom of The Gods": [451, 598],
+      "Prophecy of Truth": [232, 532],
+      "Prophecy of Revelation": [145, 369],
+      "Predicted Justice": [511, 410],
+      "Prophecy of Shelter": [302, 404],
+      "Prophecy of Punishment": [580, 257],
+      "Predicted Reincarnation": [652, 532],
+      "Farewell Prophecy": [729, 364],
+      "Prophecy of Purity": [663, 142]
+    },
+    "bends": {
+      "Wisdom of The Gods|Prophecy of Truth": [328, 635],
+      "Wisdom of The Gods|Predicted Reincarnation": [588, 625],
+      "Prophecy of Truth|Prophecy of Revelation": [141, 460],
+      "Predicted Reincarnation|Farewell Prophecy": [740, 462],
+      "Farewell Prophecy|Prophecy of Purity": [774, 247],
+      "Predicted Justice|Prophecy of Shelter": [413, 473],
+      "Predicted Justice|Prophecy of Punishment": [575, 327]
     }
   }
 }

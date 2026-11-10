@@ -2291,6 +2291,12 @@ void HeroEditor::applyTheme() {
             for (const auto& n : (*t)["nodes"])
                 if (n.value("required_level", 0) <= 1) baseIcon = heroTraitImage(slug, n.value("name", ""));
         cache[slug] = treeAccent(baseIcon);
+        // A tree whose page the game colours otherwise than its base icon (hero_tree_layouts_owner.json "accent").
+        const auto layouts = crafting_.find("hero_tree_layouts_owner");
+        if (layouts != crafting_.end() && layouts->contains(slug)) {
+            const QColor own(qs(layouts->at(slug).value("accent", "")));
+            if (own.isValid()) cache[slug] = own;
+        }
     }
     accent_ = cache[slug];
     float h, s, v;
@@ -2325,6 +2331,12 @@ public:
         if (all == crafting.end() || !all->is_object() || !all->contains(slug)) return;
         tree_ = &all->at(slug);
         if (!point("nodes", base, base_)) tree_ = nullptr;
+        // A tree drawn off its base (the base at its top or bottom) names the point that goes to the board's centre.
+        if (tree_ && tree_->contains("centre")) {
+            const nlohmann::json& c = tree_->at("centre");
+            if (c.is_array() && c.size() == 2) base_ = QPointF(c[0].get<double>(), c[1].get<double>());
+        }
+        if (tree_) scale_ = tree_->value("scale", kScale);
     }
     explicit operator bool() const { return tree_ != nullptr; }
     // Moves `at` to the trait's measured place (left as it is when the trait is not measured).
@@ -2341,7 +2353,7 @@ public:
     }
 
 private:
-    static constexpr double kScale = 0.52;   // screenshot pixels to board units: the game's tree fits above the memories
+    static constexpr double kScale = 0.52;   // screenshot pixels to board units (a tree's "scale" overrides it)
     bool point(const char* table, const std::string& key, QPointF& out) const {
         if (!tree_ || !tree_->contains(table)) return false;
         const nlohmann::json& t = tree_->at(table);
@@ -2350,8 +2362,9 @@ private:
         out = QPointF((*it)[0].get<double>(), (*it)[1].get<double>());
         return true;
     }
-    QPointF board(QPointF p) const { return centre_ + (p - base_) * kScale; }
+    QPointF board(QPointF p) const { return centre_ + (p - base_) * scale_; }
     const nlohmann::json* tree_ = nullptr;
+    double scale_ = kScale;
     QPointF centre_, base_;
 };
 

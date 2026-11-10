@@ -255,7 +255,8 @@ void checkFourthTrait(const tob::GameData& game, const CraftData& data, const nl
 // The Ultimate One's tree as the game lays it out (owner's screenshot, 2026-11-10; hero_tree_layouts_owner.json): I Meet
 // the Selves left of the base with its two traits above and below it on curves, I Arrive Alongside Destiny up right, I
 // Hold All in My Grasp down right, and I Will Hunt You Down's two traits on the far corners.
-void checkUltimateOneLayout(HeroEditor& page) {
+void checkTopAndBottomLayouts(HeroEditor& page, nlohmann::json& youga);
+void checkUltimateOneLayout(HeroEditor& page, nlohmann::json& youga) {
     if (auto* board = page.findChild<TraitBoard*>()) {
         std::map<QString, QPointF> at;
         for (const BoardNode& n : board->nodes()) at[n.name] = n.at;
@@ -269,6 +270,40 @@ void checkUltimateOneLayout(HeroEditor& page) {
                   bent == 4,
               "The Ultimate One's tree is laid out as in game, with its four curved links");
     }
+    checkTopAndBottomLayouts(page, youga);
+}
+
+// Dance of the Deep (base at the top) and Wisdom of The Gods (base at the bottom, a smaller shot) as the game lays them
+// out (owner's screenshots, 2026-11-11): every trait inside the board above the memories, the base where the game has it.
+void checkTopAndBottomLayouts(HeroEditor& page, nlohmann::json& youga) {
+    nlohmann::json build = youga;
+    struct Tree { const char* slug; const char* hero; const char* base; const char* below; bool baseOnTop; int bent; };
+    for (const Tree& t : {Tree{"Dance_of_the_Deep", "Tide Whisper|Selena", "Dance of the Deep", "Lonely Ensemble", true, 0},
+                          Tree{"Wisdom_of_The_Gods", "Oracle | Thea", "Wisdom of The Gods", "Prophecy of Purity", false, 7}}) {
+        build["hero"] = t.hero;
+        build["traits"] = {{"tree", t.slug}, {"nodes", nlohmann::json::array()}};
+        page.setBuild(&build);
+        auto* board = page.findChild<TraitBoard*>();
+        if (!board) continue;
+        std::map<QString, QPointF> at;
+        bool inside = true;
+        for (const BoardNode& n : board->nodes()) {
+            if (n.kind != BoardNode::Trait) continue;
+            at[n.name] = n.at;
+            inside = inside && n.at.x() > 40 && n.at.x() < 960 && n.at.y() > 30 && n.at.y() < 450;
+        }
+        int bent = 0;
+        for (const BoardLink& l : board->links()) bent += l.bent ? 1 : 0;
+        const bool baseRight = t.baseOnTop ? at[t.base].y() < at[t.below].y() : at[t.base].y() > at[t.below].y();
+        check(at.size() == 9 && inside && baseRight && bent == t.bent,
+              std::string(t.slug) + ": laid out as in game, inside the board");
+        if (const char* shots = std::getenv("TOB_HERO_PAGE_SHOT")) {   // as main's Hero page shots
+            page.show();
+            QApplication::processEvents();
+            page.grab().save(QDir(shots).filePath(QString("hero_%1.png").arg(t.slug)));
+        }
+    }
+    page.setBuild(&youga);   // back to the build the checks after this one read
 }
 
 // A new build opens the Talents tab on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
@@ -2377,7 +2412,7 @@ int main(int argc, char* argv[]) {
         check(traits.contains("I Meet the Selves|picked|3") && traits.contains("I Need Not Lift a Finger|picked|3") &&
                   traits.contains("I Hold All in My Grasp|open") && traits.contains("I Will Hunt You Down|locked"),
               "The Ultimate One's tree: picks lit at level 3, the base's other branches open, deeper ones locked");
-        checkUltimateOneLayout(page);
+        checkUltimateOneLayout(page, youga);
         const QStringList inventory = page.memoryInventoryLabels();
         check(inventory.size() == 3 && inventory[0].endsWith("(worn: Origin)") && inventory[2].endsWith("(worn: Progress)"),
               "an older build's worn memories go into the memory inventory");
