@@ -1109,3 +1109,35 @@ TEST_CASE("Dummy: Spell Burst's casts land together, every castsPerBurst-th cast
     REQUIRE(f0 != first.frames.end());
     CHECK(*f0 > 2.2 * median);
 }
+
+TEST_CASE("Dummy: Frostfire Rampage on its cycle, Ice-Fire Radiance falling off after each end (owner, 2026-11-10)") {
+    nlohmann::json build = youga();
+    build["traits"] = {{"tree", "Ice-Fire_Fusion"},
+                       {"nodes", {{{"name", "Ice-Fire Fusion"}, {"level", 5}}, {{"name", "Ice-Fire Radiance"}, {"level", 5}}}}};
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), build));
+    const auto rampage = std::ranges::find_if(r.chanceStates, [](const ChanceState& c) { return c.var == "frostfire rampage up"; });
+    REQUIRE(rampage != r.chanceStates.end());
+    const double lasts = rampage->seconds, cycle = 1.0 / rampage->eventsPerSecond;
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, gameData(), build);
+    DummySettings s;
+    s.seconds = 30.0;
+    s.runs = 40;
+    // Cold Start: Rampage from the first hit, Radiance full at its end and gone 3 s later.
+    DummyPlan cold = pre;
+    cold.coldStart = true;
+    const DummyRun run = simulateDummyRun(cold, s, 0);
+    const DummyTrack* up = rowOf(run, "Frostfire Rampage");
+    const DummyTrack* radiance = rowOf(run, "Ice-Fire Radiance");
+    REQUIRE(up);
+    REQUIRE(radiance);
+    CHECK(rowAt(*up, 0.05) == 1.0);
+    CHECK(rowAt(*up, lasts + 0.05) == 0.0);
+    CHECK(rowAt(*up, cycle + 0.05) == 1.0);
+    CHECK(rowAt(*radiance, 0.5) == 0.0);
+    CHECK(rowAt(*radiance, lasts + 0.04) == Approx(100.0).margin(2.0));
+    CHECK(rowAt(*radiance, lasts + 1.5) == Approx(50.0).margin(2.0));
+    CHECK(rowAt(*radiance, lasts + 3.1) == 0.0);
+    // Many runs average the app's DPS.
+    CHECK(simulateDummy(pre, s).span.mean == Approx(r.dps).epsilon(0.03));
+}

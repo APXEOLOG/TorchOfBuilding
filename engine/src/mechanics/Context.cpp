@@ -78,6 +78,9 @@ void CalcContext::varResolver() {
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
         if (name == "evasion") return cfg.var(name).value_or(r.defences.evasion);   // Config sets it
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
+        // "for every +1% Movement Speed" (Wild Lightning): the sheet's Movement Speed, the "+X% Movement Speed" lines added
+        // up without the additional ones (owner, 2026-11-10). Config "movement speed" sets it.
+        if (name == "movement speed") return cfg.var(name).value_or(db.sum(ModType::Increased, {"MovementSpeed"}, ctx));
         if (name == "knockback distance") return db.sum(ModType::Increased, {"KnockbackDistance"}, ctx);
         // "X% of the increase/decrease on Skill Area". ASSUMED: additional Skill Area is not part of it (Rampage's line names both).
         if (name == "skill area")
@@ -146,11 +149,16 @@ bool CalcContext::flagSet(std::string_view stat) {
 void CalcContext::movementAndStacks() {
     jumps = base("LassoBolts") > 0.0 ? 0.0 : std::max(0.0, base("Jumps"));
     if (!cfg.var("jumps")) cfg.vars["jumps"] = jumps;
+    // How far you stand from the dummy: in Proximity (4 m) unless Config says otherwise (owner, 2026-11-10).
+    if (!cfg.var("metres from the dummy")) cfg.vars["metres from the dummy"] = 4.0;
     // "+N Penetration(s)" lines (Stasis Vault's "always Penetrate" is not one of them, owner).
     if (!cfg.var("projectile penetrations")) cfg.vars["projectile penetrations"] = std::max(0.0, base("ProjectilePenetrations"));
     if (!cfg.flags.contains("non-sentry main skill")) cfg.flags["non-sentry main skill"] = !(s.tags & bit(SkillTag::Sentry));
     // Spacetime Elapse's "while Twisted Spacetime lasts": kept up by the Damage Over Time it is cast by (owner, 2026-10-30).
     if (!cfg.flags.contains("twisted spacetime lasts")) cfg.flags["twisted spacetime lasts"] = flagSet("TwistedSpacetime");
+    // Erika's Electrify is held at max (owner, 2026-11-10): 3, + "Max Electrify Stacks".
+    if (const double electrify = base("ElectrifySource"); electrify > 0.0 && !cfg.var("electrify stacks"))
+        cfg.vars["electrify stacks"] = electrify + base("MaxElectrify");
     // Wind Stalker's Stalker sits at max stacks (owner, 2026-10-30): 3, + Cat's Vision's Max Stalker Stacks.
     stalker = flagSet("StalkerSource") && cfg.flag("stalker active");
     stalkerStacks = stalker ? kStalkerBaseStacks + base("MaxStalkerStacks") : 0.0;

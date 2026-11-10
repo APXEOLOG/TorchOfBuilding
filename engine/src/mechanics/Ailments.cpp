@@ -5,6 +5,8 @@
 
 namespace tob::calc {
 
+constexpr double kMaxNumbedStacks = 10.0;   // tlidb's Numbed hover
+
 // Frostbite Effect scales the Frostbite bonus (confirmed): its increases add up, "additional" ones (Gemma's First
 // Flake of Strange Snow, -50%) multiply.
 double CalcContext::frostbiteEffect(const EvalContext& c) {
@@ -124,16 +126,51 @@ void CalcContext::ailmentsOnEnemy() {
         for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
         if (lightning) ailments.insert("Numbed");
     }
+    skillNumbs = ailments.contains("Numbed");   // the main skill or another Full DPS skill (Build.cpp)
+    dealsLightning = s.damageType == DamageType::Lightning ||
+                     std::ranges::any_of(conversions, [](const Conversion& c) { return c.to == DamageType::Lightning; });
+    // Other ways of Numbing put Numbed on the dummy by themselves (otherNumbStacks).
+    if (base("NumbedOwnStacks") > 0.0 || std::ranges::any_of(db.mods(), [&](const Mod& m) {
+            return (m.stat == "ShadowNumbChance" || m.stat == "NumbedPerFocus" ||
+                    (m.stat == "NumbedPerInterval" && (dealsLightning || m.source.starts_with("Support: "))) ||
+                    (m.stat == "NumbedFromAgility" && dealsLightning)) && db.applies(m, ctx);
+        }))
+        ailments.insert("Numbed");
+    // Erika's Feline Figure Numbs on its own but fires once a fight, unless Charging Equation retriggers it every 1 s
+    // (off any Numb, its own too: owner, 2026-11-10). Then each firing puts a stack per Electrify stack, plus each
+    // "Inflicts N additional stack(s) of Numbed" (Thunder Manipulator, slates, talents: owner), lasting 2 s (4 s with
+    // Electroplated Motif): it holds (Electrify + additional) x duration stacks, on top of your skills'. ASSUMED: it
+    // fires exactly on its 1 s cooldown.
+    felineNumbStacks = 0.0;
+    if (flagSet("FelineFigureNumbs") && flagSet("FelineCharging")) {
+        ailments.insert("Numbed");
+        // 2 s, lengthened by Numbed Duration, Ailment Duration and Skill Effect Duration added together (owner,
+        // 2026-11-10); Electroplated Motif doubles it (ASSUMED: after them).
+        const double lengthen = 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0;
+        const double seconds = 2.0 * std::max(0.0, lengthen) * (flagSet("FelineNumbedDuration") ? 2.0 : 1.0);
+        const double perFiring = cfg.var("electrify stacks").value_or(0.0) + std::max(0.0, base("NumbedExtraStacks"));
+        felineNumbStacks = std::min(kMaxNumbedStacks, perFiring * seconds);
+        r.breakdown.add("Ailments", std::format("Feline Figure with Charging Equation: {:g} Numbed stacks", felineNumbStacks));
+    }
 }
 
-// Numbed (tlidb): up to 10 stacks of 2 s, each +5% additional Lightning Damage taken, all adding into one
-// multiplier. The dummy sits at 10 unless the Config sets "numbed stacks" (owner). Conductive and Assassin's
-// Dirge change the per-stack value; Numbed Effect scales it (owner).
+// Numbed (tlidb): up to 10 stacks, each +5% additional Lightning Damage taken, all adding into one multiplier. On the
+// dummy (owner, 2026-11-10; docs/review/numbed-questions.md): your skills' Numb is one stack, applied again as soon as
+// it times out (the dummy never loses Life, so a hit never gives more), plus "Inflicts N additional stack(s) of
+// Numbed"; every hit of every skill shares it. Other ways of Numbing (Feline Figure) add on top, up to 10. Config
+// "numbed stacks" sets the count. Conductive and Assassin's Dirge change the per-stack value; Numbed Effect scales it
+// (owner).
 void CalcContext::numbed() {
-    const double stacks = std::clamp(cfg.var("numbed stacks").value_or(10.0), 0.0, 10.0);
+    const double others = otherNumbStacks();
+    const double fromSkills = skillNumbs || (felineNumbStacks <= 0.0 && others <= 0.0) ? 1.0 + std::max(0.0, base("NumbedExtraStacks")) : 0.0;
+    // Thundercloud: Alarmed Awakening eats a stack whenever the dummy has one (owner): one fewer held. ASSUMED: one less on
+    // average (it eats one a second; the skills' stack is put back by the next hit).
+    const double eaten = flagSet("ConsumesNumbed") ? 1.0 : 0.0;
+    const double stacks = std::clamp(cfg.var("numbed stacks").value_or(fromSkills + felineNumbStacks + others - eaten), 0.0, kMaxNumbedStacks);
     // The Dummy's Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit that can Numb adds one stack.
     if (!cfg.var("numbed stacks"))
-        r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, 10.0, cfg.var("hits per second").value_or(0.0), 1.0, true, "Enemy debuffs"});
+        r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, kMaxNumbedStacks, cfg.var("hits per second").value_or(0.0), 1.0, true, "Enemy debuffs"});
+    cfg.vars["numbed stacks"] = stacks;   // before the effect: Charging Equation's +5% a stack reads it
     double perStack = 5.0;
     bool lightningOnly = true;
     if (const Mod* o = db.findOverride("NumbedBase", ctx)) {
@@ -141,12 +178,76 @@ void CalcContext::numbed() {
         lightningOnly = o->group == "lightning";
     }
     const double effect =
-        (1.0 + db.sum(ModType::Increased, {"NumbedEffect"}, ctx) / 100.0) * db.more({"NumbedEffect"}, ctx);
+        (1.0 + db.sum(ModType::Increased, {"NumbedEffect"}, ctx) / 100.0) * db.more({"NumbedEffect"}, ctx) * felineCritNumbed(stacks);
     Mod m = builtin("DamageTaken", ModType::Additional, perStack * effect * stacks, "Numbed");
     if (lightningOnly) m.damageTypes = bit(DamageType::Lightning);
     db.add(m);
     cfg.vars["numbed stacks"] = stacks;
     cfg.flags["numbed"] = true;
+}
+
+// Other ways of Numbing (owner, 2026-11-10; docs/review/numbed-questions.md 8-18), each on top of the skills' stack.
+// Also: the Assassin slate's K stacks every interval while 3 Agility Blessings are there to spend (at most the gain over
+// the cost); Thundercloud: Thunderous Blow's 3 stacks on hit once a second; Voltaic Ripple: Jolt's 3 held (owner, until
+// a dummy test); Thunder Focus: Tremor's K stacks for every N Focus consumed, on each Focus strike.
+// Thunder Spike's True Body adds its 1 stack; Thunder Spike: Numb rolls its chance on each Shadow hit, so it holds Shadow
+// hits a second x chance x stacks x duration; "Every N time(s) Lightning Damage is dealt, inflicts K stacks ... Interval:
+// I s" (hits and Lightning damage over time) holds K x duration / I while you deal Lightning Damage. The duration: 2 s,
+// lengthened by Numbed, Ailment and Skill Effect Duration added together. ASSUMED: the gear line's N Lightning
+// instances always come within its interval; each Shadow hits once a use.
+double CalcContext::otherNumbStacks() {
+    const double seconds = 2.0 * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0);
+    double out = std::max(0.0, base("NumbedOwnStacks"));
+    for (const Mod& m : db.mods()) {
+        if (!db.applies(m, ctx)) continue;
+        if (m.stat == "ShadowNumbChance")
+            out += cfg.var("shadow hits per second").value_or(0.0) * m.value / 100.0 * std::stod(m.group) * seconds;
+        else if (m.stat == "NumbedPerInterval" && (dealsLightning || m.source.starts_with("Support: ")) && std::stod(m.group) > 0.0)
+            out += m.value * seconds / std::stod(m.group);
+        else if (m.stat == "NumbedFromAgility" && dealsLightning && hasSource("Agility")) {
+            // Every interval while 3 Agility Blessings are there to spend: at most the gain a second over the cost.
+            const auto bar = m.group.find('|');
+            const double cost = std::stod(m.group.substr(0, bar)), interval = std::stod(m.group.substr(bar + 1));
+            const double fires = std::min(1.0 / interval, generation("Agility") / cost);
+            out += m.value * seconds * fires;
+        } else if (m.stat == "NumbedPerFocus" && std::stod(m.group) > 0.0) {
+            // On the hits that consume Focus: (Focus consumed / N) x K stacks each, at the strikes' rate.
+            const double consumed = cfg.var("focus pts consumed").value_or(0.0);
+            const double strikes = cfg.var("triggered casts per second").value_or(0.0);
+            out += std::floor(consumed / std::stod(m.group)) * m.value * seconds * strikes;
+        }
+    }
+    if (out > 0.0) r.breakdown.add("Ailments", std::format("Other ways of Numbing: {:.3g} stacks", out));
+    return out;
+}
+
+// Erika's Charging Tail (owner, 2026-11-10): Feline Figure crits at its own chance (a Spell, Lightning skill: 5% base,
+// your Spell crit lines); after a crit, the Numbed it inflicts for N s is X% more effective, its own stacks only. With
+// Charging Equation it fires every 1 s, so a crit has landed in the last N s for 1 - (1 - c)^N of the time. Its share
+// of the dummy's stacks: its own held stacks ((Electrify + additional) x duration) over all of them (with your skills'
+// Numb on top, the cap cuts its own last: ASSUMED). ASSUMED: it fires exactly every 1 s.
+// The factor on the Numbed value: 1 + X% x uptime x share.
+double CalcContext::felineCritNumbed(double stacks) {
+    if (stacks <= 0.0 || !flagSet("FelineCanCrit") || !flagSet("FelineCharging") || !flagSet("FelineFigureNumbs")) return 1.0;
+    double bonus = 0.0, window = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "FelineCritNumbed" && db.applies(m, ctx)) {
+            bonus = std::max(bonus, m.value);
+            window = std::max(window, std::stod(m.group));
+        }
+    if (bonus <= 0.0) return 1.0;
+    EvalContext feline = ctx;
+    feline.skillTags = bit(SkillTag::Spell) | bit(SkillTag::Lightning);
+    feline.skillName = "Feline Figure";
+    const double rating = (kBaseSpellCritRating + db.sum(ModType::Base, {"CritRating"}, feline)) *
+                          (1.0 + db.sum(ModType::Increased, {"CritRating"}, feline) / 100.0) * db.more({"CritRating"}, feline);
+    const double crit = std::clamp(rating * constants::kCritChancePerRating, 0.0, constants::kMaxCritChance);
+    const double uptime = 1.0 - std::pow(1.0 - crit, std::floor(window));
+    const double own = std::min(stacks, felineNumbStacks);
+    const double share = own / stacks;
+    r.breakdown.add("Ailments", std::format("Charging Tail: Feline Figure crits {:.1f}%, its +{:g}% up {:.0f}% of the time on {:g} of {:g} stacks",
+                                            crit * 100.0, bonus, uptime * 100.0, own, stacks));
+    return 1.0 + bonus / 100.0 * uptime * share;
 }
 
 void CalcContext::ailmentTypeCounts() {

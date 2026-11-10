@@ -1720,6 +1720,11 @@ void MainWindow::rebuildConfigPanel() {
         else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
         else if (m.stat == "BerserkSource") flagNames.insert("always berserk");   // Anger: Berserk alone, no build-up (owner)
         else if (m.stat == "SpacetimeDictator") flagNames.insert("stasis vault active");   // Youga's trait skills (Projectiles.cpp)
+        else if (m.stat == "PurgatorySource") varNames.insert("purgatory uptime");   // Gemma's Purgatory, worked out unless set (%)
+        else if (m.stat == "FrostfireCasts") varNames.insert("frostfire rampage uptime");   // Gemma's Frostfire Rampage, worked out unless set (%)
+        else if (m.stat == "BardSong") flagNames.insert("loud song");   // Selena: Bard unless set (Speed.cpp bardSong)
+        else if (m.stat == "TideSource") flagNames.insert({"on the tide", "enemy on the tide"});   // on unless set (load/Skills.cpp)
+        else if (m.stat == "ElectrifySource") varNames.insert("electrify stacks");   // Erika: held at max unless set (Context.cpp)
         else if (m.stat == "SpacetimeConqueror") {   // and Chains.cpp: linked, and how many enemies are
             flagNames.insert("chains of enslavement linked");
             varNames.insert("chains linked enemies");

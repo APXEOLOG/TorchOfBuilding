@@ -1798,3 +1798,316 @@ TEST_CASE("Chains of Enslavement: transferred damage on one dummy, Threads of Ca
     CHECK(run({destiny, command}, true, {{"governance stacks", 10}}).hitDps == Approx(none * 1.10));
     CHECK(run({destiny, command}, true).hitDps == Approx(none * 1.36));
 }
+
+// Gemma's Flame of Pleasure (owner, 2026-11-10; docs/review/gemma-traits-questions.md): Purgatory follows you, so the
+// dummy is in it while it is up; a pass inside and one outside are blended by its uptime.
+TEST_CASE("Purgatory: damage taken inside it, its uptime, Infernal Damnation, Banquet of Bliss and its Scorch") {
+    const GameData& data = gameData();
+    auto build = [&](std::initializer_list<const char*> picks, const nlohmann::json& vars) {
+        nlohmann::json b = youga();
+        b["traits"] = {{"tree", "Flame_of_Pleasure"}, {"nodes", {{{"name", "Flame of Pleasure"}, {"level", 5}}}}};
+        for (const char* p : picks) b["traits"]["nodes"].push_back({{"name", p}, {"level", 5}});
+        for (const auto& [k, v] : vars.items()) b["config"]["vars"][k] = v;
+        return b;
+    };
+    auto run = [&](std::initializer_list<const char*> picks, const nlohmann::json& vars = nlohmann::json::object()) {
+        return calculateMainSkillDps(loadBuild(data, build(picks, vars)));
+    };
+    // +76% additional damage taken inside; the default uptime blends the two passes.
+    const double in = run({}, {{"purgatory uptime", 100}}).hitDps, out = run({}, {{"purgatory uptime", 0}}).hitDps;
+    CHECK(in == Approx(out * 1.76));
+    CHECK(run({}, {{"purgatory uptime", 50}}).hitDps == Approx((in + out) / 2.0));
+    const double alone = run({}).hitDps;
+    CHECK(alone >= out);
+    CHECK(alone <= in);
+    // Groaning Echo: a second charge and +2 s, so it is up longer.
+    CHECK(run({"Groaning Echo"}).hitDps >= alone);
+    // Infernal Damnation: +10% a whole second inside it (time-weighted).
+    const double ramp0 = run({"Infernal Damnation"}, {{"purgatory uptime", 100}, {"purgatory seconds", 0}}).hitDps;
+    CHECK(run({"Infernal Damnation"}, {{"purgatory uptime", 100}, {"purgatory seconds", 2}}).hitDps == Approx(ramp0 * 1.2));
+    // Banquet of Bliss: -30% only within 1 m of the dummy (Config, 4 m unless set), and the dummy Scorched inside it.
+    const double far = run({"Banquet of Bliss"}, {{"purgatory uptime", 100}}).hitDps;
+    CHECK(run({"Banquet of Bliss"}, {{"purgatory uptime", 100}, {"metres from the dummy", 0.5}}).hitDps == Approx(far * 0.7));
+    const BuildState banquet = loadBuild(data, build({"Banquet of Bliss"}, nlohmann::json::object()));
+    CHECK(std::ranges::find(banquet.curses, "Scorch") != banquet.curses.end());
+    // Dress Licker: Physical taken as Fire inside it.
+    const ParseResult licker = parseModLine("Converts 100% of Physical Damage taken by enemies within the range of Purgatory to Fire Damage", "test");
+    REQUIRE(licker.ok);
+    CHECK(licker.mods.at(0).stat == "PhysicalTakenAsFire");
+}
+
+// Gemma's Ice-Fire Fusion (owner, 2026-11-10; docs/review/gemma-traits-questions.md 8-12): Frostfire Rampage's pass and
+// the one outside it are blended by its uptime (duration over a cycle of max(cooldown, duration + 5 casts) and half a
+// cast); Ice-Fire Radiance falls off to 0 over 3 s after each end; Ice to Blaze fixes a Frostbitten enemy's Fire
+// Resistance, which only your Penetration lowers.
+TEST_CASE("Frostfire Rampage: its uptime, Restless Ice-Fire, Ice-Fire Radiance's falloff and Ice to Blaze") {
+    const GameData& data = gameData();
+    auto build = [&](std::initializer_list<const char*> picks, const nlohmann::json& vars) {
+        nlohmann::json b = youga();
+        b["traits"] = {{"tree", "Ice-Fire_Fusion"}, {"nodes", {{{"name", "Ice-Fire Fusion"}, {"level", 5}}}}};
+        for (const char* p : picks) b["traits"]["nodes"].push_back({{"name", p}, {"level", 5}});
+        for (const auto& [k, v] : vars.items()) b["config"]["vars"][k] = v;
+        return b;
+    };
+    auto run = [&](std::initializer_list<const char*> picks, const nlohmann::json& vars = nlohmann::json::object()) {
+        return calculateMainSkillDps(loadBuild(data, build(picks, vars)));
+    };
+    // +33% additional Fire and Cold Damage during it (the build deals Cold).
+    const double in = run({}, {{"frostfire rampage uptime", 100}}).hitDps, out = run({}, {{"frostfire rampage uptime", 0}}).hitDps;
+    CHECK(in == Approx(out * 1.33));
+    CHECK(run({}, {{"frostfire rampage uptime", 25}}).hitDps == Approx(out + (in - out) * 0.25));
+    // Worked out: the Artificial Moon halves the 10 s cooldown, so the 5 casts after each end set the cycle.
+    const SkillDpsResult alone = run({});
+    CHECK(alone.hitDps > out);
+    CHECK(alone.hitDps < in);
+    const auto rampage = std::ranges::find_if(alone.chanceStates, [](const ChanceState& c) { return c.var == "frostfire rampage up"; });
+    REQUIRE(rampage != alone.chanceStates.end());
+    const double cycle = 1.0 / rampage->eventsPerSecond;
+    CHECK(cycle == Approx(rampage->seconds + 5.5 / alone.castsPerSecond));
+    CHECK(rampage->held == Approx(rampage->seconds / cycle));
+    CHECK(alone.hitDps == Approx(out + (in - out) * rampage->held));
+    // Restless Ice-Fire: +24% Elemental Penetration during it.
+    CHECK(run({"Restless Ice-Fire"}, {{"frostfire rampage uptime", 100}}).hitDps > in);
+    CHECK(run({"Restless Ice-Fire"}, {{"frostfire rampage uptime", 0}}).hitDps == Approx(out));
+    // Ice-Fire Radiance: +100% at the end, the share left as "frostfire radiance" (%); -50% duration shortens Rampage.
+    CHECK(run({"Ice-Fire Radiance"}, {{"frostfire rampage uptime", 0}, {"frostfire radiance", 50}}).hitDps == Approx(out * 1.5));
+    const SkillDpsResult radiance = run({"Ice-Fire Radiance"});
+    CHECK(radiance.hitDps > run({"Ice-Fire Radiance"}, {{"frostfire radiance", 0}}).hitDps);
+    const auto falling = std::ranges::find_if(radiance.chanceStates, [](const ChanceState& c) { return c.var == "frostfire radiance"; });
+    REQUIRE(falling != radiance.chanceStates.end());
+    CHECK(falling->interval == Approx(3.0));
+    const auto shorter = std::ranges::find_if(radiance.chanceStates, [](const ChanceState& c) { return c.var == "frostfire rampage up"; });
+    REQUIRE(shorter != radiance.chanceStates.end());
+    CHECK(shorter->seconds == Approx(rampage->seconds - 2.5));   // 5 s x (1 + Skill Effect Duration - 50%), added
+    // Ice to Blaze: a Frostbitten enemy's Fire Resistance is -5% whatever its own (Mia's Sage build deals Fire; the
+    // Youga fixture can only deal Cold); without Frostbite its own counts.
+    std::ifstream file(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+    const nlohmann::json mia = nlohmann::json::parse(file);
+    auto blaze = [&](double res, bool frostbitten) {
+        nlohmann::json b = mia;
+        b["traits"] = {{"tree", "Ice-Fire_Fusion"}, {"nodes", {{{"name", "Ice-Fire Fusion"}, {"level", 5}}, {{"name", "Ice to Blaze"}, {"level", 5}}}}};
+        b["config"]["vars"]["frostfire rampage uptime"] = 0;
+        b["config"]["enemy"]["resistance"] = res;
+        if (frostbitten) b["config"]["flags"].push_back("frostbitten");
+        return calculateMainSkillDps(loadBuild(data, b)).dps;
+    };
+    CHECK(blaze(60, true) == Approx(blaze(30, true)));
+    CHECK(blaze(60, false) < blaze(30, false) * 0.8);
+    CHECK(blaze(30, true) > blaze(30, false));
+}
+
+// Gemma's Frostbitten Heart (owner, 2026-11-10; docs/review/gemma-frostbitten-heart-questions.md): Glacial Night's
+// Condensed Frost, +0.35% additional Cold Damage taken a point of the dummy's actual Frostbite Rating past 120, up to
+// +28%, doubled with its +100% effect; the Artificial Moon's +10 Max Frostbite Rating.
+TEST_CASE("Condensed Frost: Cold Damage taken past 120 Frostbite Rating, its effect, and the +10 rating") {
+    const GameData& data = gameData();
+    auto run = [&](std::initializer_list<const char*> picks, std::initializer_list<const char*> lines) {
+        nlohmann::json b = youga();
+        b["traits"] = {{"tree", "Frostbitten_Heart"}, {"nodes", {{{"name", "Frostbitten Heart"}, {"level", 5}}}}};
+        for (const char* p : picks) b["traits"]["nodes"].push_back({{"name", p}, {"level", 5}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        b["items"].push_back(ring);
+        b["config"]["flags"].push_back("frostbitten");
+        return calculateMainSkillDps(loadBuild(data, b));
+    };
+    const ParseResult moon = parseModLine("+10 Max Frostbite Rating and +50% additional Cold Pulse Skill Area", "test");
+    REQUIRE(moon.ok);
+    CHECK(moon.mods.at(0).stat == "FrostbiteRating");
+    CHECK(moon.mods.at(0).value == 10.0);
+    // A rating past 120 (Deepfreeze lets it reach 200): 0.35% a point, x2.
+    const SkillDpsResult plain = run({"Deepfreeze"}, {"+30 to Max Frostbite Rating"});
+    const SkillDpsResult condensed = run({"Deepfreeze", "Glacial Night"}, {"+30 to Max Frostbite Rating"});
+    REQUIRE(plain.frostbiteRating > 120.0);
+    REQUIRE(plain.frostbiteRating < 200.0);
+    const double expected = std::min(28.0, 0.35 * (plain.frostbiteRating - 120.0)) * 2.0;
+    CHECK(condensed.hitDps == Approx(plain.hitDps * (1.0 + expected / 100.0)));
+    // Capped at +28% before the effect: +56%.
+    const SkillDpsResult most = run({"Deepfreeze", "Glacial Night"}, {"+200 to Max Frostbite Rating"});
+    CHECK(most.frostbiteRating == Approx(200.0));
+    CHECK(most.hitDps == Approx(run({"Deepfreeze"}, {"+200 to Max Frostbite Rating"}).hitDps * 1.56));
+    // At 120 or less, nothing.
+    CHECK(run({"Glacial Night"}, {}).hitDps == Approx(run({}, {}).hitDps));
+}
+
+// Selena's Sing with the Tide (owner, 2026-11-10; docs/review/selena-sing-with-the-tide-questions.md 1-5): Bard unless
+// Config "loud song". In Bard a non-Channeled Spell is cast by Bard Song: a stack every 0.8 s over your Cast Speed
+// bonuses, a bubble (the whole skill) at 4 stacks; Channeled skills cast as normal and lose 20%. Loud Song casts as
+// normal, 20% slower.
+TEST_CASE("Bard and Loud Song: Bard Song's cast rate, Channeled skills, Loud Song's speed") {
+    const char* bard = "In the Bard state, all non-instant and non-Mobility Skills will channel Bard Song instead. Bard Song loses all "
+                       "channeled stacks after reaching max stacks and casts a bubble. This bubble bursts upon making contact with an "
+                       "enemy or reaching the maximum distance, using the corresponding skill once at the location.";
+    const char* channel = "In the Bard state, it is possible to move while casting Spell Channeled Skills, and -20% additional Channeled Skill Damage";
+    const char* loud = "In Loud Song form, -20% additional Attack and Cast Speed, -20% additional Movement Speed, and +80% additional Tide Effect";
+    auto run = [&](const char* skill, std::initializer_list<const char*> lines, bool loudSong) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = skill;
+        build["skills"]["active"][0]["name"] = skill;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+25% Cast Speed"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (loudSong) build["config"]["flags"].push_back("loud song");
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    for (const char* l : {bard, channel, loud}) CHECK(parseModLine(l, "test").ok);
+    // Test Bolt casts 2 a second before bonuses: Bard Song's bubbles come at the bonuses over 3.2 s, whatever that.
+    const SkillDpsResult plain = run("Test Bolt", {}, false);
+    const SkillDpsResult inBard = run("Test Bolt", {bard, channel, loud}, false);
+    CHECK(inBard.castsPerSecond == Approx(plain.castsPerSecond / 2.0 / 3.2));
+    CHECK(inBard.averageHit == Approx(plain.averageHit));   // one bubble is the whole skill, and it is not Channeled
+    // Loud Song: cast as normal, -20% additional Cast Speed.
+    CHECK(run("Test Bolt", {bard, channel, loud}, true).castsPerSecond == Approx(plain.castsPerSecond * 0.8));
+    // A Channeled skill is cast as normal in Bard, and loses 20%.
+    const SkillDpsResult channelPlain = run("Test Channel", {}, false);
+    const SkillDpsResult channelBard = run("Test Channel", {bard, channel, loud}, false);
+    CHECK(channelBard.castsPerSecond == Approx(channelPlain.castsPerSecond));
+    CHECK(channelBard.hitDps == Approx(channelPlain.hitDps * 0.8));
+    CHECK(run("Test Channel", {bard, channel, loud}, true).averageHit == Approx(channelPlain.averageHit));
+    // An Attack ticks at its weapons' attack rate (answer 18): a bubble every 4 x 0.8 s over its attacks a second.
+    const SkillDpsResult strike = run("Test Strike", {}, false);
+    const SkillDpsResult strikeBard = run("Test Strike", {bard}, false);
+    CHECK(strikeBard.castsPerSecond == Approx(strike.castsPerSecond / 3.2));
+    CHECK(strikeBard.averageHit == Approx(strike.averageHit));
+    CHECK(run("Test Strike", {bard}, true).castsPerSecond == Approx(strike.castsPerSecond));
+}
+
+// Selena's Tides (owner, 2026-11-10; answers 6-9): you and the dummy are on one unless the Config says not; Tide Effect
+// scales the Tide's +15%, Wave Aria and Idyll of the Tide ("additional" Tide Effect lines multiply, others add), not the
+// base trait's +20% damage taken.
+TEST_CASE("Tides: always on by default, Tide Effect, Wave Aria, Idyll of the Tide") {
+    const char* base = "When contacting a Tide, gains the following Tide Effect: Ignore physical collisions with enemies and +15% additional damage for 4 s";
+    const char* loud = "In Loud Song form, -20% additional Attack and Cast Speed, -20% additional Movement Speed, and +80% additional Tide Effect";
+    const char* murmurs = "In the Bard state, -40% Tide Duration and +100% additional Tide Effect";
+    const char* wave = "Tide grants an additional effect: +22% additional damage against enemies on the Tide";
+    const char* idyll = "Tide grants the following additional effects: For every 1 m moved in the Tide, 2.2% additional damage while in the Tide. "
+                        "Stacks up to 15 time(s) and lasts until Tide is completely lost";
+    const char* taken = "+20% additional damage taken by enemies on the Tide";
+    auto hit = [&](std::initializer_list<const char*> lines, std::initializer_list<const char*> on, std::initializer_list<const char*> off = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        for (const char* f : on) build["config"]["flags"].push_back(f);
+        for (const char* f : off) build["config"]["flags_off"].push_back(f);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).averageHit;
+    };
+    const double none = hit({}, {});
+    CHECK(hit({base}, {}) == Approx(none * 1.15));
+    CHECK(hit({base}, {}, {"on the tide"}) == Approx(none));
+    // Loud Song's +80% additional, Murmurs' +100% additional in Bard.
+    CHECK(hit({base, loud, murmurs}, {"loud song"}) == Approx(none * 1.27));
+    CHECK(hit({base, loud, murmurs}, {}) == Approx(none * 1.30));
+    // Wave Aria needs the dummy on the Tide too; Idyll of the Tide at its 15 stacks.
+    CHECK(hit({base, wave, loud}, {"loud song"}) == Approx(none * 1.27 * (1.0 + 0.22 * 1.8)));
+    CHECK(hit({base, wave, loud}, {"loud song"}, {"enemy on the tide"}) == Approx(none * 1.27));
+    CHECK(hit({idyll, loud}, {"loud song", "on the tide"}) == Approx(none * (1.0 + 0.33 * 1.8)));
+    // The +20% damage taken: the dummy on the Tide, not scaled by Tide Effect.
+    CHECK(hit({taken, loud}, {"loud song", "enemy on the tide"}) == Approx(none * 1.2));
+    CHECK(hit({taken, base}, {}, {"enemy on the tide"}) == Approx(none * 1.15));
+}
+
+// Selena's talents (owner, 2026-11-10; answers 10-16): Sea Foam Nocturne (+24% additional Tide Effect a "+1 max or min
+// Channeled Stacks" line; Bard Song's max raised, its min counted twice), Chantey of Sinking (2 stacks of +75% held in
+// Loud Song), Undersea Ballad (Skill Area as Tide Effect, up to +130%).
+TEST_CASE("Sea Foam Nocturne, Chantey of Sinking and Undersea Ballad") {
+    const char* base = "When contacting a Tide, gains the following Tide Effect: Ignore physical collisions with enemies and +15% additional damage for 4 s";
+    const char* bard = "In the Bard state, all non-instant and non-Mobility Skills will channel Bard Song instead. Bard Song loses all "
+                       "channeled stacks after reaching max stacks and casts a bubble. This bubble bursts upon making contact with an "
+                       "enemy or reaching the maximum distance, using the corresponding skill once at the location.";
+    const char* loud = "In Loud Song form, -20% additional Attack and Cast Speed, -20% additional Movement Speed, and +80% additional Tide Effect";
+    const char* foam = "For every +1 max or min Channeled Stacks, +20% bubble flying speed and +24% additional Tide Effect. Stacks up to 5 time(s)";
+    const char* twice = "Min Channeled Stacks takes effect twice on Bard Song";
+    const char* chantey = "For every 1 s in the Loud Song state, +75% Tide Area and +75% Tide Effect. Stacks up to 2 time(s) and lasts until "
+                          "you exit the Loud Song state";
+    const char* ballad = "100% of the increase/decrease on Skill Area is also applied to Tide Effect, up to +130%";
+    auto run = [&](std::initializer_list<const char*> lines, bool loudSong) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (loudSong) build["config"]["flags"].push_back("loud song");
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double none = run({}, false).averageHit;
+    // Sea Foam: two lines, +48% additional.
+    CHECK(run({base, foam, "+1 Max Channeled Stacks", "+1 Min Channeled Stacks"}, false).averageHit == Approx(none * (1.0 + 0.15 * 1.48)));
+    // Bard Song: 4 + 1 max - 1 min ticks; with Sea Foam's "twice", 4 + 1 - 2.
+    const double four = run({bard, "+1 Max Channeled Stacks", "+1 Min Channeled Stacks"}, false).castsPerSecond;
+    CHECK(four == Approx(run({bard}, false).castsPerSecond));
+    CHECK(run({bard, twice, "+1 Max Channeled Stacks", "+1 Min Channeled Stacks"}, false).castsPerSecond == Approx(four * 4.0 / 3.0));
+    // Chantey: +150% Tide Effect in Loud Song, adding; Loud Song's +80% additional multiplies.
+    CHECK(run({base, loud, chantey}, true).averageHit == Approx(none * (1.0 + 0.15 * 1.8 * 2.5)));
+    CHECK(run({base, chantey}, false).averageHit == Approx(none * 1.15));
+    // Undersea Ballad: +50% Skill Area is +50% Tide Effect; +200% stops at +130%.
+    CHECK(run({base, ballad, "+50% Skill Area"}, false).averageHit == Approx(none * (1.0 + 0.15 * 1.5)));
+    CHECK(run({base, ballad, "+200% Skill Area"}, false).averageHit == Approx(none * (1.0 + 0.15 * 2.3)));
+}
+
+// Erika's Lightning Shadow (owner, 2026-11-10; docs/review/erika-lightning-shadow-questions.md): Electrify held at its
+// max (3, +4 with Dazzling Lightning). Feline Figure fires once a fight unless Charging Equation retriggers it off another
+// skill's Numb, so the dummy is held Numbed only when a skill Numbs. Charging Equation: +5% additional Numbed Effect a
+// stack, all your Numbed. Wild Lightning reads the sheet's Movement Speed (no additional lines).
+TEST_CASE("Lightning Shadow: Electrify at max, Feline Figure, Charging Equation, Wild Lightning") {
+    const char* electrify = "Start moving or click a Trait Skill to gain 1 Electrify stack for every 3 m of movement made within the next 1 s, "
+                            "up to 3 stack(s). Lasts for 10 s. Electrify is affected by Skill Effect Duration";
+    const char* feline = "For every 1 stack(s) of Electrify, Feline Figure inflicts 1 stack(s) of Numbed on enemies within the area";
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const char* charging = "When Feline Figure inflicts Numbed, for every stack of Numbed enemies have, +5% additional Numbed Effect for "
+                           "Erika. Stacks up to 10 time(s). This is refreshed when Feline Figure is cast again";
+    const char* dazzling = "+4 to Max Electrify Stacks";
+    const char* speed = "+7% Movement Speed for every stack of Electrify";
+    const char* wild = "0.4% additional Numbed Effect for every +1% Movement Speed, up to +120%";
+    auto hit = [](std::initializer_list<const char*> lines, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double plain = hit({electrify});
+    // Feline Figure alone: one burst a fight, nothing held.
+    CHECK(hit({electrify, feline}) == Approx(plain));
+    CHECK(hit({electrify, feline, numb}) == Approx(plain * 1.05));   // the skill's one stack (no Charging Equation)
+    // Charging Equation's +5% additional Numbed Effect a stack (here 1).
+    CHECK(hit({electrify, feline, numb, charging}) == Approx(plain * (1.0 + 0.05 * 1.05)));
+    CHECK(hit({electrify, feline, numb, charging}, {{"numbed stacks", 4}}) == Approx(plain * (1.0 + 0.2 * 1.2)));
+    // Charging Equation alone keeps Feline Figure firing every 1 s: 3 Electrify x 2 s = 6 stacks; 7 x 2 s past the cap.
+    const char* trigger = "Feline Figure is triggered when inflicting Numbed on enemies. Cooldown for each enemy: 1 s";
+    CHECK(hit({electrify, feline, trigger, charging}) == Approx(plain * (1.0 + 0.3 * 1.3)));
+    CHECK(hit({electrify, feline, trigger, charging, "The Duration of the Numbed inflicted by Feline Figure is doubled"}) ==
+          Approx(plain * (1.0 + 0.5 * 1.5)));
+    CHECK(hit({electrify, feline, trigger, charging, dazzling}) == Approx(plain * (1.0 + 0.5 * 1.5)));
+    // Charging Tail: Feline Figure's crit (the Spell, Lightning chance, as Test Spark's) makes its own stacks +50% more
+    // effective for 10 s; it fires every 1 s, so 1 - (1 - c)^10 of the time. Alone, all 6 stacks are its own.
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {electrify}}});
+        const double crit = calculateMainSkillDps(loadBuild(attackData(), build)).critChance;
+        REQUIRE(crit > 0.0);
+        const double tail = 1.0 + 0.5 * (1.0 - std::pow(1.0 - crit, 10.0));
+        CHECK(hit({electrify, feline, trigger, charging, "Feline Figure can now land Critical Strikes",
+                   "When Feline Figure lands a Critical Strike, the effect of Numbed inflicted within 10s by it is additionally increased by 50%"}) ==
+              Approx(plain * (1.0 + 0.3 * 1.3 * tail)));
+    }
+    // Numbed Duration, Ailment Duration and Skill Effect Duration add: 2 s x 1.5 = 3 s, 9 stacks.
+    CHECK(hit({electrify, feline, trigger, charging, "+30% Numbed Duration", "+20% Ailment Duration"}) == Approx(plain * (1.0 + 0.45 * 1.45)));
+    // "Inflicts N additional stack(s) of Numbed" adds to each firing: (3 + 1) x 2 s = 8 stacks.
+    CHECK(hit({electrify, feline, trigger, charging, "Inflicts 1 additional stack(s) of Numbed"}) == Approx(plain * (1.0 + 0.4 * 1.4)));
+    // Feline Figure's stacks add to the skill's: 1 + 6.
+    CHECK(hit({electrify, feline, trigger, charging, numb}) == Approx(plain * (1.0 + 0.35 * 1.35)));
+    // Electrify at 7 stacks: +49% Movement Speed, Wild Lightning +19.6% additional Numbed Effect; additional Movement
+    // Speed lines do not count.
+    CHECK(hit({electrify, numb, dazzling, speed, wild}) == Approx(plain * (1.0 + 0.05 * 1.196)));
+    CHECK(hit({electrify, numb, dazzling, speed, wild, "+50% additional Movement Speed"}) == Approx(plain * (1.0 + 0.05 * 1.196)));
+    CHECK(hit({electrify, numb, dazzling, speed, wild}, {{"electrify stacks", 0}}) == Approx(plain * 1.05));
+}

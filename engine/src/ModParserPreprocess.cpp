@@ -311,7 +311,8 @@ std::vector<std::pair<Re, std::string>> skillAndRulingRewrites() {
          "+1.2% damage for every +1% knockback distance, up to +$1%"},
         // Enemy debuffs worded "by nearby enemies" / "by enemies within 10 m": the dummy is in reach while it is in Proximity
         // (the Ranger rule). Impending's stacks are at max on the dummy.
-        {re(R"(^([+-]?[\d.]+)% additional (.*damage) taken by (?:nearby enemies|enemies within [\d.]+ ?m)$)"), "proximity debuff $1 $2"},
+        // A reach under Proximity's 4 m ("within 1 m", Banquet of Bliss) is read by Config "metres from the dummy" instead.
+        {re(R"(^([+-]?[\d.]+)% additional (.*damage) taken by (?:nearby enemies|enemies within (?:[4-9]|\d{2,})(?:\.\d+)? ?m)$)"), "proximity debuff $1 $2"},
         {re(R"(^every [\d.]+ ?s, \+?([\d.]+)% additional damage taken for enemies within [\d.]+ ?m\. stacks up to (\d+) times?$)"),
          "proximity stacked debuff $1 $2"},
         // Euphoria buffs (owner, 2026-11-02). Ice Bond: "While the buff is active, the character's other skills +24%
@@ -478,6 +479,11 @@ TOB_NOINLINE void rewriteTriggerLines(std::string& s, ParseResult& result) {
     static const Re kMainTriggerContinuous = re(R"(^continuously triggers the main active skill\. interval: ?([\d.]+) ?s$)");
     s = rxReplace(s, kMainTriggerContinuous, "triggers the main active skill every $1 s");
     s = rxReplace(s, kMainTriggerAfter, "triggers the main active skill every $1 s");
+    // "Every 3 time(s) Lightning Damage is dealt, inflicts 2 stack(s) of Numbed on enemies within 10 m nearby. Interval:
+    // 1 s" keeps its interval (owner, 2026-11-10: another way of Numbing, Ailments.cpp otherNumbStacks).
+    static const Re kNumbEveryLightning = re(
+        R"(^every \d+ time(?:\(s\)|s)? lightning damage is dealt, inflicts (\d+) stack(?:\(s\)|s)? of numbed on enemies within [\d.]+ ?m nearby\. interval: ?([\d.]+) ?s$)");
+    s = rxReplace(s, kNumbEveryLightning, "numbed stacks $1 every $2 s from lightning damage");
     // Gemma's Cold Pulse (Frostbitten Heart, Blooming Frost Flower): its triggers keep their intervals.
     static const Re kColdPulseTrigger =
         re(R"(^when dealing cold damage, triggers cold pulse at the enemy's location\. interval: ?([\d.]+) ?s$)");

@@ -279,6 +279,7 @@ struct CalcContext {
     // --- Hit.cpp --------------------------------------------------------------------------------------------
     double mainStatPerPoint{};
     bool physicalTakenAsLightning{};
+    bool physicalTakenAsFire{};
     bool duringMultistrike = false;   // "... during Multistrike" (Devouring Tide): on for a chain's attacks with a count
     std::vector<Conversion> conversions;
     double trinity{};
@@ -376,6 +377,7 @@ struct CalcContext {
     double extraHits = 0.0;   // their hits per second
     double extraAilmentHits = 0.0;   // the same weighted by the Shotgun falloff, for ailments
     void channelling();
+    void tides();   // Tides.cpp
     void channelledParts();
     void channelledSpell();
 
@@ -386,6 +388,8 @@ struct CalcContext {
     double castMore{};
     void mobilitySkills();
     void castRate();
+    double bardSongTicks();
+    void bardSong(double speed);
     void triggeredCasts();
 
     // --- Ailments.cpp ---------------------------------------------------------------------------------------
@@ -399,7 +403,12 @@ struct CalcContext {
     void iceCage();
     void ignite();
     void ailmentsOnEnemy();
+    bool skillNumbs{};             // a skill of yours Numbs the dummy (ailmentsOnEnemy)
+    double felineNumbStacks{};     // Feline Figure's own stacks held, with Charging Equation
+    bool dealsLightning{};         // the skill's damage is or becomes Lightning
+    double otherNumbStacks();
     void numbed();
+    double felineCritNumbed(double stacks);
     void ailmentTypeCounts();
     void ailmentDefs();
     void burningShot();
@@ -426,6 +435,7 @@ struct CalcContext {
     void infiltrationTypes();
     void infiltrationEffects();
     void crowdControl();
+    void condensedFrost();
     void firstFlake();
     bool enemyGets(std::string_view stat);
     bool dealsInfiltrationType(DamageType type);

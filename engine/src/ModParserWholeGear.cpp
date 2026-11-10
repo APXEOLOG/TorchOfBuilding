@@ -493,11 +493,80 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
                          out.push_back(std::move(mod));
                          return true;
                      }});
-    // "Inflicts 2 additional stack(s) of Numbed": faster to max stacks, where the dummy is assumed to sit already
-    // (owner), so no DPS effect unless the Config sets fewer "numbed stacks".
+    // "Inflicts 2 additional stack(s) of Numbed": added to the skills' one stack on the dummy, and to each of Feline
+    // Figure's firings (owner, 2026-11-10; Ailments.cpp numbed).
     r.push_back(Rule{re(std::string("^inflicts ") + kNum + R"( additional stacks? of numbed$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          out.push_back(make("NumbedExtraStacks", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Other ways of Numbing, on top of the skills' one stack (owner, 2026-11-10; Ailments.cpp otherNumbStacks): Thunder
+    // Spike's True Body adds 1 stack of its own; Thunder Spike: Numb's chance per Shadow hit stacks; the gear line every
+    // interval.
+    r.push_back(Rule{re(R"(^(?:when the skill's shadow strike true body hits an enemy, it|the skill's shadow strike true body) inflicts (\d+) stacks? of numbed on enemies within .*$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("NumbedOwnStacks", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([\d.]+)% chance to inflict (\d+) stacks? of numbed on enemies within a [\d.]+ ?m radius when the supported skill's shadows hit an enemy$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ShadowNumbChance", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Assassin slate: "Consumes 3 stack(s) of Agility Blessing when dealing Lightning Damage to inflict 2 stack(s) of
+    // Numbed ... Interval: 1 s" (owner: every interval while 3 Blessings are there to spend).
+    r.push_back(Rule{re(R"(^consumes (\d+) stacks? of agility blessing when dealing lightning damage to inflict (\d+) stacks? of numbed on enemies within [\d.]+ ?m around the target(?:\. interval: ?([\d.]+) ?s)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("NumbedFromAgility", ModType::Base, std::stod(m[2].str()));
+                         mod.group = m[1].str() + "|" + (m[3].matched ? m[3].str() : "1");
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Thundercloud: Thunderous Blow: you and your minions get it; 3 stacks a hit, once a second for each target.
+    r.push_back(Rule{re(R"(^all units within the supported skill's area gains a buff: inflicts (\d+) stacks? of numbed on hit(?:\. the effect has a ([\d.]+) ?s interval for each target)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("NumbedPerInterval", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].matched ? m[2].str() : "1";
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Voltaic Ripple: Jolt: 3 stacks held (owner, until a dummy test).
+    r.push_back(Rule{re(R"(^while the supported skill lasts, inflicts (\d+) stacks? of numbed when reaping$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("NumbedOwnStacks", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Thunder Focus: Tremor: on the hits that consume Focus, K more stacks for every N Focus Pts consumed.
+    r.push_back(Rule{re(R"(^for every ([\d.]+) focus pts consumed by the supported skill, (?:the supported skill )?inflicts (\d+) additional stacks? of numbed on hit$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("NumbedPerFocus", ModType::Base, std::stod(m[2].str()));
+                         mod.group = m[1].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // "Inflicts N additional stack(s) of Numbed on hit": the same as without "on hit".
+    r.push_back(Rule{re(std::string("^inflicts ") + kNum + R"( additional stacks? of numbed on hit$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("NumbedExtraStacks", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Thundercloud: Alarmed Awakening: eats a Numbed stack once a second for its additional damage, up while the dummy
+    // has one (owner).
+    r.push_back(Rule{re(std::string("^(?:the supported skill )?consumes 1 stack of numbed on the enemy on hit, dealing ") + kNum + R"(% additional damage to the enemy over the next [\d.]+ ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.conditions.push_back({"numbed"});
+                         out.push_back(std::move(mod));
+                         out.push_back(make("ConsumesNumbed", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^numbed stacks (\d+) every ([\d.]+) s from lightning damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("NumbedPerInterval", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
                          return true;
                      }});
     // Thunder Manipulator: "+45% additional Max Lightning Damage to an enemy when they have at least 10 stack(s)

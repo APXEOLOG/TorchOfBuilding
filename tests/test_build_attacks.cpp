@@ -272,6 +272,12 @@ TEST_CASE("Shadow skills: Icy Blades, Double Thrusts, Recourse, Mirage, the foll
                                    "Shadows that attack enemies. The number of Shadows generated is equal to the Shadow "
                                    "Quantity of this skill."}).hitDps ==
           Approx(plain * 2.0 * (1.0 + 0.5 / strike.castsPerSecond * 0.5)));
+    // Shadow hits a second (Thunder Spike: Numb rolls on them): each cast's Shadows, plus a Haunt/Mirage attack's every
+    // interval (owner's clip, 2026-11-10: 2 Shadows every 0.5 s, 4 hits a second).
+    const char* mirage = "Triggers the supported skill every 0.5s. Skills triggered by this effect can only generate Shadows that attack "
+                         "enemies. The number of Shadows generated is equal to the Shadow Quantity of this skill.";
+    const SkillDpsResult haunt = skillWith("Test Spike", {"+2 Shadow Quantity", mirage});
+    CHECK(haunt.shadowHitsPerSecond == Approx(2.0 * haunt.castsPerSecond + 2.0 / 0.5));
     // The Origin follower's Frost Spike: +0.9% Shadow Damage (multiplies) per hit recently, full 60 stacks by default.
     const char* origin = "0.9% additional Shadow Damage (multiplies) for the Follower and nearby allies for each hit "
                          "recently. Stacks up to 60 time(s)";

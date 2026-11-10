@@ -450,6 +450,19 @@ TOB_NOINLINE bool readWholeLine(const std::string& s, ParseResult& result, const
         // Supreme Descent's own cooldown (a Mobility Skill) and Absolute Dominion (the dummy takes no action anyway).
         R"(the further the current chains of enslavement links are below the maximum limit, the more the cooldown reduction effect\b.*|)"
         R"(supreme descent also inflicts absolute dominion\b.*|)"
+        // Purgatory: one at a time, following you, cast whenever a charge is ready (its uptime is worked out in SkillDps);
+        // Dress Licker's +30% is the enemies' own Fire Damage (owner).
+        R"(purgatory's upper limit becomes 1\b.*|attempts to auto-cast purgatory when\b.*|)"
+        // Selena's Bard (owner, 2026-11-10): the switch itself (Config "loud song"), what Bard forbids or moves.
+        R"(click the trait slot to switch between bard and loud song|)"
+        R"(in the bard state, attack channeled skills and attack mobility skills cannot be used|)"
+        R"(in the bard state, the main skill is auto channeled while moving|)"
+        R"(the bubble leaves a tide where it bursts and at the feet of enemies it collides with\b.*|)"
+        R"(in the bard state, the bubble no longer leaves a tide; instead, you will leave a tide along your path\b.*|)"
+        R"(after losing all tides, automatically switch to bard|)"
+        // Erika's Lightning Shadow: the trait skill's reset (owner, 2026-11-10: Electrify is held at max).
+        R"(click the trait skill again to reset the effect|)"
+        R"([+-]?[\d.]+% additional fire damage for enemies within the range of purgatory|)"
         // Moving the character or its summons: the dummy test is fought standing (owner).
         R"(charges forward [\d.]+ ?m\b.*|(?:move|jump) forward [\d.]+ ?m|blinks to an enemy when casting an attack skill\b.*|)"
         R"(after being teleported, all spirit magus will switch targets\b.*|moves in the target direction when casting \w[\w ]*|)"
@@ -514,8 +527,6 @@ TOB_NOINLINE bool readWholeLine(const std::string& s, ParseResult& result, const
         R"([+-]?[\d.]+ max focus pts(?: for the supported skill)?|)"
         // Flint ends the defeat trigger (the dummy never dies anyway).
         R"((?:the supported skill )?no longer consumes focus pts or triggers the supported skill upon defeating an enemy|)"
-        // More Numbed stacks: the dummy already sits at its max 10 (owner).
-        R"((?:for every [\d.]+ focus pts consumed by the supported skill, (?:the supported skill )?)?inflicts [\d.]+ additional stacks? of numbed on hit|)"
         // Follower Origin mods that only change the follower's own skill (its damage is not counted; its buffs are always
         // up while it uses the skill, owner 2026-11-03).
         R"(black hole now affects four directions: front, back, left, and right|this skill fires projectiles in a ring|)"

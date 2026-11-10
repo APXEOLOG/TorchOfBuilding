@@ -446,7 +446,7 @@ TEST_CASE("A target at exactly 100 Frostbite Rating is Frozen") {
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).hitDps == Approx(plain * 1.2));
 }
 
-TEST_CASE("Numbed: 10 stacks of +5% additional Lightning Damage taken, scaled by Numbed Effect") {
+TEST_CASE("Numbed: one stack on the dummy plus additional stacks, +5% additional Lightning Damage taken each, scaled by Numbed Effect") {
     auto spark = [](std::initializer_list<const char*> lines, double stacks = -1.0) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = "Test Spark";
@@ -459,13 +459,15 @@ TEST_CASE("Numbed: 10 stacks of +5% additional Lightning Damage taken, scaled by
     };
     const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
     const double plain = spark({});
-    CHECK(spark({numb}) == Approx(plain * 1.5));                                      // tlidb: 10 x 5%, one multiplier
+    // The dummy never loses Life, so a skill's Numb is 1 stack, applied again as it times out (owner, 2026-11-10).
+    CHECK(spark({numb}) == Approx(plain * 1.05));
+    CHECK(spark({numb, "Inflicts 3 additional stack(s) of Numbed"}) == Approx(plain * 1.2));   // 4 stacks, one multiplier
     CHECK(spark({numb}, 4.0) == Approx(plain * 1.2));                                 // Config "numbed stacks"
     CHECK(spark({numb, "+20% Numbed Effect", "+50% additional Numbed Effect"}) ==
-          Approx(plain * (1.0 + 0.5 * 1.2 * 1.5)));                                   // owner: scales the per-stack value
+          Approx(plain * (1.0 + 0.05 * 1.2 * 1.5)));                                  // owner: scales the per-stack value
     CHECK(spark({numb, "[Conductive] Changes the base effect of Numbed to: +11% additional Lightning Damage taken"}) ==
-          Approx(plain * 2.1));
-    CHECK(spark({numb, "Assassin's Dirge"}) == Approx(plain * 1.8));
+          Approx(plain * 1.11));
+    CHECK(spark({numb, "Assassin's Dirge"}) == Approx(plain * 1.08));
     // A Cold skill never Numbs.
     nlohmann::json cold = attackBuild(false, false);
     cold["skills"]["main"] = "Test Bolt";
@@ -489,13 +491,13 @@ TEST_CASE("Numbed: Electric Punishment, at-least-N-stacks lines, crit Numb and b
     const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
     const char* punish = "+16% additional damage to Numbed enemies. For every stack of Numbed the enemy has, +1% additional damage";
     const double numbed = spark({numb}).hitDps;
-    // One line, one multiplier (owner): 1 + 16% + 10 x 1%.
-    CHECK(spark({numb, punish}).hitDps == Approx(numbed * 1.26));
+    // One line, one multiplier (owner): 1 + 16% + 1 x 1% (the dummy's one stack).
+    CHECK(spark({numb, punish}).hitDps == Approx(numbed * 1.17));
     CHECK(spark({punish}).hitDps == Approx(spark({}).hitDps));   // not Numbed: nothing
 
     // Test Spark rolls 0-300; +50% additional Max Damage only at 10 stacks.
     const char* manip = "+50% additional Max Lightning Damage to an enemy when they have at least 10 stack(s) of Numbed";
-    CHECK(spark({numb, manip}).averageHit == Approx(spark({numb}).averageHit * 225.0 / 150.0));
+    CHECK(spark({numb, manip}, 10.0).averageHit == Approx(spark({numb}, 10.0).averageHit * 225.0 / 150.0));
     CHECK(spark({numb, manip}, 9.0).averageHit == Approx(spark({numb}, 9.0).averageHit));
 
     // Chaotic Ending: crits Numb while the skill can crit (spells have base crit).
@@ -507,7 +509,7 @@ TEST_CASE("Numbed: Electric Punishment, at-least-N-stacks lines, crit Numb and b
     const double up = 1.0 - std::pow(1.0 - c, hits * 2.0);
     REQUIRE(up > 0.0);
     REQUIRE(up < 1.0);
-    CHECK(buffed.hitDps == Approx(numbed / 1.5 * (1.0 + 0.5 * (1.0 + 0.5 * up))));
+    CHECK(buffed.hitDps == Approx(numbed / 1.05 * (1.0 + 0.05 * (1.0 + 0.5 * up))));
 }
 
 TEST_CASE("Elemental Fusion stops the main skill's Ignite, Frostbite and Numbed, not other sources'") {
@@ -524,10 +526,10 @@ TEST_CASE("Elemental Fusion stops the main skill's Ignite, Frostbite and Numbed,
     };
     const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
     const double spark = run("Test Spark", {}).hitDps;
-    CHECK(run("Test Spark", {numb}).hitDps == Approx(spark * 1.5));
+    CHECK(run("Test Spark", {numb}).hitDps == Approx(spark * 1.05));
     CHECK(run("Test Spark", {numb, fusion}).hitDps == Approx(spark));
     // Owner: the follower still Numbs the target.
-    CHECK(run("Test Spark", {numb, fusion}, {"Numbed"}).hitDps == Approx(spark * 1.5));
+    CHECK(run("Test Spark", {numb, fusion}, {"Numbed"}).hitDps == Approx(spark * 1.05));
 
     const double bolt = run("Test Bolt", {}).hitDps;
     CHECK(run("Test Bolt", {"Inflicts Frostbite when dealing Hit Cold Damage"}).hitDps > bolt);
@@ -651,4 +653,70 @@ TEST_CASE("Ice Puppet's Ice Cage: 4 stacks on a Frostbitten target, up all the t
     CHECK(run({cage, "Cooldown: 20s"}, true, {"+50% Skill Effect Duration"}).hitDps /
               run({}, true, {"+50% Skill Effect Duration"}).hitDps ==
           Approx(1.0 + 0.4 * 15.0 / 20.0));
+}
+
+// Other ways of Numbing add on top of the skills' one stack (owner, 2026-11-10; docs/review/numbed-questions.md 8-11):
+// Thunder Spike's True Body adds its own 1 stack; "Every N time(s) Lightning Damage is dealt, inflicts K stack(s) of
+// Numbed ... Interval: I s" holds K x 2 s / I (durations added).
+TEST_CASE("Numbed: True Body's own stack and the gear line's stacks every interval add to the skills' stack") {
+    auto spark = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    const char* every = "Every 3 time(s) Lightning Damage is dealt, inflicts 2 stack(s) of Numbed on enemies within 10 m nearby. Interval: 1 s";
+    const double plain = spark({});
+    CHECK(spark({trueBody}) == Approx(plain * 1.05));          // its own stack alone
+    CHECK(spark({numb, trueBody}) == Approx(plain * 1.10));    // the skill's stack and its own: 2
+    CHECK(spark({numb, every}) == Approx(plain * 1.25));       // 1 + 2 x 2 s / 1 s
+    CHECK(spark({numb, every, "+50% Numbed Duration"}) == Approx(plain * 1.35));   // 1 + 2 x 3 s / 1 s
+}
+
+// The left-over Numb lines (owner, 2026-11-10; docs/review/numbed-questions.md 13-18).
+TEST_CASE("Numbed: Thunderous Blow, Jolt, Tremor, Alarmed Awakening, the Assassin slate and Thunderbolt Overload") {
+    auto spark = [](std::initializer_list<const char*> lines, nlohmann::json vars = nlohmann::json::object()) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (!vars.empty()) build["config"]["vars"] = vars;
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const double plain = spark({});
+    // Thundercloud: Thunderous Blow: 3 stacks on hit once a second, 2 s each: 6 more.
+    CHECK(spark({numb, "All units within the supported skill's area gains a buff: Inflicts 3 stacks of Numbed on hit. "
+                       "The effect has a 1s Interval for each target"}) == Approx(plain * 1.35));
+    // Voltaic Ripple: Jolt: 3 held (owner, until a dummy test).
+    CHECK(spark({numb, "While the supported skill lasts, inflicts 3 stack(s) of Numbed when Reaping"}) == Approx(plain * 1.20));
+    // Thunder Focus: Tremor: 50 Focus consumed = 2 x 2 stacks on each Focus strike, 1 a second, 2 s each: 8 more.
+    const char* tremor = "For every 25 Focus Pts consumed by the supported skill, the supported skill inflicts 2 additional "
+                         "stack(s) of Numbed on hit";
+    CHECK(spark({numb, tremor}, {{"focus pts consumed", 50.0}, {"triggered casts per second", 1.0}}) == Approx(plain * 1.45));
+    CHECK(spark({numb, tremor}) == Approx(plain * 1.05));   // no Focus strikes: nothing more
+    // Thundercloud: Alarmed Awakening: +42% additional damage while there is a stack, one stack fewer held.
+    const char* alarmed = "The supported skill consumes 1 stack of Numbed on the enemy on hit, dealing 42% additional damage "
+                          "to the enemy over the next 1s. Interval: 1s";
+    CHECK(spark({numb, "Inflicts 3 additional stack(s) of Numbed", alarmed}) == Approx(plain * 1.15 * 1.42));
+    // Assassin slate: no Agility Blessing to spend, no Numb from it.
+    const char* slate = "Consumes 3 stack(s) of Agility Blessing when dealing Lightning Damage to inflict 2 stack(s) of Numbed "
+                        "on enemies within 10m around the target. Interval: 1 s";
+    CHECK(parseModLine(slate).ok);
+    CHECK(spark({numb, slate}) == Approx(plain * 1.05));
+    // Thunderbolt Overload's guaranteed Numb is the skill's own stack.
+    CHECK(spark({"This skill is guaranteed to inflict 1 stack(s) of Numbed on hit"}) == Approx(plain * 1.05));
+    const ParseResult bolt = parseModLine("While Selves of All Realms is active, this skill is guaranteed to inflict 1 stack(s) of "
+                                          "Numbed on hit");
+    REQUIRE(bolt.ok);
+    CHECK(bolt.mods.at(0).stat == "InflictNumbedOnLightningHit");
+    CHECK(bolt.mods.at(0).conditions.size() == 1);
 }

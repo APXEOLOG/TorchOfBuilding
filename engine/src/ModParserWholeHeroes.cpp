@@ -938,10 +938,256 @@ TOB_NOINLINE void addYougaRules(std::vector<Rule>& r) {
           });
 }
 
+// Erika's Lightning Shadow (owner, 2026-11-10; docs/review/erika-lightning-shadow-questions.md): Electrify is held at
+// its max (3, + "Max Electrify Stacks"; Config "electrify stacks"). Feline Figure deals no damage; it fires once a
+// fight unless Charging Equation keeps it firing, and Numbs the dummy whatever your skills deal (Ailments.cpp).
+TOB_NOINLINE void addErikaRules(std::vector<Rule>& r) {
+    const auto erika = escapistRules(r);
+    erika(R"(^start moving or click a trait skill to gain 1 electrify stack for every [\d.]+ ?m of movement made within the next [\d.]+ ?s, up to (\d+) stack.*$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ElectrifySource", ModType::Base, std::stod(m[1].str()))); });
+    erika(R"(^\+?(\d+) to max electrify stacks$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("MaxElectrify", ModType::Base, std::stod(m[1].str()))); });
+    erika(R"(^\+?([\d.]+)% movement speed for every stack of electrify$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("MovementSpeed", ModType::Increased, std::stod(m[1].str()));
+        mod.per = PerStat{.var = "electrify stacks", .per = 1.0};
+        out.push_back(std::move(mod));
+    });
+    erika(R"(^when electrify is owned, triggers feline figure on up to \d+ enem.*$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("FelineFigure", ModType::Flag, 1.0)); });
+    erika(R"(^for every 1 stack of electrify, feline figure inflicts 1 stack of numbed on enemies within the area$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("FelineFigureNumbs", ModType::Flag, 1.0)); });
+    // Charging Equation (owner, 2026-11-10): fires every 1 s while any Full DPS skill Numbs; +5% additional Numbed Effect
+    // a Numbed stack on the dummy, up to 10, for all your Numbed (one multiplier of 1.5 at 10 stacks).
+    erika(R"(^feline figure is triggered when inflicting numbed on enemies\. cooldown for each enemy: [\d.]+ ?s$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("FelineCharging", ModType::Flag, 1.0)); });
+    erika(R"(^when feline figure inflicts numbed, for every stack of numbed enemies have, \+?([\d.]+)% additional numbed effect for erika\. stacks up to (\d+) times?.*$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              Mod mod = make("NumbedEffect", ModType::Additional, std::stod(m[1].str()));
+              mod.per = PerStat{.var = "numbed stacks", .per = 1.0, .maxStacks = std::stod(m[2].str())};
+              out.push_back(std::move(mod));
+          });
+    // Charging Tail (Memory Revival): Feline Figure crits at its own Spell crit chance (owner: 5% base, Spell and Lightning
+    // tags); a crit makes the Numbed it inflicts in the next N s +X% more effective (its own stacks only, one more
+    // multiplier on them; Ailments.cpp felineCritNumbed).
+    erika(R"(^feline figure can now land critical strikes$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("FelineCanCrit", ModType::Flag, 1.0)); });
+    erika(R"(^when feline figure lands a critical strike, the effect of numbed inflicted within ([\d.]+) ?s by it is additionally increased by ([\d.]+)%$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              Mod mod = make("FelineCritNumbed", ModType::Base, std::stod(m[2].str()));
+              mod.group = m[1].str();
+              out.push_back(std::move(mod));
+          });
+    // Electroplated Motif: Feline Figure's stacks last 4 s, which counts when it alone Numbs (Ailments.cpp).
+    erika(R"(^the duration of the numbed inflicted by feline figure is doubled$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("FelineNumbedDuration", ModType::Flag, 1.0)); });
+}
+
+// Selena's Sing with the Tide (owner, 2026-11-10; docs/review/selena-sing-with-the-tide-questions.md): Bard unless
+// Config "loud song". In Bard a non-Channeled Spell is cast by Bard Song's bubbles (Speed.cpp castRate); Channeled
+// skills are cast as normal and lose 20%. Loud Song casts as normal, 20% slower.
+TOB_NOINLINE void addSelenaRules(std::vector<Rule>& r) {
+    const auto selena = escapistRules(r);
+    selena(R"(^in the bard state, all non-instant and non-mobility skills will channel bard song instead\. bard song loses all channeled stacks after reaching max stacks and casts a bubble\..*$)",
+           [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("BardSong", ModType::Flag, 1.0)); });
+    selena(R"(^in the bard state, it is possible to move while casting spell channeled skills, and ([+-]?[\d.]+)% additional channeled skill damage$)",
+           [](const std::smatch& m, std::vector<Mod>& out) {
+               Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+               mod.requiredTags = bit(SkillTag::Channeled);
+               mod.conditions.push_back({"loud song", true});
+               out.push_back(std::move(mod));
+           });
+    selena(R"(^in loud song form, ([+-]?[\d.]+)% additional attack and cast speed, [+-]?[\d.]+% additional movement speed, and ([+-]?[\d.]+)% additional tide effect$)",
+           [](const std::smatch& m, std::vector<Mod>& out) {
+               for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+                   Mod mod = make(stat, ModType::Additional, std::stod(m[1].str()));
+                   mod.conditions.push_back({"loud song"});
+                   out.push_back(std::move(mod));
+               }
+               Mod tide = make("TideEffect", ModType::Additional, std::stod(m[2].str()));
+               tide.conditions.push_back({"loud song"});
+               out.push_back(std::move(tide));
+           });
+    // The Tide (owner, answers 6-9): yours while on it ("on the tide", on unless set), the dummy's while it is ("enemy on
+    // the tide"). Tide Effect scales what the Tide gives (its +15%, Wave Aria, Idyll of the Tide): "additional" lines
+    // each multiply, the others add (ModDB::effectScale).
+    const auto tide = [](Mod mod, bool enemy) {
+        mod.conditions.push_back({"on the tide"});
+        if (enemy) mod.conditions.push_back({"enemy on the tide"});
+        mod.effectStat = "TideEffect";
+        return mod;
+    };
+    selena(R"(^when contacting a tide, gains the following tide effect: ignore physical collisions with enemies and \+?([\d.]+)% additional damage for [\d.]+ ?s$)",
+           [=](const std::smatch& m, std::vector<Mod>& out) {
+               out.push_back(make("TideSource", ModType::Flag, 1.0));
+               out.push_back(tide(make("Damage", ModType::Additional, std::stod(m[1].str())), false));
+           });
+    selena(R"(^tide grants an additional effect: \+?([\d.]+)% additional damage against enemies on the tide$)",
+           [=](const std::smatch& m, std::vector<Mod>& out) { out.push_back(tide(make("Damage", ModType::Additional, std::stod(m[1].str())), true)); });
+    // Idyll of the Tide: Config "idyll of the tide stacks" (ASSUMED: all 15 on a dummy; question 12).
+    selena(R"(^tide grants the following additional effects: for every 1 m moved in the tide, ([\d.]+)% additional damage while in the tide\. stacks up to (\d+) times?.*$)",
+           [=](const std::smatch& m, std::vector<Mod>& out) {
+               Mod mod = tide(make("Damage", ModType::Additional, std::stod(m[1].str())), false);
+               mod.per = PerStat{.var = "idyll of the tide stacks", .per = 1.0, .maxStacks = std::stod(m[2].str())};
+               out.push_back(std::move(mod));
+           });
+    // The base trait's "+20% additional damage taken by enemies on the Tide": not a Tide effect, so not scaled (ASSUMED).
+    selena(R"(^\+?([\d.]+)% additional damage taken by enemies on the tide$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+        mod.conditions.push_back({"enemy on the tide"});
+        out.push_back(std::move(mod));
+    });
+    // Sea Foam Nocturne: +24% additional a "+1 max or min Channeled Stacks" line, 5 at most (ASSUMED: one additional
+    // multiplier of 24% a step, not 1.24 a step); its bubble speed does nothing.
+    selena(R"(^for every \+1 max or min channeled stacks, \+?[\d.]+% bubble flying speed and \+?([\d.]+)% additional tide effect\. stacks up to (\d+) times?$)",
+           [](const std::smatch& m, std::vector<Mod>& out) {
+               Mod mod = make("TideEffect", ModType::Additional, std::stod(m[1].str()));
+               mod.per = PerStat{.var = "channeled stack bonuses", .per = 1.0, .maxSteps = std::stod(m[2].str())};
+               out.push_back(std::move(mod));
+           });
+    selena(R"(^min channeled stacks takes effect twice on bard song$)",
+           [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("BardMinTwice", ModType::Flag, 1.0)); });
+    // Chantey of Sinking: +75% a second in Loud Song, 2 stacks held (owner: the rest of the fight, for now).
+    selena(R"(^for every 1 s in the loud song state, \+?[\d.]+% tide area and \+?([\d.]+)% tide effect\. stacks up to (\d+) times?.*$)",
+           [](const std::smatch& m, std::vector<Mod>& out) {
+               Mod mod = make("TideEffect", ModType::Increased, std::stod(m[1].str()));
+               mod.conditions.push_back({"loud song"});
+               mod.per = PerStat{.var = "chantey of sinking stacks", .per = 1.0, .maxStacks = std::stod(m[2].str())};
+               out.push_back(std::move(mod));
+           });
+    // Undersea Ballad: your Skill Area's increase as Tide Effect, up to +130% (Tides.cpp).
+    selena(R"(^100% of the increase/decrease on skill area is also applied to tide effect, up to \+?([\d.]+)%$)",
+           [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("UnderseaBallad", ModType::Base, std::stod(m[1].str()))); });
+    selena(R"(^in the bard state, -?[\d.]+% tide duration and \+?([\d.]+)% additional tide effect$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("TideEffect", ModType::Additional, std::stod(m[1].str()));
+        mod.conditions.push_back({"loud song", true});
+        out.push_back(std::move(mod));
+    });
+}
+
+// Gemma's Ice-Fire Fusion (owner, 2026-11-10; docs/review/gemma-traits-questions.md 8-12): Frostfire Rampage comes after
+// N Fire or Cold casts, lasts 5 s (Skill Effect Duration and "Frostfire Rampage Duration"), has a 10 s cooldown from its
+// start (Cooldown Recovery Speed and "Frostfire Rampage Cooldown Recovery Speed"). SkillDps blends a pass in it
+// ("frostfire rampage") with one outside; Ice-Fire Radiance's falloff is the var "frostfire radiance" (% of it left).
+TOB_NOINLINE void addFrostfireRules(std::vector<Rule>& r) {
+    const auto gemma = escapistRules(r);
+    constexpr DamageTypeMask kFireCold = bit(DamageType::Fire) | bit(DamageType::Cold);
+    gemma(R"(^enters frostfire rampage after casting fire or cold skills (\d+) times?$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("FrostfireCasts", ModType::Base, std::stod(m[1].str()))); });
+    gemma(R"(^frostfire rampage lasts for ([\d.]+) ?s and has a cooldown of ([\d.]+) ?s$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        out.push_back(make("FrostfireDuration", ModType::Base, std::stod(m[1].str())));
+        out.push_back(make("FrostfireCooldown", ModType::Base, std::stod(m[2].str())));
+    });
+    gemma(R"(^([+-]?[\d.]+)% additional fire damage and cold damage during frostfire rampage$)", [=](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+        mod.damageTypes = kFireCold;
+        mod.conditions.push_back({"frostfire rampage"});
+        out.push_back(std::move(mod));
+    });
+    gemma(R"(^([+-]?[\d.]+)% additional cooldown recovery speed for frostfire rampage$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        out.push_back(make("FrostfireCooldownRecovery", ModType::Additional, std::stod(m[1].str())));
+    });
+    gemma(R"(^([+-]?[\d.]+)% frostfire rampage cooldown recovery speed$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        out.push_back(make("FrostfireCooldownRecovery", ModType::Increased, std::stod(m[1].str())));
+    });
+    gemma(R"(^([+-]?[\d.]+)% frostfire rampage duration$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        out.push_back(make("FrostfireDurationPct", ModType::Increased, std::stod(m[1].str())));
+    });
+    // Restless Ice-Fire: the Movement Speed does nothing for DPS.
+    gemma(R"(^\+?([\d.]+)% elemental penetration and \+?[\d.]+% movement speed during frostfire rampage$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("Penetration", ModType::Base, std::stod(m[1].str()));
+        mod.damageTypes = kElementalMask;
+        mod.conditions.push_back({"frostfire rampage"});
+        out.push_back(std::move(mod));
+    });
+    // Ice-Fire Radiance: full at Rampage's end, down to 0 over N s (owner: model the falloff).
+    gemma(R"(^([+-]?[\d.]+)% additional fire damage and cold damage when frostfire rampage ends\. the effect gradually falls off to 0 within ([\d.]+) ?s\.?$)",
+          [=](const std::smatch& m, std::vector<Mod>& out) {
+              Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+              mod.damageTypes = kFireCold;
+              mod.per = PerStat{.var = "frostfire radiance", .per = 100.0, .exact = true};
+              out.push_back(std::move(mod));
+              out.push_back(make("FrostfireRadianceSeconds", ModType::Base, std::stod(m[2].str())));
+          });
+    // Frostbitten Heart (owner, 2026-11-10; docs/review/gemma-frostbitten-heart-questions.md): the Artificial Moon's +10
+    // is rating on the dummy like Blooming Frost Flower's (its Cold Pulse area does nothing on one dummy); Glacial Night's
+    // Condensed Frost (EnemyDebuffs.cpp condensedFrost).
+    gemma(R"(^\+?(\d+) max frostbite rating and \+?[\d.]+% additional cold pulse skill area$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("FrostbiteRating", ModType::Base, std::stod(m[1].str()))); });
+    gemma(R"(^enemies are inflicted with condensed frost$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("CondensedFrost", ModType::Flag, 1.0)); });
+    gemma(R"(^([+-]?[\d.]+)% condensed frost effect$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("CondensedFrostEffect", ModType::Increased, std::stod(m[1].str()))); });
+    // Ice to Blaze (owner: your Penetration lowers it further, "-X% Resistance" on the enemy does not).
+    gemma(R"(^the fire resistance of frostbitten enemies is fixed at ([+-]?[\d.]+)%$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("EnemyResistanceFixed", ModType::Base, std::stod(m[1].str()));
+        mod.damageTypes = bit(DamageType::Fire);
+        mod.conditions.push_back({"frostbitten"});
+        out.push_back(std::move(mod));
+    });
+}
+
+// Gemma's Flame of Pleasure (owner, 2026-11-10; docs/review/gemma-traits-questions.md). Purgatory follows you, so the
+// dummy is in it while it is up: lasts 5 s (+ "Purgatory Duration", times Skill Effect Duration), cooldown 8 s (Cooldown
+// Recovery Speed), 1 charge (+ "Max Purgatory Charges" and "Max Charges"). SkillDps blends a pass inside it ("in
+// purgatory") with one outside by its uptime.
+TOB_NOINLINE void addGemmaRules(std::vector<Rule>& r) {
+    const auto gemma = escapistRules(r);
+    gemma(R"(^click the trait skill to unleash purgatory\.?$)",
+          [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("PurgatorySource", ModType::Flag, 1.0)); });
+    gemma(R"(^purgatory has an initial radius of [\d.]+ ?m, lasts for ([\d.]+) ?s, and has a cooldown of ([\d.]+) ?s$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              out.push_back(make("PurgatoryDuration", ModType::Base, std::stod(m[1].str())));
+              out.push_back(make("PurgatoryCooldown", ModType::Base, std::stod(m[2].str())));
+          });
+    gemma(R"(^\+?(\d+) max purgatory charges$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("PurgatoryCharges", ModType::Base, std::stod(m[1].str()))); });
+    gemma(R"(^\+?([\d.]+) ?s purgatory duration$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("PurgatoryDuration", ModType::Base, std::stod(m[1].str()))); });
+    // Purgatory "additionally increases the damage taken by enemies within" it (tlidb hover).
+    gemma(R"(^([+-]?[\d.]+)% additional damage taken by enemies within the range of purgatory$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+        mod.conditions.push_back({"in purgatory"});
+        out.push_back(std::move(mod));
+    });
+    gemma(R"(^converts 100% of physical damage taken by enemies within the range of purgatory to fire damage$)", [](const std::smatch&, std::vector<Mod>& out) {
+        Mod mod = make("PhysicalTakenAsFire", ModType::Flag, 1.0);
+        mod.conditions.push_back({"in purgatory"});
+        out.push_back(std::move(mod));
+    });
+    // Infernal Damnation: whole seconds since the Purgatory was cast; the next one starts from 0 (owner).
+    gemma(R"(^for every second purgatory is active, ([+-]?[\d.]+)% additional damage(?: and minion damage)? until purgatory is lost or a new purgatory is cast$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              for (const bool minion : {false, true}) {
+                  Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                  if (minion) mod.requiredTags = bit(SkillTag::Minion);
+                  mod.conditions.push_back({"in purgatory"});
+                  mod.per = PerStat{.var = "purgatory seconds", .per = 1.0, .exact = true};   // the time-weighted whole seconds
+                  out.push_back(std::move(mod));
+              }
+          });
+    // Banquet of Bliss: the dummy is Scorched while it is in Purgatory, the curse taking a slot as any other (owner).
+    gemma(R"(^enemies within range of purgatory are cursed by lv\. (\d+) (.+?)(?: curse)?$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
+        mod.group = m[2].str();
+        mod.conditions.push_back({"in purgatory"});
+        out.push_back(std::move(mod));
+    });
+    // "-30% additional damage taken by enemies within 1 m": by Config "metres from the dummy" (owner; 4 m unless set).
+    gemma(R"(^([+-]?[\d.]+)% additional damage taken by enemies within ([\d.]+) ?m$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+        mod.conditions.push_back({"", true, "metres from the dummy", std::stod(m[2].str()) + 1e-6});
+        out.push_back(std::move(mod));
+    });
+    addFrostfireRules(r);
+}
+
 } // namespace
 
 void addHeroLineRules(std::vector<Rule>& r) {
     addYougaRules(r);
+    addGemmaRules(r);
+    addSelenaRules(r);
+    addErikaRules(r);
     addEscapistAndDivineshotRules(r);
     addVendettaAndRehanRules(r);
     addSupportAndSentryRules(r);

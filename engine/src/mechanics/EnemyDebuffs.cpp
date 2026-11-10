@@ -157,6 +157,21 @@ void CalcContext::crowdControl() {
     }
 }
 
+// Gemma's Condensed Frost (Glacial Night; tlidb hover, owner 2026-11-10): "+0.35% additional Cold Damage taken for each
+// point of Frostbite Rating exceeding 120, up to +28%", on the dummy while it is Frostbitten. Only its actual rating
+// counts (not First Flake's deemed rating, so this runs first); Frostbite Effect changes neither; "Condensed Frost
+// Effect" scales the value and its cap together. Its own multiplier, on Cold Damage taken only (the final type).
+void CalcContext::condensedFrost() {
+    constexpr double kCondensedFrostPerPoint = 0.35, kCondensedFrostCap = 28.0;   // tlidb hover
+    if (!flagSet("CondensedFrost") || !cfg.flag("frostbitten")) return;
+    const double over = std::max(0.0, r.frostbiteRating - kFrostbiteRatingCap);
+    if (over <= 0.0) return;
+    Mod m = builtin("DamageTaken", ModType::Additional, std::min(kCondensedFrostCap, kCondensedFrostPerPoint * over), "Condensed Frost");
+    m.damageTypes = bit(DamageType::Cold);
+    m.effectStat = "CondensedFrostEffect";
+    db.add(m);
+}
+
 // Gemma's First Flake of Strange Snow (owner, 2026-11-01): "Each type of Crowd Control Effect, Ailment, and Curse
 // afflicting an enemy is deemed to have 50 additional Frostbite Rating, up to 350": every ailment, Curse and Crowd
 // Control Effect on the dummy, Frostbite (and Freeze) counted once. The bonus is capped at 350 and goes past the

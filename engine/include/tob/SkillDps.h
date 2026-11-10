@@ -252,6 +252,7 @@ struct SkillDpsResult {
     double uncappedDps = 0.0;       // dps before the game's damage cap (equal unless Config "damage cap" lowers dps)
     double averageHit = 0.0;        // one projectile, after every factor
     double castsPerSecond = 0.0;
+    double shadowHitsPerSecond = 0.0;   // Shadows' hits a second (Thunder Spike: Numb's chance rolls on them)
     double magusEnhancedPerSecond = 0.0;   // a Spirit Magus' Enhanced Skill uses a second (each Magus)
     double magusUltimatePerSecond = 0.0;   // its Ultimates a second
     double magusUsesPerSecond = 0.0;       // all its skill uses a second (Savage Growth counts them)

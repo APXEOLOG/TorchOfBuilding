@@ -224,6 +224,25 @@ std::vector<double> blurSeries(double decay, double cycle, bool refreshed, std::
     return out;
 }
 
+// Ice-Fire Radiance's share left (%) each frame (SkillDps.cpp frostfireBlend): full at each Frostfire Rampage's end, down to 0
+// over `falloff` s. Rampage starts every `cycle` s on the grid its own on/off row uses (moved back by `shift`) and lasts
+// `duration`; a Cold Start has no Rampage before its first.
+std::vector<double> radianceSeries(double cycle, double duration, double falloff, std::size_t frames, double shift, bool cold) {
+    std::vector<double> out(frames, 0.0);
+    if (cycle <= 0.0 || falloff <= 0.0) return out;
+    for (std::size_t f = 0; f < frames; ++f) {
+        const double t = static_cast<double>(f) / kFps;
+        double since = std::fmod(t + shift, cycle);
+        if (since < 0.0) since += cycle;
+        if (since < duration) {
+            if (cold && t < duration) continue;
+            since += cycle;   // the last Rampage's end
+        }
+        out[f] = std::max(0.0, 1.0 - (since - duration) / falloff) * 100.0;
+    }
+    return out;
+}
+
 } // namespace
 
 std::vector<std::pair<double, double>> settledCommandOverload(const SkillDpsResult& r, double seconds) {
@@ -303,6 +322,11 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
         if (c.event == "blur") {
             const SkillDpsResult& r = plan.stages.back().skills.front();
             s.series = blurSeries(r.blurDecay, r.blurCycle, r.blurRefreshed, frames, plan.coldStart ? 0.0 : roll_(rng_) * r.blurCycle);
+            live_.push_back(std::move(s));
+            continue;
+        }
+        if (c.event == "frostfire") {
+            s.series = radianceSeries(1.0 / c.eventsPerSecond, c.seconds, c.interval, frames, shift, plan.coldStart);
             live_.push_back(std::move(s));
             continue;
         }
@@ -483,6 +507,8 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
             for (int n = 1; n <= static_cast<int>(std::ceil(mostBreeze)); ++n) values.push_back(n);
         } else if (c.event == "blur") {
             values = {0.0, 0.001, 25.0, 50.0, 75.0, constants::kMaxBlurRating};
+        } else if (c.event == "frostfire") {
+            values = {0.0, 100.0};   // Radiance is one additional multiplier: the DPS is a straight line in it
         } else if (c.event == "growth") {
             values = growth->steps;
         } else if (c.event == "command") {

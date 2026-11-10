@@ -689,6 +689,13 @@ void LoadContext::auraAllies() {
         if (m.stat.starts_with("TenacityBlessingSource") && !m.stat.ends_with("OffDummy"))
             b.config.flags.try_emplace("gains tenacity blessing", true);
         if (m.stat == "SelfIgnited") b.config.flags.try_emplace("you are ignited", true);
+        // Gemma's Purgatory follows you: the dummy is in it while it is up (SkillDps blends its uptime).
+        if (m.stat == "PurgatorySource") b.config.flags.try_emplace("in purgatory", true);
+        // Selena's Tides (owner, 2026-11-10): you and the dummy are on one unless the Config says not.
+        if (m.stat == "TideSource") {
+            b.config.flags.try_emplace("on the tide", true);
+            b.config.flags.try_emplace("enemy on the tide", true);
+        }
         if (m.stat == "TriggeredSkill" &&
             std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; }))
             b.config.flags.try_emplace("moved recently", true);

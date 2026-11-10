@@ -70,10 +70,34 @@ void CalcContext::castRate() {
     castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
     castMore = db.more({"CastSpeed", "Speed"}, ctx);
     r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore) * loopShare;
+    if (s.tags & bit(SkillTag::Spell)) bardSong((1.0 + castInc / 100.0) * castMore * loopShare);
     // Scorching Beam's Fire Explosion comes once per trip to max (owner): "for every explosion ... recently" counts
     // those of the last 4 s.
     if (spendsChannel && s.spellParts.size() >= 2 && !cfg.var("explosions recently"))
         cfg.vars["explosions recently"] = kRecentlySeconds * r.castsPerSecond / channelRounds;
+}
+
+// Selena's Bard (owner, 2026-11-10): a skill that is not Channeled, Mobility or instant is used by Bard Song, which
+// channels a stack every 0.8 s over your speed and at max stacks casts a bubble that uses the whole skill once. A Spell
+// ticks at its Cast Speed bonuses (its own cast time does not count); an Attack at its weapons' attack rate, worked out as
+// for any weapon attack (tlidb's hover: Weapon Attack Speed and Attack Speed bonuses). Loud Song (Config) casts as normal.
+// The ticks per bubble: 4, plus "+1 max Channeled Stacks", less "+1 min" (twice with Sea Foam Nocturne).
+double CalcContext::bardSongTicks() {
+    if (!flagSet("BardSong") || cfg.flag("loud song") || (s.tags & (bit(SkillTag::Channeled) | bit(SkillTag::Mobility))) ||
+        !(s.tags & (bit(SkillTag::Spell) | bit(SkillTag::Attack))))
+        return 0.0;
+    const double minStacks = std::max(0.0, base("MinChanneledStacks")) * (flagSet("BardMinTwice") ? 2.0 : 1.0);
+    return std::max(1.0, 4.0 + std::max(0.0, base("MaxChanneledStacks")) - minStacks);
+}
+
+// `speed`: ticks a second over 0.8 s (a Spell's Cast Speed bonuses, an Attack's attacks a second).
+void CalcContext::bardSong(double speed) {
+    const double ticks = bardSongTicks();
+    if (ticks <= 0.0) return;
+    constexpr double kBardSongInterval = 0.8;   // tlidb's Bard Song hover
+    r.castsPerSecond = std::min(kMaxActionsPerSecond, speed / (kBardSongInterval * ticks));
+    r.breakdown.add("Speed", std::format("Bard Song: a bubble every {:g} ticks of {:.3g} s, {:.3g} uses a second", ticks,
+                                         kBardSongInterval / speed, r.castsPerSecond));
 }
 
 // "Triggers the Main Active Skill every 1.5 s" (owner, 2026-11-01): one more cast every interval, beside your own,

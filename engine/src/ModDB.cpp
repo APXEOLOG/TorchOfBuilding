@@ -173,6 +173,7 @@ double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
                          : mod.effectStat == "FocusEffect"   ? more({"FocusEffect"}, ectx)
                          : mod.effectStat == "AuraEffect"    ? more({"AuraEffect"}, ectx)
                          : mod.effectStat == "HeatUpEffect"  ? more({"HeatUpEffect"}, ectx)
+                         : mod.effectStat == "TideEffect"    ? more({"TideEffect"}, ectx)
                                                              : 1.0;
     return (1.0 + (sum(ModType::Increased, {mod.effectStat}, ectx) + crowdControl + named) / 100.0) * extra * namedMore;
 }

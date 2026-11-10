@@ -240,6 +240,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts fire infiltration when dealing fire damage to ignited enemies", "InflictFireInfiltration"},
         // Counted as an ailment on the target only when the main skill deals Lightning Damage.
         {"inflicts numbed when dealing hit lightning damage", "InflictNumbedOnLightningHit"},
+        // Youga's Thunderbolt Overload, while Selves of All Realms is active: the skill's own Numb (owner, 2026-11-10).
+        {"this skill is guaranteed to inflict 1 stack of numbed on hit", "InflictNumbedOnLightningHit"},
         {"inflicts numbed when this skill deals hit lightning damage", "InflictNumbedOnLightningHit"},
         {"inflicts numbed when the supported skill deals hit lightning damage", "InflictNumbedOnLightningHit"},
         // Chaotic Ending: Numbs while the main skill can crit with Lightning Damage (owner).
@@ -251,12 +253,6 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"cannot inflict ignite, frostbite or numbed", "CannotInflictElementalAilments"},
         // A Spirit Magus' projectiles (Target Projection): the enemy takes more Projectile Damage.
         {"inflicts enhanced mark when the supported skill hits", "InflictEnhancedMark"},
-        // Thunder Spike's True Body and Numb: Numbed sources on a Lightning skill (owner, 2026-10-28: the dummy sits at
-        // the default 10 stacks; Config "numbed stacks" sets fewer).
-        {"when the skill's shadow strike true body hits an enemy, it inflicts 1 stack of numbed on enemies within 1000 m of the enemy hit",
-         "InflictNumbedOnLightningHit"},
-        {"20% chance to inflict 1 stack of numbed on enemies within a 10m radius when the supported skill's shadows hit an enemy",
-         "InflictNumbedOnLightningHit"},
         // Ferocity (tlidb): +10% additional Physical Damage. The follower's Double Thrusts and God of War keep it up.
         {"this unit and nearby allies gain ferocity for 4s when this skill deals damage", "Ferocity"},
         {"gains ferocity when dealing physical damage", "Ferocity"},

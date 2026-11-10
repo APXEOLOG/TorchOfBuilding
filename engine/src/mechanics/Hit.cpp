@@ -40,6 +40,9 @@ void CalcContext::enemySide() {
     // mitigated as Lightning (resistance, Penetration, the non-physical armor cut, Lightning damage taken) but keeps its
     // Physical bonuses (owner, 2026-11-01).
     physicalTakenAsLightning = flagSet("PhysicalTakenAsLightning");
+    // Gemma's Dress Licker: "Converts 100% of Physical Damage taken by enemies within the range of Purgatory to Fire
+    // Damage", taken the same way. ASSUMED: like the Dirge, it keeps its Physical bonuses.
+    physicalTakenAsFire = !physicalTakenAsLightning && flagSet("PhysicalTakenAsFire");
 }
 
 // The enemy's armor mitigation for a damage type, lowered by Juggernaut's "-10% additional Armor" stacks, which add
@@ -60,6 +63,17 @@ double CalcContext::enemyArmor(const ModDB& d, DamageType t, const EvalContext& 
 double CalcContext::enemyRes(const ModDB& d, const EvalContext& c) {
     if (d.flag("IgnoreEnemyResistance", c)) return 0.0;
     const double all = d.sum(ModType::Base, {"Penetration"}, c);
+    // Ice to Blaze: "The Fire Resistance of Frostbitten enemies is fixed at -5%" (owner, 2026-11-10): "-X% Resistance"
+    // cuts on the enemy do nothing then, your own Penetration still lowers it.
+    for (const Mod& m : d.mods())
+    for (const Mod& m : d.mods())
+        if (m.stat == "EnemyResistanceFixed" && d.applies(m, c)) {
+            double cuts = 0.0;
+            for (const Mod& p : d.mods())
+                if (p.stat == "Penetration" && p.type == ModType::Base && p.group == kEnemyDebuffGroup && d.applies(p, c))
+                    cuts += d.effectiveValue(p, c);
+            return m.value - (all - cuts);
+        }
     const double increase = d.sum(ModType::Base, {"EnemyResistanceIncrease"}, c);
     if (increase == 0.0) return build.enemy.resistance - all;
     double cuts = 0.0;
@@ -70,7 +84,8 @@ double CalcContext::enemyRes(const ModDB& d, const EvalContext& c) {
 }
 
 DamageType CalcContext::mitigatedAs(DamageType t) {
-    return physicalTakenAsLightning && t == DamageType::Physical ? DamageType::Lightning : t;
+    if (t != DamageType::Physical) return t;
+    return physicalTakenAsLightning ? DamageType::Lightning : physicalTakenAsFire ? DamageType::Fire : t;
 }
 
 // Lucky rolls the crit check twice and keeps the better, Unlucky the worse; both together cancel (owner).

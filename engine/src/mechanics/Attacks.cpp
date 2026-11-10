@@ -118,6 +118,7 @@ void CalcContext::attackStrike() {
         bombCritChance = strike(false).critChance;
     plain = strike(true);
     r.castsPerSecond = plain.time > 0 ? 1.0 / plain.time : 0.0;
+    if (s.tags & bit(SkillTag::Attack)) bardSong(r.castsPerSecond);   // Speed.cpp: Selena's Bard Song ticks at it
 }
 
 auto CalcContext::strike(bool log) -> Strike {
@@ -527,6 +528,7 @@ void CalcContext::attackRate() {
                                                  spare, bombCritChance * 100.0, spareDamage, attacksPerSecond));
     }
     r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
+    r.shadowHitsPerSecond = shadowCount * r.castsPerSecond;   // ASSUMED: each Shadow hits once a use
     // An attack only a trigger casts (a Focus strike, Build.cpp): the trigger's rate, whatever the Attack Speed.
     if (const auto rate = build.config.var("triggered casts per second")) {
         r.castsPerSecond = std::min(kMaxActionsPerSecond, *rate);
@@ -541,6 +543,7 @@ void CalcContext::attackRate() {
         const double perAttack = rate / (attacksPerSecond * r.multistrikeAttacks / msTime);
         mirage = 1.0 + perAttack * shadowShare;
         mirageHits = 1.0 + perAttack * shadowCount / (1.0 + shadowCount);
+        r.shadowHitsPerSecond += rate * shadowCount;   // Thunder Spike: Numb rolls on these too (owner's clip, 2026-11-10)
         r.breakdown.add("Shadows", std::format("Mirage: the Shadows attack alone {:.3f} times/s: x{:.3f} damage", rate, mirage));
     }
     // Nether King's Shadow Strike effect: each Attack Mobility cast triggers the main Shadow Strike skill (full

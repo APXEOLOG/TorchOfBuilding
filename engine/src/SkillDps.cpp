@@ -52,13 +52,13 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "CondensedFrost", "BardSong", "TideEffect", "TideSource", "UnderseaBallad", "BardMinTwice", "ElectrifySource", "MaxElectrify", "FelineFigure", "FelineFigureNumbs", "FelineNumbedDuration", "FelineCharging", "FelineCanCrit", "NumbedOwnStacks", "ShadowNumbChance", "NumbedPerInterval", "NumbedFromAgility", "NumbedPerFocus", "ConsumesNumbed", "FelineCritNumbed", "CondensedFrostEffect", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictDealtInfiltration", "OnlyDealDamage", "SpellHitResistanceCut", "EnemyResistanceIncrease", "IgnoreEnemyResistance", "IgnoreEnemyArmor", "OneMinionPerTroopSkill", "NonMainTroopEmptySlotDamage", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
         "InflictLightningInfiltrationOnCrit", "LightningInfiltrationEffect", "CannotInflictIgnite",
         "CannotInflictFrostbite", "UnluckyDamage", "InflictFrail", "InflictParalysis", "GainSpellAggression", "GainAttackAggression", "AttackAggressionEffect", "Hasten",
-        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "NoMainStatDamage", "PhysicalTakenAsLightning", "HastenEffect", "LowestAttributeDamage", "Conspire", "JoinedForces", "AttackSpeed",
+        "NightFeatherSource", "FocusBlessingSource", "LuckyCrit", "UnluckyCrit", "GuaranteedCrit", "NoMainStatDamage", "PhysicalTakenAsLightning", "PhysicalTakenAsFire", "PurgatorySource", "PurgatoryDuration", "PurgatoryCooldown", "PurgatoryCharges", "FrostfireCasts", "FrostfireDuration", "FrostfireCooldown", "FrostfireCooldownRecovery", "FrostfireDurationPct", "FrostfireRadianceSeconds", "EnemyResistanceFixed", "HastenEffect", "LowestAttributeDamage", "Conspire", "JoinedForces", "AttackSpeed",
         // Weapon-local stats build the weapon used by attack skills.
         "WeaponBaseMin", "WeaponBaseMax", "WeaponAddedMin", "WeaponAddedMax", "WeaponDamage", "WeaponAttackSpeed",
         "WeaponCritRating",
@@ -167,6 +167,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     blessingEffects();   // Blessings.cpp
     fervor();   // Buffs.cpp
     channelling();   // Channelling.cpp
+    tides();   // Tides.cpp
     blur();   // Buffs.cpp
     playerBuffs();   // Buffs.cpp
     bonusShares();   // BonusShares.cpp
@@ -199,6 +200,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     ailmentsOnEnemy();   // Ailments.cpp
     if (ailments.contains("Numbed")) numbed();   // Ailments.cpp
     ailmentTypeCounts();   // Ailments.cpp
+    if (r.frostbiteRating > 0.0) condensedFrost();   // EnemyDebuffs.cpp, before First Flake's deemed rating
     if (r.frostbiteRating > 0.0) firstFlake();   // EnemyDebuffs.cpp
     if ((s.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) && !s.minions.skills.empty()) return troopsAndMagi();   // Troops.cpp
     castRate();   // Speed.cpp
@@ -360,9 +362,141 @@ void blendResults(SkillDpsResult& r, const SkillDpsResult& other, double share) 
         for (std::size_t i = 0; i < r.components.size(); ++i) mix(r.components[i].dps, other.components[i].dps);
 }
 
+// Gemma's Purgatory (Flame of Pleasure; owner, 2026-11-10). It follows you, so the dummy is in it while it is up. It
+// lasts its duration after Skill Effect Duration; each charge's cooldown (after Cooldown Recovery Speed) starts when it
+// is used, and a new one is cast as soon as the last ends with a charge ready, so with N charges it is up N x duration
+// out of every cooldown, at most all the time. Infernal Damnation counts the whole seconds since it was cast, from 0
+// again in each one. A pass inside it and one outside (without its Scorch) are blended by its uptime; Config "purgatory
+// uptime" (%) sets it. ASSUMED: a charge is used the moment one is ready (its 1 s auto-cast interval left out).
+TOB_NOINLINE std::optional<SkillDpsResult> purgatoryBlend(const BuildState& build) {
+    const EvalContext character{0, 0, &build.config, "", nullptr};
+    const ModDB& db = build.mods;
+    if (!db.flag("PurgatorySource", character) || build.config.flags.contains("purgatory done") || !build.config.flag("in purgatory"))
+        return std::nullopt;
+    const double base = db.sum(ModType::Base, {"PurgatoryDuration"}, character);
+    const double cooldownBase = db.sum(ModType::Base, {"PurgatoryCooldown"}, character);
+    if (base <= 0.0 || cooldownBase <= 0.0) return std::nullopt;
+    const double duration = base * (1.0 + db.sum(ModType::Increased, {"SkillEffectDuration"}, character) / 100.0) *
+                            db.more({"SkillEffectDuration"}, character);
+    const double cooldown = cooldownBase / ((1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, character) / 100.0) *
+                                            db.more({"CooldownRecoverySpeed"}, character));
+    const double charges = 1.0 + std::max(0.0, std::floor(db.sum(ModType::Base, {"PurgatoryCharges", "MaxCharges"}, character)));
+    double uptime = std::min(1.0, charges * duration / cooldown);
+    if (const auto set = build.config.var("purgatory uptime")) uptime = std::clamp(*set / 100.0, 0.0, 1.0);
+    // The time-weighted whole seconds of one Purgatory: second k counts for min(1, duration - k) of its time.
+    double seconds = 0.0;
+    for (int k = 1; k < duration; ++k) seconds += k * std::min(1.0, duration - k);
+    seconds /= duration;
+    BuildState in = build;
+    in.config.flags["purgatory done"] = true;
+    if (!in.config.var("purgatory seconds")) in.config.vars["purgatory seconds"] = seconds;
+    SkillDpsResult r = calculateMainOnly(in);
+    if (uptime < 1.0) {
+        std::vector<std::string> scorched;   // Banquet of Bliss' curse is on the dummy only inside it
+        for (const Mod& m : db.mods())
+            if (m.stat == "TriggeredSkill" && std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "in purgatory"; }))
+                for (const std::string& c : build.curses)
+                    if (normalizeText(c) == normalizeText(m.group)) scorched.push_back(c);
+        BuildState out = withoutCurses(in, scorched);
+        out.config.flags["in purgatory"] = false;
+        if (out.curses.empty()) out.config.flags["cursed"] = false;
+        blendResults(r, calculateMainOnly(out), 1.0 - uptime);
+    }
+    r.breakdown.add("Buffs", std::format("Purgatory: lasts {:.2f} s, {:g} charge(s) of {:.2f} s cooldown, up {:.0f}% of the time; "
+                                         "{:.2f} whole seconds on average inside it",
+                                         duration, charges, cooldown, uptime * 100.0, seconds));
+    return r;
+}
+
+// The share of Ice-Fire Radiance left, (1 - tau / falloff) above 0, integrated from tau = a to b s after Rampage ends.
+double radianceIntegral(double a, double b, double falloff) {
+    if (falloff <= 0.0) return 0.0;
+    a = std::clamp(a, 0.0, falloff);
+    b = std::clamp(b, 0.0, falloff);
+    return (b - a) - (b * b - a * a) / (2.0 * falloff);
+}
+
+// Gemma's Frostfire Rampage (Ice-Fire Fusion; owner, 2026-11-10, and the owner's clip of the same day: 13% Cooldown
+// Recovery Speed, 18% Skill Effect Duration, Rampage 5.9 s, starts 8.93-9.03 s apart). It lasts its duration after
+// Skill Effect Duration; its cooldown (after Cooldown Recovery Speed) starts when it starts; once it ends the N Fire or
+// Cold casts are made again, and it starts on the next cast with both done. So a cycle is max(cooldown, duration + N
+// casts) plus half a cast on average. Ice-Fire Radiance is full at each end and falls off evenly to 0 (owner: model the
+// falloff); its average share goes into the pass outside Rampage, and into the one inside when the gap is shorter than
+// the falloff. Config "frostfire rampage uptime" (%) sets the uptime. ASSUMED: the main skill's casts are the Fire and
+// Cold casts; "Frostfire Rampage Duration" and "... Cooldown Recovery Speed" add to the general lines; the falloff is
+// linear.
+TOB_NOINLINE std::optional<SkillDpsResult> frostfireBlend(const BuildState& build) {
+    const EvalContext character{0, 0, &build.config, "", nullptr};
+    const ModDB& db = build.mods;
+    const double casts = db.sum(ModType::Base, {"FrostfireCasts"}, character);
+    if (casts <= 0.0 || build.config.flags.contains("frostfire done")) return std::nullopt;
+    const double base = db.sum(ModType::Base, {"FrostfireDuration"}, character);
+    const double cooldownBase = db.sum(ModType::Base, {"FrostfireCooldown"}, character);
+    if (base <= 0.0 || cooldownBase <= 0.0) return std::nullopt;
+    const double duration = base * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"SkillEffectDuration", "FrostfireDurationPct"}, character) / 100.0) *
+                            db.more({"SkillEffectDuration", "FrostfireDurationPct"}, character);
+    const double cooldown = cooldownBase / ((1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed", "FrostfireCooldownRecovery"}, character) / 100.0) *
+                                            db.more({"CooldownRecoverySpeed", "FrostfireCooldownRecovery"}, character));
+    double falloff = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "FrostfireRadianceSeconds" && db.applies(m, character)) falloff = std::max(falloff, m.value);
+    BuildState in = build;
+    in.config.flags["frostfire done"] = true;
+    in.config.flags["frostfire rampage"] = true;
+    BuildState out = in;
+    out.config.flags["frostfire rampage"] = false;
+    const auto setRadiance = in.config.var("frostfire radiance");
+    // The Dummy steps Rampage itself ("frostfire rampage up", 1 or 0).
+    if (const auto up = build.config.var("frostfire rampage up")) {
+        BuildState& pass = *up >= 0.5 ? in : out;
+        if (!setRadiance) pass.config.vars["frostfire radiance"] = 0.0;
+        return calculateMainOnly(pass);
+    }
+    if (!setRadiance) in.config.vars["frostfire radiance"] = 0.0;
+    SkillDpsResult r = calculateMainOnly(in);
+    const double perCast = r.castsPerSecond > 0.0 ? 1.0 / r.castsPerSecond : 0.0;
+    const double cycle = std::max({cooldown, duration + casts * perCast, 1e-6}) + 0.5 * perCast;
+    double uptime = std::min(1.0, duration / cycle);
+    if (const auto set = build.config.var("frostfire rampage uptime")) uptime = std::clamp(*set / 100.0, 0.0, 1.0);
+    const double gap = std::max(0.0, cycle - duration);
+    const double radianceIn = duration > 0.0 ? radianceIntegral(gap, gap + duration, falloff) / duration : 0.0;
+    const double radianceOut = gap > 0.0 ? radianceIntegral(0.0, gap, falloff) / gap : 0.0;
+    const double inPlain = r.dps;
+    if (!setRadiance && radianceIn > 0.0) {
+        in.config.vars["frostfire radiance"] = radianceIn * 100.0;
+        r = calculateMainOnly(in);
+    }
+    if (uptime < 1.0) {
+        if (!setRadiance) out.config.vars["frostfire radiance"] = radianceOut * 100.0;
+        blendResults(r, calculateMainOnly(out), 1.0 - uptime);
+    }
+    r.breakdown.add("Buffs", std::format("Frostfire Rampage: lasts {:.2f} s, cooldown {:.2f} s, {:g} casts to build up, a cycle of {:.2f} s, "
+                                         "up {:.0f}% of the time", duration, cooldown, casts, cycle, uptime * 100.0));
+    if (falloff > 0.0)
+        r.breakdown.add("Buffs", std::format("Ice-Fire Radiance: falls off over {:g} s; {:.0f}% of it on average outside Rampage, {:.0f}% inside",
+                                             falloff, radianceOut * 100.0, radianceIn * 100.0));
+    // The Dummy's Buff Timeline: Rampage on for its duration every cycle, Radiance falling off after each end. The Dummy
+    // scales the two rows apart (their ratios multiply), so Radiance's held share is its average weighted by the DPS
+    // without it in and out of Rampage: the rows then multiply back to this DPS.
+    if (!build.config.var("frostfire rampage uptime") && uptime < 1.0) {
+        r.chanceStates.push_back({"frostfire rampage up", "Frostfire Rampage", "Buffs", "frostfire", uptime, 0.0, 1.0 / cycle, 1.0, 1.0, duration, 0.0, true, ""});
+        if (falloff > 0.0 && !setRadiance) {
+            BuildState outPlain = out;
+            outPlain.config.vars["frostfire radiance"] = 0.0;
+            const double wIn = uptime * inPlain, wOut = (1.0 - uptime) * calculateMainOnly(outPlain).dps;
+            const double held = wIn + wOut > 0.0 ? (wIn * radianceIn + wOut * radianceOut) / (wIn + wOut) : 0.0;
+            r.chanceStates.push_back({"frostfire radiance", "Ice-Fire Radiance", "Buffs", "frostfire", held * 100.0, 100.0, 1.0 / cycle, 1.0, 1.0,
+                                      duration, falloff, false, "frostfire"});
+        }
+    }
+    return r;
+}
+
 } // namespace
 
 SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
+    if (auto frostfire = frostfireBlend(build)) return std::move(*frostfire);
+    if (auto purgatory = purgatoryBlend(build)) return std::move(*purgatory);
     // Curse limit (owner, 2026-10-28): an enemy carries 1 Curse, plus 1 for each "You can cast N additional Curses";
     // curses past the limit overwrite each other. For now the best ones stay (owner): every choice of curses within
     // the limit is calculated and the highest DPS kept.
@@ -465,7 +599,7 @@ SkillDpsResult calculateFiring(const BuildState& build) {
         if (m.critBuffSeconds > 0.0) critBuffs.insert(m.critBuffSeconds);
         numbOnCrit = numbOnCrit || m.castBuffSeconds > 0.0;   // a buff gained when casting needs casts per second
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
-        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat.ends_with("BlessingSourceNonCrit") ||
+        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat == "ShadowNumbChance" || m.stat == "NumbedFromAgility" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
                      m.stat == "BlessingConsumePerCast" ||
                      m.stat == "BanquetLoss" || m.stat == "MysticMercurySource" ||   // Rosa's Mercury cycle counts attacks
@@ -491,6 +625,7 @@ SkillDpsResult calculateFiring(const BuildState& build) {
     again.config.vars["crit chance"] = r.critChance;
     again.config.vars["hits per second"] = hits;
     again.config.vars["casts per second"] = r.castsPerSecond;
+    again.config.vars.try_emplace("shadow hits per second", r.shadowHitsPerSecond);   // Thunder Spike: Numb
     // Double Damage hits of the last 4 s, and Deterioration stacks inflicted over "Lasts for N s" (owner, 2026-11-03).
     again.config.vars.try_emplace("double damage hits recently", hits * r.doubleDamageChance * constants::kRecentlySeconds);
     for (const Mod& m : build.mods.mods())
