@@ -1,6 +1,32 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.8.0-alpha
+-----------
+Heroes
+- Hero traits are finished. Prophecy of Revelation swaps the 4th talent page's Legendary Medium nodes for their
+  alternate lines, with the Blessing talents.
+- Rosa: Utmost Devotion (Mercury Pts from Unsealed Max Mana and Mana spent, the Mystic/Realm cycle, Baptism's Attack
+  Speed stacks; the Dummy builds up Mercury Pts on a Cold Start). High Court Chariot's Holy Domain.
+- Gemma: Ice-Fire Fusion and Frostbitten Heart (Frostfire Rampage, Radiance, Condensed Frost); Ice to Blaze fixed.
+- Selena: Sing with the Tide (Bard Song, Loud Song, Tides and Tide Effect). Dance of the Deep: a Terra skill other
+  than the Main Terra Skill deals no damage.
+- Erika: Lightning Shadow (Electrify, Feline Figure's Numb, Charging Equation, Charging Tail).
+- Moto and Thea trait lines.
+- The Hero tab lays out Selena's Dance of the Deep and Thea's Wisdom of The Gods as the game does.
+
+Numbed
+- A skill's Numb is one refreshed stack plus additional stacks; other ways of Numbing add on top, up to 10.
+
+Gear
+- Pantheon's Elegy rolls three Dirges (one Six Gods, two Six Gods and Lesser Deities), each picked from its list with
+  no repeats; a Corroded Dirge shows both its lines. The game-log import fills them in.
+- Licorice Tincture Blend's Special Scent Bottle, Vendetta lines.
+
+Lines
+- More lines are read: about 14 fewer left out (two- and three-tag skill lines, enemies in Proximity, "inflict N
+  additional Curse", converts and adds wording, and others).
+
 0.7.0-alpha
 -----------
 Dummy tab
