@@ -15,6 +15,8 @@ class DefenceGlance : public QWidget {
 public:
     explicit DefenceGlance(QWidget* parent = nullptr);
     void setDefences(const tob::Defences& d);
+    // Current Life below its top (the Dummy tab's run): the hexagon drains from the top, under any seal. Negative: full.
+    void setCurrentLife(double life);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -25,6 +27,7 @@ protected:
 
 private:
     tob::Defences d_;
+    double currentLife_ = -1.0;
     QTimer frame_;
     QElapsedTimer clock_;
 };

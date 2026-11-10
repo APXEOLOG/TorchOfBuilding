@@ -175,6 +175,10 @@ void CalcContext::burstCasts() {
     const double normalCasts = r.castsPerSecond - r.spellBurstsPerSecond;
     castsLanding = normalCasts + r.spellBurstsPerSecond * r.spellBurstCasts;
     castDamage = normalCasts + r.spellBurstsPerSecond * r.spellBurstCasts * burstScale;
+    if (r.spellBurstsPerSecond > 0.0 && r.spellBurstCasts >= 1.0) {
+        r.castsPerBurst = castsPerBurst;
+        r.spellBurstScale = burstScale;
+    }
     r.breakdown.add("Spell Burst", std::format("{:.3f} s recharge, every {:.0f} casts: {:.3f} bursts/s x {:.0f} casts, "
                                                "burst hits x{:.3f}",
                                                burstRecharge, castsPerBurst, r.spellBurstsPerSecond, r.spellBurstCasts,
@@ -184,6 +188,7 @@ void CalcContext::burstCasts() {
         const double overloadCasts = overloadsPerSecond * kOverloadBurstMultiple * r.spellBurstCasts;
         castsLanding += overloadCasts;
         castDamage += overloadCasts * burstScale;
+        if (r.castsPerSecond > 0.0) r.spellBurstExtraPerCast = overloadCasts * burstScale / r.castsPerSecond;
         r.breakdown.add("Escapist", std::format("Ingenuity Overload: {:.3f} a second x {:g} casts by Spell Burst", overloadsPerSecond,
                                                 kOverloadBurstMultiple * r.spellBurstCasts));
     }

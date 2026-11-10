@@ -8,8 +8,10 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tob {
@@ -82,6 +84,9 @@ struct MainSkill {
         // later ones at the Shotgun falloff (owner, 2026-11-03), so "+N Beams" adds hits.
         bool beamsHitSame = false;
         bool cannotReturn = false;   // "Projectiles from this skill cannot return" and the like (the card)
+        // "... cannot Penetrate, Jump, Return, or Recall" (Psionic Missile): Recall is its own keyword, and some
+        // Projectiles that cannot return can still be Recalled (owner, 2026-11-10).
+        bool cannotRecall = false;
 
         // Homing Frost Bolt style multi-projectile casts (0 = not used).
         double extraPer = 0.0;    // +1 projectile per this much Projectile Quantity
@@ -213,6 +218,17 @@ struct WeaponStats {
 inline constexpr double kActiveSupportSlotEnergy[5] = {0, 10, 15, 50, 100};
 inline constexpr double kPassiveSupportSlotEnergy[5] = {10, 10, 15, 50, 100};
 
+// Command's sources (owner, 2026-11-10), for the Dummy to step it tick by tick: gains a second that are always up (gear,
+// talents, slates), gains only while the troops fight (Maniacal Army, on a minion crit: group "combat"), bursts (amount,
+// seconds between: Dark Gate's Euphoria), the cap, the average the calculation used, and the Command values where a line
+// that reads Command steps (thresholds and "for every N Command").
+struct CommandGains {
+    double idle = 0.0, combat = 0.0, cap = 100.0, average = 0.0;
+    std::vector<std::pair<double, double>> bursts;
+    std::vector<std::string> burstSkills;   // the skill whose cast gives each burst
+    std::vector<double> steps;
+};
+
 struct BuildState {
     ModDB mods;
     Config config;
@@ -290,9 +306,15 @@ struct BuildState {
         double uptime;
         double duration;    // seconds, after Skill Effect Duration
         double cooldown;    // seconds, after Cooldown Recovery Speed
+        // Cast by hand (owner, 2026-11-10), and the seconds its cast animation takes (0: none). The Dummy casts these one at
+        // a time; the app's uptime does not count the cast (owner, 2026-11-10: dummy only).
+        bool handCast = false;
+        double castSeconds = 0.0;
     };
     std::vector<BuffUptime> buffUptimes;
+    std::optional<CommandGains> command;   // with Synthetic Troops, unless the Config sets Command
     std::vector<double> summonCycles;   // seconds between casts of the Summon skills cast on their cooldowns (Dark Gate)
+    std::vector<std::string> summonSkills;   // their names, in the same order
     // Defences (Defence.cpp). Character level: the Config tab's, else the build's (Talents tab, game-log import),
     // else 100.
     int characterLevel = 100;
@@ -371,6 +393,9 @@ struct BuildState {
         double growthBase = 0.0;       // Growth with no Breeze or buff (Config "spirit magus growth" when set)
         double growthPerBreeze = 0.0;  // Artificial Moon's +6 Growth a stack
         bool growthSet = false;
+        // The Empower Skill whose Growth comes and goes (Nourishment of Life) and the Growth it gives while it lasts.
+        std::string empowerGrowthSkill;
+        double empowerGrowth = 0.0;
     };
     Magi magi;
     // Focus skills (tlidb Focus manual; owner, 2026-11-03): each gains Focus Pts its own way, read from its card, and

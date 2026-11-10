@@ -43,6 +43,9 @@ void CalcContext::frostbite() {
         r.frostbiteRating = std::min(frostbiteCap, kBaseFrostbiteRating + base("FrostbiteRating"));
     // "When this skill hits an enemy with at least N Frostbite Rating" (Frost Spike); Config "frostbite rating" sets it.
     if (!cfg.var("frostbite rating")) cfg.vars["frostbite rating"] = r.frostbiteRating;
+    // The Dummy's Debuff Timeline: the whole rating at the first hit (confirmed: the max rating is applied at once).
+    if (cfg.flag("frostbitten") && r.frostbiteRating > 0.0)
+        r.coldRamps.push_back({"", "Frostbite", r.frostbiteRating, std::max(frostbiteCap, r.frostbiteRating), 0.0, 1.0, true, "Enemy debuffs"});
 }
 
 // Ice Puppet's Ice Cage (owner): the prison lasts 6 s and its 10 s cooldown is fixed (Cooldown Recovery Speed does
@@ -128,6 +131,9 @@ void CalcContext::ailmentsOnEnemy() {
 // Dirge change the per-stack value; Numbed Effect scales it (owner).
 void CalcContext::numbed() {
     const double stacks = std::clamp(cfg.var("numbed stacks").value_or(10.0), 0.0, 10.0);
+    // The Dummy's Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit that can Numb adds one stack.
+    if (!cfg.var("numbed stacks"))
+        r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, 10.0, cfg.var("hits per second").value_or(0.0), 1.0, true, "Enemy debuffs"});
     double perStack = 5.0;
     bool lightningOnly = true;
     if (const Mod* o = db.findOverride("NumbedBase", ctx)) {
@@ -389,7 +395,8 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSec, double flatAddedAv
                    afflictionFactor * (std::string_view(a.name) == "wilt" ? shotgunShare : 1.0);
         if (a.type != DamageType::Physical)
             v *= 1.0 - (enemyRes(db, dotCtx)) / 100.0;
-        r.ailments.push_back({a.name, v, stacks, ailmentBaseAvg});
+        const double toSteady = maxStacks > 1.0 && applied > 0.0 ? a.duration * durationInc * std::min(1.0, maxStacks / applied) : 0.0;
+        r.ailments.push_back({a.name, v, stacks, ailmentBaseAvg, toSteady});
         r.breakdown.add("Ailments", std::format("{}: base {:.4g}/s, {:.2f} stacks, +{:.0f}% inc, x{:.3f} additional, "
                                                 "affliction x{:.2f} -> {:.4g} DPS",
                                                 a.name, ailmentBaseAvg, stacks, ailmentIncreased, more, afflictionFactor, v));
@@ -526,9 +533,15 @@ TOB_NOINLINE void CalcContext::addDeterioration(double erosionHitDps, double hit
     const double enhanced = cfg.var("obliterate share").value_or(1.0);
     // "For every stack of Wilt inflicted recently" (Evanescence): the Wilt stacks of the last 4 s, from the hits'
     // Wilt chance and extra stacks (owner).
-    if (!cfg.var("wilt stacks recently"))
-        cfg.vars["wilt stacks recently"] = hitRate * std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0) *
-                                           (1.0 + groupSum("AilmentExtraStacks", "wilt")) * kRecentlySeconds;
+    const double wiltChance = std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0);
+    const double wiltStacks = 1.0 + groupSum("AilmentExtraStacks", "wilt");
+    if (!cfg.var("wilt stacks recently")) {
+        cfg.vars["wilt stacks recently"] = hitRate * wiltChance * wiltStacks * kRecentlySeconds;
+        // The Dummy rolls them (owner, 2026-11-10): each hit's chance, the stacks of the last 4 s.
+        if (wiltChance > 0.0 && wiltChance < 1.0 && hitRate > 0.0)
+            addChanceState({"wilt stacks recently", "Wilt inflicted recently", "Enemy debuffs", "",
+                            *cfg.var("wilt stacks recently"), 0.0, hitRate, wiltChance, wiltStacks, kRecentlySeconds, 0.0, false, "hit"});
+    }
     const double stacksPerHit = chance * (1.0 + base("DeteriorationExtraStacks"));
     r.deteriorationStacksPerSecond = hitRate * stacksPerHit;
     const double duration = 1.0 * (1.0 + db.sum(ModType::Increased, {"DeteriorationDuration"}, ctx) / 100.0) *
@@ -547,7 +560,14 @@ TOB_NOINLINE void CalcContext::addDeterioration(double erosionHitDps, double hit
         }
     const double capFactor = active > 99.0 ? 99.0 / active : 1.0;   // stacks beyond 99 are not applied
     // "+10% additional Deterioration Damage taken per stack of Deterioration the enemy has": the stacks on it.
-    if (!cfg.var("deterioration stacks")) cfg.vars["deterioration stacks"] = std::min(active, 99.0);
+    if (!cfg.var("deterioration stacks")) {
+        cfg.vars["deterioration stacks"] = std::min(active, 99.0);
+        // The Dummy rolls them (owner, 2026-11-10): each hit's chance for its stacks, each lasting the duration, at most 99.
+        // The damage they pay out stays averaged; the count reaches lines "per stack of Deterioration".
+        if (hitRate * enhanced > 0.0)
+            addChanceState({"deterioration stacks", "Deterioration", "Enemy debuffs", "", std::min(active, 99.0), 99.0,
+                            hitRate, chance * enhanced, 1.0 + base("DeteriorationExtraStacks"), duration, 0.0, false, "hit"});
+    }
     const double scale = (1.0 + db.sum(ModType::Increased, {"DeteriorationDamage"}, ctx) / 100.0) *
                          db.more({"DeteriorationDamage"}, ctx);
     // Each stack pays out when it expires, so a timed fight loses its first `duration` seconds.

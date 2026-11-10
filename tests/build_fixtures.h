@@ -33,6 +33,8 @@ void describe(const tob::SkillDpsResult& r);
 
 // A tiny game data set with one attack skill, so weapon tests do not depend on scraped data.
 tob::GameData attackData();
+// attackData() with the Seething Silhouette trait tree (Berserker Rehan).
+tob::GameData seethingSilhouetteData();
 // attackData()'s Test Strike with a Test Axe in the main hand; offHand adds a Test Dagger, conspire gloves with Conspire.
 nlohmann::json attackBuild(bool offHand, bool conspire);
 // attackBuild(false, false) with these lines on its gloves.

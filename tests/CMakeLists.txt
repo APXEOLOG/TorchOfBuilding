@@ -34,6 +34,7 @@ add_executable(tob_tests
     test_build_minions.cpp
     test_build_legendaries.cpp
     test_build_rulings.cpp
+    test_build_dummy.cpp
     test_upgrades.cpp
     no_dialogs.cpp
 )

@@ -208,6 +208,7 @@ struct VigilantLoop {
     double reconjuring = 0.0;
     double cycle = 0.0;   // seconds between Reconjurings (0: never)
     double ultimateCost = 0.0;   // % of Max Life a second the Ultimates' costs take while not Reconjuring
+    VigilantTimeline timeline;   // from the merge, each Dummy frame (owner, 2026-11-10)
 };
 
 VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::function<std::pair<double, double>(double)>& rates,
@@ -228,7 +229,14 @@ VigilantLoop vigilantLoop(const std::function<int(double)>& stageOf, const std::
         consumed.emplace_back(now, pct);
         consumedSum += pct;
     };
-    for (double now = 0.0; now < kWarmup + kSpan; now += kStep) {
+    constexpr int kStepsPerFrame = 4;   // 1/120 s steps, the Dummy's 1/30 s frames
+    out.timeline.settledFrom = kWarmup;
+    int step = 0;
+    for (double now = 0.0; now < kWarmup + kSpan; now += kStep, ++step) {
+        if (step % kStepsPerFrame == 0) {
+            out.timeline.stacks.push_back(static_cast<float>(stacks));
+            out.timeline.reconjuring.push_back(reconjuring ? 1 : 0);
+        }
         while (!consumed.empty() && consumed.front().first <= now - constants::kRecentlySeconds) {
             consumedSum -= consumed.front().second;
             consumed.pop_front();
@@ -326,13 +334,65 @@ double magusRegeneration(const BuildState& build) {
     return std::max(0.0, pct * (1.0 + inc / 100.0) * more);
 }
 
+// The Dummy's Growth row (owner, 2026-11-10): Breeze's Growth at its average (its stacks stay averaged), and the extra
+// Growth values where the DPS bends: either side of each Stage, for each Breeze state and with the Empower up or down,
+// and every 10 Growth between (the "per N Growth" lines; straight lines between them).
+static void publishGrowthCycle(SkillDpsResult& r, const BuildState& build, MagusGrowthCycle cycle,
+                        const std::vector<std::pair<double, double>>& breeze) {
+    double weight = 0.0, stacks = 0.0;
+    for (const auto& [w, s] : breeze) {
+        weight += w;
+        stacks += w * s;
+    }
+    const double perBreeze = build.magi.growthPerBreeze, held = weight > 0.0 ? stacks / weight : 0.0;
+    const double base = build.magi.growthBase - (build.magi.empowerDown ? cycle.empower : 0.0);
+    cycle.base = std::clamp(base + perBreeze * held, 100.0, 1000.0);
+    cycle.perBreeze = perBreeze;
+    cycle.breezeHeld = held;
+    if (cycle.savageUses > 0.0) {
+        const double lo = std::min(cycle.savageFrom, cycle.savageTo), hi = std::max(cycle.savageFrom, cycle.savageTo);
+        std::vector<double> e{0.0};
+        for (double v = lo; v < hi; v += 10.0) e.push_back(v);
+        e.push_back(hi);
+        for (const auto& [w, s] : breeze)
+            for (const double start : {base, base + cycle.empower})
+                for (int k = 1; k <= 5; ++k)
+                    if (const double at = 100.0 * k - start - perBreeze * s; at > lo && at <= hi) e.insert(e.end(), {at - 0.01, at});
+        std::ranges::sort(e);
+        e.erase(std::unique(e.begin(), e.end(), [](double a, double b) { return std::abs(a - b) < 1e-6; }), e.end());
+        cycle.steps = std::move(e);
+    }
+    if (cycle.empower > 0.0 || cycle.savageUses > 0.0 || (build.magi.vigilant && perBreeze > 0.0)) r.magusGrowth = std::move(cycle);
+}
+
 // A Spirit Magus whose Growth comes and goes (owner, 2026-11-07): Vigilant Breeze's stacks (+6 Growth each with Artificial Moon,
 // +16% additional damage each) and Savage Growth's buff. Each Magus counts its own uses: after the buff ends, 8 more give it again,
 // for 5 s, its Growth falling in a straight line from +150 to +60 (ASSUMED: straight, counted on 6 steps, uses at their average
 // rate). The Merged Magi's Breeze and Reconjuring come from the Life loop; Reconjuring deals nothing. Each combination of Breeze
 // and buff is worked out in the state of its Stage at its own Growth, and the DPS averaged by the time.
+// The Dummy's Growth row (owner, 2026-11-10): the Empower Skill's Growth with its cast timing, else none.
+static MagusGrowthCycle empowerGrowthCycle(const BuildState& build) {
+    MagusGrowthCycle g;
+    g.base = build.config.var("spirit magus growth").value_or(100.0);
+    if (!build.magi.empowerDown || build.magi.empowerGrowth <= 0.0) return g;
+    for (const BuildState::BuffUptime& u : build.buffUptimes)
+        if (u.name == build.magi.empowerGrowthSkill && u.cooldown > 0.0 && u.duration > 0.0) {
+            g.base = build.magi.empowerDown->config.var("spirit magus growth").value_or(g.base);
+            g.empower = build.magi.empowerGrowth;
+            g.empowerSeconds = u.duration;
+            g.empowerCooldown = u.cooldown;
+            g.empowerSkill = u.name;
+        }
+    return g;
+}
+
 SkillDpsResult magusGrowthAveraged(const BuildState& build) {
-    if (build.magi.growthStages.empty()) return withEmpowerGrowth(build);
+    if (build.magi.growthStages.empty()) {
+        SkillDpsResult r = withEmpowerGrowth(build);
+        if (!build.magi.growthSet)
+            if (MagusGrowthCycle g = empowerGrowthCycle(build); g.empower > 0.0) r.magusGrowth = std::move(g);
+        return r;
+    }
     const double perBreeze = build.magi.growthPerBreeze;
     const auto& stages = build.magi.growthStages;
     auto at = [&](const BuildState& state, double stacks, double extra) {
@@ -363,6 +423,7 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
 
     // Breeze: (share of the time, stacks); what is left of the time is Reconjuring.
     std::vector<std::pair<double, double>> breeze{{1.0, build.config.var("breeze stacks").value_or(0.0)}};
+    std::optional<VigilantTimeline> r0Vigilant;
     if (build.magi.vigilant && !build.config.var("breeze stacks")) {
         const double heal = build.config.var("reconjuring life restoration").value_or(kReconjuringHeal) + stat("ReconjuringRegen");
         const double regen = magusRegeneration(build) + build.config.var("merged magus life regeneration").value_or(0.0);
@@ -374,6 +435,7 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
             },
             stat, heal, regen);
         breeze.clear();
+        r0Vigilant = loop.timeline;
         std::string shares;
         for (const auto& [k, v] : loop.byStage) {
             breeze.emplace_back(v.first, v.second);
@@ -385,9 +447,13 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
                                     loop.ultimateCost > 0.0 ? std::format(" and {:.3g}% for its Ultimates", loop.ultimateCost) : "",
                                     shares.empty() ? "none" : shares));
     }
-    // Savage Growth's buff: (share of the time, extra Growth).
+    // Savage Growth's buff: (share of the time, extra Growth). Config "savage growth extra" holds it at one extra (the Dummy).
     std::vector<std::pair<double, double>> savage{{1.0, 0.0}};
-    if (const double uses = stat("SavageGrowthUses"); uses > 0.0) {
+    MagusGrowthCycle cycle = empowerGrowthCycle(build);
+    const std::optional<double> savageSet = build.config.var("savage growth extra");
+    if (const double uses = stat("SavageGrowthUses"); savageSet) {
+        savage = {{1.0, std::max(0.0, *savageSet)}};
+    } else if (uses > 0.0) {
         const double perSecond = first[static_cast<std::size_t>(stageOf(0.0))].magusUsesPerSecond;
         const double lasts = stat("SavageGrowthSeconds"), from = stat("SavageGrowthFrom"), to = stat("SavageGrowthTo");
         if (perSecond > 0.0 && lasts > 0.0) {
@@ -395,6 +461,11 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
             constexpr int kSteps = 6;
             savage = {{1.0 - up, 0.0}};
             for (int k = 0; k < kSteps; ++k) savage.emplace_back(up / kSteps, from + (to - from) * (k + 0.5) / kSteps);
+            cycle.savageUses = uses;
+            cycle.savageUsesPerSecond = perSecond;
+            cycle.savageSeconds = lasts;
+            cycle.savageFrom = from;
+            cycle.savageTo = to;
             notes.push_back(std::format("Savage Growth: its buff up {:.0f}% of the time ({:g} uses at {:.3g} a second, then {:g} s), "
                                         "+{:g} Growth falling to +{:g}", up * 100.0, uses, perSecond, lasts, from, to));
         }
@@ -411,6 +482,16 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
     for (const auto& [w, p] : blend) weighed += w;
     blendShares(r, blend);
     for (const std::string& n : notes) r.breakdown.add("Troops", n);
+    if (!savageSet) publishGrowthCycle(r, build, std::move(cycle), breeze);
+    if (r0Vigilant) {
+        double weight = 0.0, stacks = 0.0;
+        for (const auto& [w, s] : breeze) {
+            weight += w;
+            stacks += w * s;
+        }
+        r0Vigilant->held = weight > 0.0 ? stacks / weight : 0.0;
+        r.vigilant = std::move(r0Vigilant);
+    }
     r.breakdown.add("Troops", std::format("Growth that comes and goes: {} states, {:.4g} DPS on average over the time{}", blend.size(), r.dps,
                                           weighed < 0.999 ? std::format(" ({:.0f}% of it Reconjuring)", (1.0 - weighed) * 100.0) : ""));
     return r;

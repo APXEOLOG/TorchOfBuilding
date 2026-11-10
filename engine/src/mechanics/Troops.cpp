@@ -5,6 +5,9 @@
 
 namespace tob::calc {
 
+// Synthetic Troops act in whole 1/15 s steps (owner's Spider Tank clips, 2026-11-10).
+constexpr double kTroopTicksPerSecond = 15.0;
+
 // --- Synthetic Troops (owner, 2026-11-03) ------------------------------------------------------
 // A troop skill's damage is its troops' (Build.cpp loadTroops), and every troop hits the dummy. Every debuff on the
 // enemy counts for their hits, resistance cuts included; your own lines reach them only when they say so
@@ -27,6 +30,7 @@ namespace tob::calc {
 // cooldown and uses its Base Skill in between, each use an Enhanced Skill by the Enhanced chance (+30% from Stage 2).
 // Its Empower buff is up for its share of the time. Stage 5: +50% additional damage. ASSUMED: no base Enhanced chance.
 SkillDpsResult CalcContext::troopsAndMagi() {
+    r.pausesForCasts = false;   // the minions attack on through your casts
     troopMods();   // Troops.cpp
     magusTraits();   // Magi.cpp
     troopUses();   // Troops.cpp
@@ -72,6 +76,7 @@ void CalcContext::troopMods() {
         m.requiredTags = bit(SkillTag::SyntheticTroop) | bit(SkillTag::Minion);
         troopDb.add(std::move(m));
     }
+    if (!magus) commandSteps();
     // Bond (tlidb hover; owner, 2026-11-06): per stack +40% Minion Damage and +10% Minion Attack and Cast Speed, on builds with Bond.
     if (const double bond = cfg.flag("having bond") ? cfg.var("stack of bond").value_or(0.0) : 0.0; bond > 0.0)
         for (const auto& [stat, each] : {std::pair{"Damage", 40.0}, {"AttackSpeed", 10.0}, {"CastSpeed", 10.0}}) {
@@ -95,6 +100,26 @@ void CalcContext::troopMods() {
         m.requiredTags = troopTags;
         troopDb.add(std::move(m));
     }
+}
+
+// Command's sources for the Dummy (owner, 2026-11-10), with the values where a line that reads Command steps: its
+// threshold ("when having at least 70 Command") and each whole "for every N Command" (every 5 at the finest; the
+// Dummy draws straight lines between them).
+void CalcContext::commandSteps() {
+    if (!build.command) return;
+    CommandGains g = *build.command;
+    const double cap = std::max(0.0, std::min(g.cap, 100.0));
+    for (const Mod& m : db.mods()) {
+        for (const Condition& c : m.conditions)
+            if (c.var == "command" && c.atLeast > 0.0 && c.atLeast <= cap) g.steps.push_back(c.atLeast);
+        if (!m.per || m.per->var != "command" || m.per->per <= 0.0 || m.per->exact) continue;
+        const double each = m.per->per, stride = std::max(each, 5.0);
+        for (double v = each; v <= cap + 1e-9; v += each)
+            if (std::fmod(v + 1e-9, stride) < 1e-6) g.steps.push_back(v);
+    }
+    std::ranges::sort(g.steps);
+    g.steps.erase(std::unique(g.steps.begin(), g.steps.end(), [](double a, double b) { return std::abs(a - b) < 1e-6; }), g.steps.end());
+    r.command = std::move(g);
 }
 
 void CalcContext::troopUses() {
@@ -164,9 +189,17 @@ void CalcContext::troopOverload() {
         // first cast after its cooldown, on average every `period` s (Config "other summon skill casts per second"
         // stands for the other skills).
         std::vector<double> cycles = build.summonCycles;
-        if (const auto rate = cfg.var("other summon skill casts per second")) cycles = *rate > 0.0 ? std::vector{1.0 / *rate} : std::vector<double>{};
+        std::vector<std::string> names = build.summonSkills;
+        if (const auto rate = cfg.var("other summon skill casts per second")) {
+            cycles = *rate > 0.0 ? std::vector{1.0 / *rate} : std::vector<double>{};
+            names.assign(cycles.size(), "");
+        }
         const bool ownCasts = cycles.empty();
-        if (recasts > 0.0) cycles.push_back(1.0 / recasts);
+        if (recasts > 0.0) {
+            cycles.push_back(1.0 / recasts);
+            names.emplace_back();
+        }
+        names.resize(cycles.size());
         double period = 0.0;
         if (cooldown > 0.0 && !cycles.empty()) {
             constexpr int kOrderCallings = 200;
@@ -212,9 +245,17 @@ void CalcContext::troopOverload() {
         }
         first /= casts * span;
         later /= casts * span;
+        // The Dummy steps it (owner, 2026-11-10): Config "overload up" holds it down (0), up (1) or a troop's first (2).
+        if (const auto held = cfg.var("overload up")) {
+            first = *held >= 2.0 ? 1.0 : 0.0;
+            later = *held >= 2.0 ? 0.0 : std::clamp(*held, 0.0, 1.0);
+        } else if (period > 0.0 && spawn <= 0.0 && life <= 0.0) {
+            r.overload = OverloadCycle{cycles, names, cooldown, kOverloadSeconds * durationScale, false};
+        }
         const double effect = grants * (1.0 + db.sum(ModType::Increased, {"OverloadEffect", "EmpowerEffect"}, ctx) / 100.0) *
                               db.more({"OverloadEffect", "EmpowerEffect"}, ctx);
         const double firstEffect = effect * db.more({"OverloadFirstEffect"}, ctx);
+        if (r.overload) r.overload->firstDiffers = std::abs(firstEffect - effect) > 1e-9;
         const double withOverload = db.more({"OverloadDamage"}, ctx);
         const double average = 1.0 - first - later + (first * (1.0 + firstEffect / 100.0) + later * (1.0 + effect / 100.0)) * withOverload;
         r.breakdown.add("Troops", std::format("Overload up {:.0f}% of the time ({:.0f}% the first), +{:.4g}% additional damage "
@@ -224,6 +265,11 @@ void CalcContext::troopOverload() {
         m.requiredTags = troopTags;
         troopDb.add(std::move(m));
         if (const double speed = db.sum(ModType::Increased, {"OverloadSpeed"}, ctx); speed > 0.0) {
+            overloadUp = first + later;
+            overloadSpeed = speed;
+            if (overloadUp > 0.0)
+                overloadUpDamage = (first * (1.0 + firstEffect / 100.0) + later * (1.0 + effect / 100.0)) * withOverload / overloadUp;
+            overloadAverageDamage = average;
             Mod sm = builtin("Speed", ModType::Increased, speed * (first + later), "Overload");
             sm.requiredTags = troopTags;
             troopDb.add(std::move(sm));
@@ -235,6 +281,7 @@ void CalcContext::troopOverload() {
 void CalcContext::troopRotation() {
     n = s.minions.skills.size();
     perSecond = std::vector<double>(n, 0.0); speeds = std::vector<double>(n, 0.0); magusCycle = std::vector<double>(n, 0.0);
+    overloadPairing = std::vector<double>(n, 1.0);
     // "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal Double Damage" (Mechanical Throne):
     // up min(1, Double Damage hits a second of all the troops x 4 s), from their speeds without it (ASSUMED).
     std::vector<Mod> onDouble;
@@ -291,13 +338,37 @@ for (std::size_t i = 0; i < n; ++i) {
     const MainSkill::MinionSkill& ms = s.minions.skills[i];
     const EvalContext mc = skillCtx(ms);
     const std::string_view speedStat = (ms.tags & bit(SkillTag::Attack)) ? "AttackSpeed" : "CastSpeed";
-    speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc) / 100.0) *
-                                                   troopDb.more({speedStat, "Speed"}, mc));
-    // A Magus' uses round to whole frames (dummy clips, 2026-11-04: 0.8 / 1.54 lands 0.533 s apart), as your own skills.
-    // Towering Mountains takes 4 frames more a use than its card time / speed (owner's clips, 2026-11-07: 25, 32 and 21
-    // frames at x2.18, x1.58 and x2.63; ASSUMED a fixed part, its leap, that speed does not shorten).
-    const double extraFrames = magus && ms.name == "Towering Mountains" ? 4.0 : 0.0;
-    if (magus) speeds[i] = kFramesPerSecond / (std::max(1.0, std::round(kFramesPerSecond / speeds[i])) + extraFrames);
+    const double speedInc = troopDb.sum(ModType::Increased, {speedStat, "Speed"}, mc);
+    const double speedMore = troopDb.more({speedStat, "Speed"}, mc);
+    speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + speedInc / 100.0) * speedMore);
+    // A Magus' use takes its time rounded up to whole frames (owner's Fire Magus clips, 2026-11-10: Blazing Dance every 13,
+    // 15, 16, 17 and 10 frames at 12.2, 14.2, 15.3, 16.2 and 9.4 unrounded; 2026-11-04: 0.8 / 1.54 lands 16 frames apart).
+    // Towering Mountains has its own fit (owner approved 2026-11-10): at speed multiplier m a use takes
+    // round(16.8 / m) frames + round(23.5 / m) frames in whole 1/15 s + 7 frames. Fits all eight Rock Magus clips
+    // (34, 32, 27, 27, 27, 25, 25, 21 frames at x1.48, x1.58, x2.00, x2.06, x2.12, x2.18, x2.22, x2.63); the parts' sizes
+    // (16.66-16.99, 23.32-23.66) are fitted, not read from the game.
+    if (magus && ms.name == "Towering Mountains") {
+        const double m = speeds[i] / std::max(1e-9, ms.castSpeed);
+        speeds[i] = kFramesPerSecond / (std::round(16.8 / m) + 2.0 * std::round(23.5 / (2.0 * m)) + 7.0);
+    } else if (magus) {
+        speeds[i] = kFramesPerSecond / std::max(1.0, std::ceil(kFramesPerSecond / speeds[i] - 1e-9));
+    }
+    // A Synthetic Troop's use takes its time rounded up to whole 1/15 s (owner's Spider Tank clips, 2026-11-10: Aimed Shot
+    // every 6, 8, 10 and 12 frames at 5.07, 4.64/4.24/3.78, 3.45 and 2.89 a second). Modules are not tested yet.
+    else if (!s.name.starts_with("Module: ")) {
+        // Overload's speed is rounded while it is up and while it is down, then the rates averaged by its uptime.
+        auto ticked = [&](double inc) {
+            const double speed = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + inc / 100.0) * speedMore);
+            return kTroopTicksPerSecond / std::max(1.0, std::ceil(kTroopTicksPerSecond / speed - 1e-9));
+        };
+        const double without = speedInc - overloadSpeed * overloadUp;
+        const double down = ticked(without), up = overloadSpeed > 0.0 ? ticked(without + overloadSpeed) : down;
+        speeds[i] = overloadSpeed > 0.0 ? (1.0 - overloadUp) * down + overloadUp * up : ticked(speedInc);
+        // The faster uses come while Overload's damage is up: the hits' average is the uptime's, not two averages
+        // multiplied (owner's Moto1 run, 2026-11-10: 862K against 441K down and 1,176K up at 57% up).
+        if (overloadSpeed > 0.0)
+            overloadPairing[i] = ((1.0 - overloadUp) * down + overloadUp * up * overloadUpDamage) / (speeds[i] * overloadAverageDamage);
+    }
     if (ms.cooldown <= 0.0 && !ms.withSummon && !ms.enhanced) baseUse = 1.0 / speeds[i];
 }
 for (std::size_t i = 0; i < n; ++i) {
@@ -554,7 +625,7 @@ void CalcContext::troopHits() {
             r.breakdown.add("Troops", std::format("{}: Multistrike {:.0f}%, +{:.1f}% increment: x{:.3f}", ms.name, multistrikeChance * 100.0,
                                                   msIncrement * 100.0, chainFactor));
         }
-        perTroop += perSecond[i] * hit * useHits(ms) * next * chainFactor;
+        perTroop += perSecond[i] * hit * useHits(ms) * next * chainFactor * overloadPairing[i];
         if (i == 0) {
             r.averageHit = hit;
             r.critChance = chance;

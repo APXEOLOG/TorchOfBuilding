@@ -57,6 +57,12 @@ TEST_CASE("Defences: Max Life, Max Mana and Max Energy Shield from level, flat, 
                "+10% Max Energy Shield"}).maxEnergyShield == Approx((331 * 1.59 + 100) * 1.1));
     // "Adds X% of Max Life to Energy Shield" uses the final Max Life.
     CHECK(run({"+20% Max Life", "Adds 10% of Max Life to Energy Shield"}).maxEnergyShield == Approx(1337 * 1.2 * 0.1));
+    // Born in Fire: "+5 Max Life per 1 levels" counts the character's level (Config's, else the build's) on the sheet too.
+    CHECK(run({"+5 Max Life per 1 levels"}, 54).maxLife == Approx(50 + 13 * 53 + 5 * 54));
+    nlohmann::json leveled = attackBuild(false, false);
+    leveled["character_level"] = 54;
+    leveled["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", {"+5 Max Life per 1 levels"}}});
+    CHECK(calculateDefences(loadBuild(attackData(), leveled)).maxLife == Approx(50 + 13 * 53 + 5 * 54));
 }
 
 TEST_CASE("Sealed Mana: card % x supports' Mana Cost Multipliers / Sealed Mana Compensation") {

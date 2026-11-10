@@ -98,6 +98,9 @@ struct AilmentDps {
     double dps = 0.0;
     double stacks = 0.0;        // average active stacks (Ignite/Trauma: uptime of their single stack)
     double baseDamage = 0.0;    // per stack per second, before scaling
+    // From none, the seconds its stacks take to reach `stacks` (independent stacks build up over one duration, or sooner
+    // at their cap); 0 when it is whole from the first hit. The Dummy's Cold Start builds it up (owner, 2026-11-09, ruling 5).
+    double rampSeconds = 0.0;
 };
 
 // One row of the character sheet: a total as the in-game sheet shows it, and every source behind it.
@@ -111,6 +114,87 @@ struct SheetStat {
     std::string value;
     std::vector<SheetSource> sources;
 };
+
+struct BerserkParts;
+
+// A combat state that builds up from a cold start (the Dummy tab's Cold Start, owner 2026-11-09,
+// docs/review/dummy-simulator-questions.md): the Config value the calculation reads for it, what it held in this
+// calculation, and how fast it comes once you start hitting. Each mechanic that averages such a state adds one.
+struct ColdRamp {
+    std::string var;          // the Config var the calculation reads ("fervor rating", "focus blessing")
+    std::string label;        // shown on the Dummy tab's timeline
+    double held = 0.0;        // its value here (the Pre-buffed value)
+    double max = 0.0;         // its most (the timeline's scale)
+    double perSecond = 0.0;   // gained a second while you hit; 0: all of it at the first hit (rate unknown or unbounded)
+    double step = 1.0;        // the value moves in steps of this much (each recalculation of the Cold Start)
+    bool row = true;          // a row on the Dummy's timeline (owner, 2026-11-10: none for "recently" amounts)
+    std::string group = "Buffs";   // its timeline: "Buffs" or "Enemy debuffs"; `max` 0 is a row that is up or not
+};
+
+// A buff or debuff the calculation holds at its average though it comes by chance (owner, 2026-11-10: the Dummy rolls
+// it). Each event (a use, a hit, a Shadow hit) rolls `chance`; a success adds `perProc` stacks lasting `seconds` each,
+// at most one success per `interval`; an `onOff` buff is up for `seconds` after each success. `var` is the Config var
+// that sets it (its stacks, or 1 / 0). `event` ties it to the run's own uses ("use"), hits ("hit", each rolling the
+// chance) or Critical Strikes ("crit", every crit a success) of the skill that published it; empty, it has events of
+// its own at `eventsPerSecond`. States with the same `stream` share their rolls before the run (Pre-buffed).
+struct ChanceState {
+    std::string var;
+    std::string label;             // its timeline row
+    std::string group = "Buffs";   // "Buffs" or "Enemy debuffs"
+    std::string stream;
+    double held = 0.0;             // the value this calculation used: its average
+    double max = 0.0;              // the most stacks (0: no cap); unused for an on/off buff
+    double eventsPerSecond = 0.0, chance = 0.0, perProc = 1.0, seconds = 0.0, interval = 0.0;
+    bool onOff = false;
+    std::string event;
+};
+
+// A Spirit Magus' Growth over time (owner, 2026-11-10), for the Dummy's Growth row: the Growth with neither an Empower
+// Skill's nor Savage Growth's buff (Breeze at its average), an Empower Skill's Growth while it lasts (its own on/off state
+// scales the damage), and Savage Growth's cycle (its buff after `savageUses` uses, falling from `savageFrom` to
+// `savageTo` over `savageSeconds`). `steps`: Savage Growth's extra Growth values to work the DPS out at (Config
+// "savage growth extra" sets it); empty without Savage Growth.
+struct MagusGrowthCycle {
+    double base = 100.0;
+    double perBreeze = 0.0, breezeHeld = 0.0;   // Artificial Moon's Growth a Breeze stack, and the stacks in `base`
+    double empower = 0.0, empowerSeconds = 0.0, empowerCooldown = 0.0;
+    std::string empowerSkill;
+    double savageUses = 0.0, savageUsesPerSecond = 0.0, savageSeconds = 0.0, savageFrom = 0.0, savageTo = 0.0;
+    std::vector<double> steps;
+};
+
+// Iris's Vigilant Breeze over time (owner, 2026-11-10), for the Dummy: the Merged Magus' Life loop from the merge, frame by
+// frame (1/30 s): its Breeze stacks and whether it is Reconjuring. A Pre-buffed run starts at `settledFrom` (s), a Cold
+// Start at the merge. `plainDps`: the DPS of the Magi not Merged, all there is while Reconjuring.
+struct VigilantTimeline {
+    std::vector<float> stacks;
+    std::vector<unsigned char> reconjuring;
+    double settledFrom = 0.0;
+    double plainDps = 0.0;
+    double held = 0.0;   // the stacks' average while not Reconjuring
+};
+
+// A buff skill you cast by hand (owner, 2026-11-10: not by an Activation Medium, a trigger or Preparation), for the Dummy,
+// which casts them one at a time: its cooldown and the seconds its cast animation takes (0: none, Dark Gate).
+struct HandCast {
+    std::string name;
+    double cooldown = 0.0, castSeconds = 0.0;
+};
+
+// Synthetic Troops' Overload from a skill like Moto's Order Calling (owner, 2026-11-10), for the Dummy: the seconds between
+// casts of each skill that gives it (Summon skills on their cooldowns, the troop skill's triggered recasts), its cooldown,
+// how long it lasts, and whether a troop's first Overload is stronger (All In). Config "overload up" holds it: 0 down,
+// 1 up, 2 a troop's first.
+struct OverloadCycle {
+    std::vector<double> casts;
+    std::vector<std::string> skills;   // each cast's skill when it is cast by hand (HandCast), else empty
+    double cooldown = 0.0, seconds = 0.0;
+    bool firstDiffers = false;
+};
+
+namespace calc {
+struct LifeLoad;
+}
 
 struct SkillDpsResult {
     std::vector<ComponentDps> components;
@@ -147,6 +231,18 @@ struct SkillDpsResult {
     double seethingSpiritDps = 0.0;
     std::shared_ptr<const SkillDpsResult> seethingSpirit;
     std::string seethingSpiritSkill;   // the skill it casts
+    std::vector<ColdRamp> coldRamps;   // the combat states this calculation averaged, for the Dummy tab's Cold Start
+    std::optional<CommandGains> command;     // a troop skill's Command sources, for the Dummy to step tick by tick
+    std::optional<MagusGrowthCycle> magusGrowth;   // a Spirit Magus' Growth that comes and goes, for the Dummy's row
+    std::optional<VigilantTimeline> vigilant;      // the Merged Magus' Breeze and Reconjuring over time, for the Dummy
+    std::optional<OverloadCycle> overload;         // Order Calling's Overload timing, for the Dummy to step
+    std::vector<HandCast> handCasts;               // the buff skills cast by hand, in slot order, for the Dummy
+    // You attack or cast it yourself (owner, 2026-11-10): a hand cast's animation pauses it in the Dummy. Not for troops and
+    // Spirit Magi, whose minions go on.
+    bool pausesForCasts = true;
+    std::vector<ChanceState> chanceStates;   // the chance-based buffs and debuffs it averaged, for the Dummy to roll
+    // Rehan's Berserk cycle, part by part, for the Dummy simulator (null without the cycle).
+    std::shared_ptr<const BerserkParts> berserkParts;
     // The main skill's Life costs (skillCosts): a flat Life cost per cast (Life points), and "consumes X% of current Life"
     // per cast and per second (%). Seething Silhouette's Life swing reads them (owner, 2026-11-09).
     double lifeCostPerCast = 0.0, lifeConsumedPerCast = 0.0, lifeConsumedPerSecond = 0.0;
@@ -164,6 +260,20 @@ struct SkillDpsResult {
     double projectiles = 1.0;       // whole projectiles per cast or attack
     double actionsPerSecond = 0.0;  // casts or attacks landing a second, Spell Burst casts included (0: castsPerSecond)
     double critChance = 0.0;
+    // A hit's damage range as a share of its middle: (max - min) / (max + min) (spells: the card's base plus added
+    // damage; attacks: the main hand's damage of each type after that type's multipliers), "additional Min / Max
+    // Damage" in. The Dummy simulator rolls hits within it.
+    double hitSpread = 0.0;
+    // Where a hit's roll averages in its range (CalcContext::rollShare): 0.5, Lucky 2/3, Very Lucky 3/4, Unlucky 1/3;
+    // with Extremity (`hitExtremes`) a hit is its highest or its lowest, the highest at this share.
+    double hitRollShare = 0.5;
+    bool hitExtremes = false;
+    // Attacks: each hand in turn (one hit per weapon in turn), its non-crit hit over the hands' mean (`share`), its
+    // range and crit chance. Empty for one hand and for spells (the fields above).
+    struct HandHit {
+        double share = 1.0, spread = 0.0, critChance = 0.0;
+    };
+    std::vector<HandHit> hands;
     double critMultiplier = 1.0;
     double critHitRatio = 1.0;      // a crit hit over a non-crit one (crit multiplier x "on crit" multipliers)
     double doubleDamageChance = 0.0;
@@ -175,14 +285,38 @@ struct SkillDpsResult {
     double multistrikeAttacks = 1.0;     // expected attacks per Multistrike chain (1 = no Multistrike)
     double spellBurstsPerSecond = 0.0;   // activations; each casts the spell Max Spell Burst times
     double spellBurstCasts = 0.0;        // casts per activation
+    // For the Dummy, which places the casts you make and bursts every `castsPerBurst`-th (0: no Spell Burst): a burst
+    // cast's damage over a normal cast's, and the Ingenuity Overloads' burst casts a cast you make, spread evenly.
+    double castsPerBurst = 0.0;
+    double spellBurstScale = 1.0;
+    double spellBurstExtraPerCast = 0.0;
     double frostbiteRating = 0.0;
     double igniteChance = 0.0;      // per hit, 0-1 (Flame Focus gains Focus Pts per Ignite inflicted)
     double blurRating = 0.0;   // time-average Blur Rating (or the Config value)
     double blurCycle = 0.0;    // seconds between Blur ending or being refreshed (0 = no Blur)
     bool blurRefreshed = false;   // Valerie's refresh: lost and gained each cycle, never gone
+    double blurDecay = 0.0;       // Rating lost a second, for the Dummy's Blur row (0: not stepped)
     std::vector<DpsFactor> factors; // every multiplier on the hit, for breakdowns and tests
     Breakdown breakdown;
     Defences defences;   // Max Life, Mana, Energy Shield and seals (not shown in the app yet)
+};
+
+// Rehan's Berserk cycle, part by part (calculateMainSkillDps), for the Dummy simulator (tob/Dummy.h): the build-up's
+// pass, then Berserk's own passes, each at its full rates while it acts. The long-run average is
+// (1 - uptime) x buildUp + uptime x (armedShare x berserk + spiritShare x spirit + burst).
+struct BerserkParts {
+    std::shared_ptr<const SkillDpsResult> buildUp, berserk, spirit, burst;   // spirit, burst: null without them
+    double maxRage = 100.0;
+    double buildUpSeconds = 0.0;   // 0: Berserk all the time (Config "always berserk", or it never ends)
+    double berserkSeconds = 0.0;   // 0: never ends
+    double uptime = 1.0;
+    // The share of Berserk you attack in (the last part of it: Ritual of Offering's Disarm comes first) and the share the
+    // Spirit attacks in (the last part: Fury's Onslaught's Spirit arrives 0.9 s in).
+    double armedShare = 1.0, spiritShare = 1.0;
+    // The Life swing (Seething Silhouette: self-damage, Life costs, Regain; engine/src/mechanics/LifeSwing.cpp): each
+    // part's load, null when Life does not swing, and each part's average Missing Life (% of Max Life) once settled.
+    std::shared_ptr<const calc::LifeLoad> buildUpLife, berserkLife;
+    double buildUpMissing = 0.0, berserkMissing = 0.0;
 };
 
 // Hit DPS of the build's main skill against the configured enemy.

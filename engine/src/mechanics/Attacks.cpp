@@ -87,11 +87,26 @@ void CalcContext::attackStrike() {
             p.index = db.mods().size();
             db.add(builtin("AttackSpeed", ModType::Increased, 0.0, "Frantic Shadow"));
         }
+        // Config "frantic shadow up <n>" (the n-th line, from 1) sets its uptime (the Dummy's rolled procs: 1 or 0).
+        double shadowHits = 0.0;
         for (int pass = 0; pass < 20 && !procs.empty(); ++pass) {
             const Strike t = strike(false);
-            const double shadowHits = t.time > 0.0 ? shadowCount * hitsPerAttack / t.time : 0.0;
-            for (const Proc& p : procs)
-                db.mutableMods()[p.index].value = p.speed * (1.0 - std::exp(-p.chance * shadowHits * p.seconds));
+            shadowHits = t.time > 0.0 ? shadowCount * hitsPerAttack / t.time : 0.0;
+            for (std::size_t i = 0; i < procs.size(); ++i) {
+                const Proc& p = procs[i];
+                const auto set = cfg.var(std::format("frantic shadow up {}", i + 1));
+                db.mutableMods()[p.index].value =
+                    p.speed * (set ? std::clamp(*set, 0.0, 1.0) : 1.0 - std::exp(-p.chance * shadowHits * p.seconds));
+            }
+        }
+        // The Dummy rolls each line's procs on the Shadows' hits (owner, 2026-11-10). ASSUMED: the Shadows' hits come
+        // evenly, at their average rate.
+        for (std::size_t i = 0; i < procs.size(); ++i) {
+            const std::string var = std::format("frantic shadow up {}", i + 1);
+            if (cfg.var(var) || shadowHits <= 0.0) continue;
+            const Proc& p = procs[i];
+            addChanceState({var, std::format("Frantic Shadow (+{:g}% Attack Speed)", p.speed), "Buffs", "",
+                            db.mods()[p.index].value / p.speed, 0.0, shadowHits, p.chance, 1.0, p.seconds, 0.0, true});
         }
         for (const Proc& p : procs)
             r.breakdown.add("Shadows", std::format("Frantic Shadow: +{:g}% Attack Speed for {:g} s at {:g}% per Shadow hit, "
@@ -122,6 +137,7 @@ auto CalcContext::strike(bool log) -> Strike {
     // 1.405 x bonuses on each hand, whichever hand holds which).
     double weaponSpeed = 0.0;
     for (const WeaponStats& w : weapons) weaponSpeed += w.attackSpeed / static_cast<double>(weapons.size());
+    std::vector<SkillDpsResult::HandHit> hands;   // for the Dummy simulator
     for (const WeaponStats& w : weapons) {
         // The current config (a combo stage's flags) plus this hand's flag.
         Config handCfg = *ctx.config;
@@ -149,6 +165,9 @@ auto CalcContext::strike(bool log) -> Strike {
                 r.sheetRanges[index(t)] = {(w.damage[index(t)].min + addMin) * scale, (w.damage[index(t)].max + addMax) * scale};
             }
         }
+        // The hit's range for the Dummy simulator: each portion's lowest and highest roll after its own type's multipliers
+        // ("additional Min / Max Damage" in), added up.
+        double rangeLo = 0.0, rangeHi = 0.0;
         // Crit damage of the types each portion has been ("+21% Fire Critical Strike Damage").
         double hit = 0.0, erosion = 0.0, critHit = 0.0, critErosion = 0.0;
         // Law of Trinity: no conversion, and each type's hit and crit hit kept apart to weigh them below.
@@ -165,6 +184,11 @@ auto CalcContext::strike(bool log) -> Strike {
             if (taken != DamageType::Physical)
                 v *= 1.0 - (enemyRes(db, finalCtx)) / 100.0;
             v *= 1.0 - enemyArmor(db, taken, finalCtx) / 100.0;
+            if (const double roll = rollAverage(p.damage.min, p.damage.max, historyCtx); roll > 0.0) {
+                const double lo = p.damage.min * db.more({"MinDamage"}, historyCtx);
+                rangeLo += lo * v / roll;
+                rangeHi += std::max(lo, p.damage.max * db.more({"MaxDamage"}, historyCtx)) * v / roll;
+            }
             const double onCritV = noCritDamage ? v
                                                 : v * (1.0 + (constants::kBaseCritDamagePct + db.sum(ModType::Base, {"CritDamage"}, historyCtx)) / 100.0) *
                                                       db.more({"CritHitDamage", "CritDamageTaken"}, historyCtx);
@@ -182,7 +206,15 @@ auto CalcContext::strike(bool log) -> Strike {
             hit = hitT;
             critHit = critT;
             erosion = critErosion = 0.0;
+            // One Elemental type a hit at 5x: the flat range, Min / Max Damage in (its types' multipliers apart).
+            rangeLo = rangeHi = 0.0;
+            for (const DamageRange& d : raw) {
+                rangeLo += d.min * db.more({"MinDamage"}, hctx);
+                rangeHi += std::max(d.min * db.more({"MinDamage"}, hctx), d.max * db.more({"MaxDamage"}, hctx));
+            }
         }
+        const double spread = rangeHi + rangeLo > 0.0 ? std::clamp((rangeHi - rangeLo) / (rangeHi + rangeLo), 0.0, 1.0) : 0.0;
+        const double plainHit = hit;   // this hand's non-crit hit
         // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
         double chance = std::clamp((w.critRating + db.sum(ModType::Base, {"CritRating"}, hctx)) * critInc * critMore * constants::kCritChancePerRating,
                                    0.0, constants::kMaxCritChance);
@@ -190,6 +222,7 @@ auto CalcContext::strike(bool log) -> Strike {
         if (flagSet("GuaranteedCrit")) chance = 1.0;
         if (flagSet("CannotCrit")) chance = 0.0;
         if (&w == &weapons.front()) st.critChance = chance;
+        hands.push_back({plainHit, spread, chance});
         const double elemental =
             trinity > 0.0 ? hit
                           : typeHit[index(DamageType::Fire)] + typeHit[index(DamageType::Cold)] + typeHit[index(DamageType::Lightning)];
@@ -213,6 +246,16 @@ auto CalcContext::strike(bool log) -> Strike {
         st.damage += hit / static_cast<double>(weapons.size());
         st.erosion += erosion / static_cast<double>(weapons.size());
         st.time += aps > 0 ? 1.0 / aps / static_cast<double>(weapons.size()) : 0.0;
+    }
+    if (!hands.empty()) {   // the Dummy simulator's hits, hand by hand in turn
+        r.hitSpread = hands.front().spread;
+        r.hitRollShare = rollShare(ctx, true);
+        r.hitExtremes = db.flag("Extremity", ctx);
+        double mean = 0.0;
+        for (const auto& h : hands) mean += h.share / static_cast<double>(hands.size());
+        for (auto& h : hands) h.share = mean > 0.0 ? h.share / mean : 1.0;
+        if (hands.size() > 1) r.hands = std::move(hands);
+        else r.hands.clear();
     }
     return st;
 }

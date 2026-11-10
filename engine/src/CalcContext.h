@@ -135,6 +135,11 @@ struct LifeSwing {
 LifeSwing lifeSwing(const Defences& d, const LifeLoad& load);
 // The Berserk cycle's two parts, one after the other, as one swing: {build-up, Berserk}.
 std::pair<LifeSwing, LifeSwing> lifeCycle(const Defences& d, const LifeLoad& a, double secondsA, const LifeLoad& b, double secondsB);
+// The same swing over a dummy run (the Dummy tab), from full Life at the start of `a`: Life at the end of each frame
+// (`fps` a second). `a` lasts `secondsA`, then `b` `secondsB`, over and over; a part of 0 s is skipped.
+// `firstA`: the first `a`'s length (Rage starts at 90, so the first build-up is short).
+std::vector<double> lifeTimeline(const Defences& d, const LifeLoad& a, double secondsA, const LifeLoad& b, double secondsB,
+                                 double seconds, int fps, double firstA);
 SkillDpsResult calculateMainOnly(const BuildState& build);
 SkillDpsResult calculateWithCastShares(const BuildState& build);
 void blendShares(SkillDpsResult& r, const std::vector<std::pair<double, SkillDpsResult>>& parts);
@@ -160,7 +165,16 @@ inline constexpr auto burstsFor = [](double recharge, double casts) {
 
 struct CalcContext {
     explicit CalcContext(const BuildState& b) : build(b) {}
-    SkillDpsResult run();   // SkillDps.cpp: the steps, in order
+    SkillDpsResult run();   // SkillDps.cpp: the steps, then what the Dummy reads of them (recentRamps)
+    SkillDpsResult runSteps();
+    // --- Context.cpp: for the Dummy -------------------------------------------------------------------------------------
+    void recentRamps(SkillDpsResult& out);
+    bool readsVar(std::string_view var);
+    // A debuff on the dummy, always up while the build has it: a full row on the Dummy's Debuff Timeline.
+    void debuffRow(const std::string& label) {
+        if (std::ranges::none_of(r.coldRamps, [&](const ColdRamp& c) { return c.label == label; }))
+            r.coldRamps.push_back({"", label, 1.0, 0.0, 0.0, 1.0, true, "Enemy debuffs"});
+    }
 
     struct IllOmenRound {
         double dotStacks = 0.0;   // stacks the DoT has to add per round
@@ -429,6 +443,16 @@ struct CalcContext {
     void auraBuffStacks();
     void mysticSpread();
     void skillBuffStacks();
+    void critBuffStates();
+    // Publishes a chance-based state for the Dummy (one per var: a later pass's replaces it).
+    void addChanceState(ChanceState state) {
+        std::erase_if(r.chanceStates, [&](const ChanceState& c) { return c.var == state.var; });
+        r.chanceStates.push_back(std::move(state));
+    }
+
+    // --- Chains.cpp ----------------------------------------------------------------------------------------
+    void chainsOfEnslavement();
+    void governance();
 
     // --- SpacetimeIllusion.cpp ------------------------------------------------------------------------------
     double illusionWeight = 1.0;
@@ -436,11 +460,13 @@ struct CalcContext {
 
     // --- Projectiles.cpp ------------------------------------------------------------------------------------
     double projectiles{};
+    double firedProjectiles{};   // fired a cast, landing on the dummy or not (all reach Stasis Vault's edge)
     double partProjectileHits = 1.0;
     double multipleDamage{};
     double laterHit{};
     void projectileCount();
     void projectileHits();
+    double recalledPasses();
     void forkingThunder();
 
     // --- ShadowStrike.cpp -----------------------------------------------------------------------------------
@@ -461,6 +487,11 @@ struct CalcContext {
     std::vector<double> perSecond;
     std::vector<double> speeds;
     std::vector<double> magusCycle;
+    double overloadUp{};          // troopOverload: the share of the time Overload is up
+    double overloadSpeed{};       // troopOverload: its increased speed while up (averaged into troopDb as overloadUp x it)
+    double overloadUpDamage = 1.0;    // troopOverload: its damage multiplier while up, and on average (troopDb holds the average)
+    double overloadAverageDamage = 1.0;
+    std::vector<double> overloadPairing;   // rotate: x on each skill's hits for Overload's speed and damage coming together
     std::vector<ModDB> skillDbs;
     double critShare{};
     double yourRating{};
@@ -471,6 +502,7 @@ struct CalcContext {
     std::vector<double> sheetCritMultiplier;
     SkillDpsResult troopsAndMagi();
     void troopMods();
+    void commandSteps();
     void troopUses();
     void troopOverload();
     void troopRotation();

@@ -26,7 +26,8 @@ struct BoardNode {
     QPixmap badge;         // the memory that levels it (tree layout), top right
     QString below;         // text under a memory slot ("Lv 50"); empty with no memory: a "+"
     QColor fill;           // a memory slot's colour: its memory's rarity (none: dark)
-    bool revived = false;  // a memory slot's memory carries a revival: the game's half moon, top left
+    bool revived = false;  // a memory slot's memory carries a revival: the game's half moon, top left; a trait the
+                           // revival opens (the fourth trait): the half moon top right, as in game
     int tier = -1;         // trait column (0-2), memory slot (0-3) or Special Ammo slot (0-2)
     int group = 0;         // 0 the first trait group of its column, 1 the second
 };
@@ -35,6 +36,8 @@ struct BoardLink {
     int from;
     int to;
     bool lit;
+    bool bent = false;   // drawn as a curve through `via` (a quadratic curve's control point), as the game draws some
+    QPointF via;
 };
 
 // The Hero Trait board, drawn as the game draws it: lines between traits, lit picked traits, dimmed choices, padlocks.
@@ -47,6 +50,7 @@ public:
                   QPointF swirlAt);
     void setAccent(const QColor& accent);
     const std::vector<BoardNode>& nodes() const { return nodes_; }
+    const std::vector<BoardLink>& links() const { return links_; }
     QRect nodeRect(int index) const;   // in widget coordinates
     QSize sizeHint() const override { return {860, 560}; }
     QSize minimumSizeHint() const override { return {620, 420}; }

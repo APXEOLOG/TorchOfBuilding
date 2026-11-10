@@ -57,6 +57,7 @@ public:
           ticks_(std::max(1, static_cast<int>(std::lround(d.regainRestorationSeconds / kTick)))), life_(top_),
           nextRegain_(regainEvery_) {}
     bool valid() const { return maxLife_ > 0.0 && top_ > 0.0; }
+    double life() const { return life_; }
     double top() const { return top_; }
     // A part begins: its first self-damage and uses come one interval in.
     void begin(const LifeLoad& load) {
@@ -164,6 +165,32 @@ std::pair<LifeSwing, LifeSwing> lifeCycle(const Defences& d, const LifeLoad& a, 
         last = average;
     }
     return {averages(ta), averages(tb)};
+}
+
+std::vector<double> lifeTimeline(const Defences& d, const LifeLoad& a, double secondsA, const LifeLoad& b, double secondsB,
+                                 double seconds, int fps, double firstA) {
+    std::vector<double> out;
+    LifeSim sim(d);
+    const auto frames = static_cast<std::size_t>(std::max(0L, std::lround(seconds * fps)));
+    auto steps = [](double s) { return s > 0.0 ? std::max(1, static_cast<int>(std::lround(s / kStep))) : 0; };
+    const std::pair<const LifeLoad*, int> parts[] = {{&a, steps(secondsA)}, {&b, steps(secondsB)}};
+    if (!sim.valid() || frames == 0 || parts[0].second + parts[1].second == 0) return out;
+    out.reserve(frames);
+    Totals tot;
+    long long step = 0;
+    for (bool first = true; out.size() < frames; first = false)
+        for (const auto& [load, full] : parts) {
+            const int length = first && load == &a && full > 0 ? std::max(1, steps(firstA)) : full;
+            if (length == 0) continue;
+            sim.begin(*load);
+            for (int i = 0; i < length && out.size() < frames; ++i) {
+                sim.run(*load, 1, tot);
+                ++step;
+                while (out.size() < frames && (static_cast<double>(out.size()) + 1.0) / fps <= static_cast<double>(step) * kStep + 1e-9)
+                    out.push_back(sim.life());
+            }
+        }
+    return out;
 }
 
 } // namespace tob::calc

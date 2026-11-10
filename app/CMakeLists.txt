@@ -71,6 +71,8 @@ add_library(tob_app_main OBJECT
     MainWindow.cpp
     DefenceGlance.h
     DefenceGlance.cpp
+    DummyPage.h
+    DummyPage.cpp
 )
 target_link_libraries(tob_app_main PUBLIC tob_app_ui)
 if(WIN32)

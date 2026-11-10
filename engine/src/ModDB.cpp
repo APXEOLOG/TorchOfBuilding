@@ -102,7 +102,12 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         double stacks = mod.critBuffSeconds / mod.critBuffInterval;
         const auto chance = ctx.config ? ctx.config->var("crit chance") : std::nullopt;
         const auto hits = ctx.config ? ctx.config->var("hits per second") : std::nullopt;
-        if (chance && hits) {
+        // Config "crit buff stacks <s>|<interval>" sets the count (the Dummy's rolled stacks, CalcContext::critBuffStates).
+        const auto set = ctx.config ? ctx.config->var(std::format("crit buff stacks {:g}|{:g}", mod.critBuffSeconds, mod.critBuffInterval))
+                                    : std::nullopt;
+        if (set) {
+            stacks = std::max(0.0, *set);
+        } else if (chance && hits) {
             const double p = std::clamp(*chance, 0.0, 1.0);
             if (p <= 0.0 || *hits <= 0.0) stacks = 0.0;
             else {
@@ -116,15 +121,25 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         // Up while a crit landed within the buff's duration: 1 - (1 - crit chance)^(hits in that time). The engine
         // fills both vars from a first pass; without them the buff counts as always up.
         const auto chance = ctx.config->var("crit chance"), hits = ctx.config->var("hits per second");
-        if (chance && hits) v *= 1.0 - std::pow(1.0 - std::clamp(*chance, 0.0, 1.0), *hits * mod.critBuffSeconds);
+        // Config "crit buff up <s>" sets its uptime (the Dummy's rolled crits: 1 or 0).
+        if (const auto up = ctx.config->var(std::format("crit buff up {:g}", mod.critBuffSeconds)))
+            v *= std::clamp(*up, 0.0, 1.0);
+        else if (chance && hits) v *= 1.0 - std::pow(1.0 - std::clamp(*chance, 0.0, 1.0), *hits * mod.critBuffSeconds);
     }
     if (mod.timedCooldown > 0.0) {
         const double scale = ctx.config ? ctx.config->var("skill effect duration scale").value_or(1.0) : 1.0;
-        v *= std::min(1.0, mod.timedSeconds * scale / mod.timedCooldown);
+        // Config "timed effect up <s>|<cooldown>" sets its uptime (the Dummy's timeline: 1 or 0).
+        const auto up = ctx.config ? ctx.config->var(std::format("timed effect up {:g}|{:g}", mod.timedSeconds, mod.timedCooldown))
+                                   : std::nullopt;
+        v *= up ? std::clamp(*up, 0.0, 1.0) : std::min(1.0, mod.timedSeconds * scale / mod.timedCooldown);
     }
     if (mod.castBuffSeconds > 0.0 && ctx.config) {
         // A buff gained when casting, for N s: up min(1, casts per second x N), from the first pass (always up before).
-        if (const auto casts = ctx.config->var("casts per second")) v *= std::min(1.0, *casts * mod.castBuffSeconds);
+        // Config "cast buff up <s>" sets its uptime (the Dummy's timeline: 1 or 0).
+        if (const auto up = ctx.config->var(std::format("cast buff up {:g}", mod.castBuffSeconds)))
+            v *= std::clamp(*up, 0.0, 1.0);
+        else if (const auto casts = ctx.config->var("casts per second"))
+            v *= std::min(1.0, *casts * mod.castBuffSeconds);
     }
     return v * effectScale(mod, ctx);
 }

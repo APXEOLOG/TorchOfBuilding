@@ -43,6 +43,16 @@ void CalcContext::fervor() {
         const double rating = fixedFervor ? *fixedFervor : std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
         cfg.vars["fervor rating"] = rating;
         cfg.flags["fervor"] = rating > 0;
+        // Cold Start (owner, 2026-11-09): Fervor builds up from 0 in combat to the rating held, at "Gains N Fervor Rating
+        // when ... hits" for each hit, unless a fixed rating holds it. ASSUMED: each source's hits are the main skill's
+        // (the first pass's hits a second); a source with no number in it gives the rating at the first hit.
+        if (!fixedFervor) {
+            double perHit = 0.0;
+            for (const Mod& m : db.mods())
+                if (m.stat == "FervorSource" && !m.group.empty() && db.applies(m, ctx)) perHit += std::stod(m.group);
+            const double hits = cfg.var("hits per second").value_or(0.0);
+            r.coldRamps.push_back({"fervor rating", "Fervor Rating", rating, 100.0, perHit * hits, 10.0});
+        }
         Mod m = builtin("CritRating", ModType::Increased, 2.0, "Fervor");
         m.per = perVar("fervor rating");
         m.effectStat = "FervorBaseEffect";
@@ -96,6 +106,7 @@ void CalcContext::blur() {
         cycle = lasts + (source ? 0.0 : regainAfter);
         average = kMaxBlurRating / 2.0 * lasts / cycle;
     }
+    const bool configured = cfg.var("blur rating").has_value();
     double rating = std::clamp(cfg.var("blur rating").value_or(average), 0.0, kMaxBlurRating);
     // "Has 100 point(s) of fixed Blur Rating": that rating whatever the Config says, past the max, with a Blur source.
     double fixedBlur = 0.0;
@@ -110,6 +121,8 @@ void CalcContext::blur() {
     r.blurRating = rating;
     r.blurCycle = rating > 0 ? cycle : 0.0;
     r.blurRefreshed = rating > 0 && refreshed;
+    // The Dummy steps the rating along its cycle (Config "blur rating" at each moment) unless the Config sets it.
+    r.blurDecay = !configured && rating > 0 && cycle > 0.0 ? decay : 0.0;
     // Lich's Stab In The Back (owner, 2026-11-03: it depends on how Blur comes back): a Main Skill cast while Blur is
     // active spends it for +30% additional damage. A source on hit, on damage over time or always ("Has Blur") gives
     // it back at once, so every cast has it. ASSUMED: so do the other sources (a Terra cast, Reaping, moving, a fixed
@@ -246,7 +259,7 @@ void CalcContext::stackBuffs() {
 // max. Config "<aura> stacks" ("cruelty stacks") sets them.
 void CalcContext::auraBuffStacks() {
     struct Stacks {
-        double perStack = 0.0, max = 0.0, duration = 0.0, gain = 0.0;
+        double perStack = 0.0, max = 0.0, duration = 0.0, gain = 0.0, perProc = 0.0;
     };
     std::map<std::string, Stacks> auras;
     for (const Mod& m : db.mods()) {
@@ -255,7 +268,10 @@ void CalcContext::auraBuffStacks() {
         if (m.stat == "AuraBuffPerStack") a.perStack += m.value;
         else if (m.stat == "AuraBuffMaxStacks") a.max = std::max(a.max, m.value);
         else if (m.stat == "AuraBuffDuration") a.duration = std::max(a.duration, m.value);
-        else if (m.stat == "AuraBuffGain") a.gain = std::max(a.gain, m.value);
+        else if (m.stat == "AuraBuffGain" && m.value > a.gain) {
+            a.gain = m.value;
+            a.perProc = m.group.empty() ? 0.0 : std::stod(m.group);
+        }
     }
     // Seething Silhouette's Berserk: your uses and the Spirit's casts together (SkillDps.cpp, "aura stack uses").
     const std::optional<double> uses = cfg.var("aura stack uses") ? cfg.var("aura stack uses") : cfg.var("casts per second");
@@ -264,13 +280,21 @@ void CalcContext::auraBuffStacks() {
         std::string key = aura;
         std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         double stacks = a.max;
-        if (const auto set = cfg.var(key + " stacks")) stacks = std::clamp(*set, 0.0, a.max);
+        const auto set = cfg.var(key + " stacks");
+        if (set) stacks = std::clamp(*set, 0.0, a.max);
         else if (uses) stacks = std::min(a.max, a.gain * *uses * a.duration);
         Mod m = builtin("AuraEffect", ModType::Additional, a.perStack * stacks,
                         std::format("{} ({:.1f} of {:g} stacks: {:g} gained a use, {:.2f} uses a second, {:g} s each)", aura,
                                     stacks, a.max, a.gain, uses.value_or(0.0), a.duration));
         m.skillScope = aura;
         db.add(m);
+        // Cold Start (owner, 2026-11-09, ruling 2): from 0, at the stacks gained a second, to the stacks held.
+        r.coldRamps.push_back({key + " stacks", aura + " stacks", stacks, a.max, uses ? a.gain * *uses : 0.0, 1.0});
+        // The Dummy rolls them (owner, 2026-11-10): each use rolls the chance for perProc stacks of `duration` s each.
+        // ASSUMED: at the max, a success adds none (the count is capped, each stack keeping its own time).
+        if (!set && uses && *uses > 0.0 && a.perProc > 0.0 && a.duration > 0.0)
+            addChanceState({key + " stacks", aura + " stacks", "Buffs", "", stacks, a.max, *uses,
+                            std::clamp(a.gain / a.perProc, 0.0, 1.0), a.perProc, a.duration, 0.0, false, "use"});
     }
 }
 
@@ -307,13 +331,88 @@ void CalcContext::mysticSpread() {
 void CalcContext::skillBuffStacks() {
     // A skill's own buff stacks (Wilt Spike) sit at max while it keeps hitting (owner).
     // Arrow Einherjar's Advancement raises its Sentries' limit ("+5 buff stack upper limit").
-    if (const Mod* most = db.findOverride("SkillBuffMaxStacks", ctx); most && !cfg.var("skill buff stacks"))
-        cfg.vars["skill buff stacks"] = most->value + base("SkillBuffMaxStacksBonus");
+    const Mod* most = db.findOverride("SkillBuffMaxStacks", ctx);
+    if (most && !cfg.var("skill buff stacks")) cfg.vars["skill buff stacks"] = most->value + base("SkillBuffMaxStacksBonus");
+    // Cold Start (owner, 2026-11-09, ruling 2): from 0 at the card's gain (a stack a hit, a use, or every N s) to the
+    // stacks held. With no gain on the card, at the first hit, as Pre-buffed.
+    if (most && !most->group.empty()) {
+        const double held = cfg.var("skill buff stacks").value_or(0.0);
+        double gain = 0.0;
+        if (most->group == "hit") gain = cfg.var("hits per second").value_or(0.0);
+        else if (most->group == "use") gain = cfg.var("casts per second").value_or(0.0);
+        else if (const double every = std::stod(most->group); every > 0.0) gain = 1.0 / every;
+        r.coldRamps.push_back({"skill buff stacks", s.name + " buff stacks", held, std::max(held, most->value), gain, 1.0});
+    }
     // Languish changes the buff's effect: the card's per-stack damage bonus no longer applies (owner).
     if (flagSet("SkillBuffReplaced"))
         std::erase_if(db.mutableMods(), [](const Mod& m) {
             return m.stat == "Damage" && m.per && m.per->var == "skill buff stacks";
         });
+}
+
+// Buffs gained on Critical Strike for N s (Mod::critBuffSeconds, ModDB::effectiveValue): the calculation holds each at
+// its chance of a crit within its duration, or (with an interval) at its mean stack count. The Dummy rolls them on the
+// crits (owner, 2026-11-10): one state per duration (and interval), all on the same crits. Config "crit buff up <s>" /
+// "crit buff stacks <s>|<interval>" set them. ASSUMED: these crits are rolled apart from the hits' own crit damage.
+void CalcContext::critBuffStates() {
+    const auto chance = cfg.var("crit chance"), hits = cfg.var("hits per second");
+    const bool rates = chance && hits && *hits > 0.0;   // not in the first pass: the buffs are up there
+    const double p = rates ? std::clamp(*chance, 0.0, 1.0) : 0.0;
+    std::map<std::string, ChanceState> states;
+    for (const Mod& m : db.mods()) {
+        if (!rates || m.critBuffSeconds <= 0.0 || !db.applies(m, ctx)) continue;
+        const bool stacking = m.critBuffInterval > 0.0;
+        const std::string var = stacking ? std::format("crit buff stacks {:g}|{:g}", m.critBuffSeconds, m.critBuffInterval)
+                                         : std::format("crit buff up {:g}", m.critBuffSeconds);
+        if (states.contains(var) || cfg.var(var)) continue;
+        ChanceState c{var, "", "Buffs", "crit"};
+        c.event = "crit";
+        c.eventsPerSecond = *hits;
+        c.chance = p;
+        c.seconds = m.critBuffSeconds;
+        if (stacking) {
+            const double h = 1.0 / *hits, k = std::max(1.0, std::ceil(m.critBuffInterval / h - 1e-9));
+            c.label = std::format("On crit stacks ({:g} s, every {:g} s)", m.critBuffSeconds, m.critBuffInterval);
+            c.held = p > 0.0 ? m.critBuffSeconds / (h * (k - 1.0 + 1.0 / p)) : 0.0;
+            c.max = std::ceil(m.critBuffSeconds / m.critBuffInterval - 1e-9);
+            c.interval = m.critBuffInterval;
+        } else {
+            c.label = std::format("On crit ({:g} s)", m.critBuffSeconds);
+            c.held = 1.0 - std::pow(1.0 - p, *hits * m.critBuffSeconds);
+            c.onOff = true;
+        }
+        states.emplace(var, std::move(c));
+    }
+    // A buff gained when casting for N s (Mod::castBuffSeconds): up from each use for N s (ruling 3), on the run's uses.
+    // A Pactspirit effect up for N s out of a fixed cooldown (Mod::timedCooldown): from the first hit, on its cooldown.
+    const double casts = cfg.var("casts per second").value_or(0.0);
+    const double scale = cfg.var("skill effect duration scale").value_or(1.0);
+    for (const Mod& m : db.mods()) {
+        if (!db.applies(m, ctx)) continue;
+        if (m.castBuffSeconds > 0.0 && casts > 0.0 && casts * m.castBuffSeconds < 1.0) {
+            const std::string var = std::format("cast buff up {:g}", m.castBuffSeconds);
+            if (states.contains(var) || cfg.var(var)) continue;
+            ChanceState c{var, std::format("Buff on cast ({:g} s)", m.castBuffSeconds), "Buffs", ""};
+            c.held = casts * m.castBuffSeconds;
+            c.eventsPerSecond = casts;
+            c.chance = 1.0;
+            c.seconds = m.castBuffSeconds;
+            c.onOff = true;
+            c.event = "use";
+            states.emplace(var, std::move(c));
+        } else if (m.timedCooldown > 0.0 && m.timedSeconds * scale < m.timedCooldown) {
+            const std::string var = std::format("timed effect up {:g}|{:g}", m.timedSeconds, m.timedCooldown);
+            if (states.contains(var) || cfg.var(var)) continue;
+            ChanceState c{var, m.source.empty() ? std::format("Timed effect ({:g} s)", m.timedSeconds) : m.source, "Buffs", ""};
+            c.held = m.timedSeconds * scale / m.timedCooldown;
+            c.eventsPerSecond = 1.0 / m.timedCooldown;
+            c.chance = 1.0;
+            c.seconds = m.timedSeconds * scale;
+            c.onOff = true;
+            states.emplace(var, std::move(c));
+        }
+    }
+    for (auto& [var, c] : states) addChanceState(std::move(c));
 }
 
 } // namespace tob::calc

@@ -270,6 +270,8 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         R"(projectiles launched by this skill are not affected by penetrate, jump, or return effects|)"
         R"(the projectiles fired by this skill cannot return|projectiles from this skill cannot return)");
     s.projectiles.cannotReturn = std::regex_search(text, kCannotReturn);
+    static const std::regex kCannotRecall(R"((?:projectiles|projectiles fired by this skill|projectiles of this skill) cannot [a-z, ]*\brecall\b)");
+    s.projectiles.cannotRecall = std::regex_search(text, kCannotRecall);
     static const std::regex kBeamsHitSame(R"(the beams fired (?:and explosions caused )?by the skill can hit the same enemy)");
     static const std::regex kBaseBeams(R"(fires (\d+) beams? in its base state)");
     if (std::regex_search(text, kBeamsHitSame)) {
@@ -920,6 +922,7 @@ void LoadContext::activeSkillCards() {
             if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
+            handCastOf(buff, *card, supports);
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
             b.installedEmpowers.push_back(name);
         } else if ((tags & bit(SkillTag::Warcry)) && name != b.main.name) {
@@ -927,6 +930,7 @@ void LoadContext::activeSkillCards() {
             // of enemies affected by Warcry" (owner, 2026-10-30).
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
             buff.warcry = true;
+            handCastOf(buff, *card, supports);
             static const std::regex kEach(R"(\b((?:for each|per) enemy affected)\b)", std::regex::icase);
             for (auto& l : buff.lines) l = std::regex_replace(l.get<std::string>(), kEach, "$1 by warcry");
             if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
@@ -1191,6 +1195,19 @@ void LoadContext::auraCount() {
     if (!aurasSet) b.config.vars["auras"] = auras;
 }
 
+// A slotted Empower Skill or Warcry is cast by hand unless an Activation Medium (any trigger) or Preparation supports it
+// (owner, 2026-11-10); a hand cast takes its card's Cast Speed unless the skill has no cast animation (Dark Gate,
+// cast_animation_owner.json).
+void LoadContext::handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports) {
+    buff.handCast = std::ranges::none_of(supports, [](const nlohmann::json& s) {
+        const std::string n = s.is_object() ? s.value("name", "") : "";
+        return n.starts_with("Activation Medium:") || n == "Preparation";
+    });
+    const nlohmann::json stats = card.value("stats", nlohmann::json::object());
+    if (card.value("cast_animation", true) && stats.contains("Cast Speed") && stats["Cast Speed"].is_string())
+        buff.cardCastSpeed = std::atof(stats["Cast Speed"].get<std::string>().c_str());
+}
+
 // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
 // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
 // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
@@ -1233,19 +1250,33 @@ void LoadContext::empowerUptime() {
             recovery > 0.0 ? limitCooldown(buff.cooldown / recovery, buff.cooldownFloor, buff.cooldownCeiling) : 0.0, buff.minInterval);
         if (duration > 0.0 && cycle > 0.0) uptime = std::clamp(duration / cycle, 0.0, 1.0);
         uptime = std::clamp(b.config.var(normalizeText(buff.name) + " uptime").value_or(uptime), 0.0, 1.0);
-        b.buffUptimes.push_back({buff.name, uptime, duration, cycle});
+        // A trait that prepares the installed Empower Skills (Pungent Stimulant Salt; owner, 2026-11-10: Mia's Secret Origin
+        // Unleash is cast by it) casts them, not you.
+        const bool handCast = buff.handCast && (buff.warcry || std::ranges::none_of(b.mods.mods(), [](const Mod& m) {
+                                                    return m.stat == "PreparesSkill" && m.value > 0.0;
+                                                }));
+        // Its cast animation (owner, 2026-11-10): the card's Cast Speed with your Cast Speed (ASSUMED: as a spell's).
+        double castSeconds = 0.0;
+        if (handCast && buff.cardCastSpeed > 0.0) {
+            const double speed = buff.cardCastSpeed * (1.0 + b.mods.sum(ModType::Increased, {"CastSpeed"}, ctx) / 100.0) * b.mods.more({"CastSpeed"}, ctx);
+            if (speed > 0.0) castSeconds = 1.0 / speed;
+        }
+        b.buffUptimes.push_back({buff.name, uptime, duration, cycle, handCast, castSeconds});
         // ASSUMED: Empower Effect scales the Command gained, as it does the Euphoria's other lines.
         if (!buff.warcry && cycle > 0.0) {
             static const std::regex kGainsCommand(R"(^gains ([\d.]+) command$)");
             const double effect = (1.0 + b.mods.sum(ModType::Increased, {"EmpowerEffect"}, ctx) / 100.0) * b.mods.more({"EmpowerEffect"}, ctx);
             for (const auto& l : buff.lines) {
                 const std::string text = l.is_string() ? normalizeText(l.get<std::string>()) : "";
-                if (std::smatch cm; std::regex_match(text, cm, kGainsCommand)) commandBursts.push_back({std::stod(cm[1].str()) * effect, cycle});
+                if (std::smatch cm; std::regex_match(text, cm, kGainsCommand)) commandBursts.push_back({std::stod(cm[1].str()) * effect, cycle, buff.name});
             }
         }
         // A Summon skill cast on its cooldown (Dark Gate, Machine Army) gives Moto's Order Calling Overload (owner,
         // 2026-11-04: any minion skill's cast, SkillDps).
-        if (!buff.warcry && cycle > 0.0 && (buff.tags & bit(SkillTag::Summon))) b.summonCycles.push_back(cycle);
+        if (!buff.warcry && cycle > 0.0 && (buff.tags & bit(SkillTag::Summon))) {
+            b.summonCycles.push_back(cycle);
+            b.summonSkills.push_back(buff.name);
+        }
         // "For each time Warcry has been cast recently" (owner, 2026-11-01): each Warcry's casts of the last 4 s.
         if (buff.warcry && cycle > 0.0) warcriesRecently += constants::kRecentlySeconds / cycle;
         if (buff.warcry)

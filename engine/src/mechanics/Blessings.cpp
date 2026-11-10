@@ -206,6 +206,10 @@ TOB_NOINLINE double CalcContext::blessingStacks(const std::string& t, double max
         r.breakdown.add("Buffs", std::format("Banquet: {:g} Agility stacks lost at max, back at {:.2f}/s, up {:.0f}% of the time",
                                              lost, rate, uptime * 100.0));
     }
+    // Cold Start (owner, 2026-11-09): the regular stacks build up from 0 at the gain a second (each source's interval
+    // counted), the permanent ones held from town. Without the rates (no first pass) they come at the first hit.
+    if (source && regular > 0.0)
+        r.coldRamps.push_back({var, t + " Blessing", regular, max, hitsPerSecond && castsPerSecond && rate < kUnbounded ? rate : 0.0, 1.0});
     double total = regular + base("Additional" + t + "Blessing");
     if (fixedMax) total = std::min(total, fixedMax->value);
     cfg.vars[var] = total;

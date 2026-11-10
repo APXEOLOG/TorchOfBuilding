@@ -2318,3 +2318,17 @@ TEST_CASE("Escapist trait lines: picks and trait levels have no effect, Creative
         CHECK(genius.mods.size() == 2);
     }
 }
+
+TEST_CASE("Skill buff stacks keep their card's gain (the Dummy's Cold Start)") {
+    for (const auto& [line, gain] : std::vector<std::pair<std::string, std::string>>{
+             {"Gains 1 stack of buff when this skill hits. Lasts 4 s. Stacks up to 5 times", "hit"},
+             {"While standing still, gains 1 stack of buff when using the supported skill. Stacks up to 6 time(s)", "use"},
+             {"Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)", "1"}}) {
+        const ParseResult p = parseModLine(line);
+        REQUIRE(p.ok);
+        REQUIRE(p.mods.size() == 1);
+        CHECK(p.mods[0].stat == "SkillBuffMaxStacks");
+        CHECK(p.mods[0].group == gain);
+        CHECK(!p.mods[0].per);
+    }
+}

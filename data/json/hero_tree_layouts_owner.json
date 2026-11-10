@@ -1,0 +1,25 @@
+{
+  "_about": "Hand-kept (not scraped): where the game draws a linked trait tree's nodes, read off the owner's in-game screenshots. Coordinates are the screenshot's pixels; the app scales them round the base trait. `nodes`: each trait's centre. `bends`: links the game draws curved, as a quadratic curve's control point (\"parent|child\"); the rest are straight.",
+  "The_Ultimate_One": {
+    "source": "owner's screenshot, 2026-11-10 (1083 x 969)",
+    "nodes": {
+      "I Am the Ultimate One": [568, 490],
+      "I Meet the Selves": [215, 400],
+      "I Am the Measure of All Time": [398, 128],
+      "I Need Not Lift a Finger": [398, 695],
+      "I Arrive Alongside Destiny": [770, 295],
+      "I Gather the Threads of Causality": [580, 228],
+      "I Command All": [815, 490],
+      "I Hold All in My Grasp": [760, 672],
+      "I Will Hunt You Down": [918, 830],
+      "I Come to Claim My Due": [970, 195],
+      "I See No Doomsday Today": [245, 855]
+    },
+    "bends": {
+      "I Meet the Selves|I Am the Measure of All Time": [218, 206],
+      "I Meet the Selves|I Need Not Lift a Finger": [224, 622],
+      "I Will Hunt You Down|I Come to Claim My Due": [1146, 508],
+      "I Will Hunt You Down|I See No Doomsday Today": [538, 985]
+    }
+  }
+}

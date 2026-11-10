@@ -331,10 +331,13 @@ TOB_NOINLINE void addSkillCardAndDamageRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Wilt Spike's buff ("Gains 1 stack of buff when this skill hits ... Stacks up to 5 times"): at max while the
-    // skill keeps hitting (owner); Config "skill buff stacks" sets fewer.
-    r.push_back(Rule{re(R"(^skill buff max stacks (\d+)$)"),
+    // skill keeps hitting (owner); Config "skill buff stacks" sets fewer. Its gain, from the card, goes in `group` for the
+    // Dummy's Cold Start: "hit" (a stack per hit), "use" (per use) or the seconds between stacks.
+    r.push_back(Rule{re(R"(^skill buff max stacks (\d+)(?: gain:(hit|use|[\d.]+))?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("SkillBuffMaxStacks", ModType::Override, std::stod(m[1].str())));
+                         Mod mod = make("SkillBuffMaxStacks", ModType::Override, std::stod(m[1].str()));
+                         mod.group = m[2].matched ? m[2].str() : "";
+                         out.push_back(std::move(mod));
                          return true;
                      }});
     r.push_back(Rule{re(R"(^([\d.]+)% chance to gain \+?(\d+) shadows when using the shadow strike skill$)"),

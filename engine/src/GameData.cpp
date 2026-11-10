@@ -42,6 +42,11 @@ GameData GameData::load(const std::string& dataDir) {
     if (moduleIds.is_object() && d.skills.is_object())
         for (const auto& [name, ids] : moduleIds.items())
             if (!name.starts_with("_") && d.skills.contains(name)) d.skills[name]["variant_ids"] = ids;
+    // Hand-kept (owner, 2026-11-10): skills with no cast animation ("cast_animation": false on the card).
+    const nlohmann::json animation = readJson(dir + "cast_animation_owner.json", false);
+    if (animation.is_object() && d.skills.is_object())
+        for (const auto& [name, has] : animation.items())
+            if (!name.starts_with("_") && d.skills.contains(name) && has.is_boolean()) d.skills[name]["cast_animation"] = has;
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
     d.keystones = readJson(dir + "keystones.json", false);

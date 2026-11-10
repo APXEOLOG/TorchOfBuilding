@@ -13,6 +13,11 @@ namespace tob::calc {
 // ASSUMED: an Attack Mobility Skill attacks at the weapons' speed with the build's Attack Speed bonuses (a spell at
 // its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
 void CalcContext::mobilitySkills() {
+    // The Dummy (owner, 2026-11-10): a hand cast's animation pauses the main skill only when you cast or attack with it by
+    // hand, not when a trigger casts it (True Flame Immolation by Immolating World's).
+    r.pausesForCasts = r.pausesForCasts && !tangled && !s.autoCast && std::none_of(db.mods().begin(), db.mods().end(), [&](const Mod& b) {
+                           return b.stat == "BlessingTrigger" && b.value > 0.0 && db.applies(b, ctx);
+                       });
     if (s.tags & bit(SkillTag::Mobility)) {
         cfg.flags["used mobility skill recently"] = true;
         if (s.tags & bit(SkillTag::Attack)) cfg.flags["used attack mobility skill recently"] = true;

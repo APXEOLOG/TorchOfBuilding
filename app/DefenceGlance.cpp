@@ -91,8 +91,29 @@ void paintLiquid(QPainter& p, const QRectF& r, const Liquid& look, double t, dou
          alpha(look.crest.lighter(130), 0.5 + 0.3 * std::sin(t * 1.7 + seed * 2.0)));
 }
 
+// The Life missing below the seal (the Dummy tab's run): dark glass from the seal down to the liquid's surface, the surface
+// glowing as under a seal.
+void paintDrained(QPainter& p, const QRectF& body, double right, double sealed, double empty, const Liquid& look, double t, double seed) {
+    const double from = body.top() + body.height() * std::min(sealed, 1.0);
+    const double surface = body.top() + body.height() * std::min(sealed + empty, 1.0);
+    if (surface <= from) return;
+    const QRectF s(body.left(), from, right - body.left(), surface - from);
+    p.fillRect(s, vertical(s, QColor(38, 16, 14, 235), QColor(22, 8, 8, 235)));
+    if (sealed + empty < 1.0) {
+        const QColor line = look.crest.lighter(115);
+        QLinearGradient glow(0, surface - 4, 0, surface + 4);
+        glow.setColorAt(0.0, alpha(line, 0.0));
+        glow.setColorAt(0.5, alpha(line, 0.55 + 0.15 * std::sin(t * 2.0 + seed)));
+        glow.setColorAt(1.0, alpha(line, 0.0));
+        p.fillRect(QRectF(s.left(), surface - 4, s.width(), 8), glow);
+        p.fillRect(QRectF(s.left(), surface - 1, s.width(), 2), line);
+    }
+}
+
 // One hexagon. `gold`: the Energy Shield share from the right. `sealed`: the share of the rest greyed from the top.
-void paintHexagon(QPainter& p, const QRectF& r, const Liquid& look, double gold, double sealed, double t, double seed) {
+// `empty`: the share missing below the seal (current Life under its top).
+void paintHexagon(QPainter& p, const QRectF& r, const Liquid& look, double gold, double sealed, double t, double seed,
+                  double empty = 0.0) {
     const QRectF in = inset(r, r.height() * kRim);
     const QRectF body = r;   // the liquid runs under the translucent rim
     p.save();
@@ -118,6 +139,7 @@ void paintHexagon(QPainter& p, const QRectF& r, const Liquid& look, double gold,
         edge.setColorAt(1.0, QColor(230, 150, 40, 190));
         p.fillRect(QRectF(goldLeft - 5, body.top(), 10, body.height()), edge);
     }
+    if (empty > 0.0) paintDrained(p, body, goldLeft, sealed, empty, look, t, seed);
     if (sealed > 0.0) {
         const double surface = body.top() + body.height() * std::min(sealed, 1.0);
         const QRectF s(body.left(), body.top(), goldLeft - body.left(), surface - body.top());
@@ -197,6 +219,12 @@ void DefenceGlance::setDefences(const tob::Defences& d) {
     update();
 }
 
+void DefenceGlance::setCurrentLife(double life) {
+    if (life == currentLife_) return;
+    currentLife_ = life;
+    update();
+}
+
 void DefenceGlance::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
@@ -204,7 +232,8 @@ void DefenceGlance::paintEvent(QPaintEvent*) {
     const QColor text = QApplication::palette().color(QPalette::Text);
     const int w = width();
 
-    QStringList lifeRows{QString("Life: %1/%2").arg(whole(d_.unsealedLife), whole(d_.maxLife))};
+    const double current = currentLife_ >= 0.0 ? std::min(currentLife_, d_.unsealedLife) : d_.unsealedLife;
+    QStringList lifeRows{QString("Life: %1/%2").arg(whole(current), whole(d_.maxLife))};
     if (d_.maxEnergyShield > 0.0) lifeRows << QString("Energy Shield: %1/%1").arg(whole(d_.maxEnergyShield));
     if (d_.sealedLife > 0.0) lifeRows << QString("Sealed Life: %1").arg(whole(d_.sealedLife));
     QStringList manaRows{QString("Mana: %1/%2").arg(whole(d_.unsealedMana), whole(d_.maxMana))};
@@ -240,7 +269,8 @@ void DefenceGlance::paintEvent(QPaintEvent*) {
     const double life = std::max(d_.maxLife, 1.0);
     const double gold =
         d_.maxEnergyShield > 0.0 ? std::min(kShieldCap, kShieldPerLifeRatio * d_.maxEnergyShield / life) : 0.0;
-    paintHexagon(p, QRectF(lifeCentre - hw / 2.0, top, hw, hexH), kLife, gold, d_.sealedLifePercent / 100.0, t, 0.0);
+    paintHexagon(p, QRectF(lifeCentre - hw / 2.0, top, hw, hexH), kLife, gold, d_.sealedLifePercent / 100.0, t, 0.0,
+                 std::max(0.0, d_.unsealedLife - current) / life);
     rows(lifeRows, lifeCentre);
     paintHexagon(p, QRectF(manaCentre - hw / 2.0, top, hw, hexH), kMana, 0.0, d_.sealedManaPercent / 100.0, t, 1.7);
     rows(manaRows, manaCentre);

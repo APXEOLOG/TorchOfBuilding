@@ -8,6 +8,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <set>
+#include <string>
+
 // "+(39–45)% Skill Area" -> "+#% Skill Area": rows of one memory affix share this key across tiers (the build's
 // "family"). A sign outside a range stays ("-#% ..."), and a full stop is not a number.
 QString familyKey(const QString& text);
@@ -166,6 +169,12 @@ private:
     void migrate();
     void refreshTrees();
     void refreshPicks();
+    // "[+1 Max Youga Count in the Universe]" (Memory Revival, The Ultimate One): once the three picks are made, a fourth
+    // trait reachable from them, always at level 5 (it is tied to no memory; owner, 2026-11-10). Saved as
+    // traits.extra_pick.
+    bool fourthTraitOpen() const;
+    void refreshFourthPick(const std::set<std::string>& taken);
+    QStringList fourthOptions_;
     // One revival affix: tlidb lines that differ only in numbers, best tier first; group 0 opens a base
     // trait slot, 1 is exclusive to this trait tree, 2 is the rest.
     struct RevivalFamily {

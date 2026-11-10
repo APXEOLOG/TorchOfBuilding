@@ -152,7 +152,14 @@ void TraitBoard::paintEvent(QPaintEvent*) {
         if (l.from < 0 || l.to < 0 || l.from >= static_cast<int>(nodes_.size()) || l.to >= static_cast<int>(nodes_.size())) continue;
         QColor c = l.lit ? QColor(235, 230, 245) : QColor(150, 150, 175, 90);
         p.setPen(QPen(c, l.lit ? 3 : 1.6));
-        p.drawLine(nodes_[l.from].at, nodes_[l.to].at);
+        if (l.bent) {
+            QPainterPath curve(nodes_[l.from].at);
+            curve.quadTo(l.via, nodes_[l.to].at);
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(curve);
+        } else {
+            p.drawLine(nodes_[l.from].at, nodes_[l.to].at);
+        }
     }
 
     for (int i = 0; i < static_cast<int>(nodes_.size()); ++i) {
@@ -267,6 +274,9 @@ void TraitBoard::paintEvent(QPaintEvent*) {
             p.setBrush(QColor(60, 16, 14));
             p.drawEllipse(b, br, br);
             drawFitted(p, b, br * 1.7, br * 1.7, n.badge);
+        } else if (n.revived) {
+            // The trait a Memory Revival opens (the fourth trait): the revival's half moon where a memory's badge goes.
+            drawMoon(p, QPointF(n.at.x() + r * 0.74, n.at.y() - r * 0.74), std::max(11.0, r * 0.34));
         }
     }
 

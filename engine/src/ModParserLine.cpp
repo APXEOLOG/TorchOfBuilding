@@ -117,6 +117,8 @@ const std::vector<Re>& inertPatterns() {
            // Memory Revival lines that open a base trait memory slot; the Hero editor applies them.
            R"(base traits now have|reduces the base stats and the value of random affixes|)"
            R"(base traits gain additional affixes|)"
+           // "[+1 Max Youga Count in the Universe]": a fourth trait at level 5, which the Hero editor adds to the nodes.
+           R"(most believe activating three traits is the absolute ceiling\b|\+1 max youga count in the universe|)"
            // Nether King's Divinity lines that act on the slate board; the slate editor applies them.
            R"(when (judgment|contamination|banishment) is active, .*(effect increase multiplier|projection effect|)"
            R"(diagonally adjacent spaces|divinity slate.*, gains?:$)|)"
@@ -442,6 +444,12 @@ TOB_NOINLINE bool readWholeLine(const std::string& s, ParseResult& result, const
         R"([+-]?\d+ projectile penetrations?(?:\(s\))? for the skill when having fervor|)"
         R"(when nether king: projection reaches max stacks, horizontal projectiles always penetrate targets|)"
         R"((?:while (?:stasis vault|this) is active, )?projectile skills supported by clockwork ?core always penetrate|)"
+        // Recalled Projectiles hit the dummy again anyway (owner); Stasis Vault is taken as up while Config says so.
+        R"(projectiles track enemies within the range of stasis vault when recalled|)"
+        R"(upon recall, projectiles extend stasis vault duration by [\d.]+ ?s\b.*|)"
+        // Supreme Descent's own cooldown (a Mobility Skill) and Absolute Dominion (the dummy takes no action anyway).
+        R"(the further the current chains of enslavement links are below the maximum limit, the more the cooldown reduction effect\b.*|)"
+        R"(supreme descent also inflicts absolute dominion\b.*|)"
         // Moving the character or its summons: the dummy test is fought standing (owner).
         R"(charges forward [\d.]+ ?m\b.*|(?:move|jump) forward [\d.]+ ?m|blinks to an enemy when casting an attack skill\b.*|)"
         R"(after being teleported, all spirit magus will switch targets\b.*|moves in the target direction when casting \w[\w ]*|)"
@@ -698,16 +706,19 @@ TOB_NOINLINE bool readLeadingClauses(std::string& s, ParseResult& result, const 
     }
 
     // Sources with numbers in them.
-    static const Re kFervorGain = re(R"(^gains \d+ fervor rating when .*hits?(?: an enemy)?$)");
+    static const Re kFervorGain = re(R"(^gains (\d+) fervor rating when .*hits?(?: an enemy)?$)");
     static const Re kIntimidateNear = re(R"(^enemies within \d+ ?m are intimidated$)");
     static const Re kDivineBlessing = re(R"(^gain a divine blessing every [\d.]+ ?s in the following order: .*$)");
     for (auto [pattern, flags] : {std::pair{&kFervorGain, std::vector<std::string>{"FervorSource"}},
                                   std::pair{&kIntimidateNear, std::vector<std::string>{"InflictIntimidated"}},
                                   std::pair{&kDivineBlessing, std::vector<std::string>{"FocusBlessingSource", "AgilityBlessingSource", "TenacityBlessingSource"}}}) {
-        if (!rxMatch(s, *pattern)) continue;
+        std::smatch gain;
+        if (!rxMatch(s, gain, *pattern)) continue;
         for (const std::string& f : flags) {
             Mod mod = make(f, ModType::Flag, 1.0);
             mod.source = source;
+            // Fervor gained a hit, for the Dummy tab's Cold Start (owner, 2026-11-09: Fervor builds up from 0 in combat).
+            if (pattern == &kFervorGain) mod.group = gain[1].str();
             result.mods.push_back(std::move(mod));
         }
         result.ok = true;

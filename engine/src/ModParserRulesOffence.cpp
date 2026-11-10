@@ -287,6 +287,13 @@ TOB_NOINLINE void addSkillRules(std::vector<Rule>& r) {
                          out.push_back(make("Jumps", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
+    // "+2 Penetration(s) for this skill": the times a Projectile passes through (nothing on one dummy), counted for
+    // I Will Hunt You Down's "for every +1 Penetration(s) it has" (owner, 2026-11-10: these lines only).
+    r.push_back(Rule{re(R"(^([+-]?\d+) (?:projectile )?penetrations?(?: for the skill)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ProjectilePenetrations", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
     r.push_back(Rule{re(R"(^lightning lasso bolts (\d+) cap (\d+)$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          Mod mod = make("LassoBolts", ModType::Base, std::stod(m[1].str()));

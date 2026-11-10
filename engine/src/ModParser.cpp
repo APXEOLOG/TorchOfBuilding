@@ -438,6 +438,7 @@ std::string canonicalFlag(std::string f) {
     if (contains(f, "night feather")) return "night feather";
     if (contains(f, "sealed mana") && contains(f, "life")) return "sealed mana and life";
     if (contains(f, "selves of all realms")) return "selves of all realms active";
+    if (contains(f, "stasis vault")) return "stasis vault active";
     if (contains(f, "elixir skill") && contains(f, "active")) return "elixir skill active";
     if (contains(f, "blocked recently")) return "blocked recently";
     // "after using a Mobility Skill", "if you have used a Mobility Skill recently": one Config switch (owner); an

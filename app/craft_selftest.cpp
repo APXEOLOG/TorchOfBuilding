@@ -168,6 +168,114 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
           "a game-log Unholy Prayer is its one Blessing pair (Focus)");
 }
 
+// "[+1 Max Youga Count in the Universe]" (owner, 2026-11-10): with the three picks made, a fourth trait reachable
+// from them, at level 5 (tied to no memory). `youga` has its three picks; `picked` is its node count.
+void checkFourthTrait(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga, std::size_t picked) {
+    nlohmann::json four = youga;
+    HeroEditor fourth(game.traits, data.crafting);
+    fourth.setSkills(game.skills);
+    fourth.setBuild(&four);
+    auto levelOf = [&](const std::string& name) {
+        for (const auto& n : four["traits"]["nodes"])
+            if (n.value("name", "") == name) return n.value("level", 0);
+        return 0;
+    };
+    check(!fourth.clickTrait("I Hold All in My Grasp") && levelOf("I Hold All in My Grasp") == 0,
+          "no fourth trait without the revival line");
+    auto* revival = fourth.findChild<QComboBox*>("revival1");
+    const int at = revival ? revival->findText("[+1 Max Youga Count in the Universe]", Qt::MatchStartsWith) : -1;
+    check(at > 0, "the fourth-trait revival line is listed for The Ultimate One");
+    if (at > 0) revival->setCurrentIndex(at);
+    check(!fourth.clickTrait("I Will Hunt You Down") && levelOf("I Will Hunt You Down") == 0,
+          "a node not reachable from the picks cannot be the fourth trait");
+    check(fourth.clickTrait("I Hold All in My Grasp") && levelOf("I Hold All in My Grasp") == 5 &&
+              four["traits"]["nodes"].size() == picked + 1,
+          "the fourth trait is added at level 5");
+    if (auto* board = fourth.findChild<TraitBoard*>()) {   // with the revival's half moon by it, as in game
+        bool moon = false, others = false;
+        for (const BoardNode& n : board->nodes())
+            if (n.kind == BoardNode::Trait) (n.name == "I Hold All in My Grasp" ? moon : others) |= n.revived;
+        check(moon && !others, "the fourth trait carries the Memory Revival half moon");
+    }
+    check(!fourth.clickTrait("I Will Hunt You Down"), "only one fourth trait");
+    fourth.clickTrait("I Need Not Lift a Finger");
+    check(levelOf("I Hold All in My Grasp") == 0, "the fourth trait goes when the three picks are no longer made");
+}
+
+// The Ultimate One's tree as the game lays it out (owner's screenshot, 2026-11-10; hero_tree_layouts_owner.json): I Meet
+// the Selves left of the base with its two traits above and below it on curves, I Arrive Alongside Destiny up right, I
+// Hold All in My Grasp down right, and I Will Hunt You Down's two traits on the far corners.
+void checkUltimateOneLayout(HeroEditor& page) {
+    if (auto* board = page.findChild<TraitBoard*>()) {
+        std::map<QString, QPointF> at;
+        for (const BoardNode& n : board->nodes()) at[n.name] = n.at;
+        const QPointF base = at["I Am the Ultimate One"];
+        int bent = 0;
+        for (const BoardLink& l : board->links()) bent += l.bent ? 1 : 0;
+        check(at["I Meet the Selves"].x() < base.x() - 150 && at["I Am the Measure of All Time"].y() < base.y() - 150 &&
+                  at["I Need Not Lift a Finger"].y() > base.y() + 50 && at["I Arrive Alongside Destiny"].x() > base.x() &&
+                  at["I Arrive Alongside Destiny"].y() < base.y() && at["I Hold All in My Grasp"].y() > base.y() &&
+                  at["I Come to Claim My Due"].x() > base.x() + 150 && at["I See No Doomsday Today"].x() < base.x() - 150 &&
+                  bent == 4,
+              "The Ultimate One's tree is laid out as in game, with its four curved links");
+    }
+}
+
+// A new build opens the Talents tab on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
+void checkNewBuildPicker(const tob::GameData& game, const CraftData& data) {
+    nlohmann::json freshBuild = nlohmann::json::object();
+    TalentEditor fresh(game.boards, data.prisms);
+    fresh.setBuild(&freshBuild);
+    fresh.resize(1600, 900);
+    fresh.show();
+    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+    auto* might = fresh.findChild<QToolButton*>("pick_God_of_Might");
+    const bool offered = might && might->isVisible();
+    if (might) might->click();
+    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+    check(offered && freshBuild["talents"][0].value("board", "") == "God_of_Might" && !might->isVisible(),
+          "a new build opens on the base panel selection, and picking one shows its page");
+    fresh.hide();
+}
+
+// Youga's nodes put their skills in Active slots (tlidb hovers): Spacetime Dictator Stasis Vault in the second, Spacetime
+// Conqueror Supreme Descent in the third, Spacetime Overlord Selves of All Realms in the fourth; locked while picked,
+// gone when not. A slot that already held the skill keeps its supports.
+void checkYougaSlotSkills(const tob::GameData& game, const nlohmann::json& youga) {
+    nlohmann::json b = youga;
+    const nlohmann::json selvesBefore = b["skills"]["active"][3];
+    SkillsEditor::applyTraitSupports(b, game.skills, game.traits);
+    const auto& active = b["skills"]["active"];
+    check(active[3].value("name", "") == "Selves of All Realms" && active[3].value("trait", false) &&
+              active[3]["supports"] == selvesBefore.value("supports", nlohmann::json()),
+          "Spacetime Overlord: Selves of All Realms in the fourth slot, its supports kept");
+    b["traits"]["nodes"].push_back({{"name", "I Hold All in My Grasp"}, {"level", 5}});
+    b["traits"]["nodes"].push_back({{"name", "I Arrive Alongside Destiny"}, {"level", 5}});
+    check(SkillsEditor::applyTraitSupports(b, game.skills, game.traits) && b["skills"]["active"][1].value("name", "") == "Stasis Vault" &&
+              b["skills"]["active"][2].value("name", "") == "Supreme Descent" && b["skills"]["active"][1].value("trait", false),
+          "Spacetime Dictator and Conqueror place Stasis Vault and Supreme Descent");
+    b["traits"]["nodes"].erase(b["traits"]["nodes"].size() - 1);
+    SkillsEditor::applyTraitSupports(b, game.skills, game.traits);
+    check(b["skills"]["active"][2].is_null() && b["skills"]["active"][1].value("name", "") == "Stasis Vault",
+          "unpicking I Arrive Alongside Destiny takes Supreme Descent out");
+}
+
+// The Ultimate One's tree on the Hero page: unpicking a trait takes off the ones that hang on it and picking them again
+// gives the same build; then the revival's fourth trait.
+void checkTraitBranches(HeroEditor& page, nlohmann::json& youga, const tob::GameData& game, const CraftData& data) {
+    const nlohmann::json nodes = youga["traits"]["nodes"];
+    page.clickTrait("I Meet the Selves");
+    bool hanging = false;
+    for (const auto& n : youga["traits"]["nodes"]) hanging = hanging || n.value("name", "") == "I Need Not Lift a Finger";
+    const bool locked = page.boardTraits().contains("I Need Not Lift a Finger|locked");
+    page.clickTrait("I Meet the Selves");
+    page.clickTrait("I Am the Measure of All Time");
+    page.clickTrait("I Need Not Lift a Finger");
+    check(!hanging && locked && youga["traits"]["nodes"] == nodes, "a tree trait's branch comes off with it and goes back on");
+    checkFourthTrait(game, data, youga, nodes.size());
+    checkYougaSlotSkills(game, youga);
+}
+
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
     // Headless runs: debug asserts and abort() report on stderr instead of opening a dialog that never closes.
@@ -185,6 +293,7 @@ int main(int argc, char* argv[]) {
                    {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}},
                    std::filesystem::exists(json / "item_ids.json") ? readJson(json / "item_ids.json") : nlohmann::json()};
     data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
+    data.crafting["hero_tree_layouts_owner"] = readJson(json / "hero_tree_layouts_owner.json");
     if (data.itemIds.is_object()) data.itemIds["heroes"] = readJson(json / "hero_ids_owner.json").value("heroes", nlohmann::json::object());
 
     // Game pictures (scraper "images", not in git): checked only where they were downloaded (loadPictures).
@@ -1764,13 +1873,14 @@ int main(int argc, char* argv[]) {
                   active[0]["supports"][1].value("name", "") == "Clockwork Core" &&
                   std::abs(tob::calculateMainSkillDps(tob::loadBuild(game, moved)).dps - start) <= start * 1e-9,
               "dragged back, the trait places Clockwork Core again and DPS is unchanged");
+        // Slot 4 holds Selves of All Realms, placed by Spacetime Overlord: a skill cannot be dragged there, so slot 5.
         moved["skills"]["active"][2]["supports"] = {{{"name", "Multiple Projectiles"}}, nullptr, nullptr, nullptr, nullptr};
         moved["skills"]["active"][2]["supports"][1] = {{"name", "Multistrike"}};
-        check(drag.moveSkill("active", 2, 3) && !drag.canMoveSupport(0, 3) && !drag.canMoveSupport(1, 3) &&
+        check(drag.moveSkill("active", 2, 4) && !drag.canMoveSupport(0, 3) && !drag.canMoveSupport(1, 3) &&
                   !drag.canMoveSupport(0, 2) && drag.moveSupport(0, 1) &&
-                  moved["skills"]["active"][3]["supports"][1].value("name", "") == "Multiple Projectiles",
+                  moved["skills"]["active"][4]["supports"][1].value("name", "") == "Multiple Projectiles",
               "plain supports swap, but cannot leave a gap before a used slot");
-        nlohmann::json& three = moved["skills"]["active"][3]["supports"];
+        nlohmann::json& three = moved["skills"]["active"][4]["supports"];
         three = {{{"name", "Multiple Projectiles"}}, {{"name", "Multistrike"}}, {{"name", "Recuperation"}}, nullptr, nullptr};
         check(!drag.canRemoveSupport(3) && drag.removeSupport(0) && !three[0].is_object() &&
                   three[1].value("name", "") == "Multistrike" && three[2].value("name", "") == "Recuperation" &&
@@ -1778,8 +1888,8 @@ int main(int argc, char* argv[]) {
               "removing a support empties only its slot");
         nlohmann::json gap = moved;
         SkillsEditor::normalize(gap, game.skills);
-        check(!gap["skills"]["active"][3]["supports"][0].is_object() &&
-                  gap["skills"]["active"][3]["supports"][1].value("name", "") == "Multistrike",
+        check(!gap["skills"]["active"][4]["supports"][0].is_object() &&
+                  gap["skills"]["active"][4]["supports"][1].value("name", "") == "Multistrike",
               "an emptied slot stays empty when the build loads again");
         drag.selectSkillForTest("active", 0);
         auto& mainSupports = moved["skills"]["active"][0]["supports"];
@@ -2217,6 +2327,7 @@ int main(int argc, char* argv[]) {
         check(traits.contains("I Meet the Selves|picked|3") && traits.contains("I Need Not Lift a Finger|picked|3") &&
                   traits.contains("I Hold All in My Grasp|open") && traits.contains("I Will Hunt You Down|locked"),
               "The Ultimate One's tree: picks lit at level 3, the base's other branches open, deeper ones locked");
+        checkUltimateOneLayout(page);
         const QStringList inventory = page.memoryInventoryLabels();
         check(inventory.size() == 3 && inventory[0].endsWith("(worn: Origin)") && inventory[2].endsWith("(worn: Progress)"),
               "an older build's worn memories go into the memory inventory");
@@ -2246,16 +2357,7 @@ int main(int argc, char* argv[]) {
         check(slotLine, "a memory's card shows its slot");
         shot(page.hoverCard(), "hero_memory_card.png");
         page.hoverCard()->hide();
-        // Unpicking a trait takes off the ones that hang on it; picking them again gives the same build.
-        const nlohmann::json nodes = youga["traits"]["nodes"];
-        page.clickTrait("I Meet the Selves");
-        bool hanging = false;
-        for (const auto& n : youga["traits"]["nodes"]) hanging = hanging || n.value("name", "") == "I Need Not Lift a Finger";
-        const bool locked = page.boardTraits().contains("I Need Not Lift a Finger|locked");
-        page.clickTrait("I Meet the Selves");
-        page.clickTrait("I Am the Measure of All Time");
-        page.clickTrait("I Need Not Lift a Finger");
-        check(!hanging && locked && youga["traits"]["nodes"] == nodes, "a tree trait's branch comes off with it and goes back on");
+        checkTraitBranches(page, youga, game, data);
         // A new memory is an Ultimate one at level 50, worn at once; the old one goes back on.
         const long long old = youga["memory_equipped"].value("Origin", 0LL);
         const long long made = page.newMemory(0);
@@ -2506,21 +2608,7 @@ int main(int argc, char* argv[]) {
         const QStringList issues = TalentEditor::problems(talentBuild, game.boards);
         for (const QString& p : issues) std::cout << "    talent problem: " << p.toStdString() << "\n";
         check(issues.isEmpty(), "Youga talents follow the panel rules");
-        {   // A new build opens on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
-            nlohmann::json freshBuild = nlohmann::json::object();
-            TalentEditor fresh(game.boards, data.prisms);
-            fresh.setBuild(&freshBuild);
-            fresh.resize(1600, 900);
-            fresh.show();
-            for (int k = 0; k < 3; ++k) QApplication::processEvents();
-            auto* might = fresh.findChild<QToolButton*>("pick_God_of_Might");
-            const bool offered = might && might->isVisible();
-            if (might) might->click();
-            for (int k = 0; k < 3; ++k) QApplication::processEvents();
-            check(offered && freshBuild["talents"][0].value("board", "") == "God_of_Might" && !might->isVisible(),
-                  "a new build opens on the base panel selection, and picking one shows its page");
-            fresh.hide();
-        }
+        checkNewBuildPicker(game, data);
         TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
         {

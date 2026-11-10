@@ -87,7 +87,7 @@ std::vector<std::pair<Re, std::string>> followerGearAndSentryRewrites() {
         {re(R"(^this skill deals \+?([\d.]+)% additional hit damage to an enemy for every stack of slow that enemy has$)"),
          "slow stack hit damage boost $1%"},
         {re(R"(^gains 1 stack of buff when this skill hits\. lasts [\d.]+ ?s\. stacks up to (\d+) times?$)"),
-         "skill buff max stacks $1"},
+         "skill buff max stacks $1 gain:hit"},
         // Cruelty, Precise: Cruelty: "2.5% additional Aura Effect per stack of the buff for 8 s. Stacks up to 40 time(s) (Not
         // affected by Aura Effects)": the stacks held come from the chance to gain them and the attack rate
         // (CalcContext::auraBuffStacks; owner, 2026-11-09); loadAura scopes it to the aura itself.
@@ -104,11 +104,11 @@ std::vector<std::pair<Re, std::string>> followerGearAndSentryRewrites() {
         // Willpower: "While standing still, gains 1 stack of buff when using the supported skill. Stacks up to 6 time(s)": at
         // max, the player keeping it up on the dummy (owner, 2026-10-31); its damage line needs standing still.
         {re(R"(^while standing still, gains 1 stack of buff when using the supported skill\. stacks up to (\d+) times?$)"),
-         "skill buff max stacks $1"},
+         "skill buff max stacks $1 gain:use"},
         // Arrow Einherjar: "Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)": at max,
         // every Sentry being up all the time (owner, 2026-10-30).
-        {re(R"(^sentries placed by this skill gain 1 stack of buff every [\d.]+ ?s\. stacks up to (\d+) times?$)"),
-         "skill buff max stacks $1"},
+        {re(R"(^sentries placed by this skill gain 1 stack of buff every ([\d.]+) ?s\. stacks up to (\d+) times?$)"),
+         "skill buff max stacks $2 gain:$1"},
         // Its Arrowstorm support: "+1 Base Projectile Quantity when the Sentries deployed by the supported skill reach max
         // buffs": always (owner: every Sentry is up and at max).
         {re(R"(^([+-]?\d+) base projectile quantity when the sentries deployed reach max buffs$)"), "$1 base projectile quantity"},
@@ -592,6 +592,9 @@ TOB_NOINLINE void rewriteWordings(std::string& s, ParseResult& result) {
     strip(s, "(s)");
     // Multi-word names that act as a single qualifier.
     for (std::size_t pos; (pos = s.find("clockwork core")) != std::string::npos;) s.replace(pos, 14, "clockworkcore");
+    // I Will Hunt You Down: "-50% additional Cast Speed for Clockwork Core while ..." as the qualifier form.
+    for (std::size_t pos; (pos = s.find("% additional cast speed for clockworkcore")) != std::string::npos;)
+        s.replace(pos, 41, "% additional clockworkcore cast speed");
     // The Slash-Strike tag as one word, so qualifier and "dealt by" patterns take it.
     for (std::size_t pos; (pos = s.find("slash-strike")) != std::string::npos;) s.replace(pos, 12, "slashstrike");
 

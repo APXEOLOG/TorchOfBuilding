@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <functional>
+#include <vector>
 
 // A Divinity Canvas support's (Noble, Magnificent) lines for a tier: the card's fixed lines, then the tier's rolled
 // ones (skills.json "tiers", scraper `canvas`). Without tiers, the card text's lines.
@@ -63,6 +64,17 @@ public:
     // by Clockwork Core, replacing the support skill in the second support skill slot". Returns true if
     // the build changed.
     static bool applyTraitSupports(nlohmann::json& build, const nlohmann::json& skillData, const nlohmann::json& traitData);
+    // A skill a picked trait node puts in an Active slot in place of whatever was there (tlidb hovers): Youga's
+    // Spacetime Dictator, Conqueror and Overlord. `effect` is the node's line, `text` what its hover says.
+    struct TraitSkill {
+        const char* tree;
+        const char* node;
+        const char* effect;
+        int slot;   // 0-based Active slot
+        const char* skill;
+        const char* text;
+    };
+    static const std::vector<TraitSkill>& traitSkills();
     // A worn item's "Replaces the Main Skill with Lv. N <skill>" (Immolating World) puts that skill in slot 1 at that
     // level, keeping the slot's supports, and takes it out again when the item comes off. True when the build changed.
     static bool applyGrantedMain(nlohmann::json& build, const nlohmann::json& skillData);

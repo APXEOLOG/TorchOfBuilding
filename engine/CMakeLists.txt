@@ -25,11 +25,15 @@ add_library(tob_engine STATIC
     src/Talents.cpp
     src/SkillDps.cpp
     src/Defence.cpp
+    src/Dummy.cpp
+    src/DummyColdStart.cpp
+    src/DummyChance.cpp
     src/Upgrades.cpp
     src/mechanics/Ailments.cpp
     src/mechanics/Anger.cpp
     src/mechanics/Attacks.cpp
     src/mechanics/Blessings.cpp
+    src/mechanics/Chains.cpp
     src/mechanics/BonusShares.cpp
     src/mechanics/Buffs.cpp
     src/mechanics/Channelling.cpp

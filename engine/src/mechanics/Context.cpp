@@ -146,6 +146,8 @@ bool CalcContext::flagSet(std::string_view stat) {
 void CalcContext::movementAndStacks() {
     jumps = base("LassoBolts") > 0.0 ? 0.0 : std::max(0.0, base("Jumps"));
     if (!cfg.var("jumps")) cfg.vars["jumps"] = jumps;
+    // "+N Penetration(s)" lines (Stasis Vault's "always Penetrate" is not one of them, owner).
+    if (!cfg.var("projectile penetrations")) cfg.vars["projectile penetrations"] = std::max(0.0, base("ProjectilePenetrations"));
     if (!cfg.flags.contains("non-sentry main skill")) cfg.flags["non-sentry main skill"] = !(s.tags & bit(SkillTag::Sentry));
     // Spacetime Elapse's "while Twisted Spacetime lasts": kept up by the Damage Over Time it is cast by (owner, 2026-10-30).
     if (!cfg.flags.contains("twisted spacetime lasts")) cfg.flags["twisted spacetime lasts"] = flagSet("TwistedSpacetime");
@@ -270,6 +272,36 @@ void CalcContext::skillCosts() {
     }
     if (!cfg.var("life points consumed recently"))
         cfg.vars["life points consumed recently"] = *cfg.var("life consumed recently") / 100.0 * cfg.var("max life").value_or(0.0);
+}
+
+// Whether a line reads the var (a threshold or a "for each" count).
+bool CalcContext::readsVar(std::string_view var) {
+    return std::ranges::any_of(db.mods(), [&](const Mod& m) {
+        return (m.per && m.per->var == var) || std::ranges::any_of(m.conditions, [&](const Condition& c) { return c.var == var; });
+    });
+}
+
+// The Dummy's Cold Start (owner, 2026-11-09, ruling 1; 2026-11-10): coming from town, nothing happened recently, so each
+// "recently" amount a line reads (the hits, Life consumed, casts of the last 4 s) starts at none and fills up over the
+// first 4 s at the rate the calculation holds it at. No timeline rows for them (owner, 2026-11-10).
+void CalcContext::recentRamps(SkillDpsResult& out) {
+    static constexpr const char* kAmounts[] = {
+        "hits recently", "mana consumed recently", "life consumed recently", "life points consumed recently",
+        "elixir skills cast recently", "projectiles generated recently", "mobility skills cast recently",
+        "explosions recently", "warcries cast recently", "cold pulse hits recently", "double damage hits recently",
+        "focus pts gained recently", "follower steep strikes recently", "follower sweep slashes recently"};
+    for (const char* name : kAmounts) {
+        const auto v = cfg.var(name);
+        if (!v || *v <= 0.0 || *v > 1e12 || !readsVar(name)) continue;
+        if (std::ranges::any_of(out.coldRamps, [&](const ColdRamp& c) { return c.var == name; }) ||
+            std::ranges::any_of(out.chanceStates, [&](const ChanceState& c) { return c.var == name; }))
+            continue;
+        std::string label = name;
+        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+        ColdRamp ramp{name, label, *v, *v, *v / kRecentlySeconds, std::max(*v / 8.0, 1e-6)};
+        ramp.row = false;
+        out.coldRamps.push_back(std::move(ramp));
+    }
 }
 
 } // namespace tob::calc

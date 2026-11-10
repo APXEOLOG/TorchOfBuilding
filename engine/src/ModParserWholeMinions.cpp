@@ -215,7 +215,9 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
                      }});
     r.push_back(Rule{re(R"(^whenever a minion summoned by the supported skill deals damage, gains ([\d.]+) command per second for [\d.]+ ?s\.?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("CommandPerSecond", ModType::Base, std::stod(m[1].str())));
+                         Mod gain = make("CommandPerSecond", ModType::Base, std::stod(m[1].str()));
+                         gain.group = "combat";   // only once the troops hit (the Dummy steps it)
+                         out.push_back(std::move(gain));
                          return true;
                      }});
     // "Gains 8 Command every second for 3 s when Minions land a Critical Strike": the troops land crits all the time,
@@ -223,7 +225,9 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
     // per its cooldown (owner, 2026-11-03; Build.cpp reads the Euphoria).
     r.push_back(Rule{re(R"(^gains ([\d.]+) command every second for [\d.]+ ?s when minions land a critical strike$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("CommandPerSecond", ModType::Base, std::stod(m[1].str())));
+                         Mod gain = make("CommandPerSecond", ModType::Base, std::stod(m[1].str()));
+                         gain.group = "combat";   // only once the troops hit (the Dummy steps it)
+                         out.push_back(std::move(gain));
                          return true;
                      }});
     r.push_back(Rule{re(R"(^gains ([\d.]+) command$)"),

@@ -167,6 +167,9 @@ void LoadContext::weaponConditions() {
 void LoadContext::wornGear() {
     energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
     b.characterLevel = static_cast<int>(b.config.var("character level").value_or(build.value("character_level", 100.0)));
+    // "+5 Max Life per 1 levels" (Born in Fire) is read wherever a sum is asked, also without the calculation's
+    // resolver (the defences, a Magus's owner): the level is a value every query sees.
+    b.config.vars["character level"] = b.characterLevel;
     wornItems = build.value("items", nlohmann::json::array());
     int plainRings = 0;
     for (const auto& item : wornItems) {

@@ -19,6 +19,8 @@ class GearEditor;
 class HeroEditor;
 class TalentEditor;
 class UpgradesPage;
+class DummyPage;
+class QTabWidget;
 class DefenceGlance;
 class SlateEditor;
 class PactEditor;
@@ -94,6 +96,7 @@ private:
     void setDirty(bool dirty);
     void rebuildConfigPanel();
     void calculateBuild();
+    void addAnalysisTabs(QTabWidget* tabs);   // Upgrades and Dummy
     void setConfigFlag(const std::string& name, bool on);
     void setConfigVar(const std::string& name, double value);
     void setEnemy();
@@ -132,6 +135,9 @@ private:
     PactEditor* pactEditor_ = nullptr;
     FollowerEditor* followerEditor_ = nullptr;
     UpgradesPage* upgrades_ = nullptr;
+    DummyPage* dummy_ = nullptr;
+    DummyPage* advancedDummy_ = nullptr;   // the Advanced Dummy window's page, once opened
+    void openAdvancedDummy();
     QPlainTextEdit* extraLines_ = nullptr;   // Config tab: Extra modifiers
     QFormLayout* flagsForm_;
     QFormLayout* varsForm_;

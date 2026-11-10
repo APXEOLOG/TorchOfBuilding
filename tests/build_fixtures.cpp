@@ -418,4 +418,42 @@ SkillDpsResult elixirWith(std::initializer_list<const char*> lines, const nlohma
     return calculateMainSkillDps(loadBuild(attackData(), build));
 }
 
+// attackData() with the Seething Silhouette trait tree (Berserker Rehan), its lines as tlidb has them.
+tob::GameData seethingSilhouetteData() {
+    tob::GameData data = attackData();
+    auto node = [](const char* name, std::vector<std::string> affix) {
+        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
+    };
+    data.traits.push_back(
+        {{"slug", "Seething_Silhouette"},
+         {"nodes",
+          {node("Seething Silhouette",
+                {"When not in the Berserk state, each Melee Attack Skill generates 10 Rage", "+1% Attack Speed for every 5 Rage",
+                 "Enter Berserk automatically at Max Rage", "+20% Movement Speed while Berserk is active",
+                 "Gains bonuses twice the Max Rage while Berserk is active", "While Berserk is active, 10 Rage is consumed per second",
+                 "Casting Melee Attack Skills no longer generates Rage and consumes 10 points of Rage instead while Berserk is active. The mode "
+                 "ends when Rage runs out",
+                 "+45% Skill Area while Berserk is active", "+34% additional damage while Berserk is active", "Artificial Moon:",
+                 "+1% chance to deal Double Damage every 5 points of Rage you have"}),
+           node("Ritual of Offering", {"Own Seething Spirit", "Seething Spirit will always exist and attack automatically while Berserk is active",
+                                       "You are Disarmed while Berserk is active", "+40% additional Seething Spirit Damage"}),
+           node("Fury's Onslaught", {"Own Seething Spirit",
+                                     "When a Melee Main Skill is used while Berserk is active, Seething Spirit appears and automatically attacks for 2 s. "
+                                     "Using the Melee Main Skill again will refresh the Seething Spirit's duration",
+                                     "-30% additional Seething Spirit Attack Speed",
+                                     "Rage will no longer be naturally consumed while Berserk is active. The Rage consumed by Melee Attack Skills will be "
+                                     "halved. +68% additional damage dealt by the player"}),
+           node("Growing Anger", {"Gains 13 additional Rage when Seething Spirit uses a skill. The Rage gained is doubled when Seething Spirit deals "
+                                  "Double Damage. Interval: 0.03s"}),
+           node("Self-damage", {"While Berserk is active, takes Secondary Physical Damage equal to 1% of current Life every 0.2 s. This damage is "
+                                "not affected by bonuses"}),
+           node("Hysteria", {"Generates 1 points of Rage when taking damage equal to 3% of the sum of Max Life and Max Energy Shield"}),
+           node("Life Rage", {"Generate 1 Rage for every 3% Max Life consumed"}),
+           node("Missing Life", {"0.7% additional Attack Damage for every 1% Missing Life"}),
+           node("Split Form", {"Life Regain no longer requires a hit to activate", "+5% additional Max Life", "+2% Rage gained for every 40 Max Life"}),
+           node("Rage Infusion", {"+5% additional damage per 25 points of Rage gained recently. Stacks up to 8 times",
+                                  "You will no longer be Disarmed after Berserk has been active for 5s. +40% Rage gained"})}}});
+    return data;
+}
+
 } // namespace buildtest

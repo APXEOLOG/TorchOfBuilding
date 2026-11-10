@@ -17,6 +17,7 @@ void CalcContext::frail() {
         m.requiredTags = bit(SkillTag::Spell);
         m.effectStat = "FrailEffect";
         db.add(m);
+        debuffRow("Frail");
     }
 }
 
@@ -43,6 +44,7 @@ void CalcContext::infiltrationEffects() {
         m.damageTypes = bit(DamageType::Fire);
         m.effectStat = "FireInfiltrationEffect";
         db.add(m);
+        debuffRow("Fire Infiltration");
     }
     // Lightning Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Lightning Damage taken (its Attack
     // Speed reduction is the enemy's). On-crit sources need the skill to crit.
@@ -54,6 +56,7 @@ void CalcContext::infiltrationEffects() {
         m.damageTypes = bit(DamageType::Lightning);
         m.effectStat = "LightningInfiltrationEffect";
         db.add(m);
+        debuffRow("Lightning Infiltration");
     }
     if (enemyGets("InflictColdInfiltration") || dealsInfiltrationType(DamageType::Cold)) {
         hasInfiltration(DamageType::Cold, 1.0);
@@ -61,6 +64,7 @@ void CalcContext::infiltrationEffects() {
         m.damageTypes = bit(DamageType::Cold);
         m.effectStat = "ColdInfiltrationEffect";
         db.add(m);
+        debuffRow("Cold Infiltration");
     }
     // Intimidated (tlidb, confirmed): +12% additional damage taken, scaled by Intimidating Effect.
     if (enemyGets("InflictIntimidated") || cfg.flag("intimidated")) {
@@ -68,6 +72,7 @@ void CalcContext::infiltrationEffects() {
         Mod m = builtin("DamageTaken", ModType::Additional, 12.0, "Intimidated");
         m.effectStat = "IntimidatingEffect";
         db.add(m);
+        debuffRow("Intimidated");
     }
 }
 
@@ -88,6 +93,7 @@ void CalcContext::crowdControl() {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Paralysis");
         m.effectStat = "ParalysisEffect";
         db.add(m);
+        debuffRow("Paralysis");
     }
     // Weaken (a Crowd Control Effect; it lowers the enemy's damage only): Fallen Starlight, Defense Form's minions.
     // Valerie's Night Stroll: "Weaken Nearby enemies when Blur is removed": Blur ends or is refreshed every cycle.
@@ -110,6 +116,12 @@ void CalcContext::crowdControl() {
     // so it is a Config toggle, off by default (owner).
     if (flagSet("DanceStep") && cfg.flag("eternal sleep"))
         db.add(builtin("DamageTaken", ModType::Additional, 66.0, "Eternal Sleep"));
+    if (cfg.flag("slowed")) debuffRow("Slow");
+    if (cfg.flag("blinded")) debuffRow("Blind");
+    if (cfg.flag("weakened")) debuffRow("Weaken");
+    // Curses on the dummy (ruling 4: on-hit curses stay up); a Preparation curse's row comes from its recasts instead.
+    if (cfg.flag("cursed"))
+        for (const std::string& curse : build.curses) debuffRow(curse);
 
     // Enhanced Mark (tlidb): +15% additional Projectile Damage taken for 3 s; counts as Mark and replaces it.
     // ASSUMED: a Spirit Magus' steady hits keep it up the whole time.
@@ -118,6 +130,7 @@ void CalcContext::crowdControl() {
         Mod m = builtin("DamageTaken", ModType::Additional, 15.0, "Enhanced Mark");
         m.requiredTags = bit(SkillTag::Projectile);
         db.add(m);
+        debuffRow("Enhanced Mark");
     }
     // Mark (owner, 2026-10-28): "-20% Evasion and +10% additional Critical Strike Damage taken", scaled by Mark Effect,
     // always up with a source (a chance on hit or on Critical Strike, Fixate, Stalker); on-crit sources need the skill
@@ -129,11 +142,19 @@ void CalcContext::crowdControl() {
         Mod m = builtin("CritDamageTaken", ModType::Additional, kMarkCritDamageTaken, "Mark");
         m.effectStat = "MarkEffect";
         db.add(m);
+        debuffRow("Mark");
     }
 
-    for (const BuildState::BuffUptime& u : build.buffUptimes)
+    for (const BuildState::BuffUptime& u : build.buffUptimes) {
         r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, cooldown {:.2f} s, up {:.0f}% of the time", u.name,
                                              u.duration, u.cooldown, u.uptime * 100.0));
+        // The Dummy's Buff Timeline (owner, 2026-11-09, ruling 3): up from each cast for its duration, cast again on its
+        // cooldown. Config "<skill> uptime" sets it. ASSUMED: the first cast is at the first hit.
+        if (u.handCast && u.cooldown > 0.0) r.handCasts.push_back({u.name, u.cooldown, u.castSeconds});
+        const std::string var = normalizeText(u.name) + " uptime";
+        if (u.cooldown > 0.0 && u.duration > 0.0 && u.uptime < 1.0 && !cfg.var(var))
+            addChanceState({var, u.name, "Buffs", "", u.uptime, 0.0, 1.0 / u.cooldown, 1.0, 1.0, u.duration, 0.0, true, ""});
+    }
 }
 
 // Gemma's First Flake of Strange Snow (owner, 2026-11-01): "Each type of Crowd Control Effect, Ailment, and Curse

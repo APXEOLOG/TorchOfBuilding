@@ -1,6 +1,7 @@
 // Synthetic Troops and Spirit Magi: troop counts, Bond, Command and the troops' Life, Merging Stream.
 // Steps of LoadContext::run (Build.cpp), in its order; LoadContext.h holds what they share.
 
+#include "CommandTicks.h"
 #include "LoadContext.h"
 
 namespace tob::load {
@@ -46,26 +47,21 @@ int troopCount(const BuildState& b, const nlohmann::json& card, int level) {
 // 40, 36, 39, 36 with a 7-tick cycle. Within a tick it shows the lower value for two thirds of the time. ASSUMED: hits see
 // that time average. A gain of 13 or less holds nothing. Bursts ("Gains 19.5 Command", Dark Gate's Euphoria) come once per
 // their skill's cooldown (owner).
-constexpr double kCommandReturn = 13.0, kCommandReturnPerTen = 7.0;
-constexpr double kCommandTick = 0.1, kCommandShareAfterGain = 1.0 / 3.0;
-
 double averageCommand(double gainPerSecond, double cap, const std::vector<CommandBurst>& bursts) {
-    if (cap <= 0.0 || (bursts.empty() && gainPerSecond <= kCommandReturn)) return 0.0;
+    if (cap <= 0.0 || (bursts.empty() && gainPerSecond <= command::kReturn)) return 0.0;
     constexpr int kSettleTicks = 1200, kTicks = 2400;
-    double command = 0.0, total = 0.0;
+    double value = 0.0, total = 0.0;
     std::vector<double> next(bursts.size(), 0.0);
     for (int tick = 0; tick < kSettleTicks + kTicks; ++tick) {
-        const double t = tick * kCommandTick;
+        const double t = tick * command::kTick;
+        double burst = 0.0;
         for (std::size_t i = 0; i < bursts.size(); ++i)
             if (bursts[i].interval > 0.0 && t >= next[i]) {
-                command += bursts[i].amount;
+                burst += bursts[i].amount;
                 next[i] += bursts[i].interval;
             }
-        command = std::min(command, cap);
-        const double back = command > 0.0 ? kCommandReturn + kCommandReturnPerTen * std::floor(command / 10.0) : 0.0;
-        const double low = std::max(command - back * kCommandTick, 0.0);
-        command = std::min(low + gainPerSecond * kCommandTick, cap);
-        if (tick >= kSettleTicks) total += low + (command - low) * kCommandShareAfterGain;
+        const double low = command::tick(value, gainPerSecond, burst, cap);
+        if (tick >= kSettleTicks) total += low + (value - low) * command::kShareAfterGain;
     }
     return total / kTicks;
 }
@@ -251,7 +247,9 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
             const std::string n = l.is_string() ? normalizeText(l.get<std::string>()) : "";
             if (std::smatch sm; std::regex_match(n, sm, kEmpowerGrowth)) {
                 b.magi.empowerUptime = buff.uptime;
-                if (!empowerDown) fromLines += std::stod(sm[1].str()) * effect;
+                b.magi.empowerGrowthSkill = buff.name;
+                b.magi.empowerGrowth = std::stod(sm[1].str()) * effect;
+                if (!empowerDown) fromLines += b.magi.empowerGrowth;
             }
         }
     }
@@ -516,13 +514,23 @@ void LoadContext::syntheticTroops() {
             }
         }
         // A support's gain (Maniacal Army) is scoped to its skill, and counts all the same.
-        double commandGain = 0.0;
+        // Gains that need the troops to hit (group "combat") are kept apart for the Dummy, which starts them at the first hit.
+        double idleGain = 0.0, combatGain = 0.0;
         for (const Mod& m : b.mods.mods())
             if (const EvalContext own{m.requiredTags, 0, &b.config, m.skillScope, nullptr};
                 m.stat == "CommandPerSecond" && b.mods.applies(m, own))
-                commandGain += b.mods.effectiveValue(m, own);
-        b.config.vars.try_emplace("command", averageCommand(commandGain,
-                                                             100.0 + b.mods.sum(ModType::Base, {"MaxCommand"}, character), commandBursts));
+                (m.group == "combat" ? combatGain : idleGain) += b.mods.effectiveValue(m, own);
+        const double commandCap = 100.0 + b.mods.sum(ModType::Base, {"MaxCommand"}, character);
+        const bool commandSet = b.config.vars.contains("command");
+        b.config.vars.try_emplace("command", averageCommand(idleGain + combatGain, commandCap, commandBursts));
+        if (!commandSet && commandCap > 0.0 && (idleGain + combatGain > 0.0 || !commandBursts.empty())) {
+            CommandGains g{idleGain, combatGain, commandCap, b.config.var("command").value_or(0.0), {}, {}};
+            for (const CommandBurst& burst : commandBursts) {
+                g.bursts.emplace_back(burst.amount, burst.interval);
+                g.burstSkills.push_back(burst.skill);
+            }
+            b.command = std::move(g);
+        }
         std::string troopName = (b.main.tags & bit(SkillTag::SyntheticTroop)) ? b.main.name : "";
         for (const std::string& name : b.activeSkills)
             if (const nlohmann::json* card = data.skill(name); troopName.empty() && card && (cardTags(*card) & bit(SkillTag::SyntheticTroop)))

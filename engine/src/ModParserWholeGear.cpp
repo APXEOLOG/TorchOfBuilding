@@ -281,7 +281,9 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
                      }});
     r.push_back(Rule{re(R"(^(?:gains \d+ stacks? of buffs upon defeating an enemy\. )?\+?([\d.]+)% chance to gain (\d+) stacks? of buffs when hitting an elite$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("AuraBuffGain", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str())));
+                         Mod gain = make("AuraBuffGain", ModType::Base, std::stod(m[1].str()) / 100.0 * std::stod(m[2].str()));
+                         gain.group = m[2].str();   // the stacks a success gives (the Dummy rolls the chance)
+                         out.push_back(std::move(gain));
                          return true;
                      }});
     // Kitty Express: "Gains 1 stack of Feline Stimulant when triggering a Main Skill"; Azure Gunslinger: "Gains 1 stack of

@@ -350,13 +350,71 @@ bool placeTraitSkill(nlohmann::json& build) {
     return true;
 }
 
+// Youga's slot skills (SkillsEditor::traitSkills): placed, locked ("trait"), while the node is picked, keeping the
+// supports of a slot that already held the skill; taken out when it is not.
+bool placeNodeSkills(nlohmann::json& build) {
+    const nlohmann::json traits = build.value("traits", nlohmann::json::object());
+    std::set<std::string> picked;
+    for (const auto& n : traits.value("nodes", nlohmann::json::array()))
+        if (n.is_object()) picked.insert(n.value("name", ""));
+    nlohmann::json& skills = build["skills"];
+    if (!skills.is_object()) skills = nlohmann::json::object();
+    nlohmann::json& active = arrayAt(skills, "active");
+    while (active.size() < kActiveSlots) active.push_back(nullptr);
+    bool changed = false;
+    for (const SkillsEditor::TraitSkill& e : SkillsEditor::traitSkills()) {
+        const bool on = traits.value("tree", "") == e.tree && picked.contains(e.node);
+        nlohmann::json& slot = active[e.slot];
+        const bool same = slot.is_object() && slot.value("name", "") == e.skill;
+        const bool ours = same && slot.value("trait", false);
+        if (on && ours) continue;
+        if (!on) {
+            if (ours) {
+                slot = nullptr;
+                changed = true;
+            }
+            continue;
+        }
+        if (same) {
+            slot["trait"] = true;
+        } else {
+            slot = {{"name", e.skill}, {"level", 20}, {"trait", true}, {"supports", nlohmann::json::array()}};
+            for (int i = 0; i < kSupportSlots; ++i) slot["supports"].push_back(nullptr);
+        }
+        changed = true;
+    }
+    return changed;
+}
+
 bool applyClockworkSupport(nlohmann::json& build, const nlohmann::json& skillData, const nlohmann::json& traitData);
 } // namespace
+
+namespace {
+// Vendetta's Sting places Vendetta (Swift Stalk: Endless Vendetta), and Youga's nodes their slot skills, so neither is
+// in the skill lists.
+bool placedByTrait(const QString& name) {
+    if (name == "Vendetta" || name == "Endless Vendetta") return true;
+    return std::ranges::any_of(SkillsEditor::traitSkills(), [&](const SkillsEditor::TraitSkill& e) { return name == e.skill; });
+}
+} // namespace
+
+const std::vector<SkillsEditor::TraitSkill>& SkillsEditor::traitSkills() {
+    static const std::vector<TraitSkill> k = {
+        {"The_Ultimate_One", "I Hold All in My Grasp", "Spacetime Dictator", 1, "Stasis Vault",
+         "Replaces the skill in the second Active Skill slot with Stasis Vault"},
+        {"The_Ultimate_One", "I Arrive Alongside Destiny", "Spacetime Conqueror", 2, "Supreme Descent",
+         "-15% Movement Speed. Replaces the skill in the third Active Skill slot with Supreme Descent"},
+        {"The_Ultimate_One", "I Meet the Selves", "Spacetime Overlord", 3, "Selves of All Realms",
+         "Replaces the skill in the fourth Active Skill slot with Selves of All Realms"},
+    };
+    return k;
+}
 
 bool SkillsEditor::applyTraitSupports(nlohmann::json& build, const nlohmann::json& skillData,
                                       const nlohmann::json& traitData) {
     const bool placed = placeTraitSkill(build);
-    return applyClockworkSupport(build, skillData, traitData) || placed;
+    const bool nodeSkills = placeNodeSkills(build);
+    return applyClockworkSupport(build, skillData, traitData) || placed || nodeSkills;
 }
 
 namespace {
@@ -620,8 +678,8 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
         if (name.startsWith("Tartarus:") || name.startsWith("Origin Tartarus:")) continue;
         // A skill only an item grants (True Flame Immolation from Immolating World) is never picked (owner).
         if (it->contains("granted_by")) continue;
-        // Vendetta's Sting places Vendetta (Swift Stalk: Endless Vendetta) itself.
-        if (name == "Vendetta" || name == "Endless Vendetta") continue;
+        // Skills traits place themselves: Vendetta, Youga's slot skills.
+        if (placedByTrait(name)) continue;
         const auto tags = it->value("tags", nlohmann::json::array());
         const bool support = std::find(tags.begin(), tags.end(), "Support") != tags.end();
         // Active and passive slots each list their own kind (tlidb's index pages, scraper "skilltypes").

@@ -55,6 +55,7 @@ void CalcContext::projectileCount() {
                                              s.projectiles.component, landing, partProjectileHits));
     }
     r.projectiles = projectiles;
+    firedProjectiles = fired;
     if (fired > 1.0)
         r.breakdown.add("Speed", std::format("{:g} projectiles fired, {:g} hit the dummy{}", fired, projectiles,
                                              shotgun ? std::format(" (Shotgun Effect, later ones at {:g}%)", 100.0 - falloffPct)
@@ -105,12 +106,37 @@ void CalcContext::projectileHits() {
     // "Returning Projectile Damage" scales only the returning ones.
     // A return chance (owner: any return means they hit again): that share of the projectiles comes back.
     const double returning = flagSet("ReturningProjectiles") ? 1.0 : std::clamp(base("ReturnChance") / 100.0, 0.0, 1.0);
+    double back = 0.0;
     if ((s.tags & bit(SkillTag::Projectile)) && !s.projectiles.cannotReturn && returning > 0.0) {
-        const double back = returning * db.more({"ReturningProjectileDamage"}, ctx);
-        r.hitsPerCast *= 1.0 + back;
+        back = returning * db.more({"ReturningProjectileDamage"}, ctx);
         r.breakdown.add("Speed", std::format("Returning Projectiles hit again ({:.0f}% return): x{:.2f} hits' worth per cast",
                                              returning * 100.0, 1.0 + back));
     }
+    // ASSUMED: a Return and a Recall are passes of their own, so their hits add.
+    back += recalledPasses();
+    r.hitsPerCast *= 1.0 + back;
+}
+
+// Stasis Vault (Spacetime Dictator; owner, 2026-11-10): while it is up (Config "stasis vault active", as Selves of All
+// Realms), every Projectile of a Clockwork Core skill Recalls at the vault's edge, once (+1 a Jump, up to +2, with I Will
+// Hunt You Down), unless its card says it cannot be Recalled, and hits the dummy again on the way back, as a returning
+// one does; "Recalled Projectiles" lines scale those hits. I Come to Claim My Due: each Recall adds its stacks of
+// Centralization, each set lasting 4 s on its own and the oldest refreshed at the cap, so the stacks held are the
+// ones gained in the last 4 s, up to the cap. ASSUMED: every fired Projectile (Tangles' too) reaches the edge, and
+// each Recall past the first brings it back again. Returns the recalled hits, as a share of the cast's.
+double CalcContext::recalledPasses() {
+    if (!flagSet("SpacetimeDictator") || !(s.tags & bit(SkillTag::ClockworkCore)) || !(s.tags & bit(SkillTag::Projectile)) ||
+        s.projectiles.cannotRecall || !cfg.flag("stasis vault active"))
+        return 0.0;
+    const double recalls = 1.0 + std::max(0.0, std::floor(base("MaxRecallCount")));
+    const double more = db.more({"RecalledProjectileDamage"}, ctx);
+    if (const double perRecall = base("CentralizationPerRecall"); perRecall > 0.0 && !cfg.var("centralization stacks")) {
+        const double perSecond = r.castsPerSecond * r.tangles * firedProjectiles * recalls;
+        cfg.vars["centralization stacks"] = std::min(base("MaxCentralization"), std::floor(perRecall * perSecond * kRecentlySeconds));
+        r.breakdown.add("Buffs", std::format("Centralization: {:.1f} Recalls a second, {:g} stacks", perSecond, cfg.vars["centralization stacks"]));
+    }
+    r.breakdown.add("Speed", std::format("Stasis Vault: Projectiles Recalled {:g} time(s), hitting again at x{:.2f}", recalls, more));
+    return recalls * more;
 }
 
 // Forking Thunder (owner, 2026-10-30): the spear hits the dummy with all its forks left ("for each remaining fork"),

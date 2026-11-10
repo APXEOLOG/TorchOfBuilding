@@ -1,6 +1,8 @@
 // Build tests: Synthetic Troops, Modules, Spirit Magi and the follower.
 #include "build_fixtures.h"
 
+#include <optional>
+
 using namespace tob;
 using namespace buildtest;
 using Catch::Approx;
@@ -145,8 +147,9 @@ TEST_CASE("Synthetic Troops deal their minions' damage (owner, 2026-11-03)") {
     // Machine Guard: 4 troops using Overpower (54% of the Lv. 20 Base Damage 300, cast speed 1.43); Onslaught Punch is a
     // gap closer, used only when far from the enemy, never on the dummy (owner). The dummy's armor takes half; 500
     // Critical Strike Rating is 5% at x1.5.
+    // A troop's use takes whole 1/15 s (owner's clips, 2026-11-10): 1.43 a second is 11 ticks, 15/11 a second.
     REQUIRE(loadBuild(data, troopBuild("Summon Machine Guard")).main.minions.skills.size() == 1);
-    const double guard = 4 * 1.43 * 300 * 0.54 * 0.5 * (0.95 + 0.05 * 1.5);
+    const double guard = 4 * (15.0 / 11) * 300 * 0.54 * 0.5 * (0.95 + 0.05 * 1.5);
     CHECK(dps(troopBuild("Summon Machine Guard")) == Approx(guard));
     // Above Lv. 20 the Base Damage stays and each level adds +10% additional damage (multiplies) up to Lv. 30.
     CHECK(dps(troopBuild("Summon Machine Guard", 25)) == Approx(guard * std::pow(1.1, 5)));
@@ -227,7 +230,7 @@ TEST_CASE("Synthetic Troops, set 2: shotguns, cast buffs, Blitz Strike, resistan
     const double fire = 0.7 * 0.7;   // the dummy's 30% resistance and 30% non-Physical armor
 
     // "+N Minion Skill Level" raises the skills that summon Minions (tlidb /cn/): Lv. 25 is x1.1^5.
-    const double guard = 4 * 1.43 * 300 * 0.54 * 0.5 * crit;
+    const double guard = 4 * (15.0 / 11) * 300 * 0.54 * 0.5 * crit;   // 1.43 a second in whole 1/15 s
     CHECK(dps(troopBuild("Summon Machine Guard", {"+5 Minion Skill Level"})) == Approx(guard * std::pow(1.1, 5)));
     // Your auras reach the troops (owner, 2026-11-07): Weapon Amplification Lv. 20, +35% additional Physical Damage.
     nlohmann::json amplified = troopBuild("Summon Machine Guard");
@@ -700,7 +703,7 @@ TEST_CASE("Synthetic Troop and Spirit Magus sheets: each minion skill's rows and
     CHECK(bonus->sources.size() == 1);
     const SheetStat* uses = row(guard, "Overpower", "Uses per second");
     REQUIRE(uses);
-    CHECK(uses->value == "1.43 /s");
+    CHECK(uses->value == "1.36 /s");   // 1.43 a second in whole 1/15 s: 11 ticks
     const auto crit = std::ranges::find_if(guard.sheet, [](const SheetStat& s) { return s.group == "Overpower" && s.name.ends_with("Critical Strike Chance"); });
     REQUIRE(crit != guard.sheet.end());
     CHECK(crit->value == "5.00%");
@@ -720,4 +723,107 @@ TEST_CASE("Synthetic Troop and Spirit Magus sheets: each minion skill's rows and
     CHECK(row(rock, "Overall", "Enhanced Skill Chance")->value == "30%");
     CHECK(row(rock, "Shattered Stone", "Uses per second"));
     CHECK(row(rock, "Shattered Stone", "Average hit"));
+}
+
+TEST_CASE("Synthetic Troops attack in whole 1/15 s steps (owner's Spider Tank clips, 2026-11-10)") {
+    // Aimed Shot, 1.43 a second at base, takes 1 / its speed rounded up to whole 1/15 s. The owner's clips: one shot every
+    // 8 frames at 164% with Quick Decision, at 164% and at 141% with it; 10 at 141%; 12 at 102%; 6 at 188% with it.
+    const GameData& data = gameData();
+    auto uses = [&](double increased, bool quickDecision) {
+        nlohmann::json skill = {{"name", "Summon Spider Tank"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        if (quickDecision) skill["supports"].push_back({{"name", "Quick Decision"}, {"level", 17}});   // +23% additional
+        nlohmann::json build = {{"name", "troops"}, {"skills", {{"main", "Summon Spider Tank"}, {"active", {skill}}}},
+                                {"items", nlohmann::json::array()}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {std::format("+{}% Minion Attack and Cast Speed", increased)}}});
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(data, build));
+        for (const SheetStat& s : r.sheet)
+            if (s.group == "Aimed Shot" && s.name == "Uses per second") return s.value;
+        return std::string("none");
+    };
+    CHECK(uses(164, true) == "3.75 /s");    // 4.64 a second: 3.2 ticks -> 4, 8 frames
+    CHECK(uses(164, false) == "3.75 /s");   // 3.78: 3.97 -> 4
+    CHECK(uses(141, false) == "3.00 /s");   // 3.45: 4.35 -> 5, 10 frames
+    CHECK(uses(141, true) == "3.75 /s");    // 4.24: 3.54 -> 4
+    CHECK(uses(102, false) == "2.50 /s");   // 2.89: 5.19 -> 6, 12 frames
+    CHECK(uses(188, true) == "5.00 /s");    // 5.07: 2.96 -> 3, 6 frames
+}
+
+TEST_CASE("Overload's speed and damage come together: the troops' average is its uptime's (owner's Moto1 run, 2026-11-10)") {
+    // Order Calling with Dark Gate on its 5 s cooldown: Overload up 4 s of every 15, +60% additional damage, and +20%
+    // speed while up (1.43 a second is 11 ticks of 1/15 s down, 1.72 is 9 up). The faster uses come with the damage, so
+    // the troops deal the uptime's average of up and down, not the average speed times the average damage.
+    const GameData& data = gameData();
+    auto dps = [&](bool speed, std::optional<double> held) {
+        nlohmann::json build = {{"name", "troops"}, {"items", nlohmann::json::array()},
+                                {"skills", {{"main", "Summon Machine Guard"}, {"active", nlohmann::json::array()}}}};
+        build["skills"]["active"].push_back({{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+        build["skills"]["active"].push_back({{"name", "Dark Gate"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+        nlohmann::json lines = {"Within 4 s after a Summon Skill is cast, all your Minions will gain Overload. Cooldown: 12 s",
+                                "Overload grants +60% additional damage"};
+        if (speed) lines.push_back("Minions +20% Attack and Cast Speed when they have Overload");
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", lines}});
+        if (held) build["config"]["vars"]["overload up"] = *held;
+        return calculateMainSkillDps(loadBuild(data, build)).dps;
+    };
+    const double up = (dps(false, std::nullopt) / dps(false, 0.0) - 1.0) / 0.6;   // the uptime, from the damage alone
+    CHECK(up == Approx(4.0 / 15.0).epsilon(0.02));
+    CHECK(dps(true, 1.0) / dps(true, 0.0) == Approx(1.6 * 11 / 9));
+    CHECK(dps(true, std::nullopt) == Approx((1.0 - up) * dps(true, 0.0) + up * dps(true, 1.0)));
+}
+
+TEST_CASE("Command through the fight: the troops' DPS is the average at each moment's Command (owner, 2026-11-10)") {
+    // 21 Command a second averages 18.3, moving above and below it (its 0.1 s ticks). +0.55% speed for every whole 2
+    // Command lifts Overpower (1.43 a second) past 1.5 from 18 (+4.95%): 10 ticks of 1/15 s in place of 11. Held at the
+    // average the troops always have it; through the fight they lose it whenever Command is under 18.
+    const GameData& data = gameData();
+    auto make = [](std::initializer_list<const char*> lines, std::optional<double> command) {
+        nlohmann::json skill = {{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        nlohmann::json build = {{"name", "troops"}, {"items", nlohmann::json::array()},
+                                {"skills", {{"main", "Summon Machine Guard"}, {"active", {skill}}}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (command) build["config"]["vars"]["command"] = *command;
+        return build;
+    };
+    auto dps = [&](std::initializer_list<const char*> lines, std::optional<double> command) {
+        return calculateMainSkillDps(loadBuild(data, make(lines, command))).dps;
+    };
+    const char* gains = "+ 21 Command per second";
+    const char* speed = "+0.55% Minion Attack and Cast Speed for every 2 Command owned";
+    const double average = loadBuild(data, make({gains}, std::nullopt)).config.var("command").value_or(0.0);
+    REQUIRE(average == Approx(18.3).epsilon(0.005));
+    // Without a step, Command's damage is a straight line: the fight's average is the build at the average Command.
+    CHECK(dps({gains}, std::nullopt) == Approx(dps({gains}, average)).epsilon(0.002));
+    // With the step: less than at the average, more than just under 18 the whole time.
+    const double fight = dps({gains, speed}, std::nullopt);
+    CHECK(dps({gains, speed}, average) / dps({gains, speed}, 17.99) == Approx(11.0 / 10 * (1 + 0.03 * 18.3) / (1 + 0.03 * 17.99)));
+    CHECK(fight < dps({gains, speed}, average) * 0.99);
+    CHECK(fight > dps({gains, speed}, 17.99));
+}
+
+TEST_CASE("Spirit Magi cast in whole frames, rounded up (owner's Fire Magus clips, 2026-11-10)") {
+    // Blazing Dance, 1.25 a second at base: one every 13 frames at 96%, 15 at 69%, 16 at 57%, 17 at 48% and 10 at 108% with
+    // Quick Decision (12.2, 14.2, 15.3, 16.2 and 9.4 frames unrounded): its time rounded up to whole 1/30 s.
+    const GameData& data = gameData();
+    auto speed = [&](double increased, bool quickDecision) {
+        nlohmann::json skill = {{"name", "Summon Fire Magus"}, {"level", 20}, {"supports", nlohmann::json::array()}};
+        if (quickDecision) skill["supports"].push_back({{"name", "Quick Decision"}, {"level", 17}});   // +23% additional
+        nlohmann::json build = {{"name", "magus"}, {"skills", {{"main", "Summon Fire Magus"}, {"active", {skill}}}},
+                                {"items", nlohmann::json::array()}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {std::format("+{}% Minion Cast Speed", increased)}}});
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(data, build));
+        for (const SheetStat& s : r.sheet)
+            if (s.group == "Blazing Dance" && s.name == "Uses per second")
+                for (const SheetSource& x : s.sources)
+                    if (x.source.ends_with("Speed with its bonuses")) return x.value;
+        return std::string("none");
+    };
+    CHECK(speed(96, false) == "2.31 /s");   // 30 / 13
+    CHECK(speed(69, false) == "2.00 /s");   // 30 / 15
+    CHECK(speed(57, false) == "1.88 /s");   // 30 / 16
+    CHECK(speed(48, false) == "1.76 /s");   // 30 / 17
+    CHECK(speed(108, true) == "3.00 /s");   // 30 / 10
 }

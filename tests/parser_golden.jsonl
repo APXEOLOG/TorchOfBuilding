@@ -642,8 +642,8 @@
 {"in":"+2 Minion Skill Level","mods":[{"requiredTags":35184372088832,"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 Mobility Skill Level","mods":[{"requiredTags":128,"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 Passive Skill Level","mods":[{"requiredTags":140737488355328,"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
-{"in":"+2 Penetration for this skill","inert":true,"ok":true,"selfScoped":true}
-{"in":"+2 Penetration(s) for the supported skill when having at least 6 unfired Frost Bolt(s)","inert":true,"ok":true,"supportScoped":true}
+{"in":"+2 Penetration for this skill","mods":[{"stat":"ProjectilePenetrations","type":"Base","value":2.0}],"ok":true,"selfScoped":true}
+{"in":"+2 Penetration(s) for the supported skill when having at least 6 unfired Frost Bolt(s)","mods":[{"conditions":[{"atLeast":6.0,"flag":"","negate":false,"var":"unfired bolts"}],"stat":"ProjectilePenetrations","type":"Base","value":2.0}],"ok":true,"supportScoped":true}
 {"in":"+2 Projectile Penetration(s) for the skill when having Fervor","inert":true,"ok":true}
 {"in":"+2 Projectile Quantity","mods":[{"stat":"ProjectileQuantity","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 Projectile Quantity and +2 Horizontal Projectile piercing counter for Minions summoned by this skill","mods":[{"stat":"ProjectileQuantity","type":"Base","value":2.0}],"ok":true}
@@ -656,7 +656,7 @@
 {"in":"+2 Support Skill Level","mods":[{"requiredTags":67108864,"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 TraumaLimit","mods":[{"group":"trauma","stat":"AilmentLimit","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 additional Beams for the supported Beam Skill","mods":[{"stat":"Beams","type":"Base","value":2.0}],"ok":true}
-{"in":"+2 penetration for this skill","inert":true,"ok":true,"selfScoped":true}
+{"in":"+2 penetration for this skill","mods":[{"stat":"ProjectilePenetrations","type":"Base","value":2.0}],"ok":true,"selfScoped":true}
 {"in":"+2 to All Skills' Levels","mods":[{"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 to All Skills' Levels(Max Active Divinity: 1)","mods":[{"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
 {"in":"+2 to Attack Skill Level","mods":[{"requiredTags":1,"stat":"SkillLevel","type":"Base","value":2.0}],"ok":true}
@@ -1291,7 +1291,7 @@
 {"in":"+4 Jumps for the supported skill","mods":[{"stat":"Jumps","type":"Base","value":4.0}],"ok":true,"supportScoped":true}
 {"in":"+4 Main Skill Level","mods":[{"requiredTags":70368744177664,"stat":"SkillLevel","type":"Base","value":4.0}],"ok":true}
 {"in":"+4 Max Spell Burst","mods":[{"stat":"MaxSpellBurst","type":"Base","value":4.0}],"ok":true}
-{"in":"+4 Penetration for this skill","inert":true,"ok":true,"selfScoped":true}
+{"in":"+4 Penetration for this skill","mods":[{"stat":"ProjectilePenetrations","type":"Base","value":4.0}],"ok":true,"selfScoped":true}
 {"in":"+4 Spell Skill Level","mods":[{"requiredTags":2,"stat":"SkillLevel","type":"Base","value":4.0}],"ok":true}
 {"in":"+4 Support Skill Level","mods":[{"requiredTags":67108864,"stat":"SkillLevel","type":"Base","value":4.0}],"ok":true}
 {"in":"+4 to Max Summonable Synthetic Troops","mods":[{"stat":"MaxSyntheticTroops","type":"Base","value":4.0}],"ok":true}
@@ -2868,7 +2868,7 @@
 {"in":"Gains 1 stack of Renown every 1 s while inside the Arena. Renown lasts for 10 s","mods":[{"stat":"RenownSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack of Stalker for every 1 m of movement","mods":[{"stat":"StalkerSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack of Wilt with 30 Base Damage every 0.1s when there is an Elite in Proximity","inert":true,"ok":true}
-{"in":"Gains 1 stack of buff when this skill hits. Lasts 4 s. Stacks up to 5 times","mods":[{"stat":"SkillBuffMaxStacks","type":"Override","value":5.0}],"ok":true}
+{"in":"Gains 1 stack of buff when this skill hits. Lasts 4 s. Stacks up to 5 times","mods":[{"group":"hit","stat":"SkillBuffMaxStacks","type":"Override","value":5.0}],"ok":true}
 {"in":"Gains 1 stack of random Blessing upon dealing damage. Interval: 1 s","interval":1.0,"mods":[{"group":"hit|1|0.333333","stat":"FocusBlessingSource","type":"Flag","value":1.0},{"group":"hit|1|0.333333","stat":"AgilityBlessingSource","type":"Flag","value":1.0},{"group":"hit|1|0.333333","stat":"TenacityBlessingSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of Cage when inflicting Frostbite. Interval: 1 s","interval":1.0,"mods":[{"conditions":[{"atLeast":0.0,"flag":"frostbitten","negate":false,"var":""}],"damageTypes":4,"stat":"Damage","type":"Additional","value":68.89601599999995}],"ok":true}
 {"in":"Gains 1 stack(s) of Focus Blessing when Reaping","mods":[{"stat":"FocusBlessingSourceReaping","type":"Flag","value":1.0}],"ok":true}
@@ -2881,13 +2881,13 @@
 {"in":"Gains 1 stack(s) of Tenacity Blessing when Regaining","mods":[{"stat":"TenacityBlessingSourceOffDummy","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of Tenacity Blessing, Agility Blessing, and Focus Blessing in turn. Interval: 2s","interval":2.0,"mods":[{"stat":"TenacityBlessingSource","type":"Flag","value":1.0},{"stat":"AgilityBlessingSource","type":"Flag","value":1.0},{"stat":"FocusBlessingSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 1 stack(s) of buff for every 20% of Max Life lost to damage","inert":true,"ok":true}
-{"in":"Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs when hitting an Elite","mods":[{"stat":"AuraBuffGain","type":"Base","value":2.0}],"ok":true}
-{"in":"Gains 10 Fervor Rating when the supported skill hits an enemy","mods":[{"stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
+{"in":"Gains 1 stack(s) of buffs upon defeating an enemy. +40% chance to gain 5 stack(s) of buffs when hitting an Elite","mods":[{"group":"5","stat":"AuraBuffGain","type":"Base","value":2.0}],"ok":true}
+{"in":"Gains 10 Fervor Rating when the supported skill hits an enemy","mods":[{"group":"10","stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 10% - 10% of the added Flat Damage's Base value as Ailment Damage","mods":[{"group":"ignite","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"ignite","stat":"AilmentFromFlatMax","type":"Base","value":10.0},{"group":"wilt","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"wilt","stat":"AilmentFromFlatMax","type":"Base","value":10.0},{"group":"trauma","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"trauma","stat":"AilmentFromFlatMax","type":"Base","value":10.0}],"ok":true}
 {"in":"Gains 10% - 20% of the added Flat Damage's value as Base Ignite Damage","mods":[{"group":"ignite","stat":"AilmentFromFlatMin","type":"Base","value":10.0},{"group":"ignite","stat":"AilmentFromFlatMax","type":"Base","value":20.0}],"ok":true}
 {"in":"Gains 17.5 Command","mods":[{"stat":"CommandBurst","type":"Base","value":17.5}],"ok":true}
 {"in":"Gains 19.5 Command","mods":[{"stat":"CommandBurst","type":"Base","value":19.5}],"ok":true}
-{"in":"Gains 2 Fervor Rating when the supported skill hits an enemy","mods":[{"stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
+{"in":"Gains 2 Fervor Rating when the supported skill hits an enemy","mods":[{"group":"2","stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 2 Inspiration Machines that can be powered by Whimsy Essence and Ingenuity Essence respectively. Starts with 0 Whimsy Essence and Ingenuity Essence with an upper limit of 100. Restores 20 Whimsy Essence per second","mods":[{"stat":"WhimsyEssenceRegen","type":"Base","value":20.0}],"ok":true}
 {"in":"Gains 2 stacks of Meditate per second while standing still","mods":[{"conditions":[{"atLeast":0.0,"flag":"standing still while attacking","negate":false,"var":""}],"stat":"MultistrikeIncrement","type":"Base","value":50.0}],"ok":true}
 {"in":"Gains 2 stacks of Throne every 0.5 s when channeling, up to 10 stacks","mods":[{"requiredTags":256,"stat":"Damage","type":"Additional","value":10.0}],"ok":true}
@@ -2895,9 +2895,9 @@
 {"in":"Gains 3 points of Fervor Rating for Non-Critical Strikes","mods":[{"stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 3 stack(s) of a random Blessing when consuming Spell Burst","mods":[{"stat":"FocusBlessingSourceSpellBurst","type":"Flag","value":1.0},{"stat":"AgilityBlessingSourceSpellBurst","type":"Flag","value":1.0},{"stat":"TenacityBlessingSourceSpellBurst","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 30 Focus Pts when dealing damage to Frostbitten enemies. Interval: 0.4 s.","inert":true,"interval":0.4,"ok":true}
-{"in":"Gains 4 Command every second for 3 s when Minions land a Critical Strike","mods":[{"stat":"CommandPerSecond","type":"Base","value":4.0}],"ok":true}
+{"in":"Gains 4 Command every second for 3 s when Minions land a Critical Strike","mods":[{"group":"combat","stat":"CommandPerSecond","type":"Base","value":4.0}],"ok":true}
 {"in":"Gains 4 Mercury Pts upon defeating an enemy within Realm of Mercury","inert":true,"ok":true}
-{"in":"Gains 5 Fervor Rating when this skill hits","mods":[{"stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
+{"in":"Gains 5 Fervor Rating when this skill hits","mods":[{"group":"5","stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 5 Growth for 25s when Minions land a Critical Strike, up to 50.","mods":[{"stat":"MagusGrowth","type":"Base","value":50.0}],"ok":true}
 {"in":"Gains 5 points of Blur Rating for every 5 m of movement","mods":[{"conditions":[{"atLeast":0.0,"flag":"moved recently","negate":false,"var":""}],"stat":"BlurSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"Gains 7 Focus Pts for each enemy defeated","inert":true,"ok":true}
@@ -3279,7 +3279,7 @@
 {"in":"Sentries deployed by the supported skill no longer stop after performing a Multistrike and no longer cause explosions","mods":[{"stat":"SentryUnbroken","type":"Flag","value":1.0}],"ok":true,"supportScoped":true}
 {"in":"Sentries placed by this skill can Multistrike","mods":[{"stat":"SentryMultistrike","type":"Flag","value":1.0}],"ok":true}
 {"in":"Sentries placed by this skill can only attack again 1 s after launching a Multistrike","mods":[{"stat":"SentryMultistrikeLockout","type":"Base","value":1.0}],"ok":true}
-{"in":"Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)","mods":[{"stat":"SkillBuffMaxStacks","type":"Override","value":5.0}],"ok":true}
+{"in":"Sentries placed by this skill gain 1 stack of buff every 1 s. Stacks up to 5 time(s)","mods":[{"group":"1","stat":"SkillBuffMaxStacks","type":"Override","value":5.0}],"ok":true}
 {"in":"Sentry Array Deployment : Your Main Skill is supported by Lv. 20 Multifaceted Guard","mods":[{"group":"multifaceted guard","stat":"SupportMainSkill","type":"Base","value":20.0}],"ok":true}
 {"in":"Shadow Quantity +1 when buff reaches max stacks","mods":[{"stat":"ShadowQuantity","type":"Base","value":1.0}],"ok":true}
 {"in":"Skill's max base Sentry quantity is 1","inert":true,"ok":true}
@@ -3716,7 +3716,7 @@
 {"critBuffSeconds":4.0,"in":"When triggering a Critical Strike, gains the following buff for the next 4s: +7% additional damage and -25% Critical Strike Rating on Critical Strike. Interval: 0.5s(Max Active Divinity: 1)","mods":[{"critBuffInterval":0.5,"critBuffSeconds":4.0,"stat":"CritHitDamage","type":"Additional","value":7.0},{"critBuffInterval":0.5,"critBuffSeconds":4.0,"stat":"CritRating","type":"Increased","value":-25.0}],"ok":true}
 {"in":"When using a Mobility Skill, you can use 1 stack(s) of Agility Blessing to reset the Mobility Skill's cooldown. Interval: 0.6 s","inert":true,"interval":0.6,"ok":true}
 {"in":"When using a Non-channeling or Non-Sentry Main Attack Projectile Skill, throw 2 bombs instead","mods":[{"stat":"BombsPerThrow","type":"Base","value":2.0}],"ok":true}
-{"in":"Whenever a Minion summoned by the supported skill deals damage, gains 15 Command per second for 5 s. Interval: 1 s","interval":1.0,"mods":[{"stat":"CommandPerSecond","type":"Base","value":15.0}],"ok":true,"supportScoped":true}
+{"in":"Whenever a Minion summoned by the supported skill deals damage, gains 15 Command per second for 5 s. Interval: 1 s","interval":1.0,"mods":[{"group":"combat","stat":"CommandPerSecond","type":"Base","value":15.0}],"ok":true,"supportScoped":true}
 {"in":"Whenever you have 1 Command, +2% chance for that attack of Synthetic Troop Minions to deal damage equal to the Max Multistrike Count","mods":[{"per":{"exact":false,"multiplies":false,"per":1.0,"var":"command"},"requiredTags":35734127902720,"stat":"MaxMultistrikeProc","type":"Base","value":2.0}],"ok":true}
 {"in":"While Berserk is active, 15 Rage is consumed per second","mods":[{"stat":"BerserkDrain","type":"Base","value":15.0}],"ok":true}
 {"in":"While Blur is active, loses Blur after casting a Main Skill, and +30% additional damage for that cast","mods":[{"requiredTags":70368744177664,"stat":"StabInTheBack","type":"Base","value":30.0}],"ok":true}
@@ -3749,7 +3749,7 @@
 {"in":"While in the Vigilant state, all Spirit Magi are considered Merged Spirit Magi","mods":[{"requiredTags":36283883716608,"stat":"AllMerged","type":"Base","value":1.0}],"ok":true}
 {"in":"While in the Vigilant state, for every Spirit Magus there is, +5% additional damage (multiplies) for Merged Spirit Magi. +6% to the amount of Max Life they consume per second when not Reconjuring","mods":[{"requiredTags":36283883716608,"stat":"MergedDamagePerMagus","type":"Base","value":5.0},{"requiredTags":36283883716608,"stat":"VigilantDrain","type":"Base","value":6.0}],"ok":true}
 {"in":"While reloading, +45% Movement Speed","mods":[{"conditions":[{"atLeast":0.0,"flag":"reloading","negate":false,"var":""}],"stat":"MovementSpeed","type":"Increased","value":45.0}],"ok":true}
-{"in":"While standing still, gains 1 stack of buff when using the supported skill. Stacks up to 6 time(s)","mods":[{"stat":"SkillBuffMaxStacks","type":"Override","value":6.0}],"ok":true}
+{"in":"While standing still, gains 1 stack of buff when using the supported skill. Stacks up to 6 time(s)","mods":[{"group":"use","stat":"SkillBuffMaxStacks","type":"Override","value":6.0}],"ok":true}
 {"in":"While the buff is active, -15 ° Max Projectile Spreading Angle for the supported skill","inert":true,"ok":true,"supportScoped":true}
 {"in":"While the buff is active, -5 ° Projectile Spreading Angle for the supported skill","inert":true,"ok":true,"supportScoped":true}
 {"in":"While the buff is active, the character's other skills +24% additional Cold Damage against Frostbitten enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"frostbitten","negate":false,"var":""}],"damageTypes":4,"stat":"Damage","type":"Additional","value":24.0}],"ok":true}

@@ -211,6 +211,13 @@ void CalcContext::spellHit() {
     // True Flame Immolation: its base damage per stack consumed. ASSUMED: flat added damage counts once per hit.
     perHitBase = s.damagePerBlessingConsumed ? blessingsConsumed : 1.0;
     baseAvg = baseAverage(hitCtx);
+    {   // the hit's range, for the Dummy simulator
+        const double lo = (s.baseMin * perHitBase + addedMin) * db.more({"MinDamage"}, hitCtx);
+        const double hi = std::max(lo, (s.baseMax * perHitBase + addedMax) * db.more({"MaxDamage"}, hitCtx));
+        r.hitSpread = hi + lo > 0.0 ? (hi - lo) / (hi + lo) : 0.0;
+        r.hitRollShare = rollShare(hitCtx, true);
+        r.hitExtremes = db.flag("Extremity", hitCtx);
+    }
     for (const MainSkill::ExtraHit& e : s.extraHits)
         if (e.minTargets <= 0.0 || cfg.var("currents targets").value_or(0.0) >= e.minTargets)
             r.breakdown.add("Hit", std::format("{} x{:g} lands with each hit", e.name, e.count));

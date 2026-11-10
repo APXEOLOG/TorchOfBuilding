@@ -41,6 +41,7 @@ struct LineOptions {
 
 struct CommandBurst {
     double amount, interval;
+    std::string skill;   // the skill whose cast gives it
 };
 
 // Build.cpp: the helpers the steps share.
@@ -73,6 +74,10 @@ struct LoadContext {
         // Harmonious Field: "+33% additional Empower Effect for this skill for every 1 channeled stack" and "+3s
         // duration" when channelled to max (owner, 2026-10-30: always to max, 5 + Max Channeled Stacks).
         double effectPerStack = 0.0, durationAtMax = 0.0;
+        // Cast by hand (owner, 2026-11-10: not by an Activation Medium, a trigger or Preparation), and its card's Cast Speed
+        // (casts a second; 0: no cast animation, cast_animation_owner.json).
+        bool handCast = false;
+        double cardCastSpeed = 0.0;
     };
 
     struct FocusPassive {
@@ -126,6 +131,7 @@ struct LoadContext {
     void focusStrikeSkills();
     void spellBurstSkillUses();
     EmpowerBuff readEmpower(const nlohmann::json& card, int level, const std::string& name, TagMask tags);
+    void handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports);
 
     // --- Talents.cpp ----------------------------------------------------------------------------------------
     void talentTrees();

@@ -274,6 +274,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         (*build_)["traits"]["tree"] = tree_->currentData().toString().toStdString();
         (*build_)["traits"]["picks"] = nlohmann::json::array({"", "", ""});
         (*build_)["traits"]["picks_b"] = nlohmann::json::array({"", "", ""});
+    (*build_)["traits"].erase("extra_pick");
         writeTraits();
         refreshPicks();
         refreshRevival(true);
@@ -287,6 +288,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         (*build_)["traits"]["tree"] = tree_->currentData().toString().toStdString();
         (*build_)["traits"]["picks"] = nlohmann::json::array({"", "", ""});
         (*build_)["traits"]["picks_b"] = nlohmann::json::array({"", "", ""});
+    (*build_)["traits"].erase("extra_pick");
         writeTraits();
         refreshPicks();
         refreshRevival(true);
@@ -1085,9 +1087,40 @@ void HeroEditor::refreshPicks() {
         if (index > 0) taken.insert(current.toStdString());
         pickLevels_[i]->setText(index > 0 ? QString("level %1").arg(traitLevel(i)) : QString());
     }
+    refreshFourthPick(taken);
     updating_ = wasUpdating;
     writeTraits();
     refreshBoard();
+}
+
+// The revived memory that opens a fourth trait (its line, whatever the tier).
+bool HeroEditor::fourthTraitOpen() const {
+    if (!build_ || !build_->contains("hero_memories")) return false;
+    const auto& memories = (*build_)["hero_memories"];
+    for (std::size_t i = 0; i < 3 && i < memories.size(); ++i)
+        if (revivalText(memories[i]).contains("Max Youga Count in the Universe")) return true;
+    return false;
+}
+
+// The fourth trait's choices: with all three picks made, a node reachable from the base trait or a pick (owner,
+// 2026-11-10). A saved one that is no longer reachable is dropped.
+void HeroEditor::refreshFourthPick(const std::set<std::string>& taken) {
+    fourthOptions_.clear();
+    nlohmann::json& traits = (*build_)["traits"];
+    const nlohmann::json* t = tree();
+    const auto& picks = traits["picks"];
+    bool full = picks.is_array() && picks.size() >= 3;
+    for (std::size_t i = 0; full && i < 3; ++i) full = picks[i].is_string() && !picks[i].get<std::string>().empty();
+    if (t && full && fourthTraitOpen()) {
+        std::map<long long, std::string> names;
+        for (const auto& n : (*t)["nodes"]) names[n.value("id", 0LL)] = n.value("name", "");
+        for (const auto& link : t->value("tree_links", nlohmann::json::array())) {
+            const std::string parent = names[link.value("parent", 0LL)], child = names[link.value("child", 0LL)];
+            if (taken.contains(parent) && !taken.contains(child)) fourthOptions_ << qs(child);
+        }
+        fourthOptions_.removeDuplicates();
+    }
+    if (traits.contains("extra_pick") && !fourthOptions_.contains(qs(traits.value("extra_pick", "")))) traits.erase("extra_pick");
 }
 
 // Trait level a memory gives its pick: +1 at memory levels 0, 30 and 50, +2 from "+2 to Hero Trait
@@ -1123,6 +1156,9 @@ void HeroEditor::writeTraits() {
         for (int i = 0; i < 3 && i < static_cast<int>(picks.size()); ++i)
             if (picks[i].is_string() && !picks[i].get<std::string>().empty())
                 nodes.push_back({{"name", picks[i]}, {"level", traitLevel(i)}});
+        // The revival's fourth trait: at its max, 5, tied to no memory (owner, 2026-11-10).
+        if (const std::string extra = traits.value("extra_pick", ""); !extra.empty() && fourthTraitOpen())
+            nodes.push_back({{"name", extra}, {"level", 5}});
     }
     traits["nodes"] = nodes;
 }
@@ -1978,6 +2014,15 @@ void HeroEditor::showMemoryCard(int slot) {
 }
 
 // A trait's card as the game's: its icon and name, its level, the level's text, and the memory that levels it.
+namespace {
+// "Spacetime Dictator" -> "Spacetime Dictator: Replaces the skill in the second Active Skill slot with Stasis Vault".
+QString serverLine(const std::string& line) {
+    for (const SkillsEditor::TraitSkill& e : SkillsEditor::traitSkills())
+        if (line == e.effect) return QString("%1: %2").arg(qs(line), e.text);
+    return qs(line);
+}
+} // namespace
+
 void HeroEditor::showTraitCard(const QString& name) {
     const nlohmann::json* t = tree();
     if (!t || !build_) return;
@@ -2016,6 +2061,9 @@ void HeroEditor::showTraitCard(const QString& name) {
         if (lv.value("level", 0) != shown) continue;
         for (const auto& a : lv.value("affix", nlohmann::json::array()))
             if (a.is_string()) layout->addWidget(cardText(qs(a.get<std::string>()), "color: #ecebf2;", 1.08));
+        // The node's named effects (tlidb's server lines): Youga's slot skills say what they replace.
+        for (const auto& a : lv.value("server_affix", nlohmann::json::array()))
+            if (a.is_string()) layout->addWidget(cardText(serverLine(a.get<std::string>()), "color: #ecebf2;", 1.08));
         QStringList ingredients;
         for (const auto& ing : lv.value("ingredients", nlohmann::json::array())) ingredients << qs(ing.value("name", ""));
         if (!ingredients.isEmpty())
@@ -2097,6 +2145,21 @@ bool HeroEditor::clickTrait(const QString& name) {
             return true;
         }
     }
+    // The fourth trait: unpicked by a click on it, picked by a click on a reachable node once the three are made.
+    if (const QString extra = qs(traits.value("extra_pick", "")); !extra.isEmpty() && extra == name) {
+        (*build_)["traits"].erase("extra_pick");
+        writeTraits();
+        refreshPicks();
+        emit changed();
+        return true;
+    }
+    if (fourthOptions_.contains(name)) {
+        (*build_)["traits"]["extra_pick"] = name.toStdString();
+        writeTraits();
+        refreshPicks();
+        emit changed();
+        return true;
+    }
     const bool linked = !tree()->value("tree_links", nlohmann::json::array()).empty();
     for (int i = 0; i < 3; ++i) {
         const bool free = !linked || traits["picks"].size() <= static_cast<std::size_t>(i) || traits["picks"][i].get<std::string>().empty();
@@ -2116,6 +2179,7 @@ void HeroEditor::resetTraits() {
     if (!build_) return;
     (*build_)["traits"]["picks"] = nlohmann::json::array({"", "", ""});
     (*build_)["traits"]["picks_b"] = nlohmann::json::array({"", "", ""});
+    (*build_)["traits"].erase("extra_pick");
     openGroup_ = -1;
     writeTraits();
     refreshPicks();
@@ -2137,6 +2201,7 @@ void HeroEditor::chooseTree(const QString& slug) {
     (*build_)["traits"]["tree"] = slug.toStdString();
     (*build_)["traits"]["picks"] = nlohmann::json::array({"", "", ""});
     (*build_)["traits"]["picks_b"] = nlohmann::json::array({"", "", ""});
+    (*build_)["traits"].erase("extra_pick");
     openGroup_ = -1;
     writeTraits();
     refreshPicks();
@@ -2248,6 +2313,50 @@ void HeroEditor::applyTheme() {
 // trait reachable from the base or a picked trait, the memory slots along the bottom); the others as the game's
 // columns: base trait in its swirl, then for levels 45, 60 and 75 a column with its traits above and below the
 // memory that levels them. Creative Genius has two trait groups per column: a group's traits open as orbs.
+namespace {
+
+// Where the game draws a linked tree's traits, when the owner has measured it (hero_tree_layouts_owner.json, in the
+// screenshot's pixels): scaled round the board's base point. Trees without one keep the spread layout.
+class TreeLayout {
+public:
+    TreeLayout(const nlohmann::json& crafting, const std::string& slug, const std::string& base, QPointF centre)
+        : centre_(centre + QPointF(0, -12)) {   // a little higher: its lowest curve clears the memories' captions
+        const auto all = crafting.find("hero_tree_layouts_owner");
+        if (all == crafting.end() || !all->is_object() || !all->contains(slug)) return;
+        tree_ = &all->at(slug);
+        if (!point("nodes", base, base_)) tree_ = nullptr;
+    }
+    explicit operator bool() const { return tree_ != nullptr; }
+    // Moves `at` to the trait's measured place (left as it is when the trait is not measured).
+    void place(const std::string& name, QPointF& at) const {
+        QPointF p;
+        if (point("nodes", name, p)) at = board(p);
+    }
+    // The control point of a link the game draws curved; false for a straight one.
+    bool bend(const std::string& from, const std::string& to, QPointF& via) const {
+        QPointF p;
+        if (!point("bends", from + "|" + to, p)) return false;
+        via = board(p);
+        return true;
+    }
+
+private:
+    static constexpr double kScale = 0.52;   // screenshot pixels to board units: the game's tree fits above the memories
+    bool point(const char* table, const std::string& key, QPointF& out) const {
+        if (!tree_ || !tree_->contains(table)) return false;
+        const nlohmann::json& t = tree_->at(table);
+        const auto it = t.find(key);
+        if (it == t.end() || !it->is_array() || it->size() != 2) return false;
+        out = QPointF((*it)[0].get<double>(), (*it)[1].get<double>());
+        return true;
+    }
+    QPointF board(QPointF p) const { return centre_ + (p - base_) * kScale; }
+    const nlohmann::json* tree_ = nullptr;
+    QPointF centre_, base_;
+};
+
+}   // namespace
+
 void HeroEditor::refreshBoard() {
     if (!build_ || !board_) return;
     const nlohmann::json* t = tree();
@@ -2336,12 +2445,14 @@ void HeroEditor::refreshBoard() {
         };
         const QPointF centre(520, 255);
         const double radii[] = {0, 150, 250, 350, 420};
+        const TreeLayout layout(crafting_, slug, baseName, centre);
         std::map<long long, int> index;
         for (const auto& [id, d] : depth) {
             const double a = angleOf(id) * std::numbers::pi / 180.0;
             const double r = radii[std::min(d, 4)];
-            const QPointF at = d == 0 ? centre : QPointF(centre.x() + r * std::cos(a), centre.y() + r * 0.62 * std::sin(a));
-            BoardNode n = traitNode(names[id], at, d == 0 ? 56 : 38);
+            QPointF at = d == 0 ? centre : QPointF(centre.x() + r * std::cos(a), centre.y() + r * 0.62 * std::sin(a));
+            layout.place(names[id], at);
+            BoardNode n = traitNode(names[id], at, layout ? (d == 0 ? 48 : 34) : d == 0 ? 56 : 38);
             if (d == 0) {
                 n.picked = true;
                 n.dim = false;
@@ -2352,18 +2463,22 @@ void HeroEditor::refreshBoard() {
                 n.locked = !n.picked && !parentPicked;
                 n.dim = !n.picked && !n.locked;
                 if (n.picked && pickSlot.contains(names[id])) n.badge = memoryImage(kMemoryNames[pickSlot[names[id]]]);
+                else if (n.picked && fourthTraitOpen() && names[id] == traits.value("extra_pick", "")) n.revived = true;
             }
             index[id] = static_cast<int>(nodes.size());
             nodes.push_back(n);
         }
-        for (const auto& [child, par] : parent)
-            if (index.contains(child) && index.contains(par))
-                links.push_back({index[par], index[child], levels.contains(names[par]) && levels.contains(names[child])});
+        for (const auto& [child, par] : parent) {
+            if (!index.contains(child) || !index.contains(par)) continue;
+            links.push_back({index[par], index[child], levels.contains(names[par]) && levels.contains(names[child])});
+            links.back().bent = layout.bend(names[par], names[child], links.back().via);
+        }
         const double y = 548;
         if (special) nodes.push_back(memoryNode(3, QPointF(250, y), "Special"));
         for (int i = 0; i < 3; ++i) nodes.push_back(memoryNode(i, QPointF((special ? 450 : 350) + i * 210, y), kMemorySlots[i]));
         int open = 0;
         for (int i = 0; i < 3; ++i) open += pickAt("picks", i).empty() ? 1 : 0;
+        if (fourthTraitOpen() && traits.value("extra_pick", "").empty()) ++open;
         footer = QString("Available Traits: %1").arg(open);
     } else {
         const QPointF basePoint(190, 300);

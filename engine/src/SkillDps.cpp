@@ -1,6 +1,8 @@
 #include "tob/SkillDps.h"
 #include "tob/GameData.h"
 #include "CalcContext.h"
+#include "CommandTimeline.h"
+#include "NoInline.h"
 
 #include <algorithm>
 #include <array>
@@ -40,6 +42,10 @@ bool isModelledStat(std::string_view stat) {
         "MaxMultistrikeProc", "BeamLength", "BeamLengthToArea", "TroopLifeConsume", "ManaCostToLife", "SkillCost", "MinionLuckyOnCrit", "AilmentBaseMore",
         "DemolisherRestoreFixed", "CurseCap", "DefensiveCastEffect", "ReapRemovesAffliction", "ElixirsToMinions", "MinionCritShare",
         "MinionOnlyDealDamage",
+        // Youga's Stasis Vault (Projectiles.cpp) and Chains of Enslavement (Chains.cpp).
+        "SpacetimeDictator", "RecalledProjectileDamage", "MaxRecallCount", "CentralizationPerRecall", "MaxCentralization",
+        "ProjectilePenetrations", "SpacetimeConqueror", "ChainsMaxLinks", "ChainsTransferRatio", "ChainsTransferBonusCap",
+        "GovernancePerHit", "MaxGovernance",
         "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "CritDamageTaken", "CastSpeed", "Speed",
         "Penetration", "ArmorPenetration", "DoubleDamageChance", "ExtraHitChance", "Intelligence", "Strength", "Dexterity", "SkillLevel",
         "ProjectileQuantity", "ProjectileSpeed", "SkillEffectDuration", "ConvertDamage", "CooldownRecoverySpeed", "SealedManaCompensation",
@@ -133,6 +139,12 @@ double skillLevelDamageMultiplier(int level) {
 // One calculation (CalcContext.h): its steps in order, each in its family's file under mechanics/. A step sees
 // every Config write and built-in mod of the steps before it (docs/engine/calc-pipeline.md).
 SkillDpsResult calc::CalcContext::run() {
+    SkillDpsResult out = runSteps();
+    recentRamps(out);   // Context.cpp
+    return out;
+}
+
+SkillDpsResult calc::CalcContext::runSteps() {
     applyElixirs();   // Elixirs.cpp
     unsulliedBlade();   // Rosa.cpp
     situationDefaults();   // Context.cpp
@@ -183,6 +195,7 @@ SkillDpsResult calc::CalcContext::run() {
     lowestAttributeDirge();   // Dirges.cpp
     mysticSpread();   // Buffs.cpp
     crowdControl();   // EnemyDebuffs.cpp
+    chainsOfEnslavement();   // Chains.cpp
     ailmentsOnEnemy();   // Ailments.cpp
     if (ailments.contains("Numbed")) numbed();   // Ailments.cpp
     ailmentTypeCounts();   // Ailments.cpp
@@ -191,6 +204,7 @@ SkillDpsResult calc::CalcContext::run() {
     castRate();   // Speed.cpp
     blessingTriggers();   // Blessings.cpp
     skillBuffStacks();   // Buffs.cpp
+    critBuffStates();   // Buffs.cpp
     if ((s.tags & bit(SkillTag::Terra)) && s.terra.chargeMax > 0.0) terra();   // Terra.cpp
     eruptions();   // Terra.cpp
     waveBursts();   // SpellBurst.cpp
@@ -200,6 +214,7 @@ SkillDpsResult calc::CalcContext::run() {
     skillCosts();   // Context.cpp
     projectileCount();   // Projectiles.cpp
     projectileHits();   // Projectiles.cpp
+    governance();   // Chains.cpp
     if (s.tags & bit(SkillTag::ShadowStrike)) shadowAttacks();   // ShadowStrike.cpp
     ailmentDefs();   // Ailments.cpp
     burningShot();   // Ailments.cpp
@@ -395,7 +410,10 @@ SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
         const double lasts = t.duration *
                              (1.0 + build.mods.sum(ModType::Increased, {"SkillEffectDuration", "CurseDuration"}, curseCtx) / 100.0) *
                              build.mods.more({"SkillEffectDuration", "CurseDuration"}, curseCtx);
-        const double uptime = std::min(1.0, lasts / renewed);
+        // Config "<curse> curse up" sets its uptime (the Dummy's timeline: 1 or 0).
+        const std::string upVar = normalizeText(t.name) + " curse up";
+        const auto set = build.config.var(upVar);
+        const double uptime = set ? std::clamp(*set, 0.0, 1.0) : std::min(1.0, lasts / renewed);
         BuildState on = build;
         on.config.flags[done] = true;
         SkillDpsResult r = calculateMainOnly(on);
@@ -406,6 +424,10 @@ SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
         }
         r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, renewed every {:.2f} s (Preparation {:g} s, cooldown {:.2f} s), "
                                              "up {:.0f}% of the time", t.name, lasts, renewed, prepare, cooldown, uptime * 100.0));
+        // The Dummy's Debuff Timeline (owner, 2026-11-09, ruling 4): on from each cast for its duration, off until the
+        // next. ASSUMED: Preparation's first cast is at the first hit.
+        if (!set && uptime < 1.0)
+            r.chanceStates.push_back({upVar, t.name, "Enemy debuffs", "", uptime, 0.0, 1.0 / renewed, 1.0, 1.0, lasts, 0.0, true, ""});
         return r;
     }
     // Cohesion: "for the next Main Skill used every 1 s" boosts one use per interval (owner, 2026-10-28). Crit feeds
@@ -803,8 +825,48 @@ static SpiritArrival spiritArrival(double maxRage, double drain, double spiritDr
     return {duration, (duration - kArrivalSeconds) / duration};
 }
 
+// Command moves through the fight, and with Dark Gate's bursts so does Overload, from the same casts (owner, 2026-11-10):
+// the troops' damage is the fight's average of the build at each frame's Command and Overload together, not the build
+// at their averages (a speed step, the Machinist's +1% for every 2 Command, can lift Overload's attacks a whole 1/15 s
+// tick from 50 Command: Moto1_Test's three runs 862K, 810K and 761K). The build is calculated at each whole Command the
+// fight reaches and just below the next (Command lines step at whole values), straight lines between.
+TOB_NOINLINE static SkillDpsResult commandTimeline(const BuildState& build, SkillDpsResult r) {
+    constexpr double kSeconds = 300.0, kSkip = 30.0;   // a settled fight, past the hit-dependent gains' climb
+    if (!build.command || !r.command || r.dps <= 0.0) return r;
+    const std::vector<std::pair<double, double>> frames = dummy::settledCommandOverload(r, kSeconds);
+    const auto from = static_cast<std::size_t>(kSkip * constants::kFramesPerSecond);
+    if (frames.size() <= from) return r;
+    const bool overloadMoves = r.overload.has_value();
+    std::map<std::pair<int, double>, double> at;
+    auto dpsAt = [&](int overload, double command) {
+        const auto key = std::pair{overload, command};
+        if (const auto it = at.find(key); it != at.end()) return it->second;
+        BuildState s = build;
+        s.config.vars["command"] = command;
+        if (overloadMoves) s.config.vars["overload up"] = overload;
+        return at[key] = mainSkillDpsOnce(s).dps;
+    };
+    constexpr double kBelow = 1e-3;
+    double sum = 0.0;
+    for (std::size_t f = from; f < frames.size(); ++f) {
+        const auto [command, overloadValue] = frames[f];
+        const int overload = static_cast<int>(std::lround(overloadValue));
+        const double whole = std::floor(command + 1e-9);
+        const double low = dpsAt(overload, whole), high = dpsAt(overload, whole + 1.0 - kBelow);
+        sum += low + (high - low) * std::clamp((command - whole) / (1.0 - kBelow), 0.0, 1.0);
+    }
+    const double average = sum / static_cast<double>(frames.size() - from);
+    const double k = average / r.dps;
+    r.breakdown.add("Troops", std::format("Command and Overload through the fight: x{:.4f} on the build at their averages "
+                                          "({} calculations)", k, at.size()));
+    r.dps *= k;
+    r.uncappedDps *= k;
+    r.hitDps *= k;
+    return r;
+}
+
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
-    if (!build.berserkCycle) return mainSkillDpsOnce(build);
+    if (!build.berserkCycle) return commandTimeline(build, mainSkillDpsOnce(build));
     CycleLife life;
     SkillDpsResult r = berserkCycle(build, life);
     if (!life.known) return r;   // no line reads the Life swing
@@ -1043,6 +1105,11 @@ static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life) {
         playerBerserk = mainSkillDpsOnce(recent(withRage(build, 2.0 * maxRage, true), berserkGain, berserkLife, buildingLife, duration, buildUp));
         if (spirit) spirit = mainSkillDpsOnce(recent(withRage(*build.seethingSpirit, 2.0 * maxRage, true), berserkGain, berserkLife, buildingLife, duration, buildUp));
     }
+    auto parts = std::make_shared<BerserkParts>();
+    parts->buildUp = std::make_shared<const SkillDpsResult>(buildingPass);
+    parts->berserk = std::make_shared<const SkillDpsResult>(playerBerserk);
+    if (spirit) parts->spirit = std::make_shared<const SkillDpsResult>(*spirit);
+    if (burst) parts->burst = std::make_shared<const SkillDpsResult>(*burst);
     if (armedShare < 1.0) scaleDps(playerBerserk, armedShare);
     if (spirit && spiritShare < 1.0) scaleDps(*spirit, spiritShare);
     SkillDpsResult r = uptime >= 1.0 ? playerBerserk
@@ -1090,6 +1157,19 @@ static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life) {
     r.rageBuildUp = buildUp;
     r.berserkDuration = always ? 0.0 : duration;
     r.berserkUptime = uptime;
+    parts->uptime = uptime;
+    parts->maxRage = maxRage;
+    parts->buildUpSeconds = uptime >= 1.0 ? 0.0 : buildUp;
+    parts->berserkSeconds = r.berserkDuration;
+    parts->armedShare = armedShare;
+    if (swinging) {
+        parts->buildUpLife = std::make_shared<const LifeLoad>(buildingLoad);
+        parts->berserkLife = std::make_shared<const LifeLoad>(life.berserkLoad);
+        parts->buildUpMissing = buildingLife.missingPercent;
+        parts->berserkMissing = berserkLife.missingPercent;
+    }
+    parts->spiritShare = spirit ? spiritShare : 0.0;
+    r.berserkParts = std::move(parts);
     if (!trigger.empty()) r.breakdown.add("DPS", std::format("Burst is triggered by {} ({:.3g} hits a second while Berserk)", trigger, hits));
     const std::string lasts = always ? std::string("Config \"always berserk\"")
                               : duration <= 0.0 ? std::string("it never ends") : std::format("lasts {:.2f} s", duration);
@@ -1158,6 +1238,7 @@ static SkillDpsResult mainSkillDpsOnce(const BuildState& build) {
         const SkillDpsResult plain = magusGrowthAveraged(*build.magi.vigilantPlain);
         const double t = build.main.minions.troops;
         blendShares(r, {{1.0 / t, merged}, {(t - 1.0) / t, plain}});
+        if (r.vigilant) r.vigilant->plainDps = plain.dps * (t - 1.0) / t;   // the Dummy: what is left while Reconjuring
         r.breakdown.add("Troops", std::format("Only 1 of {:g} Spirit Magi is Merged: the others {:.4g} DPS as plain Magi", t, plain.dps));
     }
     // Gemma's Cold Pulse (Build.cpp): its own hits, added on top. ASSUMED: left out of the damage cap (a few hundred

@@ -870,7 +870,78 @@ TOB_NOINLINE void addSupportAndSentryRules(std::vector<Rule>& r) {
 
 } // namespace
 
+namespace {
+
+// Youga's The Ultimate One, the Stasis Vault branch (owner, 2026-11-10; docs/review/youga-ultimate-one-questions.md).
+// Spacetime Dictator puts Stasis Vault in the second Active slot; while it is up (Config "stasis vault active", as Selves
+// of All Realms), the Projectiles of a Clockwork Core skill Recall once at its edge (+1 a Jump with I Will Hunt You
+// Down) and hit again on the way back, as returning ones do. Projectiles.cpp counts the Recalls.
+TOB_NOINLINE void addYougaRules(std::vector<Rule>& r) {
+    const auto youga = escapistRules(r);
+    youga(R"(^spacetime dictator$)", [](const std::smatch&, std::vector<Mod>& out) { out.push_back(make("SpacetimeDictator", ModType::Flag, 1.0)); });
+    youga(R"(^([+-]?[\d.]+)% additional damage for recalled projectiles$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("RecalledProjectileDamage", ModType::Additional, std::stod(m[1].str()))); });
+    // Only the skill's own "+N Penetration" lines count, not Stasis Vault's "always Penetrate" (owner).
+    youga(R"(^([+-]?[\d.]+)% additional damage for recalled projectiles for the skill supported by clockworkcore for every \+?([\d.]+) penetration it has, up to \+?([\d.]+)%$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              Mod mod = make("RecalledProjectileDamage", ModType::Additional, std::stod(m[1].str()));
+              mod.requiredTags = bit(SkillTag::ClockworkCore);
+              mod.per = PerStat{.var = "projectile penetrations", .per = std::stod(m[2].str()), .limit = std::stod(m[3].str())};
+              out.push_back(std::move(mod));
+          });
+    youga(R"(^\+?(\d+) to max recall count for every \+?(\d+) jump the skills supported by clockworkcore have, up to \+?(\d+)$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              Mod mod = make("MaxRecallCount", ModType::Base, std::stod(m[1].str()));
+              mod.requiredTags = bit(SkillTag::ClockworkCore);
+              mod.per = PerStat{.var = "jumps", .per = std::stod(m[2].str()), .limit = std::stod(m[3].str())};
+              out.push_back(std::move(mod));
+          });
+    // I Come to Claim My Due: stacks for each Recall, each set lasting 4 s on its own (the oldest refreshed at the cap);
+    // tlidb's Centralization: +1% additional Clockwork Core Damage and +0.5% Projectile Speed a stack.
+    youga(R"(^upon recall, projectiles grant (\d+) stack of centralization, up to (\d+) stack$)", [](const std::smatch& m, std::vector<Mod>& out) {
+        out.push_back(make("CentralizationPerRecall", ModType::Base, std::stod(m[1].str())));
+        out.push_back(make("MaxCentralization", ModType::Base, std::stod(m[2].str())));
+        Mod damage = make("Damage", ModType::Additional, 1.0);
+        damage.requiredTags = bit(SkillTag::ClockworkCore);
+        damage.per = PerStat{.var = "centralization stacks", .per = 1.0};
+        out.push_back(std::move(damage));
+        Mod speed = make("ProjectileSpeed", ModType::Increased, 0.5);
+        speed.per = PerStat{.var = "centralization stacks", .per = 1.0};
+        out.push_back(std::move(speed));
+    });
+
+    // The Chains of Enslavement branch (owner, 2026-11-10). Spacetime Conqueror puts Supreme Descent, which links enemies
+    // with Chains of Enslavement, in the third Active slot (tlidb hover: and -15% Movement Speed). On one dummy the
+    // transferred damage is dealt to it again; SpacetimeIllusion.cpp works it out.
+    youga(R"(^spacetime conqueror$)", [](const std::smatch&, std::vector<Mod>& out) {
+        out.push_back(make("SpacetimeConqueror", ModType::Flag, 1.0));
+        out.push_back(make("MovementSpeed", ModType::Increased, -15.0));
+    });
+    youga(R"(^\+?(\d+) to max link quantity for chains of enslavement$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ChainsMaxLinks", ModType::Base, std::stod(m[1].str()))); });
+    youga(R"(^increases the transferred damage ratio of chains of enslavement to ([\d.]+)%$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ChainsTransferRatio", ModType::Base, std::stod(m[1].str()))); });
+    // "The further the links are below the maximum, the more transferred damage, up to +500%": +100% a link below
+    // the max of 6, so one linked dummy gets the whole +500% (owner).
+    youga(R"(^the further the current chains of enslavement links are below the maximum limit, the more transferred damage is additionally increased, up to \+?([\d.]+)% additional ?ly$)",
+          [](const std::smatch& m, std::vector<Mod>& out) { out.push_back(make("ChainsTransferBonusCap", ModType::Base, std::stod(m[1].str()))); });
+    // I Command All: the dummy is an Elite (owner), so every hit while it is linked gives Governance; tlidb's
+    // Governance: +1% additional Clockwork Core Damage (and +2% Mobility Skill Cooldown Recovery Speed) a stack, 4 s.
+    youga(R"(^gains (\d+) stack of governance upon defeating enemies linked by chains of enslavement or hitting elites linked by chains of enslavement, up to (\d+) stack$)",
+          [](const std::smatch& m, std::vector<Mod>& out) {
+              out.push_back(make("GovernancePerHit", ModType::Base, std::stod(m[1].str())));
+              out.push_back(make("MaxGovernance", ModType::Base, std::stod(m[2].str())));
+              Mod damage = make("Damage", ModType::Additional, 1.0);
+              damage.requiredTags = bit(SkillTag::ClockworkCore);
+              damage.per = PerStat{.var = "governance stacks", .per = 1.0};
+              out.push_back(std::move(damage));
+          });
+}
+
+} // namespace
+
 void addHeroLineRules(std::vector<Rule>& r) {
+    addYougaRules(r);
     addEscapistAndDivineshotRules(r);
     addVendettaAndRehanRules(r);
     addSupportAndSentryRules(r);

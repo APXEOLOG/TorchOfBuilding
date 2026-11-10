@@ -1,0 +1,4 @@
+{
+  "_comment": "Hand-kept (owner, 2026-11-10): skills cast with no cast animation. Every other hand-cast buff skill takes its card's Cast Speed to cast, one at a time. Skills cast by an Activation Medium, a trigger or Preparation need no cast either way.",
+  "Dark Gate": false
+}

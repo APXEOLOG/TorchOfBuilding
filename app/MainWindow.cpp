@@ -11,6 +11,7 @@
 #include "HoverStyle.h"
 #include "SkillBoard.h"
 #include "ShareCode.h"
+#include "DummyPage.h"
 #include "UpgradesPage.h"
 #include "DefenceGlance.h"
 #include "GameLog.h"
@@ -599,6 +600,13 @@ nlohmann::json emptyBuild() {
 
 } // namespace
 
+// The owner's hand-kept tables the Hero page reads with the crafting data: Hero Memory tiers seen in game that tlidb
+// lacks, and where the game draws linked trait trees (from the owner's screenshots).
+static void addOwnerTables(nlohmann::json& crafting, const QDir& json) {
+    for (const char* name : {"memory_tiers_owner", "hero_tree_layouts_owner"})
+        if (const QString file = json.filePath(QString(name) + ".json"); QFile::exists(file)) crafting[name] = readJsonFile(file);
+}
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The toolbar: File, Undo and Redo, then Import / Share, View and Help as drop-downs (the build's name is in the
     // window title).
@@ -887,8 +895,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             showSkillDetails();
         });
     resultTabs->addTab(linesPage, "Affixes");
-    upgrades_ = new UpgradesPage(data_);
-    resultTabs->addTab(upgrades_, "Upgrades");
+    addAnalysisTabs(resultTabs);
     // The line table is slow to fill, so it is refreshed only while it is shown.
     connect(resultTabs, &QTabWidget::currentChanged, this, [this, linesPage, resultTabs] {
         if (resultTabs->currentWidget() == linesPage && linesStale_) showLines();
@@ -922,9 +929,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         craftData_.gearTypes = readJsonFile(json.filePath("gear_types.json"));
         craftData_.vorax = readJsonFile(json.filePath("vorax.json"));
         craftData_.crafting = readJsonFile(json.filePath("crafting.json"));
-        // Hero Memory tiers seen in game that tlidb lacks (owner, hand-kept).
-        if (QFile::exists(json.filePath("memory_tiers_owner.json")))
-            craftData_.crafting["memory_tiers_owner"] = readJsonFile(json.filePath("memory_tiers_owner.json"));
+        addOwnerTables(craftData_.crafting, json);
         craftData_.prisms = readJsonFile(json.filePath("prisms.json"));
         craftData_.slates = readJsonFile(json.filePath("slates.json"));
         craftData_.pactspirits = readJsonFile(json.filePath("pactspirits.json"));
@@ -1706,6 +1711,11 @@ void MainWindow::rebuildConfigPanel() {
         else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
         else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
         else if (m.stat == "BerserkSource") flagNames.insert("always berserk");   // Anger: Berserk alone, no build-up (owner)
+        else if (m.stat == "SpacetimeDictator") flagNames.insert("stasis vault active");   // Youga's trait skills (Projectiles.cpp)
+        else if (m.stat == "SpacetimeConqueror") {   // and Chains.cpp: linked, and how many enemies are
+            flagNames.insert("chains of enslavement linked");
+            varNames.insert("chains linked enemies");
+        }
         else if (m.stat == "MysticMercurySource") {
             // Rosa | Unsullied Blade (owner, 2026-10-31): Realm of Mercury's share of the time (%), worked out unless set,
             // and the base Max Mercury Pts it is worked out from.
@@ -1749,6 +1759,42 @@ void MainWindow::recalculate() {
     if (configReads_ != panelReads_) rebuildConfigPanel();
 }
 
+void MainWindow::addAnalysisTabs(QTabWidget* tabs) {
+    upgrades_ = new UpgradesPage(data_);
+    tabs->addTab(upgrades_, "Upgrades");
+    dummy_ = new DummyPage;
+    connect(dummy_, &DummyPage::advancedRequested, this, &MainWindow::openAdvancedDummy);
+    dummy_->setObjectName("dummyPage");
+    tabs->addTab(dummy_, "Dummy");
+}
+
+// The Advanced Dummy (owner, 2026-11-09): the Dummy tab's page with the start (Pre-buffed or Cold Start) and the timeline,
+// in a window of its own that follows the build as the tab does.
+void MainWindow::openAdvancedDummy() {
+    if (!advancedDummy_) {
+        auto* window = new QDialog(this);
+        window->setWindowTitle("Advanced Dummy");
+        window->setObjectName("advancedDummy");
+        window->setModal(false);
+        window->resize(760, 980);
+        auto* layout = new QVBoxLayout(window);
+        auto* scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        advancedDummy_ = new DummyPage(true);
+        advancedDummy_->setObjectName("advancedDummyPage");
+        scroll->setWidget(advancedDummy_);
+        layout->addWidget(scroll);
+        recalculate();   // fills it, as the tab
+    }
+    auto* window = qobject_cast<QDialog*>(advancedDummy_->window());
+    if (window) {
+        window->show();
+        window->raise();
+        window->activateWindow();
+    }
+}
+
 void MainWindow::calculateBuild() {
     SkillDpsResult r;
     QElapsedTimer clock;
@@ -1764,6 +1810,7 @@ void MainWindow::calculateBuild() {
         dpsSkill_->hide();
         sheet_->clear();
         calcs_->clear();
+        dummy_->setResults({});
         return;
     }
     if (state_.main.name.empty()) {
@@ -1774,6 +1821,7 @@ void MainWindow::calculateBuild() {
         defenceStats_->clear();
         sheet_->clear();
         calcs_->clear();
+        dummy_->setResults({});
         linesStale_ = true;
         if (lines_->isVisible()) showLines();
         return;
@@ -1912,6 +1960,17 @@ void MainWindow::calculateBuild() {
     const QString picked = sheetSkill_->currentText();
     detailResults_.clear();
     for (const Entry& e : entries) detailResults_.emplace_back(e.label, e.result);
+    {   // the Dummy tab: the main skill, or each Full DPS part
+        std::vector<SkillDpsResult> skills;
+        if (full.parts.empty()) skills.push_back(r);
+        for (const FullDpsPart& part : full.parts) skills.push_back(part.result);
+        dummy_->setBuild(&data_, build_);
+        if (advancedDummy_) {
+            advancedDummy_->setBuild(&data_, build_);
+            advancedDummy_->setResults(skills);
+        }
+        dummy_->setResults(std::move(skills));
+    }
     {
         const QSignalBlocker a(sheetSkill_), b(calcsSkill_), c(dpsSkill_);
         for (QComboBox* picker : {sheetSkill_, calcsSkill_, dpsSkill_}) {

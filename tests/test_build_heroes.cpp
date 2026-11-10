@@ -461,39 +461,7 @@ TEST_CASE("Anger: Rage, Berserk and Burst (owner, 2026-11-09)") {
 }
 
 TEST_CASE("Seething Silhouette: the Berserk cycle and the Seething Spirit (owner, 2026-11-09)") {
-    GameData data = attackData();
-    auto node = [](const char* name, std::vector<std::string> affix) {
-        return nlohmann::json{{"name", name}, {"levels", {{{"level", 1}, {"affix", affix}, {"server_affix", nlohmann::json::array()}}}}};
-    };
-    data.traits.push_back(
-        {{"slug", "Seething_Silhouette"},
-         {"nodes",
-          {node("Seething Silhouette",
-                {"When not in the Berserk state, each Melee Attack Skill generates 10 Rage", "+1% Attack Speed for every 5 Rage",
-                 "Enter Berserk automatically at Max Rage", "+20% Movement Speed while Berserk is active",
-                 "Gains bonuses twice the Max Rage while Berserk is active", "While Berserk is active, 10 Rage is consumed per second",
-                 "Casting Melee Attack Skills no longer generates Rage and consumes 10 points of Rage instead while Berserk is active. The mode "
-                 "ends when Rage runs out",
-                 "+45% Skill Area while Berserk is active", "+34% additional damage while Berserk is active", "Artificial Moon:",
-                 "+1% chance to deal Double Damage every 5 points of Rage you have"}),
-           node("Ritual of Offering", {"Own Seething Spirit", "Seething Spirit will always exist and attack automatically while Berserk is active",
-                                       "You are Disarmed while Berserk is active", "+40% additional Seething Spirit Damage"}),
-           node("Fury's Onslaught", {"Own Seething Spirit",
-                                     "When a Melee Main Skill is used while Berserk is active, Seething Spirit appears and automatically attacks for 2 s. "
-                                     "Using the Melee Main Skill again will refresh the Seething Spirit's duration",
-                                     "-30% additional Seething Spirit Attack Speed",
-                                     "Rage will no longer be naturally consumed while Berserk is active. The Rage consumed by Melee Attack Skills will be "
-                                     "halved. +68% additional damage dealt by the player"}),
-           node("Growing Anger", {"Gains 13 additional Rage when Seething Spirit uses a skill. The Rage gained is doubled when Seething Spirit deals "
-                                  "Double Damage. Interval: 0.03s"}),
-           node("Self-damage", {"While Berserk is active, takes Secondary Physical Damage equal to 1% of current Life every 0.2 s. This damage is "
-                                "not affected by bonuses"}),
-           node("Hysteria", {"Generates 1 points of Rage when taking damage equal to 3% of the sum of Max Life and Max Energy Shield"}),
-           node("Life Rage", {"Generate 1 Rage for every 3% Max Life consumed"}),
-           node("Missing Life", {"0.7% additional Attack Damage for every 1% Missing Life"}),
-           node("Split Form", {"Life Regain no longer requires a hit to activate", "+5% additional Max Life", "+2% Rage gained for every 40 Max Life"}),
-           node("Rage Infusion", {"+5% additional damage per 25 points of Rage gained recently. Stacks up to 8 times",
-                                  "You will no longer be Disarmed after Berserk has been active for 5s. +40% Rage gained"})}}});
+    GameData data = seethingSilhouetteData();
     auto rehan = [&](std::vector<std::string> nodes, std::vector<const char*> lines = {}, bool always = false, bool offHand = false) {
         nlohmann::json build = attackBuild(offHand, false);
         nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
@@ -1450,10 +1418,13 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     // Its "+30% additional Overload Effect": +78%.
     CHECK(dps(with({program, defeated, "+30% additional Overload Effect"})) == Approx(plain * 1.78));
 
-    // Charge Forward: +18% Overload Effect for every whole 5 Command; 21 Command a second averages 18.3, three steps.
+    // Charge Forward: +18% Overload Effect for every whole 5 Command; 21 Command a second averages 18.3, three steps,
+    // and through the fight (its 0.1 s ticks) it now and then reaches 20, a fourth (2026-11-10): a little over three.
     const char* command = "+ 21 Command per second";
-    CHECK(dps(with({program, defeated, command, "+18% Overload Effect for every 5 Command owned, up to +180%"})) ==
-          Approx(dps(with({program, defeated, command})) / 1.6 * (1 + 0.6 * 1.54)));
+    const double chargeForward = dps(with({program, defeated, command, "+18% Overload Effect for every 5 Command owned, up to +180%"}));
+    const double withoutIt = dps(with({program, defeated, command})) / 1.6;
+    CHECK(chargeForward > withoutIt * (1 + 0.6 * 1.54));
+    CHECK(chargeForward == Approx(withoutIt * (1 + 0.6 * 1.54)).epsilon(0.005));
 
     // Summon Grim Phantom, cast on its 5 s cooldown, gives Overload every 15 s: up 4 s of every 15.
     const double phantom = dps(troopBuild("Summon Grim Phantom"));
@@ -1515,7 +1486,7 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
         return dps(build);
     };
     const double tank = dps(troopBuild("Summon Spider Tank"));
-    CHECK(supported("Summon Spider Tank", "Quick Decision") == Approx(tank * 1.245));
+    CHECK(supported("Summon Spider Tank", "Quick Decision") == Approx(tank * 11 / 9));   // 1.43 x 1.245 = 1.78 a second: 9 ticks of 1/15 s, not 11
     CHECK(supported("Summon Spider Tank", "Wind Projectiles") == Approx(tank * 1.25));
     CHECK(supported("Summon Spider Tank", "Multiple Projectiles") == Approx(tank * 1.15));
     CHECK(supported("Summon Machine Guard", "Wind Projectiles") == Approx(guardPlain));
@@ -1529,7 +1500,7 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     const std::vector<const char*> overloaded = {orderCalling, grants, rhythm, program, defeated};
     std::vector<const char*> veteran = overloaded;
     veteran.push_back("Minions +20% Attack and Cast Speed when they have Overload");
-    CHECK(dps(troopBuild("Summon Machine Guard", veteran)) == Approx(dps(troopBuild("Summon Machine Guard", overloaded)) * 1.2));
+    CHECK(dps(troopBuild("Summon Machine Guard", veteran)) == Approx(dps(troopBuild("Summon Machine Guard", overloaded)) * 11 / 9));   // 1.72 a second: 9 ticks, not 11
 
     // Your main stats reach the skill's damage (owner, 2026-11-04): Aimed Shot's Dexterity and Intelligence as one sum,
     // +0.5% additional a point; Strength is not its main stat.
@@ -1549,7 +1520,7 @@ TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Rad
     // Mechanical Throne: +20% Attack and Cast Speed for 4 s on Double Damage, up the whole time at a 100% chance.
     CHECK(dps(troopBuild("Summon Machine Guard", {"+100% chance for Synthetic Troop Minions to deal Double Damage",
                                                   "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal Double Damage"})) ==
-          Approx(guard4 * 2 * 1.2));
+          Approx(guard4 * 2 * 11 / 9));   // 1.72 a second: 9 ticks of 1/15 s, not 11
     // Summon Spider Tank's own "+3% additional Spider Tank Damage for every Spider Tank summoned by this skill": 4 tanks.
     nlohmann::json noTanks = troopBuild("Summon Spider Tank");
     noTanks["config"]["vars"]["troops summoned"] = 0;
@@ -1643,10 +1614,18 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
     // Its Empower Skill still comes on its cooldown (owner's clip, 2026-11-07: Gold Rush on and off under Tango).
     CHECK(said(tangoOnly, "Gold Rush buff (Damage) up"));
     CHECK_FALSE(said(tangoOnly, "Gold Rush buff (Damage) up 0%"));
-    // Towering Mountains takes 4 frames more a use than its card time / speed (owner's clips, 2026-11-07): 1 / 0.67 s is 45 frames,
-    // so 49 under Tango, 30 / 49 a second (no Gold Rush).
+    // Towering Mountains at speed multiplier m takes round(16.8 / m) + round(23.5 / m) in whole 1/15 s + 7 frames (owner's Rock
+    // Magus clips, 2026-11-10): 17 + 24 + 7 = 48 frames with no bonus, 30 / 48 a second under Tango (no Gold Rush).
     CHECK(said(magus("Summon Rock Magus", {merge, gain, tango}, {{"breeze stacks", 0}}, {"merged magus uses empower"}),
-               "Towering Mountains: 0.612 a second"));
+               "Towering Mountains: 0.625 a second"));
+    // The eight clips: 34, 32, 27, 27, 27, 25, 25 and 21 frames at +48, 58, 100, 106, 112, 118, 122 and 163% Attack Speed.
+    const std::pair<int, const char*> clips[] = {{48, "0.882"}, {58, "0.938"}, {100, "1.11"}, {106, "1.11"},
+                                                 {112, "1.11"}, {118, "1.2"}, {122, "1.2"}, {163, "1.43"}};
+    for (const auto& [bonus, perSecond] : clips) {
+        const std::string speedLine = std::format("+{}% Minion Attack Speed", bonus);
+        CHECK(said(magus("Summon Rock Magus", {merge, gain, tango, speedLine.c_str()}, {{"breeze stacks", 0}}, {"merged magus uses empower"}),
+                   std::format("Towering Mountains: {} a second", perSecond)));
+    }
     // Source: "Spirit Magi +30% additional Empower Skill Effect" scales Gold Rush's Euphoria (owner, 2026-11-07).
     CHECK(said(magus("Summon Rock Magus", {merge, gain, tango, "Spirit Magi +30% additional Empower Skill Effect"}, {{"breeze stacks", 0}}),
                "Empower Skill Effect x1.30"));
@@ -1739,4 +1718,83 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
     CHECK(calculateMainSkillDps(pair(nullptr)).dps == Approx(plain));
     CHECK(pair("Summon Rock Magus").magi.vigilant);
     CHECK(calculateMainSkillDps(pair("Summon Rock Magus")).dps == Approx(plain * 2.6));
+}
+
+// Youga, The Ultimate One's Stasis Vault branch (owner, 2026-11-10): while Stasis Vault is up, a Clockwork Core skill's
+// Projectiles Recall once at its edge (+1 a Jump with I Will Hunt You Down) and hit the dummy again on the way back.
+TEST_CASE("Stasis Vault: Recalled Projectiles hit again; Recall count, Penetration bonus, Cast Speed and Centralization") {
+    const GameData& data = gameData();
+    auto run = [&](std::initializer_list<const char*> picks, bool vault, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = youga();
+        build["traits"]["nodes"] = {{{"name", "I Am the Ultimate One"}, {"level", 1}}};
+        for (const char* p : picks) build["traits"]["nodes"].push_back({{"name", p}, {"level", 5}});
+        auto& flags = build["config"]["flags"];
+        if (vault) flags.push_back("stasis vault active");
+        for (const auto& [k, v] : vars.items()) build["config"]["vars"][k] = v;
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const char* grasp = "I Hold All in My Grasp";
+    const char* hunt = "I Will Hunt You Down";
+    const char* claim = "I Come to Claim My Due";
+
+    // One Recall, at +28% additional damage for Recalled Projectiles; nothing while the vault is down.
+    const SkillDpsResult down = run({grasp}, false), up = run({grasp}, true);
+    CHECK(up.hitsPerCast == Approx(down.hitsPerCast * (1.0 + 1.28)));
+    CHECK(run({}, true).hitsPerCast == Approx(down.hitsPerCast));   // no Spacetime Dictator, no Stasis Vault
+
+    // I Will Hunt You Down: +1 Recall a Jump (up to +2), +45% a Penetration (up to +180%), -50% Cast Speed while up.
+    const SkillDpsResult huntDown = run({grasp, hunt}, false, {{"jumps", 1}, {"projectile penetrations", 2}});
+    const SkillDpsResult huntUp = run({grasp, hunt}, true, {{"jumps", 1}, {"projectile penetrations", 2}});
+    CHECK(huntUp.hitsPerCast == Approx(huntDown.hitsPerCast * (1.0 + 2.0 * 1.28 * 1.9)));
+    CHECK(huntUp.castsPerSecond < huntDown.castsPerSecond);
+    CHECK(run({grasp, hunt}, true, {{"jumps", 5}, {"projectile penetrations", 9}}).hitsPerCast ==
+          Approx(huntDown.hitsPerCast * (1.0 + 3.0 * 1.28 * 2.8)));
+
+    // I Come to Claim My Due: +1% additional Clockwork Core Damage a Centralization stack (and +0.5% Projectile Speed,
+    // which this build's per-Projectile-Speed lines read too); a busy build holds all 54.
+    const double none = run({grasp, claim}, true, {{"centralization stacks", 0}}).hitDps;
+    CHECK(run({grasp, claim}, true, {{"centralization stacks", 10}}).hitDps >= Approx(none * 1.10));
+    CHECK(run({grasp, claim}, true).hitDps == Approx(run({grasp, claim}, true, {{"centralization stacks", 54}}).hitDps));
+    CHECK(run({grasp, claim}, true, {{"centralization stacks", 54}}).hitDps > run({grasp, claim}, true, {{"centralization stacks", 53}}).hitDps);
+
+    // Only "+N Penetration(s)" lines count as Penetrations; Psionic Missile's card rules out Recall.
+    const ParseResult pen = parseModLine("+2 Penetration for this skill", "test");
+    REQUIRE(pen.ok);
+    CHECK(pen.mods.at(0).stat == "ProjectilePenetrations");
+    CHECK(loadBuild(data, [&] {
+              nlohmann::json b = youga();
+              b["skills"]["main"] = "Psionic Missile";
+              b["skills"]["active"][0]["name"] = "Psionic Missile";
+              return b;
+          }()).main.projectiles.cannotRecall);
+}
+
+// The Ultimate One's Chains of Enslavement branch (owner, 2026-11-10): on one linked dummy the transferred share of the
+// damage is dealt to it again; +100% transferred damage a link below the max (6 with Threads), so one link gets +500%;
+// the dummy is an Elite, so every hit on it gives Governance.
+TEST_CASE("Chains of Enslavement: transferred damage on one dummy, Threads of Causality and Governance") {
+    const GameData& data = gameData();
+    auto run = [&](std::initializer_list<const char*> picks, bool linked, const nlohmann::json& vars = nlohmann::json::object()) {
+        nlohmann::json build = youga();
+        build["traits"]["nodes"] = {{{"name", "I Am the Ultimate One"}, {"level", 1}}};
+        for (const char* p : picks) build["traits"]["nodes"].push_back({{"name", p}, {"level", 5}});
+        if (linked) build["config"]["flags"].push_back("chains of enslavement linked");
+        for (const auto& [k, v] : vars.items()) build["config"]["vars"][k] = v;
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const char* destiny = "I Arrive Alongside Destiny";
+    const char* threads = "I Gather the Threads of Causality";
+    const char* command = "I Command All";
+
+    // Spacetime Conqueror alone: 12% transferred, so +12%; nothing while the dummy is not linked.
+    const double free = run({destiny}, false).hitDps;
+    CHECK(run({destiny}, true).hitDps == Approx(free * 1.12));
+    // Threads: 18%, +100% a link below 6: one link x(1 + 0.18 x 6), three x(1 + 0.18 x 4), all six x1.18.
+    CHECK(run({destiny, threads}, true).hitDps == Approx(free * (1.0 + 0.18 * 6.0)));
+    CHECK(run({destiny, threads}, true, {{"chains linked enemies", 3}}).hitDps == Approx(free * (1.0 + 0.18 * 4.0)));
+    CHECK(run({destiny, threads}, true, {{"chains linked enemies", 6}}).hitDps == Approx(free * 1.18));
+    // I Command All: +1% additional Clockwork Core Damage a Governance stack; a busy build holds all 36.
+    const double none = run({destiny, command}, true, {{"governance stacks", 0}}).hitDps;
+    CHECK(run({destiny, command}, true, {{"governance stacks", 10}}).hitDps == Approx(none * 1.10));
+    CHECK(run({destiny, command}, true).hitDps == Approx(none * 1.36));
 }
