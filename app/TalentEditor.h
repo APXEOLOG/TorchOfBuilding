@@ -5,7 +5,14 @@
 
 #include <nlohmann/json.hpp>
 
+#include <QPointer>
+
 #include <functional>
+#include <future>
+#include <map>
+#include <optional>
+#include <tuple>
+#include <vector>
 
 class QAbstractButton;
 class QComboBox;
@@ -68,6 +75,9 @@ public:
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
     // That tooltip part for one talent (empty when there is nothing to compare).
     QString nodeDpsText(int page, int col, int row) const;
+    // Waits for a hover's DPS work still running (the window calls it on closing, before the data goes).
+    void waitForDps();
+    ~TalentEditor() override;
     // The core picker's DPS line for a page's core slot (tier): "Selecting this core talent: +2.10% DPS" for another
     // core talent, "Removing this core talent: -2.05% DPS" for the chosen one. A what-if: it ignores the page's points.
     QString coreDpsText(int page, int tier, const QString& name) const;
@@ -142,6 +152,26 @@ private:
     QLabel* notice_;   // why the last change was refused
     Row rows_[4];
     std::function<double(const nlohmann::json&)> dpsOf_;
+    // A hover's DPS what-ifs (owner, 2026-11-11: hovering stuttered while they ran): the card shows at once and
+    // its DPS lines come from a worker thread. `labels` and `builds` (the build first, then each variant) from
+    // the main thread; `format` turns the worker's DPS into the card's lines.
+    struct NodeDpsAsk {
+        QStringList labels;
+        std::vector<nlohmann::json> builds;
+    };
+    NodeDpsAsk nodeDpsAsk(int page, int col, int row) const;
+    static QString formatNodeDps(const NodeDpsAsk& ask, const std::vector<double>& dps);
+    // The talent's DPS lines when worked out for this build; else starts the work (or queues it behind the one
+    // running) and the card is shown again with them when they come.
+    std::optional<QString> askNodeDps(QAbstractButton* b, int page, int col, int row);
+    using DpsKey = std::tuple<int, int, int>;   // page, col, row
+    std::map<DpsKey, QString> dpsLines_;        // worked out for the build `dpsBuild_` hashes to
+    std::size_t dpsBuild_ = 0;
+    std::future<void> dpsJob_;                  // the one running
+    bool dpsRunning_ = false;
+    bool dpsPending_ = false;                   // a newer hover waits for it
+    DpsKey dpsPendingKey_{};
+    QPointer<QAbstractButton> dpsHover_;        // the talent whose card waits for its lines
     QStackedWidget* pages_;
     int placingPage_ = -1;    // a prism waiting for a click on this page's talents
     int placingIndex_ = -1;   // which one of the inventory

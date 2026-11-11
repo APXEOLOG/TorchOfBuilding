@@ -67,6 +67,7 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <thread>
 
 #ifdef _WIN32
 #include <crtdbg.h>
@@ -312,7 +313,64 @@ void checkTopAndBottomLayouts(HeroEditor& page, nlohmann::json& youga) {
 }
 
 // A new build opens the Talents tab on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
-void checkNewBuildPicker(const tob::GameData& game, const CraftData& data) {
+// Hovering a talent never waits for its DPS what-ifs (owner, 2026-11-11: hovering stuttered): with a slow DPS function
+// the card shows at once, and its DPS lines come once worked out in the background.
+void checkTalentHoverWaits(const tob::GameData& game, const CraftData& data, const nlohmann::json& talentBuild) {
+    nlohmann::json b = talentBuild;
+    TalentEditor page(game.boards, data.prisms);
+    page.setDpsFunction([&game](const nlohmann::json& build) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        return tob::buildDps(game, build);
+    });
+    page.setBuild(&b);
+    page.resize(1600, 900);
+    page.show();
+    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+    const auto& first = b["talents"][0]["nodes"][0];
+    QAbstractButton* node = nullptr;
+    for (QAbstractButton* button : page.findChildren<QAbstractButton*>())
+        if (button->property("page").isValid() && button->property("page").toInt() == 0 &&
+            button->property("col").toInt() == first[0].get<int>() && button->property("row").toInt() == first[1].get<int>())
+            node = button;
+    QWidget* card = nullptr;
+    for (QWidget* w : QApplication::topLevelWidgets())
+        if (w->objectName() == "talentCard") card = w;
+    auto cardText = [&card] {
+        QStringList t;
+        if (card)
+            for (QLabel* l : card->findChildren<QLabel*>()) t << l->text();
+        return t.join(" / ");
+    };
+    qint64 enterMs = -1, waitedMs = -1;
+    QString atOnce, later;
+    if (node) {
+        node->setAttribute(Qt::WA_UnderMouse);   // as a real pointer over it
+        QElapsedTimer clock;
+        clock.start();
+        QEvent enter(QEvent::Enter);
+        QApplication::sendEvent(node, &enter);
+        enterMs = clock.elapsed();
+        if (!card)
+            for (QWidget* w : QApplication::topLevelWidgets())
+                if (w->objectName() == "talentCard") card = w;
+        atOnce = cardText();
+        while (!cardText().contains("point:") && clock.elapsed() < 30000) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        waitedMs = clock.elapsed();
+        later = cardText();
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(node, &leave);
+        node->setAttribute(Qt::WA_UnderMouse, false);
+    }
+    std::printf("    talent hover: card in %lld ms, DPS lines after %lld ms: %s\n", static_cast<long long>(enterMs),
+                static_cast<long long>(waitedMs), qPrintable(later.right(120)));
+    check(node && enterMs >= 0 && enterMs < 250 && card && !atOnce.isEmpty() && !atOnce.contains("point:") &&
+              later.contains("point:"),
+          "hovering a talent shows its card at once; its DPS lines come once worked out in the background");
+    page.hide();
+}
+
+void checkNewBuildPicker(const tob::GameData& game, const CraftData& data, const nlohmann::json& talentBuild) {
+    checkTalentHoverWaits(game, data, talentBuild);
     nlohmann::json freshBuild = nlohmann::json::object();
     TalentEditor fresh(game.boards, data.prisms);
     fresh.setBuild(&freshBuild);
@@ -2722,7 +2780,7 @@ int main(int argc, char* argv[]) {
         const QStringList issues = TalentEditor::problems(talentBuild, game.boards);
         for (const QString& p : issues) std::cout << "    talent problem: " << p.toStdString() << "\n";
         check(issues.isEmpty(), "Youga talents follow the panel rules");
-        checkNewBuildPicker(game, data);
+        checkNewBuildPicker(game, data, talentBuild);
         TalentEditor talents(game.boards, data.prisms);
         talents.setBuild(&talentBuild);
         {

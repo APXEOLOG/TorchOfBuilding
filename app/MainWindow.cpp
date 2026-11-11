@@ -1036,6 +1036,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     event->accept();
+    if (talentEditor_) talentEditor_->waitForDps();   // a talent hover's DPS work uses the game data
     // Closing the window ends the app, whatever else is open (a closed app was once left running with no window,
     // 2026-10-31; Qt's quit-on-last-window did not fire).
     QCoreApplication::quit();

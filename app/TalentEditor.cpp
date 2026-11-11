@@ -2016,10 +2016,13 @@ void TalentEditor::showCard(QAbstractButton* b, bool dps) {
     auto* node = dynamic_cast<TalentNode*>(b);
     TalentCard card = node && !node->card.title.isEmpty() ? node->card : cardFromTip(b->toolTip());
     if (card.picture.isNull()) card.picture = b->property("cardPicture").value<QPixmap>();
+    // Its DPS lines when worked out; else the card shows now and again with them (owner, 2026-11-11: the hover
+    // stuttered while they were worked out).
     if (dps && b->property("page").isValid())
-        if (const QString text = nodeDpsText(b->property("page").toInt(), b->property("col").toInt(), b->property("row").toInt());
-            !text.isEmpty())
-            card.notes << text;
+        if (const std::optional<QString> text =
+                askNodeDps(b, b->property("page").toInt(), b->property("col").toInt(), b->property("row").toInt());
+            text && !text->isEmpty())
+            card.notes << *text;
     TalentCardWindow::instance()->showAt(card, QCursor::pos());
 }
 
@@ -2040,11 +2043,20 @@ void TalentEditor::refreshCard() {
 // point: ...": the DPS change of one more or one fewer point, and of filling or emptying the talent.
 // A what-if: it ignores whether the talent can be reached yet.
 QString TalentEditor::nodeDpsText(int page, int col, int row) const {
-    if (!dpsOf_ || !build_ || !build_->contains("talents") || page >= static_cast<int>((*build_)["talents"].size())) return {};
+    const NodeDpsAsk ask = nodeDpsAsk(page, col, row);
+    std::vector<double> dps;
+    for (const nlohmann::json& b : ask.builds) dps.push_back(dpsOf_(b));
+    return formatNodeDps(ask, dps);
+}
+
+// The builds those lines compare, worked out on the main thread: the build itself first, then one per line.
+TalentEditor::NodeDpsAsk TalentEditor::nodeDpsAsk(int page, int col, int row) const {
+    NodeDpsAsk ask;
+    if (!dpsOf_ || !build_ || !build_->contains("talents") || page >= static_cast<int>((*build_)["talents"].size())) return ask;
     const nlohmann::json& p = (*build_)["talents"][page];
     const nlohmann::json* board = boardData(p.value("board", ""));
     const nlohmann::json* node = board ? shownNode(*board, p, col, row) : nullptr;
-    if (!node || prismSlot(p) == std::pair{col, row} || inverseSlot(p) == std::pair{col, row}) return {};
+    if (!node || prismSlot(p) == std::pair{col, row} || inverseSlot(p) == std::pair{col, row}) return ask;
     const int max = effectiveMax(p, *node, col, row);
     int current = 0;
     for (const auto& n : p.value("nodes", nlohmann::json::array()))
@@ -2056,29 +2068,91 @@ QString TalentEditor::nodeDpsText(int page, int col, int row) const {
         auto it = std::find_if(nodes.begin(), nodes.end(), [&](const nlohmann::json& n) { return n[0] == col && n[1] == row; });
         if (it != nodes.end()) nodes.erase(it);
         if (points > 0) nodes.push_back({col, row, points});
-        return dpsOf_(after);
-    };
-    const double base = dpsOf_(*build_);
-    if (base <= 0.0) return {};
-    auto change = [base](double now) {
-        const double c = now / base - 1.0;
-        const QString text = (c >= 0 ? "+" : "") + QString::number(c * 100.0, 'f', 2) + "%";
-        const QString color = c > 1e-9 ? "#3aa655" : c < -1e-9 ? "#e05555" : "";
-        return color.isEmpty() ? text : "<span style='color:" + color + "'>" + text + "</span>";
+        return after;
     };
     // One point either way, and all of them (to full or empty) when that is more than one point; each on its own
     // line, "one" and "all" in bold (owner, 2026-11-08).
-    QStringList parts;
+    auto add = [&](const QString& label, int points) {
+        ask.labels << label;
+        ask.builds.push_back(withPoints(points));
+    };
+    ask.builds.push_back(*build_);
     if (current < max) {
-        parts << QString("Allocating <b>one</b> point: %1 DPS").arg(change(withPoints(current + 1)));
-        if (max - current > 1) parts << QString("Allocating <b>all</b> points: %1 DPS").arg(change(withPoints(max)));
+        add("Allocating <b>one</b> point: %1 DPS", current + 1);
+        if (max - current > 1) add("Allocating <b>all</b> points: %1 DPS", max);
     }
     if (current > 0) {
-        parts << QString("Unallocating <b>one</b> point: %1 DPS").arg(change(withPoints(current - 1)));
-        if (current > 1) parts << QString("Unallocating <b>all</b> points: %1 DPS").arg(change(withPoints(0)));
+        add("Unallocating <b>one</b> point: %1 DPS", current - 1);
+        if (current > 1) add("Unallocating <b>all</b> points: %1 DPS", 0);
+    }
+    if (ask.labels.isEmpty()) ask.builds.clear();
+    return ask;
+}
+
+QString TalentEditor::formatNodeDps(const NodeDpsAsk& ask, const std::vector<double>& dps) {
+    if (dps.size() != ask.builds.size() || dps.empty() || !(dps[0] > 0.0)) return {};
+    const double base = dps[0];
+    QStringList parts;
+    for (int i = 0; i < ask.labels.size(); ++i) {
+        const double c = dps[static_cast<std::size_t>(i) + 1] / base - 1.0;
+        const QString text = (c >= 0 ? "+" : "") + QString::number(c * 100.0, 'f', 2) + "%";
+        const QString color = c > 1e-9 ? "#3aa655" : c < -1e-9 ? "#e05555" : "";
+        parts << ask.labels[i].arg(color.isEmpty() ? text : "<span style='color:" + color + "'>" + text + "</span>");
     }
     return parts.join("<br>");
 }
+
+std::optional<QString> TalentEditor::askNodeDps(QAbstractButton* b, int page, int col, int row) {
+    if (!dpsOf_ || !build_) return QString();
+    const std::size_t hash = std::hash<std::string>{}(build_->dump());
+    if (hash != dpsBuild_) {   // the build changed: earlier lines no longer hold
+        dpsLines_.clear();
+        dpsBuild_ = hash;
+    }
+    const DpsKey key{page, col, row};
+    dpsHover_ = b;
+    if (auto it = dpsLines_.find(key); it != dpsLines_.end()) return it->second;
+    if (dpsRunning_) {   // one at a time: the latest hover waits for it
+        dpsPending_ = true;
+        dpsPendingKey_ = key;
+        return std::nullopt;
+    }
+    NodeDpsAsk ask = nodeDpsAsk(page, col, row);
+    if (ask.builds.empty()) return dpsLines_[key] = QString();
+    dpsRunning_ = true;
+    if (dpsJob_.valid()) dpsJob_.wait();
+    dpsJob_ = std::async(std::launch::async, [this, dps = dpsOf_, ask = std::move(ask), key, hash] {
+        // The variants side by side (the editors' DPS function is safe on worker threads).
+        std::vector<double> out(ask.builds.size());
+        std::vector<std::future<void>> jobs;
+        for (std::size_t i = 1; i < ask.builds.size(); ++i)
+            jobs.push_back(std::async(std::launch::async, [&, i] { out[i] = dps(ask.builds[i]); }));
+        out[0] = dps(ask.builds[0]);
+        for (auto& j : jobs) j.wait();
+        const QString text = formatNodeDps(ask, out);
+        // Back on the main thread (dropped if the page is gone; its destructor waits for this job first).
+        QMetaObject::invokeMethod(this, [this, key, hash, text] {
+            dpsRunning_ = false;
+            if (hash == dpsBuild_) dpsLines_[key] = text;
+            QAbstractButton* hovered = dpsHover_;
+            const bool shown = hovered && TalentCardWindow::instance()->isVisible() && hovered->underMouse();
+            if (dpsPending_) {
+                dpsPending_ = false;
+                if (shown) askNodeDps(hovered, std::get<0>(dpsPendingKey_), std::get<1>(dpsPendingKey_), std::get<2>(dpsPendingKey_));
+            }
+            if (shown && hovered->property("page").isValid() &&
+                DpsKey{hovered->property("page").toInt(), hovered->property("col").toInt(), hovered->property("row").toInt()} == key)
+                showCard(hovered);
+        }, Qt::QueuedConnection);
+    });
+    return std::nullopt;
+}
+
+void TalentEditor::waitForDps() {
+    if (dpsJob_.valid()) dpsJob_.wait();
+}
+
+TalentEditor::~TalentEditor() { waitForDps(); }
 
 // The core talents a page's picker offers: the main god's first picker the 12-point tier, its second the
 // 24-point tier; other pages all of theirs.
