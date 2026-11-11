@@ -1,6 +1,6 @@
 # Packages a Release build into dist\TorchOfBuilding-<version>\ and a zip next to it.
 # Run from a VS Developer PowerShell after: cmake --preset msvc; cmake --build --preset msvc-release --target TorchOfBuilding
-param([string]$Version = "0.8.0-alpha")
+param([string]$Version = "0.8.1-alpha")
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\.."

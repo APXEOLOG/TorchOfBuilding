@@ -1,6 +1,30 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.8.1-alpha
+-----------
+Faster
+- Hover cards' DPS lines are worked out 2-4x faster. A talent's hover card now shows at once, and its DPS lines
+  fill in a moment later.
+
+Spell Burst
+- Squidnova, Play Safe's and Insatiable Greed's charge speed, Medicinal Buildup's refund, and casts recently counting
+  the burst casts. Law of Greed's seal.
+- Rhythm's movement bonus and its interval. Nether King's Spell Aggression.
+- Full DPS skills keep up their own Numbed stacks.
+- "+1% damage per 12 stats" reads your attributes; a curse triggered by two lines counts once.
+
+Defences
+- Dexterity counts for "per Dexterity" lines; "+N% Defense" raises Armor, Evasion and Energy Shield; an Off Hand
+  shield's Energy Shield counts.
+
+Sheet
+- A spell's damage range, whole and by type.
+
+Fixes
+- Hero page: opening a memory slot closes the other slot's inventory and Enhancing windows.
+- Pantheon's Elegy lists its Six Gods Dirge first, as the game does, and the game-log import fills it first.
+
 0.8.0-alpha
 -----------
 Heroes
