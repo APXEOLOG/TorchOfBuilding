@@ -5,6 +5,33 @@ using namespace tob;
 using namespace buildtest;
 using Catch::Approx;
 
+// GameData::skill's index (2026-11-11, for the hover what-ifs) finds what the card-by-card scan finds: every card by its
+// name and by a loose spelling of it, the first card in the map's order where two names are the same loosely. A copy,
+// or skills that gained a card, are scanned, and find their own cards.
+TEST_CASE("Skill cards are found by name through the index as by the scan") {
+    const GameData& data = gameData();
+    REQUIRE(data.skillIndexOf != nullptr);
+    auto scan = [](const GameData& d, const std::string& name) -> const nlohmann::json* {
+        for (auto it = d.skills.begin(); it != d.skills.end(); ++it)
+            if (looseKey(it.key()) == looseKey(name)) return &it.value();
+        return nullptr;
+    };
+    for (auto it = data.skills.begin(); it != data.skills.end(); ++it) {
+        INFO(it.key());
+        CHECK(data.skill(it.key()) == scan(data, it.key()));
+        CHECK(data.skill("  " + it.key() + "!") == scan(data, it.key()));
+    }
+    CHECK(data.skill("Precise Spell Amplification") == data.skill("Precise: Spell Amplification"));
+    CHECK(data.skill("No Such Skill Anywhere") == nullptr);
+    GameData copy = data;
+    const nlohmann::json* own = copy.skill("Biting Cold");
+    REQUIRE(own);
+    CHECK(own != data.skill("Biting Cold"));
+    CHECK(own == &copy.skills["Biting Cold"]);
+    copy.skills["Zz Test Card"] = {{"name", "Zz Test Card"}};
+    CHECK(copy.skill("zz test card") == &copy.skills["Zz Test Card"]);
+}
+
 // True Flame Immolation cannot be cast as a Tangle (owner, 2026-11-08): Spell Tangle adds only its "+27.9% additional
 // damage" (Lv. 20 with Mia's level bonuses), so her Acquaintance's Dormant Entanglement has no inactivated Tangle to
 // count (it read 7.02T, x1.40 more, when the skill was tangled).

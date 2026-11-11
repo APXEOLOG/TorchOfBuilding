@@ -2,6 +2,7 @@
 // Steps of CalcContext::run (SkillDps.cpp), in its order; CalcContext.h holds what they share.
 
 #include "CalcContext.h"
+#include "DpsOnly.h"
 
 namespace tob::calc {
 
@@ -9,6 +10,7 @@ namespace tob::calc {
 // Filled from the same sums the DPS uses (with the engine's buffs and debuffs), for the main skill. Called at
 // both exits, once crit and speed are known.
 TOB_NOINLINE void CalcContext::fillSheet() {
+    if (tDpsOnly) return;   // DpsOnly.h
     // Groups and order as the in-game sheet's tabs (owner's screenshots, 2026-10-26): Overall, Damage, Defense,
     // Other; then what the engine uses that the sheet does not show.
     const bool spell = (s.tags & bit(SkillTag::Spell)) != 0;

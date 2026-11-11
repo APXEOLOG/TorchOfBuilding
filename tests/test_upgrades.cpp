@@ -1,10 +1,13 @@
 #include "tob/Upgrades.h"
 #include "tob/GameData.h"
+#include "tob/Build.h"
+#include "tob/SkillDps.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 
 using namespace tob;
@@ -39,6 +42,22 @@ TEST_CASE("Stat weights: every default line is understood by the parser") {
         INFO(w.line);
         CHECK(w.used);
         CHECK(w.gain >= -1e-9);
+    }
+}
+
+// buildDps, the editors' hover what-ifs, skips the sheet (DpsOnly.h, 2026-11-11): every build's DPS is still the full
+// calculation's, to the last bit.
+TEST_CASE("buildDps without the sheet is the full calculation's DPS") {
+    for (const auto& e : std::filesystem::directory_iterator(std::string(TOB_DATA_DIR) + "/builds")) {
+        if (e.path().extension() != ".json") continue;
+        INFO(e.path().filename().string());
+        std::ifstream in(e.path());
+        const nlohmann::json build = nlohmann::json::parse(in);
+        const BuildState state = loadBuild(gameData(), build);
+        if (state.main.name.empty()) continue;
+        const SkillDpsResult main = calculateMainSkillDps(state);
+        CHECK_FALSE(main.sheet.empty());
+        CHECK(buildDps(gameData(), build) == calculateFullDps(gameData(), build, &main).dps);
     }
 }
 

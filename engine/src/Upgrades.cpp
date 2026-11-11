@@ -4,6 +4,7 @@
 #include "tob/Build.h"
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
+#include "DpsOnly.h"
 
 #include <algorithm>
 #include <cctype>
@@ -158,6 +159,7 @@ SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill
 }
 
 double buildDps(const GameData& data, const nlohmann::json& build) {
+    const DpsOnly dpsOnly;   // a number only: no sheet (DpsOnly.h)
     const BuildState state = loadBuild(data, build);
     if (state.main.name.empty()) return 0.0;
     const SkillDpsResult main = calculateMainSkillDps(state);

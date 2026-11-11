@@ -47,7 +47,10 @@ struct CommandBurst {
 // Build.cpp: the helpers the steps share.
 void addLine(BuildState& b, const std::string& text, const std::string& source, const LineOptions& o = {});
 void addLines(BuildState& b, const nlohmann::json& lines, const std::string& source, const LineOptions& o = {});
-nlohmann::json arr(const nlohmann::json& j, const char* key);
+// j[key] read in place (an empty array when missing); j must outlive the reference, so pass a named json, never a
+// temporary (a range-for over arr(tmp(), ...) would read a destroyed object).
+const nlohmann::json& arr(const nlohmann::json& j, const char* key);
+const nlohmann::json& obj(const nlohmann::json& j, const char* key);   // the same, an empty object when missing
 TagMask cardTags(const nlohmann::json& card);
 nlohmann::json levelText(const nlohmann::json& card, int level);
 bool firstCore(BuildState& b, const std::string& name, const std::string& source, bool report = true);

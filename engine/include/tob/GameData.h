@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <unordered_map>
 
 namespace tob {
 
@@ -27,6 +28,14 @@ struct GameData {
     const nlohmann::json* traitTree(const std::string& slug) const;
     // The lines a named effect stands for, when a line is just its name ("Wield My Sword"); else nullptr.
     const nlohmann::json* keystone(const std::string& name) const;
+
+    // skill()'s index, looseKey -> card, made by load() (a build's load asks for cards hundreds of times; a scan of
+    // every card was half its time). It holds for the skills map it was made from: a GameData copied, or whose skills
+    // gained or lost cards since, is searched card by card as before.
+    std::unordered_map<std::string, const nlohmann::json*> skillIndex;
+    const void* skillIndexOf = nullptr;
+    std::size_t skillIndexSize = 0;
+    void indexSkills();
 };
 
 // Lowercase letters and digits only; used for forgiving name matching.

@@ -8,11 +8,13 @@
 #include <algorithm>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <regex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace tob {
 
@@ -144,8 +146,18 @@ void addLines(BuildState& b, const nlohmann::json& lines, const std::string& sou
 }
 
 // Array member or an empty array (const json::operator[] must not be used on missing keys).
-nlohmann::json arr(const nlohmann::json& j, const char* key) {
-    return j.value(key, nlohmann::json::array());
+const nlohmann::json& arr(const nlohmann::json& j, const char* key) {
+    static const nlohmann::json kEmpty = nlohmann::json::array();
+    if (!j.is_object()) (void)j.value(key, nlohmann::json::array());   // throws, as value() always did
+    const auto it = j.find(key);
+    return it != j.end() ? *it : kEmpty;
+}
+
+const nlohmann::json& obj(const nlohmann::json& j, const char* key) {
+    static const nlohmann::json kEmpty = nlohmann::json::object();
+    if (!j.is_object()) (void)j.value(key, nlohmann::json::object());   // throws, as value() always did
+    const auto it = j.find(key);
+    return it != j.end() ? *it : kEmpty;
 }
 
 // A worn legendary's name: "craft" {"kind": "legendary", "legendary": {"name"}}, else the item's own name.
@@ -158,7 +170,7 @@ std::string wornLegendary(const nlohmann::json& item) {
 
 TagMask cardTags(const nlohmann::json& card) {
     TagMask tags = 0;
-    for (const auto& t : card.value("tags", nlohmann::json::array())) {
+    for (const auto& t : arr(card, "tags")) {
         if (auto tag = skillTagFromString(t.get<std::string>())) tags |= bit(*tag);
     }
     return tags;
@@ -166,8 +178,10 @@ TagMask cardTags(const nlohmann::json& card) {
 
 // Level-table text for a skill at `level` (tables stop at 40; damaging skills repeat level 20 above 20).
 nlohmann::json levelText(const nlohmann::json& card, int level) {
-    const auto& levels = card.value("levels", nlohmann::json::array());
-    if (levels.empty()) return nlohmann::json::array();
+    // The card's table read in place (a copy of it was most of a build's load).
+    const auto found = card.find("levels");
+    if (found == card.end() || !found->is_array() || found->empty()) return nlohmann::json::array();
+    const nlohmann::json& levels = *found;
     int idx = std::clamp(level, 1, static_cast<int>(levels.size())) - 1;
     nlohmann::json text = nlohmann::json::array();
     for (const auto& l : levels[idx]["text"]) text.push_back(l);
@@ -178,7 +192,9 @@ nlohmann::json levelText(const nlohmann::json& card, int level) {
     static const std::regex kGrant(R"(^Buffs grant (.+?)(?: to this skill)?$)");
     for (std::size_t i = 0; i + 1 < text.size(); ++i) {
         if (!text[i].is_string() || !text[i + 1].is_string()) continue;
-        const std::string line = text[i].get<std::string>(), next = text[i + 1].get<std::string>();
+        const std::string& line = text[i].get_ref<const std::string&>();
+        if (line.find("gains a buff on Critical Strike. The buff lasts") == std::string::npos) continue;   // the regex only then
+        const std::string next = text[i + 1].get<std::string>();
         std::smatch cm, gm;
         if (std::regex_match(line, cm, kCritBuff) && std::regex_match(next, gm, kGrant)) {
             text[i] = cm[1].str() + ": " + gm[1].str() + " for " + cm[2].str() + " s";
@@ -201,6 +217,7 @@ bool firstCore(BuildState& b, const std::string& name, const std::string& source
 
 using load::kCanvasStarDamage;
 using load::arr;
+using load::obj;
 using load::wornLegendary;
 
 // Loading a build (LoadContext.h): its steps in order, each in its source's file under load/. A step sees every
@@ -289,9 +306,18 @@ namespace {
 
 // A medium line with its numbers, ranges and signs blanked: the same line at every tier ("every 8 s", "every
 // (6–7) s"; "(-25–-15)% additional", "+(7–11)% additional").
+// Kept by line (cards' lines, a few hundred): the regex ran on every medium line of every load.
 std::string mediumLineShape(const std::string& line) {
     static const std::regex kNumber(R"([+-]?\(\s*[+-]?[\d.]+\s*(?:–|-)\s*[+-]?[\d.]+\s*\)|[+-]?[\d.]+)");
-    return std::regex_replace(line, kNumber, "#");
+    static std::mutex mutex;
+    static std::unordered_map<std::string, std::string> shapes;
+    {
+        const std::lock_guard lock(mutex);
+        if (const auto it = shapes.find(line); it != shapes.end()) return it->second;
+    }
+    std::string shape = std::regex_replace(line, kNumber, "#");
+    const std::lock_guard lock(mutex);
+    return shapes.try_emplace(line, std::move(shape)).first->second;
 }
 
 bool isBonusLine(const std::string& line) {
@@ -319,7 +345,7 @@ std::string groupKey(const nlohmann::json& card, const std::string& line) {
 
 std::vector<MediumGroup> mediumGroups(const nlohmann::json& card) {
     std::vector<MediumGroup> groups;
-    for (const auto& t : card.value("tiers", nlohmann::json::array()))
+    for (const auto& t : arr(card, "tiers"))
         for (const std::string& line : splitLines(t)) {
             const std::string key = groupKey(card, line);
             auto g = std::find_if(groups.begin(), groups.end(), [&](const MediumGroup& x) { return x.key == key; });
@@ -338,9 +364,9 @@ std::vector<MediumGroup> mediumGroups(const nlohmann::json& card) {
 // "<Cooldown Recovery Speed or Duration Bonus>" keep one "bonus" ("cooldown" or "duration", default cooldown).
 std::vector<MediumLine> mediumTemplate(const nlohmann::json& card, const nlohmann::json& sup) {
     std::vector<MediumLine> out;
-    const auto& tiers = card.value("tiers", nlohmann::json::array());
+    const auto& tiers = arr(card, "tiers");
     if (tiers.empty()) {
-        const auto& description = card.value("description", nlohmann::json::array());
+        const auto& description = arr(card, "description");
         for (std::size_t i = 1; i < description.size(); ++i)
             for (const auto& l : description[i]) out.push_back({-1, l.get<std::string>()});
         return out;

@@ -42,7 +42,7 @@ std::pair<double, double> cooldownLimits(const nlohmann::json& card) {
             if (std::regex_search(text, m, kCeiling)) ceiling = std::stod(m[1].str());
         }
     };
-    for (const auto& block : card.value("description", nlohmann::json::array()))
+    for (const auto& block : arr(card, "description"))
         if (block.is_array()) scan(block);
     return {floor, ceiling};
 }
@@ -55,7 +55,7 @@ double limitCooldown(double cooldown, double floor, double ceiling) {
 
 void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     MainSkill& s = b.main;
-    const auto& stats = card.value("stats", nlohmann::json::object());
+    const auto& stats = obj(card, "stats");
     if (stats.contains("Cast Speed")) s.baseCastSpeed = std::stod(stats["Cast Speed"].get<std::string>());
     if (stats.contains("Main Stat")) {
         std::string ms = stats["Main Stat"].get<std::string>();
@@ -69,7 +69,7 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     const int row = std::clamp(s.level, 1, kBaseSkillLevel);
     if (card.contains("level_damage_step") && card["level_damage_step"].is_number())
         s.levelDamageStep = card["level_damage_step"].get<double>() / 100.0;
-    const auto& levels = card.value("levels", nlohmann::json::array());
+    const auto& levels = arr(card, "levels");
     if (static_cast<int>(levels.size()) >= row && levels[row - 1].contains("added_damage_effectiveness") &&
         levels[row - 1]["added_damage_effectiveness"].is_number())
         s.addedDamageEffectiveness = levels[row - 1]["added_damage_effectiveness"].get<double>() / 100.0;
@@ -136,7 +136,7 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
         else if (std::regex_search(line, pm, kCloneFalloff)) s.attackComponents.back().extraHitFalloffPct = std::stod(pm[1].str());
     }
     // Double Thrusts (its description: "thrusts forward twice"): each thrust is a hit.
-    for (const auto& block : card.value("description", nlohmann::json::array()))
+    for (const auto& block : arr(card, "description"))
         for (const auto& l : block)
             if (l.is_string() && normalizeText(l.get<std::string>()).find("thrusts forward twice") != std::string::npos)
                 for (auto& c : s.attackComponents)
@@ -616,7 +616,7 @@ auto LoadContext::readEmpower(const nlohmann::json& card, int level, const std::
     }
     // Dark Gate: its "Lasts 3s" is only on the card's summary, "Casts this skill and gains Euphoria: ... Lasts 3s".
     if (buff.duration == 0.0)
-        for (const auto& block : card.value("description", nlohmann::json::array()))
+        for (const auto& block : arr(card, "description"))
             for (const auto& l : block)
                 if (const std::string line = l.is_string() ? l.get<std::string>() : ""; line.find("Euphoria") != std::string::npos)
                     if (std::smatch m; std::regex_search(line, m, kLasts)) buff.duration = std::stod(m[1].str());
@@ -627,7 +627,7 @@ auto LoadContext::readEmpower(const nlohmann::json& card, int level, const std::
             if (const std::string line = l.is_string() ? l.get<std::string>() : ""; !line.empty())
                 if (std::smatch m; std::regex_search(line, m, kAreaFor)) buff.duration = std::stod(m[1].str());
     static const std::regex kNumber(R"((\d+(?:\.\d+)?))");
-    const std::string cd = card.value("stats", nlohmann::json::object()).value("Cooldown", "");
+    const std::string cd = obj(card, "stats").value("Cooldown", "");
     if (std::smatch m; std::regex_search(cd, m, kNumber)) buff.cooldown = std::stod(m[1].str());
     std::tie(buff.cooldownFloor, buff.cooldownCeiling) = cooldownLimits(card);
     return buff;
@@ -1249,7 +1249,7 @@ void LoadContext::handCastOf(EmpowerBuff& buff, const nlohmann::json& card, cons
         const std::string n = s.is_object() ? s.value("name", "") : "";
         return n.starts_with("Activation Medium:") || n == "Preparation";
     });
-    const nlohmann::json stats = card.value("stats", nlohmann::json::object());
+    const nlohmann::json stats = obj(card, "stats");
     if (card.value("cast_animation", true) && stats.contains("Cast Speed") && stats["Cast Speed"].is_string())
         buff.cardCastSpeed = std::atof(stats["Cast Speed"].get<std::string>().c_str());
 }

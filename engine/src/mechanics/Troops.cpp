@@ -2,6 +2,7 @@
 // Steps of CalcContext::run (SkillDps.cpp), in its order; CalcContext.h holds what they share.
 
 #include "CalcContext.h"
+#include "DpsOnly.h"
 
 namespace tob::calc {
 
@@ -770,7 +771,7 @@ void CalcContext::troopAilments() {
 // The sheet (owner, 2026-11-07): like your own, a group for each troop or Magus skill, every row from the sums its damage
 // above uses (its own lines, the minions' and the enemy's), with their sources.
 void CalcContext::troopSheet() {
-    {
+    if (!tDpsOnly) {   // the rows; what follows them is the DPS's (DpsOnly.h)
         SheetRows w{r.sheet};
         auto num = [](double v, int decimals) { return std::format("{:.{}f}", v, decimals); };
         w.add("Overall", std::string(magus ? "Spirit Magus" : "Synthetic Troop") + " DPS", std::format("{:.4g}", r.dps));

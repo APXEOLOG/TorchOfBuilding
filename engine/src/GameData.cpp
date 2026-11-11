@@ -19,12 +19,27 @@ nlohmann::json readJson(const std::string& path, bool required) {
 
 } // namespace
 
+// ASCII letters and digits, as std::isalnum / std::tolower give them in the "C" locale, without their locale lookups
+// (they were a quarter of a build's load).
 std::string looseKey(const std::string& name) {
     std::string out;
+    out.reserve(name.size());
     for (char c : name) {
-        if (std::isalnum(static_cast<unsigned char>(c))) out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (c >= 'A' && c <= 'Z') out += static_cast<char>(c - 'A' + 'a');
+        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += c;
     }
     return out;
+}
+
+void GameData::indexSkills() {
+    skillIndex.clear();
+    skillIndexOf = nullptr;
+    skillIndexSize = 0;
+    if (!skills.is_object()) return;
+    // The first card in the map's order wins, as in the scan.
+    for (auto it = skills.begin(); it != skills.end(); ++it) skillIndex.try_emplace(looseKey(it.key()), &it.value());
+    skillIndexOf = skills.get_ptr<const nlohmann::json::object_t*>();
+    skillIndexSize = skills.size();
 }
 
 GameData GameData::load(const std::string& dataDir) {
@@ -52,6 +67,7 @@ GameData GameData::load(const std::string& dataDir) {
     d.keystones = readJson(dir + "keystones.json", false);
     d.moduleAffixes = readJson(dir + "module_affixes.json", false);
     d.minions = readJson(dir + "minions.json", false);
+    d.indexSkills();
     return d;
 }
 
@@ -80,6 +96,11 @@ const nlohmann::json* GameData::coreTalent(const std::string& name) const {
 
 const nlohmann::json* GameData::skill(const std::string& name) const {
     const std::string key = looseKey(name);
+    if (skillIndexOf && skills.is_object() && skills.get_ptr<const nlohmann::json::object_t*>() == skillIndexOf &&
+        skills.size() == skillIndexSize) {
+        const auto found = skillIndex.find(key);
+        return found != skillIndex.end() ? found->second : nullptr;
+    }
     for (auto it = skills.begin(); it != skills.end(); ++it) {
         if (looseKey(it.key()) == key) return &it.value();
     }

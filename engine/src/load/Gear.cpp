@@ -329,7 +329,7 @@ void LoadContext::realmBeyondReach() {
         auto flash = [&](const char* tag, double interval) {
             for (const auto& [key, card] : data.skills.items()) {
                 const std::string name = card.value("name", key);
-                const nlohmann::json cardTagNames = card.value("tags", nlohmann::json::array());
+                const nlohmann::json cardTagNames = arr(card, "tags");
                 if (std::ranges::find(cardTagNames, nlohmann::json(tag)) == cardTagNames.end() || (cardTags(card) & bit(SkillTag::Support)) ||
                     name.find("Tartarus") != std::string::npos)
                     continue;

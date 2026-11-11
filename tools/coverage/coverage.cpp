@@ -9,10 +9,12 @@
 #include "tob/GameData.h"
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
+#include "tob/Upgrades.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -384,7 +386,53 @@ int pinDps(const std::string& dataDir, const std::string& baselineFile) {
     return 0;
 }
 
+// --time [build.json]: what a hover's DPS (buildDps: load, main skill, ticked Full DPS skills) costs, in ms, per build
+// (every build in <data dir>/builds when none is named); the best of a few runs of each step.
+int timeBuilds(const std::string& dataDir, const std::string& only) {
+    using Clock = std::chrono::steady_clock;
+    const tob::GameData data = tob::GameData::load(dataDir);
+    std::vector<std::filesystem::path> files;
+    if (!only.empty()) files.push_back(only);
+    else
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(dataDir) / "builds"))
+            if (e.path().extension() == ".json") files.push_back(e.path());
+    std::sort(files.begin(), files.end());
+    std::cout << "build\tload ms\tmain ms\tfull ms\ttotal ms\thover ms (buildDps)\n";
+    for (const auto& file : files) {
+        std::ifstream in(file);
+        const nlohmann::json build = nlohmann::json::parse(in, nullptr, false);
+        if (build.is_discarded()) continue;
+        auto ms = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        double load = 1e300, main = 1e300, full = 1e300, total = 1e300, hover = 1e300;
+        try {
+            for (int k = 0; k < 3; ++k) {
+                const auto t0 = Clock::now();
+                const tob::BuildState state = tob::loadBuild(data, build);
+                const auto t1 = Clock::now();
+                const tob::SkillDpsResult r = tob::calculateMainSkillDps(state);
+                const auto t2 = Clock::now();
+                (void)tob::calculateFullDps(data, build, &r);
+                const auto t3 = Clock::now();
+                load = std::min(load, ms(t0, t1));
+                main = std::min(main, ms(t1, t2));
+                full = std::min(full, ms(t2, t3));
+                total = std::min(total, ms(t0, t3));
+                const auto t4 = Clock::now();
+                (void)tob::buildDps(data, build);
+                hover = std::min(hover, ms(t4, Clock::now()));
+            }
+        } catch (const std::exception& e) {
+            std::cout << file.filename().string() << "\tfailed: " << e.what() << "\n";
+            continue;
+        }
+        std::cout << std::fixed << std::setprecision(1) << file.filename().string() << "\t" << load << "\t" << main << "\t"
+                  << full << "\t" << total << "\t" << hover << "\n";
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc >= 3 && argc <= 4 && std::string(argv[2]) == "--time") return timeBuilds(argv[1], argc == 4 ? argv[3] : "");
 #if defined(_WIN32) && defined(_DEBUG)
     // Failed asserts go to stderr and fail the run, not to a dialog on the owner's screen (the DPS pin tests run this).
     for (int type : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {

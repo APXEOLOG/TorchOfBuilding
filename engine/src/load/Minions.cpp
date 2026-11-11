@@ -18,7 +18,7 @@ constexpr int kSupportSlots = 5;
 // A troop skill's lines at its level; Summon Grim Phantom has no level table on tlidb, only its card's last block.
 nlohmann::json troopText(const nlohmann::json& card, int level) {
     nlohmann::json text = levelText(card, level);
-    const auto& description = card.value("description", nlohmann::json::array());
+    const auto& description = arr(card, "description");
     if (text.empty() && !description.empty() && description.back().is_array()) text = description.back();
     return text;
 }
@@ -103,7 +103,7 @@ void loadTroops(BuildState& b, const GameData& data, const nlohmann::json& card)
     for (const auto& row : table.value("levels", nlohmann::json::array()))
         if (row.value("level", 0) == std::clamp(s.level, 1, kBaseSkillLevel)) s.minions.baseDamage = row.value("damage", 0.0);
     std::string cardText;
-    for (const auto& block : card.value("description", nlohmann::json::array()))
+    for (const auto& block : arr(card, "description"))
         for (const auto& l : block.is_array() ? block : nlohmann::json::array({block}))
             if (l.is_string()) cardText += normalizeText(l.get<std::string>()) + " | ";
     static const std::regex kDeals(R"(deals (?:attack |spell |persistent )?(physical|fire|cold|lightning|erosion) damage equal to ([\d.]+)% (?:of )?base damage)",
@@ -307,7 +307,7 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
     static const std::regex kPerEnemy(R"(^(?:for each enemy within [\d.]+ ?m, )?\+?([\d.]+)% additional damage(?: for each enemy affected\. stacks up to \d+ times?| and .+)$)");
     std::vector<Mod> converts;
     std::vector<std::pair<std::string, std::string>> named;
-    for (const auto& block : card.value("description", nlohmann::json::array()))
+    for (const auto& block : arr(card, "description"))
         for (const auto& l : block) {
             const std::string raw = l.is_string() ? l.get<std::string>() : "";
             const std::string n = normalizeText(raw);
