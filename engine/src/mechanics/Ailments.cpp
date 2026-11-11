@@ -166,6 +166,7 @@ void CalcContext::numbed() {
     // Thundercloud: Alarmed Awakening eats a stack whenever the dummy has one (owner): one fewer held. ASSUMED: one less on
     // average (it eats one a second; the skills' stack is put back by the next hit).
     const double eaten = flagSet("ConsumesNumbed") ? 1.0 : 0.0;
+    const bool numbConfigured = cfg.var("numbed stacks").has_value();
     const double stacks = std::clamp(cfg.var("numbed stacks").value_or(fromSkills + felineNumbStacks + others - eaten), 0.0, kMaxNumbedStacks);
     // The Dummy's Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit that can Numb adds one stack.
     if (!cfg.var("numbed stacks"))
@@ -177,13 +178,43 @@ void CalcContext::numbed() {
         perStack = o->value;
         lightningOnly = o->group == "lightning";
     }
-    const double effect =
-        (1.0 + db.sum(ModType::Increased, {"NumbedEffect"}, ctx) / 100.0) * db.more({"NumbedEffect"}, ctx) * felineCritNumbed(stacks);
-    Mod m = builtin("DamageTaken", ModType::Additional, perStack * effect * stacks, "Numbed");
+    // A skill's own Numbed Effect lines (Thunder Spike: Tremble's buff) raise only the stacks its own lines keep up
+    // (owner, 2026-11-11); the rest raise every stack.
+    auto ownLine = [&](const Mod& mod) { return !s.name.empty() && mod.skillScope == s.name; };
+    double incAll = 0.0, incShared = 0.0;
+    for (const auto& c : db.contributions(ModType::Increased, {"NumbedEffect"}, ctx)) {
+        incAll += c.value;
+        if (!ownLine(*c.mod)) incShared += c.value;
+    }
+    const double feline = felineCritNumbed(stacks);
+    const double shared = perStack * (1.0 + incShared / 100.0) * db.more({"NumbedEffect"}, ctx, [&](const Mod& mod) { return !ownLine(mod); }) * feline;
+    const double own = perStack * (1.0 + incAll / 100.0) * db.more({"NumbedEffect"}, ctx) * feline;
+    const double ownHeld = numbConfigured ? 0.0 : std::min(ownNumbStacks, stacks);
+    r.ownNumbStacks = ownHeld;
+    r.ownNumbPerStack = own;
+    r.ownNumbLightningOnly = lightningOnly;
+    // The dummy holds up to 10, strongest first (ASSUMED: the weakest stacks are the ones the cap leaves out): this skill's
+    // and the other Full DPS skills' own stacks, each at its own strength, and the shared ones.
+    struct Part { double stacks, each; std::string label; };
+    std::vector<Part> parts = {{stacks - ownHeld, shared, "shared"}, {ownHeld, own, "this skill's own"}};
+    if (!numbConfigured)
+        for (const auto& p : build.fullDpsNumbed) parts.push_back({p.stacks, p.perStack, p.skill + "'s own"});
+    std::ranges::stable_sort(parts, std::greater<>{}, &Part::each);
+    double held = 0.0, value = 0.0;
+    std::string detail;
+    for (const Part& p : parts) {
+        const double taken = std::min(p.stacks, kMaxNumbedStacks - held);
+        if (taken <= 0.0) continue;
+        held += taken;
+        value += taken * p.each;
+        detail += std::format("{}{:.3g} {} at +{:.3g}%", detail.empty() ? "" : ", ", taken, p.label, p.each);
+    }
+    Mod m = builtin("DamageTaken", ModType::Additional, value, "Numbed");
     if (lightningOnly) m.damageTypes = bit(DamageType::Lightning);
     db.add(m);
-    cfg.vars["numbed stacks"] = stacks;
+    cfg.vars["numbed stacks"] = held;
     cfg.flags["numbed"] = true;
+    r.breakdown.add("Ailments", std::format("Numbed: {:.3g} stacks ({})", held, detail));
 }
 
 // Other ways of Numbing (owner, 2026-11-10; docs/review/numbed-questions.md 8-18), each on top of the skills' stack.
@@ -197,10 +228,14 @@ void CalcContext::numbed() {
 // instances always come within its interval; each Shadow hits once a use.
 double CalcContext::otherNumbStacks() {
     const double seconds = 2.0 * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0);
-    double out = std::max(0.0, base("NumbedOwnStacks"));
+    double out = 0.0;
+    ownNumbStacks = 0.0;
     for (const Mod& m : db.mods()) {
         if (!db.applies(m, ctx)) continue;
-        if (m.stat == "ShadowNumbChance")
+        const double before = out;
+        if (m.stat == "NumbedOwnStacks")
+            out += std::max(0.0, db.effectiveValue(m, ctx));
+        else if (m.stat == "ShadowNumbChance")
             out += cfg.var("shadow hits per second").value_or(0.0) * m.value / 100.0 * std::stod(m.group) * seconds;
         else if (m.stat == "NumbedPerInterval" && (dealsLightning || m.source.starts_with("Support: ")) && std::stod(m.group) > 0.0)
             out += m.value * seconds / std::stod(m.group);
@@ -216,6 +251,7 @@ double CalcContext::otherNumbStacks() {
             const double strikes = cfg.var("triggered casts per second").value_or(0.0);
             out += std::floor(consumed / std::stod(m.group)) * m.value * seconds * strikes;
         }
+        if (!s.name.empty() && m.skillScope == s.name) ownNumbStacks += out - before;   // this skill's own lines
     }
     if (out > 0.0) r.breakdown.add("Ailments", std::format("Other ways of Numbing: {:.3g} stacks", out));
     return out;

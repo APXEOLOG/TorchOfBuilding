@@ -679,6 +679,35 @@ TEST_CASE("Numbed: True Body's own stack and the gear line's stacks every interv
     CHECK(spark({numb, every, "+50% Numbed Duration"}) == Approx(plain * 1.35));   // 1 + 2 x 3 s / 1 s
 }
 
+// Owner, 2026-11-11 (Killer_Sage_forking: Thunder Spike's Numb and Tremble beside Forking Thunder): each other skill
+// ticked for Full DPS gets its own calculation and publishes the Numbed stacks its own lines keep up, at its own strength
+// a stack; its Numbed Effect lines raise only those (Tremble). Every calculation adds them, up to 10.
+TEST_CASE("Numbed: another Full DPS skill's own stacks reach the worked-out skill at their own strength") {
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    auto spark = [&](bool tick, std::initializer_list<const char*> boltLines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json lines = nlohmann::json::array();
+        for (const char* l : boltLines) lines.push_back(l);
+        nlohmann::json bolt = {{"name", "Test Bolt"}, {"supports", {{{"name", "Test Canvas (Noble)"}, {"stars", 1}, {"lines", lines}}}}};
+        if (tick) bolt["full_dps"] = true;
+        build["skills"]["active"].push_back(bolt);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage"}}});
+        return loadBuild(attackData(), build);
+    };
+    const double shared = calculateMainSkillDps(spark(false, {trueBody})).hitDps;   // not ticked: its stack is not there
+    const BuildState ticked = spark(true, {trueBody, "+72% Numbed Effect"});
+    REQUIRE(ticked.fullDpsNumbed.size() == 1);
+    CHECK(ticked.fullDpsNumbed[0].skill == "Test Bolt");
+    CHECK(ticked.fullDpsNumbed[0].stacks == Approx(1.0));
+    CHECK(ticked.fullDpsNumbed[0].perStack == Approx(5.0 * 1.72));
+    // Test Spark's own stack at +5%, Test Bolt's at +8.6%.
+    CHECK(calculateMainSkillDps(ticked).hitDps == Approx(shared * (1.0 + 0.05 + 0.086) / 1.05));
+    CHECK(spark(true, {"+72% Numbed Effect"}).fullDpsNumbed.empty());   // no Numbing of its own: not worked out
+}
+
 // The left-over Numb lines (owner, 2026-11-10; docs/review/numbed-questions.md 13-18).
 TEST_CASE("Numbed: Thunderous Blow, Jolt, Tremor, Alarmed Awakening, the Assassin slate and Thunderbolt Overload") {
     auto spark = [](std::initializer_list<const char*> lines, nlohmann::json vars = nlohmann::json::object()) {

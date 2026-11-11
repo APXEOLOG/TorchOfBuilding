@@ -6,6 +6,29 @@
 
 namespace tob::calc {
 
+// A spell's damage ranges as the sheet shows them ("Total Spell Damage", "Lightning Spell Damage"): its base and added
+// damage, per hit, with the skill level and main stat, then each type it ends as (conversion and gains) with the bonuses
+// and additional bonuses of every type that portion has been, and its additional Min / Max Damage. Before crit and the
+// enemy, as the attacks' ranges.
+TOB_NOINLINE void CalcContext::spellSheetRanges() {
+    r.sheetRanges = {};
+    if (trinity > 0.0) return;   // one element a hit, not a range of each
+    const double lo = s.baseMin * perHitBase + addedMin, hi = s.baseMax * perHitBase + addedMax;
+    const double common = skillLevelDamageMultiplier(s.level) * (1.0 + mainStatPerPoint * mainStat / 100.0);
+    DamageByType unit{};
+    unit[index(s.damageType)] = {1.0, 1.0};
+    for (const DamagePortion& p : withGained(applyConversions(unit, conversions))) {
+        EvalContext hc = ctx;
+        hc.damageTypes = p.history;
+        const double scale = p.damage.min * common * (1.0 + db.sum(ModType::Increased, {"Damage", "HitDamage"}, hc) / 100.0) *
+                             db.more({"Damage", "HitDamage"}, hc);
+        const double pLo = lo * scale * db.more({"MinDamage"}, hitCtx);
+        DamageRange& d = r.sheetRanges[index(p.type)];
+        d.min += pLo;
+        d.max += std::max(pLo, hi * scale * db.more({"MaxDamage"}, hitCtx));
+    }
+}
+
 // --- Character sheet: the totals the in-game sheet shows, each with every source behind it -------------
 // Filled from the same sums the DPS uses (with the engine's buffs and debuffs), for the main skill. Called at
 // both exits, once crit and speed are known.
@@ -110,6 +133,23 @@ TOB_NOINLINE void CalcContext::fillSheet() {
             SheetStat& row = r.sheet.back();
             row.value = pctText((db.more({"Damage", "HitDamage"}, typedCtx(t), ofType(t)) * trinity - 1.0) * 100.0);
             row.sources.push_back({"Law of Trinity", std::format("x{:g}", trinity)});
+        }
+    }
+    if (spell && !(s.tags & bit(SkillTag::Attack))) {
+        // As the game's sheet: the whole hit, then each type it deals (Killer_Sage_forking's sheet, 2026-11-11).
+        spellSheetRanges();
+        double totalLo = 0.0, totalHi = 0.0;
+        for (const DamageRange& d : r.sheetRanges) {
+            totalLo += d.min;
+            totalHi += d.max;
+        }
+        if (totalHi > 0.0) {
+            const char* note = "before crit and the enemy, with bonuses and additional bonuses";
+            add("Damage", "Total Spell Damage", std::format("{} - {}", compact(totalLo), compact(totalHi))).sources.push_back({"One hit", note});
+            for (DamageType t : kAllDamageTypeList)
+                if (const DamageRange& d = r.sheetRanges[index(t)]; d.max > 0.0)
+                    add("Damage", std::format("{} Spell Damage", toString(t)), std::format("{} - {}", compact(d.min), compact(d.max)))
+                        .sources.push_back({"One hit", note});
         }
     }
     if (s.tags & bit(SkillTag::Attack))

@@ -19,6 +19,7 @@
 #include "ShareCode.h"
 #include "UpgradesPage.h"
 #include "GameLog.h"
+#include <functional>
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
@@ -226,6 +227,36 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
 
 // "[+1 Max Youga Count in the Universe]" (owner, 2026-11-10): with the three picks made, a fourth trait reachable
 // from them, at level 5 (tied to no memory). `youga` has its three picks; `picked` is its node count.
+// A canvas support's tier whose cell joins two lines with " | " (Forking Thunder: Swift Bolt): picking T0 replaces the
+// card's T1 lines, and the damage line is there once (Killer_Sage_forking, 2026-11-11, had both T1's and T0's).
+void checkCanvasTierLines(const nlohmann::json& skillJson) {
+    const std::vector<std::string> lines = canvasLines(skillJson["Forking Thunder: Swift Bolt (Magnificent)"], "0");
+    const auto count = [&](const std::string& part) {
+        return std::count_if(lines.begin(), lines.end(), [&](const std::string& l) { return l.find(part) != std::string::npos; });
+    };
+    check(count("additional damage for the supported skill for each time") == 1 && count("(4.0") == 1 &&
+              count("additional Projectile Speed") == 1,
+          "a canvas support's tier of two joined lines replaces the card's lines, each once");
+}
+
+// A game-log Inverse Image: its slot, tempered effects and reflected talents; its affixes by family, whatever the tier
+// digit (Killer_Sage_forking, 2026-11-11: its Medium 63% came in under another id than the owner's).
+void checkInverseImport(std::string log, const std::function<gamelog::Character(const std::string&)>& import) {
+    const gamelog::Character inverseChar = import(log);
+    const nlohmann::json inversePage =
+        inverseChar.talents.is_array() && inverseChar.talents.size() == 1 ? inverseChar.talents[0] : nlohmann::json();
+    check(inversePage.is_object() && !inversePage.contains("prism") &&
+              inversePage["inverse"] == nlohmann::json({{"slot", {5, 0}}, {"micro", -100.0}, {"medium", -100.0}, {"legendary", 50.0}}) &&
+              inversePage["nodes"] == nlohmann::json::array({nlohmann::json::array({0, 0, 2}), nlohmann::json::array({0, 4, 1})}),
+          "a game-log Inverse Image reads its slot and tempered effects, and its reflected talents stay on their cells");
+    log.replace(log.find("1224626041"), 10, "1224626043");
+    log.replace(log.find("[-100.0]", log.find("1224626043")), 8, "[63.0]");
+    const gamelog::Character c = import(log);
+    check(c.talents.is_array() && c.talents.size() == 1 && c.talents[0]["inverse"].value("medium", 0.0) == 63.0 &&
+              c.talents[0]["inverse"].value("legendary", 0.0) == 50.0,
+          "a game-log Inverse Image reads its affixes whatever their tier digit");
+}
+
 void checkFourthTrait(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga, std::size_t picked) {
     nlohmann::json four = youga;
     HeroEditor fourth(game.traits, data.crafting);
@@ -4714,14 +4745,10 @@ int main(int argc, char* argv[]) {
                 "+playerData+HeroPurchaseId [8003]\n"
                 "|          +Level [99]\n"
                 "|          +HeroId [1300]\n";
-            const auto inverseChar = gamelog::importCharacter(inverseLog, skillJson, boards, readJson(json / "hero_traits.json"),
-                                                              readJson(json / "item_ids.json"), data.prisms);
-            const nlohmann::json inversePage =
-                inverseChar.talents.is_array() && inverseChar.talents.size() == 1 ? inverseChar.talents[0] : nlohmann::json();
-            check(inversePage.is_object() && !inversePage.contains("prism") &&
-                      inversePage["inverse"] == nlohmann::json({{"slot", {5, 0}}, {"micro", -100.0}, {"medium", -100.0}, {"legendary", 50.0}}) &&
-                      inversePage["nodes"] == nlohmann::json::array({nlohmann::json::array({0, 0, 2}), nlohmann::json::array({0, 4, 1})}),
-                  "a game-log Inverse Image reads its slot and tempered effects, and its reflected talents stay on their cells");
+            checkCanvasTierLines(readJson(json / "skills.json"));
+            checkInverseImport(inverseLog, [&](const std::string& log) {
+                return gamelog::importCharacter(log, skillJson, boards, readJson(json / "hero_traits.json"), readJson(json / "item_ids.json"), data.prisms);
+            });
             // Cut after 30 talents (the owner's Elementalist page): the reflected cell at column 1, row 4, where the board
             // has no node, is named for checking.
             std::string cutLog = inverseLog;

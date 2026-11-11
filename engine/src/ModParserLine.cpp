@@ -630,6 +630,13 @@ TOB_NOINLINE bool readLeadingClauses(std::string& s, ParseResult& result, const 
         conditions.push_back({"", true, "auras", 2.0});
         s = trim(m.prefix().str());
     }
+    // Precise: Concentrated: "The supported skill +35% Aura Effect when the character is affected by no more than 2
+    // Auras": the build's Aura count (load/Skills.cpp, Config "auras"), as Vow's Grasp's.
+    static const Re kAtMostAuras = re(R"( when the character is affected by no more than (\d+) auras?$)");
+    if (rxSearch(s, m, kAtMostAuras)) {
+        conditions.push_back({"", true, "auras", std::stod(m[1].str()) + 1.0});
+        s = trim(m.prefix().str());
+    }
     // Strayed Healer's Waistguard (owner, 2026-11-05): true unless the build has a Restoration Skill (Build.cpp).
     static const Re kNoRestoration = re(R"( if you haven't used any restoration skills recently$)");
     if (rxSearch(s, m, kNoRestoration)) {

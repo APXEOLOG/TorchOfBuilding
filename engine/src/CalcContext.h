@@ -233,6 +233,8 @@ struct CalcContext {
     void waveBursts();
     void spellBurst();
     void spellBurstTiming();
+    void squidnovaSource();
+    void squidnovaBuff();
     void burstCritRating();
     void burstCasts();
     double otherUses();
@@ -414,7 +416,8 @@ struct CalcContext {
     void ignite();
     void ailmentsOnEnemy();
     bool skillNumbs{};             // a skill of yours Numbs the dummy (ailmentsOnEnemy)
-    double felineNumbStacks{};     // Feline Figure's own stacks held, with Charging Equation
+    double felineNumbStacks{};
+    double ownNumbStacks{};        // the stacks this skill's own lines keep up (otherNumbStacks)     // Feline Figure's own stacks held, with Charging Equation
     bool dealsLightning{};         // the skill's damage is or becomes Lightning
     double otherNumbStacks();
     void numbed();
@@ -488,6 +491,7 @@ struct CalcContext {
     void projectileHits();
     double recalledPasses();
     void forkingThunder();
+    void castsRecently();
 
     // --- ShadowStrike.cpp -----------------------------------------------------------------------------------
     double shadowShare = 0.0;   // the Shadows' part of a cast's damage (for Mirage)
@@ -598,6 +602,7 @@ struct CalcContext {
 
     // --- BonusShares.cpp ------------------------------------------------------------------------------------
     void bonusShares();
+    void rhythmMovement();
     void projectileSpeedShares();
 
     // --- Anger.cpp ------------------------------------------------------------------------------------------
@@ -616,6 +621,7 @@ struct CalcContext {
 
     // --- Sheet.cpp ------------------------------------------------------------------------------------------
     void fillSheet();
+    void spellSheetRanges();   // r.sheetRanges for a spell
 };
 
 } // namespace tob::calc

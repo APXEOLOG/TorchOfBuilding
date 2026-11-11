@@ -684,7 +684,8 @@ TOB_NOINLINE void addDebuffAndStatRules(std::vector<Rule>& r) {
     // Spell Burst: full recharge 2 s / charge speed; Max Spell Burst = casts per activation.
     for (ModType t : {ModType::Additional, ModType::Increased})
         r.push_back(qualifiedRule("spell burst charge speed", "SpellBurstChargeSpeed", t));
-    r.push_back(Rule{re(std::string("^") + kNum + " max spell burst$"),
+    // Squiddle: "+1 to Max Spell Burst when having Squidnova" too.
+    r.push_back(Rule{re(std::string("^") + kNum + " (?:to )?max spell burst$"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          out.push_back(make("MaxSpellBurst", ModType::Base, std::stod(m[1].str())));
                          return true;
@@ -697,6 +698,19 @@ TOB_NOINLINE void addDebuffAndStatRules(std::vector<Rule>& r) {
                          return true;
                      }});
 
+    // Squiddle (owner, 2026-11-11): "Consuming Spell Burst with at least 4 stack(s) of Max Spell Burst grants 1 stack of
+    // Squidnova", a 10 s buff of +16% additional Hit Damage for skills cast by Spell Burst; "+50% Squidnova Effect" scales
+    // it. SpellBurst.cpp squidnova.
+    r.push_back(Rule{re(R"(^consuming spell burst with at least (\d+) stacks?(?:\(s\))? of max spell burst grants \d+ stacks? of squidnova$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("SquidnovaSource", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(std::string("^") + kNum + "% squidnova effect$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("SquidnovaEffect", ModType::Increased, std::stod(m[1].str())));
+                         return true;
+                     }});
     // "+60% Demolisher Charge Restoration Speed when wielding a hammer" (Kismet: War Hammer): the whole-line rule's stat
     // (ModParserWholeBlessings.cpp) with its condition taken off.
     r.push_back(Rule{re(std::string("^") + kNum + R"(% demolisher charge (?:restoration|recovery) speed$)"),

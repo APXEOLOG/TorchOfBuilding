@@ -243,6 +243,15 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
                          out.push_back(make("TriggerEvery", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
+    // Rhythm: "The next skill triggered by the supported skill +3% additional damage for every 1m of movement made during
+    // the trigger interval, up to +20%" (BonusShares.cpp rhythmMovement; the cap in the group).
+    r.push_back(Rule{re(R"(^the next skill triggered by the supported skill \+?([\d.]+)% additional damage for every 1 ?m of movement made during the trigger interval, up to \+?([\d.]+)%\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("RhythmMoveDamage", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
     // Moto's Order Calling: "The cooldown of Modularization Skills is reduced to 0.1s" (the Modules' 4 s, owner
     // 2026-11-04).
     r.push_back(Rule{re(R"(^the cooldown of modularization skills is reduced to ([\d.]+) ?s$)"),

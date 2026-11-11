@@ -369,6 +369,17 @@ struct BuildState {
     // (and the build's main skill, in another skill's pass) are used too. Each is the build with that skill worked out,
     // for its casts a second (SkillDps). Empty without such a line, and in these passes themselves.
     std::vector<std::shared_ptr<const BuildState>> otherSkillUses;
+    // The Numbed stacks each other skill ticked for Full DPS keeps on the enemy by its own lines (its card and supports:
+    // Thunder Spike's True Body, Thunder Spike: Numb), at that skill's own strength a stack (Thunder Spike: Tremble raises
+    // only its own stacks; owner, 2026-11-11). Worked out once when the build loads, each in its own calculation; every
+    // calculation adds them to the dummy's Numbed (Ailments.cpp numbed).
+    struct PublishedNumbed {
+        std::string skill;
+        double stacks = 0.0;
+        double perStack = 0.0;   // % additional damage taken a stack
+        bool lightningOnly = true;
+    };
+    std::vector<PublishedNumbed> fullDpsNumbed;
     struct Magi {
         // A Spirit Magus with an Empower Skill's Growth (Nourishment of Life), which drops when it runs out (owner,
         // 2026-11-04): this state is the build with it down, and the DPS is averaged over the time up and down. An average

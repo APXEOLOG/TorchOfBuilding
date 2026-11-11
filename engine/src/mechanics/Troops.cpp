@@ -523,10 +523,10 @@ void CalcContext::troopSkillMods() {
         const MainSkill::MinionSkill& ms = s.minions.skills[i];
         if (!ms.selfDestruct) continue;
         const EvalContext mc = skillCtx(ms);
-        const double plain = troopDb.sum(ModType::Increased, {"AttackSpeed", "Speed"}, mc);
-        Mod inc = builtin("Damage", ModType::Increased, share * plain, "Essential Speed");
-        inc.requiredTags = troopTags;
-        skillDbs[i].add(std::move(inc));
+        const double speedInc = troopDb.sum(ModType::Increased, {"AttackSpeed", "Speed"}, mc);
+        Mod speedDamage = builtin("Damage", ModType::Increased, share * speedInc, "Essential Speed");
+        speedDamage.requiredTags = troopTags;
+        skillDbs[i].add(std::move(speedDamage));
         double more = 1.0;
         for (const Mod& m : troopDb.mods())
             if (m.type == ModType::Additional && (m.stat == "AttackSpeed" || m.stat == "Speed") && troopDb.applies(m, mc)) {
@@ -536,7 +536,7 @@ void CalcContext::troopSkillMods() {
                 skillDbs[i].add(std::move(extra));
             }
         r.breakdown.add("Troops", std::format("Essential Speed: +{:.3g}% Self-Destruct Damage from +{:g}% Attack Speed, x{:.3f} from the "
-                                              "additional ones", share * plain, plain, more));
+                                              "additional ones", share * speedInc, speedInc, more));
     }
 }
 

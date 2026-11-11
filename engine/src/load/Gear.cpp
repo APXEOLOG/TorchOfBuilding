@@ -238,6 +238,11 @@ void LoadContext::wornGear() {
             } else if (std::regex_match(text, dm, kDirgeAndLine) && data.keystone(dm[1].str())) {
                 expanded = *data.keystone(dm[1].str());
                 expanded.push_back(dm[2].str());
+            } else if (static const std::regex kAndGains(R"(^(.+)\. Gains (.+)$)");
+                       std::regex_match(text, dm, kAndGains) && data.keystone(dm[2].str())) {
+                // Law of Greed: "Seals 10% Max Mana. Gains Insatiable Greed": the line, then the named effect's lines.
+                expanded.push_back(dm[1].str());
+                for (const auto& k : *data.keystone(dm[2].str())) expanded.push_back(k);
             } else if (const std::size_t bar = text.find(" | "); bar != std::string::npos && data.keystone(text.substr(0, bar))) {
                 // A named effect with a line joined on ("Stray Bird | +50% additional Returning Projectile Damage").
                 expanded = *data.keystone(text.substr(0, bar));
@@ -278,10 +283,11 @@ void LoadContext::wornGear() {
             }
         }
         if (isWeaponSlot(slot)) loadWeaponItem(b, lines, slot, source);
-        else {
-            addLines(b, lines, source);
+        else addLines(b, lines, source);
+        {
             // "+120 gear Energy Shield" lines are local (owner): the item's Energy Shield is their sum x (1 + its own
-            // "+X% gear Energy Shield"), added to Max Energy Shield like a flat line.
+            // "+X% gear Energy Shield"), added to Max Energy Shield like a flat line. An Off Hand shield's too
+            // (Killer_Sage_forking's sheet, 2026-11-11: its Magic Shield's +146 was left out).
             double flat = 0.0, pct = 0.0;
             for (const auto& l : lines)
                 for (const Mod& m : parseModLine(l.get<std::string>(), source).mods)

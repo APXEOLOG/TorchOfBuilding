@@ -2971,6 +2971,16 @@ std::vector<std::string> cardTextLines(const nlohmann::json& card) {
     return out;
 }
 
+// A tier's lines one by one: tlidb's tier cell joins a support's lines with " | " (Forking Thunder: Swift Bolt's damage
+// and Projectile Speed lines).
+std::vector<std::string> tierLines(const nlohmann::json& tier) {
+    std::vector<std::string> out;
+    for (const auto& l : tier.value("lines", nlohmann::json::array()))
+        for (const QString& part : qs(l.get<std::string>()).split(QStringLiteral(" | ")))
+            if (!part.trimmed().isEmpty()) out.push_back(part.trimmed().toStdString());
+    return out;
+}
+
 // A line with its numbers and ranges blanked, to match a line across tiers.
 QString lineShape(const std::string& line) {
     static const QRegularExpression number(QStringLiteral("\\(\\s*-?[\\d.]+\\s*[–-]\\s*-?[\\d.]+\\s*\\)|-?[\\d.]+"));
@@ -2989,9 +2999,9 @@ std::vector<std::string> canvasLines(const nlohmann::json& card, const std::stri
     // The tier's lines replace the card text's lines of the same shape (its rolled ones); the rest stay.
     std::vector<std::string> rolled;
     QSet<QString> shapes;
-    for (const auto& l : (*picked)["lines"]) {
-        rolled.push_back(l.get<std::string>());
-        shapes.insert(lineShape(l.get<std::string>()));
+    for (const std::string& l : tierLines(*picked)) {
+        rolled.push_back(l);
+        shapes.insert(lineShape(l));
     }
     std::vector<std::string> out;
     for (const auto& l : text)
@@ -3006,8 +3016,8 @@ std::string canvasTier(const nlohmann::json& card, const nlohmann::json& sup) {
     if (sup.contains("tier")) return sup.value("tier", "");
     const std::vector<std::string> text = cardTextLines(card);
     for (const auto& t : tiers)
-        for (const auto& l : t["lines"])
-            if (std::find(text.begin(), text.end(), l.get<std::string>()) != text.end()) return t.value("tier", "");
+        for (const std::string& l : tierLines(t))
+            if (std::find(text.begin(), text.end(), l) != text.end()) return t.value("tier", "");
     return tiers.back().value("tier", "");
 }
 
@@ -3037,7 +3047,7 @@ SkillCard::Roll supportRollOf(const nlohmann::json& skillData, const nlohmann::j
         QSet<QString> shapes;
         for (const auto& t : card->value("tiers", nlohmann::json::array()))
             if (t.value("tier", "") == tier)
-                for (const auto& l : t["lines"]) shapes.insert(lineShape(l.get<std::string>()));
+                for (const std::string& l : tierLines(t)) shapes.insert(lineShape(l));
         const QString starLine = lineShape("+20% additional damage for the supported skill");
         QStringList saved;
         for (const auto& l : sup.value("lines", nlohmann::json::array()))

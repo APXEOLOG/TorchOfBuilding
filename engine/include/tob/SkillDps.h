@@ -218,7 +218,10 @@ struct SkillDpsResult {
     double baptismDps = 0.0;    // Rosa's Mercury Baptism: the recorded share of Elemental attack hits, as True Damage
     double realmUptime = 0.0;   // Rosa's Realm of Mercury: share of the time it is up
     std::vector<float> mercuryCycle;   // Mercury Pts each frame (1/30 s) of one cycle from a Mystic phase's start (Dummy row)
-    double mercuryPtsHeld = 0.0, mercuryPtsMax = 0.0;   // their time-average (what the calculation used) and the max
+    double mercuryPtsHeld = 0.0, mercuryPtsMax = 0.0;
+    // The Numbed stacks this skill's own lines keep on the enemy, and their strength a stack (BuildState::fullDpsNumbed).
+    double ownNumbStacks = 0.0, ownNumbPerStack = 0.0;
+    bool ownNumbLightningOnly = true;   // their time-average (what the calculation used) and the max
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps
     // Rehan's Anger: Burst's DPS (for Berserk's share of the time, in dps), its cooldown (s) and Bursts a second while

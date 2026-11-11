@@ -98,6 +98,11 @@ TEST_CASE("Sealed Mana: card % x supports' Mana Cost Multipliers / Sealed Mana C
     const nlohmann::json costly = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}}}}};
     CHECK(run(costly).sealedManaPercent == Approx(50 * 1.1 / 0.8));
     CHECK(run(costly, {"+25% Sealed Mana Compensation"}).sealedManaPercent == Approx(50 * 1.1 / 1.05));
+    // A seal from gear (Law of Greed, 2026-11-11) adds to the skills' seals, as its own row; compensation does not lower it.
+    CHECK(run(bare, {"Seals 10% Max Mana"}).sealedManaPercent == Approx(60));
+    CHECK(run(bare, {"Seals 10% Max Mana", "+25% Sealed Mana Compensation"}).sealedManaPercent == Approx(50 / 1.25 + 10));
+    CHECK(run(bare, {"Seals 10% Max Life"}).sealedLifePercent == Approx(10));
+    CHECK(run(bare, {"Seals 10% Max Mana"}).seals.back().percent == Approx(10));
     // Two seals add up, to at most 100%.
     nlohmann::json two = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}}}}, {{"name", "Test Ward"}}};
     CHECK(run(two).sealedManaPercent == Approx(100));
@@ -178,6 +183,19 @@ TEST_CASE("Defences: Armor, Evasion, resistances and Block by the tlidb manual's
     CHECK(evasion.evadeChance ==
           Approx(1.0 - 680 * 1.15 / (680 + 0.5 * std::pow((2 * 99 + 1000) * 1.5, 0.75))));
     CHECK(run({"+100000000 Evasion"}).evadeChance == Approx(0.75));
+    // Marksman's "+1% Evasion per 24 Dexterity" reads the Dexterity, and "+39% Defense" raises Armor, Evasion and Energy
+    // Shield (owner, 2026-11-10; Killer_Sage_forking's sheet, 2026-11-11: both read nothing before).
+    const double plain = run({"+1000 gear Evasion", "+2400 Dexterity"}).evasion;
+    CHECK(run({"+1000 gear Evasion", "+2400 Dexterity", "+1% Evasion per 24 Dexterity"}).evasion == Approx(plain * 2.0).epsilon(0.01));
+    const Defences defense = run({"+1000 Armor", "+1000 Evasion", "+1000 Max Energy Shield", "+39% Defense"});
+    CHECK(defense.armor == Approx(1000 * 1.39));
+    CHECK(defense.evasion == Approx((2 * 99 + 1000) * 1.39));
+    CHECK(defense.maxEnergyShield == Approx(1000 * 1.39));
+    // An Off Hand shield's "+146 gear Energy Shield" counts as any other item's (it was left out in the Off Hand).
+    nlohmann::json shielded = attackBuild(false, false);
+    shielded["items"].push_back({{"slot", "Off Hand"}, {"name", "Test Shield"}, {"lines", {"+146 gear Energy Shield"}}});
+    CHECK(calculateDefences(loadBuild(attackData(), shielded)).maxEnergyShield ==
+          Approx(calculateDefences(loadBuild(attackData(), attackBuild(false, false))).maxEnergyShield + 146));
     CHECK(run({}).evadeChance == 0.0);   // too little Evasion evades nothing
     // Resistances: Elemental counts for all three; the effective one stops at the max (60% + lines, at most 90%).
     const Defences res = run({"+40% Elemental Resistance", "+30% Fire and Cold Resistance", "+20% Elemental and Erosion Resistance",

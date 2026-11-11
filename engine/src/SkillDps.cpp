@@ -84,7 +84,7 @@ bool isModelledStat(std::string_view stat) {
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
         // Defences (Defence.cpp), read by "for every 100 Max Mana" style lines.
-        "MaxLife", "MaxMana", "MaxEnergyShield", "GearEnergyShield", "LifeToEnergyShield", "SealsLife", "NonMainTerraNoDamage", "MaxMercuryPtsPerMana", "MercuryPtsFromMana", "BaptismAttackSpeed", "CostFreeBelowTenthMana", "SpecialScentBottleSlot",
+        "MaxLife", "MaxMana", "MaxEnergyShield", "GearEnergyShield", "LifeToEnergyShield", "SealsLife", "NonMainTerraNoDamage", "MaxMercuryPtsPerMana", "MercuryPtsFromMana", "BaptismAttackSpeed", "CostFreeBelowTenthMana", "SpecialScentBottleSlot", "SquidnovaSource", "SquidnovaEffect", "ElixirChargeRefund", "AttackSpeedToBurstCharge", "GearSealsMana", "GearSealsLife",
         "SealedManaToEnergyShield", "SealedLifeToEnergyShield", "FixedSupportManaMultiplier", "Armor", "Evasion",
         "ArmorNonPhysicalRate", "FireResistance", "ColdResistance", "LightningResistance", "ErosionResistance",
         "MaxFireResistance", "MaxColdResistance", "MaxLightningResistance", "MaxErosionResistance", "BlockRatio",
@@ -116,7 +116,7 @@ bool isModelledStat(std::string_view stat) {
         "MergedUltimateNoCooldown", "UltimateLifeCost", "UltimateBreeze", "WhisperLife", "WhisperInterval", "WhisperCap", "AllMerged",
         "MergedDamagePerMagus", "WarmestPer", "WarmestPerCap", "MergingStream", "SoftStormEvery", "MagiCannotUseUltimate",
         "BlowingPer", "BlowingPerCap", "ReconjuringRegen", "SavageGrowthUses", "SavageGrowthSeconds", "SavageGrowthFrom", "SavageGrowthTo", "NurturingRegenShare", "LifeRegenPct", "LifeRegenFlat", "LifeRegenSpeed",
-        "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
+        "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "RhythmMoveDamage", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
@@ -184,6 +184,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     blur();   // Buffs.cpp
     playerBuffs();   // Buffs.cpp
     bonusShares();   // BonusShares.cpp
+    rhythmMovement();   // BonusShares.cpp
     hasten();   // Buffs.cpp
     angerBurst();   // Anger.cpp
     if (build.vendetta.cooldown > 0.0) vendettaSting();   // Vendetta.cpp
@@ -238,10 +239,13 @@ SkillDpsResult calc::CalcContext::runSteps() {
     trueFlame();   // Ailments.cpp
     if ((s.tags & bit(SkillTag::Attack)) && !build.weapons.empty()) return attackDps();   // Attacks.cpp
     spellBurst();   // SpellBurst.cpp
+    if (bursts) squidnovaSource();   // SpellBurst.cpp
     if (bursts) spellBurstTiming();   // SpellBurst.cpp
+    if (bursts) squidnovaBuff();   // SpellBurst.cpp
     contingencyMachines();   // Escapist.cpp
     burstCritRating();   // SpellBurst.cpp
     forkingThunder();   // Projectiles.cpp
+    castsRecently();   // Projectiles.cpp
     spellHit();   // Hit.cpp
     hitPortions();   // Hit.cpp
     spellCrit();   // Hit.cpp

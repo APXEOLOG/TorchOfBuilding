@@ -139,6 +139,12 @@ void CalcContext::varResolver() {
         // "per stack of Blessing" (Gauze of Phantom Sin): every Blessing you hold.
         if (name == "stack of blessing")
             return cfg.var("focus blessing").value_or(0.0) + cfg.var("agility blessing").value_or(0.0) + cfg.var("tenacity blessing").value_or(0.0);
+        // "+1% damage per 12 stats" (a Vorax Neck graft): the three attributes added together, as Void Embankment's
+        // "per 40 stats" (owner, 2026-11-06; Defence.cpp sets it for the defences).
+        if (name == "stats") {
+            if (const auto set = cfg.var(name)) return *set;
+            return db.varValue("strength", ctx) + db.varValue("dexterity", ctx) + db.varValue("intelligence", ctx);
+        }
         // "+5 Max Life per 1 levels" (Born in Fire): the character's level.
         if (name == "character level") return cfg.var(name).value_or(static_cast<double>(build.characterLevel));
         // "+1% Fire Damage per 12 Strength": the character's attribute after its bonuses.
@@ -320,7 +326,8 @@ void CalcContext::recentRamps(SkillDpsResult& out) {
         "hits recently", "mana consumed recently", "life consumed recently", "life points consumed recently",
         "elixir skills cast recently", "projectiles generated recently", "mobility skills cast recently",
         "explosions recently", "warcries cast recently", "cold pulse hits recently", "double damage hits recently",
-        "focus pts gained recently", "follower steep strikes recently", "follower sweep slashes recently"};
+        "focus pts gained recently", "follower steep strikes recently", "follower sweep slashes recently",
+        "skill casts recently"};
     for (const char* name : kAmounts) {
         const auto v = cfg.var(name);
         if (!v || *v <= 0.0 || *v > 1e12 || !readsVar(name)) continue;

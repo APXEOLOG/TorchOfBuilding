@@ -123,6 +123,23 @@ TEST_CASE("Character sheet totals match the DPS calculation and list their sourc
     for (const SheetStat& s : r.sheet) CHECK(s.value != "0%");
 }
 
+TEST_CASE("A spell's sheet shows its damage range, whole and by type (2026-11-11)") {
+    auto rangeRow = [](const SkillDpsResult& r, const std::string& name) {
+        for (const SheetStat& s : r.sheet)
+            if (s.name == name) return s.value;
+        return std::string("missing");
+    };
+    const SkillDpsResult plain = skillWith("Test Spark", {});
+    const SkillDpsResult doubled = skillWith("Test Spark", {"+100% damage", "-50% additional min damage"});
+    CHECK(rangeRow(plain, "Total Spell Damage") == rangeRow(plain, "Lightning Spell Damage"));
+    CHECK(rangeRow(plain, "Total Spell Damage") != "missing");
+    const DamageRange& a = plain.sheetRanges[index(DamageType::Lightning)];
+    const DamageRange& b = doubled.sheetRanges[index(DamageType::Lightning)];
+    CHECK(b.min == Approx(a.min));   // x2 increased, x0.5 to the min
+    CHECK(b.max == Approx(a.max * 2.0));
+    CHECK(rangeRow(plain, "Cold Spell Damage") == "missing");
+}
+
 TEST_CASE("Lewis's Youga build: every line parses") {
     BuildState b = loadBuild(gameData(), youga3Lewis());
     int failures = 0;

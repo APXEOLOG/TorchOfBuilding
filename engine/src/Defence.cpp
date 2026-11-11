@@ -31,6 +31,19 @@ double scaled(const ModDB& db, const char* stat, double base, const EvalContext&
            db.more({stat}, ctx);
 }
 
+// The Config with the three attributes and their sum ("per 40 stats", owner 2026-11-06) set where it leaves them unset.
+Config withAttributes(const ModDB& db, Config config) {
+    const EvalContext plain{0, 0, &config, "", nullptr};
+    double sum = 0.0;
+    for (const auto& [var, stat] : {std::pair{"strength", "Strength"}, {"dexterity", "Dexterity"}, {"intelligence", "Intelligence"}}) {
+        const double value = scaled(db, stat, 0.0, plain);
+        sum += value;
+        if (!config.var(var)) config.vars[var] = value;
+    }
+    if (!config.var("stats")) config.vars["stats"] = sum;
+    return config;
+}
+
 } // namespace
 
 std::vector<std::string> namedCompensationStats(const std::string& skillName) {
@@ -71,7 +84,10 @@ double lifeRegeneration(const ModDB& db, const EvalContext& ctx, double maxLife)
 Defences calculateDefences(const BuildState& build) {
     Defences d;
     const ModDB& db = build.mods;
-    const EvalContext ctx{0, 0, &build.config, "", nullptr};
+    // "+1% Evasion per 24 Dexterity" (Marksman): the attributes after their bonuses, as the DPS reads them
+    // (Context.cpp); they read 0 here before (Killer_Sage_forking's sheet, 2026-11-11).
+    const Config config = withAttributes(db, build.config);
+    const EvalContext ctx{0, 0, &config, "", nullptr};
     const double levels = std::max(0, build.characterLevel - 1);
 
     d.maxLife = scaled(db, "MaxLife", kBaseLife + kLifePerLevel * levels, ctx);
@@ -80,7 +96,7 @@ Defences calculateDefences(const BuildState& build) {
     const double fixedMultiplier = db.sum(ModType::Base, {"FixedSupportManaMultiplier"}, ctx);
 
     for (const BuildState::SealedSkill& s : build.sealedSkills) {
-        const EvalContext skillCtx{s.tags, 0, &build.config, s.name, nullptr};
+        const EvalContext skillCtx{s.tags, 0, &config, s.name, nullptr};
         double multiplier = 1.0;
         for (double m : s.supportMultipliers) multiplier *= fixedMultiplier > 0.0 ? fixedMultiplier / 100.0 : m;
         const std::vector<std::string> named = namedCompensationStats(s.name);
@@ -93,6 +109,12 @@ Defences calculateDefences(const BuildState& build) {
         d.seals.push_back({s.name, percent, life});
         (life ? d.sealedLifePercent : d.sealedManaPercent) += percent;
     }
+    // Seals from gear (Law of Greed), each source its own row.
+    for (const auto& [stat, life] : {std::pair{"GearSealsMana", false}, {"GearSealsLife", true}})
+        for (const auto& c : db.contributions(ModType::Base, {stat}, ctx)) {
+            d.seals.push_back({c.mod->source, c.value, life});
+            (life ? d.sealedLifePercent : d.sealedManaPercent) += c.value;
+        }
     d.manaSealNeeded = d.sealedManaPercent;
     d.lifeSealNeeded = d.sealedLifePercent;
     d.sealedManaPercent = std::min(d.sealedManaPercent, 100.0);
@@ -130,12 +152,9 @@ Defences calculateDefences(const BuildState& build) {
     d.avoidChance = std::clamp(db.sum(ModType::Base, {"AvoidDamage"}, ctx) / 100.0, 0.0, kAvoidCap);
 
     // "0.5% Elemental Resistance per 3000 Armor" reads the Armor and Evasion above.
-    Config withDefences = build.config;
+    Config withDefences = config;
     if (!withDefences.var("armor")) withDefences.vars["armor"] = d.armor;
     if (!withDefences.var("evasion")) withDefences.vars["evasion"] = d.evasion;
-    // Void Embankment's "per 40 stats": the three attributes added together (owner, 2026-11-06).
-    if (!withDefences.var("stats"))
-        withDefences.vars["stats"] = scaled(db, "Strength", 0.0, ctx) + scaled(db, "Dexterity", 0.0, ctx) + scaled(db, "Intelligence", 0.0, ctx);
     const EvalContext resistCtx{0, 0, &withDefences, "", nullptr};
     auto resistance = [&](const char* kind) {
         Defences::Resistance r;
@@ -175,7 +194,7 @@ Defences calculateDefences(const BuildState& build) {
     if (const Mod* set = db.findOverride("BlockRatio", ctx)) d.blockRatio = std::clamp(set->value, 0.0, maxRatio);   // Last Stand
 
     // EHP. Lines that read the character's defences ("when having at least 50000 Armor") see the values above.
-    Config cfg = build.config;
+    Config cfg = config;
     for (const auto& [var, value] : {std::pair{"armor", d.armor}, {"evasion", d.evasion}, {"max life", d.maxLife},
                                      {"max mana", d.maxMana}, {"max energy shield", d.maxEnergyShield},
                                      {"block ratio", d.blockRatio}})

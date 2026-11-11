@@ -532,6 +532,8 @@ void CalcContext::attackRate() {
     // An attack only a trigger casts (a Focus strike, Build.cpp): the trigger's rate, whatever the Attack Speed.
     if (const auto rate = build.config.var("triggered casts per second")) {
         r.castsPerSecond = std::min(kMaxActionsPerSecond, *rate);
+        // The damage below reads the attack rate: the trigger's (Rhythm, owner 2026-11-11: never attacked by hand).
+        if (r.multistrikeAttacks > 0.0) attacksPerSecond = r.castsPerSecond * msTime / r.multistrikeAttacks;
         r.breakdown.add("Speed", std::format("Cast only by its trigger: {:.3g} a second", r.castsPerSecond));
     }
     // Mirage (owner): the Shadows alone attack once per interval, shortened by the skill's Attack Speed bonuses.

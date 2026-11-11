@@ -93,11 +93,23 @@ TOB_NOINLINE std::pair<double, double> CalcContext::burstTiming(double extraMore
     double characterCastInc = 0.0;
     for (const auto& c : db.contributions(ModType::Increased, {"CastSpeed", "Speed"}, ctx))
         if (characterOnly(*c.mod)) characterCastInc += c.value;
-    double recharge =
-        kSpellBurstRechargeSeconds /
-        ((1.0 + (db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) + castShare * characterCastInc) / 100.0) *
-         db.more({"SpellBurstChargeSpeed"}, ctx) * extraMore *
-         (1.0 + castShare * (db.more({"CastSpeed", "Speed"}, ctx, characterOnly) - 1.0)));
+    // Insatiable Greed: a share of the character's increased Attack Speed bonuses too (as Play Safe's, the character's
+    // own: ASSUMED for Attack Speed).
+    const double attackShare = base("AttackSpeedToBurstCharge") / 100.0;
+    double characterAttackInc = 0.0;
+    if (attackShare > 0.0)
+        for (const auto& c : db.contributions(ModType::Increased, {"AttackSpeed", "Speed"}, ctx))
+            if (characterOnly(*c.mod)) characterAttackInc += c.value;
+    const double chargeInc = db.sum(ModType::Increased, {"SpellBurstChargeSpeed"}, ctx) + attackShare * characterAttackInc;
+    const double chargeMore = db.more({"SpellBurstChargeSpeed"}, ctx) * extraMore;
+    const double castMore = 1.0 + castShare * (db.more({"CastSpeed", "Speed"}, ctx, characterOnly) - 1.0);
+    double recharge = kSpellBurstRechargeSeconds /
+                      ((1.0 + (chargeInc + castShare * characterCastInc) / 100.0) * chargeMore * castMore);
+    if (extraMore == 1.0)
+        r.breakdown.add("Spell Burst", std::format("Charge Speed: +{:.4g}% increased (+{:.4g}% of it from Cast Speed, +{:.4g}% from Attack "
+                                                   "Speed), x{:.4g} additional, x{:.4g} from additional Cast Speed: a full charge in {:.3f} s",
+                                                   chargeInc + castShare * characterCastInc, castShare * characterCastInc,
+                                                   attackShare * characterAttackInc, chargeMore, castMore, recharge));
     double casts = r.castsPerSecond;
     // "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill" adds charge on top of
     // the recharge (owner, 2026-10-30). ASSUMED: every cast rolls it, and charge comes in evenly: the stacks fill
@@ -150,6 +162,31 @@ void CalcContext::spellBurstTiming() {
     r.castsPerSecond = casts;
     castsPerBurst = std::max(1.0, std::ceil(burstRecharge * r.castsPerSecond - 1e-9));
     r.spellBurstsPerSecond = r.castsPerSecond / castsPerBurst;
+}
+
+// Squidnova (Squiddle; owner, 2026-11-11): consuming Spell Burst with at least N Max Spell Burst grants it, a 10 s buff
+// of +16% additional Hit Damage for skills cast by Spell Burst. Its "when having Squidnova" lines (+1 Max Spell Burst)
+// follow the Config switch "squidnova", on by itself when the build bursts with enough Max Spell Burst (before
+// Squidnova's own +1).
+void CalcContext::squidnovaSource() {
+    const double need = base("SquidnovaSource");
+    if (need <= 0.0) return;
+    const bool off = cfg.flags.contains("squidnova") && !cfg.flag("squidnova");
+    if (!off && std::floor(base("MaxSpellBurst")) >= need) cfg.flags["squidnova"] = true;
+}
+
+// Its buff, up while a burst comes at least every 10 s (ASSUMED: each burst refreshes it); "Squidnova Effect" scales the
+// 16% (ASSUMED: as Increased).
+void CalcContext::squidnovaBuff() {
+    if (base("SquidnovaSource") <= 0.0 || !cfg.flag("squidnova")) return;
+    constexpr double kSquidnovaSeconds = 10.0, kSquidnovaDamage = 16.0;
+    const double uptime = std::min(1.0, kSquidnovaSeconds * r.spellBurstsPerSecond);
+    const double value = kSquidnovaDamage * (1.0 + db.sum(ModType::Increased, {"SquidnovaEffect"}, ctx) / 100.0);
+    Mod buff = builtin("HitDamage", ModType::Additional, value * uptime, "Squidnova");
+    buff.conditions.push_back({"cast by spell burst"});
+    db.add(std::move(buff));
+    r.breakdown.add("Spell Burst", std::format("Squidnova: +{:.3g}% additional Hit Damage for skills cast by Spell Burst, up {:.0f}% of the "
+                                               "time", value, uptime * 100.0));
 }
 
 // "When activating Spell Burst, +40% Spell Critical Strike Rating for every 1 Spell Burst Charge stack consumed.

@@ -204,6 +204,41 @@ void collectPrisms(const nlohmann::json& prisms, const nlohmann::json& keystones
 } // namespace
 
 // One build's lines the calculator leaves out: unsupported, or parsed into stats it does not use.
+// --stat impact: each damage-type mod dropped in turn, the DPS worked out again: the ones that change nothing (a count
+// never set, a condition never true, a scope that misses), for finding lines that should add DPS but do not.
+int modImpact(const tob::BuildState& b) {
+    static const std::set<std::string> kDamageStats = {
+        "Damage", "HitDamage", "DamageTaken", "CritRating", "CritDamage", "CritHitDamage", "AttackSpeed", "CastSpeed", "Speed",
+        "Penetration", "ResistancePenetration", "GainAs", "ConvertDamage", "DoubleDamageChance", "DotDamage", "AilmentDamage",
+        "MaxDamage", "MinDamage", "SkillLevel", "AddedDamageMin", "AddedDamageMax", "MaxSpellBurst", "SpellBurstChargeSpeed",
+        "NumbedEffect", "NumbedExtraStacks", "ElixirEffect", "AuraEffect", "CurseEffect", "Dexterity", "Strength",
+        "Intelligence", "ProjectileQuantity", "BaseDamageMin", "BaseDamageMax"};
+    auto dpsOf = [](const tob::BuildState& s) {
+        const tob::SkillDpsResult r = tob::calculateMainSkillDps(s);
+        return r.uncappedDps > 0.0 ? r.uncappedDps : r.dps;
+    };
+    const double full = dpsOf(b);
+    std::cout << "DPS " << full << "\n";
+    const auto& mods = b.mods.mods();
+    for (std::size_t i = 0; i < mods.size(); ++i) {
+        const tob::Mod& m = mods[i];
+        if (!kDamageStats.contains(m.stat) || m.value == 0.0) continue;
+        tob::BuildState without = b;
+        without.mods.mutableMods()[i].value = 0.0;
+        const double d = dpsOf(without);
+        const double change = full > 0.0 ? (full - d) / full * 100.0 : 0.0;
+        std::string when;
+        for (const tob::Condition& c : m.conditions)
+            when += " [" + (c.var.empty() ? (c.negate ? "not " : "") + c.flag : c.var + " >= " + std::to_string(c.atLeast)) + "]";
+        if (m.per) when += " [per " + m.per->var + "]";
+        if (m.requiredTags) when += " [" + tob::tagMaskToString(m.requiredTags) + "]";
+        if (!m.skillScope.empty()) when += " (" + m.skillScope + ")";
+        std::cout << (std::abs(change) < 1e-6 ? "ZERO  " : "      ") << std::format("{:+8.3f}%  ", change) << m.stat << " "
+                  << tob::toString(m.type) << " " << m.value << "  " << m.source << when << "\n";
+    }
+    return 0;
+}
+
 int reportBuild(const std::string& dataDir, const std::string& buildFile, const std::string& stat = {}) {
     const tob::GameData data = tob::GameData::load(dataDir);
     const tob::BuildState b = tob::loadBuildFile(data, buildFile);
@@ -446,6 +481,33 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[1]) == "--parse") return parseLines(argv[2]);
     if (argc == 3 && std::string(argv[1]) == "--parse-vars") return parseLines(argv[2], true);
     if (argc == 4 && std::string(argv[2]) == "--build") return reportBuild(argv[1], argv[3]);
+    if (argc == 6 && std::string(argv[2]) == "--build" && std::string(argv[4]) == "--stat" && std::string(argv[5]) == "impact") {
+        // The main skill, then each other Full DPS part loaded as calculateFullDps loads it.
+        const tob::GameData data = tob::GameData::load(argv[1]);
+        std::ifstream in(argv[3]);
+        const nlohmann::json build = nlohmann::json::parse(in);
+        const nlohmann::json skills = build.value("skills", nlohmann::json::object());
+        const std::string main = skills.value("main", "");
+        std::cout << "== " << main << "\n";
+        modImpact(tob::loadBuild(data, build));
+        nlohmann::json ticked = skills.value("active", nlohmann::json::array());
+        for (nlohmann::json s : skills.value("passive", nlohmann::json::array()))
+            if (s.is_object()) {
+                s["passive"] = true;
+                ticked.push_back(std::move(s));
+            }
+        for (const auto& s : ticked) {
+            const std::string name = s.is_object() ? s.value("name", "") : "";
+            if (!s.is_object() || !s.value("full_dps", false) || name.empty() || name == main) continue;
+            nlohmann::json other = build;
+            other["skills"]["main"] = name;
+            if (s.value("passive", false)) other["skills"]["active"].push_back(s);
+            other["skills"]["real_main"] = main;
+            std::cout << "== " << name << " (Full DPS)\n";
+            modImpact(tob::loadBuild(data, other));
+        }
+        return 0;
+    }
     if (argc == 6 && std::string(argv[2]) == "--build" && std::string(argv[4]) == "--stat")
         return reportBuild(argv[1], argv[3], argv[5]);
     if (argc < 3 || std::string(argv[2]).starts_with("--")) {   // an unknown option is not an output file name

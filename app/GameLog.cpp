@@ -733,6 +733,17 @@ nlohmann::json prismOf(const Node& prismInfo, const nlohmann::json& prisms, cons
     return prism;
 }
 
+// An Inverse Image's fixed affix: which reflected effect it is, by its id without the last digit (the game's tier digit;
+// the owner's were 1224626021/31/41, Killer_Sage_forking's Medium 63% came in under another). Empty if not one.
+std::string inverseKey(long long id) {
+    switch (id / 10) {
+        case 122462602: return "legendary";
+        case 122462603: return "micro";
+        case 122462604: return "medium";
+        default: return {};
+    }
+}
+
 // `hidden` gets, for a page the log cut off, each left-off talent's cell the board's rules allow points in; it is empty
 // when the page was written in full.
 nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::size_t page, const nlohmann::json& prisms,
@@ -747,7 +758,7 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
     std::optional<std::pair<long long, long long>> inverseSlot;
     if (const Node* prism = info.get("prismInfo"); prism && prism->get("item"))
         for (const Affix& a : affixes(*prism->get("item"), "FixedBaseAffix"))
-            if (a.id == 1224626021 || a.id == 1224626031 || a.id == 1224626041) {
+            if (!inverseKey(a.id).empty()) {
                 inverseItem = prism->get("item");
                 const long long at = toId(prism->val("geniusId"));
                 inverseSlot = std::pair{at / 10000 % 100 - 1, at / 100 % 100 - 1};
@@ -850,9 +861,13 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
     if (inverseItem) {
         nlohmann::json inverse = {{"slot", {inverseSlot->first, inverseSlot->second}}};
         for (const Affix& a : affixes(*inverseItem, "FixedBaseAffix")) {
-            const char* key = a.id == 1224626021 ? "legendary" : a.id == 1224626031 ? "micro" : a.id == 1224626041 ? "medium" : nullptr;
-            if (key && !a.values.empty()) inverse[key] = a.values[0];
+            const std::string key = inverseKey(a.id);
+            if (!key.empty() && !a.values.empty()) inverse[key] = a.values[0];
+            else notes.push_back(name + ": Inverse Image affix " + std::to_string(a.id) + (key.empty() ? " not known" : " has no value") +
+                                 ", left out");
         }
+        for (const char* key : {"micro", "medium", "legendary"})
+            if (!inverse.contains(key)) notes.push_back(name + ": Inverse Image's " + key + " effect not in the log; set it on the page");
         out["inverse"] = inverse;
         return out;
     }
@@ -897,10 +912,21 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
         if (!s.affixIds.empty())
             for (const auto& t : card.value("tiers", nlohmann::json::array()))
                 if (t.value("tier", "") == std::to_string(s.affixIds.front() % 10)) tier = t.value("tier", "");
+        auto joinedFor = [&card](const std::string& t) {
+            std::string joined;
+            for (const auto& l : canvasLines(card, t)) joined += (joined.empty() ? "" : " | ") + l;
+            return joined;
+        };
+        // A roll outside the id's tier range goes to the tier whose range holds it.
+        if (!s.rolls.empty() && !fits(s.rolls, joinedFor(tier)))
+            for (const auto& t : card.value("tiers", nlohmann::json::array()))
+                if (fits(s.rolls, joinedFor(t.value("tier", "")))) {
+                    tier = t.value("tier", "");
+                    break;
+                }
         if (!tier.empty()) e["tier"] = tier;
         const std::vector<std::string> templ = canvasLines(card, tier);
-        std::string joined;
-        for (const auto& t : templ) joined += (joined.empty() ? "" : " | ") + t;
+        const std::string joined = joinedFor(tier);
         const bool read = !s.rolls.empty() && fits(s.rolls, joined);
         if (!read) e["_keep"] = true;   // rolls not read: the build's own, or the top of each range
         const std::vector<double> values = read ? fit(s.rolls, joined) : fit({}, joined);

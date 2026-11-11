@@ -357,6 +357,13 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
                          out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
+    // Medicinal Buildup: "When casting the supported skill, gains 20% of the skill's Charging Progress": each cast gives
+    // back that share of a full charge (owner, 2026-11-11). Elixirs.cpp.
+    r.push_back(Rule{re(R"(^when casting the supported skill, gains ([\d.]+)% of the skill's charging progress$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ElixirChargeRefund", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
     r.push_back(Rule{re(R"(^elixir skills gain ([\d.]+) charging progress every second$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          out.push_back(make("ElixirChargingProgress", ModType::Base, std::stod(m[1].str())));

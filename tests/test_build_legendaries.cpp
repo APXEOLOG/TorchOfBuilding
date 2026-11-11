@@ -1048,6 +1048,10 @@ TEST_CASE("Legendary lines that read a value nothing set (2026-11-07)") {
     const char* lowest = "+1% damage per 16 of the lowest stat";
     const char* stats = "+160 to All Stats";
     CHECK(skillWith("Test Spark", {stats, lowest}).hitDps == Approx(skillWith("Test Spark", {stats}).hitDps * 1.10));
+    // A Vorax Neck graft's "per 12 stats": the three attributes added together, as Void Embankment's (2026-11-11: it read
+    // nothing in the DPS, only the defences set it).
+    CHECK(skillWith("Test Spark", {"+120 Strength", "+120 Dexterity", "+1% damage per 12 stats"}).hitDps ==
+          Approx(skillWith("Test Spark", {"+120 Strength", "+120 Dexterity"}).hitDps * 1.20));
     const char* highest = "+1% additional Elemental Damage for every 30 of the highest stat among Strength, Dexterity, and Intelligence, up to +40%";
     CHECK(skillWith("Test Spark", {"+300 Strength", highest}).hitDps == Approx(skillWith("Test Spark", {"+300 Strength"}).hitDps * 1.10));
     CHECK(skillWith("Test Spark", {"+3000 Strength", highest}).hitDps == Approx(skillWith("Test Spark", {"+3000 Strength"}).hitDps * 1.40));

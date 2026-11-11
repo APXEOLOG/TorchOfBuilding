@@ -34,7 +34,11 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
         if (e.huskProgress > 0.0)
             breakdown.add("Buffs", std::format("{}: Husk, +{:g} Charging Progress per Critical Strike, one per {:g} s",
                                                e.name, e.huskProgress, e.huskInterval));
-        double rate = progress / 15.0;
+        // Medicinal Buildup (owner, 2026-11-11): each cast gives back that share of a full charge, so a cast needs the rest.
+        const double refund = std::clamp(db.sum(ModType::Base, {"ElixirChargeRefund"}, ectx) / 100.0, 0.0, 0.95);
+        double rate = progress / (15.0 * (1.0 - refund));
+        if (refund > 0.0)
+            breakdown.add("Buffs", std::format("{}: each cast gives back {:g}% of a charge", e.name, refund * 100.0));
         if (e.cooldown > 0.0) rate = std::min(rate, 1.0 / e.cooldown);
         casts.push_back(rate);
         totalCasts += rate;

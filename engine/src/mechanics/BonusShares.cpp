@@ -45,6 +45,28 @@ void CalcContext::bonusShares() {
     }
 }
 
+// Rhythm: the triggered cast gets +N% additional damage for every metre moved in the trigger interval, up to its cap.
+// The metres: the player's Base Movement Speed, 6.5 m a second, x (1 + the increased Movement Speed bonuses) x each
+// additional one (tlidb Movement Speed manual, owner 2026-11-11), over the interval. ASSUMED: you move the whole
+// interval unless Config "standing still while attacking" is on, and only whole metres count.
+void CalcContext::rhythmMovement() {
+    constexpr double kBaseMovementSpeed = 6.5;
+    const double every = base("TriggerEvery");
+    if (every <= 0.0 || !cfg.flag("skill triggered") || cfg.flag("standing still while attacking")) return;
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "RhythmMoveDamage" || !db.applies(m, ctx)) continue;
+        const double speed = kBaseMovementSpeed * (1.0 + db.sum(ModType::Increased, {"MovementSpeed"}, ctx) / 100.0) *
+                             db.more({"MovementSpeed"}, ctx);
+        const double metres = speed * every;
+        const double bonus = std::min(std::stod(m.group), m.value * std::floor(metres + 1e-9));
+        const std::string source = m.source;   // db.add may move the mods `m` points into
+        db.add(builtin("Damage", ModType::Additional, bonus, source));
+        r.breakdown.add("Damage", std::format("{}: {:.2f} m/s x {:g} s = {:.2f} m moved a trigger, +{:g}% additional damage", source,
+                                              speed, every, metres, bonus));
+        break;
+    }
+}
+
 // "25% of bonuses to Projectile Speed for this skill (up to 200%) also apply to this skill's additional damage"
 // (Rain of Arrows): the increased Projectile Speed bonuses only, not additional Projectile Speed (owner,
 // 2026-10-28); a support can set the share. ASSUMED: the cap is on the speed bonus counted.

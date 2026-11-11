@@ -295,6 +295,37 @@ TEST_CASE("Spell Burst: full recharge in 2 s, fires on the next cast, casts Max 
     // Charge on each cast adds to the recharge: 3 / (3 / 2 s + 0.5 x 2 casts/s) = 1.2 s, so every 3rd cast bursts.
     CHECK(burst({"+3 Max Spell Burst", "+50% chance to immediately gain 1 stack(s) of Spell Burst Charge when using a skill. Interval: 0.03s"})
               .spellBurstsPerSecond == Approx(2.0 / 3.0));
+    // "For each time it was cast recently" (Forking Thunder: Swift Bolt): the casts of the last 4 s, Spell Burst's
+    // included (owner, 2026-11-11): 2 casts/s alone, 1.5 + 1.5 with 3 Max Spell Burst.
+    const char* recent = "+1% additional damage for each time it was cast recently, up to 20 time(s)";
+    CHECK(burst({recent}).hitDps == Approx(plain.hitDps * 1.08));
+    CHECK(burst({"+3 Max Spell Burst", recent}).hitDps == Approx(three.hitDps * 1.12));
+    CHECK(burst({"+3 Max Spell Burst", "+1% additional damage for each time it was cast recently, up to 8 time(s)"}).hitDps ==
+          Approx(three.hitDps * 1.08));
+    // Insatiable Greed (Law of Greed, tlidb hover, 2026-11-11): 150% of the increased Attack Speed bonuses join Spell Burst
+    // Charge Speed (not the additional ones): +100% -> +150%, a 0.8 s recharge, every 2nd cast bursts.
+    const char* greed = "150% of the bonuses to Attack Speed is also applied to Spell Burst Charge Speed";
+    CHECK(burst({"+3 Max Spell Burst", greed, "+100% Attack Speed"}).spellBurstsPerSecond == Approx(1.0));
+    CHECK(burst({"+3 Max Spell Burst", greed, "+100% additional Attack Speed"}).spellBurstsPerSecond == Approx(0.5));
+    REQUIRE(gameData().keystone("Insatiable Greed") != nullptr);   // "Seals 10% Max Mana. Gains Insatiable Greed" names it
+    {
+        std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
+        nlohmann::json mia = nlohmann::json::parse(in);
+        mia["items"].push_back({{"slot", "Ring 2"}, {"name", "Test Ring"}, {"lines", {"Seals 10% Max Mana. Gains Insatiable Greed"}}});
+        const BuildState st = loadBuild(gameData(), mia);
+        CHECK(std::ranges::any_of(st.mods.mods(), [](const Mod& m) { return m.stat == "AttackSpeedToBurstCharge" && m.value == 150.0; }));
+        CHECK(std::ranges::any_of(st.mods.mods(), [](const Mod& m) { return m.stat == "GearSealsMana" && m.value == 10.0; }));
+    }
+    // Squidnova (Squiddle; owner, 2026-11-11): bursting with at least 4 Max Spell Burst grants it, +16% additional Hit
+    // Damage for skills cast by Spell Burst for 10 s, scaled by Squidnova Effect; its "when having Squidnova" lines count.
+    // +4: 1.5 normal + 2 burst casts a second; the bursts come every 2 s, so it is always up.
+    const char* squid = "Consuming Spell Burst with at least 4 stack(s) of Max Spell Burst grants 1 stack of Squidnova";
+    const SkillDpsResult fourBurst = burst({"+4 Max Spell Burst"});
+    CHECK(burst({"+4 Max Spell Burst", squid}).hitDps == Approx(fourBurst.hitDps * (1.5 + 2 * 1.16) / 3.5));
+    CHECK(burst({"+4 Max Spell Burst", squid, "+50% Squidnova Effect"}).hitDps == Approx(fourBurst.hitDps * (1.5 + 2 * 1.24) / 3.5));
+    CHECK(burst({"+3 Max Spell Burst", squid}).hitDps == Approx(three.hitDps));   // too few to grant it
+    CHECK(burst({"+4 Max Spell Burst", squid, "+1 to Max Spell Burst when having Squidnova"}).spellBurstCasts == 5.0);
+    CHECK(burst({"+4 Max Spell Burst", "+1 to Max Spell Burst when having Squidnova"}).spellBurstCasts == 4.0);
     // Halves the upper limit (ASSUMED: rounding down): 5 -> 2 casts a burst.
     CHECK(burst({"+5 Max Spell Burst", "Halves Spell Burst Upper Limit"}).hitDps == Approx(plain.hitDps * 2.5 / 2));
     // One crit stack per charge consumed, for 10 s, up to 10: 0.5 bursts/s x 3 charges x 10 s = 15 -> 10 (+400%);
@@ -1083,4 +1114,33 @@ TEST_CASE("Focus Effect scales a Focus skill's buff (owner, 2026-11-03)") {
                "Buff Effect"}).hitDps == Approx(plain * 1.34));
     CHECK(run({"When Focus Skills are equipped in the Active Skill Slot: +30% additional Focus Skill Damage, -10% Focus "
                "Buff Effect"}).hitDps == Approx(plain * 1.2));
+}
+
+TEST_CASE("Rhythm: +N% additional damage a metre moved in its trigger interval, from 6.5 m/s Movement Speed (2026-11-11)") {
+    const char* every = "Triggers the supported skill on the closest enemy within 20m every 0.5s";
+    const char* rhythm = "The next skill triggered by the supported skill +3% additional damage for every 1m of movement made during "
+                         "the trigger interval, up to +20%.";
+    auto run = [&](std::initializer_list<const char*> lines, bool still = false) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {every}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["flags"].push_back("skill triggered");
+        // The fixture stands still unless told otherwise.
+        if (!still) build["config"]["flags_off"].push_back("standing still while attacking");
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double plain = run({});
+    // 6.5 m/s x 0.5 s = 3.25 m: 3 whole metres, +9%; at +100% Movement Speed 6.5 m: +18%; at +300%, 13 m, the +20% cap.
+    CHECK(run({rhythm}) == Approx(plain * 1.09));
+    CHECK(run({rhythm, "+100% Movement Speed"}) == Approx(plain * 1.18));
+    CHECK(run({rhythm, "+300% Movement Speed"}) == Approx(plain * 1.20));
+    CHECK(run({rhythm}, true) == Approx(plain));   // standing still
+    // Never cast by hand (owner, 2026-11-11): once an interval, whatever its Attack Speed.
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {every, "+200% Attack Speed"}}});
+    const SkillDpsResult fast = calculateMainSkillDps(loadBuild(attackData(), build));
+    CHECK(fast.castsPerSecond == Approx(2.0));
+    build["items"].back()["lines"][0] = "Triggers the supported skill on the closest enemy within 20m every 1s";
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(fast.dps / 2.0));   // the damage follows the rate
 }

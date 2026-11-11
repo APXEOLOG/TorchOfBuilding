@@ -243,6 +243,7 @@ void load::LoadContext::run() {
     triggeredSkills();   // Skills.cpp
     activeSkillCards();   // Skills.cpp
     mainSkillTags();   // Skills.cpp
+    intervalMedium();   // Skills.cpp
     alternateSpacetime();   // Hero.cpp
     elixirSkills();   // Skills.cpp
     passiveSkills();   // Skills.cpp
@@ -257,6 +258,7 @@ void load::LoadContext::run() {
     rehansAnger();   // Hero.cpp
     focusStrikeSkills();   // Skills.cpp
     spellBurstSkillUses();   // Skills.cpp
+    fullDpsNumbed();   // Skills.cpp
     recentlyLines();   // Config.cpp
     dualWielding();   // Config.cpp
     lifeAndManaStates();   // Config.cpp

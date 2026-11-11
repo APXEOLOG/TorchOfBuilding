@@ -4,6 +4,8 @@
 
 #include "LoadContext.h"
 
+#include "tob/SkillDps.h"
+
 namespace tob::load {
 
 namespace {
@@ -719,6 +721,7 @@ void LoadContext::auraAllies() {
 void LoadContext::triggeredSkills() {
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
+    std::vector<std::pair<std::string, std::pair<const nlohmann::json*, int>>> curseTriggers;   // in the order first met
     for (const Mod& m : b.mods.mods()) {
         if (m.stat == "TriggeredSkill")
             triggered.emplace_back(m.group, static_cast<int>(m.value), m.conditions.empty() ? "" : m.conditions.front().flag);
@@ -756,7 +759,15 @@ void LoadContext::triggeredSkills() {
             b.lines.push_back({"Triggered curse: " + name, "Curses enemies with " + name, true, true, "inactive: needs " + condition});
             continue;
         }
-        addLines(b, levelText(*card, level), "Triggered curse: " + name, {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
+        // One curse on the enemy however many lines trigger it (a Vorax Neck's Timid on your damage and on your Minions'
+        // damage, 2026-11-11): the highest level among the lines whose condition holds.
+        const auto known = std::ranges::find(curseTriggers, name, &std::pair<std::string, std::pair<const nlohmann::json*, int>>::first);
+        if (known == curseTriggers.end()) curseTriggers.push_back({name, {card, level}});
+        else known->second.second = std::max(known->second.second, level);
+    }
+    for (const auto& [name, cardLevel] : curseTriggers) {
+        addLines(b, levelText(*cardLevel.first, cardLevel.second), "Triggered curse: " + name,
+                 {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
         b.config.flags["cursed"] = true;
         if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
     }
@@ -1397,6 +1408,44 @@ void LoadContext::focusStrikeSkills() {
             f.state = std::move(state);
             b.focusStrikes.push_back(std::move(f));
         }
+}
+
+// Other skills' own Numbing (owner, 2026-11-11): each skill ticked for Full DPS (and the build's main skill, in another
+// skill's pass) gets its own calculation, and publishes the Numbed stacks its own lines keep up with their strength.
+// Only skills with lines of their own that Numb or raise Numbed Effect are worked out. Not in those passes themselves.
+void LoadContext::fullDpsNumbed() {
+    if (skills.value("debuffs_only", false) || skills.value("uses_only", false)) return;
+    const std::string buildMain = realMain.empty() ? b.main.name : realMain;
+    std::vector<std::string> others;
+    if (buildMain != b.main.name) others.push_back(buildMain);
+    for (const auto& slot : skills.value("active", nlohmann::json::array())) {
+        if (!slot.is_object() || !slot.value("full_dps", false)) continue;
+        const std::string name = slot.value("name", "");
+        if (!name.empty() && name != b.main.name && std::ranges::find(others, name) == others.end()) others.push_back(name);
+    }
+    static const std::set<std::string> kOwnNumbing = {"NumbedOwnStacks", "ShadowNumbChance", "NumbedPerInterval", "NumbedPerFocus"};
+    for (const std::string& name : others) {
+        nlohmann::json other = build;
+        other["skills"] = skills;
+        other["skills"]["main"] = name;
+        other["skills"]["real_main"] = buildMain;
+        other["skills"]["debuffs_only"] = true;
+        const BuildState state = loadBuild(data, other);
+        if (std::ranges::none_of(state.mods.mods(), [&](const Mod& m) { return m.skillScope == name && kOwnNumbing.contains(m.stat); }))
+            continue;
+        const SkillDpsResult r = calculateMainSkillDps(state);
+        if (r.ownNumbStacks > 0.0) b.fullDpsNumbed.push_back({name, r.ownNumbStacks, r.ownNumbPerStack, r.ownNumbLightningOnly});
+    }
+}
+
+// An Activation Medium that triggers the skill every N s (Rhythm): the skill is never cast by hand (owner, 2026-11-11), so
+// it is cast once an interval whatever its Attack or Cast Speed. Synthetic Troop and Spirit Magus skills read the interval
+// as their resummons instead (Troops.cpp). Config "triggered casts per second" still sets the rate.
+void LoadContext::intervalMedium() {
+    if (b.main.tags & (bit(SkillTag::SyntheticTroop) | bit(SkillTag::SpiritMagus))) return;
+    const EvalContext skillCtx{b.main.tags, 0, &b.config, b.main.name, nullptr};
+    if (const double every = b.mods.sum(ModType::Base, {"TriggerEvery"}, skillCtx); every > 0.0)
+        b.config.vars.try_emplace("triggered casts per second", 1.0 / every);
 }
 
 void LoadContext::spellBurstSkillUses() {

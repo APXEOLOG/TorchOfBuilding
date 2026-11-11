@@ -1775,6 +1775,8 @@ TEST_CASE("Lines the dummy rules settle have no DPS effect") {
 
 TEST_CASE("New wordings of Aggression, Jumps, Weaken, Paralysis and Frail") {
     CHECK(parseModLine("Has Spell Aggression").mods.at(0).stat == "GainSpellAggression");
+    // Nether King's Divinity (2026-11-11: it was read as inert).
+    CHECK(parseModLine("You and your Minions have Spell Aggression").mods.at(0).stat == "GainSpellAggression");
     CHECK(parseModLine("Gains Attack Aggression on hit").mods.at(0).stat == "GainAttackAggression");
     const ParseResult jumps = parseModLine("+1 Jumps for the skill");
     REQUIRE(jumps.ok);
@@ -2395,6 +2397,20 @@ TEST_CASE("Coverage pass 2026-11-11: new wordings of modelled stats") {
     REQUIRE(hammer.ok);
     REQUIRE(hammer.mods[0].conditions.size() == 1);
     CHECK(hammer.mods[0].conditions[0].flag == "wielding a hammer");
+    // Squiddle's "+1 to Max Spell Burst when having Squidnova"; Precise: Concentrated's Aura count.
+    const ParseResult squid = parseModLine("+1 to Max Spell Burst when having Squidnova");
+    REQUIRE(squid.ok);
+    CHECK(squid.mods[0].stat == "MaxSpellBurst");
+    REQUIRE(squid.mods[0].conditions.size() == 1);
+    CHECK(squid.mods[0].conditions[0].flag == "squidnova");
+    const ParseResult concentrated =
+        parseModLine("The supported skill 40.5% Aura Effect when the character is affected by no more than 2 Auras");
+    REQUIRE(concentrated.ok);
+    CHECK(concentrated.mods[0].stat == "AuraEffect");
+    REQUIRE(concentrated.mods[0].conditions.size() == 1);
+    CHECK(concentrated.mods[0].conditions[0].var == "auras");
+    CHECK(concentrated.mods[0].conditions[0].atLeast == 3.0);
+    CHECK(concentrated.mods[0].conditions[0].negate);
     // A count running into another sentence is not a count: Hare's Agility's buff stays unread.
     CHECK_FALSE(parseModLine("+14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed").ok);
 }

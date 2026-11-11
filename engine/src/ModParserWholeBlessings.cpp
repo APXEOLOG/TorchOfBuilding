@@ -273,6 +273,17 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                                                     : blessingSource(std::string(t) + "BlessingSourceSpellBurst"));
                          return true;
                      }});
+    // Elixir Fairies: "When casting an Elixir Skill, gains 4 stacks of a random Blessing" (a third of the gains each), and
+    // "Gains 1 stack(s) of all Blessings when casting an Elixir Skill" (each type): every type at max, as the other
+    // random Blessing sources (owner); their rate is the Elixir casts (Blessings.cpp generation, trigger "elixir").
+    r.push_back(Rule{re(R"(^when casting an elixir skill, gains? (\d+) stacks?(?:\(s\))? of (?:a )?random blessing$|)"
+                        R"(^gains? (\d+) stacks?(?:\(s\))? of all blessings when casting an elixir skill$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         const double stacks = m[1].matched ? std::stod(m[1].str()) / 3.0 : std::stod(m[2].str());
+                         for (const char* t : {"Focus", "Agility", "Tenacity"})
+                             out.push_back(blessingSource(std::string(t) + "BlessingSource", "elixir", 1.0, stacks));
+                         return true;
+                     }});
     // Grace Boots: "+20% chance for Non-Critical Strikes to grant 1 stack of Focus Blessing", "+30% for Non-Critical
     // Strikes to grant 1 stack of any Blessing": a source unless every hit crits (owner).
     r.push_back(Rule{re(R"(^\+?([\d.]+)%(?: chance)? for non-critical strikes to grant (\d+) stacks? of (focus|agility|tenacity|any) blessing$)"),
@@ -998,6 +1009,13 @@ TOB_NOINLINE void addDesecrationAndRatingRules(std::vector<Rule>& r) {
                         R"((?:is|are) also applied to spell burst charge speed$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          out.push_back(make("CastSpeedToBurstCharge", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Insatiable Greed (Law of Greed): "150% of the bonuses to Attack Speed is also applied to Spell Burst Charge Speed":
+    // the increased bonuses only (Play Safe names "bonuses and additional bonuses"). SpellBurst.cpp burstTiming.
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% of the bonuses to attack speed (?:is|are) also applied to spell burst charge speed$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AttackSpeedToBurstCharge", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
     // Ambition: "+100% chance to gain 10 Fervor rating on hit" and "Gains Fervor when there are enemies Nearby"

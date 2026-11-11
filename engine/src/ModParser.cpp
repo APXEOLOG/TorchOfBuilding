@@ -287,6 +287,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"has hasten", "Hasten"},
         // Ishtar's Chant of Conquest (follower): Spell Aggression for you too.
         {"the follower and allies have spell aggression", "GainSpellAggression"},
+        // Nether King's Divinity (Killer_Sage_forking, 2026-11-11: it was read as inert).
+        {"you and your minions have spell aggression", "GainSpellAggression"},
         {"gains 1 stack of night feather entanglement for every 1 active tangle", "NightFeatherSource"},
         {"gains 1 stack of focus blessing every 1 s when night feather entanglement reaches max stacks",
          "FocusBlessingSource"},
@@ -367,6 +369,8 @@ std::string canonicalVar(std::string v) {
     if (v == "follower sweep slash recently") return "follower sweep slashes recently";
     // Omni-Elixir Notes: "for every Elixir Skill cast recently" (SkillDps counts the casts of the last 4 s).
     if (v == "elixir skill cast recently" || v == "elixir skills cast recently") return "elixir skills cast recently";
+    // Forking Thunder: Swift Bolt: "for each time it was cast recently" (SkillDps: the skill's casts of the last 4 s).
+    if (v == "time it was cast recently" || v == "time this skill was cast recently") return "skill casts recently";
     if (v == "in proximity" || v == "enemies in proximity" || v == "enemy in proximity") return "enemies in proximity";
     if (rxMatch(v, kEnemyCount)) return "enemy count";
     // Channelling: "for every +1 additional Max Channeled Stack(s)", "for every channeled stack", "for every 1 s spent

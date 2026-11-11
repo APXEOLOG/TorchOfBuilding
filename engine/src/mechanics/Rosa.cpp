@@ -186,8 +186,8 @@ void CalcContext::mysticMercury() {
     // random Elemental type, so the recorded type swaps hit to hit and all three Infiltrations stay on (owner,
     // 2026-11-01). Otherwise ASSUMED: the skill's own type, Lightning for a non-Elemental card.
     if (flagSet("BaptismInfiltration") && realmShare > 0.0) {
-        const double cycle = mysticSeconds + std::min(realmSeconds, 1e6);
-        const double up = cycle > 0.0 ? std::min(1.0, realmShare + 6.0 / cycle) : realmShare;
+        const double cycleSeconds = mysticSeconds + std::min(realmSeconds, 1e6);
+        const double up = cycleSeconds > 0.0 ? std::min(1.0, realmShare + 6.0 / cycleSeconds) : realmShare;
         std::vector<DamageType> types;
         if (trinity > 0.0) types = {DamageType::Fire, DamageType::Cold, DamageType::Lightning};
         else types = {s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType : DamageType::Lightning};

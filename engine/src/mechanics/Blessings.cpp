@@ -128,6 +128,8 @@ TOB_NOINLINE double CalcContext::generation(const std::string& t) {
         else if (trigger == "crit") triggers = *hitsPerSecond * critChance;
         else if (trigger == "noncrit") triggers = *hitsPerSecond * (1.0 - critChance);
         else if (trigger == "cast") triggers = *castsPerSecond;
+        // Elixir Skill casts (Elixirs.cpp: the last 4 s's).
+        else if (trigger == "elixir") triggers = cfg.var("elixir skills cast recently").value_or(0.0) / kRecentlySeconds;
         else if (trigger.starts_with("every ")) triggers = 1.0 / std::stod(trigger.substr(6));
         // Regain (owner, 2026-11-10): on a hit, at most once a Life Regain Interval.
         else if (trigger == "regain") triggers = std::min(*hitsPerSecond, 1.0 / std::max(0.01, r.defences.lifeRegainInterval));
@@ -209,9 +211,9 @@ TOB_NOINLINE double CalcContext::blessingStacks(const std::string& t, double max
     veryLuckySpend(t, rate, regular, configured.has_value());
     // "for each time <Type> Blessing was consumed recently" (owner, 2026-11-10): the stacks spent in the last 4 s.
     {
-        std::string var = t + " blessing consumed recently times";
-        var[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(var[0])));
-        cfg.vars.try_emplace(var, blessingSpends * kRecentlySeconds);
+        std::string spentVar = t + " blessing consumed recently times";
+        spentVar[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(spentVar[0])));
+        cfg.vars.try_emplace(spentVar, blessingSpends * kRecentlySeconds);
     }
     bool consumes = spentPerCast > 0.0 || perCast > 0.0 || blessingSpends > 0.0 || (t == "Focus" && base("GodsBoon") > 0.0);
     for (const Mod& m : db.mods())

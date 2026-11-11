@@ -31,6 +31,22 @@ void addDefenceRules(std::vector<Rule>& r) {
                          out.push_back(make("MaxEnergyShield", ModType::Increased, v));
                          return true;
                      }});
+    // A seal from gear (Law of Greed: "Seals 10% Max Mana", before its "Gains Insatiable Greed"): that share of Max Mana
+    // or Life sealed besides the skills' seals (Defence.cpp). ASSUMED: Sealed Mana Compensation does not lower it (it is
+    // not a skill's seal).
+    r.push_back(Rule{re(std::string("^seals ") + kNum + R"(% max (mana|life)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make(m[2].str() == "mana" ? "GearSealsMana" : "GearSealsLife", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // "+39% Defense": Armor, Evasion and Energy Shield (owner, 2026-11-10, Prophecy of Shelter; Killer_Sage_forking's
+    // sheet, 2026-11-11: its Evasion and Energy Shield Bonus both carry the belt's +39%).
+    r.push_back(Rule{re(std::string("^") + kNum + "% defense$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         for (const char* stat : {"Armor", "Evasion", "MaxEnergyShield"})
+                             out.push_back(make(stat, ModType::Increased, std::stod(m[1].str())));
+                         return true;
+                     }});
     // "+2% Max Life and Max Mana".
     r.push_back(Rule{re(std::string("^") + kNum + "% max life and max mana$"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {

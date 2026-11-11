@@ -683,6 +683,18 @@ TEST_CASE("Divine Grace: +4% additional damage per Blessing stack, adding within
     const SkillDpsResult graced = skillWith("Test Bolt", {grace, fixed, focusOnHit});
     CHECK(graced.defences.physicalEhp.taken == Approx(without.defences.physicalEhp.taken * std::pow(0.96, 4)));
     CHECK(graced.defences.fireEhp.taken == Approx(without.defences.fireEhp.taken * std::pow(0.96, 4)));
+    // Elixir Fairies' "When casting an Elixir Skill, gains 4 stacks of a random Blessing" is a source of every type, held
+    // at max as the other random Blessing sources (owner), with an Elixir in the build (Killer_Sage_forking, 2026-11-11).
+    const char* fairies = "When casting an Elixir Skill, gains 4 stacks of a random Blessing";
+    // Medicinal Buildup (owner, 2026-11-11): each cast gives back 20% of a charge, so the Elixir is cast 1.25 times as often.
+    const char* recent = "+1% additional damage for every Elixir Skill cast recently, up to 1000 time(s)";
+    const SkillDpsResult slow = elixirWith({recent}, nlohmann::json::array());
+    const SkillDpsResult fast =
+        elixirWith({recent, "When casting the supported skill, gains 20% of the skill's Charging Progress"}, nlohmann::json::array());
+    const SkillDpsResult none = elixirWith({}, nlohmann::json::array());
+    CHECK(fast.hitDps / none.hitDps - 1.0 == Approx((slow.hitDps / none.hitDps - 1.0) * 1.25));
+    const SkillDpsResult elixir = elixirWith({grace, fixed}, nlohmann::json::array());
+    CHECK(elixirWith({grace, fixed, fairies}, nlohmann::json::array()).hitDps == Approx(elixir.hitDps * std::pow(1.16, 3)));
 }
 
 TEST_CASE("Blessings: additional stacks, max stack sharing, sources that need the build, stack conditions") {
@@ -965,6 +977,10 @@ TEST_CASE("Curse limit: one Curse on an enemy, plus additional Curses; the best 
     CHECK(run({timid}) == Approx(bolt * 1.39));
     // A second Curse slot keeps both.
     CHECK(run({timid, "You can cast 1 additional Curses"}) == Approx(bolt * 1.39 * 1.20));
+    // Two lines triggering the same curse (a Vorax Neck's Timid on your damage and on your Minions'): one Timid on the
+    // enemy (2026-11-11: it counted twice).
+    CHECK(run({timid, "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 1 s", "You can cast 1 additional Curses"}) ==
+          Approx(bolt * 1.39 * 1.20));
     // An overwritten curse's supports go with it: Deepened Curse counts only "if affected by curses inflicted by the
     // supported skill".
     nlohmann::json build = attackBuild(false, false);

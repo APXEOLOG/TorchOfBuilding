@@ -133,6 +133,8 @@ struct LoadContext {
     void empowerUptime();
     void focusStrikeSkills();
     void spellBurstSkillUses();
+    void fullDpsNumbed();
+    void intervalMedium();
     EmpowerBuff readEmpower(const nlohmann::json& card, int level, const std::string& name, TagMask tags);
     void handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports);
 

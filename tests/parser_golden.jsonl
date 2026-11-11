@@ -17,7 +17,7 @@
 {"in":"+(3–4)% additional Spirit Magi Damage for every Spirit Magus you have","mods":[{"per":{"exact":false,"multiplies":false,"per":1.0,"var":"spirit magi"},"requiredTags":36283883716608,"stat":"Damage","type":"Additional","value":4.0}],"ok":true}
 {"in":"+0.2% Skill Effect Duration","mods":[{"stat":"SkillEffectDuration","type":"Increased","value":0.2}],"ok":true}
 {"in":"+0.25% Movement Speed","mods":[{"stat":"MovementSpeed","type":"Increased","value":0.25}],"ok":true}
-{"in":"+0.4% Defense","inert":true,"ok":true}
+{"in":"+0.4% Defense","mods":[{"stat":"Armor","type":"Increased","value":0.4},{"stat":"Evasion","type":"Increased","value":0.4},{"stat":"MaxEnergyShield","type":"Increased","value":0.4}],"ok":true}
 {"in":"+0.4% Max Life","mods":[{"stat":"MaxLife","type":"Increased","value":0.4}],"ok":true}
 {"in":"+0.4% Max Mana","mods":[{"stat":"MaxMana","type":"Increased","value":0.4}],"ok":true}
 {"in":"+0.5% Reaping Recovery Speed","mods":[{"stat":"ReapingRecoverySpeed","type":"Increased","value":0.5}],"ok":true}
@@ -457,7 +457,7 @@
 {"in":"+14% Cold Infiltration Effect","mods":[{"stat":"ColdInfiltrationEffect","type":"Increased","value":14.0}],"ok":true}
 {"in":"+14% Critical Strike Damage","mods":[{"stat":"CritDamage","type":"Base","value":14.0}],"ok":true}
 {"in":"+14% Critical Strike Damage against enemies affected by Ailments","mods":[{"conditions":[{"atLeast":0.0,"flag":"affected by ailments","negate":false,"var":""}],"stat":"CritDamage","type":"Base","value":14.0}],"ok":true}
-{"in":"+14% Defense","inert":true,"ok":true}
+{"in":"+14% Defense","mods":[{"stat":"Armor","type":"Increased","value":14.0},{"stat":"Evasion","type":"Increased","value":14.0},{"stat":"MaxEnergyShield","type":"Increased","value":14.0}],"ok":true}
 {"in":"+14% Elemental Resistance Penetration for Spell Skills","mods":[{"damageTypes":14,"requiredTags":2,"stat":"Penetration","type":"Base","value":14.0}],"ok":true}
 {"in":"+14% Minion Critical Strike Damage","mods":[{"requiredTags":35184372088832,"stat":"CritDamage","type":"Base","value":14.0}],"ok":true}
 {"in":"+14% Minion Critical Strike Damage against enemies affected by Ailments","mods":[{"conditions":[{"atLeast":0.0,"flag":"affected by ailments","negate":false,"var":""}],"requiredTags":35184372088832,"stat":"CritDamage","type":"Base","value":14.0}],"ok":true}
@@ -488,7 +488,7 @@
 {"in":"+15% Bond Gaining Speed","inert":true,"ok":true}
 {"in":"+15% Critical Strike Damage","mods":[{"stat":"CritDamage","type":"Base","value":15.0}],"ok":true}
 {"in":"+15% Critical Strike Rating","mods":[{"stat":"CritRating","type":"Increased","value":15.0}],"ok":true}
-{"in":"+15% Defense","inert":true,"ok":true}
+{"in":"+15% Defense","mods":[{"stat":"Armor","type":"Increased","value":15.0},{"stat":"Evasion","type":"Increased","value":15.0},{"stat":"MaxEnergyShield","type":"Increased","value":15.0}],"ok":true}
 {"in":"+15% Elemental Resistance","mods":[{"stat":"ColdResistance","type":"Base","value":15.0},{"stat":"FireResistance","type":"Base","value":15.0},{"stat":"LightningResistance","type":"Base","value":15.0}],"ok":true}
 {"in":"+15% Energy Shield Charge Speed for this unit and nearby allies for 3s when this skill is used","inert":true,"ok":true}
 {"in":"+15% Erosion Penetration","mods":[{"damageTypes":16,"stat":"Penetration","type":"Base","value":15.0}],"ok":true}
@@ -585,7 +585,7 @@
 {"in":"+18% Aura Effect","mods":[{"stat":"AuraEffect","type":"Increased","value":18.0}],"ok":true}
 {"in":"+18% Cold Damage","mods":[{"damageTypes":4,"stat":"Damage","type":"Increased","value":18.0}],"ok":true}
 {"in":"+18% Cold Resistance","mods":[{"stat":"ColdResistance","type":"Base","value":18.0}],"ok":true}
-{"in":"+18% Defense","inert":true,"ok":true}
+{"in":"+18% Defense","mods":[{"stat":"Armor","type":"Increased","value":18.0},{"stat":"Evasion","type":"Increased","value":18.0},{"stat":"MaxEnergyShield","type":"Increased","value":18.0}],"ok":true}
 {"in":"+18% Evasion","mods":[{"stat":"Evasion","type":"Increased","value":18.0}],"ok":true}
 {"in":"+18% Fire Damage Over Time","mods":[{"damageTypes":2,"stat":"DotDamage","type":"Increased","value":18.0}],"ok":true}
 {"in":"+18% Injury Buffer","inert":true,"ok":true}
@@ -2070,7 +2070,7 @@
 {"in":"-7.45% additional Hit Damage taken, up to -50% additional damage","inert":true,"ok":true}
 {"in":"-7.75% additional Hit Damage taken, up to -50% additional damage","inert":true,"ok":true}
 {"in":"-75% Cast Speed","mods":[{"stat":"CastSpeed","type":"Increased","value":-75.0}],"ok":true}
-{"in":"-8% Defense","inert":true,"ok":true}
+{"in":"-8% Defense","mods":[{"stat":"Armor","type":"Increased","value":-8.0},{"stat":"Evasion","type":"Increased","value":-8.0},{"stat":"MaxEnergyShield","type":"Increased","value":-8.0}],"ok":true}
 {"in":"-8.05% additional Hit Damage taken, up to -50% additional damage","inert":true,"ok":true}
 {"in":"-8.85% additional Damage Over Time taken, up to -50% additional damage","inert":true,"ok":true}
 {"in":"-80% Demolisher Charge Restoration Speed","mods":[{"stat":"DemolisherRestorationSpeed","type":"Increased","value":-80.0}],"ok":true}
