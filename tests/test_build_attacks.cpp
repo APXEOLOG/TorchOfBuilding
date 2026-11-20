@@ -396,6 +396,13 @@ TEST_CASE("Combo: Starter 1, Starter 2 and Finisher in turn; the Finisher hits o
           Approx(per100 * (2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (4 * t)));
     // Combo Damage Enhancement does nothing for other skills.
     CHECK(skillWith("Test Strike", {"+50% Combo Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
+    // Neither does Focus Damage Enhancement (Focus skills only), nor Ailment Damage Enhancement for a hit (ailment
+    // damage only; owner, 2026-11-21: both multiplied the Gale Slash build's hits).
+    CHECK(skillWith("Test Strike", {"+60% Focus Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
+    CHECK(skillWith("Test Strike", {"+60% Ailment Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
+    // Tangle and Terra Damage Enhancement: tangled and Terra skills only (owner, 2026-11-21).
+    CHECK(skillWith("Test Strike", {"+60% Tangle Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
+    CHECK(skillWith("Test Strike", {"+60% Terra Damage Enhancement"}).dps == Approx(skillWith("Test Strike", {}).dps));
 
     // Stage-only lines apply to their stage.
     CHECK(skillWith("Test Combo", {"+50% additional damage for Combo Finishers"}).dps ==

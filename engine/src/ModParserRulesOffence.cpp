@@ -500,6 +500,13 @@ TOB_NOINLINE void addSkillRules(std::vector<Rule>& r) {
                          mod.group = trim(m[2].str()) + " damage enhancement";
                          // Combo Damage Enhancement: damage and Ailment Damage of Combo skills (owner).
                          if (mod.group == "combo damage enhancement") mod.requiredTags = bit(SkillTag::Combo);
+                         // Focus Damage Enhancement: Focus skills' damage only; Ailment Damage Enhancement: ailment
+                         // damage only (owner, 2026-11-21: both multiplied the Gale Slash build's hits).
+                         if (mod.group == "focus damage enhancement") mod.requiredTags = bit(SkillTag::Focus);
+                         // Tangle and Terra Damage Enhancement: tangled and Terra skills only (owner, 2026-11-21).
+                         if (mod.group == "tangle damage enhancement") mod.requiredTags = bit(SkillTag::Tangle);
+                         if (mod.group == "terra damage enhancement") mod.requiredTags = bit(SkillTag::Terra);
+                         if (mod.group == "ailment damage enhancement") mod.stat = "AilmentDamage";
                          out.push_back(std::move(mod));
                          return true;
                      }});

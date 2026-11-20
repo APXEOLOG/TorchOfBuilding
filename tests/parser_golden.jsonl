@@ -391,7 +391,7 @@
 {"in":"+12% Spell Damage","mods":[{"requiredTags":2,"stat":"Damage","type":"Increased","value":12.0}],"ok":true}
 {"in":"+12% Spell Damage when holding a Shield","mods":[{"conditions":[{"atLeast":0.0,"flag":"holding a shield","negate":false,"var":""}],"requiredTags":2,"stat":"Damage","type":"Increased","value":12.0}],"ok":true}
 {"in":"+12% Steep Strike chance.","mods":[{"stat":"SteepStrikeChance","type":"Base","value":12.0}],"ok":true}
-{"in":"+12% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":12.0}],"ok":true}
+{"in":"+12% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":12.0}],"ok":true}
 {"in":"+12% Warcry Cooldown Recovery Speed","mods":[{"stat":"WarcryCooldownRecoverySpeed","type":"Increased","value":12.0}],"ok":true}
 {"in":"+12% additional Elemental Damage for Minions summoned by this skill","mods":[{"damageTypes":14,"requiredTags":35184372088832,"stat":"Damage","type":"Additional","value":12.0}],"ok":true}
 {"in":"+12% additional Erosion Damage to an enemy for each type of Crowd Control Effect they are under","mods":[{"damageTypes":16,"per":{"exact":false,"multiplies":false,"per":1.0,"var":"crowd control types"},"stat":"Damage","type":"Additional","value":12.0}],"ok":true}
@@ -1440,7 +1440,7 @@
 {"in":"+45% gear Energy Shield","mods":[{"stat":"GearEnergyShield","type":"Increased","value":45.0}],"ok":true}
 {"in":"+450% additional Skill Area for the supported skill","mods":[{"stat":"SkillArea","type":"Additional","value":450.0}],"ok":true,"supportScoped":true}
 {"in":"+46% Cold Skill Critical Strike Damage","mods":[{"requiredTags":65536,"stat":"CritDamage","type":"Base","value":46.0}],"ok":true}
-{"in":"+46% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":46.0}],"ok":true}
+{"in":"+46% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":46.0}],"ok":true}
 {"in":"+46% additional Cast Speed","mods":[{"stat":"CastSpeed","type":"Additional","value":46.0}],"ok":true}
 {"in":"+46% additional Fire Damage","mods":[{"damageTypes":2,"stat":"Damage","type":"Additional","value":46.0}],"ok":true}
 {"in":"+460% additional Skill Area for the supported skill","mods":[{"stat":"SkillArea","type":"Additional","value":460.0}],"ok":true,"supportScoped":true}
@@ -1448,7 +1448,7 @@
 {"in":"+47% Cast Speed","mods":[{"stat":"CastSpeed","type":"Increased","value":47.0}],"ok":true}
 {"in":"+47% Cold Skill Critical Strike Damage","mods":[{"requiredTags":65536,"stat":"CritDamage","type":"Base","value":47.0}],"ok":true}
 {"in":"+47% Minion Cast Speed","mods":[{"requiredTags":35184372088832,"stat":"CastSpeed","type":"Increased","value":47.0}],"ok":true}
-{"in":"+47% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":47.0}],"ok":true}
+{"in":"+47% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":47.0}],"ok":true}
 {"in":"+47% additional damage dealt by this Projectile Skill if a Special Ammo is consumed","mods":[{"conditions":[{"atLeast":0.0,"flag":"special ammo consumed","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":47.0}],"ok":true}
 {"in":"+470% additional Skill Area for the supported skill","mods":[{"stat":"SkillArea","type":"Additional","value":470.0}],"ok":true,"supportScoped":true}
 {"in":"+48 Strength","mods":[{"stat":"Strength","type":"Base","value":48.0}],"ok":true}
@@ -1457,7 +1457,7 @@
 {"in":"+48% additional damage","mods":[{"stat":"Damage","type":"Additional","value":48.0}],"ok":true}
 {"in":"+49% Cold Skill Critical Strike Damage","mods":[{"requiredTags":65536,"stat":"CritDamage","type":"Base","value":49.0}],"ok":true}
 {"in":"+49% Movement Speed","mods":[{"stat":"MovementSpeed","type":"Increased","value":49.0}],"ok":true}
-{"in":"+49% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":49.0}],"ok":true}
+{"in":"+49% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":49.0}],"ok":true}
 {"in":"+49% additional Spell Damage","mods":[{"requiredTags":2,"stat":"Damage","type":"Additional","value":49.0}],"ok":true}
 {"in":"+492 gear Energy Shield","mods":[{"stat":"GearEnergyShield","type":"Base","value":492.0}],"ok":true}
 {"in":"+5 Ignite limit","mods":[{"group":"ignite","stat":"AilmentLimit","type":"Base","value":5.0}],"ok":true}
@@ -1583,7 +1583,7 @@
 {"in":"+50% Spell Burst Charge Speed","mods":[{"stat":"SpellBurstChargeSpeed","type":"Increased","value":50.0}],"ok":true}
 {"in":"+50% Spell Damage","mods":[{"requiredTags":2,"stat":"Damage","type":"Increased","value":50.0}],"ok":true}
 {"in":"+50% Spell Skill Area","mods":[{"requiredTags":2,"stat":"SkillArea","type":"Increased","value":50.0}],"ok":true}
-{"in":"+50% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":50.0}],"ok":true}
+{"in":"+50% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":50.0}],"ok":true}
 {"in":"+50% Terra Skill Duration","mods":[{"requiredTags":34359738368,"stat":"SkillEffectDuration","type":"Increased","value":50.0}],"ok":true}
 {"in":"+50% Warcry Effect","mods":[{"stat":"WarcryEffect","type":"Increased","value":50.0}],"ok":true}
 {"in":"+50% Wilt Duration","mods":[{"group":"wilt","stat":"AilmentDuration","type":"Increased","value":50.0}],"ok":true}
@@ -1739,7 +1739,7 @@
 {"in":"+60% Projectile Damage against enemies in proximity","mods":[{"conditions":[{"atLeast":0.0,"flag":"not in proximity of the enemy","negate":true,"var":""}],"requiredTags":16,"stat":"Damage","type":"Increased","value":60.0}],"ok":true}
 {"in":"+60% Spacetime Illusion Cast Frequency","mods":[{"stat":"IllusionCastFrequency","type":"Increased","value":60.0}],"ok":true}
 {"in":"+60% Spell Block Chance","mods":[{"stat":"SpellBlock","type":"Base","value":60.0}],"ok":true}
-{"in":"+60% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":60.0}],"ok":true}
+{"in":"+60% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":60.0}],"ok":true}
 {"in":"+60% additional Elixir Skill Effect while affected by no more than 1 Elixir Skills","mods":[{"group":"max|1","stat":"ElixirEffect","type":"Additional","value":60.0}],"ok":true}
 {"in":"+60% additional Elixir Skill Effect while affected by no more than 2 Elixir Skills","mods":[{"group":"max|2","stat":"ElixirEffect","type":"Additional","value":60.0}],"ok":true}
 {"in":"+60% additional Max Life and Defense, +40% Physique","inert":true,"ok":true}
@@ -1753,13 +1753,13 @@
 {"in":"+61% Spell Block Chance","mods":[{"stat":"SpellBlock","type":"Base","value":61.0}],"ok":true}
 {"in":"+61% chance to avoid Elemental Ailments","inert":true,"ok":true}
 {"in":"+62 Max Life","mods":[{"stat":"MaxLife","type":"Base","value":62.0}],"ok":true}
-{"in":"+62% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":62.0}],"ok":true}
+{"in":"+62% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":62.0}],"ok":true}
 {"in":"+62% additional Ailment Damage dealt by Projectiles","mods":[{"requiredTags":16,"stat":"AilmentDamage","type":"Additional","value":62.0}],"ok":true}
 {"in":"+6200 Armor","mods":[{"stat":"Armor","type":"Base","value":6200.0}],"ok":true}
 {"in":"+6250 Armor","mods":[{"stat":"Armor","type":"Base","value":6250.0}],"ok":true}
 {"in":"+63% Attack Speed","mods":[{"stat":"AttackSpeed","type":"Increased","value":63.0}],"ok":true}
 {"in":"+63% Fire Skill Critical Strike Damage","mods":[{"requiredTags":32768,"stat":"CritDamage","type":"Base","value":63.0}],"ok":true}
-{"in":"+63% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","stat":"Damage","type":"Bucket","value":63.0}],"ok":true}
+{"in":"+63% Tangle Damage Enhancement","mods":[{"group":"tangle damage enhancement","requiredTags":4398046511104,"stat":"Damage","type":"Bucket","value":63.0}],"ok":true}
 {"in":"+6300 Armor","mods":[{"stat":"Armor","type":"Base","value":6300.0}],"ok":true}
 {"in":"+64% Cold Resistance","mods":[{"stat":"ColdResistance","type":"Base","value":64.0}],"ok":true}
 {"in":"+64% Fire Resistance","mods":[{"stat":"FireResistance","type":"Base","value":64.0}],"ok":true}

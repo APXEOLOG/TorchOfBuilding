@@ -44,6 +44,17 @@ TEST_CASE("Damage enhancement becomes a named bucket") {
     REQUIRE(r.ok);
     CHECK(r.mods[0].type == ModType::Bucket);
     CHECK(r.mods[0].group == "tangle damage enhancement");
+    CHECK(r.mods[0].requiredTags == bit(SkillTag::Tangle));   // tangled skills only (owner, 2026-11-21)
+    CHECK(parseModLine("+12% Terra Damage Enhancement").mods.at(0).requiredTags == bit(SkillTag::Terra));
+    // Focus Damage Enhancement is Focus skills' damage; Ailment Damage Enhancement ailment damage (owner, 2026-11-21).
+    ParseResult focus = parseModLine("+60% Focus Damage Enhancement");
+    REQUIRE(focus.ok);
+    CHECK(focus.mods[0].stat == "Damage");
+    CHECK(focus.mods[0].requiredTags == bit(SkillTag::Focus));
+    ParseResult ailment = parseModLine("+60% Ailment Damage Enhancement");
+    REQUIRE(ailment.ok);
+    CHECK(ailment.mods[0].stat == "AilmentDamage");
+    CHECK(ailment.mods[0].type == ModType::Bucket);
 }
 
 TEST_CASE("Crit rating flat vs percentage") {
