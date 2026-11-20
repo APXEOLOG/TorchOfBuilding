@@ -377,13 +377,14 @@ for (std::size_t i = 0; i < n; ++i) {
     speeds[i] = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + speedInc / 100.0) * speedMore);
     // A Magus' use takes its time rounded up to whole frames (owner's Fire Magus clips, 2026-11-10: Blazing Dance every 13,
     // 15, 16, 17 and 10 frames at 12.2, 14.2, 15.3, 16.2 and 9.4 unrounded; 2026-11-04: 0.8 / 1.54 lands 16 frames apart).
-    // Towering Mountains has its own fit (owner approved 2026-11-10): at speed multiplier m a use takes
-    // round(16.8 / m) frames + round(23.5 / m) frames in whole 1/15 s + 7 frames. Fits all eight Rock Magus clips
-    // (34, 32, 27, 27, 27, 25, 25, 21 frames at x1.48, x1.58, x2.00, x2.06, x2.12, x2.18, x2.22, x2.63); the parts' sizes
-    // (16.66-16.99, 23.32-23.66) are fitted, not read from the game.
+    // Towering Mountains has its own fit (owner adopted 2026-11-12, replacing the 2026-11-10 one): at speed multiplier m a use
+    // takes round(1.2 / m) + round(11.8 / m) + ceil(26 / m) + 7 frames. ASSUMED: a fit, not read from the game; the small
+    // round(1.2 / m) part (one frame below x2.4) has no known stage of the animation. It matches 19 of the owner's 20 Rock
+    // Magus clips (x1.06-x5.05, docs/review/spirit-magus-questions.md); x4.50 measured 17 frames where it gives 16. No rule
+    // of up to three parts fits all 20; the 2026-11-10 fit missed 5.
     if (magus && ms.name == "Towering Mountains") {
         const double m = speeds[i] / std::max(1e-9, ms.castSpeed);
-        speeds[i] = kFramesPerSecond / (std::round(16.8 / m) + 2.0 * std::round(23.5 / (2.0 * m)) + 7.0);
+        speeds[i] = kFramesPerSecond / (std::round(1.2 / m) + std::round(11.8 / m) + std::ceil(26.0 / m - 1e-9) + 7.0);
     } else if (magus) {
         speeds[i] = kFramesPerSecond / std::max(1.0, std::ceil(kFramesPerSecond / speeds[i] - 1e-9));
     }

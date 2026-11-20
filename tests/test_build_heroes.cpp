@@ -1614,17 +1614,25 @@ TEST_CASE("Iris's Vigilant Breeze (owner, 2026-11-07)") {
     // Its Empower Skill still comes on its cooldown (owner's clip, 2026-11-07: Gold Rush on and off under Tango).
     CHECK(said(tangoOnly, "Gold Rush buff (Damage) up"));
     CHECK_FALSE(said(tangoOnly, "Gold Rush buff (Damage) up 0%"));
-    // Towering Mountains at speed multiplier m takes round(16.8 / m) + round(23.5 / m) in whole 1/15 s + 7 frames (owner's Rock
-    // Magus clips, 2026-11-10): 17 + 24 + 7 = 48 frames with no bonus, 30 / 48 a second under Tango (no Gold Rush).
+    // Towering Mountains at speed multiplier m takes round(1.2 / m) + round(11.8 / m) + ceil(26 / m) + 7 frames (owner adopted
+    // 2026-11-12, ASSUMED fit of the Rock Magus clips): 1 + 12 + 26 + 7 = 46 frames with no bonus, 30 / 46 a second under
+    // Tango (no Gold Rush).
     CHECK(said(magus("Summon Rock Magus", {merge, gain, tango}, {{"breeze stacks", 0}}, {"merged magus uses empower"}),
-               "Towering Mountains: 0.625 a second"));
-    // The eight clips: 34, 32, 27, 27, 27, 25, 25 and 21 frames at +48, 58, 100, 106, 112, 118, 122 and 163% Attack Speed.
-    const std::pair<int, const char*> clips[] = {{48, "0.882"}, {58, "0.938"}, {100, "1.11"}, {106, "1.11"},
-                                                 {112, "1.11"}, {118, "1.2"}, {122, "1.2"}, {163, "1.43"}};
-    for (const auto& [bonus, perSecond] : clips) {
-        const std::string speedLine = std::format("+{}% Minion Attack Speed", bonus);
-        CHECK(said(magus("Summon Rock Magus", {merge, gain, tango, speedLine.c_str()}, {{"breeze stacks", 0}}, {"merged magus uses empower"}),
-                   std::format("Towering Mountains: {} a second", perSecond)));
+               "Towering Mountains: 0.652 a second"));
+    // The clips it matches (2026-11-10 and 2026-11-12): Attack Speed bonus, additional Attack Speed, measured frames.
+    // Not here: +263% with +24% additional (x4.50) measured 17 frames; the fit gives 16, its one miss of 20.
+    struct Clip { int bonus, additional, frames; };
+    const Clip clips[] = {{48, 0, 34},   {58, 0, 32},   {100, 0, 27},  {106, 0, 27},  {112, 0, 27}, {118, 0, 25},  {122, 0, 25},
+                          {163, 0, 21},  {6, 0, 44},    {25, 0, 38},   {35, 0, 37},   {141, 24, 20}, {148, 24, 20}, {148, 33, 19},
+                          {169, 24, 19}, {183, 24, 18}, {226, 24, 17}, {248, 24, 17}, {307, 24, 15}};
+    for (const Clip& c : clips) {
+        CAPTURE(c.bonus, c.additional, c.frames);
+        const std::string speedLine = std::format("+{}% Minion Attack Speed", c.bonus);
+        const std::string moreLine = std::format("+{}% additional Minion Attack Speed", c.additional);
+        std::vector<const char*> lines{merge, gain, tango, speedLine.c_str()};
+        if (c.additional > 0) lines.push_back(moreLine.c_str());
+        CHECK(said(magus("Summon Rock Magus", lines, {{"breeze stacks", 0}}, {"merged magus uses empower"}),
+                   std::format("Towering Mountains: {:.3g} a second", 30.0 / c.frames)));
     }
     // Source: "Spirit Magi +30% additional Empower Skill Effect" scales Gold Rush's Euphoria (owner, 2026-11-07).
     CHECK(said(magus("Summon Rock Magus", {merge, gain, tango, "Spirit Magi +30% additional Empower Skill Effect"}, {{"breeze stacks", 0}}),
