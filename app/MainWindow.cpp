@@ -972,10 +972,25 @@ void MainWindow::openStartBuild() {
                          !qEnvironmentVariableIsSet("TOB_UITEST_FRESH");
     const QString example = QDir(dataDir_).filePath("builds/Mia_Sage_2.json");
     const QString youga = QDir(dataDir_).filePath("builds/youga_ultimate_one.json");
+    const QString shipped = packageStartBuild();
     if (!openPath.isEmpty() && QFileInfo::exists(openPath)) loadBuildPath(openPath);
     else if (devHook && QFileInfo::exists(example)) loadBuildPath(example);
     else if (devHook && QFileInfo::exists(youga)) loadBuildPath(youga);
-    else newBuild();
+    else if (!devHook && !shipped.isEmpty()) {
+        loadBuildPath(shipped);
+        setProperty("startBuild", QFileInfo(shipped).completeBaseName());   // the window check reads it
+    } else newBuild();
+}
+
+// A package can name the build it opens on (owner, 2026-11-20: a tester package opening on the Gale Slash build):
+// data/start_build.txt holds a file name in data/builds (tools/release/package.ps1 -StartBuild writes it). The
+// project's own data folder has none, so the app starts on a fresh build there.
+QString MainWindow::packageStartBuild() const {
+    QFile file(QDir(dataDir_).filePath("start_build.txt"));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+    const QString name = QString::fromUtf8(file.readAll()).trimmed();
+    const QString path = QDir(dataDir_).filePath("builds/" + name);
+    return !name.isEmpty() && QFileInfo::exists(path) ? path : QString();
 }
 
 void MainWindow::newBuild() {

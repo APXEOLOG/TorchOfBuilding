@@ -20,6 +20,7 @@
 #include <QEnterEvent>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QLabel>
@@ -137,9 +138,16 @@ static int checkFreshStart(QWidget& w, const QString& report) {
         QAction* undo = nullptr;
         for (QAction* a : w.findChildren<QAction*>())
             if (a->text() == "Undo") undo = a;
-        check(w.windowTitle().startsWith("Untitled build - ") && undo && !undo->isEnabled(),
-              "the app starts on a fresh new build, clean, with nothing to undo");
-        check(QSettings().value("recentBuilds").toStringList().isEmpty(), "starting adds nothing to Recent");
+        // A package with a start build (data/start_build.txt) opens on it instead, as clean.
+        const QString shipped = w.property("startBuild").toString();
+        const QString start = shipped.isEmpty() ? QString("Untitled build") : shipped;
+        lines << "     start: " + w.windowTitle();
+        check(w.windowTitle().startsWith(start + " - ") && undo && !undo->isEnabled(),
+              shipped.isEmpty() ? "the app starts on a fresh new build, clean, with nothing to undo"
+                                : "the app starts on the package's start build (" + shipped + "), clean, with nothing to undo");
+        const QStringList recent = QSettings().value("recentBuilds").toStringList();
+        check(shipped.isEmpty() ? recent.isEmpty() : recent.size() == 1 && QFileInfo(recent[0]).completeBaseName() == shipped,
+              shipped.isEmpty() ? "starting adds nothing to Recent" : "starting adds only the start build to Recent");
         QFile out(report);
         if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines.join('\n').toUtf8() + '\n');
         QApplication::exit(0);
