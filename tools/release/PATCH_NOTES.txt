@@ -1,6 +1,22 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.9.0-alpha
+-----------
+Config tab
+- The Config tab is rebuilt. It shows only the settings that change your DPS; worked-out stats show with "Show all
+  configurations".
+- Each value shows what the calculation uses (set by you, or its default) instead of "auto".
+- Hovering a row shows on the page what changing it does to your DPS.
+
+Gale Slash
+- Its Attack Speed bonus falls off as a Mobility Skill's does; additional Attack Speed is not reduced.
+- "0.2% additional damage for every +1% Attack Speed" now counts.
+- Wind Wake's stacks and Critical Strike Rating; Soaring, Dominance and Brutality.
+
+Spirit Magi
+- Rock Magus' Towering Mountains times its attacks from 20 in-game clips (19 match to the frame).
+
 0.8.1-alpha
 -----------
 Faster
