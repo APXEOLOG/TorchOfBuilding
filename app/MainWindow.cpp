@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+
+#include "ConfigPage.h"
 #include "Effects.h"
 
 #include "Editors.h"
@@ -138,57 +140,6 @@ nlohmann::json readJsonFile(const QString& path) {
     std::ifstream in(std::filesystem::path(path.toStdWString()));
     if (!in) throw std::runtime_error("cannot open " + path.toStdString());
     return nlohmann::json::parse(in);
-}
-
-// Situational state the engine works out itself; showing it as a toggle would only confuse.
-const std::set<std::string> kDerivedFlags = {
-    "frostbitten", "frozen", "focus blessing active", "tenacity blessing active", "night feather", "fervor", "blur", "spell aggression",
-    "affected by ailments", "cast by spell burst", "consuming demolisher charge", "agility blessing active", "focus blessing at max",
-    "agility blessing at max", "tenacity blessing at max", "focus blessing max highest", "agility blessing max highest",
-    "tenacity blessing max highest", "agility equals focus blessing", "divine realm active", "outside divine realm",
-    "moving while attacking", "throws bombs", "main hand", "off hand", "crimson tide", "marked", "spectral slash mark",
-    "enemy at low life or full life", "focus skill in passive slot", "focus skill in active slot",
-    "affected by focus", "affected by origin of spirit magus", "only 1 ring equipped",
-    "focus blessing consumed recently", "agility blessing consumed recently", "tenacity blessing consumed recently",
-    "blank firing", "burning red", "special ammo consumed",   // Divineshot's cycles set them (SkillDps)
-    "berserk", "burst skill", "seething spirit", "disarmed",   // Rehan's Berserk cycle and Burst's own pass (SkillDps)
-};
-const std::set<std::string> kDerivedVars = {
-    "stacks", "activated tangles", "ailment types", "ailment types without freeze", "projectile speed", "attack or spell block chance",
-    "cooldown recovery speed", "skill effect duration", "sealed mana compensation", "skill effect duration scale",
-    "knockback distance", "additional max channeled stacks", "seconds channeling", "excess min channeled stacks", "explosions recently",
-    "energy", "energy spent", "remaining energy",   // from character level, gear Energy and support slots
-    "life sealed", "mana sealed", "own projectile quantity",
-    "heat up stacks", "special ammo consumed",   // Divineshot's Heat Up stacks and Special Ammo passes (SkillDps)
-    "rage",   // Rehan's Rage, set in each part of the Berserk cycle (SkillDps)
-};
-// Values the engine reads that no modifier line names.
-const char* kEngineVars[] = {
-    "fight duration", "affliction", "focus blessing", "agility blessing", "tenacity blessing",
-    "fervor rating", "blur rating", "beam reaps per second", "character level", "numbed stacks", "cast spread frames",
-    "projectiles hitting the dummy", "ring of blades hits per blade", "terra recast interval",
-    "icy blades hitting the dummy", "mobility cast time", "metres moved per second", "spirit magus growth",
-    "metres from the dummy", "laceration stacks", "evasions in the last 10 s", "troop life lost", "life consumed recently",
-    "tenacity blessing on enemy", "mana consumed recently", "breeze stacks", "reconjuring life restoration",
-    "merged magus life regeneration", "two attributes equal",
-};
-
-QDoubleSpinBox* autoSpin(double value) {
-    auto* s = new QDoubleSpinBox;
-    s->setRange(-1.0, 1e9);
-    s->setDecimals(2);
-    s->setSpecialValueText("auto");   // -1: not set, the engine's default applies
-    s->setValue(value);
-    return s;
-}
-
-QDoubleSpinBox* percentSpin(double value) {
-    auto* s = new QDoubleSpinBox;
-    s->setRange(-1000.0, 1000.0);
-    s->setDecimals(1);
-    s->setSuffix(" %");
-    s->setValue(value);
-    return s;
 }
 
 // A row of the Sheet or Calcs tree: text, value and the rows under it.
@@ -483,11 +434,6 @@ std::vector<TreeNode> nestSources(const std::vector<tob::SheetSource>& sources) 
     return out;
 }
 
-void removeString(nlohmann::json& list, const std::string& value) {
-    if (!list.is_array()) return;
-    list.erase(std::remove(list.begin(), list.end(), nlohmann::json(value)), list.end());
-}
-
 // Fusion style with a dark or light palette, the same on every Windows version.
 // Windows draws the title bar itself; DWM switches it to dark (Windows 10 20H1+ and 11).
 bool g_darkTitleBars = false;
@@ -756,46 +702,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(autosaveTimer_, &QTimer::timeout, this, &MainWindow::writeAutosave);
     autosaveTimer_->start();
 
-    // Config tab: enemy, conditions and values.
-    auto* panel = new QWidget;
-    auto* panelLayout = new QVBoxLayout(panel);
-    auto* enemyBox = new QGroupBox("Enemy");
-    auto* enemyForm = new QFormLayout(enemyBox);
-    enemyForm->addRow("Elemental / erosion resistance", enemyRes_ = percentSpin(30));
-    enemyForm->addRow("Armor mitigation, physical", armorPhys_ = percentSpin(50));
-    enemyForm->addRow("Armor mitigation, non-physical", armorNonPhys_ = percentSpin(30));
-    panelLayout->addWidget(enemyBox);
-    auto* flagsBox = new QGroupBox("Conditions");
-    flagsForm_ = new QFormLayout(flagsBox);
-    panelLayout->addWidget(flagsBox);
-    auto* varsBox = new QGroupBox("Values (auto = engine default)");
-    varsForm_ = new QFormLayout(varsBox);
-    panelLayout->addWidget(varsBox);
-    // Modifier lines no editor produces yet (a buff from an unmodelled mechanic, a line to try out).
-    auto* extraBox = new QGroupBox("Extra modifiers");
-    auto* extraLayout = new QVBoxLayout(extraBox);
-    auto* extraHint = new QLabel("One affix per row, as shown in game. They count like any other source.");
-    extraHint->setWordWrap(true);
-    extraLayout->addWidget(extraHint);
-    extraLines_ = new QPlainTextEdit;
-    extraLines_->setMinimumHeight(110);
-    extraLayout->addWidget(extraLines_);
-    panelLayout->addWidget(extraBox);
-    connect(extraLines_, &QPlainTextEdit::textChanged, this, [this] {
-        if (updating_ || !loaded_) return;
-        nlohmann::json lines = nlohmann::json::array();
-        for (const QString& l : extraLines_->toPlainText().split('\n'))
-            if (!l.trimmed().isEmpty()) lines.push_back(l.trimmed().toStdString());
-        if (lines.empty()) build_.erase("extra_lines");
-        else build_["extra_lines"] = lines;
-        buildEdited(true);
-    });
-    panelLayout->addStretch(1);
-    auto* configScroll = new QScrollArea;
-    configScroll->setWidget(panel);
-    configScroll->setWidgetResizable(true);
-    for (QDoubleSpinBox* s : {enemyRes_, armorPhys_, armorNonPhys_})
-        connect(s, &QDoubleSpinBox::valueChanged, this, &MainWindow::setEnemy);
+    // Config tab: the build's switches and values, laid out as Path of Building's (ConfigPage.h).
+    configPage_ = new ConfigPage;
+    configPage_->setBuild(&build_);
+    connect(configPage_, &ConfigPage::changed, this, [this](bool linesChanged) { buildEdited(linesChanged); });
 
     auto* editTabs = new QTabWidget;
     editTabs->setMinimumWidth(420);
@@ -974,7 +884,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     editTabs->addTab(followerEditor_, "Follower");
     editTabs->addTab(withBanner(skillsEditor_, GamePart::Skills), "Skills");
     editTabs->addTab(withBanner(gearEditor_, GamePart::Gear), "Gear");
-    editTabs->addTab(configScroll, "Config");
+    configPage_->setDpsFunction(dpsOf);
+    editTabs->addTab(configPage_, "Config");
     connect(skillsEditor_, &SkillsEditor::changed, this, [this] { buildEdited(true); });
     // An item that replaces the main skill (Immolating World) changes slot 1.
     connect(gearEditor_, &GearEditor::changed, this, [this] {
@@ -1666,123 +1577,21 @@ void MainWindow::buildEdited(bool linesChanged) {
     if (undoAction_) undoAction_->setEnabled(true);
 }
 
-void MainWindow::setConfigFlag(const std::string& name, bool on) {
-    nlohmann::json& cfg = build_["config"];
-    removeString(cfg["flags"], name);
-    removeString(cfg["flags_off"], name);
-    cfg[on ? "flags" : "flags_off"].push_back(name);
-    if (cfg["flags_off"].empty()) cfg.erase("flags_off");
-    buildEdited(false);
-}
-
-void MainWindow::setConfigVar(const std::string& name, double value) {
-    nlohmann::json& vars = build_["config"]["vars"];
-    if (value >= 0.0) vars[name] = value;
-    else vars.erase(name);
-    buildEdited(false);
-}
-
-void MainWindow::setEnemy() {
-    if (updating_) return;
-    build_["config"]["enemy"] = {{"resistance", enemyRes_->value()},
-                                 {"armor_physical", armorPhys_->value()},
-                                 {"armor_non_physical", armorNonPhys_->value()}};
-    buildEdited(false);
-}
-
-// Lists the flags and values this build's modifiers and the engine check, like Path of Building's
-// configuration tab, with their current state in the build: those the last recalculation read. Uses the state it
-// loaded, so call it after recalculate().
+// The Config tab after a recalculation: what it read, and what it read each as. Keeps the rows when the same ones show,
+// so a box being edited keeps its focus.
 void MainWindow::rebuildConfigPanel() {
-    updating_ = true;
-    while (flagsForm_->rowCount() > 0) flagsForm_->removeRow(0);
-    while (varsForm_->rowCount() > 0) varsForm_->removeRow(0);
-    const BuildState& base = state_;
-    enemyRes_->setValue(base.enemy.resistance);
-    armorPhys_->setValue(base.enemy.armorPhysical);
-    armorNonPhys_->setValue(base.enemy.armorNonPhysical);
-    QStringList extra, shown;
-    for (const auto& l : build_.value("extra_lines", nlohmann::json::array())) extra << QString::fromStdString(l.get<std::string>());
-    for (const QString& l : extraLines_->toPlainText().split('\n'))
-        if (!l.trimmed().isEmpty()) shown << l.trimmed();
-    if (shown != extra) extraLines_->setPlainText(extra.join('\n'));   // leaves the box alone while typing
-
-    std::set<std::string> flagNames, varNames(std::begin(kEngineVars), std::end(kEngineVars));
-    for (const auto& [name, on] : base.config.flags) flagNames.insert(name);
-    for (const auto& [name, v] : base.config.vars) varNames.insert(name);
-    for (const Mod& m : base.mods.mods()) {
-        for (const Condition& c : m.conditions) {
-            if (!c.flag.empty()) flagNames.insert(c.flag);
-            if (!c.var.empty()) varNames.insert(c.var);
-        }
-        if (m.per) varNames.insert(m.per->var);
-    }
-    for (const auto& part : base.main.attackComponents) flagNames.insert("exclude " + part.name);
-    // Thea's Divine Realm: whether the player stands in it (owner: builds do either).
-    for (const Mod& m : base.mods.mods())
-        if (m.stat == "DivineRealm") flagNames.insert("inside divine realm");
-        else if (m.stat == "DanceStep") flagNames.insert("eternal sleep");
-        else if (m.stat == "IllOmen") flagNames.insert("ill omen");   // off: the dummy's infinite life never stacks it
-        else if (m.stat == "DepravityTrueDamage") flagNames.insert("onset of depravity");   // Thea: off, never on the dummy
-        else if (m.stat == "SacrificialPawn") flagNames.insert("sacrificial pawn");         // Thea: on with Desecration
-        else if (m.stat == "InflictDesecration") varNames.insert("desecration stacks");     // Thea: at its max unless set
-        else if (m.stat == "BerserkSource") flagNames.insert("always berserk");   // Anger: Berserk alone, no build-up (owner)
-        else if (m.stat == "SpacetimeDictator") flagNames.insert("stasis vault active");   // Youga's trait skills (Projectiles.cpp)
-        else if (m.stat == "PurgatorySource") varNames.insert("purgatory uptime");   // Gemma's Purgatory, worked out unless set (%)
-        else if (m.stat == "FrostfireCasts") varNames.insert("frostfire rampage uptime");   // Gemma's Frostfire Rampage, worked out unless set (%)
-        else if (m.stat == "BardSong") flagNames.insert("loud song");   // Selena: Bard unless set (Speed.cpp bardSong)
-        else if (m.stat == "TideSource") flagNames.insert({"on the tide", "enemy on the tide"});   // on unless set (load/Skills.cpp)
-        else if (m.stat == "ElectrifySource") varNames.insert("electrify stacks");
-        else if (m.stat == "DesperationStacks") varNames.insert("no guard stacks lost");   // Rosa: Desperation's max channeled stacks
-        else if (m.stat == "HolyDomainSource") {   // Rosa: the Domain up and Murderous Intent at max unless set (HolyDomain.cpp)
-            flagNames.insert({"inside the holy domain", "entered or left the holy domain recently"});
-            varNames.insert({"murderous intent", "improvision stacks"});
-        }   // Erika: held at max unless set (Context.cpp)
-        else if (m.stat == "SpacetimeConqueror") {   // and Chains.cpp: linked, and how many enemies are
-            flagNames.insert("chains of enslavement linked");
-            varNames.insert("chains linked enemies");
-        }
-        else if (m.stat == "MysticMercurySource") {
-            // Rosa | Unsullied Blade (owner, 2026-10-31): Realm of Mercury's share of the time (%), worked out unless set,
-            // and the base Max Mercury Pts it is worked out from.
-            varNames.insert("realm of mercury uptime");
-            varNames.insert("max mercury pts");
-        }
-    flagNames.insert("damage cap");   // the game's 15T a second; off shows uncapped DPS
-    // Nearby (6 m) and Proximity (4 m): the player is assumed that close to the dummy unless one is ticked (owner).
-    flagNames.insert("not nearby the enemy");
-    flagNames.insert("not in proximity of the enemy");
-    if (base.mobility) flagNames.insert("used mobility skill recently");   // casts the equipped Mobility Skill
-    flagNames.insert("damage cap per window");   // with "damage cap": 3T in every 0.2 s window instead of the average
-
-    // Only what the last calculation read: a line whose skill, tags or other conditions rule it out asks for nothing.
-    panelReads_ = configReads_;
-    for (const std::string& name : flagNames) {
-        if (kDerivedFlags.contains(name) || !configReads_.contains(name)) continue;
-        auto* box = new QCheckBox(QString::fromStdString(name));
-        box->setChecked(base.config.flag(name));
-        flagsForm_->addRow(box);
-        connect(box, &QCheckBox::toggled, this, [this, name](bool on) { setConfigFlag(name, on); });
-    }
-    const nlohmann::json vars = build_.value("config", nlohmann::json::object()).value("vars", nlohmann::json::object());
-    for (const std::string& name : varNames) {
-        if (kDerivedVars.contains(name) || name.find(" + ") != std::string::npos || !configReads_.contains(name)) continue;
-        // Values set in the build file; everything else shows "auto".
-        auto* spin = autoSpin(vars.contains(name) ? vars[name].get<double>() : base.config.var(name).value_or(-1.0));
-        varsForm_->addRow(QString::fromStdString(name), spin);
-        connect(spin, &QDoubleSpinBox::valueChanged, this, [this, name](double v) { setConfigVar(name, v); });
-    }
-    updating_ = false;
+    if (configPage_) configPage_->refresh(state_, configReads_, configValues_);
 }
 
 void MainWindow::recalculate() {
     if (!loaded_) return;
     configReads_.clear();
+    configValues_.clear();
     {
-        const ConfigReadLog log(configReads_);
+        const ConfigReadLog log(configReads_, &configValues_);
         calculateBuild();
     }
-    if (configReads_ != panelReads_) rebuildConfigPanel();
+    rebuildConfigPanel();
 }
 
 void MainWindow::addAnalysisTabs(QTabWidget* tabs) {

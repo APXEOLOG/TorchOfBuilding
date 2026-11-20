@@ -71,7 +71,7 @@ void CalcContext::troopMods() {
             own.requiredTags |= support->second;
             troopDb.add(std::move(own));
         }
-    command = std::clamp(cfg.var("command").value_or(0.0), -100.0, 100.0);
+    command = std::clamp(cfg.varOr("command", 0.0), -100.0, 100.0);
     if (command > 0.0) {
         Mod m = builtin("Damage", ModType::Additional, 3.0 * command, std::format("Command ({:g})", command));
         m.requiredTags = bit(SkillTag::SyntheticTroop) | bit(SkillTag::Minion);
@@ -79,7 +79,7 @@ void CalcContext::troopMods() {
     }
     if (!magus) commandSteps();
     // Bond (tlidb hover; owner, 2026-11-06): per stack +40% Minion Damage and +10% Minion Attack and Cast Speed, on builds with Bond.
-    if (const double bond = cfg.flag("having bond") ? cfg.var("stack of bond").value_or(0.0) : 0.0; bond > 0.0)
+    if (const double bond = cfg.flag("having bond") ? cfg.varOr("stack of bond", 0.0) : 0.0; bond > 0.0)
         for (const auto& [stat, each] : {std::pair{"Damage", 40.0}, {"AttackSpeed", 10.0}, {"CastSpeed", 10.0}}) {
             Mod m = builtin(stat, ModType::Increased, each * bond, std::format("Bond ({:g})", bond));
             m.requiredTags = bit(SkillTag::Minion);
@@ -139,7 +139,7 @@ void CalcContext::troopUses() {
     if (flagSet("IgnoreModuleCooldown") && s.name.starts_with("Module: ")) troopCooldown = 0.0;
     if (const double every = base("FuelWarEvery"); every > 0.0) recasts = std::max(recasts, 1.0 / every);
     if (troopCooldown > 0.0 && characterRecovery > 0.0) recasts = std::min(recasts, characterRecovery / troopCooldown);
-    recasts = std::max(0.0, cfg.var("troop skill casts per second").value_or(recasts));
+    recasts = std::max(0.0, cfg.varOr("troop skill casts per second", recasts));
     const double atATime = std::max(1.0, 1.0 + base("TroopsSummonedAtATime"));
     const double resummonCycle = recasts > 0.0 && !s.minions.troopsAutoSummon && s.minions.troops > 0
                                      ? std::ceil(s.minions.troops / atATime) / recasts : 0.0;
@@ -287,13 +287,13 @@ void CalcContext::troopOverload() {
 // max(seconds to explode, rounded up to Fuel War's 0.1 s triggers; the troops' share of the casts). On the Dummy's Cold
 // Start nothing explodes until those seconds after the first cast (owner).
 double CalcContext::selfDestructRate(bool report) {
-    const double seconds = std::clamp(cfg.var("self-destruct seconds").value_or(0.0), 0.0, 1.0);
+    const double seconds = std::clamp(cfg.varOr("self-destruct seconds", 0.0), 0.0, 1.0);
     const double every = base("FuelWarEvery");
     const double period = every > 0.0 ? std::ceil(seconds / every - 1e-9) * every : seconds;
     const double atATime = std::max(1.0, 1.0 + base("TroopsSummonedAtATime"));
     const double troops = std::max(1, s.minions.troops);
     const double byCasts = recasts * atATime / troops;
-    const double rate = (period > 0.0 ? std::min(1.0 / period, byCasts) : byCasts) * cfg.var("self-destruct started").value_or(1.0);
+    const double rate = (period > 0.0 ? std::min(1.0 / period, byCasts) : byCasts) * cfg.varOr("self-destruct started", 1.0);
     if (report && seconds > 0.0) r.coldRamps.push_back({"self-destruct started", "Self-Destruct", 1.0, 0.0, 1.0 / seconds, 1.0});
     // Mechanical Parts (owner, 2026-11-10): a chance on each explosion, each pick-up counted for 4 s on its own; Artificial
     // Moon's bonus is up while one came in the last 4 s. Config "mechanical parts picked up recently" sets the count.
@@ -518,7 +518,7 @@ void CalcContext::troopSkillMods() {
     // included) is Self-Destruct Damage: the plain ones as plain damage, each additional one as its own multiplier.
     // Heroic Sacrifice reads the troop's Max Life and Energy Shield (Config "synthetic troop max life and energy shield").
     cfg.vars.try_emplace("synthetic troop max life and energy shield",
-                         cfg.var("synthetic troop max life").value_or(0.0) + cfg.var("synthetic troop max energy shield").value_or(0.0));
+                         cfg.varOr("synthetic troop max life", 0.0) + cfg.varOr("synthetic troop max energy shield", 0.0));
     const double share = base("EssentialSpeed") / 100.0;
     for (std::size_t i = 0; i < n && share > 0.0; ++i) {
         const MainSkill::MinionSkill& ms = s.minions.skills[i];

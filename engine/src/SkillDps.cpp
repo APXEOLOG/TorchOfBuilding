@@ -234,7 +234,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     if (s.tags & bit(SkillTag::ShadowStrike)) shadowAttacks();   // ShadowStrike.cpp
     ailmentDefs();   // Ailments.cpp
     burningShot();   // Ailments.cpp
-    if (base("AfflictionPerSecond") > 0 || cfg.var("affliction").value_or(0.0) > 0.0) afflictionEffect();   // Ailments.cpp
+    if (base("AfflictionPerSecond") > 0 || cfg.varOr("affliction", 0.0) > 0.0) afflictionEffect();   // Ailments.cpp
     maxAffliction();   // Ailments.cpp
     trueFlame();   // Ailments.cpp
     if ((s.tags & bit(SkillTag::Attack)) && !build.weapons.empty()) return attackDps();   // Attacks.cpp
@@ -280,7 +280,7 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
     constexpr int frames = seconds * kFramesPerSecond;
     const double rate = r.actionsPerSecond > 0.0 ? r.actionsPerSecond : r.castsPerSecond;
     const int hits = std::max(1, static_cast<int>(std::lround(r.projectiles * r.tangles)));
-    const int spread = std::max(1, static_cast<int>(std::lround(cfg.var("cast spread frames").value_or(1.0))));
+    const int spread = std::max(1, static_cast<int>(std::lround(cfg.varOr("cast spread frames", 1.0))));
     const double c = std::clamp(r.critChance, 0.0, 1.0), d = std::clamp(r.doubleDamageChance, 0.0, 1.0);
     const double t = r.tripleDamageChance, q = r.quadrupleShare;
     const double perAction = rate > 0.0 ? (r.hitDps + r.rippleDps) / rate : 0.0;
@@ -792,7 +792,7 @@ SkillDpsResult calc::calculateWithCastShares(const BuildState& build) {
         for (const Mod& e : build.mods.mods())
             if (e.stat == "StormEffectPerUse" && build.mods.applies(e, ctx))
                 effect += e.value / 100.0 * std::min(std::stod(e.group), casts * constants::kRecentlySeconds);
-        const double metres = std::clamp(build.config.var("metres from the dummy").value_or(kProximity), 0.0, kStormDistance);
+        const double metres = std::clamp(build.config.varOr("metres from the dummy", kProximity), 0.0, kStormDistance);
         Mod damage;
         damage.stat = "Damage";
         damage.type = ModType::Additional;
@@ -1464,7 +1464,7 @@ static SkillDpsResult mainSkillDpsOnce(const BuildState& build) {
                                      std::ranges::find(build.externalAilments, "Frostbite") != build.externalAilments.end();
             gains = frostbitten && r.dps > 0.0 ? (hitsPerSecond > 0.0 ? std::min(hitsPerSecond, 1.0 / f.per) : 1.0 / f.per) : 0.0;
         } else if (f.gain == "time") gains = 1.0 / f.per;
-        else if (f.gain == "moving") gains = build.config.var("metres moved per second").value_or(0.0) / f.per;
+        else if (f.gain == "moving") gains = build.config.varOr("metres moved per second", 0.0) / f.per;
         // Flame Focus: 15 Pts per Ignite inflicted (the main skill's hits x its Ignite chance).
         else if (f.gain == "ignite") gains = hitsPerSecond * r.igniteChance;
         // "+30 Focus Pts required to trigger the supported skill" (owner, 2026-11-03): what a strike that spends them

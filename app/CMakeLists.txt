@@ -81,6 +81,10 @@ add_library(tob_app_main OBJECT
     main.cpp
     MainWindow.h
     MainWindow.cpp
+    ConfigCatalog.h
+    ConfigCatalog.cpp
+    ConfigPage.h
+    ConfigPage.cpp
     DefenceGlance.h
     DefenceGlance.cpp
     DummyPage.h

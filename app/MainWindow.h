@@ -18,6 +18,7 @@
 class GearEditor;
 class HeroEditor;
 class TalentEditor;
+class ConfigPage;
 class UpgradesPage;
 class DummyPage;
 class QTabWidget;
@@ -99,9 +100,6 @@ private:
     void rebuildConfigPanel();
     void calculateBuild();
     void addAnalysisTabs(QTabWidget* tabs);   // Upgrades and Dummy
-    void setConfigFlag(const std::string& name, bool on);
-    void setConfigVar(const std::string& name, double value);
-    void setEnemy();
     void recalculate();
     void showLines();
     // The Sheet and Calcs of the skill picked above them: the main skill, or a skill ticked "Full DPS".
@@ -117,9 +115,10 @@ private:
     bool dirty_ = false;
     bool updating_ = false;
     bool rebuildPending_ = false;
-    // The Config names the last recalculation read, and those the Config tab was last built from: the tab shows only
-    // what the calculation reads, and is rebuilt when that changes (ticking one condition can bring in another).
-    std::set<std::string> configReads_, panelReads_;
+    // The Config names the last recalculation read, and what it read each as (a value set or its own default; a
+    // switch 1 when on): the Config tab shows only what the calculation reads, with the values it used.
+    std::set<std::string> configReads_;
+    std::map<std::string, double> configValues_;
     bool linesStale_ = true;
     std::vector<nlohmann::json> undo_, redo_;
     nlohmann::json committed_;   // the build as of the last undo step
@@ -140,12 +139,7 @@ private:
     DummyPage* dummy_ = nullptr;
     DummyPage* advancedDummy_ = nullptr;   // the Advanced Dummy window's page, once opened
     void openAdvancedDummy();
-    QPlainTextEdit* extraLines_ = nullptr;   // Config tab: Extra modifiers
-    QFormLayout* flagsForm_;
-    QFormLayout* varsForm_;
-    QDoubleSpinBox* enemyRes_;
-    QDoubleSpinBox* armorPhys_;
-    QDoubleSpinBox* armorNonPhys_;
+    ConfigPage* configPage_ = nullptr;
     QTextBrowser* output_;
     DefenceGlance* defences_ = nullptr;
     QTextBrowser* defenceStats_ = nullptr;   // Armor, Evasion, resistances and Block under the orbs

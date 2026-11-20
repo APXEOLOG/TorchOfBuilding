@@ -239,7 +239,7 @@ void CalcContext::spellHit() {
         r.hitExtremes = db.flag("Extremity", hitCtx);
     }
     for (const MainSkill::ExtraHit& e : s.extraHits)
-        if (e.minTargets <= 0.0 || cfg.var("currents targets").value_or(0.0) >= e.minTargets)
+        if (e.minTargets <= 0.0 || cfg.varOr("currents targets", 0.0) >= e.minTargets)
             r.breakdown.add("Hit", std::format("{} x{:g} lands with each hit", e.name, e.count));
     factor(std::format("Skill level {}", s.level), skillLevelDamageMultiplier(s.level));
     for (const std::string& st : s.mainStats) mainStat += attribute(st);
@@ -288,7 +288,7 @@ double CalcContext::baseAverage(const EvalContext& c) {
     double avg = rollAverage(s.baseMin * perHitBase + addedMin, s.baseMax * perHitBase + addedMax, c) *
                  waveBurstFor(s.spellParts.empty() ? std::string("hit") : s.spellParts.front().name);
     for (const MainSkill::ExtraHit& e : s.extraHits)
-        if (e.minTargets <= 0.0 || cfg.var("currents targets").value_or(0.0) >= e.minTargets)
+        if (e.minTargets <= 0.0 || cfg.varOr("currents targets", 0.0) >= e.minTargets)
             avg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, c) * waveBurstFor(e.name);
     return avg;
 }
@@ -378,7 +378,7 @@ void CalcContext::spellCrit() {
     if (const double extra = base("ExtraHitChance"); extra > 0.0) {
         // Frost-Seal Duration lengthens the seal (Prophecy of Revelation's Prophet; ASSUMED: within the same 3 s).
         const double sealFor = kFrostSealDuration * (1.0 + db.sum(ModType::Increased, {"FrostSealDuration"}, ctx) / 100.0);
-        const double sealed = std::clamp(cfg.var("frost-seal uptime").value_or(sealFor / kFrostSealInterval), 0.0, 1.0);
+        const double sealed = std::clamp(cfg.varOr("frost-seal uptime", sealFor / kFrostSealInterval), 0.0, 1.0);
         factor(std::format("Extra hit chance (once per cast, Frost-Sealed {:.0f}% of the time)", sealed * 100.0),
                1.0 + std::min(1.0, extra / 100.0) * sealed / r.hitsPerCast);
     }

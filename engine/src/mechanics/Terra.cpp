@@ -26,7 +26,7 @@ void CalcContext::terra() {
     // Config "cast terra at full charges" (owner, 2026-11-05) casts every Terra skill that way.
     const bool castAtFull = cfg.flag("cast terra at full charges") || flagSet("TerraMedium") || reapPct > 0.0 || duration <= 0.0;
     double recast = castAtFull ? std::max(cooldown, maxCharges * restore) : duration;
-    recast = std::max(1e-3, cfg.var("terra recast interval").value_or(recast));
+    recast = std::max(1e-3, cfg.varOr("terra recast interval", recast));
     terraCastRate = 1.0 / recast;
     double consumed = maxCharges;
     if (restore > 0.0) consumed = std::min(maxCharges, std::floor(recast / restore + 1e-9));
@@ -50,7 +50,7 @@ void CalcContext::terra() {
         };
         const bool fixedGap = !castAtFull || cfg.var("terra recast interval").has_value();
         std::vector<double> timers;   // each stack's seconds left, the oldest first
-        double gained = stacksFrom(cfg.var("terra charges consumed").value_or(maxCharges));
+        double gained = stacksFrom(cfg.varOr("terra charges consumed", maxCharges));
         double totalCharges = 0.0, totalRecast = 0.0, totalWeighted = 0.0, totalStacks = 0.0;
         for (int i = 0; i < kSettle + kAverage; ++i) {
             for (double k = 0; k < gained; ++k) timers.push_back(kGashSeconds);
@@ -79,7 +79,7 @@ void CalcContext::terra() {
                 totalWeighted += now > 0.0 ? weighted / now : 1.0;
                 totalStacks += static_cast<double>(held);
             }
-            gained = stacksFrom(cfg.var("terra charges consumed").value_or(charges));
+            gained = stacksFrom(cfg.varOr("terra charges consumed", charges));
         }
         consumed = totalCharges / kAverage;
         recast = totalRecast / kAverage;
@@ -94,7 +94,7 @@ void CalcContext::terra() {
                                          "consumed per cast",
                                          maxCharges, restore,
                                          duration > 0.0 ? std::format(", Terra lasts {:.3g} s", duration) : std::string(),
-                                         recast, cfg.var("terra charges consumed").value_or(0.0)));
+                                         recast, cfg.varOr("terra charges consumed", 0.0)));
     if (const Mod* moon = db.findOverride("TerraChargeBonus", ctx)) {
         const double perCharge = moon->value;
         for (Mod& m : db.mutableMods())

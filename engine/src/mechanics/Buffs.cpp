@@ -40,7 +40,7 @@ void CalcContext::fervor() {
     // (owner, 2026-11-02; Girth's Rosa seals 80% of Life, Low Life, and his dummy run matches with its 130 Fervor).
     if ((flagSet("FervorSource") || cfg.flag("fervor")) && (fixedFervor || !flagSet("LosesFervor"))) {
         // A fixed rating holds whatever the Config says, past the usual max of 100 (owner, 2026-10-31: Unmatched Valor's 130).
-        const double rating = fixedFervor ? *fixedFervor : std::clamp(cfg.var("fervor rating").value_or(100.0), 0.0, 100.0);
+        const double rating = fixedFervor ? *fixedFervor : std::clamp(cfg.varOr("fervor rating", 100.0), 0.0, 100.0);
         cfg.vars["fervor rating"] = rating;
         cfg.flags["fervor"] = rating > 0;
         // Cold Start (owner, 2026-11-09): Fervor builds up from 0 in combat to the rating held, at "Gains N Fervor Rating
@@ -50,7 +50,7 @@ void CalcContext::fervor() {
             double perHit = 0.0;
             for (const Mod& m : db.mods())
                 if (m.stat == "FervorSource" && !m.group.empty() && db.applies(m, ctx)) perHit += std::stod(m.group);
-            const double hits = cfg.var("hits per second").value_or(0.0);
+            const double hits = cfg.varOr("hits per second", 0.0);
             r.coldRamps.push_back({"fervor rating", "Fervor Rating", rating, 100.0, perHit * hits, 10.0});
         }
         Mod m = builtin("CritRating", ModType::Increased, 2.0, "Fervor");
@@ -107,7 +107,7 @@ void CalcContext::blur() {
         average = kMaxBlurRating / 2.0 * lasts / cycle;
     }
     const bool configured = cfg.var("blur rating").has_value();
-    double rating = std::clamp(cfg.var("blur rating").value_or(average), 0.0, kMaxBlurRating);
+    double rating = std::clamp(cfg.varOr("blur rating", average), 0.0, kMaxBlurRating);
     // "Has 100 point(s) of fixed Blur Rating": that rating whatever the Config says, past the max, with a Blur source.
     double fixedBlur = 0.0;
     for (const Mod& m : db.mods())
@@ -129,7 +129,7 @@ void CalcContext::blur() {
     // rating). With only "Gains Blur for N s after losing Blur", it is back N s after a cast and the next cast takes
     // it: one cast in ceil(N x casts a second). Blur's average rating is left as worked out above.
     if (const double stab = base("StabInTheBack"); stab > 0.0) {
-        const double casts = cfg.var("casts per second").value_or(0.0);   // from the first pass
+        const double casts = cfg.varOr("casts per second", 0.0);   // from the first pass
         double share = 0.0;
         if (source || fixedBlur > 0.0) share = 1.0;
         else if (std::isfinite(regainAfter) && casts > 0.0) share = 1.0 / std::max(1.0, std::ceil(regainAfter * casts - 1e-9));
@@ -220,7 +220,7 @@ void CalcContext::ferocity() {
         db.add(m);
     }
     // Projectile Amplification (follower): +1.4% additional projectile damage per stack (multiplies).
-    if (cfg.var("projectile amplification").value_or(0.0) > 0) {
+    if (cfg.varOr("projectile amplification", 0.0) > 0) {
         Mod m = builtin("Damage", ModType::Additional, 1.4, "Projectile Amplification");
         m.requiredTags = bit(SkillTag::Projectile);
         m.per = perVar("projectile amplification", /*multiplies=*/true);
@@ -306,7 +306,7 @@ void CalcContext::auraBuffStacks() {
 void CalcContext::mysticSpread() {
     if (flagSet("MysticSpread")) {
         const double stacks = std::clamp(
-            cfg.var("mystic spread stacks").value_or(1.0 + cfg.var("follower max spell burst").value_or(0.0)), 0.0, 4.0);
+            cfg.varOr("mystic spread stacks", 1.0 + cfg.var("follower max spell burst").value_or(0.0)), 0.0, 4.0);
         Mod m = builtin("Damage", ModType::Additional, (std::pow(1.14, stacks) - 1.0) * 100.0,
                         std::format("Mystic Spread ({:.2f} stacks, multiplying)", stacks));
         m.requiredTags = bit(SkillTag::Spell);
@@ -336,10 +336,10 @@ void CalcContext::skillBuffStacks() {
     // Cold Start (owner, 2026-11-09, ruling 2): from 0 at the card's gain (a stack a hit, a use, or every N s) to the
     // stacks held. With no gain on the card, at the first hit, as Pre-buffed.
     if (most && !most->group.empty()) {
-        const double held = cfg.var("skill buff stacks").value_or(0.0);
+        const double held = cfg.varOr("skill buff stacks", 0.0);
         double gain = 0.0;
-        if (most->group == "hit") gain = cfg.var("hits per second").value_or(0.0);
-        else if (most->group == "use") gain = cfg.var("casts per second").value_or(0.0);
+        if (most->group == "hit") gain = cfg.varOr("hits per second", 0.0);
+        else if (most->group == "use") gain = cfg.varOr("casts per second", 0.0);
         else if (const double every = std::stod(most->group); every > 0.0) gain = 1.0 / every;
         r.coldRamps.push_back({"skill buff stacks", s.name + " buff stacks", held, std::max(held, most->value), gain, 1.0});
     }
@@ -385,8 +385,8 @@ void CalcContext::critBuffStates() {
     }
     // A buff gained when casting for N s (Mod::castBuffSeconds): up from each use for N s (ruling 3), on the run's uses.
     // A Pactspirit effect up for N s out of a fixed cooldown (Mod::timedCooldown): from the first hit, on its cooldown.
-    const double casts = cfg.var("casts per second").value_or(0.0);
-    const double scale = cfg.var("skill effect duration scale").value_or(1.0);
+    const double casts = cfg.varOr("casts per second", 0.0);
+    const double scale = cfg.varOr("skill effect duration scale", 1.0);
     for (const Mod& m : db.mods()) {
         if (!db.applies(m, ctx)) continue;
         if (m.castBuffSeconds > 0.0 && casts > 0.0 && casts * m.castBuffSeconds < 1.0) {

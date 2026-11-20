@@ -278,11 +278,11 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
         if (m.stat == "MagusGrowth" && m.per && m.per->var == "breeze stacks") b.magi.growthPerBreeze += m.value;
     b.magi.growthSet = b.config.var("spirit magus growth").has_value();
     // A Stage state's extra Growth (SkillDps averages Breeze and Savage Growth's buff over the time).
-    fromLines += b.config.var("extra magus growth").value_or(0.0);
+    fromLines += b.config.varOr("extra magus growth", 0.0);
     b.magi.growthBase = b.magi.growthSet ? *b.config.var("spirit magus growth")
-                                         : fromLines - b.magi.growthPerBreeze * b.config.var("breeze stacks").value_or(0.0) -
-                                               b.config.var("extra magus growth").value_or(0.0);
-    const double growth = std::clamp(b.config.var("spirit magus growth").value_or(fromLines), kBaseMagusGrowth, kMaxMagusGrowth);
+                                         : fromLines - b.magi.growthPerBreeze * b.config.varOr("breeze stacks", 0.0) -
+                                               b.config.varOr("extra magus growth", 0.0);
+    const double growth = std::clamp(b.config.varOr("spirit magus growth", fromLines), kBaseMagusGrowth, kMaxMagusGrowth);
     b.config.vars["spirit magus growth"] = growth;
     s.minions.magusStage = std::min(5, static_cast<int>(growth / 100.0));
     b.config.vars["spirit magus stage"] = s.minions.magusStage;
@@ -404,7 +404,7 @@ void loadMagus(BuildState& b, const GameData& data, const nlohmann::json& card, 
                 continue;
             }
             if (std::regex_match(n, sm, kPerAffected)) {
-                const double enemies = b.config.var("enemy count").value_or(b.config.flag("not fighting an elite") ? 1.0 : constants::kEliteEnemyCount);
+                const double enemies = b.config.varOr("enemy count", b.config.flag("not fighting an elite") ? 1.0 : constants::kEliteEnemyCount);
                 n = std::format("+{:g}% additional damage", std::stod(sm[1].str()) * std::min(enemies, std::stod(sm[2].str())));
             }
             if (std::regex_match(n, sm, kPerEnemy)) n = "+" + sm[1].str() + "% additional damage";   // one dummy
@@ -543,7 +543,7 @@ void LoadContext::syntheticTroops() {
         const bool commandSet = b.config.vars.contains("command");
         b.config.vars.try_emplace("command", averageCommand(idleGain + combatGain, commandCap, commandBursts));
         if (!commandSet && commandCap > 0.0 && (idleGain + combatGain > 0.0 || !commandBursts.empty())) {
-            CommandGains g{idleGain, combatGain, commandCap, b.config.var("command").value_or(0.0), {}, {}};
+            CommandGains g{idleGain, combatGain, commandCap, b.config.varOr("command", 0.0), {}, {}};
             for (const CommandBurst& burst : commandBursts) {
                 g.bursts.emplace_back(burst.amount, burst.interval);
                 g.burstSkills.push_back(burst.skill);

@@ -148,7 +148,7 @@ void LoadContext::lifeAndManaStates() {
     {
         const EvalContext character{0, 0, &b.config, "", nullptr};
         const Defences d = calculateDefences(b);
-        const double lifeLost = b.config.var("life lost").value_or(d.sealedLifePercent);
+        const double lifeLost = b.config.varOr("life lost", d.sealedLifePercent);
         auto named = [&](const char* flag) {   // in the Config's flags or flags_off
             for (const char* list : {"flags", "flags_off"})
                 for (const auto& f : arr(cfg, list))

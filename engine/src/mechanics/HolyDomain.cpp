@@ -47,7 +47,7 @@ void CalcContext::holyDomain() {
     cfg.vars["murderous intent"] = held;
     r.breakdown.add("Buffs", std::format("Holy Domain {}; Murderous Intent {:g}", cfg.flag("inside the holy domain") ? "up" : "off", held));
     if (flagSet("NoGuardSource") && cfg.flag("inside the holy domain")) {
-        const double lost = cfg.var("no guard stacks lost").value_or(0.0);
+        const double lost = cfg.varOr("no guard stacks lost", 0.0);
         r.breakdown.add("Enemy debuffs", std::format("No Guard (Desperation): {:g} channeled stacks lost, Block Ratio {:g}%",
                                                      lost, *cfg.var("block ratio")));
         // Channelled once every No Guard duration (8 s) to keep it up; it stops a main skill you cast or attack with by

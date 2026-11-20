@@ -35,7 +35,7 @@ void CalcContext::projectileCount() {
     // projectiles hitting the dummy", 1 by default (all with Radiation Effect), up to what the Shotgun Effect allows.
     if (throwsBombs) {
         const double aimed = flagSet("BombsAimed") ? projectiles : std::min(projectiles, 1.0);
-        projectiles = std::clamp(cfg.var("bomb projectiles hitting the dummy").value_or(aimed), 1.0, projectiles);
+        projectiles = std::clamp(cfg.varOr("bomb projectiles hitting the dummy", aimed), 1.0, projectiles);
     } else if (const auto cap = cfg.var("projectiles hitting the dummy")) {
         projectiles = std::clamp(*cap, 1.0, projectiles);
     }
@@ -47,7 +47,7 @@ void CalcContext::projectileCount() {
         const double own = std::max(0.0, base("OwnProjectileQuantity"));
         cfg.vars["own projectile quantity"] = own;
         fired = s.projectiles.base + own;
-        const double landing = std::clamp(cfg.var("icy blades hitting the dummy").value_or(fired), 0.0, fired);
+        const double landing = std::clamp(cfg.varOr("icy blades hitting the dummy", fired), 0.0, fired);
         const double later = shotgun ? (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx) : 1.0;
         partProjectileHits = landing < 1.0 ? landing : 1.0 + (landing - 1.0) * later;
         projectiles = 1.0;
@@ -79,7 +79,7 @@ void CalcContext::projectileCount() {
         const double castsCondensing = std::floor(r.castsPerSecond * condense) + 1.0;
         cfg.vars["unfired bolts"] = std::min<double>(kUnfiredBoltHoldCap, fired * r.tangles * castsCondensing);
     }
-    r.unfiredBolts = cfg.var("unfired bolts").value_or(0.0);
+    r.unfiredBolts = cfg.varOr("unfired bolts", 0.0);
     // Later hits' coefficient: (100 - falloff)%, times "base damage coefficient for subsequent effects of Shotgun
     // Effect" bonuses (owner's reading: multiplicative).
     laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);

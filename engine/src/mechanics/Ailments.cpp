@@ -121,7 +121,7 @@ void CalcContext::ailmentsOnEnemy() {
     // Numbed (tlidb) comes from Lightning hits: only when the main skill's damage is Lightning.
     // Chaotic Ending's crits Numb too, while the skill can crit (crit chance from the first pass, owner).
     if (!noElementalAilments && !flagSet("CannotInflictNumbed") && (flagSet("InflictNumbedOnLightningHit") ||
-                                 (flagSet("InflictNumbedOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0))) {
+                                 (flagSet("InflictNumbedOnCrit") && cfg.varOr("crit chance", 1.0) > 0.0))) {
         bool lightning = s.damageType == DamageType::Lightning;
         for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
         if (lightning) ailments.insert("Numbed");
@@ -148,7 +148,7 @@ void CalcContext::ailmentsOnEnemy() {
         // 2026-11-10); Electroplated Motif doubles it (ASSUMED: after them).
         const double lengthen = 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0;
         const double seconds = 2.0 * std::max(0.0, lengthen) * (flagSet("FelineNumbedDuration") ? 2.0 : 1.0);
-        const double perFiring = cfg.var("electrify stacks").value_or(0.0) + std::max(0.0, base("NumbedExtraStacks"));
+        const double perFiring = cfg.varOr("electrify stacks", 0.0) + std::max(0.0, base("NumbedExtraStacks"));
         felineNumbStacks = std::min(kMaxNumbedStacks, perFiring * seconds);
         r.breakdown.add("Ailments", std::format("Feline Figure with Charging Equation: {:g} Numbed stacks", felineNumbStacks));
     }
@@ -167,10 +167,10 @@ void CalcContext::numbed() {
     // average (it eats one a second; the skills' stack is put back by the next hit).
     const double eaten = flagSet("ConsumesNumbed") ? 1.0 : 0.0;
     const bool numbConfigured = cfg.var("numbed stacks").has_value();
-    const double stacks = std::clamp(cfg.var("numbed stacks").value_or(fromSkills + felineNumbStacks + others - eaten), 0.0, kMaxNumbedStacks);
+    const double stacks = std::clamp(cfg.varOr("numbed stacks", fromSkills + felineNumbStacks + others - eaten), 0.0, kMaxNumbedStacks);
     // The Dummy's Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit that can Numb adds one stack.
     if (!cfg.var("numbed stacks"))
-        r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, kMaxNumbedStacks, cfg.var("hits per second").value_or(0.0), 1.0, true, "Enemy debuffs"});
+        r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, kMaxNumbedStacks, cfg.varOr("hits per second", 0.0), 1.0, true, "Enemy debuffs"});
     cfg.vars["numbed stacks"] = stacks;   // before the effect: Charging Equation's +5% a stack reads it
     double perStack = 5.0;
     bool lightningOnly = true;
@@ -236,7 +236,7 @@ double CalcContext::otherNumbStacks() {
         if (m.stat == "NumbedOwnStacks")
             out += std::max(0.0, db.effectiveValue(m, ctx));
         else if (m.stat == "ShadowNumbChance")
-            out += cfg.var("shadow hits per second").value_or(0.0) * m.value / 100.0 * std::stod(m.group) * seconds;
+            out += cfg.varOr("shadow hits per second", 0.0) * m.value / 100.0 * std::stod(m.group) * seconds;
         else if (m.stat == "NumbedPerInterval" && (dealsLightning || m.source.starts_with("Support: ")) && std::stod(m.group) > 0.0)
             out += m.value * seconds / std::stod(m.group);
         else if (m.stat == "NumbedFromAgility" && dealsLightning && hasSource("Agility")) {
@@ -247,8 +247,8 @@ double CalcContext::otherNumbStacks() {
             out += m.value * seconds * fires;
         } else if (m.stat == "NumbedPerFocus" && std::stod(m.group) > 0.0) {
             // On the hits that consume Focus: (Focus consumed / N) x K stacks each, at the strikes' rate.
-            const double consumed = cfg.var("focus pts consumed").value_or(0.0);
-            const double strikes = cfg.var("triggered casts per second").value_or(0.0);
+            const double consumed = cfg.varOr("focus pts consumed", 0.0);
+            const double strikes = cfg.varOr("triggered casts per second", 0.0);
             out += std::floor(consumed / std::stod(m.group)) * m.value * seconds * strikes;
         }
         if (!s.name.empty() && m.skillScope == s.name) ownNumbStacks += out - before;   // this skill's own lines
@@ -334,7 +334,7 @@ void CalcContext::ailmentDefs() {
     // Optional fight length (config "fight duration", seconds). Unset = steady state. When set, effects
     // that ramp up are averaged over the fight: something that grows linearly from 0 to full over `rampTime`
     // averages to this fraction of its full value.
-    fight = cfg.var("fight duration").value_or(0.0);
+    fight = cfg.varOr("fight duration", 0.0);
 
     // Burning Shot's explosion (tlidb): on hitting an Ignited enemy, True Damage equal to a share of the Ignite DPS
     // on it, once per cooldown per enemy. ASSUMED (needs a dummy test): nothing scales it but the explosion's own
@@ -392,7 +392,7 @@ void CalcContext::afflictionEffect() {
 // once Affliction has built up, for that share of the fight.
 void CalcContext::maxAffliction() {
     const double rate = base("AfflictionPerSecond");
-    double atMax = cfg.var("affliction").value_or(rate > 0.0 ? 100.0 : 0.0) >= 100.0 ? 1.0 : 0.0;
+    double atMax = cfg.varOr("affliction", rate > 0.0 ? 100.0 : 0.0) >= 100.0 ? 1.0 : 0.0;
     if (atMax > 0.0 && fight > 0.0 && !cfg.var("affliction") && base("AfflictionInitial") < 100.0)
         atMax = std::max(0.0, 1.0 - 100.0 / rate / fight);
     std::vector<Mod> extra;
@@ -416,7 +416,7 @@ void CalcContext::trueFlame() {
     if (const double share = base("AfflictionToFireHit"); share > 0.0) [&]() TOB_NOINLINE {
         double affliction = 0.0;
         if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
-            affliction = std::clamp(cfg.var("affliction").value_or(100.0), 0.0, 100.0);
+            affliction = std::clamp(cfg.varOr("affliction", 100.0), 0.0, 100.0);
         if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0 && base("AfflictionInitial") < affliction)
             affliction *= rampAverage(affliction / base("AfflictionPerSecond"));
         const double bonus = affliction * (1.0 + db.sum(ModType::Increased, {"AfflictionEffect"}, ctx) / 100.0) *
@@ -439,7 +439,7 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSec, double flatAddedAv
     // Affliction: +1% additional damage over time taken per point, max 100, scaled by Affliction Effect.
     double affliction = 0.0;
     if (base("AfflictionPerSecond") > 0 || cfg.var("affliction"))
-        affliction = std::clamp(cfg.var("affliction").value_or(100.0), 0.0, 100.0);
+        affliction = std::clamp(cfg.varOr("affliction", 100.0), 0.0, 100.0);
     // Over a timed fight Affliction builds from 0 at its per-second rate, unless a value is set.
     // "Changes the initially inflicted Affliction to 100" (Magmaskull) starts it there.
     if (fight > 0.0 && !cfg.var("affliction") && base("AfflictionPerSecond") > 0 && base("AfflictionInitial") < affliction)
@@ -668,7 +668,7 @@ TOB_NOINLINE void CalcContext::addDeterioration(double erosionHitDps, double hit
     // Ruinous Star: "Skills not enhanced by Obliterate cannot inflict Deterioration". This pass is blended by the share of
     // casts enhanced, so the stacks on the enemy come from that share of the hits.
     if (flagSet("DeteriorationNeedsObliterate") && !cfg.flag("enhanced by obliterate")) return;
-    const double enhanced = cfg.var("obliterate share").value_or(1.0);
+    const double enhanced = cfg.varOr("obliterate share", 1.0);
     // "For every stack of Wilt inflicted recently" (Evanescence): the Wilt stacks of the last 4 s, from the hits'
     // Wilt chance and extra stacks (owner).
     const double wiltChance = std::clamp(groupSum("AilmentChance", "wilt") / 100.0, 0.0, 1.0);

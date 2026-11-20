@@ -22,7 +22,10 @@ namespace {
 thread_local ConfigReadLog* openLog = nullptr;
 } // namespace
 
-ConfigReadLog::ConfigReadLog(std::set<std::string>& names) : names_(names), previous_(openLog) { openLog = this; }
+ConfigReadLog::ConfigReadLog(std::set<std::string>& names, std::map<std::string, double>* values)
+    : names_(names), values_(values), previous_(openLog) {
+    openLog = this;
+}
 ConfigReadLog::~ConfigReadLog() { openLog = previous_; }
 void ConfigReadLog::note(const std::string& name) {
     if (openLog) openLog->names_.insert(name);
@@ -31,14 +34,34 @@ void ConfigReadLog::note(const std::string& name) {
 bool Config::flag(const std::string& name) const {
     ConfigReadLog::note(name);
     auto it = flags.find(name);
-    return it != flags.end() && it->second;
+    const bool on = it != flags.end() && it->second;
+    ConfigReadLog::noteFlag(name, on);
+    return on;
+}
+
+void ConfigReadLog::noteValue(const std::string& name, double value) {
+    if (openLog && openLog->values_) openLog->values_->try_emplace(name, value);
+}
+
+void ConfigReadLog::noteFlag(const std::string& name, bool on) {
+    if (openLog && openLog->values_) {
+        double& seen = (*openLog->values_)[name];
+        seen = std::max(seen, on ? 1.0 : 0.0);
+    }
 }
 
 std::optional<double> Config::var(const std::string& name) const {
     ConfigReadLog::note(name);
     auto it = vars.find(name);
     if (it == vars.end()) return std::nullopt;
+    ConfigReadLog::noteValue(name, it->second);
     return it->second;
+}
+
+double Config::varOr(const std::string& name, double fallback) const {
+    if (const auto set = var(name)) return *set;
+    ConfigReadLog::noteValue(name, fallback);
+    return fallback;
 }
 
 void ModDB::add(Mod mod) {
@@ -58,14 +81,18 @@ bool statMatches(const Mod& mod, std::initializer_list<std::string_view> stats) 
 } // namespace
 
 double ModDB::varValue(const std::string& name, const EvalContext& ctx, const PerStat* per) const {
-    if (ctx.resolver) {
-        if (auto v = (*ctx.resolver)(name, ctx)) return *v;
-    }
-    if (ctx.config) {
-        if (auto v = ctx.config->var(name)) return *v;
-    }
-    if (per && per->maxStacks && (!ctx.config || ctx.config->assumeMaxStacks)) return *per->maxStacks * per->per;
-    return 0.0;
+    const double value = [&] {
+        if (ctx.resolver) {
+            if (auto v = (*ctx.resolver)(name, ctx)) return *v;
+        }
+        if (ctx.config) {
+            if (auto v = ctx.config->var(name)) return *v;
+        }
+        if (per && per->maxStacks && (!ctx.config || ctx.config->assumeMaxStacks)) return *per->maxStacks * per->per;
+        return 0.0;
+    }();
+    ConfigReadLog::noteValue(name, value);   // the Config tab shows what a line's value was worked out as
+    return value;
 }
 
 bool ModDB::applies(const Mod& mod, const EvalContext& ctx) const {
@@ -127,7 +154,7 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         else if (chance && hits) v *= 1.0 - std::pow(1.0 - std::clamp(*chance, 0.0, 1.0), *hits * mod.critBuffSeconds);
     }
     if (mod.timedCooldown > 0.0) {
-        const double scale = ctx.config ? ctx.config->var("skill effect duration scale").value_or(1.0) : 1.0;
+        const double scale = ctx.config ? ctx.config->varOr("skill effect duration scale", 1.0) : 1.0;
         // Config "timed effect up <s>|<cooldown>" sets its uptime (the Dummy's timeline: 1 or 0).
         const auto up = ctx.config ? ctx.config->var(std::format("timed effect up {:g}|{:g}", mod.timedSeconds, mod.timedCooldown))
                                    : std::nullopt;

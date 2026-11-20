@@ -132,8 +132,8 @@ Defences calculateDefences(const BuildState& build) {
                         d.sealedLife * db.sum(ModType::Base, {"SealedLifeToEnergyShield"}, ctx) / 100.0;
 
     // Armor and Evasion against the attacker in Config.
-    const double enemyLevel = build.config.var("enemy level").value_or(kDefaultEnemyLevel);
-    const double accuracy = build.config.var("enemy accuracy").value_or(kDefaultEnemyAccuracy);
+    const double enemyLevel = build.config.varOr("enemy level", kDefaultEnemyLevel);
+    const double accuracy = build.config.varOr("enemy accuracy", kDefaultEnemyAccuracy);
     d.armor = std::max(0.0, scaled(db, "Armor", 0.0, ctx));
     // The 80% cap comes after the non-Physical share (owner): high enough Armor reaches it against both.
     const double armorShare = d.armor / (0.9 * d.armor + 3000.0 + 300.0 * std::min(enemyLevel, kArmorLevelCap));

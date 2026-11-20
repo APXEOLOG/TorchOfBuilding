@@ -261,8 +261,9 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     }
     std::cout << unsupported << " unsupported, " << unused << " parsed but not used\n";
     std::set<std::string> configRead;
+    std::map<std::string, double> configValues;   // what each value was read as: set, or the calculation's default
     const tob::SkillDpsResult r = [&] {
-        tob::ConfigReadLog log(configRead);
+        tob::ConfigReadLog log(configRead, &configValues);
         return tob::calculateMainSkillDps(b);
     }();
     std::cout << "Main skill DPS: " << r.dps << " (hits " << r.hitDps << ", casts/s " << r.castsPerSecond << ", hits/cast "
@@ -305,6 +306,7 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
             std::cout << "  " << name << " = ";
             if (const auto f = b.config.flags.find(name); f != b.config.flags.end()) std::cout << (f->second ? "on" : "off");
             else if (const auto v = b.config.vars.find(name); v != b.config.vars.end()) std::cout << v->second;
+            else if (const auto used = configValues.find(name); used != configValues.end()) std::cout << "unset (uses " << used->second << ")";
             else std::cout << "unset";
             std::cout << "\n";
         }

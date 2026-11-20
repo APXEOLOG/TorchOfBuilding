@@ -71,9 +71,9 @@ void CalcContext::sagesInsight() {
     // Config "laceration stacks" sets them; Trauma at its limit until the ailments are worked out.
     if (flagSet("LacerationSource") && groupSum("AilmentChance", "trauma") > 0.0 && !flagSet("CannotInflictTrauma")) {
         constexpr double kLacerationDamage = 8.0, kMaxLaceration = 30.0;
-        const double trauma = cfg.var("trauma stacks").value_or(1.0 + groupSum("AilmentLimit", "trauma"));
+        const double trauma = cfg.varOr("trauma stacks", 1.0 + groupSum("AilmentLimit", "trauma"));
         const double effect = 1.0 + base("LacerationEffectPerTrauma") / 100.0 * trauma;
-        Mod m = builtin("Damage", ModType::Additional, kLacerationDamage * cfg.var("laceration stacks").value_or(kMaxLaceration) * effect, "Laceration");
+        Mod m = builtin("Damage", ModType::Additional, kLacerationDamage * cfg.varOr("laceration stacks", kMaxLaceration) * effect, "Laceration");
         m.damageTypes = bit(DamageType::Physical);
         db.add(m);
     }

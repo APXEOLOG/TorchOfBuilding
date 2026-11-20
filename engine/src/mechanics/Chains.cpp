@@ -20,7 +20,7 @@ constexpr double kStackSeconds = 4.0;       // Governance "lasts 4s" (tlidb hove
 void CalcContext::chainsOfEnslavement() {
     if (!flagSet("SpacetimeConqueror") || !cfg.flag("chains of enslavement linked")) return;
     const double maxLinks = kBaseLinks + std::max(0.0, base("ChainsMaxLinks"));
-    const double linked = std::clamp(cfg.var("chains linked enemies").value_or(1.0), 1.0, maxLinks);
+    const double linked = std::clamp(cfg.varOr("chains linked enemies", 1.0), 1.0, maxLinks);
     const double ratio = std::max(kBaseTransferPct, base("ChainsTransferRatio"));
     const double bonus = std::min(base("ChainsTransferBonusCap"), (maxLinks - linked) * kBonusPerLinkPct);
     const double extra = ratio * (1.0 + bonus / 100.0);

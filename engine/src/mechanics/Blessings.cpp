@@ -18,12 +18,12 @@ void CalcContext::blessingSources() {
         return (m.stat == "ReapSource" || m.stat == "TerraRecastReap") && db.applies(m, ctx);
     });
     // A Non-Critical Strike source works unless every hit crits (owner); crit chance comes from the first pass.
-    nonCrits = cfg.var("crit chance").value_or(0.0) < 1.0;
+    nonCrits = cfg.varOr("crit chance", 0.0) < 1.0;
     // Stacks gained per second: each source's chance per trigger x triggers per second (hits, crits, non-crits, casts
     // or a fixed period), one gain per interval at most, x stacks per gain. The rates come from the first pass; in the
     // first pass, and for a source whose rate is unknown (empty group), it is unbounded.
     hitsPerSecond = cfg.var("hits per second"); castsPerSecond = cfg.var("casts per second");
-    critChance = cfg.var("crit chance").value_or(0.0);
+    critChance = cfg.varOr("crit chance", 0.0);
     // "Each time they were hit by the supported skill recently" (owner, 2026-11-01): the hits of the last 4 s, from the
     // first pass; until then full stacks.
     if (hitsPerSecond && !cfg.var("hits recently")) cfg.vars["hits recently"] = *hitsPerSecond * kRecentlySeconds;
@@ -106,7 +106,7 @@ bool CalcContext::sourceWorks(std::string_view need) {
         if (need == "Numbed") return on("numbed");
         return on("ignited") || on("numbed") || on("frostbitten");
     }
-    if (need == "Warcry") return cfg.var("warcries cast recently").value_or(0.0) > 0.0;
+    if (need == "Warcry") return cfg.varOr("warcries cast recently", 0.0) > 0.0;
     if (need == "Multistrike") return chainChance() > 0.0;
     return false;                                    // OffDummy
 }
@@ -129,19 +129,19 @@ TOB_NOINLINE double CalcContext::generation(const std::string& t) {
         else if (trigger == "noncrit") triggers = *hitsPerSecond * (1.0 - critChance);
         else if (trigger == "cast") triggers = *castsPerSecond;
         // Elixir Skill casts (Elixirs.cpp: the last 4 s's).
-        else if (trigger == "elixir") triggers = cfg.var("elixir skills cast recently").value_or(0.0) / kRecentlySeconds;
+        else if (trigger == "elixir") triggers = cfg.varOr("elixir skills cast recently", 0.0) / kRecentlySeconds;
         else if (trigger.starts_with("every ")) triggers = 1.0 / std::stod(trigger.substr(6));
         // Regain (owner, 2026-11-10): on a hit, at most once a Life Regain Interval.
         else if (trigger == "regain") triggers = std::min(*hitsPerSecond, 1.0 / std::max(0.01, r.defences.lifeRegainInterval));
         // "for every 10% Mana consumed": the Mana spent a second (the first pass's costs) over that share of Max Mana.
         else if (trigger.starts_with("mana ")) {
-            const double chunk = std::stod(trigger.substr(5)) / 100.0 * cfg.var("max mana").value_or(0.0);
-            triggers = chunk > 0.0 ? cfg.var("mana consumed per second").value_or(0.0) / chunk : 0.0;
+            const double chunk = std::stod(trigger.substr(5)) / 100.0 * cfg.varOr("max mana", 0.0);
+            triggers = chunk > 0.0 ? cfg.varOr("mana consumed per second", 0.0) / chunk : 0.0;
         }
         // Warcry casts (the last 4 s's, Build.cpp), each one stack an enemy affected (the dummy and the minimum).
         else if (trigger == "warcry") {
-            triggers = cfg.var("warcries cast recently").value_or(0.0) / kRecentlySeconds;
-            stacks *= cfg.var("enemies affected by warcry").value_or(1.0);
+            triggers = cfg.varOr("warcries cast recently", 0.0) / kRecentlySeconds;
+            stacks *= cfg.varOr("enemies affected by warcry", 1.0);
         }
         // Once a Multistrike chain: its attacks each count as a cast.
         else if (trigger == "chain") triggers = *castsPerSecond / (1.0 + chainChance());
@@ -344,7 +344,7 @@ void CalcContext::multistrikeMaxSpeed() {
 // Damage taken and a Crowd Control Effect (crowdControl, EnemyDebuffs.cpp). ASSUMED: every Blessing gained counts, the
 // Divine Blessing every 2 s among them, whatever its max.
 void CalcContext::desecration() {
-    const double stacks = std::clamp(cfg.var("desecration stacks").value_or(desecrationMax), 0.0, desecrationMax);
+    const double stacks = std::clamp(cfg.varOr("desecration stacks", desecrationMax), 0.0, desecrationMax);
     cfg.flags.try_emplace("desecrated", stacks > 0.0);
     Mod m = builtin("DamageTaken", ModType::Additional, (std::pow(1.15, stacks) - 1.0) * 100.0, std::format("Desecration ({:g} stacks)", stacks));
     m.damageTypes = bit(DamageType::Erosion);

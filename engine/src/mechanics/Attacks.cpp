@@ -592,7 +592,7 @@ void CalcContext::attackParts() {
     static const std::set<std::string> kReleased = {"Inexhaustible Barrage", "Savage Charge", "Charged Pummel"};
     const bool released = channelled && kReleased.contains(s.name);
     const double cycleAttacks = released ? channelRounds + 1.0 : 1.0;
-    const double releaseStacks = cfg.var("channeled stacks").value_or(maxChannel);
+    const double releaseStacks = cfg.varOr("channeled stacks", maxChannel);
     // Demolisher Charge: consumed at the start of a cast or channel when there is one; a channel that started
     // without one consumes it on release if it has come back by then (owner). "When consuming Demolisher Charge"
     // bonuses apply to the share of casts (or releases) that consume one.

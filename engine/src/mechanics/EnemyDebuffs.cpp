@@ -50,7 +50,7 @@ void CalcContext::infiltrationEffects() {
     // Speed reduction is the enemy's). On-crit sources need the skill to crit.
     if (enemyGets("InflictLightningInfiltration") || dealsInfiltrationType(DamageType::Lightning) ||
         build.externalDebuffs.contains("InflictLightningInfiltrationOnCrit") ||
-        (flagSet("InflictLightningInfiltrationOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
+        (flagSet("InflictLightningInfiltrationOnCrit") && cfg.varOr("crit chance", 1.0) > 0.0)) {
         hasInfiltration(DamageType::Lightning, 1.0);
         Mod m = builtin("DamageTaken", ModType::Additional, 13.0, "Lightning Infiltration");
         m.damageTypes = bit(DamageType::Lightning);
@@ -146,7 +146,7 @@ void CalcContext::crowdControl() {
     // always up with a source (a chance on hit or on Critical Strike, Fixate, Stalker); on-crit sources need the skill
     // to crit (crit chance from the first pass). With Enhanced Mark in the build it does nothing (owner).
     else if (enemyGets("InflictMark") || build.externalDebuffs.contains("InflictMarkOnCrit") ||
-             (flagSet("InflictMarkOnCrit") && cfg.var("crit chance").value_or(1.0) > 0.0)) {
+             (flagSet("InflictMarkOnCrit") && cfg.varOr("crit chance", 1.0) > 0.0)) {
         cfg.flags["marked"] = true;
         // An enemy debuff: it multiplies Critical Strikes but is not on the sheet's Critical Strike Damage (owner).
         Mod m = builtin("CritDamageTaken", ModType::Additional, kMarkCritDamageTaken, "Mark");
@@ -199,7 +199,7 @@ void CalcContext::firstFlake() {
                                          {"knocked back", "Knockback"}, {"weakened", "Weaken"}, {"slowed", "Slow"},
                                          {"taunted", "Taunt"}, {"blinded", "Blinding"}})
             if (cfg.flag(flag)) types.insert(name);
-        const double curses = cfg.flag("cursed") ? cfg.var("curses on enemy").value_or(1.0) : 0.0;
+        const double curses = cfg.flag("cursed") ? cfg.varOr("curses on enemy", 1.0) : 0.0;
         const double count = static_cast<double>(types.size()) + curses;
         const double bonus = std::min(bonusCap, perType * count);
         const bool ownVar = cfg.var("frostbite rating") == r.frostbiteRating;

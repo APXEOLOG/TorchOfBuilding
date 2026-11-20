@@ -62,7 +62,7 @@ void CalcContext::situationDefaults() {
     {
         auto steps = [&](std::initializer_list<const char*> kinds) {
             std::vector<double> values;
-            for (const char* kind : kinds) values.push_back(cfg.var(kind).value_or(0.0));
+            for (const char* kind : kinds) values.push_back(cfg.varOr(kind, 0.0));
             double pairs = 0.0;
             for (std::size_t i = 0; i < values.size(); ++i)
                 for (std::size_t j = i + 1; j < values.size(); ++j) pairs += std::abs(values[i] - values[j]) < 1e-9 ? 1.0 : 0.0;
@@ -88,15 +88,15 @@ void CalcContext::varResolver() {
         // Dangerous Runaway: the bombs thrown in the last 4 s. Phantom Delivery: the bombs on the ground when they are set
         // off by moving (Config "bombs before detonating"), the bomb limit by default.
         if (name == "bombs thrown recently" && throwsBombs)
-            return cfg.var(name).value_or(bombThrowsPerSecond(ctx) * bombsPerThrow(ctx) * (1.0 + spareBombs(ctx).first) * kRecentlySeconds);
-        if (name == "bombs before detonating") return cfg.var(name).value_or(db.sum(ModType::Base, {"MaxBombs"}, ctx));
+            return cfg.varOr(name, bombThrowsPerSecond(ctx) * bombsPerThrow(ctx) * (1.0 + spareBombs(ctx).first) * kRecentlySeconds);
+        if (name == "bombs before detonating") return cfg.varOr(name, db.sum(ModType::Base, {"MaxBombs"}, ctx));
         if (auto plus = name.find(" + "); plus != std::string::npos)
             return db.varValue(name.substr(0, plus), ctx) + db.varValue(name.substr(plus + 3), ctx);
-        if (name == "evasion") return cfg.var(name).value_or(r.defences.evasion);   // Config sets it
+        if (name == "evasion") return cfg.varOr(name, r.defences.evasion);   // Config sets it
         if (name == "projectile speed") return db.sum(ModType::Increased, {"ProjectileSpeed"}, ctx);
         // "for every +1% Movement Speed" (Wild Lightning): the sheet's Movement Speed, the "+X% Movement Speed" lines added
         // up without the additional ones (owner, 2026-11-10). Config "movement speed" sets it.
-        if (name == "movement speed") return cfg.var(name).value_or(db.sum(ModType::Increased, {"MovementSpeed"}, ctx));
+        if (name == "movement speed") return cfg.varOr(name, db.sum(ModType::Increased, {"MovementSpeed"}, ctx));
         if (name == "knockback distance") return db.sum(ModType::Increased, {"KnockbackDistance"}, ctx);
         // "X% of the increase/decrease on Skill Area". ASSUMED: additional Skill Area is not part of it (Rampage's line names both).
         if (name == "skill area")
@@ -138,7 +138,7 @@ void CalcContext::varResolver() {
         }
         // "per stack of Blessing" (Gauze of Phantom Sin): every Blessing you hold.
         if (name == "stack of blessing")
-            return cfg.var("focus blessing").value_or(0.0) + cfg.var("agility blessing").value_or(0.0) + cfg.var("tenacity blessing").value_or(0.0);
+            return cfg.varOr("focus blessing", 0.0) + cfg.varOr("agility blessing", 0.0) + cfg.varOr("tenacity blessing", 0.0);
         // "+1% damage per 12 stats" (a Vorax Neck graft): the three attributes added together, as Void Embankment's
         // "per 40 stats" (owner, 2026-11-06; Defence.cpp sets it for the defences).
         if (name == "stats") {
@@ -146,7 +146,7 @@ void CalcContext::varResolver() {
             return db.varValue("strength", ctx) + db.varValue("dexterity", ctx) + db.varValue("intelligence", ctx);
         }
         // "+5 Max Life per 1 levels" (Born in Fire): the character's level.
-        if (name == "character level") return cfg.var(name).value_or(static_cast<double>(build.characterLevel));
+        if (name == "character level") return cfg.varOr(name, static_cast<double>(build.characterLevel));
         // "+1% Fire Damage per 12 Strength": the character's attribute after its bonuses.
         for (const auto& [var, stat] : {std::pair{"strength", "Strength"}, {"dexterity", "Dexterity"}, {"intelligence", "Intelligence"}})
             if (name == var) {
@@ -289,7 +289,7 @@ void CalcContext::skillCosts() {
                                                db.more({"SkillCost"}, ctx));
     const bool costsLife = flagSet("ManaCostToLife");
     if (!cfg.var("mana consumed recently"))
-        cfg.vars["mana consumed recently"] = costsLife ? 0.0 : skillCost * cfg.var("casts per second").value_or(r.castsPerSecond) * kRecentlySeconds;
+        cfg.vars["mana consumed recently"] = costsLife ? 0.0 : skillCost * cfg.varOr("casts per second", r.castsPerSecond) * kRecentlySeconds;
     r.manaConsumedPerSecond = *cfg.var("mana consumed recently") / kRecentlySeconds;
     double consumedPerCast = 0.0, lifePerSecond = 0.0;
     for (const Mod& m : db.mods()) {
@@ -302,13 +302,13 @@ void CalcContext::skillCosts() {
     r.lifeConsumedPerSecond = lifePerSecond;
     if (!cfg.var("life consumed recently")) {
         double perCast = consumedPerCast;
-        if (const double maxLife = cfg.var("max life").value_or(0.0); costsLife && maxLife > 0.0) perCast += skillCost / maxLife * 100.0;
+        if (const double maxLife = cfg.varOr("max life", 0.0); costsLife && maxLife > 0.0) perCast += skillCost / maxLife * 100.0;
         // Casts from the first pass (an attack's rate is worked out later in this one).
-        const double casts = cfg.var("casts per second").value_or(r.castsPerSecond);
+        const double casts = cfg.varOr("casts per second", r.castsPerSecond);
         cfg.vars["life consumed recently"] = kRecentlySeconds * (perCast * casts + lifePerSecond);
     }
     if (!cfg.var("life points consumed recently"))
-        cfg.vars["life points consumed recently"] = *cfg.var("life consumed recently") / 100.0 * cfg.var("max life").value_or(0.0);
+        cfg.vars["life points consumed recently"] = *cfg.var("life consumed recently") / 100.0 * cfg.varOr("max life", 0.0);
 }
 
 // Whether a line reads the var (a threshold or a "for each" count).

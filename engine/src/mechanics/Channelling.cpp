@@ -28,7 +28,7 @@ void CalcContext::channelling() {
         for (const Mod& m : db.mods())
             if (m.stat == "BarrageExtraWaves" && db.applies(m, ctx))
                 extra += std::clamp(m.value / 100.0, 0.0, 1.0) * std::stod(m.group);
-        barrageWaves = 1.0 + cfg.var("channeled stacks").value_or(maxChannel) + extra;
+        barrageWaves = 1.0 + cfg.varOr("channeled stacks", maxChannel) + extra;
         const double perWave = db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
         if (perWave != 0.0 && barrageWaves > 1.0)
             db.add(builtin("Damage", ModType::Increased, perWave * (barrageWaves - 1.0) / 2.0, "Damage increase per wave"));
@@ -73,7 +73,7 @@ void CalcContext::channelledParts() {
 }
 
 void CalcContext::channelledSpell() {
-    const double stacks = cfg.var("channeled stacks").value_or(maxChannel);
+    const double stacks = cfg.varOr("channeled stacks", maxChannel);
     double rate = -1.0;
     if (s.name == "Thundercloud") {
         rate = std::min(stacks, kThundercloudMaxFrequencyStacks);
@@ -81,7 +81,7 @@ void CalcContext::channelledSpell() {
                                                    "max at 9)", rate, stacks));
     } else if (s.name == "Ring of Blades") {
         const double blades = std::min(stacks, kRingOfBladesMaxBlades);
-        const double perBlade = std::clamp(cfg.var("ring of blades hits per blade").value_or(1.0), 0.0, 4.0);
+        const double perBlade = std::clamp(cfg.varOr("ring of blades hits per blade", 1.0), 0.0, 4.0);
         rate = blades * perBlade;
         r.breakdown.add("Channelling", std::format("Ring of Blades: {:.2f} blades x {:.2f} hits/s", blades, perBlade));
     } else if (s.name == "Howling Gale") {

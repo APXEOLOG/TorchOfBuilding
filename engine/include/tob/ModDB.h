@@ -3,6 +3,7 @@
 #include "tob/Mod.h"
 
 #include <functional>
+#include <map>
 #include <initializer_list>
 #include <optional>
 #include <set>
@@ -22,20 +23,27 @@ struct Config {
 
     bool flag(const std::string& name) const;
     std::optional<double> var(const std::string& name) const;
+    // var(name), or `fallback` when unset: the value the calculation uses, which a ConfigReadLog with values records.
+    double varOr(const std::string& name, double fallback) const;
 };
 
 // While one is open (on this thread), every name Config::flag and Config::var are asked for is added to `names`: the
 // app's Config tab shows only the conditions and values a calculation reads (alpha feedback 2, as Path of Building).
+// With `values`, the first value each name is read with (set, or the default varOr falls back to) is kept too, and for
+// a flag 1 when any read found it on (the engine switches some on during the calculation): the Config tab shows them.
 class ConfigReadLog {
 public:
-    explicit ConfigReadLog(std::set<std::string>& names);
+    explicit ConfigReadLog(std::set<std::string>& names, std::map<std::string, double>* values = nullptr);
     ~ConfigReadLog();
     ConfigReadLog(const ConfigReadLog&) = delete;
     ConfigReadLog& operator=(const ConfigReadLog&) = delete;
     static void note(const std::string& name);
+    static void noteValue(const std::string& name, double value);
+    static void noteFlag(const std::string& name, bool on);
 
 private:
     std::set<std::string>& names_;
+    std::map<std::string, double>* values_;
     ConfigReadLog* previous_;
 };
 

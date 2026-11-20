@@ -49,7 +49,7 @@ void CalcContext::magusTraits() {
     cannotUseUltimate = merged && magusStat("MagiCannotUseUltimate") > 0.0;
     softStorm = merged ? magusStat("SoftStormEvery") : 0.0;
     if (merged) {
-        if (const double breeze = cfg.var("breeze stacks").value_or(0.0); breeze > 0.0) {
+        if (const double breeze = cfg.varOr("breeze stacks", 0.0); breeze > 0.0) {
             Mod m = builtin("Damage", ModType::Additional, kBreezeDamage * breeze, std::format("Breeze ({:.3g} stacks)", breeze));
             m.requiredTags = troopTags;
             troopDb.add(std::move(m));
@@ -178,8 +178,8 @@ SkillDpsResult withEmpowerGrowth(const BuildState& build) {
         const double up = build.magi.empowerUptime;
         auto blend = [&](double a, double b) { return up * a + (1.0 - up) * b; };
         r.breakdown.add("Troops", std::format("Empower Growth up {:.0f}% of the time: Growth {:g} (Stage {}) {:.4g} DPS; down: Growth {:g} (Stage {}) {:.4g} DPS",
-                                              up * 100.0, build.config.var("spirit magus growth").value_or(0.0), build.main.minions.magusStage, r.dps,
-                                              build.magi.empowerDown->config.var("spirit magus growth").value_or(0.0),
+                                              up * 100.0, build.config.varOr("spirit magus growth", 0.0), build.main.minions.magusStage, r.dps,
+                                              build.magi.empowerDown->config.varOr("spirit magus growth", 0.0),
                                               build.magi.empowerDown->main.minions.magusStage, down.dps));
         r.hitDps = blend(r.hitDps, down.hitDps);
         r.dps = blend(r.dps, down.dps);
@@ -373,11 +373,11 @@ static void publishGrowthCycle(SkillDpsResult& r, const BuildState& build, Magus
 // The Dummy's Growth row (owner, 2026-11-10): the Empower Skill's Growth with its cast timing, else none.
 static MagusGrowthCycle empowerGrowthCycle(const BuildState& build) {
     MagusGrowthCycle g;
-    g.base = build.config.var("spirit magus growth").value_or(100.0);
+    g.base = build.config.varOr("spirit magus growth", 100.0);
     if (!build.magi.empowerDown || build.magi.empowerGrowth <= 0.0) return g;
     for (const BuildState::BuffUptime& u : build.buffUptimes)
         if (u.name == build.magi.empowerGrowthSkill && u.cooldown > 0.0 && u.duration > 0.0) {
-            g.base = build.magi.empowerDown->config.var("spirit magus growth").value_or(g.base);
+            g.base = build.magi.empowerDown->config.varOr("spirit magus growth", g.base);
             g.empower = build.magi.empowerGrowth;
             g.empowerSeconds = u.duration;
             g.empowerCooldown = u.cooldown;
@@ -422,11 +422,11 @@ SkillDpsResult magusGrowthAveraged(const BuildState& build) {
     std::vector<std::string> notes;
 
     // Breeze: (share of the time, stacks); what is left of the time is Reconjuring.
-    std::vector<std::pair<double, double>> breeze{{1.0, build.config.var("breeze stacks").value_or(0.0)}};
+    std::vector<std::pair<double, double>> breeze{{1.0, build.config.varOr("breeze stacks", 0.0)}};
     std::optional<VigilantTimeline> r0Vigilant;
     if (build.magi.vigilant && !build.config.var("breeze stacks")) {
-        const double heal = build.config.var("reconjuring life restoration").value_or(kReconjuringHeal) + stat("ReconjuringRegen");
-        const double regen = magusRegeneration(build) + build.config.var("merged magus life regeneration").value_or(0.0);
+        const double heal = build.config.varOr("reconjuring life restoration", kReconjuringHeal) + stat("ReconjuringRegen");
+        const double regen = magusRegeneration(build) + build.config.varOr("merged magus life regeneration", 0.0);
         const VigilantLoop loop = vigilantLoop(
             [&](double stacks) { return stageOf(perBreeze * stacks); },
             [&](double stacks) {

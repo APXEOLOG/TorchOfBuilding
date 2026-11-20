@@ -169,8 +169,8 @@ void LoadContext::weaponConditions() {
 // chests and two-handed weapons, rolled by Gear Empowerment), plus "Max Energy" mods added at the end.
 // The level is the Config tab's, else the build's own (the Talents tab and the game-log import set that one).
 void LoadContext::wornGear() {
-    energy = b.config.var("character level").value_or(build.value("character_level", 0.0));
-    b.characterLevel = static_cast<int>(b.config.var("character level").value_or(build.value("character_level", 100.0)));
+    energy = b.config.varOr("character level", build.value("character_level", 0.0));
+    b.characterLevel = static_cast<int>(b.config.varOr("character level", build.value("character_level", 100.0)));
     // "+5 Max Life per 1 levels" (Born in Fire) is read wherever a sum is asked, also without the calculation's
     // resolver (the defences, a Magus's owner): the level is a value every query sees.
     b.config.vars["character level"] = b.characterLevel;
@@ -331,7 +331,7 @@ void LoadContext::realmBeyondReach() {
                     if (line.is_object() && line.value("corroded", false)) purple += 1.0;
         }
         b.config.vars.try_emplace("corrosion affixes", purple);
-        const double stacks = std::min(kMaxConstellationStacks, b.config.var("corrosion affixes").value_or(0.0));
+        const double stacks = std::min(kMaxConstellationStacks, b.config.varOr("corrosion affixes", 0.0));
         auto flash = [&](const char* tag, double interval) {
             for (const auto& [key, card] : data.skills.items()) {
                 const std::string name = card.value("name", key);

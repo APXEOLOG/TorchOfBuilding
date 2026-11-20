@@ -2,6 +2,7 @@
 #include "NewItemWizard.h"
 #include "DummyPage.h"
 #include "MainWindow.h"
+#include "ConfigPage.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -15,6 +16,8 @@
 #include <QAction>
 #include <QComboBox>
 #include <QDialog>
+#include <QElapsedTimer>
+#include <QEnterEvent>
 #include <QEventLoop>
 #include <QFile>
 #include <QCheckBox>
@@ -54,6 +57,72 @@ static void checkSelectionKept(QWidget& w, QAction* undo, QAction* redo, const s
     } else {
         check(false, "Undo and Redo keep the Skills tab's selected skill (no Skills tab found)");
     }
+}
+
+// UI test: the Config tab (owner, 2026-11-11). Only what the calculation reads shows, worked-out stats only with "Show
+// all configurations"; values show what the engine uses (no "auto"); hovering a row works out what changing it does to
+// the DPS and shows it on the page (no tooltip).
+static void checkConfigTab(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines) {
+    auto* page = w.findChild<ConfigPage*>();
+    if (!page) return check(false, "the Config tab exists");
+    // The pass that hides the rows that change nothing (owner, 2026-11-11) runs in the background after each edit.
+    QElapsedTimer settle;
+    settle.start();
+    while (settle.elapsed() < 20000 && page->relevanceBusy()) QApplication::processEvents(QEventLoop::AllEvents, 50);
+    lines << QString("     Config pass settled in %1 ms").arg(settle.elapsed());
+    check(!page->relevanceBusy(), "the Config tab finds which rows change the DPS");
+    QStringList names;
+    for (const std::string& n : page->shownNames()) names << QString::fromStdString(n);
+    lines << "     Config: " + names.join(", ");
+    check(names.contains("damage cap") && !names.contains("ring of blades hits per blade") && !names.contains("armor"),
+          "Config keeps the damage cap the build sets, and lists neither another skill's values nor worked-out stats");
+    check(names.contains("cursed") && !names.contains("knocked back"),
+          "Config shows the rows that change the DPS (Cursed) and hides those that do not (Knocked Back)");
+    auto row = [page](const std::string& name) -> ConfigRow* {
+        for (ConfigRow* r : page->findChildren<ConfigRow*>())
+            if (r->name() == name && !r->isHidden()) return r;
+        return nullptr;
+    };
+    ConfigRow* cap = row("damage cap");
+    auto* line = page->findChild<QLabel*>("hoverLine");
+    if (cap && line) {
+        QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5));
+        QApplication::sendEvent(cap, &enter);
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 8000 && (!line->text().contains("DPS") || line->text().contains("…")))
+            QApplication::processEvents(QEventLoop::AllEvents, 50);
+        lines << "     Config hover: " + line->text();
+        check(line->text().contains("Off → On") && line->text().contains("DPS"), "hovering a Config row shows its DPS change on the page");
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(cap, &leave);
+    }
+    // TOB_UITEST_CONFIG_SHOT=<folder>: the tab as shown (config.png) and with its "cursed" row hovered (config_hover.png).
+    if (const QString dir = qEnvironmentVariable("TOB_UITEST_CONFIG_SHOT"); !dir.isEmpty() && line) {
+        for (QTabWidget* tabs : w.findChildren<QTabWidget*>())
+            if (const int at = tabs->indexOf(page); at >= 0) tabs->setCurrentIndex(at);
+        QApplication::processEvents();
+        w.grab().save(QDir(dir).filePath("config.png"));
+        for (ConfigRow* hovered : page->findChildren<ConfigRow*>())
+            if (hovered->name() == "cursed") {
+                QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5));
+                QApplication::sendEvent(hovered, &enter);
+                QElapsedTimer clock;
+                clock.start();
+                while (clock.elapsed() < 8000 && !line->text().contains("%")) QApplication::processEvents(QEventLoop::AllEvents, 50);
+                w.grab().save(QDir(dir).filePath("config_hover.png"));
+                QEvent leave(QEvent::Leave);
+                QApplication::sendEvent(hovered, &leave);
+            }
+    }
+    auto* showAll = page->findChild<QPushButton*>("showAll");
+    if (showAll) showAll->setChecked(true);
+    const std::size_t all = page->shownNames().size();
+    ConfigRow* level = row("enemy level");   // changes nothing for this build: shown with Show all
+    const QLineEdit* levelBox = level ? level->findChild<QLineEdit*>() : nullptr;
+    check(levelBox && levelBox->text() == "90" && !level->overridden(), "Config shows the enemy level the engine uses (90), not auto");
+    if (showAll) showAll->setChecked(false);
+    check(all > page->shownNames().size(), QString("Show all configurations adds the worked-out values (%1 rows)").arg(all));
 }
 
 // UI test: the Dummy tab (owner, 2026-11-09). Nothing runs until Recount. Instant runs the whole run length at once;
@@ -427,11 +496,7 @@ int main(int argc, char* argv[]) {
                 if (a->text() == text) return a;
             return nullptr;
         };
-        auto extra = [&w]() -> QPlainTextEdit* {
-            for (QGroupBox* box : w.findChildren<QGroupBox*>())
-                if (box->title() == "Extra modifiers") return box->findChild<QPlainTextEdit*>();
-            return nullptr;
-        };
+        auto extra = [&w]() -> QPlainTextEdit* { return w.findChild<QPlainTextEdit*>("extraLines"); };   // Custom modifiers
         auto searchBox = [&w](const QString& hintStart) -> QLineEdit* {
             for (QLineEdit* e : w.findChildren<QLineEdit*>())
                 if (e->placeholderText().startsWith(hintStart)) return e;
@@ -460,7 +525,7 @@ int main(int argc, char* argv[]) {
             QAction* undo = action("Undo");
             QAction* redo = action("Redo");
             QPlainTextEdit* box = extra();
-            check(undo && redo && box, "Undo, Redo and the Extra modifiers box exist");
+            check(undo && redo && box, "Undo, Redo and the Custom modifiers box exist");
             if (!undo || !redo || !box) return QApplication::quit();
             check(!undo->isEnabled() && !w.windowTitle().contains('*'), "a freshly opened build has nothing to undo");
             const QStringList recent = QSettings().value("recentBuilds").toStringList();
@@ -577,18 +642,9 @@ int main(int argc, char* argv[]) {
             QApplication::processEvents();
             check(box->toPlainText() == "+10% Spell Damage", "two separate edits are two undo steps");
 
-            // Config: only the names the calculation reads (alpha feedback 2), listed in the report.
-            QStringList conditions, values;
-            for (QGroupBox* group : w.findChildren<QGroupBox*>()) {
-                if (group->title() == "Conditions")
-                    for (QCheckBox* c : group->findChildren<QCheckBox*>()) conditions << c->text();
-                if (group->title().startsWith("Values"))
-                    for (QLabel* l : group->findChildren<QLabel*>()) values << l->text();
-            }
-            *lines << "     Config conditions: " + conditions.join(", ");
-            *lines << "     Config values: " + values.join(", ");
-            check(conditions.contains("damage cap") && !values.contains("ring of blades hits per blade"),
-                  "Config lists the damage cap and not another skill's values");
+            // Config: only the names the calculation reads (alpha feedback 2), listed in the report; values show what the
+            // engine uses, not "auto" (owner, 2026-11-11).
+            checkConfigTab(w, check, *lines);
 
             // Search: the Sheet keeps matching rows and the rows above them.
             QLineEdit* sheetSearch = searchBox("Search stats");
