@@ -12,6 +12,36 @@ namespace tob::calc {
 // Clockwork Core, an Activation Medium (other than Still Attack and Motionless) or a Blessing trigger (owner).
 // ASSUMED: an Attack Mobility Skill attacks at the weapons' speed with the build's Attack Speed bonuses (a spell at
 // its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
+// Gale Slash: "This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill" (tlidb's
+// Mobility manual: "Attack Mobility Skills enjoy a smaller Attack Speed bonus than the actual bonus (Base Attack Speed is
+// not affected)"). The increased bonus kept: 280 x ln(1 + bonus / 320), in %, fitted to the owner's six sheet shots
+// (2026-11-20, +24% to +170%: 1.62, 1.99, 2.25, 2.72, 3.20 and 3.70 /s on a 1.35 /s weapon, each within rounding).
+// ASSUMED: past +170% (docs/mechanics/needs-dummy-testing.md). Additional Attack Speed is not reduced (owner's shots
+// with +8% and +32%). Soaring stops it.
+void CalcContext::attackSpeedFalloff() {
+    if (!flagSet("MobilityAttackSpeedFalloff") || flagSet("NoAttackSpeedFalloff")) return;
+    const double bonus = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
+    if (bonus <= 0.0) return;
+    const double kept = 280.0 * std::log(1.0 + bonus / 320.0);
+    Mod m = builtin("AttackSpeed", ModType::Increased, kept - bonus, kAttackSpeedFalloffSource);
+    m.skillScope = s.name;
+    db.add(m);
+    r.breakdown.add("Speed", std::format("Mobility Skill falloff: +{:.1f}% Attack Speed bonus keeps +{:.1f}%", bonus, kept));
+}
+
+// Gale Slash's Wind Wake: a stack for every Combo Point a Starter gains, kept between combos, up to 20 (owner,
+// 2026-11-20), so a settled fight holds 20; each is "1.5% additional Critical Strike Rating for this skill" (the card).
+// Config "wind wake stacks" sets the stacks.
+void CalcContext::windWake() {
+    if (!flagSet("WindWakeSource")) return;
+    constexpr double kMaxStacks = 20.0, kCritPerStack = 1.5;
+    const double stacks = std::clamp(cfg.var("wind wake stacks").value_or(kMaxStacks), 0.0, kMaxStacks);
+    Mod m = builtin("CritRating", ModType::Additional, kCritPerStack * stacks, "Wind Wake");
+    m.skillScope = s.name;
+    db.add(m);
+    r.breakdown.add("Buffs", std::format("Wind Wake: {:g} stacks, +{:g}% additional Critical Strike Rating", stacks, kCritPerStack * stacks));
+}
+
 void CalcContext::mobilitySkills() {
     // The Dummy (owner, 2026-11-10): a hand cast's animation pauses the main skill only when you cast or attack with it by
     // hand, not when a trigger casts it (True Flame Immolation by Immolating World's).

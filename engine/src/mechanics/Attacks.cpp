@@ -7,6 +7,8 @@ namespace tob::calc {
 
 // --- Attacks: weapon damage, per-weapon crit and speed, weapons alternate ------------------------
 SkillDpsResult CalcContext::attackDps() {
+    attackSpeedFalloff();   // Speed.cpp
+    windWake();   // Speed.cpp
     weaponHands();   // Attacks.cpp
     attackStrike();   // Attacks.cpp
     multistrike();   // Attacks.cpp
@@ -358,6 +360,38 @@ double CalcContext::extraTime(double speedInc) {
            db.more({"MultistrikeAttackSpeed"}, ctx);
 }
 
+// Combo Points the Starters gain besides their own (Gale Slash's supports, owner 2026-11-20):
+// - Dominance: "Gains 2 Combo Point(s) on Critical Strikes from the Combo Starter ... Each skill cast can only trigger
+//   this effect once": each Starter that lands a crit with any of its hits.
+// - Brutality: "Gains 3 Combo Point(s) after casting the Combo Starter 1 ... Cooldown: 4 s": every combo when a combo
+//   takes the cooldown or longer, else that share of the combos (a combo's stages timed at their attack speed).
+// ASSUMED: the points are averaged over the combos, as Heart of Animitta's are.
+TOB_NOINLINE double CalcContext::extraComboPoints(int starters) {
+    double out = 0.0;
+    if (const double onCrit = base("ComboPointsOnStarterCrit"); onCrit > 0.0)
+        for (const auto& st : s.attackComponents)
+            if (st.name.starts_with("combo starter")) out += onCrit * (1.0 - std::pow(1.0 - r.critChance, std::max(1.0, st.hits)));
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "ComboPointsAfterStarter1" || !db.applies(m, ctx) || starters <= 0) continue;
+        const double points = db.effectiveValue(m, ctx), cooldown = std::stod(m.group);
+        double combo = 0.0;
+        for (const auto& st : s.attackComponents) {
+            cfg.flags[st.name.starts_with("combo starter") ? "combo starter" : "combo finisher"] = true;
+            cfg.flags[st.name] = true;
+            combo += strike(false).time;
+            cfg.flags.erase("combo starter");
+            cfg.flags.erase("combo finisher");
+            cfg.flags.erase(st.name);
+        }
+        const double share = cooldown > 0.0 && combo > 0.0 ? std::min(1.0, combo / cooldown) : 1.0;
+        out += points * share;
+        r.breakdown.add("Combo", std::format("{}: +{:g} points every {:.3g} s combo, {:.0f}% of the combos ({:g} s cooldown)", m.source,
+                                             points, combo, share * 100.0, cooldown));
+        break;
+    }
+    return out;
+}
+
 // --- Combo skills (owner): Starter 1 -> Starter 2 -> Finisher, over and over; starters are never
 // repeated, and the dummy is hit without pauses, so Combo Points never fall off. Each Starter gains
 // Combo Points; the Finisher consumes them all and deals one more hit per point, up to the card's cap.
@@ -371,7 +405,7 @@ SkillDpsResult CalcContext::comboAttack() {
     for (const auto& st : stages) starters += st.name.starts_with("combo starter") ? 1 : 0;
     // Each Starter gains 1 Combo Point before "+N Combo Points gained from Combo Starters" (owner: a plain
     // Crescent Slash Finisher shows exactly 3 damage numbers, 1 + 2 points).
-    const double points = starters * (1.0 + base("ComboPointsPerStarter"));
+    const double points = starters * (1.0 + base("ComboPointsPerStarter")) + extraComboPoints(starters);
     // Heart of Animitta (owner, 2026-11-05): a Finisher's Critical Strike puts Combo Points into the next Finisher, so
     // that share of the Finishers has them, averaged in below. Any of its hits can crit, once a cast (owner, 2026-11-06).
     const double finisherPoints = base("ComboPointOnFinisherCrit");
@@ -411,7 +445,7 @@ SkillDpsResult CalcContext::comboAttack() {
         cfg.flags["marked"] = markedAnyway || i >= markedFrom;
         const Strike one = strike(false);
         gained[i] = multistrikeGain(one.damage);
-        hits[i] = st.hits;
+        hits[i] = st.hits * (starter ? 1.0 : 1.0 + base("ComboFinisherRepeat"));
         // The stage's weapon damage times its hits with these points, and the hits gained from them.
         auto withPoints = [&](double consumed) {
         double perHit = st.hits, gainedHits = 0.0;
@@ -428,6 +462,9 @@ SkillDpsResult CalcContext::comboAttack() {
         // Combo Finisher Amplification counts once per Combo Point consumed (owner's dummy: Spectral Slash's
         // Finisher hit for 268 = 167.3 x (1 + 30% x 2 points)).
         if (!starter) scale *= 1.0 + base("ComboFinisherAmplification") / 100.0 * consumed;
+        // Gale Slash: Soaring's Finisher "deals an instance of damage again after a brief delay": the same hit again
+        // (owner, 2026-11-20).
+        if (!starter) scale *= 1.0 + base("ComboFinisherRepeat");
         return std::pair{scale, gainedHits};
         };
         auto [scale, gainedHits] = withPoints(points);

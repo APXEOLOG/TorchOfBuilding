@@ -176,7 +176,9 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         if (loopShare < 1.0)
             row.sources.push_back({"Time left after Mobility casts and channels", num(loopShare * 100.0, 1) + "%"});
     }
-    bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx);
+    // As the game's sheet: before Gale Slash's Mobility falloff (owner's shots, 2026-11-20); its speed row shows it.
+    bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx,
+             [](const Mod& m) { return m.source != kAttackSpeedFalloffSource; });
     additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);
     {
         SheetStat& row = add("Damage", kind + " Critical Strike Chance", num(r.critChance * 100.0, 2) + "%");

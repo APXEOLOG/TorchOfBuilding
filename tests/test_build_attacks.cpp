@@ -568,3 +568,44 @@ TEST_CASE("Rumbling Thunder: increased Movement Speed as additional Attack Speed
                                     "30% of the bonuses to Focus Speed is also applied to Movement Speed, up to +50% Movement Speed"})
               .castsPerSecond == Approx(plain * (1.0 + 0.75 * 0.30)));
 }
+
+TEST_CASE("Gale Slash: Mobility falloff, damage per Attack Speed, Wind Wake and its supports (owner, 2026-11-20)") {
+    const double t = 1.0 / 1.8;
+    const char* falloff = "This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill";
+    const char* perSpeed = "0.2% additional damage for this skill for every +1% Attack Speed";
+    // The increased bonus kept: 280 x ln(1 + bonus / 320) (fitted to the owner's sheet); additional Attack Speed is not reduced.
+    const double kept = 280.0 * std::log(1.0 + 100.0 / 320.0);
+    const SkillDpsResult plain = skillWith("Test Combo", {"+100% Attack Speed"});
+    const SkillDpsResult slowed = skillWith("Test Combo", {"+100% Attack Speed", falloff});
+    CHECK(slowed.castsPerSecond == Approx(plain.castsPerSecond * (1.0 + kept / 100.0) / 2.0));
+    CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, "The Attack Speed bonus provided by the supported skill no longer falls off"})
+              .castsPerSecond == Approx(plain.castsPerSecond));
+    // 0.2% a +1% of the bonus before the falloff: +100% gives x1.2; Soaring turns it off.
+    CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, perSpeed}).dps == Approx(slowed.dps * 1.2));
+    CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, perSpeed,
+                                   "The supported skill no longer deals additional damage based on Attack Speed bonus"})
+              .dps == Approx(slowed.dps));
+
+    // Wind Wake: 20 stacks kept, 1.5% additional Critical Strike Rating each; Config sets fewer.
+    const char* wake = "After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter";
+    const double crit = skillWith("Test Combo", {}).critChance;
+    CHECK(skillWith("Test Combo", {wake}).critChance == Approx(crit * 1.30));
+    CHECK(skillWith("Test Combo", {wake}, {{"wind wake stacks", 10}}).critChance == Approx(crit * 1.15));
+
+    // Test Combo: Starters 200% and 4 x 50% (the second at -50% speed), Finisher 100% x (1 + points) hits, +30%
+    // Amplification a point; a combo takes 4t.
+    const double per100 = 120 * 1.0375;
+    // Soaring: the Finisher's hit lands again.
+    CHECK(skillWith("Test Combo", {"The supported skill's Combo Finisher now deals an instance of damage again after a brief delay"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + 2.0 * 3.0 * 1.6) / (4 * t)));
+    // Brutality: +3 points on 4t / 4 s of the combos.
+    const double share = 4 * t / 4.0, points = 2.0 + 3.0 * share;
+    CHECK(skillWith("Test Combo", {"Gains 3 Combo Point(s) after casting the Combo Starter 1 of the supported skill. Cooldown: 4 s"}).dps ==
+          Approx(per100 * (2.0 + 2.0 + (1.0 + points) * (1.0 + 0.3 * points)) / (4 * t)));
+    // Dominance: +2 points for each Starter that crits.
+    const char* sure = "This skill is guaranteed to land Critical Strikes";
+    const SkillDpsResult always = skillWith("Test Combo", {sure});
+    const SkillDpsResult dominant = skillWith("Test Combo", {sure, "Gains 2 Combo Point(s) on Critical Strikes from the Combo Starter of the "
+                                                                   "supported skill. Each skill cast can only trigger this effect once"});
+    CHECK(dominant.dps / always.dps == Approx((2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (2.0 + 2.0 + 3.0 * 1.6)));
+}

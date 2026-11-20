@@ -393,6 +393,7 @@ struct CalcContext {
     void channelledSpell();
 
     // --- Speed.cpp ------------------------------------------------------------------------------------------
+    static constexpr const char* kAttackSpeedFalloffSource = "Mobility Skill falloff";
     double loopShare = 1.0;   // the main skill's share of the time
     bool mainCastByHand();     // Speed.cpp
     double mobilityInterval = 0.0;   // seconds between Mobility casts, 0 = none
@@ -403,6 +404,9 @@ struct CalcContext {
     double bardSongTicks();
     void bardSong(double speed);
     void triggeredCasts();
+    void attackSpeedFalloff();
+    double extraComboPoints(int starters);   // Attacks.cpp
+    void windWake();
 
     // --- Ailments.cpp ---------------------------------------------------------------------------------------
     bool noElementalAilments{};

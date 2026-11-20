@@ -252,6 +252,42 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
                          out.push_back(std::move(mod));
                          return true;
                      }});
+    // Gale Slash (owner, 2026-11-20). Its Attack Speed bonus falls off as a Mobility Skill's (Speed.cpp
+    // attackSpeedFalloff); Soaring stops the falloff and the damage from Attack Speed, and repeats the Finisher's hit.
+    auto flagRule = [&r](const char* pattern, const char* stat) {
+        r.push_back(Rule{re(pattern), [stat](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                             out.push_back(make(stat, ModType::Flag, 1.0));
+                             return true;
+                         }});
+    };
+    flagRule(R"(^this skill's attack speed bonus falls off at a rate equal to that of a normal mobility skill$)", "MobilityAttackSpeedFalloff");
+    flagRule(R"(^the attack speed bonus provided by the supported skill no longer falls off$)", "NoAttackSpeedFalloff");
+    flagRule(R"(^(?:the supported skill )?no longer deals additional damage based on attack speed bonus$)", "NoAttackSpeedDamage");
+    flagRule(R"(^after casting this skill's starter, gains 1 stack of wind wake for every 1 combo points?(?:\(s\))? gained from the starter$)",
+             "WindWakeSource");
+    r.push_back(Rule{re(R"(^the supported skill's combo finisher now deals an instance of damage again after a brief delay$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ComboFinisherRepeat", ModType::Base, 1.0));
+                         return true;
+                     }});
+    // Soaring's longer jump: movement only.
+    r.push_back(Rule{re(R"(^the max jump distance(?: of the supported skill)?'s combo finisher is increased to [\d.]+ ?m$)"),
+                     [](const std::smatch&, std::vector<Mod>&, std::string&) { return true; }});
+    // Dominance: "Gains 2 Combo Point(s) on Critical Strikes from the Combo Starter of the supported skill. Each skill
+    // cast can only trigger this effect once"; Brutality: "Gains 3 Combo Point(s) after casting the Combo Starter 1 of
+    // the supported skill. Cooldown: 4 s" (Attacks.cpp comboAttack).
+    r.push_back(Rule{re(R"(^gains ([\d.]+) combo points?(?:\(s\))? on critical strikes from the combo starter(?: of the supported skill)?\. each skill cast can only trigger this effect once$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ComboPointsOnStarterCrit", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^gains ([\d.]+) combo points?(?:\(s\))? after casting the combo starter 1(?: of the supported skill)?\. cooldown: ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ComboPointsAfterStarter1", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
     // Moto's Order Calling: "The cooldown of Modularization Skills is reduced to 0.1s" (the Modules' 4 s, owner
     // 2026-11-04).
     r.push_back(Rule{re(R"(^the cooldown of modularization skills is reduced to ([\d.]+) ?s$)"),

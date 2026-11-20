@@ -139,6 +139,16 @@ void CalcContext::varResolver() {
         // "per stack of Blessing" (Gauze of Phantom Sin): every Blessing you hold.
         if (name == "stack of blessing")
             return cfg.varOr("focus blessing", 0.0) + cfg.varOr("agility blessing", 0.0) + cfg.varOr("tenacity blessing", 0.0);
+        // "0.2% additional damage for this skill for every +1% Attack Speed" (Gale Slash): the increased Attack Speed bonus,
+        // as the sheet shows it, before the Mobility falloff (owner's sheet shots, 2026-11-20); none with Soaring.
+        if (name == "attack speed") {
+            if (const auto set = cfg.var(name)) return *set;
+            if (db.flag("NoAttackSpeedDamage", ctx)) return 0.0;
+            double bonus = 0.0;
+            for (const auto& c : db.contributions(ModType::Increased, {"AttackSpeed", "Speed"}, ctx))
+                if (c.mod->source != kAttackSpeedFalloffSource) bonus += c.value;
+            return bonus;
+        }
         // "+1% damage per 12 stats" (a Vorax Neck graft): the three attributes added together, as Void Embankment's
         // "per 40 stats" (owner, 2026-11-06; Defence.cpp sets it for the defences).
         if (name == "stats") {

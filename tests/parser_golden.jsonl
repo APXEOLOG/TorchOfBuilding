@@ -2404,7 +2404,7 @@
 {"in":"Affliction grants an additional +46% effect to the supported skill","mods":[{"stat":"AfflictionEffect","type":"Additional","value":46.0}],"ok":true,"supportScoped":true}
 {"in":"Affliction grants an additional 45.5% effect to the supported skill","mods":[{"stat":"AfflictionEffect","type":"Additional","value":45.5}],"ok":true,"supportScoped":true}
 {"in":"After being teleported, all Spirit Magus will switch targets to the enemies with the highest Rarity within 5m.","inert":true,"ok":true}
-{"in":"After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter","inert":true,"ok":true}
+{"in":"After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter","mods":[{"stat":"WindWakeSource","type":"Flag","value":1.0}],"ok":true}
 {"in":"After defeating enemies, Projectiles fired by this skill each have a 50% chance to fire 1 Projectile at up to 2 enemy(ies) within 8m","inert":true,"ok":true}
 {"in":"After gaining a total of 10 stacks of Nourishment, Spirit Magi enter Full Bloom for 12 s","mods":[{"requiredTags":36283883716608,"stat":"FullBloom","type":"Base","value":10.0}],"ok":true}
 {"in":"After reaching their max range, Projectiles will return and travel an additional 75% of that distance, hitting the enemies on their path again","mods":[{"stat":"ReturningProjectiles","type":"Flag","value":1.0}],"ok":true}

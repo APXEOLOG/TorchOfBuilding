@@ -645,13 +645,32 @@ TEST_CASE("Combo wordings: stage conditions, Finisher Amplification, Combo Point
     for (const char* line : {"Combo Starter 2:", "Deals 6 hit(s) of damage in total",
                              "Deals an additional hit of damage for every Combo Point consumed, up to 4 additional hit(s)",
                              "When the Combo Starter of this skill hits, gains 1 stacks of Moon Halo",
-                             "After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter",
                              "+5% movement distance for this skill's Starter for each current Combo Point. Stacks up to 4 time(s)"}) {
         ParseResult r = parseModLine(line);
         INFO(line);
         CHECK(r.ok);
         CHECK(r.inert);
     }
+}
+
+TEST_CASE("Gale Slash and its canvas supports' lines (owner, 2026-11-20)") {
+    const std::pair<const char*, const char*> lines[] = {
+        {"After casting this skill's Starter, gains 1 stack of Wind Wake for every 1 Combo Point(s) gained from the Starter", "WindWakeSource"},
+        {"This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill", "MobilityAttackSpeedFalloff"},
+        {"The Attack Speed bonus provided by the supported skill no longer falls off", "NoAttackSpeedFalloff"},
+        {"The supported skill no longer deals additional damage based on Attack Speed bonus", "NoAttackSpeedDamage"},
+        {"The supported skill's Combo Finisher now deals an instance of damage again after a brief delay", "ComboFinisherRepeat"},
+        {"Gains 2 Combo Point(s) on Critical Strikes from the Combo Starter of the supported skill. Each skill cast can only trigger this effect once",
+         "ComboPointsOnStarterCrit"},
+        {"Gains 3 Combo Point(s) after casting the Combo Starter 1 of the supported skill. Cooldown: 4 s", "ComboPointsAfterStarter1"}};
+    for (const auto& [line, stat] : lines) {
+        const ParseResult r = parseModLine(line);
+        INFO(line);
+        REQUIRE(r.ok);
+        REQUIRE_FALSE(r.mods.empty());
+        CHECK(r.mods[0].stat == stat);
+    }
+    CHECK(parseModLine("The max jump distance of the supported skill's Combo Finisher is increased to 7 m").ok);
 }
 
 TEST_CASE("Empower, Spirit Magus and follower debuff wordings") {
