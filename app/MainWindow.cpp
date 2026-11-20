@@ -978,7 +978,7 @@ void MainWindow::openStartBuild() {
     else if (devHook && QFileInfo::exists(youga)) loadBuildPath(youga);
     else if (!devHook && !shipped.isEmpty()) {
         loadBuildPath(shipped);
-        setProperty("startBuild", QFileInfo(shipped).completeBaseName());   // the window check reads it
+        setProperty("startBuild", QFileInfo(shipped).fileName());   // the window check reads it
     } else newBuild();
 }
 

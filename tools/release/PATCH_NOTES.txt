@@ -1,6 +1,19 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.9.1-alpha
+-----------
+Start
+- This package opens on the Gale Slash Lego build (Rosa).
+
+Gale Slash
+- Heart of Animitta: a later Finisher charge keeps the combo points the earlier charges made, as the game's counter
+  shows.
+- The Sheet is filled for Gale Slash and other Combo skills (it was empty).
+
+Hero Memories
+- Memory Revival raises the base affix by +60% only on Ultimate memories; Epic and lower get +30%.
+
 0.9.0-alpha
 -----------
 Config tab

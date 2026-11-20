@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(TorchOfBuilding
-    VERSION 0.9.0
+    VERSION 0.9.1
     DESCRIPTION "Offline build planner and DPS calculator for Torchlight Infinite"
     LANGUAGES CXX)
 

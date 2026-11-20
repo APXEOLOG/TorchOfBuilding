@@ -146,7 +146,7 @@ static int checkFreshStart(QWidget& w, const QString& report) {
               shipped.isEmpty() ? "the app starts on a fresh new build, clean, with nothing to undo"
                                 : "the app starts on the package's start build (" + shipped + "), clean, with nothing to undo");
         const QStringList recent = QSettings().value("recentBuilds").toStringList();
-        check(shipped.isEmpty() ? recent.isEmpty() : recent.size() == 1 && QFileInfo(recent[0]).completeBaseName() == shipped,
+        check(shipped.isEmpty() ? recent.isEmpty() : recent.size() == 1 && QFileInfo(recent[0]).fileName() == shipped,
               shipped.isEmpty() ? "starting adds nothing to Recent" : "starting adds only the start build to Recent");
         QFile out(report);
         if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines.join('\n').toUtf8() + '\n');
