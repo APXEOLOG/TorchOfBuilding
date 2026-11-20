@@ -5,5 +5,5 @@
 # lines  file  function
   440  app/CraftDialog.cpp     CraftDialog::CraftDialog
   447  app/Editors.cpp         SkillsEditor::SkillsEditor
- 5127  app/craft_selftest.cpp  main
+ 5123  app/craft_selftest.cpp  main
   418  app/main.cpp            main

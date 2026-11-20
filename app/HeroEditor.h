@@ -73,6 +73,8 @@ public:
 
     // Base stat value of a memory: the attribute curve for its rarity and level, scaled to the stat.
     static double baseStatValue(const std::string& statText, int rarity, int level);
+    // What Memory Revival multiplies a memory's base stat by, for its rarity (1.6 Ultimate, 1.3 the others).
+    static double revivalBoost(int rarity);
 
     // The Base Trait memory slot a revival line opens: memory type (0 Origin, 1 Discipline, 2 Progress),
     // best rarity allowed and the factor left on base stat and random affix values.
@@ -154,7 +156,7 @@ private:
         QComboBox* rarity;
         QSpinBox* level;
         QComboBox* baseStat;
-        QCheckBox* baseBoost;     // Memory Revival's +60% to the base affix (owner)
+        QCheckBox* baseBoost;     // Memory Revival's boost to the base affix: +60% Ultimate, +30% the others (owner)
         QLabel* baseValue;
         AffixRow fixed[2];
         AffixRow random[2];

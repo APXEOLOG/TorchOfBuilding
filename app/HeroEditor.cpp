@@ -65,6 +65,11 @@ constexpr double kMax[] = {30, 50, 70, 90, 110};
 constexpr int kCap[] = {10, 20, 30, 40, 50};
 constexpr int kFixed[] = {0, 1, 1, 2, 2};
 constexpr int kRandomMax[] = {0, 1, 1, 2, 2};
+
+double revivalBoost(int rarity) { return HeroEditor::revivalBoost(rarity); }
+QString revivalBoostLabel(int rarity) {
+    return QString("Base affix +%1% (Memory Revival)").arg(std::lround(revivalBoost(rarity) * 100 - 100));
+}
 constexpr int kBestTier[] = {9, 3, 2, 1, 0};
 
 int randomCount(int rarity, int level) {
@@ -218,6 +223,10 @@ QStringList HeroEditor::revivalModLines(const QString& line) {
 // whole number (checked in game at several levels). Other base stats scale from their Ultimate level 50
 // value; that is tlidb's top value x 110/90, except Movement Speed (+30%, tlidb already lists the
 // Ultimate value) and Damage (+132%; tlidb's +90% is wrong). Minion Damage matches Damage (owner: +132% at 50/50).
+// Memory Revival's boost to the base affix: +60% on an Ultimate memory (owner, 2026-10-31), +30% on an Epic one (owner,
+// 2026-11-20) and on Normal, Magic and Rare ones (owner, 2026-11-20: count them as 30%).
+double HeroEditor::revivalBoost(int rarity) { return rarity == 4 ? 1.6 : 1.3; }
+
 double HeroEditor::baseStatValue(const std::string& statText, int rarity, int level) {
     rarity = std::clamp(rarity, 0, 4);
     level = std::clamp(level, 1, kCap[rarity]);
@@ -430,7 +439,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         p.level->setRange(1, 50);
         p.baseStat = new QComboBox;
         p.baseValue = new QLabel;
-        p.baseBoost = new QCheckBox("Base affix +60% (Memory Revival)");
+        p.baseBoost = new QCheckBox(revivalBoostLabel(4));
         fillBaseStats(i);
         for (int f = 0; f < 2; ++f) {
             p.fixed[f] = {new QComboBox, new QComboBox, new RollEditor};
@@ -484,6 +493,7 @@ HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& cr
         connect(p.rarity, &QComboBox::currentIndexChanged, this, [this, i] {
             if (updating_) return;
             panels_[i].level->setMaximum(kCap[panels_[i].rarity->currentIndex()]);
+            panels_[i].baseBoost->setText(revivalBoostLabel(panels_[i].rarity->currentIndex()));
             refreshAffixRows(i);
             memoryEdited(i);
         });
@@ -968,7 +978,7 @@ void HeroEditor::refreshMemoryLines() {
                                                p.level->value());
             const double logged = mem["logged_base"].get<double>();
             mem.erase("logged_base");
-            if (std::abs(logged - reducedValue(plain, 1.6)) < 0.5 && std::abs(logged - plain) >= 0.5) {
+            if (std::abs(logged - reducedValue(plain, revivalBoost(p.rarity->currentIndex()))) < 0.5 && std::abs(logged - plain) >= 0.5) {
                 const bool wasUpdating = updating_;
                 updating_ = true;
                 p.baseBoost->setChecked(true);
@@ -981,7 +991,8 @@ void HeroEditor::refreshMemoryLines() {
 }
 
 double HeroEditor::baseFactor(int i) const {
-    return (i == 3 ? baseSlot().factor : 1.0) * (panels_[i].baseBoost->isChecked() ? 1.6 : 1.0);
+    return (i == 3 ? baseSlot().factor : 1.0) *
+           (panels_[i].baseBoost->isChecked() ? revivalBoost(panels_[i].rarity->currentIndex()) : 1.0);
 }
 
 // Older build files: picks from the chosen nodes (in order, after the base trait), and one memory entry
@@ -1193,6 +1204,7 @@ void HeroEditor::showMemory(int i) {
         p.level->setValue(mem.value("level", 1));
         p.baseStat->setCurrentIndex(std::clamp(mem.value("base", 0), 0, std::max(0, p.baseStat->count() - 1)));
         p.baseBoost->setChecked(mem.value("base_boost", false));
+        p.baseBoost->setText(revivalBoostLabel(p.rarity->currentIndex()));
         // Affix rows: restore families and tiers, then values.
         for (auto [rows, key] : {std::pair{p.fixed, "fixed"}, std::pair{p.random, "random"}}) {
             const auto& saved = mem.value(key, nlohmann::json::array());
@@ -1907,7 +1919,7 @@ HeroEditor::MemoryView HeroEditor::viewOf(const nlohmann::json& entry, int slot)
         const int base = m.value("base", 0);
         if (base >= 0 && base < static_cast<int>(bases.size())) {
             const QString text = qs(bases[base].value("text", ""));
-            const double boost = m.value("base_boost", false) ? 1.6 : 1.0;
+            const double boost = m.value("base_boost", false) ? revivalBoost(v.rarity) : 1.0;
             v.base = QString(text).replace(QRegularExpression("\\d+(?:\\.\\d+)?"),
                                            formatNumber(reducedValue(baseStatValue(text.toStdString(), v.rarity, v.level), boost * factor)));
             const int change = static_cast<int>(std::lround(boost * factor * 100 - 100));

@@ -97,6 +97,19 @@ void check(bool ok, const std::string& what) {
     failures += ok ? 0 : 1;
 }
 
+// A Hero Memory's scaled values: a reduced slot's rounding, and Memory Revival's base affix boost.
+void checkMemoryScaling() {
+    // Reduced values round to whole numbers (owner's Memory of Progress at -60%).
+    check(HeroEditor::scaledAffix("+104% Spell Critical Strike Rating", {}, 0.4) == "+42% Spell Critical Strike Rating" &&
+              HeroEditor::scaledAffix("+(36–44)% Spell Critical Strike Damage", {44}, 0.4) == "+18% Spell Critical Strike Damage" &&
+              HeroEditor::baseStatValue("+30% Movement Speed", 4, 50) * 0.4 == 12,
+          "a reduced memory's values round to whole numbers");
+    // Revival's base affix boost by rarity (owner, 2026-11-20): +60% Ultimate, +30% Epic and below.
+    check(HeroEditor::revivalBoost(4) == 1.6 && HeroEditor::revivalBoost(3) == 1.3 && HeroEditor::revivalBoost(2) == 1.3 &&
+              HeroEditor::revivalBoost(0) == 1.3,
+          "Memory Revival: +60% Ultimate, +30% Epic and below base affix");
+}
+
 // The game pictures (data/icons) are the game's art and kept out of git, so a git worktree has none: TOB_ICON_DIR
 // names the folder to read them from instead (tools\check.ps1 -Full passes the main checkout's; owner, 2026-11-09).
 // The picture checks run where the scraper's "images" are (icons/talents) and are skipped with a note elsewhere.
@@ -2382,11 +2395,7 @@ int main(int argc, char* argv[]) {
                                                  "Memory installed in this slot: -32%");
         check(rare.open && rare.type == 1 && rare.maxRarity == 2 && std::abs(rare.factor - 0.68) < 1e-9,
               "Rare Discipline base slot at 68%");
-        // Reduced values round to whole numbers (owner's Memory of Progress at -60%).
-        check(HeroEditor::scaledAffix("+104% Spell Critical Strike Rating", {}, 0.4) == "+42% Spell Critical Strike Rating" &&
-                  HeroEditor::scaledAffix("+(36–44)% Spell Critical Strike Damage", {44}, 0.4) == "+18% Spell Critical Strike Damage" &&
-                  HeroEditor::baseStatValue("+30% Movement Speed", 4, 50) * 0.4 == 12,
-              "a reduced memory's values round to whole numbers");
+        checkMemoryScaling();
         check(!HeroEditor::baseSlotOf("+(144–150) Critical Strike Rating against Frostbitten enemies").open,
               "an ordinary revival line opens no slot");
         check(HeroEditor::revivalModLines("[Telepathy Expert] When Spacetime Illusion consumes Spell Burst, it also attempts to "
