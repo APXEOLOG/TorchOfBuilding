@@ -408,7 +408,11 @@ SkillDpsResult CalcContext::comboAttack() {
     const double points = starters * (1.0 + base("ComboPointsPerStarter")) + extraComboPoints(starters);
     // Heart of Animitta (owner, 2026-11-05): a Finisher's Critical Strike puts Combo Points into the next Finisher, so
     // that share of the Finishers has them, averaged in below. Any of its hits can crit, once a cast (owner, 2026-11-06).
+    // The point lands at once (owner's counter clip, 2026-11-20: 0, +1 carried, Starters to 9, then 10 and 11 at the two
+    // Finishers): a combo's later Finisher charges have the earlier charges' points too, and the last one's carries into
+    // the next combo's first.
     const double finisherPoints = base("ComboPointOnFinisherCrit");
+    const int finisherCasts = 1 + std::max(0, static_cast<int>(base("ComboFinisherCharges")));
     double finisherChance = 0.0;
     if (finisherPoints > 0.0)
         for (const auto& st : stages)
@@ -416,7 +420,7 @@ SkillDpsResult CalcContext::comboAttack() {
                 const double more = st.hitsPerPointCap > 0 ? st.baseExtraHits + std::min(points, static_cast<double>(st.hitsPerPointCap)) : 0.0;
                 finisherChance = 1.0 - std::pow(1.0 - r.critChance, st.hits + more);
             }
-    cfg.vars["combo points consumed"] = points + finisherChance * finisherPoints;
+    cfg.vars["combo points consumed"] = points + finisherChance * finisherPoints * (1.0 + (finisherCasts - 1) / 2.0);
 
     // Mark (Spectral Slash, owner's tooltip): +30% additional damage taken from this skill for 5 s, put on by
     // a stage's hit and removed when the combo ends, so it covers the later stages of every combo.
@@ -469,9 +473,22 @@ SkillDpsResult CalcContext::comboAttack() {
         };
         auto [scale, gainedHits] = withPoints(points);
         if (!starter && finisherChance > 0.0) {
-            const auto [moreScale, moreHits] = withPoints(points + finisherPoints);
-            scale += finisherChance * (moreScale - scale);
-            gainedHits += finisherChance * (moreHits - gainedHits);
+            // Charge k (from 0) holds the carried point and the k earlier charges' points, each there with the crit
+            // chance: j of them with the binomial chance of k + 1 tries, averaged over the charges.
+            double sumScale = 0.0, sumHits = 0.0;
+            for (int k = 0; k < finisherCasts; ++k) {
+                const int tries = k + 1;
+                double ways = 1.0;   // tries choose j
+                for (int j = 0; j <= tries; ++j) {
+                    if (j > 0) ways = ways * (tries - j + 1) / j;
+                    const double chance = ways * std::pow(finisherChance, j) * std::pow(1.0 - finisherChance, tries - j);
+                    const auto [moreScale, moreHits] = withPoints(points + finisherPoints * j);
+                    sumScale += chance * moreScale;
+                    sumHits += chance * moreHits;
+                }
+            }
+            scale = sumScale / finisherCasts;
+            gainedHits = sumHits / finisherCasts;
         }
         hits[i] += gainedHits;
         damage[i] = one.damage * scale * r.hitsPerCast * r.tangles;

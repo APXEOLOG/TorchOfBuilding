@@ -697,6 +697,13 @@ TEST_CASE("Legendary rulings of 2026-11-05: Gash and Finisher Combo Points") {
     REQUIRE(crit < 1.0);
     const double chance = 1.0 - std::pow(1.0 - crit, 3.0);
     CHECK(finisher({point}).first == Approx(plain * ((1.0 - chance) + chance * (4.0 * 1.9) / (3.0 * 1.6))));
+    // With a second Finisher charge the point lands at once (owner's counter clip, 2026-11-20): the 1st charge has the
+    // carried point (chance c), the 2nd that and the 1st charge's (0, 1 or 2 points: 5 hits and x2.2 with 4).
+    const char* charge = "+1 Combo Finisher charge(s)";
+    const double c = chance, two = 3.0 * 1.6, three = 4.0 * 1.9, four = 5.0 * 2.2;
+    const double first = (1.0 - c) * two + c * three;
+    const double second = (1.0 - c) * (1.0 - c) * two + 2.0 * c * (1.0 - c) * three + c * c * four;
+    CHECK(finisher({point, charge}).first == Approx(finisher({charge}).first * (first + second) / 2.0 / two));
 }
 
 TEST_CASE("Legendary rulings of 2026-11-05: Ash and the constellations") {
