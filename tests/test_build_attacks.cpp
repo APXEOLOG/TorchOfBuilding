@@ -410,6 +410,12 @@ TEST_CASE("Combo: an extra Finisher charge casts the Finisher again with the sam
           Approx(per100 * (2.0 + 2.0 + 2 * 3.0 * 1.6) / (5 * t)));
 }
 
+TEST_CASE("Combo: a Combo skill has a Sheet as other attacks do") {
+    const SkillDpsResult r = skillWith("Test Combo", {});
+    REQUIRE_FALSE(r.sheet.empty());
+    CHECK(std::ranges::any_of(r.sheet, [](const SheetStat& s) { return s.group == "Overall" && s.name == "Attack DPS"; }));
+}
+
 TEST_CASE("Combo: Spectral Slash style Clones, a full-damage base Clone plus 30% Clones per point") {
     const double per100 = 120 * 1.0375, t = 1.0 / 1.8;
     // Owner's dummy with 2 points: the Finisher's hit and the base Clone at full damage, 2 Clones at 30%

@@ -562,6 +562,7 @@ SkillDpsResult CalcContext::comboAttack() {
     addAilments(chainHitsPerSecond * projectiles * r.tangles, flat, r.hitsPerCast / projectiles);
     r.breakdown.add("DPS", std::format("combo of {} casts, {:.2f} attacks/s, {:.2f} hits/s, total {:.4g}",
                                        len, r.castsPerSecond, chainHitsPerSecond, r.dps));
+    fillSheet();   // Combo skills have a Sheet as other attacks do
     return r;
 }
 
