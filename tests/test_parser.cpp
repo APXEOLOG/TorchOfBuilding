@@ -726,6 +726,8 @@ TEST_CASE("Empower, Spirit Magus and follower debuff wordings") {
     CHECK(parseModLine("Inflicts Cold Infiltration when dealing damage to Frostbitten enemies(Max Active Divinity: 1)").mods.at(0).stat ==
           "InflictColdInfiltration");
     CHECK(parseModLine("Gains 1 stack(s) of Focus Blessing when Tangle casts a skill").mods.at(0).stat == "FocusBlessingSourceTangle");
+    // Knight of Pale Blue: held at max on the dummy (owner, 2026-11-22).
+    CHECK(parseModLine("Gains 1 stack(s) of Focus Blessing when using a Non-Main Skill").mods.at(0).stat == "FocusBlessingSource");
     for (const char* line : {"Summons 1 Thunder Magus.", "Spirit Magi become undefeatable",
                              "Converts 100% of Spirit Magi's Physical Damage to Lightning Damage.", "Base Skill: Lightning Star.",
                              "+40% additional Beam Length(Max Active Divinity: 1)",

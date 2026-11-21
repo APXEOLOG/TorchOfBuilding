@@ -440,6 +440,14 @@ TEST_CASE("Combo: Spectral Slash style Clones, a full-damage base Clone plus 30%
           Approx(per100 * (1.0 + 1.3 + 1.3 * (2.0 + 4 * 0.3)) / (3 * t)));
 }
 
+TEST_CASE("Combo: a Finisher's own Double Damage Chance counts on the Finisher only (Knight of Pale Blue, 2026-11-22)") {
+    const double s1 = 2.0, s2 = 2.0, fin = 3.0 * 1.6;
+    const double plain = skillWith("Test Combo", {}).dps;
+    REQUIRE(plain > 0.0);
+    CHECK(skillWith("Test Combo", {"+10% Double Damage Chance for Combo Finishers"}).dps ==
+          Approx(plain * (s1 + s2 + fin * 1.1) / (s1 + s2 + fin)));
+}
+
 TEST_CASE("Combo: Multistrike's extra attacks are the next stages") {
     const double per100 = 120 * 1.0375, t = 1.0 / 1.8, e = 1.0 / 1.2;
     const double s1 = 2.0, s2 = 2.0, fin = 3.0 * 1.6;

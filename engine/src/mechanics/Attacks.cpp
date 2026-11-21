@@ -130,7 +130,7 @@ auto CalcContext::strike(bool log) -> Strike {
     if (sentry) st.speedInc = (sentryFrequency(ctx, st.speedInc, 1.0) - 1.0) * 100.0;
     const double mainStatSum = mainStatPoints(s.mainStats);
     const double common = skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStatSum / 100.0) *
-                          multipleDamage;
+                          multipleDamageNow();
     const bool noCritDamage = flagSet("NoCritDamage");   // crits at x1 (owner, 2026-11-03)
     const double critMultiplier = noCritDamage ? 1.0 : 1.0 + (constants::kBaseCritDamagePct + base("CritDamage")) / 100.0;
     const double critHitMore = noCritDamage ? 1.0 : db.more({"CritHitDamage", "CritDamageTaken"}, ctx);

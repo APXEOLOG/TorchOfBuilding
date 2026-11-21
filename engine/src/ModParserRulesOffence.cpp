@@ -96,6 +96,8 @@ constexpr StatWords kPercentStats[] = {
     {"attack block chance", "AttackBlock", ModType::Base},
     {"spell block chance", "SpellBlock", ModType::Base},
     {"chance to deal double damage", "DoubleDamageChance", ModType::Base},
+    // "+1.8% Double Damage Chance for Combo Finishers for every 1 Combo Point(s) consumed" (Knight of Pale Blue).
+    {"double damage chance", "DoubleDamageChance", ModType::Base},
     {"intelligence", "Intelligence", ModType::Increased},
     {"strength", "Strength", ModType::Increased},
     {"dexterity", "Dexterity", ModType::Increased},

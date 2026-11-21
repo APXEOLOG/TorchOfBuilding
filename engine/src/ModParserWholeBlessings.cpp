@@ -162,7 +162,10 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                          static const Re kOnDummy = re(
                              R"(^(when hitting an enemy|upon inflicting damage|upon dealing damage|on hit|on critical strike|)"
                              R"(when casting an? (?:\w+ )?skill|)"
-                             R"(when casting this skill|per [\d.]+ ?s while standing still|per second when at full life)$)");
+                             // "when using a Non-Main Skill" (Knight of Pale Blue): held at max on the dummy (owner,
+                             // 2026-11-22: Activation Medium skills keep it up).
+                             R"(when casting this skill|when using a non-main skill|per [\d.]+ ?s while standing still|)"
+                             R"(per second when at full life)$)");
                          static const Re kOffDummy = re(
                              R"(^(on defeat|on taking damage|when taking (?:\w+ )?damage|when blocking|)"
                              R"(if you have blocked recently|after taking a hit.*|)"

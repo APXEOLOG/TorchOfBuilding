@@ -500,6 +500,7 @@ struct CalcContext {
     double multipleDamage{};
     double laterHit{};
     void projectileCount();
+    double multipleDamageNow();   // Double / Triple / Quadruple Damage under the current Config (a combo stage's)
     void projectileHits();
     double recalledPasses();
     void forkingThunder();

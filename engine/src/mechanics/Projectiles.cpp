@@ -63,10 +63,7 @@ void CalcContext::projectileCount() {
     r.doubleDamageChance = std::min(1.0, base("DoubleDamageChance") / 100.0);
     r.tripleDamageChance = std::clamp(base("TripleDamageChance") / 100.0, 0.0, 1.0);
     r.quadrupleShare = flagSet("QuadrupleFromOverflow") ? std::clamp(base("DoubleDamageChance") / 100.0 - 1.0, 0.0, 1.0) : 0.0;
-    // Triple Damage is rolled first; a hit that is not Triple can be Double, and with the overflow line a Double is
-    // Quadruple at the Double chance past 100% (owner, 2026-11-03).
-    multipleDamage = r.tripleDamageChance * 3.0 + (1.0 - r.tripleDamageChance) *
-                     (1.0 + r.doubleDamageChance * (1.0 + 2.0 * r.quadrupleShare));
+    multipleDamage = multipleDamageNow();
 
     // Unfired bolts: the bolts of every cast still condensing when a bolt launches, its own cast included (see
     // docs/mechanics/homing_frost_bolt.md). ASSUMED (owner, 2026-10-27, to test further): a dummy test with 2
@@ -166,6 +163,18 @@ void CalcContext::forkingThunder() {
                                              static_cast<double>(s.projectiles.forks), perFork, generated, generated * casts * kRecentlySeconds,
                                              kRecentlySeconds, s.projectiles.forks));
     }
+}
+
+
+// Triple Damage is rolled first; a hit that is not Triple can be Double, and with the overflow line a Double is
+// Quadruple at the Double chance past 100% (owner, 2026-11-03). Read under the current Config, so a combo stage's
+// own lines count ("+1.8% Double Damage Chance for Combo Finishers for every 1 Combo Point(s) consumed").
+double CalcContext::multipleDamageNow() {
+    const double dbl = std::min(1.0, base("DoubleDamageChance") / 100.0);
+    const double triple = std::clamp(base("TripleDamageChance") / 100.0, 0.0, 1.0);
+    const double quadruple =
+        flagSet("QuadrupleFromOverflow") ? std::clamp(base("DoubleDamageChance") / 100.0 - 1.0, 0.0, 1.0) : 0.0;
+    return triple * 3.0 + (1.0 - triple) * (1.0 + dbl * (1.0 + 2.0 * quadruple));
 }
 
 } // namespace tob::calc
