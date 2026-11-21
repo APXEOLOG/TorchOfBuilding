@@ -708,6 +708,27 @@ TEST_CASE("Numbed: another Full DPS skill's own stacks reach the worked-out skil
     CHECK(spark(true, {"+72% Numbed Effect"}).fullDpsNumbed.empty());   // no Numbing of its own: not worked out
 }
 
+// Owner, 2026-11-21 (gale slash lego2: Tremble did nothing with "numbed stacks" set): Config's count is the total held,
+// and the skills' own stacks within it keep their own strength.
+TEST_CASE("Numbed: with Config's count set, another Full DPS skill's own stacks keep their strength") {
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    auto spark = [&](bool tick) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json bolt = {{"name", "Test Bolt"},
+                               {"supports", {{{"name", "Test Canvas (Noble)"}, {"stars", 1}, {"lines", {trueBody, "+72% Numbed Effect"}}}}}};
+        if (tick) bolt["full_dps"] = true;
+        build["skills"]["active"].push_back(bolt);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage"}}});
+        build["config"]["vars"] = {{"numbed stacks", 3.0}};
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    // 3 held either way: all shared at +5%, or Test Bolt's own at +8.6% and 2 shared.
+    CHECK(spark(true) / spark(false) == Approx((1.0 + 0.086 + 0.10) / 1.15));
+}
+
 // The left-over Numb lines (owner, 2026-11-10; docs/review/numbed-questions.md 13-18).
 TEST_CASE("Numbed: Thunderous Blow, Jolt, Tremor, Alarmed Awakening, the Assassin slate and Thunderbolt Overload") {
     auto spark = [](std::initializer_list<const char*> lines, nlohmann::json vars = nlohmann::json::object()) {

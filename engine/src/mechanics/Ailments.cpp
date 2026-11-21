@@ -189,21 +189,23 @@ void CalcContext::numbed() {
     const double feline = felineCritNumbed(stacks);
     const double shared = perStack * (1.0 + incShared / 100.0) * db.more({"NumbedEffect"}, ctx, [&](const Mod& mod) { return !ownLine(mod); }) * feline;
     const double own = perStack * (1.0 + incAll / 100.0) * db.more({"NumbedEffect"}, ctx) * feline;
-    const double ownHeld = numbConfigured ? 0.0 : std::min(ownNumbStacks, stacks);
+    // Config's count keeps the skills' own stacks as theirs (owner, 2026-11-21: Tremble still raises Thunder Spike's
+    // own stacks when "numbed stacks" is set); the count is then the total held, the rest shared.
+    const double ownHeld = std::min(ownNumbStacks, stacks);
     r.ownNumbStacks = ownHeld;
     r.ownNumbPerStack = own;
     r.ownNumbLightningOnly = lightningOnly;
-    // The dummy holds up to 10, strongest first (ASSUMED: the weakest stacks are the ones the cap leaves out): this skill's
-    // and the other Full DPS skills' own stacks, each at its own strength, and the shared ones.
+    // The dummy holds up to 10 (or Config's count), strongest first (ASSUMED: the weakest stacks are the ones the cap
+    // leaves out): this skill's and the other Full DPS skills' own stacks, each at its own strength, and the shared ones.
     struct Part { double stacks, each; std::string label; };
     std::vector<Part> parts = {{stacks - ownHeld, shared, "shared"}, {ownHeld, own, "this skill's own"}};
-    if (!numbConfigured)
-        for (const auto& p : build.fullDpsNumbed) parts.push_back({p.stacks, p.perStack, p.skill + "'s own"});
+    for (const auto& p : build.fullDpsNumbed) parts.push_back({p.stacks, p.perStack, p.skill + "'s own"});
     std::ranges::stable_sort(parts, std::greater<>{}, &Part::each);
+    const double cap = numbConfigured ? stacks : kMaxNumbedStacks;
     double held = 0.0, value = 0.0;
     std::string detail;
     for (const Part& p : parts) {
-        const double taken = std::min(p.stacks, kMaxNumbedStacks - held);
+        const double taken = std::min(p.stacks, cap - held);
         if (taken <= 0.0) continue;
         held += taken;
         value += taken * p.each;
