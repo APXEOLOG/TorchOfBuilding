@@ -88,6 +88,10 @@ public:
     std::vector<std::string> shownNames() const;
     QPlainTextEdit* extraLines() const { return extraLines_; }
     bool relevanceBusy() const { return relevanceBusy_; }   // a pass is running or waiting to be applied
+    // The Parsed lines column: one "line | what the parser makes of it | DPS change" per Custom modifier line, and
+    // whether its DPS figures are still being worked out.
+    QStringList parsedLinesShown() const;
+    bool parsedLinesBusy() const { return linesBusy_; }
 
 signals:
     void changed(bool linesChanged);
@@ -111,6 +115,9 @@ private:
     void startRelevancePass(const std::vector<Option>& all);
     void stopRelevancePass();
     void applyRelevance();
+    void showParsedLines();
+    void startLinesJob();
+    void stopLinesJob();
     void rebuildRows(const std::vector<Option>& shown);
     void applyFilter();
     void setOption(const std::string& name, const ConfigEntry& entry, std::optional<double> value);
@@ -136,6 +143,7 @@ private:
     std::map<ConfigGroup, QFrame*> boxes_;
     std::vector<ConfigRow*> rows_;
     QFrame* extraBox_ = nullptr;
+    QVBoxLayout* parsedRows_ = nullptr;   // in Custom modifiers: each line, what it parses to, the DPS it gives
     QPlainTextEdit* extraLines_ = nullptr;
 
     // Hover: the row, the variants it is worked out for, and their DPS by the variant's text (cleared per build).
@@ -153,4 +161,11 @@ private:
     QTimer* relevanceTimer_ = nullptr;
     std::thread relevanceJob_;
     std::shared_ptr<std::atomic<bool>> relevanceCancel_;
+
+    // The DPS each Custom modifier line gives (the build with and without it), by the line's place; NaN while being
+    // worked out or for a line that is not used.
+    std::vector<double> lineGain_;
+    bool linesBusy_ = false;
+    std::thread linesJob_;
+    std::shared_ptr<std::atomic<bool>> linesCancel_;
 };

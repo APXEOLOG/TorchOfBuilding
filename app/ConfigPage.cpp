@@ -1,6 +1,7 @@
 #include "ConfigPage.h"
 
 #include "tob/Build.h"
+#include "tob/ModParser.h"
 
 #include <QApplication>
 #include <QEnterEvent>
@@ -10,8 +11,10 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QStyle>
+#include <QTextDocument>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -226,6 +229,11 @@ QPushButton#showAll:checked { color: #2a1d02; font-weight: 600; border: 1px soli
 QLabel#hoverLine { color: #e8e3d3; background: rgba(8, 14, 28, 170); border: 1px solid rgba(160, 180, 210, 38); padding: 5px 10px; }
 QPlainTextEdit#extraLines { color: #ffffff; background: #0b1424; border: 1px solid #56627a; }
 QLabel#configHint { color: #8e9ab0; background: transparent; }
+QWidget#configContent { background: transparent; }
+QLabel#parsedLine { color: #e8ecf2; background: transparent; }
+QLabel#parsedWhat { color: #8e9ab0; background: transparent; }
+QLabel#parsedBad { color: #e46a6a; background: transparent; }
+QLabel#parsedDps { background: transparent; font-weight: 600; }
 )";
 
 constexpr const char* kHoverHint = "Hover an option to see what changing it does to the DPS.";
@@ -409,7 +417,19 @@ ConfigPage::ConfigPage(QWidget* parent) : QWidget(parent) {
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->viewport()->setObjectName("configViewport");
     scroll->viewport()->setAutoFillBackground(false);
-    scroll->setWidget(columns_);
+    // The columns, and under them Custom modifiers with the Parsed lines column to its right (owner, 2026-11-22).
+    auto* content = new QWidget;
+    content->setObjectName("configContent");
+    auto* contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(0);
+    contentLayout->addWidget(columns_);
+    auto* band = new QHBoxLayout;
+    band->setContentsMargins(12, 0, 12, 12);
+    band->setSpacing(ConfigColumns::kGap);
+    contentLayout->addLayout(band);
+    contentLayout->addStretch(1);
+    scroll->setWidget(content);
     columns_->setAutoFillBackground(false);
     layout->addWidget(scroll, 1);
 
@@ -426,25 +446,46 @@ ConfigPage::ConfigPage(QWidget* parent) : QWidget(parent) {
         boxes_[g] = box;
     }
     // Modifier lines no editor produces yet (a buff from an unmodelled mechanic, a line to try out).
-    extraBox_ = new QFrame(columns_);
+    // One box (owner, 2026-11-22): the lines typed on the left, and beside them what each reads as and the DPS it gives.
+    extraBox_ = new QFrame(content);
     extraBox_->setObjectName("configBox");
+    extraBox_->setFixedWidth(2 * ConfigColumns::kColumnWidth + ConfigColumns::kGap);
     auto* extraLayout = new QVBoxLayout(extraBox_);
     extraLayout->setContentsMargins(0, 0, 0, 8);
+    extraLayout->setSpacing(0);
     auto* extraTitle = new QLabel("Custom modifiers");
     extraTitle->setObjectName("configBoxTitle");
     extraLayout->addWidget(extraTitle);
-    auto* hint = new QLabel("One affix per row, as shown in game. They count like any other source.");
+    auto* hint = new QLabel("One affix per row, as shown in game; they count like any other source. Beside each line: "
+                            "the DPS it gives (the build with it against without it).");
     hint->setObjectName("configHint");
     hint->setWordWrap(true);
-    hint->setContentsMargins(10, 4, 10, 2);
+    hint->setContentsMargins(10, 4, 10, 4);
     extraLayout->addWidget(hint);
+    auto* extraBody = new QHBoxLayout;
+    extraBody->setContentsMargins(10, 2, 2, 0);
+    extraBody->setSpacing(10);
     extraLines_ = new QPlainTextEdit;
     extraLines_->setObjectName("extraLines");
-    extraLines_->setMinimumHeight(110);
-    auto* extraHolder = new QHBoxLayout;
-    extraHolder->setContentsMargins(10, 2, 10, 0);
-    extraHolder->addWidget(extraLines_);
-    extraLayout->addLayout(extraHolder);
+    // One row per line, no wrapping, as tall as its lines: each line's % sits level with it (owner, 2026-11-22).
+    extraLines_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    extraLines_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    extraLines_->setMinimumHeight(140);
+    extraBody->addWidget(extraLines_, 1, Qt::AlignTop);
+    auto* parsedColumn = new QVBoxLayout;
+    parsedColumn->setSpacing(0);
+    parsedColumn->setContentsMargins(0, 0, 0, 0);
+    parsedRows_ = new QVBoxLayout;
+    parsedRows_->setSpacing(0);
+    parsedColumn->addLayout(parsedRows_);
+    parsedColumn->addStretch(1);
+    auto* parsedHolder = new QWidget;
+    parsedHolder->setFixedWidth(84);
+    parsedHolder->setLayout(parsedColumn);
+    extraBody->addWidget(parsedHolder, 0, Qt::AlignTop);
+    extraLayout->addLayout(extraBody);
+    band->addWidget(extraBox_, 0, Qt::AlignTop);
+    band->addStretch(1);
     connect(extraLines_, &QPlainTextEdit::textChanged, this, [this] {
         if (updating_ || !build_) return;
         nlohmann::json lines = nlohmann::json::array();
@@ -452,6 +493,7 @@ ConfigPage::ConfigPage(QWidget* parent) : QWidget(parent) {
             if (!l.trimmed().isEmpty()) lines.push_back(l.trimmed().toStdString());
         if (lines.empty()) build_->erase("extra_lines");
         else (*build_)["extra_lines"] = lines;
+        showParsedLines();   // the rows follow the box's lines at once; their % once worked out
         emit changed(true);
     });
 
@@ -471,6 +513,7 @@ ConfigPage::ConfigPage(QWidget* parent) : QWidget(parent) {
 }
 
 ConfigPage::~ConfigPage() {
+    stopLinesJob();
     stopRelevancePass();
     stopJobs(true);
 }
@@ -585,6 +628,7 @@ void ConfigPage::refresh(const BuildState& state, const std::set<std::string>& r
     showOptions(shownOptions(all));
     if (hoverRow_) showHover();
     if (changedBuild || (!relevanceBusy_ && matters_.empty())) startRelevancePass(all);
+    if (changedBuild || lineGain_.empty()) startLinesJob();
 }
 
 void ConfigPage::rebuildRows(const std::vector<Option>& shown) {
@@ -623,8 +667,8 @@ void ConfigPage::applyFilter() {
         box->setVisible(visible[group] > 0);
         boxes.push_back(box);
     }
-    extraBox_->setVisible(text.isEmpty() || QString("custom modifiers").contains(text, Qt::CaseInsensitive));
-    boxes.push_back(extraBox_);
+    const bool extra = text.isEmpty() || QString("custom modifiers").contains(text, Qt::CaseInsensitive);
+    extraBox_->setVisible(extra);
     columns_->setBoxes(std::move(boxes));
 }
 
@@ -903,4 +947,138 @@ void ConfigPage::applyRelevance() {
     relevanceBusy_ = false;
     if (state_) showOptions(shownOptions(options(*state_, reads_, used_)));
     emit relevanceSettled();
+}
+
+// --- Parsed lines (owner, 2026-11-22: "a column to the right of the custom modifiers that show each parsed line and how
+// much dps % it gives") ---------------------------------------------------------------------------------------------
+
+namespace {
+
+std::vector<std::string> extraLinesOf(const nlohmann::json& build) {
+    std::vector<std::string> out;
+    for (const auto& l : build.value("extra_lines", nlohmann::json::array()))
+        if (l.is_string()) out.push_back(l.get<std::string>());
+    return out;
+}
+
+} // namespace
+
+// The lines' DPS: the build as it is and, for each line the engine uses, the build without that one line, on worker
+// threads. Its figures go to the hover cache too. A new build cancels a run still going.
+void ConfigPage::startLinesJob() {
+    stopLinesJob();
+    if (!build_ || !dpsOf_) return;
+    const std::vector<std::string> lines = extraLinesOf(*build_);
+    lineGain_.assign(lines.size(), std::numeric_limits<double>::quiet_NaN());
+    std::vector<std::size_t> used;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const tob::ParseResult r = tob::parseModLine(lines[i]);
+        if (r.ok && !r.inert && !r.mods.empty()) used.push_back(i);
+        else if (r.ok) lineGain_[i] = 0.0;
+    }
+    linesBusy_ = !used.empty();
+    showParsedLines();
+    if (used.empty()) return;
+    const std::size_t key = buildKey_;
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    linesCancel_ = cancel;
+    linesJob_ = std::thread([this, dps = dpsOf_, build = *build_, used, cancel, key] {
+        std::vector<nlohmann::json> builds{build};
+        for (std::size_t i : used) {
+            nlohmann::json without = build;
+            nlohmann::json& list = without["extra_lines"];
+            list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+            if (list.empty()) without.erase("extra_lines");
+            builds.push_back(std::move(without));
+        }
+        std::vector<double> results(builds.size(), std::numeric_limits<double>::quiet_NaN());
+        std::atomic<std::size_t> next{0};
+        auto work = [&] {
+            for (std::size_t i = next++; i < builds.size() && !*cancel; i = next++) {
+                try {
+                    results[i] = dps(builds[i]);
+                } catch (...) {
+                }
+            }
+        };
+        const unsigned workers = std::max(1u, std::min<unsigned>(std::thread::hardware_concurrency(), 16u));
+        std::vector<std::thread> pool;
+        for (unsigned w = 1; w < std::min<unsigned>(workers, static_cast<unsigned>(builds.size())); ++w) pool.emplace_back(work);
+        work();
+        for (std::thread& t : pool) t.join();
+        if (*cancel) return;
+        std::vector<std::pair<std::size_t, double>> gains;
+        for (std::size_t k = 0; k < used.size(); ++k) {
+            const double with = results[0], without = results[k + 1];
+            double gain = std::numeric_limits<double>::quiet_NaN();
+            if (std::isfinite(with) && std::isfinite(without))
+                gain = without > 0.0 ? with / without - 1.0 : (with > 0.0 ? std::numeric_limits<double>::infinity() : 0.0);
+            gains.emplace_back(used[k], gain);
+        }
+        std::vector<std::pair<std::size_t, double>> cached;
+        for (std::size_t i = 0; i < builds.size(); ++i) cached.emplace_back(std::hash<std::string>{}(builds[i].dump()), results[i]);
+        QMetaObject::invokeMethod(this, [this, gains = std::move(gains), cached = std::move(cached), key] {
+            if (key != buildKey_) return;   // the build changed meanwhile: its own run follows
+            for (const auto& [k, v] : cached) dpsCache_[k] = v;
+            for (const auto& [i, g] : gains)
+                if (i < lineGain_.size()) lineGain_[i] = g;
+            linesBusy_ = false;
+            showParsedLines();
+        }, Qt::QueuedConnection);
+    });
+}
+
+void ConfigPage::stopLinesJob() {
+    if (linesCancel_) *linesCancel_ = true;
+    if (linesJob_.joinable()) linesJob_.join();
+}
+
+// The % beside each line of the box: one row per line of the box (a blank line keeps its row empty), each as tall
+// as a line of text and starting where the text does, so it sits level with its line. "unsupported" in red when no
+// rule reads the line.
+void ConfigPage::showParsedLines() {
+    while (QLayoutItem* item = parsedRows_->takeAt(0)) {
+        if (QWidget* w = item->widget()) {
+            w->hide();
+            w->deleteLater();
+        }
+        delete item;
+    }
+    const QStringList boxLines = extraLines_->toPlainText().split('\n');
+    const int lineHeight = extraLines_->fontMetrics().lineSpacing();
+    const int top = extraLines_->frameWidth() + static_cast<int>(extraLines_->document()->documentMargin());
+    extraLines_->setFixedHeight(std::max(140, static_cast<int>(boxLines.size()) * lineHeight + 2 * top + 6));
+    parsedRows_->setContentsMargins(0, top, 0, 0);
+    const std::vector<std::string> lines = build_ ? extraLinesOf(*build_) : std::vector<std::string>{};
+    std::size_t at = 0;   // the line's place in the build's list (blank lines are not in it)
+    for (const QString& boxLine : boxLines) {
+        auto* row = new QLabel;
+        row->setObjectName("parsedDps");
+        row->setFixedHeight(lineHeight);
+        row->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        const std::string text = boxLine.trimmed().toStdString();
+        if (!text.empty() && at < lines.size() && lines[at] == text) {
+            row->setProperty("line", QString::fromStdString(text));
+            const tob::ParseResult parsed = tob::parseModLine(text);
+            const double gain = at < lineGain_.size() ? lineGain_[at] : std::numeric_limits<double>::quiet_NaN();
+            QString shown, colour = changeColour(gain);
+            if (!parsed.ok) {
+                shown = "unsupported";
+                colour = "#e46a6a";
+            } else if (std::isinf(gain)) shown = "all of it";
+            else if (std::isnan(gain)) shown = linesBusy_ ? QString::fromUtf8("…") : QString::fromUtf8("–");
+            else shown = std::abs(gain) < 0.0005 ? QString("0%") : changeText(gain);
+            row->setText(QString("<span style='color:%1'>%2</span>").arg(colour, shown));
+            ++at;
+        }
+        parsedRows_->addWidget(row);
+    }
+}
+
+QStringList ConfigPage::parsedLinesShown() const {
+    QStringList out;
+    for (int i = 0; i < parsedRows_->count(); ++i)
+        if (const auto* row = qobject_cast<const QLabel*>(parsedRows_->itemAt(i)->widget()); row && row->property("line").isValid())
+            out << row->property("line").toString() + " | " + QString(row->text()).remove(QRegularExpression("<[^>]*>"));
+    return out;
 }

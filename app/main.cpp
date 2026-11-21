@@ -116,6 +116,14 @@ static void checkConfigTab(QWidget& w, const std::function<void(bool, const QStr
                 QApplication::sendEvent(hovered, &leave);
             }
     }
+    // Parsed lines (owner, 2026-11-22): each Custom modifier line with what it reads as and the DPS it gives.
+    QElapsedTimer parsing;
+    parsing.start();
+    while (parsing.elapsed() < 10000 && page->parsedLinesBusy()) QApplication::processEvents(QEventLoop::AllEvents, 50);
+    const QStringList parsed = page->parsedLinesShown();
+    for (const QString& p : parsed) lines << "     Parsed line: " + p;
+    check(parsed.size() == 1 && parsed[0].startsWith("+10% Spell Damage | ") && parsed[0].endsWith("%") && parsed[0].contains("| +"),
+          "the Parsed lines column shows the Custom modifier with what it reads as and the DPS it gives");
     auto* showAll = page->findChild<QPushButton*>("showAll");
     if (showAll) showAll->setChecked(true);
     const std::size_t all = page->shownNames().size();
