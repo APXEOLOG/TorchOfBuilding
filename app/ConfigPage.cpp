@@ -868,6 +868,10 @@ std::vector<std::string> ConfigPage::shownNames() const {
 // cache too. A new build cancels a pass still running.
 void ConfigPage::startRelevancePass(const std::vector<Option>& all) {
     stopRelevancePass();
+    // A finished pass still waiting for the pointer to leave is for the old build: the new pass replaces it.
+    relevanceTimer_->stop();
+    relevancePending_ = false;
+    pendingMatters_.clear();
     if (!build_ || !dpsOf_) return;
     struct Test {
         std::string name;
@@ -923,6 +927,7 @@ void ConfigPage::startRelevancePass(const std::vector<Option>& all) {
             if (key != buildKey_) return;   // the build changed meanwhile: its own pass follows
             for (const auto& [k, v] : cached) dpsCache_[k] = v;
             pendingMatters_ = matters;
+            relevancePending_ = true;
             applyRelevance();
         }, Qt::QueuedConnection);
     });
@@ -936,6 +941,9 @@ void ConfigPage::stopRelevancePass() {
 // A finished pass hides and shows rows only while the page is not in use (the pointer over it, or a value being
 // typed), so nothing moves under the cursor.
 void ConfigPage::applyRelevance() {
+    // A deferred check can still fire after its pass was applied: with nothing pending it must not wipe what the rows
+    // learnt (an empty map shows every row as untested).
+    if (!relevancePending_) return;
     const QWidget* focus = QApplication::focusWidget();
     const bool typing = focus && isAncestorOf(focus) && focus->objectName() == "configValue";
     if ((isVisible() && underMouse()) || typing) {
@@ -944,6 +952,8 @@ void ConfigPage::applyRelevance() {
     }
     matters_ = std::move(pendingMatters_);
     pendingMatters_.clear();
+    relevancePending_ = false;
+    relevanceTimer_->stop();
     relevanceBusy_ = false;
     if (state_) showOptions(shownOptions(options(*state_, reads_, used_)));
     emit relevanceSettled();

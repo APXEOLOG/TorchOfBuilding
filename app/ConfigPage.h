@@ -158,6 +158,7 @@ private:
     // Which rows change the DPS (tested in the background after each edit; untested rows show).
     std::map<std::string, bool> matters_, pendingMatters_;
     bool relevanceBusy_ = false;
+    bool relevancePending_ = false;   // pendingMatters_ holds a finished pass not applied yet
     QTimer* relevanceTimer_ = nullptr;
     std::thread relevanceJob_;
     std::shared_ptr<std::atomic<bool>> relevanceCancel_;
