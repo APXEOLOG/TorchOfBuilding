@@ -3693,7 +3693,7 @@
 {"in":"When not in the Berserk state, each stack of Melee Attack Skill channeled generates 5 Rage","mods":[{"stat":"RagePerChannelStack","type":"Base","value":5.0}],"ok":true}
 {"in":"When returning from a trade, there is a 5% chance to bring back 1 laborer","inert":true,"ok":true}
 {"in":"When the Combo Starter of this skill hits, gains 1 stacks of Moon Halo","inert":true,"ok":true}
-{"in":"When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m of the enemy hit. Interval: 1 s","interval":1.0,"mods":[{"stat":"NumbedOwnStacks","type":"Base","value":1.0}],"ok":true}
+{"in":"When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m of the enemy hit. Interval: 1 s","interval":1.0,"mods":[{"group":"true body","stat":"NumbedOwnStacks","type":"Base","value":1.0}],"ok":true}
 {"in":"When the supported skill deals Area Damage, if Spell Burst is at max stacks, you can consume Spell Burst. +100% additional Hit Damage for this Area Damage for each stack consumed","mods":[{"stat":"WaveSpellBurst","type":"Base","value":100.0}],"ok":true,"supportScoped":true}
 {"in":"When the supported skill deals Damage Over Time, it inflicts 8 Affliction on the enemy. Effect Cooldown: 1 s","mods":[{"stat":"AfflictionPerSecond","type":"Base","value":8.0}],"ok":true,"supportScoped":true}
 {"in":"When the supported skill deals damage to a Cursed target, there is a +40% chance to Paralyze it","mods":[{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"stat":"InflictParalysis","type":"Flag","value":40.0}],"ok":true,"supportScoped":true}

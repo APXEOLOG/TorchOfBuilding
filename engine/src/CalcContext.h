@@ -420,6 +420,7 @@ struct CalcContext {
     void ignite();
     void ailmentsOnEnemy();
     bool skillNumbs{};             // a skill of yours Numbs the dummy (ailmentsOnEnemy)
+    bool ownHitNumbs{};            // this skill's own hits Numb (ailmentsOnEnemy)
     double felineNumbStacks{};
     double ownNumbStacks{};        // the stacks this skill's own lines keep up (otherNumbStacks)     // Feline Figure's own stacks held, with Charging Equation
     bool dealsLightning{};         // the skill's damage is or becomes Lightning

@@ -514,7 +514,9 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
     // interval.
     r.push_back(Rule{re(R"(^(?:when the skill's shadow strike true body hits an enemy, it|the skill's shadow strike true body) inflicts (\d+) stacks? of numbed on enemies within .*$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("NumbedOwnStacks", ModType::Base, std::stod(m[1].str())));
+                         Mod mod = make("NumbedOwnStacks", ModType::Base, std::stod(m[1].str()));
+                         mod.group = "true body";   // takes "Inflicts N additional stack(s) of Numbed" (owner, 2026-11-22)
+                         out.push_back(std::move(mod));
                          return true;
                      }});
     r.push_back(Rule{re(R"(^([\d.]+)% chance to inflict (\d+) stacks? of numbed on enemies within a [\d.]+ ?m radius when the supported skill's shadows hit an enemy$)"),

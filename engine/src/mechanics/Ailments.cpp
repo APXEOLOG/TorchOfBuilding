@@ -120,11 +120,13 @@ void CalcContext::ailmentsOnEnemy() {
     ailments = std::set<std::string>(build.externalAilments.begin(), build.externalAilments.end());
     // Numbed (tlidb) comes from Lightning hits: only when the main skill's damage is Lightning.
     // Chaotic Ending's crits Numb too, while the skill can crit (crit chance from the first pass, owner).
+    ownHitNumbs = false;
     if (!noElementalAilments && !flagSet("CannotInflictNumbed") && (flagSet("InflictNumbedOnLightningHit") ||
                                  (flagSet("InflictNumbedOnCrit") && cfg.varOr("crit chance", 1.0) > 0.0))) {
         bool lightning = s.damageType == DamageType::Lightning;
         for (const Conversion& c : conversions) lightning = lightning || c.to == DamageType::Lightning;
         if (lightning) ailments.insert("Numbed");
+        ownHitNumbs = lightning;
     }
     skillNumbs = ailments.contains("Numbed");   // the main skill or another Full DPS skill (Build.cpp)
     dealsLightning = s.damageType == DamageType::Lightning ||
@@ -190,18 +192,28 @@ void CalcContext::numbed() {
     const double shared = perStack * (1.0 + incShared / 100.0) * db.more({"NumbedEffect"}, ctx, [&](const Mod& mod) { return !ownLine(mod); }) * feline;
     const double own = perStack * (1.0 + incAll / 100.0) * db.more({"NumbedEffect"}, ctx) * feline;
     // Config's count keeps the skills' own stacks as theirs (owner, 2026-11-21: Tremble still raises Thunder Spike's
-    // own stacks when "numbed stacks" is set); the count is then the total held, the rest shared.
-    const double ownHeld = std::min(ownNumbStacks, stacks);
+    // own stacks when "numbed stacks" is set); the count is then the total held, the rest shared. A skill's own stacks
+    // are all it applies: its hits' Numb (1 + additional stacks) and its own lines' (owner, 2026-11-22: Tremble raises
+    // every stack Thunder Spike applies, True Body's with the additional stacks too, up to 10).
+    const double ownHit = ownHitNumbs && !s.name.empty() ? std::min(fromSkills, stacks) : 0.0;
+    const double ownHeld = std::min(ownNumbStacks + ownHit, stacks);
     r.ownNumbStacks = ownHeld;
+    r.ownNumbHitStacks = ownHit;
     r.ownNumbPerStack = own;
     r.ownNumbLightningOnly = lightningOnly;
     // The dummy holds up to 10 (or Config's count), strongest first (ASSUMED: the weakest stacks are the ones the cap
     // leaves out): this skill's and the other Full DPS skills' own stacks, each at its own strength, and the shared ones.
     struct Part { double stacks, each; std::string label; };
     std::vector<Part> parts = {{stacks - ownHeld, shared, "shared"}, {ownHeld, own, "this skill's own"}};
-    for (const auto& p : build.fullDpsNumbed) parts.push_back({p.stacks, p.perStack, p.skill + "'s own"});
+    // Another skill's hits' Numb is the same stack this skill's hits keep up: at its strength in place of the shared one,
+    // not on top of it.
+    double published = 0.0;
+    for (const auto& p : build.fullDpsNumbed) {
+        parts.push_back({p.stacks, p.perStack, p.skill + "'s own"});
+        published += p.stacks - std::min(p.hitStacks, fromSkills);
+    }
     std::ranges::stable_sort(parts, std::greater<>{}, &Part::each);
-    const double cap = numbConfigured ? stacks : kMaxNumbedStacks;
+    const double cap = numbConfigured ? stacks : std::min(kMaxNumbedStacks, stacks + published);
     double held = 0.0, value = 0.0;
     std::string detail;
     for (const Part& p : parts) {
@@ -235,8 +247,8 @@ double CalcContext::otherNumbStacks() {
     for (const Mod& m : db.mods()) {
         if (!db.applies(m, ctx)) continue;
         const double before = out;
-        if (m.stat == "NumbedOwnStacks")
-            out += std::max(0.0, db.effectiveValue(m, ctx));
+        if (m.stat == "NumbedOwnStacks")   // True Body's stack takes the additional stacks too (owner, 2026-11-22)
+            out += std::max(0.0, db.effectiveValue(m, ctx) + (m.group == "true body" ? std::max(0.0, base("NumbedExtraStacks")) : 0.0));
         else if (m.stat == "ShadowNumbChance")
             out += cfg.varOr("shadow hits per second", 0.0) * m.value / 100.0 * std::stod(m.group) * seconds;
         else if (m.stat == "NumbedPerInterval" && (dealsLightning || m.source.starts_with("Support: ")) && std::stod(m.group) > 0.0)

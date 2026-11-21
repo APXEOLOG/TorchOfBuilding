@@ -677,6 +677,25 @@ TEST_CASE("Numbed: True Body's own stack and the gear line's stacks every interv
     CHECK(spark({numb, trueBody}) == Approx(plain * 1.10));    // the skill's stack and its own: 2
     CHECK(spark({numb, every}) == Approx(plain * 1.25));       // 1 + 2 x 2 s / 1 s
     CHECK(spark({numb, every, "+50% Numbed Duration"}) == Approx(plain * 1.35));   // 1 + 2 x 3 s / 1 s
+    // True Body's stack takes the additional stacks too (owner, 2026-11-22): 1 + 2 of its own, on top of the hit's 1 + 2.
+    const char* extra = "Inflicts 2 additional stack(s) of Numbed";
+    CHECK(spark({trueBody, extra}) == Approx(plain * 1.15));
+    CHECK(spark({numb, trueBody, extra}) == Approx(plain * 1.30));
+}
+
+// Owner, 2026-11-22 (gale slash lego2): a skill's own Numbed Effect (Thunder Spike: Tremble) raises every stack it
+// applies: its hits' Numb with the additional stacks, and its own lines' stacks.
+TEST_CASE("Numbed: a skill's own Numbed Effect raises its hits' stacks too") {
+    auto spark = [](bool own) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        if (own) build["skills"]["active"][0]["supports"] = {{{"name", "Test Canvas (Noble)"}, {"stars", 1}, {"lines", {"+100% Numbed Effect"}}}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage", "Inflicts 2 additional stack(s) of Numbed"}}});
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(spark(true) / spark(false) == Approx(1.30 / 1.15));   // 3 stacks at +10% against +5%
 }
 
 // Owner, 2026-11-11 (Killer_Sage_forking: Thunder Spike's Numb and Tremble beside Forking Thunder): each other skill

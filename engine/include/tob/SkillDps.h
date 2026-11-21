@@ -221,6 +221,7 @@ struct SkillDpsResult {
     double mercuryPtsHeld = 0.0, mercuryPtsMax = 0.0;
     // The Numbed stacks this skill's own lines keep on the enemy, and their strength a stack (BuildState::fullDpsNumbed).
     double ownNumbStacks = 0.0, ownNumbPerStack = 0.0;
+    double ownNumbHitStacks = 0.0;      // of them, its hits' Numb (1 + additional stacks)
     bool ownNumbLightningOnly = true;   // their time-average (what the calculation used) and the max
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps

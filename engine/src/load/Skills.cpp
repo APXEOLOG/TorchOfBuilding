@@ -1438,7 +1438,7 @@ void LoadContext::fullDpsNumbed() {
         if (std::ranges::none_of(state.mods.mods(), [&](const Mod& m) { return m.skillScope == name && kOwnNumbing.contains(m.stat); }))
             continue;
         const SkillDpsResult r = calculateMainSkillDps(state);
-        if (r.ownNumbStacks > 0.0) b.fullDpsNumbed.push_back({name, r.ownNumbStacks, r.ownNumbPerStack, r.ownNumbLightningOnly});
+        if (r.ownNumbStacks > 0.0) b.fullDpsNumbed.push_back({name, r.ownNumbStacks, r.ownNumbPerStack, r.ownNumbHitStacks, r.ownNumbLightningOnly});
     }
 }
 
