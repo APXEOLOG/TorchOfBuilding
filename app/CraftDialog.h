@@ -18,6 +18,7 @@ class QPushButton;
 class QScrollArea;
 class QStackedWidget;
 class QTabBar;
+class DpsStrip;
 class QComboBox;
 class QFormLayout;
 class QGroupBox;
@@ -82,6 +83,25 @@ class CraftDialog : public QDialog {
 public:
     CraftDialog(const CraftData& data, const QString& slot, nlohmann::json item, QWidget* parent = nullptr);
     nlohmann::json item() const;
+
+    // The DPS strip under the board: the build's DPS with the item as edited worn in `slot`, against the build as it is,
+    // updated as the item changes (debounced, worked out on a worker thread). Without one (the self-check's standalone
+    // dialogs) the strip is not shown.
+    struct DpsPreview {
+        QString slot;          // "Ring 2"
+        QString wornLabel;     // what the build has there now: "Worn now: Malign Embrace", "Ring 2 empty"
+        nlohmann::json base;   // the build as it is
+        std::function<nlohmann::json(const nlohmann::json& item)> with;   // the build with `item` in `slot` (window's thread)
+        std::function<double(const nlohmann::json& build)> dps;           // the main window's DPS (worker threads)
+    };
+    void setDpsPreview(DpsPreview preview);
+    struct DpsShown {
+        bool visible = false;
+        bool pending = true;   // a figure is still being worked out
+        double base = 0.0, now = 0.0;
+        QString text;          // the strip's text, as shown
+    };
+    DpsShown dpsShown() const;
 
     // The item's lines as its in-game card groups them, in the order of item()["lines"]: one row per modifier (a
     // "a | b" modifier is one row of two lines). kind: "base" (the base type's own lines), "implicit" (a legendary's),
@@ -284,4 +304,7 @@ private:
                               const std::function<void(const ChoiceRow&)>& random) const;
     RollEditor* blendingRoll_;
     RollEditor* towerRoll_;
+    // The DPS strip (setDpsPreview).
+    DpsPreview dpsPreview_;
+    DpsStrip* dpsStrip_ = nullptr;
 };

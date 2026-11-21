@@ -1,4 +1,5 @@
 #include "HeroEditor.h"
+#include "DpsStrip.h"
 #include "HoverStyle.h"
 #include "Editors.h"
 #include "GameImages.h"
@@ -535,7 +536,13 @@ void HeroEditor::buildEnhancing(int i) {
     auto* d = new QDialog(this);
     enhancing_[i] = d;
     d->setWindowTitle(QString("Memory Enhancing: %1").arg(i < 3 ? kMemorySlots[i] : "Special"));
-    auto* row = new QHBoxLayout(d);
+    auto* column = new QVBoxLayout(d);
+    auto* row = new QHBoxLayout;
+    column->addLayout(row, 1);
+    enhanceDps_[i] = new DpsStrip;   // shown once the editor has a DPS function
+    enhanceDps_[i]->setTitle("DPS with this memory");
+    enhanceDps_[i]->setBaseOnShow("Before these changes");
+    column->addWidget(enhanceDps_[i]);
     auto* left = new QVBoxLayout;
     auto* cardFrame = new QFrame;
     cardFrame->setObjectName("enhanceCard");
@@ -932,8 +939,12 @@ void HeroEditor::showBaseTab() {
 }
 
 void HeroEditor::setBuild(nlohmann::json* build) {
+    const bool other = build != build_;
     build_ = build;
     if (!build_) return;
+    if (other)   // another build: an open Enhancing window weighs against it from here
+        for (DpsStrip* strip : enhanceDps_)
+            if (strip && strip->window()->isVisible()) strip->snapshotBase();
     migrate();
     syncInventory();
     openGroup_ = -1;
@@ -1399,6 +1410,13 @@ void HeroEditor::memoryEdited(int i) {
     refreshEnhancing(i);
     if (inventoryDialogs_[i] && inventoryDialogs_[i]->isVisible()) refreshInventory(i);
     emit changed();
+    if (enhanceDps_[i]) enhanceDps_[i]->schedule();
+}
+
+void HeroEditor::setDpsFunction(std::function<double(const nlohmann::json&)> dps) {
+    for (DpsStrip* strip : enhanceDps_)
+        if (strip)
+            strip->setFunctions(dps, [this] { return build_ ? *build_ : nlohmann::json::object(); });
 }
 
 // --- The game-style page ------------------------------------------------------------------------

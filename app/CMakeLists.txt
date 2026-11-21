@@ -24,6 +24,8 @@ add_library(tob_app_ui STATIC
     NewItemWizard.cpp
     CraftDialog.h
     CraftDialog.cpp
+    DpsStrip.h
+    DpsStrip.cpp
     CraftBoard.h
     CraftBoard.cpp
     HeroEditor.h

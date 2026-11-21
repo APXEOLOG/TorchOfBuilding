@@ -1,6 +1,7 @@
 // Headless check of the item crafter: opens it on saved craft choices for each item kind and prints the
 // modifier lines it produces. Run with QT_QPA_PLATFORM=offscreen; exits non-zero on a failed check.
 #include "CraftDialog.h"
+#include "DpsStrip.h"
 #include "Editors.h"
 #include "NewItemWizard.h"
 #include "HeroEditor.h"
@@ -492,6 +493,167 @@ void checkTraitBranches(HeroEditor& page, nlohmann::json& youga, const tob::Game
     checkOneMemorySlotOpen(page);
 }
 
+// Two wands of the same name tell themselves apart, and one item is never worn in both hands.
+void checkSameNamedItems(const CraftData& data, const nlohmann::json& myth) {
+    {
+        nlohmann::json twins = myth;
+        GearEditor twinTab(data);
+        twinTab.setBuild(&twins);
+        long long mainId = 0;
+        for (const auto& [slot, id] : twins["equipped"].items())
+            if (slot == "Main Hand") mainId = id.get<long long>();
+        nlohmann::json copy;
+        for (const auto& it : twins["inventory"])
+            if (it.value("id", 0LL) == mainId) copy = it;
+        copy["id"] = 900;
+        copy.erase("craft");
+        copy["lines"].back() = "+31% Minion Cast Speed";   // differs only in its last line
+        twins["inventory"].push_back(copy);
+        twins["equipped"]["Off Hand"] = mainId;            // a build file wearing one wand in both hands
+        twinTab.setBuild(&twins);
+        int wornTimes = 0;
+        for (const auto& [slot, id] : twins["equipped"].items()) wornTimes += id.get<long long>() == mainId;
+        const QStringList off = twinTab.slotChoices("Off Hand"), inv = twinTab.inventoryLabels();
+        std::printf("    Off Hand choices: %s\n    inventory: %s\n", qPrintable(off.join(" / ")), qPrintable(inv.join(" / ")));
+        // Myth owns two of these wands already (#1 main hand, #2 off hand); the copy is #3.
+        const bool numbered = inv.join("\n").contains("Headless Cleric Wand #1 (") && inv.join("\n").contains("Headless Cleric Wand #2 (") &&
+                              inv.join("\n").contains("Headless Cleric Wand #3 (+31% Minion Cast Speed)");
+        const bool mainOffered = std::any_of(off.begin(), off.end(), [](const QString& c) { return c.startsWith("Headless Cleric Wand #1"); });
+        check(wornTimes == 1 && numbered && !mainOffered && off.join("\n").contains("Headless Cleric Wand #3"),
+              "same-named items are numbered with a line of their own, and an item is worn in one slot only");
+    }
+}
+
+// The Crafter's DPS strip (owner, 2026-11-21): editing a worn item shows the build's DPS with it as edited against the
+// build as it is; emptying a damage affix lowers it. A Crafter opened with no build shows no strip.
+void checkCrafterDps(const tob::GameData& game, const CraftData& data, nlohmann::json mia) {
+    GearEditor gearTab(data);
+    gearTab.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    gearTab.setBuild(&mia);
+    const nlohmann::json* wand = nullptr;
+    for (const auto& it : mia["inventory"])
+        if (it.value("id", 0LL) == 12) wand = &it;   // Headless Cleric Wand, worn in the main hand
+    CraftDialog alone(data, "Main Hand", *wand);
+    CraftDialog dialog(data, "Main Hand", *wand);
+    gearTab.previewDps(dialog, 12, *wand);
+    const auto settle = [&dialog] {
+        QElapsedTimer t;
+        t.start();
+        do {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        } while (dialog.dpsShown().pending && t.elapsed() < 30000);
+        return dialog.dpsShown();
+    };
+    const CraftDialog::DpsShown before = settle();
+    const double dps = tob::buildDps(game, mia);
+    int elemental = -1;
+    for (int s = 0; s < 6; ++s)
+        if (dialog.slotText(s).contains("Elemental Damage")) elemental = s;
+    if (elemental >= 0) dialog.setAffix(elemental, 0);
+    const CraftDialog::DpsShown after = settle();
+    std::printf("    Crafter DPS: %s\n      after emptying slot %d: %s\n", qPrintable(before.text), elemental, qPrintable(after.text));
+    check(!alone.dpsShown().visible && before.visible && !before.pending && std::abs(before.base - dps) <= dps * 1e-9 &&
+              std::abs(before.now - dps) <= dps * 1e-9 && before.text.contains("no change") &&
+              before.text.contains("Main Hand") && before.text.contains("Before these changes"),
+          "the Crafter shows the build's DPS with the item as worn (none without a build)");
+    check(elemental >= 0 && !after.pending && after.now < after.base * 0.999 && std::abs(after.base - dps) <= dps * 1e-9 &&
+              after.text.contains(QString::fromUtf8("−")),
+          "emptying a damage affix in the Crafter lowers the DPS it shows");
+    if (const char* shot = env("TOB_CRAFT_DPS_SHOT")) {
+        dialog.resize(1280, 860);
+        dialog.show();
+        for (int k = 0; k < 5; ++k) QApplication::processEvents();
+        dialog.grab().save(shot);
+    }
+}
+
+// Waits (at most 30 s) until the strip has worked out its figures.
+DpsStrip::Shown settleStrip(const std::function<DpsStrip::Shown()>& shown) {
+    QElapsedTimer t;
+    t.start();
+    do {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    } while (shown().pending && t.elapsed() < 30000);
+    return shown();
+}
+
+// Memory Enhancing's DPS strip (owner, 2026-11-22): the window weighs the memory as edited against the build as it was
+// when the window opened; swapping one of Mia's Progress memory's random affixes changes it.
+void checkHeroMemoryDps(const tob::GameData& game, const CraftData& data, nlohmann::json mia) {
+    HeroEditor page(game.traits, data.crafting);
+    page.setBuild(&mia);
+    check(page.enhancingDps(2)->shown().visible == false, "Memory Enhancing shows no DPS strip without a DPS function");
+    page.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    const double dps = tob::buildDps(game, mia);
+    QDialog* enhance = page.enhancingDialog(2);   // Progress
+    enhance->show();
+    DpsStrip* strip = page.enhancingDps(2);
+    const DpsStrip::Shown before = settleStrip([strip] { return strip->shown(); });
+    page.selectAffix(2, 2);   // the first random affix: +104% Spell Critical Strike Rating
+    QString other;
+    for (const QString& a : page.possibleAffixes(2))
+        if (other.isEmpty() && a.contains("Max Life")) other = QString(a).replace("X", "#");
+    page.reconstruct(2, other);
+    const DpsStrip::Shown after = settleStrip([strip] { return strip->shown(); });
+    std::printf("    Memory Enhancing DPS: %s\n      with %s: %s\n", qPrintable(before.text), qPrintable(other), qPrintable(after.text));
+    check(before.visible && !before.pending && std::abs(before.base - dps) <= dps * 1e-9 &&
+              std::abs(before.now - dps) <= dps * 1e-9 && before.text.contains("no change") &&
+              before.text.contains("Before these changes"),
+          "Memory Enhancing shows the build's DPS with the memory as worn");
+    check(!other.isEmpty() && !after.pending && after.now < after.base * 0.999 && std::abs(after.base - dps) <= dps * 1e-9 &&
+              std::abs(after.now - tob::buildDps(game, mia)) <= after.now * 1e-9,
+          "swapping a memory's crit affix for Max Life lowers the DPS Memory Enhancing shows");
+    if (const char* shot = env("TOB_HERO_DPS_SHOT")) {
+        QApplication::processEvents();
+        enhance->grab().save(shot);
+    }
+    enhance->hide();
+}
+
+// Slate crafting's DPS strip (owner, 2026-11-22): clearing a Goddess of Knowledge slate's +1 Spell Skill Level node
+// lowers the DPS it shows, against the board as it was when the window opened.
+void checkSlateDps(const tob::GameData& game, const CraftData& data, nlohmann::json mia) {
+    SlateEditor editor(data.slates);
+    editor.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    editor.setBuild(&mia);
+    const double dps = tob::buildDps(game, mia);
+    editor.selectSlateForTest(4);   // Goddess of Knowledge's Divinity (L), on the board
+    editor.openCrafter();
+    DpsStrip* strip = editor.crafterDpsForTest();
+    const DpsStrip::Shown before = settleStrip([strip] { return strip->shown(); });
+    int level = -1;
+    const QStringList nodes = editor.craftSlotsForTest();
+    for (int k = 0; k < nodes.size(); ++k)
+        if (level < 0 && nodes[k].endsWith("+1 Spell Skill Level")) level = k;
+    if (level >= 0) {
+        editor.craftSelectForTest(level);
+        editor.craftRemoveForTest();
+    }
+    const DpsStrip::Shown after = settleStrip([strip] { return strip->shown(); });
+    std::printf("    Slate crafting DPS: %s\n      without its +1 Spell Skill Level: %s\n", qPrintable(before.text),
+                qPrintable(after.text));
+    check(before.visible && !before.pending && std::abs(before.base - dps) <= dps * 1e-9 &&
+              std::abs(before.now - dps) <= dps * 1e-9 && before.text.contains("no change"),
+          "slate crafting shows the build's DPS with the slate as placed");
+    check(level >= 0 && !after.pending && after.now < after.base * 0.999 && std::abs(after.base - dps) <= dps * 1e-9 &&
+              after.text.contains(QString::fromUtf8("−")),
+          "clearing a slate's +1 Spell Skill Level lowers the DPS slate crafting shows");
+    if (const char* shot = env("TOB_SLATE_DPS_SHOT")) {
+        QApplication::processEvents();
+        editor.crafterForTest()->grab().save(shot);
+    }
+    editor.crafterForTest()->hide();
+}
+
+// The editors' DPS strips: the Crafter, Memory Enhancing and slate crafting.
+void checkDpsStrips(const tob::GameData& game, const CraftData& data, const nlohmann::json& mia) {
+    checkCrafterDps(game, data, mia);
+    checkHeroMemoryDps(game, data, mia);
+    checkSlateDps(game, data, mia);
+}
+
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
     // Headless runs: debug asserts and abort() report on stderr instead of opening a dialog that never closes.
@@ -789,34 +951,8 @@ int main(int argc, char* argv[]) {
         const QString empty = gearTab.slotTooltip("Ring 2", 0);
         std::printf("    worn ring: %s\n    spare ring: %s\n    empty Ring 2: %s\n", qPrintable(worn), qPrintable(swap),
                     qPrintable(empty));
-        // Two wands of the same name tell themselves apart, and one item is never worn in both hands.
-        {
-            nlohmann::json twins = myth;
-            GearEditor twinTab(data);
-            twinTab.setBuild(&twins);
-            long long mainId = 0;
-            for (const auto& [slot, id] : twins["equipped"].items())
-                if (slot == "Main Hand") mainId = id.get<long long>();
-            nlohmann::json copy;
-            for (const auto& it : twins["inventory"])
-                if (it.value("id", 0LL) == mainId) copy = it;
-            copy["id"] = 900;
-            copy.erase("craft");
-            copy["lines"].back() = "+31% Minion Cast Speed";   // differs only in its last line
-            twins["inventory"].push_back(copy);
-            twins["equipped"]["Off Hand"] = mainId;            // a build file wearing one wand in both hands
-            twinTab.setBuild(&twins);
-            int wornTimes = 0;
-            for (const auto& [slot, id] : twins["equipped"].items()) wornTimes += id.get<long long>() == mainId;
-            const QStringList off = twinTab.slotChoices("Off Hand"), inv = twinTab.inventoryLabels();
-            std::printf("    Off Hand choices: %s\n    inventory: %s\n", qPrintable(off.join(" / ")), qPrintable(inv.join(" / ")));
-            // Myth owns two of these wands already (#1 main hand, #2 off hand); the copy is #3.
-            const bool numbered = inv.join("\n").contains("Headless Cleric Wand #1 (") && inv.join("\n").contains("Headless Cleric Wand #2 (") &&
-                                  inv.join("\n").contains("Headless Cleric Wand #3 (+31% Minion Cast Speed)");
-            const bool mainOffered = std::any_of(off.begin(), off.end(), [](const QString& c) { return c.startsWith("Headless Cleric Wand #1"); });
-            check(wornTimes == 1 && numbered && !mainOffered && off.join("\n").contains("Headless Cleric Wand #3"),
-                  "same-named items are numbered with a line of their own, and an item is worn in one slot only");
-        }
+        checkSameNamedItems(data, myth);
+        checkDpsStrips(game, data, readJson(dataDir / "builds" / "Mia_Sage_2.json"));
         check(worn.contains("Worn in Ring 1. Without it:") && worn.contains("-") && swap.contains("In Ring 1") &&
                   swap.contains("In Ring 2") && swap.contains("+0.00%") && empty.contains("Empty</b> in Ring 2"),
               "gear tooltips show the DPS change of wearing or removing an item");

@@ -1,5 +1,6 @@
 #include "SlateEditor.h"
 #include "CraftBoard.h"
+#include "DpsStrip.h"
 #include "GameImages.h"
 #include "Searchable.h"
 
@@ -1119,9 +1120,16 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
         key(QKeySequence(k), [this](int i) { slateAction(i, slates()[i].contains("cell") ? "Take off the board" : "Delete"); });
 }
 
+void SlateEditor::setDpsFunction(std::function<double(const nlohmann::json&)> dps) {
+    dpsOf_ = std::move(dps);
+    if (craftDps_) craftDps_->setFunctions(dpsOf_, [this] { return build_ ? *build_ : nlohmann::json::object(); });
+}
+
 void SlateEditor::setBuild(nlohmann::json* build, bool keepView) {
+    const bool other = build != build_;
     build_ = build;
     if (!build_) return;
+    if (other && craftDps_ && crafter_->isVisible()) craftDps_->snapshotBase();   // weighed against the new build
     if (!keepView) selected_ = -1;
     // Older build files: slates without a kind keep their lines as custom slates.
     for (auto& s : slates()) {
@@ -3455,9 +3463,18 @@ void SlateEditor::openCrafter() {
             "#slateCrafter QScrollBar::add-line:vertical, #slateCrafter QScrollBar::sub-line:vertical { height: 0; border: none; }"
             "#slateCrafter QScrollBar::add-page:vertical, #slateCrafter QScrollBar::sub-page:vertical { background: none; }");
         crafter_->resize(1180, 760);
-        auto* outer = new QHBoxLayout(crafter_);
-        outer->setContentsMargins(18, 16, 18, 16);
+        auto* column = new QVBoxLayout(crafter_);
+        column->setContentsMargins(18, 16, 18, 16);
+        column->setSpacing(12);
+        auto* outer = new QHBoxLayout;
         outer->setSpacing(18);
+        column->addLayout(outer, 1);
+        craftDps_ = new DpsStrip;   // the DPS with the board as the slate is crafted, against it when the window opened
+        craftDps_->setTitle("DPS with this slate");
+        craftDps_->setBaseOnShow("Before these changes");
+        craftDps_->setFunctions(dpsOf_, [this] { return build_ ? *build_ : nlohmann::json::object(); });
+        connect(this, &SlateEditor::changed, craftDps_, &DpsStrip::schedule);
+        column->addWidget(craftDps_);
 
         // Left: the slate and its nodes.
         auto* left = new QVBoxLayout;

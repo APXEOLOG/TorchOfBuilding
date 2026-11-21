@@ -273,6 +273,10 @@ public:
     QString dpsTooltip(long long id) const;
     // The DPS change of wearing item `id` (0 = nothing) in `slot`.
     QString slotTooltip(const QString& slot, long long id) const;
+    // The Crafter's DPS strip for `item` (inventory item `id` being edited, or a new one with a fresh id): worn in its
+    // slot, or else in the first open slot it fits (an empty one first), against the build as it is
+    // (also used by the self-test).
+    void previewDps(CraftDialog& dialog, long long id, const nlohmann::json& item);
     QStringList slotChoices(const QString& slot) const;   // what a slot's menu offers, "(empty)" first (self-test)
     QStringList inventoryLabels() const;                  // every inventory item, with where it is worn (self-test)
     ItemCard cardFor(long long id) const;                 // item `id`'s card as the game shows it (self-test)
@@ -347,4 +351,7 @@ private:
     std::function<double(const nlohmann::json&)> dpsOf_;
     // Cards of crafted items by their saved form: reading one goes through the crafter, so it is done once.
     mutable std::map<std::string, ItemCard> cards_;
+    // While previewDps builds a copy, findItem sees this item (the one in the Crafter) as inventory item craftedId_.
+    mutable const nlohmann::json* crafted_ = nullptr;
+    mutable long long craftedId_ = 0;
 };

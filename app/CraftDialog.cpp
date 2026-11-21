@@ -1,5 +1,6 @@
 #include "CraftDialog.h"
 #include "CraftBoard.h"
+#include "DpsStrip.h"
 #include "GameImages.h"
 #include "GearView.h"
 #include "Searchable.h"
@@ -1948,6 +1949,7 @@ void CraftDialog::updateSummary() {
     refreshHeader();
     refreshBoard();
     refreshLegendaryBoard();
+    if (dpsStrip_) dpsStrip_->schedule();
 }
 
 QStringList CraftDialog::resolvedLines() const {
@@ -2250,4 +2252,28 @@ nlohmann::json CraftDialog::item() const {
     else if (kind_->currentIndex() == 1) out["name"] = ss(type_->currentText());
     else out["name"] = ss(base_->currentData().toString());
     return out;
+}
+
+// The DPS strip over the OK/Cancel row: the build's DPS with the item as edited worn in its slot, against the build as
+// it is (DpsStrip).
+void CraftDialog::setDpsPreview(DpsPreview preview) {
+    dpsPreview_ = std::move(preview);
+    if (!dpsStrip_) {
+        dpsStrip_ = new DpsStrip;
+        auto* outer = static_cast<QVBoxLayout*>(layout());
+        outer->insertWidget(outer->count() - 1, dpsStrip_);   // the dialog's last item is the OK/Cancel row
+    }
+    if (!dpsPreview_.dps || !dpsPreview_.with) {
+        dpsStrip_->setFunctions({}, {});
+        return;
+    }
+    dpsStrip_->setFunctions(dpsPreview_.dps, [this] { return dpsPreview_.with(item()); });
+    dpsStrip_->setTitle("DPS with this item in " + dpsPreview_.slot);
+    dpsStrip_->setBase(dpsPreview_.base, dpsPreview_.wornLabel);
+}
+
+CraftDialog::DpsShown CraftDialog::dpsShown() const {
+    if (!dpsStrip_) return {};
+    const DpsStrip::Shown s = dpsStrip_->shown();
+    return {s.visible, s.pending, s.base, s.now, s.text};
 }

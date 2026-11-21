@@ -32,6 +32,7 @@ class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QCheckBox;
+class DpsStrip;
 class QDialog;
 class QToolButton;
 class QVBoxLayout;
@@ -90,8 +91,9 @@ public:
     // Placement and slate rule breaks, as warnings.
     static QStringList problems(const nlohmann::json& build);
 
-    // Main-skill DPS of a build; when set, hovering a slate shows the DPS without it and its best spot.
-    void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
+    // Main-skill DPS of a build; when set, hovering a slate shows the DPS without it and its best spot, and the slate
+    // crafting window the DPS with the slate as crafted against the build as it was when the window opened.
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps);
     // One way to place slate `index`: an anchor cell, turn and flip, or trading places with slate `swapWith`.
     struct Placement {
         std::vector<int> cell;
@@ -161,6 +163,7 @@ public:
     void craftRemoveForTest();
     void selectSlateForTest(int index);
     QDialog* crafterForTest() const { return crafter_; }
+    DpsStrip* crafterDpsForTest() const { return craftDps_; }
     // The slate drag, for checks: started on slate `index` (grabbing board cell `grab` when it is on the board), moved
     // to a screen point, turned or flipped, dropped or cancelled; and the picture following the pointer.
     void dragStartForTest(int index, const QPoint& global, std::optional<std::pair<int, int>> grab = std::nullopt) {
@@ -333,6 +336,7 @@ private:
     void craftPick(const CraftOption& option);
     void craftRemove();
     QDialog* crafter_ = nullptr;
+    DpsStrip* craftDps_ = nullptr;   // the crafting window's DPS strip
     QComboBox* craftDivinity_ = nullptr;   // a Nether King slate's Divinity
     QComboBox* craftEffect_ = nullptr;     // and Banishment's effect
     QComboBox* craftCores_ = nullptr;      // Pedigree of Gods: 1 or 2 core talents

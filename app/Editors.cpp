@@ -2283,6 +2283,7 @@ void GearEditor::syncEquipped() {
 }
 
 const nlohmann::json* GearEditor::findItem(long long id) const {
+    if (crafted_ && id == craftedId_) return crafted_;
     if (!build_ || !build_->contains("inventory")) return nullptr;
     for (const auto& item : (*build_)["inventory"])
         if (item.value("id", 0LL) == id) return &item;
@@ -2709,6 +2710,35 @@ nlohmann::json GearEditor::withWorn(const QString& slot, long long id) const {
 }
 
 
+void GearEditor::previewDps(CraftDialog& dialog, long long id, const nlohmann::json& item) {
+    if (!build_ || !dpsOf_) return;
+    const auto& equipped = build_->value("equipped", nlohmann::json::object());
+    QString slot = wornSlot(id);
+    if (slot.isEmpty())
+        for (const bool emptyOnly : {true, false})
+            for (const auto& [name, tile] : slots_)
+                if (slot.isEmpty() && slotOpen(name) && fits(name, item) && (!emptyOnly || !equipped.contains(name.toStdString())))
+                    slot = name;
+    if (slot.isEmpty()) return;
+    QString worn = slot + " empty";
+    if (equipped.contains(slot.toStdString()))
+        if (const nlohmann::json* now = findItem(equipped[slot.toStdString()].get<long long>()))
+            worn = now->value("id", 0LL) == id ? QString("Before these changes") : "Worn now: " + itemLabel(*now);
+    CraftDialog::DpsPreview preview;
+    preview.slot = slot;
+    preview.wornLabel = worn;
+    preview.base = *build_;
+    preview.with = [this, slot, id](const nlohmann::json& edited) {
+        crafted_ = &edited;
+        craftedId_ = id;
+        nlohmann::json copy = withWorn(slot, id);
+        crafted_ = nullptr;
+        return copy;
+    };
+    preview.dps = dpsOf_;
+    dialog.setDpsPreview(std::move(preview));
+}
+
 QString GearEditor::slotTooltip(const QString& slot, long long id) const {
     if (!dpsOf_ || !build_) return {};
     const double base = dpsOf_(*build_);
@@ -2869,6 +2899,7 @@ void GearEditor::newItem() {
     if (wizard.exec() != QDialog::Accepted || wizard.item().is_null()) return;
     CraftDialog dialog(data_, wizard.craftSlot(), wizard.item(), this);
     dialog.setCardMaker([this](const nlohmann::json& item) { return cardForItem(item); });
+    previewDps(dialog, nextId(), dialog.item());
     if (dialog.exec() != QDialog::Accepted) return;
     nlohmann::json item = dialog.item();
     item["id"] = nextId();
@@ -2922,6 +2953,7 @@ void GearEditor::editItem() {
     }
     CraftDialog dialog(data_, qs(item->value("slot", "")), *item, this);
     dialog.setCardMaker([this](const nlohmann::json& item) { return cardForItem(item); });
+    previewDps(dialog, item->value("id", 0LL), *item);
     if (dialog.exec() != QDialog::Accepted) return;
     const nlohmann::json id = (*item)["id"];
     *item = dialog.item();

@@ -871,6 +871,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     gearEditor_->setDpsFunction(dpsOf);
     heroEditor_ = new HeroEditor(data_.traits, craftData_.crafting);
     heroEditor_->setSkills(data_.skills);
+    heroEditor_->setDpsFunction(dpsOf);
     talentEditor_ = new TalentEditor(data_.boards, craftData_.prisms);
     talentEditor_->setDpsFunction(dpsOf);
     editTabs->addTab(withBanner(heroEditor_, GamePart::Hero), "Hero");
