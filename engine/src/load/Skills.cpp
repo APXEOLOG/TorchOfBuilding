@@ -587,10 +587,14 @@ void LoadContext::realMainSkill() {
 auto LoadContext::readEmpower(const nlohmann::json& card, int level, const std::string& name, TagMask tags) -> EmpowerBuff {
     // Other Euphoria labels (owner, 2026-11-02): Ice Bond's "The Ice Sentry grants Euphoria to the character:",
     // Arcane Circle's "Gains Euphoria when an enemy enters the Arcane Circle for the first time:", Speed Phantom's
-    // "Euphoria:".
+    // "Euphoria:". Mana Boil's "Gains Euphoria upon casting the skill:" (BMlegolas, 2026-11-21: its +Spell Damage
+    // reached no other skill). Thunderlight Bond's "The Thunderlight Sentry grants Euphoria to allies:", Archery Bond's
+    // "Sentry grants Euphoria to Nearby allies within 4m:", Star Stalker's "While inside the area, the character gains
+    // Euphoria:" (owner, 2026-11-21).
     static const std::regex kGains(
         R"(^(?:casts (?:the|this) skill and (?:gains? [^:]+|lets out a warcry)|at the end of the skill channeling, .* gain euphoria|)"
-        R"(the [^:]+ grants euphoria to the character|gains euphoria when [^:]+|euphoria):$)",
+        R"((?:the [^:]+|sentry) grants euphoria to (?:the character|(?:nearby )?allies[^:]*)|gains euphoria (?:when|upon) [^:]+|)"
+        R"(while inside the area, the character gains euphoria|euphoria):$)",
         std::regex::icase);
     // Speed Phantom: its buff's own "lasting for 1.2s", not the Remnant's "lasts 0.65s" before it.
     static const std::regex kLasting(R"(lasting for (\d+(?:\.\d+)?) ?s)", std::regex::icase);

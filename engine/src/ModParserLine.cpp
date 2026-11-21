@@ -269,6 +269,7 @@ const std::vector<Re>& inertPatterns() {
            R"(^the shotgun effect falloff coefficient of this skill is [\d.]+%$|)"
            R"(^projectiles from this skill always penetrate$|)"
            R"(^the projectiles launched by this skill are not affected by penetrate, jump, or return effects$|)"
+           R"(^the projectile lasts for [\d.]+ ?s$|)"   // Star Stalker's own projectile
            R"(^[+-]?\d+ horizontal projectile penetrations?(?:\(s\))?$|)"
            R"(^this skill gains the mobility tag\. charges forward when casting this skill$|)"
            R"(^if a shadow's first thrust inflicts trauma, the trauma inflicted by its second thrust will spread(?: to nearby enemies)?$|)"

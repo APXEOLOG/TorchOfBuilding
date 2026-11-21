@@ -527,6 +527,33 @@ TEST_CASE("Euphoria buffs worded otherwise (Ice Bond, Arcane Circle, Speed Phant
     CHECK(skillWith("Test Bolt", {when}).castsPerSecond == Approx(skillWith("Test Bolt", {}).castsPerSecond));
 }
 
+TEST_CASE("Mana Boil's Euphoria (\"Gains Euphoria upon casting the skill:\") buffs the build's other Spells") {
+    // BMlegolas, 2026-11-21: its +Spell Damage reached no other skill (Unsullied Blade carries it to attacks).
+    GameData data = attackData();
+    nlohmann::json boil = nlohmann::json::array();
+    for (int i = 1; i <= 30; ++i)
+        boil.push_back({{"level", i},
+                        {"text", {"Gains Euphoria upon casting the skill:", "16.65% additional Spell Damage while the skill lasts",
+                                  "Loses the Euphoria effect when Mana drops to 0."}}});
+    data.skills["Test Boil"] = {{"name", "Test Boil"}, {"tags", {"Spell", "Empower"}}, {"levels", boil}};
+    auto run = [&](bool withBoil) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        b["skills"]["active"] = nlohmann::json::array({{{"name", "Test Bolt"}}});
+        if (withBoil) b["skills"]["active"].push_back({{"name", "Test Boil"}});
+        return calculateMainSkillDps(loadBuild(data, b)).hitDps;
+    };
+    CHECK(run(true) == Approx(run(false) * 1.1665));
+    // The same for the other wordings (owner, 2026-11-21): Thunderlight Bond's, Archery Bond's and Star Stalker's.
+    for (const char* label : {"The Thunderlight Sentry grants Euphoria to allies:", "Sentry grants Euphoria to Nearby allies within 4m:",
+                              "While inside the area, the character gains Euphoria:"}) {
+        nlohmann::json levels = nlohmann::json::array();
+        for (int i = 1; i <= 30; ++i) levels.push_back({{"level", i}, {"text", {label, "16.65% additional Spell Damage"}}});
+        data.skills["Test Boil"]["levels"] = levels;
+        CHECK(run(true) == Approx(run(false) * 1.1665));
+    }
+}
+
 TEST_CASE("Precise: Safety in Numbers counts your minions and your follower as allies (owner, 2026-11-02)") {
     const ParseResult safety = parseModLine("+5% Aura Effect for each ally affected by the supported skill, stacking up to 7 time(s)");
     REQUIRE(safety.ok);
