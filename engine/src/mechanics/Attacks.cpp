@@ -538,8 +538,11 @@ SkillDpsResult CalcContext::comboAttack() {
             for (int k = 0; k < chain; ++k) {
                 const std::size_t j = order[(i + static_cast<std::size_t>(k)) % len];
                 const double w = share[i] * p;
-                const bool counted = std::min(k + initialCount, chain - 1) >= 1;
-                stageDamage[j] += w * damage[j] * std::pow(1.0 + increment, k) * (counted ? gained[j] : 1.0);
+                // Its Multistrike Count: its place in the chain plus the initial count, up to the chain's last, as
+                // for other attacks (owner, 2026-10-30: "Multistrike 1, 2, 2"; Preemptive Strike's +1 on Gale Slash,
+                // BMlegolas 2026-11-21, raised only the "during Multistrike" gains here).
+                const int count = std::min(k + initialCount, chain - 1);
+                stageDamage[j] += w * damage[j] * std::pow(1.0 + increment, count) * (count >= 1 ? gained[j] : 1.0);
                 chainTime += w * time[j] * (k == 0 ? 1.0 : extra[j]);
                 chainHits += w * hits[j];
                 chainAttacks += w;

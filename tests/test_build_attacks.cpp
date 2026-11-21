@@ -442,6 +442,11 @@ TEST_CASE("Combo: Multistrike's extra attacks are the next stages") {
     // 200%: every chain is Starter 1, Starter 2, Finisher, with 10% compounding increment and faster follow-ups.
     CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", "Multistrikes deal 10% increasing damage"}).dps ==
           Approx(per100 * (s1 + s2 * 1.1 + fin * 1.21) / (t + 2 * t * e + t * e)));
+    // An initial Multistrike Count (Preemptive Strike) moves the counts up to the chain's last, as for other attacks:
+    // 1, 2, 2 (owner, 2026-10-30; BMlegolas 2026-11-21: Gale Slash took only Preemptive Strike's Attack Speed cost).
+    CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", "Multistrikes deal 10% increasing damage",
+                                   "+1 initial Multistrike Count"}).dps ==
+          Approx(per100 * (s1 * 1.1 + s2 * 1.21 + fin * 1.21) / (t + 2 * t * e + t * e)));
     // 100%: chains of two start on every stage in turn, so each stage is a first and a follow-up attack equally often.
     CHECK(skillWith("Test Combo", {"+100% Multistrike Chance"}).dps ==
           Approx(per100 * 2 * (s1 + s2 + fin) / ((t + 2 * t + t) * (1 + e))));
