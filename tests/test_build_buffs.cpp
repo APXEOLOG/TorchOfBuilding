@@ -2,6 +2,8 @@
 #include "build_fixtures.h"
 
 #include <fstream>
+#include <functional>
+#include <regex>
 
 using namespace tob;
 using namespace buildtest;
@@ -21,6 +23,96 @@ TEST_CASE("A curse cast by Preparation is up for its duration out of each renewa
     const double up = calculateMainSkillDps(always).dps, down = calculateMainSkillDps(loadBuild(gameData(), noCurse)).dps;
     REQUIRE(down < up);
     CHECK(blended == Approx(0.8 * up + 0.2 * down).epsilon(0.002));
+}
+
+namespace {
+// The Myth build with Biting Cold's slot changed by `edit`, and its uptime line's "lasts X s, renewed every Y s".
+struct CurseRun {
+    double blended = 0.0, up = 0.0, down = 0.0, lasts = 0.0, renewed = 0.0;
+    std::string line;
+};
+CurseRun curseRun(const std::function<void(nlohmann::json&)>& edit) {
+    nlohmann::json build = youga3();
+    edit(build);
+    CurseRun out;
+    const BuildState b = loadBuild(gameData(), build);
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    out.blended = r.dps;
+    BuildState always = b;
+    always.config.flags["curse uptime: Biting Cold"] = true;
+    out.up = calculateMainSkillDps(always).dps;
+    BuildState off = b;
+    off.config.vars["biting cold curse up"] = 0.0;
+    out.down = calculateMainSkillDps(off).dps;
+    static const std::regex kLine(R"(^Biting Cold: lasts ([\d.]+) s, renewed every ([\d.]+) s)");
+    for (const std::string& l : r.breakdown.sections.at("Buffs"))
+        if (std::smatch m; std::regex_search(l, m, kLine)) {
+            out.line = l;
+            out.lasts = std::stod(m[1].str());
+            out.renewed = std::stod(m[2].str());
+        }
+    return out;
+}
+void slotSupport(nlohmann::json& build, const std::string& from, const std::string& to) {
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Biting Cold")
+            for (auto& sup : s["supports"])
+                if (sup.is_object() && sup.value("name", "") == from) {
+                    if (to.empty()) sup = nullptr;
+                    else sup["name"] = to;
+                }
+}
+} // namespace
+
+TEST_CASE("A curse on an Activation Medium is renewed on its cooldown, up for its duration out of it") {
+    // Owner, 2026-11-22: as a Medium's Empower buff is (Bull's Rage): renewed every max(the Medium's interval, the
+    // cooldown after Cooldown Recovery Speed). -78% Curse Duration leaves 5 s x 0.5 = 2.5 s of it.
+    const CurseRun c = curseRun([](nlohmann::json& build) {
+        slotSupport(build, "Preparation", "Activation Medium: Multistrike");
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"-78% Curse Duration"}}});
+    });
+    REQUIRE(c.renewed > 0.0);
+    CHECK(c.line.find("Activation Medium") != std::string::npos);
+    CHECK(c.lasts == Approx(2.5).epsilon(0.01));
+    REQUIRE(c.down < c.up);
+    const double uptime = c.lasts / c.renewed;
+    REQUIRE(uptime < 1.0);
+    CHECK(c.blended == Approx(uptime * c.up + (1.0 - uptime) * c.down).epsilon(0.005));
+}
+
+TEST_CASE("A curse a gear line triggers is renewed on that line's cooldown") {
+    // Owner, 2026-11-22: every max(the line's "Cooldown: N s", the time between hits).
+    const CurseRun c = curseRun([](nlohmann::json& build) {
+        for (auto& s : build["skills"]["active"])
+            if (s.is_object() && s.value("name", "") == "Biting Cold") s = nullptr;
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"Triggers Lv. 20 Biting Cold Curse upon dealing damage to enemies. Cooldown: 10 s"}}});
+    });
+    CHECK(c.line.find("triggered, cooldown 10 s") != std::string::npos);
+    CHECK(c.renewed == Approx(10.0));
+    REQUIRE(c.down < c.up);
+    const double uptime = c.lasts / 10.0;
+    REQUIRE(uptime < 1.0);
+    CHECK(c.blended == Approx(uptime * c.up + (1.0 - uptime) * c.down).epsilon(0.005));
+}
+
+TEST_CASE("A curse cast by hand is up for its duration out of its cooldown") {
+    // Owner, 2026-11-22: as a hand-cast Empower buff. -78% Curse Duration leaves 2.5 s of it.
+    const CurseRun c = curseRun([](nlohmann::json& build) {
+        slotSupport(build, "Preparation", "");
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"-78% Curse Duration"}}});
+    });
+    CHECK(c.line.find("cast by hand") != std::string::npos);
+    CHECK(c.lasts == Approx(2.5).epsilon(0.01));
+    REQUIRE(c.renewed > 0.0);
+    const double uptime = c.lasts / c.renewed;
+    REQUIRE(uptime < 1.0);
+    CHECK(c.blended == Approx(uptime * c.up + (1.0 - uptime) * c.down).epsilon(0.005));
+    // The Dummy casts it by hand on its cooldown.
+    nlohmann::json build = youga3();
+    slotSupport(build, "Preparation", "");
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), build));
+    CHECK(std::ranges::any_of(r.handCasts, [](const HandCast& h) { return h.name == "Biting Cold" && h.castSeconds > 0.0; }));
 }
 
 // Enhanced Mark is a debuff on the target: Target Projection on Thunder Magus raises the main skill's Projectile Damage

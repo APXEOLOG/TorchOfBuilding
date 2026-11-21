@@ -726,6 +726,7 @@ void LoadContext::triggeredSkills() {
     std::vector<std::tuple<std::string, int, std::string>> triggered;
     std::map<std::string, double> triggerInterval;
     std::vector<std::pair<std::string, std::pair<const nlohmann::json*, int>>> curseTriggers;   // in the order first met
+    std::map<std::string, double> curseCooldown;   // each triggered curse's line cooldown (s)
     for (const Mod& m : b.mods.mods()) {
         if (m.stat == "TriggeredSkill")
             triggered.emplace_back(m.group, static_cast<int>(m.value), m.conditions.empty() ? "" : m.conditions.front().flag);
@@ -768,11 +769,14 @@ void LoadContext::triggeredSkills() {
         const auto known = std::ranges::find(curseTriggers, name, &std::pair<std::string, std::pair<const nlohmann::json*, int>>::first);
         if (known == curseTriggers.end()) curseTriggers.push_back({name, {card, level}});
         else known->second.second = std::max(known->second.second, level);
+        // The shortest cooldown among its lines renews it most often (a line with none: as often as hits come).
+        if (!curseCooldown.contains(name) || interval < curseCooldown[name]) curseCooldown[name] = interval;
     }
     for (const auto& [name, cardLevel] : curseTriggers) {
         addLines(b, levelText(*cardLevel.first, cardLevel.second), "Triggered curse: " + name,
                  {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
         b.config.flags["cursed"] = true;
+        triggeredCurseTiming(name, *cardLevel.first, cardLevel.second, curseCooldown[name]);
         if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
     }
     // "When an Attack Skill is equipped in the second slot": the active skill slots in order (owner, 2026-11-01).
@@ -788,6 +792,21 @@ void LoadContext::triggeredSkills() {
                 if (tags & bit(tag)) b.config.flags[std::string(kind) + " skill in " + kOrdinals[i] + " slot"] = true;
         }
     }
+}
+
+// A curse a gear or talent line triggers: its card's duration, renewed on that line's cooldown or as hits come (owner,
+// 2026-11-22; SkillDps.cpp curseUptime).
+void LoadContext::triggeredCurseTiming(const std::string& name, const nlohmann::json& card, int level, double cooldown) {
+    static const std::regex kLasts(R"(lasts ([\d.]+) ?s)", std::regex::icase);
+    BuildState::CurseTiming timing{name, cardTags(card)};
+    std::smatch m;
+    for (const auto& l : levelText(card, level)) {
+        const std::string line = l.get<std::string>();
+        if (std::regex_search(line, m, kLasts)) timing.duration = std::stod(m[1].str());
+    }
+    timing.by = BuildState::CurseTiming::By::Trigger;
+    timing.triggerCooldown = cooldown;
+    b.curseTimings.push_back(std::move(timing));
 }
 
 void LoadContext::activeSkillCards() {
@@ -953,7 +972,17 @@ void LoadContext::activeSkillCards() {
                 }
                 if (card->contains("stats") && (*card)["stats"].contains("Cooldown"))
                     timing.cooldown = std::atof((*card)["stats"]["Cooldown"].get<std::string>().c_str());
-                b.curseTimings.push_back(std::move(timing));
+                if (std::ranges::any_of(supports, [](const nlohmann::json& sup) {
+                        return sup.is_object() && sup.value("name", "").starts_with("Activation Medium:");
+                    }))
+                    timing.by = BuildState::CurseTiming::By::Medium;
+                if (card->value("cast_animation", true) && obj(*card, "stats").contains("Cast Speed") &&
+                    (*card)["stats"]["Cast Speed"].is_string())
+                    timing.cardCastSpeed = std::atof((*card)["stats"]["Cast Speed"].get<std::string>().c_str());
+                // Also triggered by a line (loaded before): cast by hand it stays up; on a Medium the line's renewal stays.
+                const auto triggered = std::ranges::find(b.curseTimings, name, &BuildState::CurseTiming::name);
+                if (triggered == b.curseTimings.end()) b.curseTimings.push_back(std::move(timing));
+                else if (timing.by == BuildState::CurseTiming::By::Hand) *triggered = std::move(timing);
             }
             if (std::ranges::find(b.curses, name) == b.curses.end()) b.curses.push_back(name);
         } else if (tags & bit(SkillTag::Empower)) {

@@ -846,7 +846,7 @@ TOB_NOINLINE void addSupportAndSentryRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Depicted Ward Ring: "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s". The loader
-    // loads a triggered curse like a slotted one (group = the skill), always up on a dummy taking damage.
+    // loads a triggered curse like a slotted one (group = the skill), renewed on its cooldown as hits come.
     // Evil Heart Armor: "Nearby enemies within 15 m are cursed by Lv. 20 Ominous": the same, the dummy always nearby.
     // Onslaughter's Dirge: "Enemies within 15m are cursed by Lv. 25 Timid Curse while you are wielding a Two-Handed
     // weapon" (owner, 2026-11-01: the dummy is always cursed, taking a curse slot).
@@ -859,11 +859,17 @@ TOB_NOINLINE void addSupportAndSentryRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Nether King's Divinity: "... when you or your Minions deal damage to enemies. Cooldown: 0.2 s" (the same).
-    r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? (?:upon dealing|when you or your minions deal) damage to enemies(?:\. cooldown: ?[\d.]+ ?s)?\.?$)"),
+    // Its cooldown renews the curse (its uptime, SkillDps.cpp curseUptime).
+    r.push_back(Rule{re(R"(^triggers lv\. (\d+) (.+?)(?: curse)? (?:upon dealing|when you or your minions deal) damage to enemies(?:\. cooldown: ?([\d.]+) ?s)?\.?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          Mod mod = make("TriggeredSkill", ModType::Base, std::stod(m[1].str()));
                          mod.group = m[2].str();
                          out.push_back(std::move(mod));
+                         if (m[3].matched) {
+                             Mod every = make("TriggeredSkillInterval", ModType::Base, std::stod(m[3].str()));
+                             every.group = m[2].str();
+                             out.push_back(std::move(every));
+                         }
                          return true;
                      }});
 }

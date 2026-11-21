@@ -542,6 +542,80 @@ TOB_NOINLINE std::optional<SkillDpsResult> frostfireBlend(const BuildState& buil
     return r;
 }
 
+// Curse uptime (owner, 2026-11-22): a curse lasts its card duration after Skill Effect Duration and Curse Duration and is
+// renewed every
+// - Preparation: max(its "Prepares ... every N s", its cooldown after Cooldown Recovery Speed) (owner's runs, 2026-10-30:
+//   Biting Cold dropped off with less Duration; ASSUMED: Preparation waits for the cooldown);
+// - an Activation Medium: max(the Medium's "every N s", if any, that cooldown), as a Medium's Empower buff is;
+// - a gear or talent line's trigger: max(the line's own cooldown, the time between the main skill's hits);
+// - cast by hand: its cooldown (owner, 2026-11-22), with its cast animation in the Dummy as a hand-cast buff's.
+// A shorter duration leaves the enemy uncursed in between: the passes with and without the curse are blended by its
+// uptime. Config "<curse> curse up" sets the uptime (the Dummy's timeline: 1 or 0).
+TOB_NOINLINE std::optional<SkillDpsResult> curseUptime(const BuildState& build) {
+    using By = BuildState::CurseTiming::By;
+    for (const BuildState::CurseTiming& t : build.curseTimings) {
+        const std::string done = "curse uptime: " + t.name;
+        if (build.config.flags.contains(done) || std::ranges::find(build.curses, t.name) == build.curses.end()) continue;
+        const EvalContext curseCtx{t.tags, 0, &build.config, t.name, nullptr};
+        const double prepare = build.mods.sum(ModType::Base, {"PrepareInterval"}, curseCtx);
+        const By by = prepare > 0.0 ? By::Medium : t.by;
+        if (t.duration <= 0.0) continue;
+        const double cooldown = t.cooldown / ((1.0 + build.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, curseCtx) / 100.0) *
+                                              build.mods.more({"CooldownRecoverySpeed"}, curseCtx));
+        const double lasts = t.duration *
+                             (1.0 + build.mods.sum(ModType::Increased, {"SkillEffectDuration", "CurseDuration"}, curseCtx) / 100.0) *
+                             build.mods.more({"SkillEffectDuration", "CurseDuration"}, curseCtx);
+        BuildState on = build;
+        on.config.flags[done] = true;
+        SkillDpsResult r = calculateMainOnly(on);
+        double renewed = 0.0;
+        std::string how;
+        if (prepare > 0.0) {
+            renewed = std::max(prepare, cooldown);
+            how = std::format("Preparation {:g} s, cooldown {:.2f} s", prepare, cooldown);
+        } else if (by == By::Medium) {
+            const double every = build.mods.sum(ModType::Base, {"TriggerEvery"}, curseCtx);
+            renewed = std::max(every, cooldown);
+            how = every > 0.0 ? std::format("Activation Medium every {:g} s, cooldown {:.2f} s", every, cooldown)
+                              : std::format("Activation Medium, cooldown {:.2f} s", cooldown);
+        } else if (by == By::Hand) {
+            renewed = cooldown;
+            // A trait that prepares the installed Curses (Pungent Stimulant Salt) casts it, not you, as it does Empower
+            // Skills (ASSUMED: on the cooldown, like those).
+            const bool prepared = std::ranges::any_of(build.mods.mods(), [](const Mod& m) { return m.stat == "PreparesSkill" && m.value > 0.0; });
+            how = std::format("{}, cooldown {:.2f} s", prepared ? "prepared by Pungent Stimulant Salt" : "cast by hand", cooldown);
+            // Its cast animation pauses the main skill in the Dummy (ASSUMED: the card's Cast Speed with yours, as a spell's).
+            double castSeconds = 0.0;
+            if (t.cardCastSpeed > 0.0) {
+                const double speed = t.cardCastSpeed * (1.0 + build.mods.sum(ModType::Increased, {"CastSpeed"}, curseCtx) / 100.0) *
+                                     build.mods.more({"CastSpeed"}, curseCtx);
+                if (speed > 0.0) castSeconds = 1.0 / speed;
+            }
+            if (!prepared && cooldown > 0.0) r.handCasts.push_back({t.name, cooldown, castSeconds});
+        } else {
+            const double hits = r.castsPerSecond * r.hitsPerCast * r.tangles;
+            renewed = std::max(t.triggerCooldown, hits > 0.0 ? 1.0 / hits : 0.0);
+            how = std::format("triggered, cooldown {:g} s, {:.2f} hits/s", t.triggerCooldown, hits);
+        }
+        const std::string upVar = normalizeText(t.name) + " curse up";
+        const auto set = build.config.var(upVar);
+        const double uptime = set ? std::clamp(*set, 0.0, 1.0) : renewed > 0.0 ? std::min(1.0, lasts / renewed) : 1.0;
+        if (uptime < 1.0) {
+            BuildState off = withoutCurses(on, {t.name});
+            if (off.curses.empty()) off.config.flags["cursed"] = false;
+            blendResults(r, calculateMainOnly(off), 1.0 - uptime);
+        }
+        r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, renewed every {:.2f} s ({}), up {:.0f}% of the time", t.name, lasts,
+                                             renewed, how, uptime * 100.0));
+        // The Dummy's Debuff Timeline (owner, 2026-11-09, ruling 4): on from each cast for its duration, off until the
+        // next. ASSUMED: the first cast is at the first hit.
+        if (!set && uptime < 1.0)
+            r.chanceStates.push_back({upVar, t.name, "Enemy debuffs", "", uptime, 0.0, 1.0 / renewed, 1.0, 1.0, lasts, 0.0, true, ""});
+        return r;
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
@@ -578,43 +652,7 @@ SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
                                                  droppedText.substr(0, droppedText.size() - 2)));
         return *best;
     }
-    // Curse uptime: a slotted Curse cast by Activation Medium: Preparation is renewed every max(its "Prepares ...
-    // every N s", its cooldown after Cooldown Recovery Speed) and lasts its card duration after Skill Effect Duration;
-    // a shorter duration leaves the enemy uncursed in between (owner's runs, 2026-10-30: Biting Cold dropped off with
-    // less Duration). ASSUMED: Preparation waits for the cooldown. The passes with and without the curse are blended
-    // by its uptime. Curses with no Preparation (cast by hand or triggered otherwise) stay up.
-    for (const BuildState::CurseTiming& t : build.curseTimings) {
-        const std::string done = "curse uptime: " + t.name;
-        if (build.config.flags.contains(done) || std::ranges::find(build.curses, t.name) == build.curses.end()) continue;
-        const EvalContext curseCtx{t.tags, 0, &build.config, t.name, nullptr};
-        const double prepare = build.mods.sum(ModType::Base, {"PrepareInterval"}, curseCtx);
-        if (prepare <= 0.0 || t.duration <= 0.0) continue;
-        const double cooldown = t.cooldown / ((1.0 + build.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, curseCtx) / 100.0) *
-                                              build.mods.more({"CooldownRecoverySpeed"}, curseCtx));
-        const double renewed = std::max(prepare, cooldown);
-        const double lasts = t.duration *
-                             (1.0 + build.mods.sum(ModType::Increased, {"SkillEffectDuration", "CurseDuration"}, curseCtx) / 100.0) *
-                             build.mods.more({"SkillEffectDuration", "CurseDuration"}, curseCtx);
-        // Config "<curse> curse up" sets its uptime (the Dummy's timeline: 1 or 0).
-        const std::string upVar = normalizeText(t.name) + " curse up";
-        const auto set = build.config.var(upVar);
-        const double uptime = set ? std::clamp(*set, 0.0, 1.0) : std::min(1.0, lasts / renewed);
-        BuildState on = build;
-        on.config.flags[done] = true;
-        SkillDpsResult r = calculateMainOnly(on);
-        if (uptime < 1.0) {
-            BuildState off = withoutCurses(on, {t.name});
-            if (off.curses.empty()) off.config.flags["cursed"] = false;
-            blendResults(r, calculateMainOnly(off), 1.0 - uptime);
-        }
-        r.breakdown.add("Buffs", std::format("{}: lasts {:.2f} s, renewed every {:.2f} s (Preparation {:g} s, cooldown {:.2f} s), "
-                                             "up {:.0f}% of the time", t.name, lasts, renewed, prepare, cooldown, uptime * 100.0));
-        // The Dummy's Debuff Timeline (owner, 2026-11-09, ruling 4): on from each cast for its duration, off until the
-        // next. ASSUMED: Preparation's first cast is at the first hit.
-        if (!set && uptime < 1.0)
-            r.chanceStates.push_back({upVar, t.name, "Enemy debuffs", "", uptime, 0.0, 1.0 / renewed, 1.0, 1.0, lasts, 0.0, true, ""});
-        return r;
-    }
+    if (auto cursed = curseUptime(build)) return std::move(*cursed);
     // Cohesion: "for the next Main Skill used every 1 s" boosts one use per interval (owner, 2026-10-28). Crit feeds
     // many things, so a plain and a boosted pass are blended by the share of uses that get it. The Config's "cohesion
     // boost" switch, when set, forces it fully on or off.

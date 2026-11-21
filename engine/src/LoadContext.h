@@ -125,6 +125,7 @@ struct LoadContext {
     void gearCurses();
     void auraAllies();
     void triggeredSkills();
+    void triggeredCurseTiming(const std::string& name, const nlohmann::json& card, int level, double cooldown);
     void activeSkillCards();
     void mainSkillTags();
     void elixirSkills();

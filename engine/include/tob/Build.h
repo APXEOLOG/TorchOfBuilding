@@ -276,11 +276,15 @@ struct BuildState {
     std::vector<std::string> installedCurses;   // Curse skills in the Active Skill slots (Pungent Stimulant Salt)
     std::vector<std::string> installedEmpowers; // Empower skills in the Active Skill slots (Pungent Stimulant Salt)
     std::vector<std::string> curses;            // every Curse on the enemy: slotted and triggered (the curse limit)
-    // A slotted Curse's card timing ("Lasts 5s.", "Cooldown: 8 s"), for its uptime when an Activation Medium casts it.
+    // A Curse's card timing ("Lasts 5s.", "Cooldown: 8 s") and what casts it, for its uptime (SkillDps.cpp curseUptime).
     struct CurseTiming {
+        enum class By { Hand, Medium, Trigger };
         std::string name;
         TagMask tags = 0;
         double duration = 0.0, cooldown = 0.0;
+        By by = By::Hand;               // slotted with no Activation Medium, slotted on one, or a gear or talent line's trigger
+        double triggerCooldown = 0.0;   // a triggering line's "Cooldown: N s" (0: none)
+        double cardCastSpeed = 0.0;     // a hand cast's animation: the card's Cast Speed (0: none)
     };
     std::vector<CurseTiming> curseTimings;
     // Tangles attach to a target once each by default; I Am the Ultimate One lets every Tangle attach (owner).
