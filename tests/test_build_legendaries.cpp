@@ -227,6 +227,13 @@ TEST_CASE("Legendary effects read from their cards and hover cards (2026-11-05)"
     CHECK(hit({toFire, "Only Fire Damage can be dealt"}) == Approx(hit({toFire})));
     CHECK(hit({"Extreme Coldness"}) == Approx(0.0));
     CHECK(hit({toCold, "Extreme Coldness"}) == Approx(hit({toCold, "+50 to Max Frostbite Rating"})));
+    // The Sheet leaves out the damage rows of the types that are lost (owner's sheet, 2026-11-22).
+    auto hasRow = [&](std::initializer_list<const char*> lines, const std::string& name) {
+        const SkillDpsResult res = calculateMainSkillDps(run(lines));
+        return std::ranges::any_of(res.sheet, [&](const SheetStat& row) { return row.name == name; });
+    };
+    CHECK(hasRow({}, "Physical Damage"));
+    CHECK_FALSE(hasRow({"Extreme Coldness"}, "Physical Damage"));
     // A named effect with a line joined on: both count.
     CHECK(hit({"Extreme Coldness | +20 to Max Frostbite Rating"}) == Approx(0.0));
     CHECK(hit({toFire, "Corroded Heart | +10% additional damage"}) == Approx(hit({toFire, "Corroded Heart"}) * 1.1));

@@ -395,6 +395,29 @@ TEST_CASE("Dummy: Cruelty's stacks are rolled, each use 40% for 5 stacks of 4 s 
     CHECK(preFirst == Approx(c->held).epsilon(0.3));
 }
 
+TEST_CASE("Dummy: a skill with every damage part excluded still rolls the states on its uses (owner, 2026-11-22)") {
+    // Gale Slash Lego 2 kept Thunder Spike as the main skill, excluded, for its Numbed: Cruelty's stacks and the buff
+    // on crit barely rolled, since the excluded skill placed no uses.
+    const GameData data = crueltyData();
+    nlohmann::json build = buildWith("Test Shot", {}, true);
+    build["config"]["flags"] = {"exclude lance", "exclude blast"};
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(data, build));
+    REQUIRE(r.dps == 0.0);
+    const ChanceState* c = chanceOf(r, "test cruelty stacks");
+    REQUIRE(c);
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, data, build);
+    DummySettings s;
+    s.seconds = 60.0;
+    s.seed = 3;
+    const DummyRun run = simulateDummyRun(pre, s, 0);
+    CHECK(run.total == 0.0);
+    const DummyTrack* row = rowOf(run, "Test Cruelty stacks");
+    REQUIRE(row);
+    CHECK(row->steps.size() > 10);
+    CHECK(rowMean(*row, 60.0) == Approx(c->held).epsilon(0.2));
+}
+
 TEST_CASE("Dummy: a buff on Critical Strike is rolled on the crits (owner, 2026-11-10)") {
     const GameData data = attackData();
     const nlohmann::json build = buildWith("Test Strike", {"+40% additional damage on Critical Strike for 2 s"}, false);

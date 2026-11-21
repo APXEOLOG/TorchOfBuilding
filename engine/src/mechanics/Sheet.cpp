@@ -125,6 +125,14 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         bonusRow("Damage", std::format("{} Damage Bonus", toString(t)), ModType::Increased, {"Damage", "HitDamage"},
                  typedCtx(t), ofType(t));
     additionalRow("Damage", "Additional Damage Bonus", {"Damage", "HitDamage"}, typed, generic);
+    // The main stats' +0.5% a point is on this row (owner's sheet, 2026-11-22: 33% at 0 Strength and Dexterity, 47% at 10
+    // each for Gale Slash: 1.33 x 1.10).
+    if (const double points = mainStatPoints(s.mainStats); points > 0.0 && mainStatPerPoint > 0.0) {
+        SheetStat& row = r.sheet.back();
+        const double main = 1.0 + mainStatPerPoint * points / 100.0;
+        row.value = pctText((db.more({"Damage", "HitDamage"}, typed, generic) * main - 1.0) * 100.0);
+        row.sources.push_back({std::format("Main stats ({:.0f})", points), std::format("+{:g}% additional", (main - 1.0) * 100.0)});
+    }
     for (DamageType t : kAllDamageTypeList) {
         additionalRow("Damage", std::format("Additional {} Damage", toString(t)), {"Damage", "HitDamage"}, typedCtx(t), ofType(t));
         // Law of Trinity's 5x is on the sheet's Elemental rows (owner's sheet, 2026-10-31: Trinity's +20% and Mystic
@@ -156,6 +164,14 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         for (DamageType t : kAllDamageTypeList) {
             const DamageRange& d = r.sheetRanges[index(t)];
             if (d.max <= 0.0) continue;
+            // "You can only deal Cold Damage" (Extreme Coldness): the game's sheet leaves out the types that are lost
+            // (owner's sheet, 2026-11-22: a 178 Physical sword shows Main-Hand Cold only).
+            if (std::ranges::any_of(db.mods(), [&](const Mod& m) {
+                    if (m.stat != "OnlyDealDamage" || !db.applies(m, ctx)) return false;
+                    const auto only = damageTypeMaskFromString(m.group);
+                    return only && !(bit(t) & *only);
+                }))
+                continue;
             SheetStat& row = add("Damage", std::format("{} Damage", toString(t)),
                                  std::format("{} - {}", compact(d.min), compact(d.max)));
             row.sources.push_back({"Main hand, at 100% weapon damage, with bonuses and additional bonuses", "before crit and the enemy"});

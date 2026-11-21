@@ -234,6 +234,14 @@ double CalcContext::attribute(std::string_view stat) {
            db.more({stat}, ctx);
 }
 
+// The main stats' points that add damage (+0.5% additional a point): a negative attribute does not reduce damage (owner,
+// 2026-11-22: -30 Strength and -30 Dexterity cost Gale Slash nothing), so each counts from 0.
+double CalcContext::mainStatPoints(const std::vector<std::string>& stats) {
+    double total = 0.0;
+    for (const std::string& st : stats) total += std::max(0.0, attribute(st));
+    return total;
+}
+
 // --- Situational state derived from the build ------------------------------------------------
 // Dual wielding (in game): +30% Attack Block and +10% additional Attack Speed as its own multiplier (owner's
 // sheet: 6% -> 17% Additional Attack Speed). On whenever two weapons are held, also with Conspire / Joined

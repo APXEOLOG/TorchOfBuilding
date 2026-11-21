@@ -335,6 +335,9 @@ TEST_CASE("A skill with two main stats adds both into one sum (owner)") {
     CHECK(run({"+100 Strength"}) == Approx(plain * 1.5));
     CHECK(run({"+100 Strength", "+100 Intelligence"}) == Approx(plain * 2.0));
     CHECK(run({"+100 Dexterity"}) == Approx(plain));
+    // A negative attribute does not reduce damage (owner, 2026-11-22); each main stat counts from 0.
+    CHECK(run({"-30 Strength"}) == Approx(plain));
+    CHECK(run({"-30 Strength", "+100 Intelligence"}) == Approx(plain * 1.5));
 }
 
 TEST_CASE("Armor DMG Mitigation Penetration counts in full against the dummy's 30% non-physical armour cut (owner)") {

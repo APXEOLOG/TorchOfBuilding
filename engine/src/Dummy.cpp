@@ -61,6 +61,7 @@ struct HitSource {
     double rate = 0.0;     // uses a second
     int hits = 1;          // hits a use, landing together
     double unit = 0.0;     // a non-crit, single-damage hit at the middle of its range
+    bool silent = false;   // its uses deal nothing (every damage part excluded) but still drive the rolled states
     double steady = 0.0;   // the pass's other damage a second (ailments, Reaping, ...), spread evenly
     double critRatio = 1.0, doubled = 0.0, tripled = 0.0, quadShare = 0.0;
     double rollShare = 0.5;   // where a roll averages in the range (Lucky 2/3)
@@ -102,7 +103,12 @@ HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
     const double total = p.uncappedDps > 0.0 ? p.uncappedDps : p.dps;
     const double hitDps = std::clamp(p.hitDps + p.rippleDps, 0.0, total);
     s.rate = p.actionsPerSecond > 0.0 ? p.actionsPerSecond : p.castsPerSecond;
-    if (s.rate <= 0.0 || hitDps <= 0.0) {   // no uses to place (troops, damage over time alone): all of it evenly
+    // A skill whose damage parts are all left out (Config "exclude <part>": Thunder Spike kept for its Numbed) is still
+    // used: its uses and crits place no damage but still roll the chance-based states (Cruelty's stacks, buffs on crit),
+    // as the calculation's averages count them (owner, 2026-11-22: with Thunder Spike excluded they barely rolled).
+    const bool allExcluded = !p.components.empty() &&
+                             std::ranges::none_of(p.components, [](const ComponentDps& c) { return c.included; });
+    if (s.rate <= 0.0 || (hitDps <= 0.0 && !allExcluded)) {   // no uses to place (troops, damage over time alone): all of it evenly
         s.rate = 0.0;
         s.steady = total * kept;
         return s;
@@ -136,6 +142,7 @@ HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
         perCast = (s.castWeight(true) + static_cast<double>(s.burstEvery - 1) * s.castWeight(false)) / static_cast<double>(s.burstEvery);
     }
     s.unit = hitDps * kept / s.rate / s.hits / expected / perCast;
+    s.silent = hitDps <= 0.0;
     s.steady = (total - hitDps) * kept;
     for (const AilmentDps& a : p.ailments)
         if (a.rampSeconds > 0.0 && a.dps > 0.0) s.ramps.emplace_back(a.dps * kept, a.rampSeconds);
@@ -159,7 +166,7 @@ void addPass(Timeline& t, HitSource& s, double from, double to, double scale) {
         }
     }
     const double rate = s.rate * scale;
-    if (rate <= 0.0 || s.unit <= 0.0) return;
+    if (rate <= 0.0 || (s.unit <= 0.0 && !s.silent)) return;
     const std::size_t source = t.sources.size();
     t.sources.push_back(s);
     double at = from + s.owed;

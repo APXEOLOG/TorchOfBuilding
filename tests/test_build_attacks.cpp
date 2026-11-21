@@ -172,7 +172,7 @@ TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep
     CHECK(rainbow.mods.at(0).per->limit == Approx(44.0));
 }
 
-TEST_CASE("Multistrike: extra attacks with compounding increment and faster follow-ups") {
+TEST_CASE("Multistrike: extra attacks with adding increment and faster follow-ups") {
     const SkillDpsResult plain = withLines({});
     CHECK(plain.multistrikeAttacks == 1.0);
 
@@ -191,18 +191,22 @@ TEST_CASE("Multistrike: extra attacks with compounding increment and faster foll
         CHECK(moving.hitDps == Approx(plain.hitDps));
     }
 
-    // 150% with 10% increment: attacks deal 1, 1.1 and (half the time) 1.1^2.
+    // 150% with 10% increment: attacks deal 1, 1.1 and (half the time) 1.2 (increments add: 1 + 2 x 10%).
     const double time = 1.0 + 1.5 / 1.2;
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage"}).hitDps ==
-          Approx(plain.hitDps * (1.0 + 1.1 + 0.5 * 1.21) / time));
+          Approx(plain.hitDps * (1.0 + 1.1 + 0.5 * 1.2) / time));
     // Additional increment multiplies the increment: 10% x 1.5 = 15%.
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
                      "+50% additional Multistrike damage increment"}).hitDps ==
-          Approx(plain.hitDps * (1.0 + 1.15 + 0.5 * 1.15 * 1.15) / time));
+          Approx(plain.hitDps * (1.0 + 1.15 + 0.5 * 1.3) / time));
     // Increments from several sources add (owner's sheet: talent +16 and slate +32 = 48%): 10% + 10% = 20%.
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
                      "Multistrikes deal 10% increasing damage"}).hitDps ==
-          Approx(plain.hitDps * (1.0 + 1.2 + 0.5 * 1.2 * 1.2) / time));
+          Approx(plain.hitDps * (1.0 + 1.2 + 0.5 * 1.4) / time));
+    // The increments add, 1 + count x increment (owner, 2026-11-22: the game's manual, "the second attack receives the
+    // bonus once, the third twice", and a dummy clip at 209%: a chain's hits read 1 : 3.1 : 5.3 : 7.4).
+    CHECK(withLines({"+400% chance to Multistrike", "Multistrikes deal 209% increasing damage"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 3.09 + 5.18 + 7.27 + 9.36) / (1.0 + 4.0 / 1.2)));
     // Extra speed during Multistrike is one flat bonus, not growing per strike (confirmed).
     CHECK(withLines({"+200% Multistrike Chance", "+10% Attack Speed for this skill for every attack made during Multistrike"}).hitDps ==
           Approx(plain.hitDps * 3.0 / (1.0 + 2.0 / 1.3)));
@@ -346,13 +350,13 @@ TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive
     // Cat's Punches at 3 stacks: +1 initial count; at 200% the counts go 1, 2, 2 (owner) instead of 0, 1, 2, every one a
     // Multistrike attack.
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker}) ==
-          Approx((1.0 + 1.39 * (1.5 + 2.25)) / three));
+          Approx((1.0 + 1.39 * (1.5 + 2.0)) / three));
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", kStalker,
                  "+1 to the initial Multistrike Count for every 3 stack(s) of Stalker"}) ==
-          Approx(1.39 * (1.5 + 2.25 + 2.25) / three));
+          Approx(1.39 * (1.5 + 2.0 + 2.0) / three));
     // Bladerunner's Preemptive Strike: "+1 initial Multistrike Count" works the same way (counts 1, 2, 2).
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+1 initial Multistrike Count"}) ==
-          Approx((1.5 + 2.25 + 2.25) / three));
+          Approx((1.5 + 2.0 + 2.0) / three));
     // "+10% additional Attack Speed when performing Multistrikes" multiplies the extra attacks' speed.
     CHECK(chain({"+200% Multistrike Chance", "+10% additional Attack Speed when performing Multistrikes"}) ==
           Approx(3.0 / (1.0 + 2.0 / (1.2 * 1.1))));
@@ -360,7 +364,7 @@ TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+100% Movement Speed",
                  "During Multistrike, there is a 0.36% chance for this attack to deal damage equal to the Max Multistrike "
                  "Count for every +1% Movement Speed you have"}) ==
-          Approx((1.0 + 0.64 * 1.5 + 0.36 * 2.25 + 2.25) / three));
+          Approx((1.0 + 0.64 * 1.5 + 0.36 * 2.0 + 2.0) / three));
     // Interest: 36% of the sheet's Movement Speed as additional Attack Damage, up to +54%.
     constexpr const char* kInterest = "36% of the increase/decrease on Movement Speed is also applied to additional Attack "
                                       "Damage, up to +54% additional Attack Damage";
@@ -439,14 +443,14 @@ TEST_CASE("Combo: Spectral Slash style Clones, a full-damage base Clone plus 30%
 TEST_CASE("Combo: Multistrike's extra attacks are the next stages") {
     const double per100 = 120 * 1.0375, t = 1.0 / 1.8, e = 1.0 / 1.2;
     const double s1 = 2.0, s2 = 2.0, fin = 3.0 * 1.6;
-    // 200%: every chain is Starter 1, Starter 2, Finisher, with 10% compounding increment and faster follow-ups.
+    // 200%: every chain is Starter 1, Starter 2, Finisher, with 10% increment, adding and faster follow-ups.
     CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", "Multistrikes deal 10% increasing damage"}).dps ==
-          Approx(per100 * (s1 + s2 * 1.1 + fin * 1.21) / (t + 2 * t * e + t * e)));
+          Approx(per100 * (s1 + s2 * 1.1 + fin * 1.2) / (t + 2 * t * e + t * e)));
     // An initial Multistrike Count (Preemptive Strike) moves the counts up to the chain's last, as for other attacks:
     // 1, 2, 2 (owner, 2026-10-30; BMlegolas 2026-11-21: Gale Slash took only Preemptive Strike's Attack Speed cost).
     CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", "Multistrikes deal 10% increasing damage",
                                    "+1 initial Multistrike Count"}).dps ==
-          Approx(per100 * (s1 * 1.1 + s2 * 1.21 + fin * 1.21) / (t + 2 * t * e + t * e)));
+          Approx(per100 * (s1 * 1.1 + s2 * 1.2 + fin * 1.2) / (t + 2 * t * e + t * e)));
     // 100%: chains of two start on every stage in turn, so each stage is a first and a follow-up attack equally often.
     CHECK(skillWith("Test Combo", {"+100% Multistrike Chance"}).dps ==
           Approx(per100 * 2 * (s1 + s2 + fin) / ((t + 2 * t + t) * (1 + e))));

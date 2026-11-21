@@ -30,6 +30,12 @@ using namespace constants;
 // the owner's clip, a fit over 81 frames heals 34.1% a second in all and drains 16.05% (20 less the 4), so Reconjuring adds 30%.
 constexpr double kBreezeDamage = 16.0, kMagusLifeRegen = 4.0, kReconjuringHeal = 30.0;
 
+// A Multistrike attack's damage multiplier at a Multistrike Count: the increments add, 1 + count x increment (owner,
+// 2026-11-22, from the game's manual, "the second attack receives the bonus once, the third twice", and dummy clips: at
+// 209% the hits of a chain read 1 : 3.1 : 5.3 : 7.4). The increment itself is the sum of its sources times the
+// additional increments.
+inline double multistrikeMultiplier(double increment, double count) { return 1.0 + increment * count; }
+
 inline Mod builtin(std::string stat, ModType type, double value, std::string source) {
     Mod m;
     m.stat = std::move(stat);
@@ -276,6 +282,7 @@ struct CalcContext {
     bool flagSet(std::string_view stat);
     std::pair<bool, double> timeShared(std::string_view stat, const EvalContext& c);
     double attribute(std::string_view stat);
+    double mainStatPoints(const std::vector<std::string>& stats);   // the main stats that add damage
     double characterDuration(double seconds);
 
     // --- Hit.cpp --------------------------------------------------------------------------------------------

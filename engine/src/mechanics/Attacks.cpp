@@ -128,8 +128,7 @@ auto CalcContext::strike(bool log) -> Strike {
     st.speedInc = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
     // A Sentry's Multistrike follow-ups speed up its Cast Frequency instead (ASSUMED).
     if (sentry) st.speedInc = (sentryFrequency(ctx, st.speedInc, 1.0) - 1.0) * 100.0;
-    double mainStatSum = 0.0;
-    for (const std::string& name : s.mainStats) mainStatSum += attribute(name);
+    const double mainStatSum = mainStatPoints(s.mainStats);
     const double common = skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStatSum / 100.0) *
                           multipleDamage;
     const bool noCritDamage = flagSet("NoCritDamage");   // crits at x1 (owner, 2026-11-03)
@@ -265,7 +264,7 @@ auto CalcContext::strike(bool log) -> Strike {
 
 // Multistrike (owner, confirmed): each full 100% chance is a guaranteed extra attack, the rest is the
 // chance of one more; the count does not grow between uses. The k-th extra attack deals
-// (1 + increment)^k as its own multiplier, where additional increment multiplies the increment, and
+// 1 + k x increment as its own multiplier (multistrikeMultiplier), where additional increment multiplies the increment, and
 // gets +20% increased attack speed (flat, not growing per strike). Moving interrupts it; the dummy is
 // fought standing still: with Config "standing still while attacking" off there is no Multistrike (owner, engine
 // rule). The increment does not apply to ailments (owner's best guess, untested).
@@ -287,7 +286,7 @@ void CalcContext::multistrike() {
         for (double k = 1; k <= msFull + 1; ++k) msTime += (k <= msFull ? 1.0 : msExtraChance) * extraTime(plain.speedInc);
         // A chain is its guaranteed attacks, or one more at the leftover chance. Each attack's Multistrike Count is
         // its place in the chain (the first 0) plus Cat's Punches' initial count, up to the chain's last (owner,
-        // 2026-10-30: at 200% with +1, "Multistrike 1, 2, 2"); it deals (1 + increment)^count, and attacks with a
+        // 2026-10-30: at 200% with +1, "Multistrike 1, 2, 2"); it deals 1 + count x increment, and attacks with a
         // count of 1 or more take "during Multistrike" damage (Stalker, "when they Multistrike"). Cat Dive gives
         // those a chance to deal the chain's last count's damage (ASSUMED: not the first attack at count 0).
         const double initial = std::max(0.0, std::floor(base("MultistrikeInitialCount")));
@@ -296,9 +295,9 @@ void CalcContext::multistrike() {
         // the same attacks: only the extra ones, or every one when an initial count moves the chain up.
         const double during = db.more({"MultistrikeExtraDamage"}, ctx) * multistrikeGain(plain.damage);
         auto attack = [&](double count, double last) {
-            const double at = std::pow(1.0 + increment, count) * (count >= 1 ? during : 1.0);
+            const double at = multistrikeMultiplier(increment, count) * (count >= 1 ? during : 1.0);
             if (count < 1 || count >= last) return at;
-            return (1.0 - dive) * at + dive * std::pow(1.0 + increment, last) * during;
+            return (1.0 - dive) * at + dive * multistrikeMultiplier(increment, last) * during;
         };
         auto chain = [&](double length) {
             double total = 0.0, atMax = 0.0;
@@ -542,7 +541,7 @@ SkillDpsResult CalcContext::comboAttack() {
                 // for other attacks (owner, 2026-10-30: "Multistrike 1, 2, 2"; Preemptive Strike's +1 on Gale Slash,
                 // BMlegolas 2026-11-21, raised only the "during Multistrike" gains here).
                 const int count = std::min(k + initialCount, chain - 1);
-                stageDamage[j] += w * damage[j] * std::pow(1.0 + increment, count) * (count >= 1 ? gained[j] : 1.0);
+                stageDamage[j] += w * damage[j] * multistrikeMultiplier(increment, count) * (count >= 1 ? gained[j] : 1.0);
                 chainTime += w * time[j] * (k == 0 ? 1.0 : extra[j]);
                 chainHits += w * hits[j];
                 chainAttacks += w;

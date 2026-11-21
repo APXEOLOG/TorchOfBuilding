@@ -99,8 +99,11 @@ TEST_CASE("Character sheet totals match the DPS calculation and list their sourc
     CHECK(sum == Approx(std::stod(row("Damage Bonus").value)).epsilon(0.001));
     const double additional = (1.0 + std::stod(row("Additional Damage Bonus").value) / 100.0) *
                               (1.0 + std::stod(row("Additional Cold Damage").value) / 100.0);
+    // The main stats' factor is on the Additional Damage Bonus row, as the game's sheet (owner, 2026-11-22).
+    double expected = 1.0;
     for (const DpsFactor& f : r.factors)
-        if (f.name == "Additional damage") CHECK(additional == Approx(f.value).epsilon(0.001));
+        if (f.name == "Additional damage" || f.name.starts_with("Main stats")) expected *= f.value;
+    CHECK(additional == Approx(expected).epsilon(0.001));
     CHECK_FALSE(row("Intelligence").sources.empty());
     // Sources in a special bucket name it and add up before multiplying, as the calculation does (the Sheet's
     // per-kind subtotals rely on it: two wands' Tangle Damage Enhancement is x1.94, not x1.5 x 1.44).

@@ -663,7 +663,7 @@ void CalcContext::troopHits() {
             if (s.minions.skills[j].nextBonusPct > 0.0 && perSecond[i] > 0.0 &&
                 normalizeText(s.minions.skills[j].nextSkill) == normalizeText(ms.name))
                 next *= 1.0 + s.minions.skills[j].nextBonusPct / 100.0 * std::min(1.0, perSecond[j] / perSecond[i]);
-        // Minions' Multistrike works as yours (owner, 2026-11-05): a chain's extra attacks deal (1 + increment)^count at
+        // Minions' Multistrike works as yours (owner, 2026-11-05): a chain's extra attacks deal 1 + count x increment at
         // +20% Attack Speed, on Attack skills, with no chance unless a line gives it. A cooldown skill's chain costs no time.
         double chainFactor = 1.0;
         if (const double multistrikeChance = std::max(0.0, own.sum(ModType::Base, {"MultistrikeChance"}, mc) / 100.0);
@@ -675,9 +675,9 @@ void CalcContext::troopHits() {
             const double proc = std::clamp(own.sum(ModType::Base, {"MaxMultistrikeProc"}, mc) / 100.0, 0.0, 1.0);
             auto chain = [&](double length) {
                 double total = 0.0;
-                const double last = std::pow(1.0 + msIncrement, length - 1.0);
+                const double last = multistrikeMultiplier(msIncrement, length - 1.0);
                 for (double k = 0; k < length; ++k) {
-                    const double strike = std::pow(1.0 + msIncrement, std::min(k + initial, length - 1.0));
+                    const double strike = multistrikeMultiplier(msIncrement, std::min(k + initial, length - 1.0));
                     total += strike + proc * (last - strike);
                 }
                 return total;
@@ -706,9 +706,7 @@ void CalcContext::troopHits() {
 // Your main stats reach the skill's damage (owner, 2026-11-04): one sum, +0.5% additional a point, as your own
 // skills. ASSUMED: the Main Stat of the minion's skill, the one that deals the damage.
 double CalcContext::mainStatFactor(const MainSkill::MinionSkill& ms) {
-    double total = 0.0;
-    for (const std::string& st : ms.mainStats) total += attribute(st);
-    return 1.0 + mainStatPerPoint * total / 100.0;
+    return 1.0 + mainStatPerPoint * mainStatPoints(ms.mainStats) / 100.0;
 }
 
 // The troops' Ignite, Wilt and Trauma, as yours (addAilments): base ailment damage from their lines, a chance per

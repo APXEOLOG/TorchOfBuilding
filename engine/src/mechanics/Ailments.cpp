@@ -489,8 +489,7 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSec, double flatAddedAv
                   db.more({"AfflictionEffect"}, ctx);
     // Skill level and main stats scale ailment damage like hits (confirmed). The flat-damage share
     // is not scaled by added damage effectiveness (owner's best guess, untested).
-    double mainStatSum = 0.0;
-    for (const std::string& st : s.mainStats) mainStatSum += attribute(st);
+    const double mainStatSum = mainStatPoints(s.mainStats);
     const double skillFactor =
         skillLevelDamage(s) * (1.0 + mainStatPerPoint * mainStatSum / 100.0);
 

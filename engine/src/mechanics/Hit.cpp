@@ -242,7 +242,7 @@ void CalcContext::spellHit() {
         if (e.minTargets <= 0.0 || cfg.varOr("currents targets", 0.0) >= e.minTargets)
             r.breakdown.add("Hit", std::format("{} x{:g} lands with each hit", e.name, e.count));
     factor(std::format("Skill level {}", s.level), skillLevelDamageMultiplier(s.level));
-    for (const std::string& st : s.mainStats) mainStat += attribute(st);
+    mainStat += mainStatPoints(s.mainStats);
     factor(std::format("Main stats ({:.0f})", mainStat), 1.0 + mainStatPerPoint * mainStat / 100.0);
     inc = db.sum(ModType::Increased, {"Damage", "HitDamage"}, hitCtx);
     factor(std::format("Increased damage (+{:.1f}%)", inc), 1.0 + inc / 100.0);
