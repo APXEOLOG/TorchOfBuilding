@@ -44,7 +44,7 @@ CurseRun curseRun(const std::function<void(nlohmann::json&)>& edit) {
     BuildState off = b;
     off.config.vars["biting cold curse up"] = 0.0;
     out.down = calculateMainSkillDps(off).dps;
-    static const std::regex kLine(R"(^Biting Cold: lasts ([\d.]+) s, renewed every ([\d.]+) s)");
+    static const std::regex kLine(R"(^Biting Cold: lasts ([\d.]+) s, renewed every ([\d.]+|inf) s)");
     for (const std::string& l : r.breakdown.sections.at("Buffs"))
         if (std::smatch m; std::regex_search(l, m, kLine)) {
             out.line = l;
@@ -66,9 +66,10 @@ void slotSupport(nlohmann::json& build, const std::string& from, const std::stri
 
 TEST_CASE("A curse on an Activation Medium is renewed on its cooldown, up for its duration out of it") {
     // Owner, 2026-11-22: as a Medium's Empower buff is (Bull's Rage): renewed every max(the Medium's interval, the
-    // cooldown after Cooldown Recovery Speed). -78% Curse Duration leaves 5 s x 0.5 = 2.5 s of it.
+    // cooldown after Cooldown Recovery Speed). Elite fires on its cooldown on the dummy (owner, 2026-11-22: a boss is an
+    // Elite too, and the dummy counts as both). -78% Curse Duration leaves 5 s x 0.5 = 2.5 s of it.
     const CurseRun c = curseRun([](nlohmann::json& build) {
-        slotSupport(build, "Preparation", "Activation Medium: Multistrike");
+        slotSupport(build, "Preparation", "Activation Medium: Elite");
         build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"-78% Curse Duration"}}});
     });
     REQUIRE(c.renewed > 0.0);
@@ -78,6 +79,84 @@ TEST_CASE("A curse on an Activation Medium is renewed on its cooldown, up for it
     const double uptime = c.lasts / c.renewed;
     REQUIRE(uptime < 1.0);
     CHECK(c.blended == Approx(uptime * c.up + (1.0 - uptime) * c.down).epsilon(0.005));
+}
+
+TEST_CASE("Event Activation Media cast a curse only on their events: Multistrike with no Multistrike never") {
+    // Owner, 2026-11-22: renewed every max(the time between events, the cooldown); Multistrike fires on each chain that
+    // reaches its max Multistrike Count. Homing Frost Bolt is a spell: no chains, so Biting Cold never lands.
+    const CurseRun c = curseRun([](nlohmann::json& build) { slotSupport(build, "Preparation", "Activation Medium: Multistrike"); });
+    CHECK(c.line.find("Activation Medium: Multistrike, 0.00 events/s") != std::string::npos);
+    CHECK(c.line.find("up 0% of the time") != std::string::npos);
+    REQUIRE(c.down < c.up);
+    CHECK(c.blended == Approx(c.down).epsilon(1e-6));
+}
+
+namespace {
+// The fixture's Timid on `medium`, lasting 1 s with a 1 s cooldown, under `main`: its uptime line.
+std::string fixtureCurseLine(const std::string& main, const std::string& medium, std::initializer_list<const char*> lines) {
+    GameData d = attackData();
+    nlohmann::json& timid = d.skills["Timid"];
+    timid["stats"]["Cooldown"] = "1";
+    for (auto& level : timid["levels"]) level["text"].push_back("Lasts 1 s");
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = main;
+    build["skills"]["active"][0]["name"] = main;
+    build["skills"]["active"].push_back({{"name", "Timid"}, {"supports", {{{"name", medium}}}}});
+    nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+    for (const char* l : lines) ring["lines"].push_back(l);
+    build["items"].push_back(ring);
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(d, build));
+    for (const std::string& l : r.breakdown.sections.at("Buffs"))
+        if (l.starts_with("Timid: lasts")) return l;
+    return {};
+}
+} // namespace
+
+TEST_CASE("Activation Medium: Spell Burst casts the curse on each Spell Burst; Demolisher on each Demolisher Charge") {
+    // Owner, 2026-11-22: renewed every max(the time between events, the cooldown). Test Bolt bursts every 2 s (4 casts a
+    // second, +3 Max Spell Burst, +100% Cast Speed); Savage Charge gains a Demolisher Charge every 3 s.
+    const std::string burst = fixtureCurseLine("Test Bolt", "Activation Medium: Spell Burst", {"+3 Max Spell Burst", "+100% Cast Speed"});
+    INFO(burst);
+    CHECK(burst.find("renewed every 2.00 s (Activation Medium: Spell Burst, 0.50 events/s") != std::string::npos);
+    CHECK(burst.find("up 50% of the time") != std::string::npos);
+    const std::string demolisher = fixtureCurseLine("Savage Charge", "Activation Medium: Demolisher", {});
+    INFO(demolisher);
+    CHECK(demolisher.find("renewed every 3.00 s (Activation Medium: Demolisher, 0.33 events/s") != std::string::npos);
+    CHECK(demolisher.find("up 33% of the time") != std::string::npos);
+}
+
+TEST_CASE("Activation Medium: Resonance casts each time the skill on Resonance Activation is used") {
+    // Owner, 2026-11-22. Aim on Resonance Activation is cast on its cycle; Biting Cold follows it.
+    nlohmann::json build = youga3();
+    slotSupport(build, "Preparation", "Activation Medium: Resonance");
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Aim") s["supports"][0] = {{"name", "Activation Medium: Resonance Activation"}};
+    const BuildState b = loadBuild(gameData(), build);
+    const auto selves = std::ranges::find(b.buffUptimes, std::string("Aim"), &BuildState::BuffUptime::name);
+    REQUIRE(selves != b.buffUptimes.end());
+    REQUIRE(selves->cooldown > 0.0);
+    const SkillDpsResult r = calculateMainSkillDps(b);
+    const std::string want = std::format("Activation Medium: Resonance, {:.2f} events/s", 1.0 / selves->cooldown);
+    CHECK(std::ranges::any_of(r.breakdown.sections.at("Buffs"), [&](const std::string& l) { return l.find(want) != std::string::npos; }));
+}
+
+TEST_CASE("An Empower buff on an event Medium with no events is never up") {
+    // Owner, 2026-11-22: Aim on Multistrike, in a build that never Multistrikes, adds nothing; as the Config's "aim
+    // uptime" 0 does.
+    nlohmann::json build = youga3();
+    build["config"]["vars"].erase("aim uptime");   // the build's own setting
+    const double before = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Aim") s["supports"][0] = {{"name", "Activation Medium: Multistrike"}};
+    const BuildState loaded = loadBuild(gameData(), build);
+    const SkillDpsResult r = calculateMainSkillDps(loaded);
+    CHECK(std::ranges::any_of(r.breakdown.sections.at("Buffs"), [](const std::string& l) {
+        return l.find("Aim: Activation Medium: Multistrike, 0.00 events/s") != std::string::npos;
+    }));
+    build["config"]["vars"]["aim uptime"] = 0.0;
+    const double off = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    CHECK(r.dps == Approx(off).epsilon(1e-6));
+    CHECK(r.dps < before);
 }
 
 TEST_CASE("A curse a gear line triggers is renewed on that line's cooldown") {
@@ -722,6 +801,18 @@ TEST_CASE("Empower: Aim's Euphoria buffs Projectile skills, scaled by Empower Ef
         {{"name", "Test Aim"}, {"supports", {{{"name", "Test Mass Effect"}}, {{"name", "Test Battle"}}}}});
     build["config"]["vars"]["test aim uptime"] = 1.0;
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain * 1.525 * 0.84));
+    // The Sheet's Empower Effect for the skill (owner, 2026-11-22: not on the in-game sheet): its supports' +50%.
+    {
+        const SkillDpsResult aimed = calculateMainSkillDps(loadBuild(attackData(), build));
+        const SheetStat* row = sheetRow(aimed, "Empower Effect: Test Aim");
+        REQUIRE(row);
+        CHECK(row->group == "Not on the in-game sheet");
+        CHECK(row->value == "50%");
+        CHECK(row->sources.size() == 2);
+        nlohmann::json bare = build;
+        bare["skills"]["active"][1]["supports"] = nlohmann::json::array();
+        CHECK_FALSE(sheetRow(calculateMainSkillDps(loadBuild(attackData(), bare)), "Empower Effect: Test Aim"));
+    }
     // A talent's "+1 Max Charges" (Lich) is one more +1 Charge, not counting the base charge (owner): +70%.
     nlohmann::json charged = build;
     charged["items"][0]["lines"].push_back("+1 Max Charges");
@@ -1578,4 +1669,25 @@ TEST_CASE("Licorice Tincture Blend: the third slot is the Special Scent Bottle, 
     REQUIRE(stinger != state.elixirs.end());
     CHECK(stinger->scentBottle);
     CHECK(calculateMainSkillDps(state).dps > plain);
+}
+
+TEST_CASE("Full DPS pools the parts' events: an attack part's Multistrike keeps up a buff for every part") {
+    // Owner, 2026-11-22: Aim on Multistrike is cast by whichever skill Multistrikes; the spell main skill alone has none.
+    nlohmann::json build = youga3();
+    build["config"]["vars"].erase("aim uptime");   // the build's own setting
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+100% Multistrike Chance"}}});
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Aim") s["supports"][0] = {{"name", "Activation Medium: Multistrike"}};
+    const double alone = calculateMainSkillDps(loadBuild(gameData(), build)).dps;
+    nlohmann::json onCooldown = build;
+    onCooldown["config"]["vars"]["medium events per second: Activation Medium: Multistrike"] = 1e9;
+    const double cast = calculateMainSkillDps(loadBuild(gameData(), onCooldown)).dps;
+    REQUIRE(alone < cast);   // Homing Frost Bolt never Multistrikes
+    build["skills"]["active"].push_back({{"name", "Thunder Spike"}, {"full_dps", true}});
+    const FullDpsResult full = calculateFullDps(gameData(), build);
+    REQUIRE(full.parts.size() == 2);
+    REQUIRE(full.parts[1].result.mediumEventRates.contains("Activation Medium: Multistrike"));
+    CHECK(full.parts[1].result.mediumEventRates.at("Activation Medium: Multistrike") > 0.0);
+    CHECK(full.parts[0].dps == Approx(cast).epsilon(1e-6));   // its chains are far more often than Aim's cooldown
+    CHECK(full.dps == Approx(full.parts[0].dps + full.parts[1].dps));
 }

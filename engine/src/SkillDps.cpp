@@ -116,7 +116,7 @@ bool isModelledStat(std::string_view stat) {
         "MergedUltimateNoCooldown", "UltimateLifeCost", "UltimateBreeze", "WhisperLife", "WhisperInterval", "WhisperCap", "AllMerged",
         "MergedDamagePerMagus", "WarmestPer", "WarmestPerCap", "MergingStream", "SoftStormEvery", "MagiCannotUseUltimate",
         "BlowingPer", "BlowingPerCap", "ReconjuringRegen", "SavageGrowthUses", "SavageGrowthSeconds", "SavageGrowthFrom", "SavageGrowthTo", "NurturingRegenShare", "LifeRegenPct", "LifeRegenFlat", "LifeRegenSpeed",
-        "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "RhythmMoveDamage", "MobilityAttackSpeedFalloff", "NoAttackSpeedFalloff", "NoAttackSpeedDamage", "WindWakeSource", "ComboFinisherRepeat", "ComboPointsOnStarterCrit", "ComboPointsAfterStarter1", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
+        "EnhancedSkillChance", "MaxSummonableMinions", "MagusEmpoweredDamage", "MagusGrowth", "ReturningProjectiles", "ReturningProjectileDamage", "ReturnChance", "StabInTheBack", "Beams", "MaxSyntheticTroops", "SyntheticTroopsFixed", "HalveSyntheticTroops", "CommandPerSecond", "MaxCommand", "CommandBurst", "TriggerEvery", "TriggerCooldown", "CastSpeedAsTriggerRecovery", "InstructionsOnCrit", "InstructionsPerChannelStack", "InstructionDamage", "RhythmMoveDamage", "MobilityAttackSpeedFalloff", "NoAttackSpeedFalloff", "NoAttackSpeedDamage", "WindWakeSource", "ComboFinisherRepeat", "ComboPointsOnStarterCrit", "ComboPointsAfterStarter1", "TroopsSummonedAtATime", "ModuleCooldownSet", "OverloadOnSummon", "OverloadWindow",
         "OverloadGrantsDamage", "OverloadDamage", "OverloadSpeed", "OverloadFirstEffect", "OverloadOnSpawn", "TroopLifetime",
         "OverloadDuration", "OverloadEffect", "SpeedOnTroopDoubleDamage",
         "BlurSourceReaping", "WeakenOnBlurEnd", "ScorchIgnite", "BaseProjectilesFixed", "CannotInflictWilt",
@@ -543,6 +543,81 @@ TOB_NOINLINE std::optional<SkillDpsResult> frostfireBlend(const BuildState& buil
     return r;
 }
 
+constexpr const char* kMediumEventsVar = "medium events per second: ";
+
+// Event Activation Media (owner, 2026-11-22): what they cast is renewed every max(the time between their events, its
+// cooldown); with no events it is never cast. With Full DPS every part's events count. Multistrike fires on each attack chain that reaches its max Multistrike
+// Count (each chain's last attack: chains a second; none without Multistrike), Spell Burst on each Spell Burst, Demolisher
+// on each Demolisher Charge gained, Resonance each time the skill on Resonance Activation is used (the main skill's casts,
+// or a buff's casts on its cycle). ASSUMED: Full DPS parts each fire them all fight long, as their DPS adds. Other Media fire on their
+// cooldown (Elite and Boss on the dummy, Start / Root, Life / Energy Shield / Severe Injury: owner, 2026-11-22).
+std::optional<double> mediumEvents(const std::string& medium, const SkillDpsResult& r, const BuildState& build) {
+    // Full DPS pools the parts' events (calculateFullDps): every skill you use fires them.
+    if (const auto pooled = build.config.var(std::string(kMediumEventsVar) + medium)) return *pooled;
+    if (medium == "Activation Medium: Multistrike")
+        return r.multistrikeAttacks > 1.0 && r.multistrikeAttacks > 0.0 ? r.castsPerSecond / r.multistrikeAttacks : 0.0;
+    if (medium == "Activation Medium: Spell Burst") return r.spellBurstsPerSecond;
+    if (medium == "Activation Medium: Demolisher") return r.demolisherEvery > 0.0 ? 1.0 / r.demolisherEvery : 0.0;
+    if (medium == "Activation Medium: Resonance") {
+        constexpr const char* kActivation = "Activation Medium: Resonance Activation";
+        // ASSUMED: with neither (Selves of All Realms, whose casts are not modelled) it fires on its cooldown.
+        bool known = build.main.medium == kActivation;
+        double uses = known ? r.castsPerSecond : 0.0;
+        for (const BuildState::BuffUptime& u : build.buffUptimes)
+            if (u.medium == kActivation && u.cooldown > 0.0) {
+                uses += 1.0 / u.cooldown;
+                known = true;
+            }
+        return known ? std::optional<double>(uses) : std::nullopt;
+    }
+    return std::nullopt;
+}
+
+// Empower buffs and Warcries on an event Medium: their lines were loaded at the uptime of their cooldown; when the
+// events come further apart, the lines are scaled down to duration / time between events and the pass is run again.
+// Config "<skill> uptime" sets the uptime (read at load).
+TOB_NOINLINE std::optional<SkillDpsResult> mediumEventBuffs(const BuildState& build) {
+    constexpr const char* kDone = "medium event buffs";
+    if (build.config.flags.contains(kDone)) return std::nullopt;
+    const bool any = std::ranges::any_of(build.buffUptimes, [&](const BuildState::BuffUptime& u) {
+        return !u.medium.empty() && !build.config.var(normalizeText(u.name) + " uptime") &&
+               mediumEvents(u.medium, SkillDpsResult{}, build).has_value();
+    });
+    if (!any) return std::nullopt;
+    BuildState on = build;
+    on.config.flags[kDone] = true;
+    SkillDpsResult r = calculateMainOnly(on);
+    bool changed = false;
+    std::vector<std::string> notes;
+    for (BuildState::BuffUptime& u : on.buffUptimes) {
+        if (u.medium.empty() || build.config.var(normalizeText(u.name) + " uptime")) continue;
+        const std::optional<double> events = mediumEvents(u.medium, r, on);
+        if (!events) continue;
+        const double gap = *events > 0.0 ? 1.0 / *events : std::numeric_limits<double>::infinity();
+        notes.push_back(std::format("{}: {}, {:.2f} events/s, renewed every {:.2f} s", u.name, u.medium, *events,
+                                    std::max(gap, u.cooldown)));
+        r.mediumEventRates[u.medium] = *events;
+        if (gap <= u.cooldown) continue;
+        r.mediumEventsShort = true;
+        const double uptime = std::isfinite(gap) && u.duration > 0.0 ? std::min(1.0, u.duration / gap) : 0.0;
+        if (uptime >= u.uptime - 1e-12 || u.uptime <= 0.0) continue;
+        const double scale = uptime / u.uptime;
+        for (Mod& m : on.mods.mutableMods())
+            if (m.source == "Empower: " + u.name || m.source == "Warcry: " + u.name) m.value *= scale;
+        u.uptime = uptime;
+        u.cooldown = std::isfinite(gap) ? gap : 0.0;
+        changed = true;
+    }
+    if (changed) {
+        const std::map<std::string, double> rates = std::move(r.mediumEventRates);
+        r = calculateMainOnly(on);
+        for (const auto& [medium, rate] : rates) r.mediumEventRates[medium] = rate;
+        r.mediumEventsShort = true;
+    }
+    for (const std::string& note : notes) r.breakdown.add("Buffs", note);
+    return r;
+}
+
 // Curse uptime (owner, 2026-11-22): a curse lasts its card duration after Skill Effect Duration and Curse Duration and is
 // renewed every
 // - Preparation: max(its "Prepares ... every N s", its cooldown after Cooldown Recovery Speed) (owner's runs, 2026-10-30:
@@ -579,6 +654,12 @@ TOB_NOINLINE std::optional<SkillDpsResult> curseUptime(const BuildState& build) 
             renewed = std::max(every, cooldown);
             how = every > 0.0 ? std::format("Activation Medium every {:g} s, cooldown {:.2f} s", every, cooldown)
                               : std::format("Activation Medium, cooldown {:.2f} s", cooldown);
+            if (const std::optional<double> events = mediumEvents(t.medium, r, build)) {
+                r.mediumEventRates[t.medium] = *events;
+                if (*events <= 0.0 || 1.0 / *events > renewed) r.mediumEventsShort = true;
+                renewed = *events > 0.0 ? std::max(renewed, 1.0 / *events) : std::numeric_limits<double>::infinity();
+                how = std::format("{}, {:.2f} events/s, cooldown {:.2f} s", t.medium, *events, cooldown);
+            }
         } else if (by == By::Hand) {
             renewed = cooldown;
             // A trait that prepares the installed Curses (Pungent Stimulant Salt) casts it, not you, as it does Empower
@@ -610,7 +691,7 @@ TOB_NOINLINE std::optional<SkillDpsResult> curseUptime(const BuildState& build) 
                                              renewed, how, uptime * 100.0));
         // The Dummy's Debuff Timeline (owner, 2026-11-09, ruling 4): on from each cast for its duration, off until the
         // next. ASSUMED: the first cast is at the first hit.
-        if (!set && uptime < 1.0)
+        if (!set && uptime < 1.0 && std::isfinite(renewed))
             r.chanceStates.push_back({upVar, t.name, "Enemy debuffs", "", uptime, 0.0, 1.0 / renewed, 1.0, 1.0, lasts, 0.0, true, ""});
         return r;
     }
@@ -620,6 +701,7 @@ TOB_NOINLINE std::optional<SkillDpsResult> curseUptime(const BuildState& build) 
 } // namespace
 
 SkillDpsResult calc::calculateMainOnly(const BuildState& build) {
+    if (auto events = mediumEventBuffs(build)) return std::move(*events);
     if (auto frostfire = frostfireBlend(build)) return std::move(*frostfire);
     if (auto purgatory = purgatoryBlend(build)) return std::move(*purgatory);
     if (auto incarnation = incarnationBlend(build)) return std::move(*incarnation);
@@ -1584,6 +1666,34 @@ static SkillDpsResult mainSkillDpsOnce(const BuildState& build) {
     return r;
 }
 
+// Event Activation Media with Full DPS (owner, 2026-11-22): the buffs and curses they cast are shared, so every part's
+// events count. A part whose own events left one short is worked out again with the pooled rate (Config
+// "medium events per second: <Medium>").
+static void pooledMediumEvents(const GameData& data, const nlohmann::json& build, FullDpsResult& out) {
+    if (out.parts.size() < 2 || std::ranges::none_of(out.parts, [](const auto& p) { return p.result.mediumEventsShort; })) return;
+    std::map<std::string, double> pooled;
+    for (const auto& p : out.parts)
+        for (const auto& [medium, rate] : p.result.mediumEventRates) pooled[medium] += rate;
+    const std::string main = build.value("skills", nlohmann::json::object()).value("main", "");
+    out.dps = 0.0;
+    for (auto& p : out.parts) {
+        if (p.result.mediumEventsShort) {
+            nlohmann::json again = build;
+            again["skills"]["main"] = p.skill;
+            if (p.skill != main) again["skills"]["real_main"] = main;
+            for (const auto& [medium, rate] : pooled) again["config"]["vars"][kMediumEventsVar + medium] = rate;
+            for (nlohmann::json skill : build.value("skills", nlohmann::json::object()).value("passive", nlohmann::json::array()))   // a Spirit Magus part
+                if (skill.is_object() && skill.value("name", "") == p.skill && p.skill != main) {
+                    skill["passive"] = true;
+                    again["skills"]["active"].push_back(std::move(skill));
+                }
+            p.result = calculateMainSkillDps(loadBuild(data, again));
+            p.dps = p.result.dps;
+        }
+        out.dps += p.dps;
+    }
+}
+
 FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build, const SkillDpsResult* mainResult) {
     FullDpsResult out;
     const nlohmann::json skills = build.value("skills", nlohmann::json::object());
@@ -1613,6 +1723,7 @@ FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build
         out.dps += result.dps;
         out.parts.push_back({name, result.dps, false, std::move(result)});
     }
+    pooledMediumEvents(data, build, out);
     return out;
 }
 

@@ -401,6 +401,11 @@ TEST_CASE("Sentries: every one up, each casting at Cast Frequency, at most 4") {
     CHECK(core({"Max Sentry Quantity +1"}).castsPerSecond == Approx(2.0));
     CHECK(core({"Max Sentry Quantity +1"}).hitDps == Approx(one.hitDps * 2.0));
     CHECK(core({"Max Sentry Quantity +5"}).castsPerSecond == Approx(4.0));   // the map's cap
+    // The Sheet's Max Sentry Quantity (owner, 2026-11-22: the Other tab's Battle section): the card's 1 and the bonus.
+    REQUIRE(sheetRow(core({"Max Sentry Quantity +1"}), "Max Sentry Quantity"));
+    CHECK(sheetRow(core({"Max Sentry Quantity +1"}), "Max Sentry Quantity")->value == "2");
+    CHECK(sheetRow(core({"Max Sentry Quantity +1"}), "Max Sentry Quantity")->group == "Other");
+    CHECK_FALSE(sheetRow(one, "Max Sentry Quantity"));
     CHECK(core({"+50% Sentry Skill cast frequency"}).castsPerSecond == Approx(1.5));
     CHECK(core({"+50% additional Sentry Skill Cast Frequency"}).castsPerSecond == Approx(1.5));
     CHECK(core({"+100% Cast Speed"}).castsPerSecond == Approx(1.0));
@@ -848,6 +853,16 @@ TEST_CASE("Spell Tangle: 2 Tangles at base, + Max Tangle Quantity up to 4; Nethe
     CHECK(one.dps == Approx(plain.dps));
     CHECK(tangled({"+2 Max Tangle Quantity"}).tangles == 1.0);
     CHECK(tangled({"+2 Max Tangle Quantity", "You can apply 1 additional Tangle(s) to enemies"}).tangles == 2.0);
+    // The Sheet's Additional Tangle Attach Quantity (owner, 2026-11-22: after Max Tangle Quantity, as the game's sheet),
+    // only with a line that adds to it and while it limits the Tangles.
+    {
+        const SkillDpsResult attach = tangled({"+2 Max Tangle Quantity", "You can apply 1 additional Tangle(s) to enemies"});
+        REQUIRE(sheetRow(attach, "Additional Tangle Attach Quantity"));
+        CHECK(sheetRow(attach, "Additional Tangle Attach Quantity")->group == "Damage");
+        CHECK(sheetRow(attach, "Additional Tangle Attach Quantity")->value == "1");
+        CHECK_FALSE(sheetRow(tangled({"+2 Max Tangle Quantity"}), "Additional Tangle Attach Quantity"));
+        CHECK_FALSE(sheetRow(tangled({"You can apply 1 additional Tangle(s) to enemies"}, {}, true), "Additional Tangle Attach Quantity"));
+    }
     // On minions: every Tangle works.
     const SkillDpsResult two = tangled({}, {}, true);
     CHECK(two.tangles == 2.0);
@@ -1143,6 +1158,84 @@ TEST_CASE("Rhythm: +N% additional damage a metre moved in its trigger interval, 
     CHECK(fast.castsPerSecond == Approx(2.0));
     build["items"].back()["lines"][0] = "Triggers the supported skill on the closest enemy within 20m every 1s";
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(fast.dps / 2.0));   // the damage follows the rate
+}
+
+TEST_CASE("Main skill on a Medium: Wind Rhythm on its cooldown, Track and Root Attack every interval (2026-11-22)") {
+    auto rate = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond;
+    };
+    // Wind Rhythm: 0.6 s / (1 + Cooldown Recovery Speed), which takes 85% of the Cast Speed bonuses too:
+    // (1 + 0.20 + 0.85 x 0.50) / 0.6.
+    CHECK(rate({"Always attempts to trigger the supported skill on the closest enemy within 25m. Cooldown: 0.6 s",
+                "85% of the bonuses and additional bonuses for Cast Speed is also applied to the Cooldown Recovery Speed of this "
+                "Support Skill and the supported skill",
+                "+20% Cooldown Recovery Speed", "+50% Cast Speed"}) == Approx(1.625 / 0.6));
+    // Track: once an interval on the dummy, one enemy.
+    CHECK(rate({"Triggers the supported skill once on up to 3 Locked-On enemy(ies) within 20 m every 0.8 s"}) == Approx(1.25));
+    // Root Attack: every interval, as Start and Root fire on theirs.
+    CHECK(rate({"Automatically attempts to use a supported Attack Skill on the closest enemy when stopping moving. Interval: 0.3 s"}) ==
+          Approx(1.0 / 0.3));
+}
+
+TEST_CASE("Motionless: +10% additional damage while standing still; Tangle Medium: +1 Tangle (2026-11-22)") {
+    auto run = [](bool still) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Auto-used supported skills +10% additional damage"}}});
+        if (!still) build["config"]["flags_off"].push_back("standing still while attacking");
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    nlohmann::json plainBuild = attackBuild(false, false);
+    plainBuild["config"]["flags_off"].push_back("standing still while attacking");
+    CHECK(run(false) == Approx(calculateMainSkillDps(loadBuild(attackData(), plainBuild)).hitDps));
+    nlohmann::json stillBuild = attackBuild(false, false);
+    CHECK(run(true) == Approx(calculateMainSkillDps(loadBuild(attackData(), stillBuild)).hitDps * 1.1));
+    const ParseResult tangle = parseModLine("Creates 1 additional Tangle");
+    REQUIRE(tangle.ok);
+    REQUIRE(tangle.mods.size() == 1);
+    CHECK(tangle.mods[0].stat == "MaxTangle");
+    CHECK(tangle.mods[0].value == 1.0);
+}
+
+TEST_CASE("Activation Medium: Still Attack supports the skill with Willpower at its tier's level (2026-11-22)") {
+    nlohmann::json build = youga3();
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Homing Frost Bolt") s["supports"][0] = {{"name", "Activation Medium: Still Attack"}};
+    const BuildState b = loadBuild(gameData(), build);
+    CHECK(std::ranges::any_of(b.lines, [](const LineReport& l) { return l.source == "Support: Willpower (Homing Frost Bolt)"; }));
+    REQUIRE(b.skillLevelMakeup.contains("Homing Frost Bolt|Willpower"));
+    CHECK(b.skillLevelMakeup.at("Homing Frost Bolt|Willpower").gem == 30);   // T0 rolls Lv. 20-30
+}
+
+TEST_CASE("Activation Medium: Instruction adds the Instructions of its interval, from Critical Strike's crits (2026-11-22)") {
+    // A Config count: +7% each, up to +63%.
+    auto run = [](std::optional<double> count) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"Triggers the supported skill on the closest enemy within 20m every 0.5s",
+                                             "During the trigger interval, each Instruction adds +7% damage to the next skill "
+                                             "triggered by the Supported Skill, up to +63% additional damage"}}});
+        if (count) build["config"]["vars"]["instructions per trigger"] = *count;
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    const double none = run(0.0);
+    CHECK(run(5.0) == Approx(none * 1.35));
+    CHECK(run(20.0) == Approx(none * 1.63));
+    CHECK(run(std::nullopt) == Approx(none));   // nobody sends any
+    // The sender: a skill on Activation Medium: Critical Strike, its crits a second x 3 (at most once per 0.03 s), times
+    // the 0.4-1.0 s interval.
+    nlohmann::json build = youga3();
+    for (auto& s : build["skills"]["active"])
+        if (s.is_object() && s.value("name", "") == "Homing Frost Bolt") s["supports"][0] = {{"name", "Activation Medium: Instruction"}, {"tier", "1"}};   // tlidb's T0 has no trigger line
+    build["skills"]["active"].push_back({{"name", "Thunder Spike"}, {"supports", {{{"name", "Activation Medium: Critical Strike"}}}}});
+    const BuildState b = loadBuild(gameData(), build);
+    const auto line = std::ranges::find_if(b.lines, [](const LineReport& l) { return l.source.starts_with("Activation Medium: Instruction ("); });
+    REQUIRE(line != b.lines.end());
+    CHECK(line->source.find("Thunder Spike") != std::string::npos);
+    CHECK(b.config.var("instructions per trigger").value_or(0.0) > 0.0);
 }
 
 TEST_CASE("Tendonslicer's damage taken is the supported skill's only (owner, 2026-11-22)") {

@@ -243,6 +243,61 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
                          out.push_back(make("TriggerEvery", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
+    // Track (owner, 2026-11-22): "Triggers the supported skill once on up to 3 Locked-On enemy(ies) within 20 m every 0.8 s":
+    // once an interval on the dummy, one enemy.
+    r.push_back(Rule{re(R"(^triggers the supported skill once on up to \d+ locked-on enem(?:y|ies)(?:\(ies\))? within [\d.]+ ?m every ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("TriggerEvery", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Wind Rhythm (owner, 2026-11-22): the skill is cast on the Medium's cooldown, whose Cooldown Recovery Speed also takes
+    // 85% of the Cast Speed bonuses (load/Skills.cpp intervalMedium).
+    r.push_back(Rule{re(R"(^trigger cooldown ([\d.]+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("TriggerCooldown", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^([\d.]+)% of the bonuses and additional bonuses for cast speed is also applied to the cooldown recovery speed of this support skill and the supported skill$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("CastSpeedAsTriggerRecovery", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Instructions (owner, 2026-11-22): Critical Strike sends N on a crit, at most once an interval; Channel 1 for every N
+    // stacks channeled; Instruction adds the damage of those received in its interval to the next trigger, up to a cap
+    // (load/Skills.cpp instructions). The interval and the cap ride in the group.
+    r.push_back(Rule{re(R"(^instructions on crit (\d+) interval ([\d.]+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("InstructionsOnCrit", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^when channeling the supported skill, sends (\d+) instructions? for every (\d+) stacks?(?:\(s\))? channeled$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("InstructionsPerChannelStack", ModType::Base, std::stod(m[1].str()) / std::stod(m[2].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^during the trigger interval, each instruction adds \+?([\d.]+)% damage to the next skill triggered by the supported skill, up to \+?([\d.]+)% additional damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("InstructionDamage", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Activation Medium: Tangle's "Creates 1 additional Tangle" (owner, 2026-11-22: +1 Tangle; ASSUMED: within the cap of 4).
+    r.push_back(Rule{re(R"(^creates (\d+) additional tangles?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MaxTangle", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Motionless: "Auto-used supported skills +10% additional damage": it uses the skill only while you stand still.
+    r.push_back(Rule{re(R"(^auto-used supported skills \+?(-?[\d.]+)% additional damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.conditions.push_back({"standing still while attacking"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
     // Rhythm: "The next skill triggered by the supported skill +3% additional damage for every 1m of movement made during
     // the trigger interval, up to +20%" (BonusShares.cpp rhythmMovement; the cap in the group).
     r.push_back(Rule{re(R"(^the next skill triggered by the supported skill \+?([\d.]+)% additional damage for every 1 ?m of movement made during the trigger interval, up to \+?([\d.]+)%\.?$)"),

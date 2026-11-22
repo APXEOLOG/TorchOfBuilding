@@ -789,3 +789,49 @@ TEST_CASE("Numbed: Thunderous Blow, Jolt, Tremor, Alarmed Awakening, the Assassi
     CHECK(bolt.mods.at(0).stat == "InflictNumbedOnLightningHit");
     CHECK(bolt.mods.at(0).conditions.size() == 1);
 }
+
+TEST_CASE("Sheet: ailment chances, DoT and ailment bonuses, Affliction, Reaping and Numbed Effect, only when used") {
+    // Owner, 2026-11-22: each chance on the Other tab (as the game's Frostbite Chance); the rest in "Not on the in-game sheet".
+    const SkillDpsResult plain = withLines({"+30% Ignite Damage", "+20% Damage Over Time", "+50% Affliction Effect"});
+    for (const char* name : {"Ignite Chance", "Ignite Damage Bonus", "Damage over Time Bonus", "Affliction Effect",
+                             "Reaping Recovery Speed", "Numbed Effect"})
+        CHECK_FALSE(sheetRow(plain, name));
+
+    const SkillDpsResult ignite = withLines({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance", "+30% Ignite Damage",
+                                             "+20% Damage Over Time", "+20% Ailment Damage", "+30 Affliction inflicted per second",
+                                             "+50% Affliction Effect"});
+    const SheetStat* chance = sheetRow(ignite, "Ignite Chance");
+    REQUIRE(chance);
+    CHECK(chance->group == "Other");
+    CHECK(chance->value == "50%");
+    CHECK_FALSE(sheetRow(ignite, "Wilt Chance"));
+    for (const auto& [name, value] : {std::pair{"Ignite Damage Bonus", "30%"}, {"Damage over Time Bonus", "20%"},
+                                      {"Ailment Damage Bonus", "20%"}, {"Affliction Effect", "50%"},
+                                      {"Affliction gained a second", "30"}}) {
+        const SheetStat* row = sheetRow(ignite, name);
+        REQUIRE(row);
+        CHECK(row->group == "Not on the in-game sheet");
+        CHECK(row->value == value);
+    }
+
+    const SkillDpsResult reap = withLines({"Adds 10 - 30 Base Wilt Damage", "+100% Wilt chance",
+                                           "Reaps 0.5 s of Damage Over Time when dealing Damage Over Time. The effect has a 2 s "
+                                           "Recovery Time against the same target",
+                                           "+100% Reaping Recovery Speed"});
+    REQUIRE(sheetRow(reap, "Wilt Chance"));
+    REQUIRE(sheetRow(reap, "Reaping Recovery Speed"));
+    CHECK(sheetRow(reap, "Reaping Recovery Speed")->value == "100%");
+
+    // Numbed Effect, with the skill's own Numb on the enemy.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Spark";
+    build["skills"]["active"][0]["name"] = "Test Spark";
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage", "+20% Numbed Effect",
+                                         "+50% additional Numbed Effect"}}});
+    const SkillDpsResult numbed = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE(sheetRow(numbed, "Numbed Effect"));
+    CHECK(sheetRow(numbed, "Numbed Effect")->value == "20%");
+    REQUIRE(sheetRow(numbed, "Additional Numbed Effect"));
+    CHECK(sheetRow(numbed, "Additional Numbed Effect")->value == "50%");
+}

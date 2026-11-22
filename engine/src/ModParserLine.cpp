@@ -110,6 +110,17 @@ const std::vector<Re>& inertPatterns() {
            R"(activates resonance when you use the supported skill|)"
            // Activation Medium: Multistrike's trigger, for Multistrike skills; taken for its Duration bonus.
            R"(triggers the supported skill upon reaching the max multistrike count|)"
+           // Event Media (owner, 2026-11-22): SkillDps renews what they cast from the event's rate, by the Medium's name.
+           R"(^triggers the supported skill (?:when suffering a severe injury|upon gaining demolisher charge|)"
+           R"(when activating spell burst|when resonance is activated)$|)"
+           // Lock On / Track's lock: the dummy is one enemy, always locked on. Still Attack and Motionless use the skill
+           // while standing still (Speed.cpp); Still Attack's Willpower is added by the loader.
+           R"(^locks on enemies within [\d.]+ ?m when you use the supported skill$|^always locks on enemies within [\d.]+ ?m\.?$|)"
+           R"(^automatically use the supported attack skill to continuously attack the nearest enemy within [\d.]+ ?m(?: while standing still)?$|)"
+           R"(^automatically and continuously cast the supported skill at the nearest enemy within [\d.]+ ?m(?: while standing still)?$|)"
+           R"(^(?:the supported skill )?is supported by lv\. \d+ willpower$|)"
+           // Activation Medium: Tangle casts the skill as a Spell Tangle (the flag); its extra Tangle is read below.
+           R"(^when the number of tangles within [\d.]+ ?m is below the upper limit, triggers the supported skill, creating it in the form of a tangle$|)"
            // Combo stage facts the loader reads from the card, and Moon Halo / Wind Wake, which only matter
            // when another effect turns them into damage (owner).
            R"(deals \d+ hits? of damage in total|deals an additional hit of damage|)"

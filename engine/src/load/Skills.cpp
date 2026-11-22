@@ -14,6 +14,13 @@ namespace {
 // "+N Minion Skill Level" is the level of skills that summon Minions (tlidb /cn/: 召唤召唤物的技能等级), so a Summon skill
 // takes the Minion lines too. Not a Summon skill that summons nothing: Dark Gate, Machine Army and Radical Order stay at
 // their own level in game with +3 Minion Skill Level (owner, 2026-11-04).
+// The Activation Medium among a skill's supports (it only goes in the first slot), or "".
+std::string mediumOf(const nlohmann::json& supports) {
+    for (const auto& sup : supports)
+        if (sup.is_object() && sup.value("name", "").starts_with("Activation Medium:")) return sup.value("name", "");
+    return {};
+}
+
 int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
     constexpr TagMask kSummonsNothing = bit(SkillTag::Support) | bit(SkillTag::Empower) | bit(SkillTag::Aura);
     if ((tags & bit(SkillTag::Summon)) && !(tags & kSummonsNothing)) tags |= bit(SkillTag::Minion);
@@ -338,6 +345,7 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         // Triggered skills cannot activate Spell Burst, except through Burst Activation, which "attempts to trigger the
         // supported skill's Spell Burst" (owner, 2026-10-30).
         if (skill == b.main.name && name == "Activation Medium: Burst Activation") b.main.triggerCanBurst = true;
+        if (skill == b.main.name && name.starts_with("Activation Medium:")) b.main.medium = name;
         // A main skill a support triggers counts as a Triggered Skill (owner, 2026-11-01: anything that mentions
         // trigger), for "when this skill is triggered" and "for Triggered Skills".
         if (skill == b.main.name && card && card->contains("description")) {
@@ -870,6 +878,7 @@ void LoadContext::activeSkillCards() {
             if (const nlohmann::json* sup = data.skill(m.group))
                 supports.push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)}});
         }
+        stillAttackWillpower(supports);
         // A Module's card: "This skill summons up to 4 Minions".
         int minions = 1;
         if (card && (tags & bit(SkillTag::Summon))) {
@@ -972,10 +981,8 @@ void LoadContext::activeSkillCards() {
                 }
                 if (card->contains("stats") && (*card)["stats"].contains("Cooldown"))
                     timing.cooldown = std::atof((*card)["stats"]["Cooldown"].get<std::string>().c_str());
-                if (std::ranges::any_of(supports, [](const nlohmann::json& sup) {
-                        return sup.is_object() && sup.value("name", "").starts_with("Activation Medium:");
-                    }))
-                    timing.by = BuildState::CurseTiming::By::Medium;
+                timing.medium = mediumOf(supports);
+                if (!timing.medium.empty()) timing.by = BuildState::CurseTiming::By::Medium;
                 if (card->value("cast_animation", true) && obj(*card, "stats").contains("Cast Speed") &&
                     (*card)["stats"]["Cast Speed"].is_string())
                     timing.cardCastSpeed = std::atof((*card)["stats"]["Cast Speed"].get<std::string>().c_str());
@@ -1319,9 +1326,9 @@ void LoadContext::auraCount() {
 // (owner, 2026-11-10); a hand cast takes its card's Cast Speed unless the skill has no cast animation (Dark Gate,
 // cast_animation_owner.json).
 void LoadContext::handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports) {
-    buff.handCast = std::ranges::none_of(supports, [](const nlohmann::json& s) {
-        const std::string n = s.is_object() ? s.value("name", "") : "";
-        return n.starts_with("Activation Medium:") || n == "Preparation";
+    buff.medium = mediumOf(supports);
+    buff.handCast = buff.medium.empty() && std::ranges::none_of(supports, [](const nlohmann::json& s) {
+        return s.is_object() && s.value("name", "") == "Preparation";
     });
     const nlohmann::json stats = obj(card, "stats");
     if (card.value("cast_animation", true) && stats.contains("Cast Speed") && stats["Cast Speed"].is_string())
@@ -1381,7 +1388,7 @@ void LoadContext::empowerUptime() {
             const double speed = buff.cardCastSpeed * (1.0 + b.mods.sum(ModType::Increased, {"CastSpeed"}, ctx) / 100.0) * b.mods.more({"CastSpeed"}, ctx);
             if (speed > 0.0) castSeconds = 1.0 / speed;
         }
-        b.buffUptimes.push_back({buff.name, uptime, duration, cycle, handCast, castSeconds});
+        b.buffUptimes.push_back({buff.name, uptime, duration, cycle, handCast, castSeconds, buff.medium});
         // ASSUMED: Empower Effect scales the Command gained, as it does the Euphoria's other lines.
         if (!buff.warcry && cycle > 0.0) {
             static const std::regex kGainsCommand(R"(^gains ([\d.]+) command$)");
@@ -1509,6 +1516,92 @@ void LoadContext::intervalMedium() {
     const EvalContext skillCtx{b.main.tags, 0, &b.config, b.main.name, nullptr};
     if (const double every = b.mods.sum(ModType::Base, {"TriggerEvery"}, skillCtx); every > 0.0)
         b.config.vars.try_emplace("triggered casts per second", 1.0 / every);
+    // Wind Rhythm (owner, 2026-11-22): cast on its cooldown, 0.6 s / (1 + Cooldown Recovery Speed), which also takes 85% of
+    // the Cast Speed bonuses. ASSUMED: 85% of the increased bonus adds to the increased Cooldown Recovery Speed, and 85%
+    // of the additional bonus (their product less 1) is one more additional bonus.
+    if (const double cooldown = b.mods.sum(ModType::Base, {"TriggerCooldown"}, skillCtx); cooldown > 0.0) {
+        const double share = b.mods.sum(ModType::Base, {"CastSpeedAsTriggerRecovery"}, skillCtx) / 100.0;
+        const double recovery =
+            (1.0 + (b.mods.sum(ModType::Increased, {"CooldownRecoverySpeed"}, skillCtx) +
+                    share * b.mods.sum(ModType::Increased, {"CastSpeed", "Speed"}, skillCtx)) / 100.0) *
+            b.mods.more({"CooldownRecoverySpeed"}, skillCtx) * (1.0 + share * (b.mods.more({"CastSpeed", "Speed"}, skillCtx) - 1.0));
+        if (recovery > 0.0) b.config.vars.try_emplace("triggered casts per second", recovery / cooldown);
+    }
+}
+
+// Activation Medium: Still Attack: "The supported skill is supported by Lv. 20 Willpower" (its rolled tier): Willpower is
+// added to the skill's supports at that level (ASSUMED: with level bonuses, as a gear-granted support's).
+void LoadContext::stillAttackWillpower(nlohmann::json& supports) {
+    static const std::regex kWillpower(R"(supported by lv\. (\d+) willpower)", std::regex::icase);
+    for (const auto& sup : supports) {
+        if (!sup.is_object() || sup.value("name", "") != "Activation Medium: Still Attack") continue;
+        const nlohmann::json* card = data.skill(sup.value("name", ""));
+        if (!card) return;
+        std::smatch m;
+        for (const std::string& line : activationMediumLines(*card, sup))
+            if (std::regex_search(line, m, kWillpower)) {
+                supports.push_back({{"name", "Willpower"}, {"level", std::stoi(m[1].str())}});
+                return;
+            }
+    }
+}
+
+// Activation Medium: Instruction (owner, 2026-11-22): the main skill, triggered every interval, gains the damage of the
+// Instructions it received in that interval, up to the cap, as additional damage. They come from the skills on
+// Activation Medium: Critical Strike (N for a crit, at most once an interval: its own calculation's crits a second) or
+// Channel (1 for every 2 stacks channeled; ASSUMED: each channelled round is a stack, so its rounds a second). Config
+// "instructions per trigger" sets the count. Not in the senders' own passes.
+void LoadContext::instructions() {
+    if (skills.value("instructions_only", false)) return;
+    const EvalContext skillCtx{b.main.tags, 0, &b.config, b.main.name, nullptr};
+    double per = 0.0, cap = 0.0;
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "InstructionDamage" && b.mods.applies(m, skillCtx)) {
+            per += m.value;
+            cap = std::max(cap, std::atof(m.group.c_str()));
+        }
+    const double every = b.mods.sum(ModType::Base, {"TriggerEvery"}, skillCtx);
+    if (per <= 0.0) return;
+    std::optional<double> count = b.config.var("instructions per trigger");
+    std::string from;
+    if (!count) {
+        double perSecond = 0.0;
+        for (const auto& slot : skills.value("active", nlohmann::json::array())) {
+            const std::string name = slot.is_object() ? slot.value("name", "") : "";
+            const std::string medium = slot.is_object() ? mediumOf(slot.value("supports", nlohmann::json::array())) : "";
+            if (name.empty() || name == b.main.name ||
+                (medium != "Activation Medium: Critical Strike" && medium != "Activation Medium: Channel"))
+                continue;
+            nlohmann::json other = build;
+            other["skills"] = skills;
+            other["skills"]["main"] = name;
+            other["skills"]["real_main"] = realMain.empty() ? b.main.name : realMain;
+            other["skills"]["instructions_only"] = true;
+            const BuildState state = loadBuild(data, other);
+            const SkillDpsResult r = calculateMainSkillDps(state);
+            const EvalContext senderCtx{state.main.tags, 0, &state.config, name, nullptr};
+            double sent = 0.0;
+            for (const Mod& m : state.mods.mods()) {
+                if (!state.mods.applies(m, senderCtx)) continue;
+                if (m.stat == "InstructionsOnCrit") {
+                    const double crits = r.castsPerSecond * r.hitsPerCast * r.tangles * std::clamp(r.critChance, 0.0, 1.0);
+                    const double interval = std::atof(m.group.c_str());
+                    sent += m.value * (interval > 0.0 ? std::min(crits, 1.0 / interval) : crits);
+                } else if (m.stat == "InstructionsPerChannelStack") {
+                    sent += m.value * r.castsPerSecond;
+                }
+            }
+            if (sent > 0.0) from += (from.empty() ? "" : ", ") + std::format("{} {:.2f}/s", name, sent);
+            perSecond += sent;
+        }
+        count = perSecond * every;
+    }
+    const double bonus = std::min(cap > 0.0 ? cap : per * *count, per * *count);
+    b.config.vars["instructions per trigger"] = *count;
+    if (bonus > 0.0)
+        addLine(b, std::format("+{:g}% additional damage for the supported skill", bonus),
+                "Activation Medium: Instruction (" + std::format("{:.2f}", *count) + " Instructions" + (from.empty() ? "" : ": " + from) + ")",
+                {.scope = b.main.name});
 }
 
 void LoadContext::spellBurstSkillUses() {

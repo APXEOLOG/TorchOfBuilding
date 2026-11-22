@@ -47,5 +47,10 @@ tob::SkillDpsResult skillWith(const std::string& skill, std::initializer_list<co
 // Test Bolt with Test Elixir in the second slot (the Scent Bottle with the Test_Sage trait) and Timid in the third.
 tob::SkillDpsResult elixirWith(std::initializer_list<const char*> lines, const nlohmann::json& ingredients,
                                bool sage = true, bool curse = false);
+// The result's Sheet row of that name, null when the Sheet leaves it out.
+inline const tob::SheetStat* sheetRow(const tob::SkillDpsResult& r, std::string_view name) {
+    const auto it = std::ranges::find_if(r.sheet, [&](const tob::SheetStat& s) { return s.name == name; });
+    return it == r.sheet.end() ? nullptr : &*it;
+}
 
 } // namespace buildtest

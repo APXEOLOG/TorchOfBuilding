@@ -640,6 +640,84 @@ TEST_CASE("Gale Slash: Mobility falloff, damage per Attack Speed, Wind Wake and 
     CHECK(dominant.dps / always.dps == Approx((2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (2.0 + 2.0 + 3.0 * 1.6)));
 }
 
+TEST_CASE("Sheet: Multistrike, Triple Damage, Movement Speed and Skill Area rows, only when the build uses them") {
+    // Owner, 2026-11-22: Multistrike after the speed rows; Triple Damage after Double; Movement Speed and Skill Area on
+    // the Other tab (the game's Adventure section), each only when a damage line reads it.
+    const SkillDpsResult plain = withLines({});
+    for (const char* name : {"Multistrike Chance", "Multistrike Increment", "Triple Damage Chance", "Movement Speed Bonus",
+                             "Skill Area Bonus"})
+        CHECK_FALSE(sheetRow(plain, name));
+
+    const SkillDpsResult ms = withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
+                                         "Multistrikes deal 6% increasing damage", "+50% additional Multistrike damage increment",
+                                         "+1 initial Multistrike Count",
+                                         "+10% Attack Speed for this skill for every attack made during Multistrike",
+                                         "+10% additional Attack Speed when performing Multistrikes",
+                                         "+25% chance to deal Triple Damage"});
+    const SheetStat* chance = sheetRow(ms, "Multistrike Chance");
+    REQUIRE(chance);
+    CHECK(chance->group == "Damage");
+    CHECK(chance->value == "150%");
+    REQUIRE(chance->sources.size() == 1);
+    CHECK(chance->sources[0].value == "+150%");
+    // The increments add, the additional one multiplies them: (10 + 6) x 1.5 = 24%.
+    const SheetStat* increment = sheetRow(ms, "Multistrike Increment");
+    REQUIRE(increment);
+    CHECK(increment->value == "24%");
+    CHECK(increment->sources.size() == 3);
+    CHECK(increment->sources.back().value == "+50% additional");
+    REQUIRE(sheetRow(ms, "Initial Multistrike Count"));
+    CHECK(sheetRow(ms, "Initial Multistrike Count")->value == "1");
+    // The built-in +20% and the line's +10%.
+    REQUIRE(sheetRow(ms, "Multistrike Attack Speed Bonus"));
+    CHECK(sheetRow(ms, "Multistrike Attack Speed Bonus")->value == "30%");
+    REQUIRE(sheetRow(ms, "Multistrike Attack Speed Additional Bonus"));
+    CHECK(sheetRow(ms, "Multistrike Attack Speed Additional Bonus")->value == "10%");
+    REQUIRE(sheetRow(ms, "Triple Damage Chance"));
+    CHECK(sheetRow(ms, "Triple Damage Chance")->value == "25%");
+    // In the game's order: Multistrike after the speed rows, Triple after Double Damage's place.
+    auto at = [&](const char* name) { return std::ranges::find_if(ms.sheet, [&](const SheetStat& s) { return s.name == name; }); };
+    CHECK(at("Attacks per second") < at("Multistrike Chance"));
+    CHECK(at("Multistrike Chance") < at("Attack Critical Strike Chance"));
+    // Only the built-in +20%: no row for the extra attacks' speed.
+    CHECK_FALSE(sheetRow(withLines({"+100% Multistrike Chance"}), "Multistrike Attack Speed Bonus"));
+    // No Multistrike while moving: no rows.
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"+100% Multistrike Chance"}}});
+        build["config"]["flags_off"] = nlohmann::json::array({"standing still while attacking"});
+        CHECK_FALSE(sheetRow(calculateMainSkillDps(loadBuild(attackData(), build)), "Multistrike Chance"));
+    }
+
+    // Cat Dive: 0.36% a Movement Speed point at +100% Movement Speed is a 36% chance; it reads Movement Speed.
+    const SkillDpsResult dive = withLines({"+200% Multistrike Chance", "+100% Movement Speed",
+                                           "During Multistrike, there is a 0.36% chance for this attack to deal damage equal to "
+                                           "the Max Multistrike Count for every +1% Movement Speed you have"});
+    REQUIRE(sheetRow(dive, "Max Multistrike Count Chance"));
+    CHECK(sheetRow(dive, "Max Multistrike Count Chance")->value == "36%");
+    REQUIRE(sheetRow(dive, "Movement Speed Bonus"));
+    CHECK(sheetRow(dive, "Movement Speed Bonus")->group == "Other");
+    CHECK(sheetRow(dive, "Movement Speed Bonus")->value == "100%");
+
+    // Interest reads Movement Speed; the line alone does nothing, so no row.
+    CHECK_FALSE(sheetRow(withLines({"+100% Movement Speed"}), "Movement Speed Bonus"));
+    const SkillDpsResult interest = withLines({"36% of the increase/decrease on Movement Speed is also applied to additional "
+                                               "Attack Damage, up to +54% additional Attack Damage",
+                                               "+50% Movement Speed", "+20% additional Movement Speed"});
+    REQUIRE(sheetRow(interest, "Movement Speed Bonus"));
+    CHECK(sheetRow(interest, "Movement Speed Bonus")->value == "50%");
+    REQUIRE(sheetRow(interest, "Movement Speed Additional Bonus"));
+    CHECK(sheetRow(interest, "Movement Speed Additional Bonus")->value == "20%");
+
+    // Rampage reads Skill Area for a Slash-Strike skill.
+    const char* rampage = "29% of the bonuses and additional bonuses to Skill Area is also applied to the skill's additional Steep Strike Damage";
+    CHECK_FALSE(sheetRow(skillWith("Test Slash", {"+15% Skill Area"}), "Skill Area Bonus"));
+    const SkillDpsResult area = skillWith("Test Slash", {rampage, "+15% Skill Area"});
+    REQUIRE(sheetRow(area, "Skill Area Bonus"));
+    CHECK(sheetRow(area, "Skill Area Bonus")->group == "Other");
+    CHECK(sheetRow(area, "Skill Area Bonus")->value == "15%");
+}
+
 TEST_CASE("Sheet: Critical Strike Chance past 100% shows the uncapped chance in brackets, as the game's sheet") {
     const SkillDpsResult high = withLines({"+2000% Critical Strike Rating"});
     const SheetStat* capped = sheetRow(high, "Attack Critical Strike Chance");

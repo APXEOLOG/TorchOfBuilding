@@ -75,6 +75,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         r.sheet.push_back({group, name, value, {}});
         return r.sheet.back();
     };
+    SheetRows w{r.sheet};   // the sections in functions of their own (below)
     // Lists the sources and returns the total of their values (Base and Increased add).
     auto sources = [&](SheetStat& row, ModType type, std::initializer_list<std::string_view> stats, const EvalContext& c,
                        bool percent, const Filter& only = {}) {
@@ -196,6 +197,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
     bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx,
              [](const Mod& m) { return m.source != kAttackSpeedFalloffSource; });
     additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);
+    if (s.tags & bit(SkillTag::Attack)) sheetMultistrike(w);
     {
         // Past the cap the game's sheet shows both: "100% (107%)" (as Vendetta's row).
         const bool over = r.critChanceUncapped > constants::kMaxCritChance && !flagSet("GuaranteedCrit") && !flagSet("CannotCrit");
@@ -220,6 +222,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
             bonusRow("Damage", std::format("{} Penetration", toString(t)), ModType::Base, {"Penetration"}, typedCtx(t));
     bonusRow("Damage", "Armor DMG Mitigation Penetration", ModType::Base, {"ArmorPenetration"}, typed);
     bonusRow("Damage", "Double Damage Chance", ModType::Base, {"DoubleDamageChance"}, ctx);
+    bonusRow("Damage", "Triple Damage Chance", ModType::Base, {"TripleDamageChance"}, ctx);   // rolled before Double Damage
     if (s.tags & bit(SkillTag::SlashStrike))
         bonusRow("Damage", "Steep Strike Chance", ModType::Base, {"SteepStrikeChance"}, ctx);
     {
@@ -241,6 +244,11 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         SheetStat& row = add("Damage", "Max Tangle Quantity", num(r.tangles, 0));
         row.sources.push_back({"Base", num(kBaseMaxTangles, 0)});
         sources(row, ModType::Base, {"MaxTangle"}, ctx, false);
+        // As tangleCount reads it: no limit with I Am the Ultimate One or on minions.
+        if (!build.tanglesAlwaysAttach && !(flagSet("TangleOnMinions") && cfg.flag("has minions"))) {
+            SheetStat& attach = add("Damage", "Additional Tangle Attach Quantity", "");
+            attach.value = num(sources(attach, ModType::Base, {"TangleAttach"}, ctx, false), 0);
+        }
     }
 
     // Defense and Other: only what a damage line reads.
@@ -254,12 +262,8 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         bonusRow("Defense", "Attack Block Chance", ModType::Base, {"AttackBlock"}, ctx);
         bonusRow("Defense", "Spell Block Chance", ModType::Base, {"SpellBlock"}, ctx);
     }
-    if (!build.buffUptimes.empty()) {   // they set the uptime of timed buffs
-        bonusRow("Other", "Skill Effect Duration", ModType::Increased, {"SkillEffectDuration"}, ctx);
-        bonusRow("Other", "Cooldown Recovery Speed", ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
-    }
-    if (readsSealedMana)
-        bonusRow("Other", "Sealed Mana Compensation", ModType::Increased, {"SealedManaCompensation"}, ctx);
+    sheetAdventure(w, readsSealedMana);
+    sheetBattle(w);
 
     // Immolating World's trigger (Mia's dummy runs, 2026-10-29): its interval in frames, and how far the character's
     // own total Cast Speed is from the breakpoints either side. Frames for hand casts and attacks are untested.
@@ -297,6 +301,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         additionalRow(engineOnly, "Enemy Critical Strike Damage taken", {"CritDamageTaken"}, typed);
     if (flagSet("InflictFrostbite") || cfg.flag("frostbitten"))
         bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
+    sheetEngineOnly(w, engineOnly);
     if (tenacity > 0) {
         SheetStat& row = add(engineOnly, "Max Tenacity Blessing", num(fixedMax ? fixedMax->value : maxTenacity + base("AdditionalTenacityBlessing"), 0));
         row.sources.push_back({"Base", num(kBaseMaxBlessings, 0)});
@@ -418,6 +423,159 @@ TOB_NOINLINE void CalcContext::fillSheet() {
             kept.push_back(row);
     }
     r.sheet = std::move(kept);
+}
+
+bool CalcContext::appliesStat(std::string_view stat) {
+    return std::ranges::any_of(db.mods(), [&](const Mod& m) { return m.stat == stat && db.applies(m, ctx); });
+}
+
+bool CalcContext::appliedLineReads(std::string_view name) {
+    return std::ranges::any_of(db.mods(), [&](const Mod& m) {
+        const bool per = m.per && m.per->var.find(name) != std::string::npos;
+        const bool condition = std::ranges::any_of(m.conditions, [&](const Condition& c) { return c.var.find(name) != std::string::npos; });
+        return (per || condition) && db.applies(m, ctx);
+    });
+}
+
+// Multistrike (owner, 2026-11-22: after the speed rows), as multistrike() reads it: its chance, the increment, the counts
+// a chain starts at, the extra attacks' speed and Cat Dive's max-count chance. Only when the skill Multistrikes.
+TOB_NOINLINE void CalcContext::sheetMultistrike(SheetRows& w) {
+    if (msChance <= 0.0) return;
+    const std::string group = "Damage";
+    {
+        SheetStat& row = w.add(group, "Multistrike Chance", SheetRows::pct(msChance * 100.0));
+        w.sources(row, db, ModType::Base, {"MultistrikeChance"}, ctx, true);
+    }
+    {
+        // The increments add; an additional increment multiplies their sum (owner's sheet: talent +16 and slate +32 = 48%).
+        SheetStat& row = w.add(group, "Multistrike Increment", SheetRows::pct(increment * 100.0));
+        w.sources(row, db, ModType::Base, {"MultistrikeIncrement"}, ctx, true);
+        w.sources(row, db, ModType::Additional, {"MultistrikeIncrement"}, ctx, true);
+    }
+    {
+        SheetStat& row = w.add(group, "Initial Multistrike Count", "");
+        row.value = std::format("{:.0f}", std::max(0.0, std::floor(w.sources(row, db, ModType::Base, {"MultistrikeInitialCount"}, ctx, false))));
+    }
+    {
+        // The extra attacks' increased Attack Speed: the built-in +20% and the lines that add to it (extraTime).
+        SheetStat& row = w.add(group, "Multistrike Attack Speed Bonus", "");
+        row.sources.push_back({"Base", std::format("{:+g}%", kMultistrikeAttackSpeed)});
+        row.value = SheetRows::pct(kMultistrikeAttackSpeed + w.sources(row, db, ModType::Base, {"MultistrikeAttackSpeed"}, ctx, true));
+    }
+    w.additional(group, "Multistrike Attack Speed Additional Bonus", db, {"MultistrikeAttackSpeed"}, ctx);
+    if (const double per = base("MultistrikeMaxCountChance"); per > 0.0) {
+        // Cat Dive: a chance a Movement Speed point that an extra attack deals the chain's last count's damage.
+        SheetStat& row = w.add(group, "Max Multistrike Count Chance",
+                               SheetRows::pct(std::clamp(per * movementSpeed / 100.0, 0.0, 1.0) * 100.0));
+        for (const auto& x : db.contributions(ModType::Base, {"MultistrikeMaxCountChance"}, ctx))
+            row.sources.push_back({x.mod->source, std::format("{:g}% for every 1% Movement Speed", x.value)});
+        row.sources.push_back({"Movement Speed", SheetRows::pct(movementSpeed)});
+    }
+}
+
+// The in-game sheet's Other tab, Adventure section, in its order. Each row only when a damage line reads it.
+TOB_NOINLINE void CalcContext::sheetAdventure(SheetRows& w, bool readsSealedMana) {
+    const std::string group = "Other";
+    // Movement Speed: Cat Dive, Interest's and Wind Rhythm's shares, Rhythm's metres moved, "per % Movement Speed" lines.
+    const bool rhythm = appliesStat("RhythmMoveDamage") && base("TriggerEvery") > 0.0 && cfg.flag("skill triggered") &&
+                        !cfg.flag("standing still while attacking");
+    if (rhythm || (msChance > 0.0 && base("MultistrikeMaxCountChance") > 0.0) || appliesStat("MovementSpeedAttackDamageShare") ||
+        appliesStat("MovementSpeedAttackSpeedShare") || appliedLineReads("movement speed")) {
+        w.bonus(group, "Movement Speed Bonus", db, ModType::Increased, {"MovementSpeed"}, ctx);
+        w.additional(group, "Movement Speed Additional Bonus", db, {"MovementSpeed"}, ctx);
+    }
+    if (!build.buffUptimes.empty()) {   // they set the uptime of timed buffs
+        w.bonus(group, "Skill Effect Duration", db, ModType::Increased, {"SkillEffectDuration"}, ctx);
+        w.bonus(group, "Cooldown Recovery Speed", db, ModType::Increased, {"CooldownRecoverySpeed"}, ctx);
+    }
+    // Skill Area: Rampage's share as Steep Strike damage, Undersea Ballad's Tide Effect, "per % Skill Area" lines.
+    if (((s.tags & bit(SkillTag::SlashStrike)) && base("SkillAreaToSteepStrike") > 0.0) || appliesStat("UnderseaBallad") ||
+        appliedLineReads("skill area")) {
+        w.bonus(group, "Skill Area Bonus", db, ModType::Increased, {"SkillArea"}, ctx);
+        w.additional(group, "Skill Area Additional Bonus", db, {"SkillArea"}, ctx);
+    }
+    if (readsSealedMana) w.bonus(group, "Sealed Mana Compensation", db, ModType::Increased, {"SealedManaCompensation"}, ctx);
+}
+
+// The Other tab's Battle section: the chance to inflict each damaging ailment (as the game's Frostbite Chance), and Max
+// Sentry Quantity for a Sentry skill (the game lists its troop and Magus caps there).
+TOB_NOINLINE void CalcContext::sheetBattle(SheetRows& w) {
+    const std::string group = "Other";
+    for (const auto& [name, label] : {std::pair{"ignite", "Ignite Chance"}, {"wilt", "Wilt Chance"}, {"trauma", "Trauma Chance"}}) {
+        if (groupSum("AilmentChance", name) <= 0.0) continue;
+        SheetStat& row = w.add(group, label, "");
+        const std::string g = name;
+        row.value = SheetRows::pct(w.sources(row, db, ModType::Base, {"AilmentChance"}, ctx, true, [&g](const Mod& m) { return m.group == g; }));
+    }
+    if (sentry) {
+        const double card = std::max(1.0, s.sentry.baseQuantity);
+        SheetStat& row = w.add(group, "Max Sentry Quantity", "");
+        row.sources.push_back({"Base", std::format("{:g}", card)});
+        row.value = std::format("{:g}", card + w.sources(row, db, ModType::Base, {"MaxSentryQuantity"}, ctx, false));
+    }
+}
+
+// Not on the in-game sheet: the damage-over-time and ailment bonuses (with the contexts Ailments.cpp sums them in),
+// Affliction, Reaping Recovery Speed and Numbed Effect. Each only when the build has the mechanic.
+TOB_NOINLINE void CalcContext::sheetEngineOnly(SheetRows& w, const std::string& group) {
+    // The ailments that deal damage here, and their types; ailments are not Spell damage (Ailments.cpp).
+    EvalContext ailmentCtx = ctx;
+    ailmentCtx.damageTypes = 0;
+    ailmentCtx.skillTags &= ~bit(SkillTag::Spell);
+    std::vector<const AilmentDef*> dealt;
+    for (const AilmentDef& a : kAilments)
+        if (std::ranges::any_of(r.ailments, [&](const AilmentDps& x) { return x.name == a.name; })) {
+            dealt.push_back(&a);
+            ailmentCtx.damageTypes |= bit(a.type);
+        }
+    if (s.dotPerSecond > 0.0 || !dealt.empty()) {
+        EvalContext dotCtx = s.dotPerSecond > 0.0 ? ctx : ailmentCtx;
+        dotCtx.damageTypes = (s.dotPerSecond > 0.0 ? bit(s.damageType) : 0) | ailmentCtx.damageTypes;
+        w.bonus(group, "Damage over Time Bonus", db, ModType::Increased, {"DotDamage"}, dotCtx);
+        w.additional(group, "Additional Damage over Time", db, {"DotDamage"}, dotCtx);
+    }
+    if (!dealt.empty()) {
+        w.bonus(group, "Ailment Damage Bonus", db, ModType::Increased, {"AilmentDamage"}, ailmentCtx);
+        w.additional(group, "Additional Ailment Damage", db, {"AilmentDamage"}, ailmentCtx);
+        for (const AilmentDef* a : dealt) {
+            EvalContext c = ailmentCtx;
+            c.damageTypes = bit(a->type);
+            std::string label = a->name;
+            label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+            w.bonus(group, label + " Damage Bonus", db, ModType::Increased, {a->damageStat}, c);
+            w.additional(group, "Additional " + label + " Damage", db, {a->damageStat}, c);
+        }
+    }
+    if (const double rate = base("AfflictionPerSecond"); rate > 0.0 || cfg.var("affliction")) {
+        w.bonus(group, "Affliction Effect", db, ModType::Increased, {"AfflictionEffect"}, ctx);
+        w.additional(group, "Additional Affliction Effect", db, {"AfflictionEffect"}, ctx);
+        if (rate > 0.0) {
+            SheetStat& row = w.add(group, "Affliction gained a second", "");
+            row.value = std::format("{:g}", w.sources(row, db, ModType::Base, {"AfflictionPerSecond"}, ctx, false));
+        }
+    }
+    if (hasReaping) {
+        w.bonus(group, "Reaping Recovery Speed", db, ModType::Increased, {"ReapingRecoverySpeed"}, ctx);
+        w.additional(group, "Reaping Recovery Speed Additional Bonus", db, {"ReapingRecoverySpeed"}, ctx);
+    }
+    if (ailments.contains("Numbed")) {
+        w.bonus(group, "Numbed Effect", db, ModType::Increased, {"NumbedEffect"}, ctx);
+        w.additional(group, "Additional Numbed Effect", db, {"NumbedEffect"}, ctx);
+    }
+    // Each Empower skill whose buff reaches the main skill, its effect as ModDB::effectScale reads it (the main skill's
+    // context named after the Empower skill).
+    std::vector<std::string> empowers;
+    for (const Mod& m : db.mods())
+        if (m.effectStat == "EmpowerEffect" && m.stat != m.effectStat && !m.effectScope.empty() && db.applies(m, ctx) &&
+            std::ranges::find(empowers, m.effectScope) == empowers.end())
+            empowers.push_back(m.effectScope);
+    for (const std::string& skill : empowers) {
+        EvalContext c = ctx;
+        c.skillName = skill;
+        c.damageTypes = 0;
+        w.bonus(group, "Empower Effect: " + skill, db, ModType::Increased, {"EmpowerEffect"}, c);
+        w.additional(group, "Additional Empower Effect: " + skill, db, {"EmpowerEffect"}, c);
+    }
 }
 
 } // namespace tob::calc

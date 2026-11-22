@@ -294,6 +294,11 @@ struct SkillDpsResult {
     double cappedWindows = 0.0;     // share of 0.2 s windows over the damage cap (Config "damage cap per window")
     double unfiredBolts = 0.0;
     double multistrikeAttacks = 1.0;     // expected attacks per Multistrike chain (1 = no Multistrike)
+    double demolisherEvery = 0.0;        // seconds between Demolisher Charges gained (0: none)
+    // Event Activation Media (SkillDps.cpp mediumEvents): this skill's own events a second for each Medium a buff or curse
+    // sits on, and whether one of those came further apart than its cooldown (Full DPS then pools every part's events).
+    std::map<std::string, double> mediumEventRates;
+    bool mediumEventsShort = false;
     double spellBurstsPerSecond = 0.0;   // activations; each casts the spell Max Spell Burst times
     double spellBurstCasts = 0.0;        // casts per activation
     // For the Dummy, which places the casts you make and bursts every `castsPerBurst`-th (0: no Spell Burst): a burst

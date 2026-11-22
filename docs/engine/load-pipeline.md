@@ -76,6 +76,7 @@ outside the steps read and write (`loadWeaponItem`, `loadTroops`, ...) is not al
 - `coldPulseTrait` (Hero.cpp): writes Config "cold pulse hits recently"; b.coldPulse, b.externalAilments; reads mods (every line-adding step before it). after `realMainSkill` (realMain); `skillSlots` (skills)
 - `rehansAnger` (Hero.cpp): writes b.burst, b.burstTriggers; reads mods (every line-adding step before it). after `empowerUptime` (b.main); `realMainSkill` (realMain); `skillSlots` (skills)
 - `focusStrikeSkills` (Skills.cpp): writes b.focusStrikes, b.main; reads mods (every line-adding step before it). after `empowerUptime` (b.main); `passiveSkills` (FocusPassive, focusPassives); `realMainSkill` (realMain); `skillSlots` (skills)
+- `instructions` (Skills.cpp, 2026-11-22; runs after `fullDpsNumbed`): writes Config "instructions per trigger"; mods (lines); b.lines; reads mods, and loads and calculates each skill on Activation Medium: Critical Strike / Channel (not in those passes: "instructions_only"). after every line-adding step
 - `spellBurstSkillUses` (Skills.cpp): writes b.otherSkillUses; reads mods (every line-adding step before it). after `focusStrikeSkills` (b.main); `realMainSkill` (realMain); `skillSlots` (skills)
 - `recentlyLines` (Config.cpp): writes Config "auras", "moving while attacking"; reads mods (every line-adding step before it). after `situationFlags` (Config standing still while attacking); `auraCount` (aurasSet); `skillSlots` (skills)
 - `dualWielding` (Config.cpp): writes Config "dual wielding"

@@ -81,6 +81,7 @@ struct LoadContext {
         // (casts a second; 0: no cast animation, cast_animation_owner.json).
         bool handCast = false;
         double cardCastSpeed = 0.0;
+        std::string medium;   // the Activation Medium in its first support slot, if any (SkillDps renews event Media)
     };
 
     struct FocusPassive {
@@ -136,6 +137,8 @@ struct LoadContext {
     void spellBurstSkillUses();
     void fullDpsNumbed();
     void intervalMedium();
+    void stillAttackWillpower(nlohmann::json& supports);
+    void instructions();
     EmpowerBuff readEmpower(const nlohmann::json& card, int level, const std::string& name, TagMask tags);
     void handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports);
 

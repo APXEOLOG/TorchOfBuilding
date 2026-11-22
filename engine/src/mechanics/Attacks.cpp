@@ -558,6 +558,7 @@ SkillDpsResult CalcContext::comboAttack() {
         chainDamage += stageDamage[i];
     }
     r.castsPerSecond = chainTime > 0 ? chainAttacks / chainTime : 0.0;
+    if (msChance > 0.0) r.multistrikeAttacks = 1.0 + msChance;   // attacks per chain, as for other attacks
     r.averageHit = chainAttacks > 0 ? chainDamage / chainAttacks / (r.hitsPerCast * r.tangles) : 0.0;
     r.hitDps = r.dps;
     // Every hit of every stage rolls for ailments.
@@ -658,6 +659,7 @@ void CalcContext::attackParts() {
     double demoShare = 0.0, demoScale = 1.0;
     if (const double interval = base("DemolisherInterval"); interval > 0.0 && attacksPerSecond > 0.0) {
         const double restore = interval / demolisherSpeed();
+        r.demolisherEvery = restore;
         demoShare = demolisherShare(restore, cycleAttacks / attacksPerSecond, released);
         Config demoCfg = cfg;
         demoCfg.flags["consuming demolisher charge"] = true;

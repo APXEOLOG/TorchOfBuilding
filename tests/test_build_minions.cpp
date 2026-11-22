@@ -555,6 +555,14 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
         rock["config"]["vars"]["enemy count"] = 1.0;
         CHECK(elite == Approx(calculateMainSkillDps(loadBuild(data, rock)).dps * (1.0 + 0.3 * 6.0 / cycle) / (1.0 + 0.06 * 6.0 / cycle)));
     }
+    // The Sheet's Empower Skill Effect (owner, 2026-11-22: not on the in-game sheet), for a Magus with an Empower Skill.
+    {
+        const SkillDpsResult empowered = magus("Summon Rock Magus", 100.0, {"Spirit Magi +30% additional Empower Skill Effect"});
+        REQUIRE(sheetRow(empowered, "Additional Empower Skill Effect"));
+        CHECK(sheetRow(empowered, "Additional Empower Skill Effect")->value == "30%");
+        CHECK(sheetRow(empowered, "Additional Empower Skill Effect")->group == "Not on the in-game sheet");
+        CHECK_FALSE(sheetRow(magus("Summon Rock Magus", 100.0), "Additional Empower Skill Effect"));
+    }
     // Fire: Blazing Spin's Persistent damage for the 6 s of each cycle.
     CHECK(said(magus("Summon Fire Magus", 100.0), "Blazing Spin: 136% of Base Damage a second"));
 
@@ -770,6 +778,16 @@ TEST_CASE("Overload's speed and damage come together: the troops' average is its
     CHECK(up == Approx(4.0 / 15.0).epsilon(0.02));
     CHECK(dps(true, 1.0) / dps(true, 0.0) == Approx(1.6 * 11 / 9));
     CHECK(dps(true, std::nullopt) == Approx((1.0 - up) * dps(true, 0.0) + up * dps(true, 1.0)));
+    // The Sheet's Overload Effect (owner, 2026-11-22: not on the in-game sheet), only with Overload's damage.
+    nlohmann::json build = {{"name", "troops"}, {"items", nlohmann::json::array()},
+                            {"skills", {{"main", "Summon Machine Guard"}, {"active", nlohmann::json::array()}}}};
+    build["skills"]["active"].push_back({{"name", "Summon Machine Guard"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+30% Overload Effect"}}});
+    CHECK_FALSE(sheetRow(calculateMainSkillDps(loadBuild(data, build)), "Overload Effect"));
+    build["items"][0]["lines"].push_back("Overload grants +60% additional damage");
+    const SkillDpsResult overload = calculateMainSkillDps(loadBuild(data, build));
+    REQUIRE(sheetRow(overload, "Overload Effect"));
+    CHECK(sheetRow(overload, "Overload Effect")->value == "30%");
 }
 
 TEST_CASE("Command through the fight: the troops' DPS is the average at each moment's Command (owner, 2026-11-10)") {

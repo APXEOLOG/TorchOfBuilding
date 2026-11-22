@@ -894,6 +894,19 @@ void CalcContext::troopSheet() {
             c.damageTypes = bit(s.minions.skills.front().damageType);
             w.additional(engineOnly, "Enemy damage taken", troopDb, {"DamageTaken", "HitDamageTaken"}, c);
         }
+        // Overload's "+60% additional damage" takes Overload Effect and Empower Effect bonuses (troopOverload); a Magus'
+        // Empower Skill buff takes the Magi's Empower Skill Effect (troopRotation).
+        if (base("OverloadGrantsDamage") > 0.0) {
+            w.bonus(engineOnly, "Overload Effect", db, ModType::Increased, {"OverloadEffect", "EmpowerEffect"}, ctx);
+            w.additional(engineOnly, "Additional Overload Effect", db, {"OverloadEffect", "EmpowerEffect"}, ctx);
+        }
+        if (magus)
+            for (std::size_t i = 0; i < n; ++i)
+                if (s.minions.skills[i].empower && perSecond[i] > 0.0) {
+                    w.bonus(engineOnly, "Empower Skill Effect", troopDb, ModType::Increased, {"EmpowerEffect"}, skillCtx(s.minions.skills[i]));
+                    w.additional(engineOnly, "Additional Empower Skill Effect", troopDb, {"EmpowerEffect"}, skillCtx(s.minions.skills[i]));
+                    break;
+                }
         const auto made = build.skillLevelMakeup.find(s.name);
         if (const auto level = build.skillLevels.find(s.name); made != build.skillLevelMakeup.end() && level != build.skillLevels.end()) {
             SheetStat& row = w.add(engineOnly, "Skill Level: " + s.name, num(level->second, 0));

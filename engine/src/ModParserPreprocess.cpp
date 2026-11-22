@@ -465,6 +465,17 @@ TOB_NOINLINE void rewriteTriggerLines(std::string& s, ParseResult& result) {
     // use, owner 2026-10-30); read before the interval is taken off.
     static const Re kSentryDemolisher = re(R"(^gains demolisher charge when using sentry skills\. interval: ([\d.]+) ?s$)");
     s = rxReplace(s, kSentryDemolisher, "sentry demolisher interval $1");
+    // Activation Media whose interval is the trigger's rate (owner, 2026-11-22): Root Attack uses the skill every interval
+    // (as Start and Root fire on theirs), Wind Rhythm on its cooldown; Critical Strike sends Instructions at most once an
+    // interval. Read before the interval is taken off.
+    static const Re kRootAttack = re(
+        R"(^automatically attempts to use a supported attack skill on the closest enemy when stopping moving\. interval: ?([\d.]+) ?s$)");
+    s = rxReplace(s, kRootAttack, "triggers the supported skill every $1 s");
+    static const Re kWindRhythm = re(R"(^always attempts to trigger the supported skill on the closest enemy within [\d.]+ ?m\. cooldown: ?([\d.]+) ?s$)");
+    s = rxReplace(s, kWindRhythm, "trigger cooldown $1");
+    static const Re kCritInstruction = re(
+        R"(^when the supported skill lands a critical strike, sends (\d+) instruction(?:\(s\)|s)?\. interval: ?([\d.]+) ?s\.?$)");
+    s = rxReplace(s, kCritInstruction, "instructions on crit $1 interval $2");
     // A gear trigger keeps its interval as a cooldown: "Triggers Lv. 20 Fearless Warcry when hitting an enemy. Interval: 8s".
     static const Re kTriggerInterval = re(R"(^((?:\+?[\d.]+% chance to )?triggers? lv\. \d+ .+?)\. interval: ?([\d.]+) ?s\.?$)");
     s = rxReplace(s, kTriggerInterval, "$1. cooldown: $2s");

@@ -635,6 +635,13 @@ struct CalcContext {
     // --- Sheet.cpp ------------------------------------------------------------------------------------------
     void fillSheet();
     void spellSheetRanges();   // r.sheetRanges for a spell
+    // fillSheet's sections, each at its place in the in-game sheet's order; each writes only what the build uses.
+    void sheetMultistrike(SheetRows& w);   // Damage, after the speed rows
+    void sheetAdventure(SheetRows& w, bool readsSealedMana);   // Other: Movement Speed, Duration, CDR, Skill Area, Sealed Mana
+    void sheetBattle(SheetRows& w);        // Other: ailment chances, Max Sentry Quantity
+    void sheetEngineOnly(SheetRows& w, const std::string& group);   // DoT, ailment, Affliction, Reaping and Numbed rows
+    bool appliedLineReads(std::string_view name);   // an applied line's "per" or condition names a var with this in it
+    bool appliesStat(std::string_view stat);   // an applied line has this stat
 };
 
 } // namespace tob::calc

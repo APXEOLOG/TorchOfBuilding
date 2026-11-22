@@ -43,6 +43,7 @@ struct MainSkill {
     bool spellTangle = false;       // supported by Spell Tangle: cast as Tangles too, which sit on minions
     bool autoCast = false;          // cast by an Activation Medium (not Still Attack / Motionless), not by hand
     bool triggerCanBurst = false;   // its medium (Burst Activation) still lets it activate Spell Burst
+    std::string medium;             // the Activation Medium it is slotted on, if any
 
     // Attacks: one entry per hit component ("Icy Lances: Deals 407% Weapon Attack Damage"). Conversions are mods
     // ("ConvertDamage"), from the card like any other line.
@@ -285,6 +286,7 @@ struct BuildState {
         By by = By::Hand;               // slotted with no Activation Medium, slotted on one, or a gear or talent line's trigger
         double triggerCooldown = 0.0;   // a triggering line's "Cooldown: N s" (0: none)
         double cardCastSpeed = 0.0;     // a hand cast's animation: the card's Cast Speed (0: none)
+        std::string medium;             // the Activation Medium it is slotted on, if any
     };
     std::vector<CurseTiming> curseTimings;
     // Tangles attach to a target once each by default; I Am the Ultimate One lets every Tangle attach (owner).
@@ -317,6 +319,7 @@ struct BuildState {
         // a time; the app's uptime does not count the cast (owner, 2026-11-10: dummy only).
         bool handCast = false;
         double castSeconds = 0.0;
+        std::string medium;   // the Activation Medium it is slotted on, if any (SkillDps renews event Media)
     };
     std::vector<BuffUptime> buffUptimes;
     std::optional<CommandGains> command;   // with Synthetic Troops, unless the Config sets Command
