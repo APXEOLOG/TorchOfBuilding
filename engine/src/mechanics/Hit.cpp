@@ -344,6 +344,7 @@ void CalcContext::spellCrit() {
     const double flatCrit = ((s.tags & bit(SkillTag::Spell)) ? kBaseSpellCritRating : 0.0) + base("CritRating");
     const double critRating = flatCrit * (1.0 + db.sum(ModType::Increased, {"CritRating"}, ctx) / 100.0) *
                               db.more({"CritRating"}, ctx);
+    r.critChanceUncapped = std::max(0.0, critRating * constants::kCritChancePerRating);
     r.critChance = std::clamp(critRating * constants::kCritChancePerRating, 0.0, constants::kMaxCritChance);
     // Lucky (tlidb): the check is rolled twice and the better result is kept; Unlucky the worse (owner).
     r.critChance = luckyCrit(r.critChance);

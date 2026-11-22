@@ -639,3 +639,22 @@ TEST_CASE("Gale Slash: Mobility falloff, damage per Attack Speed, Wind Wake and 
                                                                    "supported skill. Each skill cast can only trigger this effect once"});
     CHECK(dominant.dps / always.dps == Approx((2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (2.0 + 2.0 + 3.0 * 1.6)));
 }
+
+TEST_CASE("Sheet: Critical Strike Chance past 100% shows the uncapped chance in brackets, as the game's sheet") {
+    const SkillDpsResult high = withLines({"+2000% Critical Strike Rating"});
+    const SheetStat* capped = sheetRow(high, "Attack Critical Strike Chance");
+    REQUIRE(capped);
+    INFO(capped->value);
+    CHECK(capped->value.starts_with("100"));
+    CHECK(capped->value.find(" (") != std::string::npos);
+    const SkillDpsResult low = withLines({});
+    const SheetStat* plain = sheetRow(low, "Attack Critical Strike Chance");
+    REQUIRE(plain);
+    CHECK(plain->value.find('(') == std::string::npos);
+    // A spell's row too.
+    const SkillDpsResult bolt = skillWith("Test Bolt", {"+5000% Critical Strike Rating"});
+    const SheetStat* spell = sheetRow(bolt, "Spell Critical Strike Chance");
+    REQUIRE(spell);
+    INFO(spell->value);
+    CHECK(spell->value.find(" (") != std::string::npos);
+}

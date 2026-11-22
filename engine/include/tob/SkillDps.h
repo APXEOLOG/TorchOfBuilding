@@ -270,6 +270,7 @@ struct SkillDpsResult {
     double projectiles = 1.0;       // whole projectiles per cast or attack
     double actionsPerSecond = 0.0;  // casts or attacks landing a second, Spell Burst casts included (0: castsPerSecond)
     double critChance = 0.0;
+    double critChanceUncapped = 0.0;   // the rating's chance before the 100% cap (the sheet's "100% (107%)"; 0 if not read)
     // A hit's damage range as a share of its middle: (max - min) / (max + min) (spells: the card's base plus added
     // damage; attacks: the main hand's damage of each type after that type's multipliers), "additional Min / Max
     // Damage" in. The Dummy simulator rolls hits within it.

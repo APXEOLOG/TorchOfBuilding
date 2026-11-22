@@ -218,8 +218,10 @@ auto CalcContext::strike(bool log) -> Strike {
         const double spread = rangeHi + rangeLo > 0.0 ? std::clamp((rangeHi - rangeLo) / (rangeHi + rangeLo), 0.0, 1.0) : 0.0;
         const double plainHit = hit;   // this hand's non-crit hit
         // Attacks start from the weapon's crit rating; global crit rating applies on top (confirmed).
-        double chance = std::clamp((w.critRating + db.sum(ModType::Base, {"CritRating"}, hctx)) * critInc * critMore * constants::kCritChancePerRating,
-                                   0.0, constants::kMaxCritChance);
+        const double uncapped =
+            std::max(0.0, (w.critRating + db.sum(ModType::Base, {"CritRating"}, hctx)) * critInc * critMore * constants::kCritChancePerRating);
+        if (&w == &weapons.front()) r.critChanceUncapped = uncapped;
+        double chance = std::min(uncapped, constants::kMaxCritChance);
         chance = luckyCrit(chance);
         if (flagSet("GuaranteedCrit")) chance = 1.0;
         if (flagSet("CannotCrit")) chance = 0.0;

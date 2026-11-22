@@ -197,7 +197,10 @@ TOB_NOINLINE void CalcContext::fillSheet() {
              [](const Mod& m) { return m.source != kAttackSpeedFalloffSource; });
     additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);
     {
-        SheetStat& row = add("Damage", kind + " Critical Strike Chance", num(r.critChance * 100.0, 2) + "%");
+        // Past the cap the game's sheet shows both: "100% (107%)" (as Vendetta's row).
+        const bool over = r.critChanceUncapped > constants::kMaxCritChance && !flagSet("GuaranteedCrit") && !flagSet("CannotCrit");
+        SheetStat& row = add("Damage", kind + " Critical Strike Chance",
+                             num(r.critChance * 100.0, 2) + "%" + (over ? " (" + num(r.critChanceUncapped * 100.0, 2) + "%)" : ""));
         if (spell) row.sources.push_back({"Skill base rating", num(kBaseSpellCritRating, 0)});
         sources(row, ModType::Base, {"CritRating"}, ctx, false);
     }

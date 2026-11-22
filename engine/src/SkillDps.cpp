@@ -373,6 +373,7 @@ void blendResults(SkillDpsResult& r, const SkillDpsResult& other, double share) 
     mix(r.deteriorationDps, other.deteriorationDps);
     mix(r.averageHit, other.averageHit);
     mix(r.critChance, other.critChance);
+    mix(r.critChanceUncapped, other.critChanceUncapped);
     if (r.ailments.size() == other.ailments.size())
         for (std::size_t i = 0; i < r.ailments.size(); ++i) mix(r.ailments[i].dps, other.ailments[i].dps);
     if (r.components.size() == other.components.size())
