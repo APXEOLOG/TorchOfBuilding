@@ -414,8 +414,167 @@ void checkTalentHoverWaits(const tob::GameData& game, const CraftData& data, con
     page.hide();
 }
 
+// The Pactspirit page's hover DPS (owner, 2026-11-22: as the Talent page's), on Youga Ultimate One with Witch of the
+// Night at level 4 and a Critical Strike Damage Micro Fate in her first node: each pick's lines worked out here.
+nlohmann::json pactHoverBuild(const nlohmann::json& youga) {
+    nlohmann::json b = youga;
+    nlohmann::json& witch = b["pactspirits"][1];
+    witch["level"] = 4;
+    witch["fates"]["0"] = {{"name", "Micro Fate: Critical Strike Damage"}, {"values", {13, 13}}};
+    return b;
+}
+
+void checkPactDpsLines(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga) {
+    nlohmann::json b = pactHoverBuild(youga);
+    PactEditor page(data.pactspirits, data.fates);
+    page.setDpsFunction([&game](const nlohmann::json& build) { return tob::buildDps(game, build); });
+    page.setBuild(&b);
+    using Part = PactEditor::Part;
+    const QString portrait = page.placeDpsText({1, Part::Portrait, 0}), node = page.placeDpsText({1, Part::Node, 0}),
+                  later = page.placeDpsText({1, Part::Node, 5}), major = page.placeDpsText({1, Part::Major, 0}),
+                  noUndetermined = page.placeDpsText({1, Part::Undetermined, 0});
+    page.select({1, Part::Portrait, 0});
+    const QString level = page.levelDpsText(6), sameLevel = page.levelDpsText(4), pact = page.pactDpsText("Dreamweaver"),
+                  samePact = page.pactDpsText("Witch of the Night");
+    page.select({1, Part::Node, 0});
+    const QString sameFate = page.fateDpsText("Micro Fate: Critical Strike Damage"), restore = page.fateDpsText(""),
+                  fate = page.fateDpsText("Micro Fate: Block Ratio");
+    page.select({1, Part::Undetermined, 0});
+    const QString variant = page.variantDpsText("1 Micro"), noVariant = page.variantDpsText("");
+    // An Undetermined Fate chosen as its dropdown does: removing it gives the +6% back; its empty extra slot takes a Fate.
+    QComboBox* box = page.findChild<QComboBox*>("undetermined");
+    box->setCurrentIndex(box->findData("1 Micro"));
+    const QString removeUndetermined = page.placeDpsText({1, Part::Undetermined, 0}),
+                  emptyExtra = page.placeDpsText({1, Part::Extra, 0});
+    page.select({1, Part::Extra, 0});
+    const QString extraFate = page.fateDpsText("Micro Fate: Critical Strike Damage");
+    std::printf("    pact hovers: portrait %s | node %s | major %s | level 6 %s | Dreamweaver %s | restore %s | Block Ratio %s"
+                " | 1 Micro %s | remove it %s | extra slot %s\n",
+                qPrintable(portrait), qPrintable(QString(node).replace('\n', " / ")), qPrintable(major), qPrintable(level),
+                qPrintable(pact), qPrintable(restore), qPrintable(fate), qPrintable(variant), qPrintable(removeUndetermined),
+                qPrintable(extraFate));
+    const QStringList nodeLines = node.split('\n');
+    check(portrait.startsWith("Removing this Pactspirit: -") && nodeLines.size() == 2 &&
+              nodeLines[0].startsWith("Deactivating it and the nodes after it: -") &&
+              nodeLines[1].startsWith("Restoring the original node: ") && nodeLines[1] == restore &&
+              later.startsWith("Deactivating it and the nodes after it: ") && !later.contains('\n') &&
+              major.startsWith("Deactivating it: ") && noUndetermined.isEmpty(),
+          "Pactspirit hovers: removing a Pactspirit, deactivating a node or the major node, restoring a node's own effect");
+    check(level.startsWith("Setting it to level 6: ") && sameLevel.isEmpty() && pact.startsWith("Putting it on this portrait: ") &&
+              samePact.isEmpty() && sameFate.isEmpty() && fate.startsWith("Putting it in this slot: ") &&
+              variant.startsWith("Choosing it: -") && noVariant.isEmpty() &&
+              removeUndetermined.startsWith("Removing the Undetermined Fate: +") && emptyExtra.isEmpty() &&
+              extraFate.startsWith("Putting it in this slot: +"),
+          "Pactspirit hovers: a level, a Pactspirit, a Fate and an Undetermined Fate offered show their DPS change; what "
+          "is already there shows none");
+}
+
+// The cards show at once with a slow DPS function, and their DPS lines come from the background: the board, a level
+// button and a Pactspirit inventory tile.
+void checkPactHoverCards(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga) {
+    nlohmann::json b = pactHoverBuild(youga);
+    PactEditor page(data.pactspirits, data.fates);
+    page.setDpsFunction([&game](const nlohmann::json& build) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        return tob::buildDps(game, build);
+    });
+    page.setBuild(&b);
+    page.resize(1600, 900);
+    page.show();
+    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+    using Part = PactEditor::Part;
+    QElapsedTimer clock;
+    clock.start();
+    const bool notYet = !page.askPlaceDps({1, Part::Node, 0}).has_value();
+    const qint64 askMs = clock.elapsed();
+    std::optional<QString> came;
+    while (!(came = page.askPlaceDps({1, Part::Node, 0})) && clock.elapsed() < 30000)
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+    check(notYet && askMs < 250 && came && *came == page.placeDpsText({1, Part::Node, 0}),
+          "a Pactspirit hover's DPS is worked out in the background, then kept for the build");
+    QWidget* card = nullptr;
+    auto cardDps = [&card] { return card ? card->property("dps").toString() : QString(); };
+    // Hovers a widget as a real pointer would and waits for the card's DPS lines.
+    auto hover = [&](QWidget* w, const std::function<void()>& send, const char* expect) {
+        w->setAttribute(Qt::WA_UnderMouse);
+        QElapsedTimer t;
+        t.start();
+        send();
+        const qint64 shownMs = t.elapsed();
+        for (QWidget* top : QApplication::topLevelWidgets())
+            if (top->objectName() == "pactCard") card = top;
+        const QString atOnce = cardDps(), title = card ? card->property("title").toString() : QString();
+        while (!cardDps().contains(expect) && t.elapsed() < 30000) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        std::printf("    pact card %s: shown in %lld ms, DPS after %lld ms: %s\n", qPrintable(title),
+                    static_cast<long long>(shownMs), static_cast<long long>(t.elapsed()), qPrintable(cardDps()));
+        w->setAttribute(Qt::WA_UnderMouse, false);
+        return card && card->isVisible() && shownMs < 250 && !title.isEmpty() && atOnce.isEmpty() && cardDps().contains(expect);
+    };
+    QWidget* board = page.findChild<QWidget*>("pactBoard");
+    const QPoint at = page.boardPoint({1, Part::Major, 0});
+    const bool boardOk = board && hover(board, [&] {
+        QMouseEvent move(QEvent::MouseMove, at, board->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(board, &move);
+    }, "Deactivating it: ");
+    page.select({1, Part::Portrait, 0});
+    QApplication::processEvents();
+    QWidget* six = page.findChild<QPushButton*>("level6");
+    const bool levelOk = six && hover(six, [&] {
+        QEvent enter(QEvent::Enter);
+        QApplication::sendEvent(six, &enter);
+    }, "Setting it to level 6: ");
+    auto* list = page.findChild<QListWidget*>("pactInventory");
+    QListWidgetItem* dream = nullptr;
+    for (int i = 0; list && i < list->count(); ++i)
+        if (list->item(i)->data(Qt::UserRole).toString() == "Dreamweaver") dream = list->item(i);
+    if (dream) list->scrollToItem(dream);
+    QApplication::processEvents();
+    const QPoint tile = dream ? list->visualItemRect(dream).center() : QPoint();
+    const bool tileOk = dream && hover(list->viewport(), [&] {
+        QMouseEvent move(QEvent::MouseMove, tile, list->viewport()->mapToGlobal(tile), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(list->viewport(), &move);
+    }, "Putting it on this portrait: ");
+    check(boardOk && levelOk && tileOk,
+          "Pactspirit hover cards (board, level, inventory) show at once; their DPS lines come once worked out");
+    if (card) card->hide();
+    page.hide();
+}
+
+// Changing the Pactspirit on a portrait keeps the slot's Fates (owner, 2026-11-22): its branch nodes' Fates and its
+// Undetermined Fate with the Fates in its slots; the new one starts at level 6 with its chain whole.
+void checkPactKeepsFates(const CraftData& data, const nlohmann::json& youga) {
+    nlohmann::json b = pactHoverBuild(youga);
+    nlohmann::json& witch = b["pactspirits"][1];
+    witch["active"] = 5;
+    witch["undetermined"] = {{"variant", "1 Micro"},
+                             {"slots", {{{"name", "Micro Fate: Critical Strike Damage"}, {"values", {13, 13}}}}}};
+    const nlohmann::json fates = witch["fates"], undetermined = witch["undetermined"];
+    PactEditor page(data.pactspirits, data.fates);
+    page.setBuild(&b);
+    page.select({1, PactEditor::Part::Portrait, 0});
+    auto* list = page.findChild<QListWidget*>("pactInventory");
+    QListWidgetItem* other = nullptr;
+    std::set<QString> worn;
+    for (const auto& p : b["pactspirits"]) worn.insert(QString::fromStdString(p.value("name", "")));
+    for (int i = 0; list && i < list->count() && !other; ++i)
+        if (!worn.count(list->item(i)->data(Qt::UserRole).toString())) other = list->item(i);
+    if (other) emit list->itemClicked(other);
+    const nlohmann::json& now = b["pactspirits"][1];
+    bool fateLine = false;
+    for (const auto& l : now.value("lines", nlohmann::json::array()))
+        fateLine = fateLine || l.get<std::string>().find("Critical Strike Damage") != std::string::npos;
+    std::printf("    Pactspirit changed to %s: %s\n", other ? qPrintable(other->data(Qt::UserRole).toString()) : "(none)",
+                now.dump().substr(0, 240).c_str());
+    check(other && now.value("name", "") == other->data(Qt::UserRole).toString().toStdString() && now["fates"] == fates &&
+              now["undetermined"] == undetermined && now.value("level", 0) == 6 && !now.contains("active") && fateLine,
+          "changing a portrait's Pactspirit keeps its Fates and Undetermined Fate (level 6, chain whole)");
+}
+
 void checkNewBuildPicker(const tob::GameData& game, const CraftData& data, const nlohmann::json& talentBuild) {
+    checkPactKeepsFates(data, talentBuild);
     checkTalentHoverWaits(game, data, talentBuild);
+    checkPactDpsLines(game, data, talentBuild);   // the Pactspirit page's hovers, as the Talent page's
+    checkPactHoverCards(game, data, talentBuild);
     nlohmann::json freshBuild = nlohmann::json::object();
     TalentEditor fresh(game.boards, data.prisms);
     fresh.setBuild(&freshBuild);
@@ -652,6 +811,109 @@ void checkDpsStrips(const tob::GameData& game, const CraftData& data, const nloh
     checkCrafterDps(game, data, mia);
     checkHeroMemoryDps(game, data, mia);
     checkSlateDps(game, data, mia);
+}
+
+// Batch delete in the Gear tab's inventory (owner, 2026-11-22): a plain click selects, Ctrl-click adds (with the item
+// already selected), Shift-click adds a run; worn items are never picked; one Delete is one change.
+void checkGearBatchDelete(const CraftData& data, nlohmann::json mia) {
+    GearEditor tab(data);
+    tab.setBuild(&mia);
+    int changes = 0;
+    QObject::connect(&tab, &GearEditor::changed, [&changes] { ++changes; });
+    std::vector<long long> bag, worn;   // the grid's order is the inventory's, worn items left out
+    for (const auto& it : mia["inventory"]) {
+        const long long id = it.value("id", 0LL);
+        bool isWorn = false;
+        for (const auto& [slot, wornId] : mia["equipped"].items()) isWorn = isWorn || wornId.get<long long>() == id;
+        (isWorn ? worn : bag).push_back(id);
+    }
+    InventoryPicker* picker = tab.pickerForTest();
+    if (bag.size() < 6 || worn.empty()) {
+        check(false, "Mia_Sage_2 has 6 items in its inventory and some worn (batch delete fixture)");
+        return;
+    }
+    tab.clickTileForTest(bag[0], Qt::NoModifier);
+    check(picker->picked().empty(), "a plain click in the inventory picks nothing");
+    tab.clickTileForTest(bag[2], Qt::ControlModifier);
+    check(picker->picked() == std::vector<long long>{bag[0], bag[2]}, "Ctrl-click picks an item along with the selected one");
+    tab.clickTileForTest(bag[5], Qt::ShiftModifier);
+    check(picker->picked() == std::vector<long long>{bag[0], bag[2], bag[3], bag[4], bag[5]},
+          "Shift-click picks the run from the last Ctrl-clicked item");
+    tab.clickTileForTest(bag[3], Qt::ControlModifier);
+    tab.clickTileForTest(worn[0], Qt::ControlModifier);
+    check(picker->picked() == std::vector<long long>{bag[0], bag[2], bag[4], bag[5]},
+          "Ctrl-click unpicks a picked item; worn items cannot be picked");
+    if (const char* shot = env("TOB_BATCH_GEAR_SHOT")) {
+        tab.resize(1280, 820);
+        tab.show();
+        QApplication::processEvents();
+        tab.grab().save(shot);
+        tab.hide();
+    }
+    const nlohmann::json equipped = mia["equipped"], items = mia["items"];
+    const std::size_t before = mia["inventory"].size();
+    check(tab.deletePicked(false) == 4 && changes == 1 && mia["inventory"].size() == before - 4 && picker->picked().empty(),
+          "Delete takes the 4 picked items out of the inventory in one change");
+    bool gone = true;
+    for (const auto& it : mia["inventory"])
+        for (long long id : {bag[0], bag[2], bag[4], bag[5]}) gone = gone && it.value("id", 0LL) != id;
+    check(gone && mia["equipped"] == equipped && mia["items"] == items && tab.inventoryShown() == static_cast<int>(bag.size()) - 4,
+          "batch delete leaves the worn items, their slots and the engine's items as they were");
+
+    // Select mode: a plain click ticks; Select all ticks what the search shows; Clear unticks.
+    picker->setSelectMode(true);
+    tab.clickTileForTest(bag[1], Qt::NoModifier);
+    check(picker->picked() == std::vector<long long>{bag[1]}, "in select mode a plain click picks");
+    picker->selectAll();
+    check(static_cast<int>(picker->picked().size()) == tab.inventoryShown(), "Select all picks every item the inventory shows");
+    tab.searchInventory("no item is called this");
+    check(picker->picked().empty() && tab.deletePicked(false) == 0 && changes == 1,
+          "items the search hides are unpicked, so Delete never removes an item not shown");
+    tab.searchInventory({});
+    picker->selectAll();
+    picker->clear();
+    check(picker->picked().empty(), "Clear unpicks every item");
+}
+
+// Batch delete in the Slate Inventory: slates on the board are not in it, so never picked or deleted.
+void checkSlateBatchDelete(const CraftData& data) {
+    nlohmann::json build = {{"slates", nlohmann::json::array()}};
+    SlateEditor tab(data.slates);
+    tab.setBuild(&build);
+    for (const char* god : {"Goddess of Knowledge", "God of War", "God of Might", "Goddess of Hunting", "Goddess of Deception"})
+        tab.addSlate(tab.newSlate("god", god, "L"));
+    tab.placeSlate(0, {2, 2}, std::pair{0, 0});
+    int changes = 0;
+    QObject::connect(&tab, &SlateEditor::changed, [&changes] { ++changes; });
+    InventoryPicker* picker = tab.pickerForTest();
+    tab.clickTileForTest(1, Qt::NoModifier);
+    tab.clickTileForTest(3, Qt::ShiftModifier);
+    tab.clickTileForTest(0, Qt::ControlModifier);   // on the board: not in the inventory
+    check(picker->picked() == std::vector<long long>{2, 3, 4}, "Shift-click picks a run of slates in the Slate Inventory");
+    if (const char* shot = env("TOB_BATCH_SLATE_SHOT")) {
+        tab.resize(1280, 820);
+        tab.show();
+        QApplication::processEvents();
+        tab.grab().save(shot);
+        tab.hide();
+    }
+    const std::string placed = build["slates"][0].value("name", ""), last = build["slates"][4].value("name", "");
+    check(tab.deletePicked(false) == 3 && changes == 1 && build["slates"].size() == 2 &&
+              build["slates"][0].value("name", "") == placed && build["slates"][0].contains("cell") &&
+              build["slates"][1].value("name", "") == last && tab.inventoryForTest() == QStringList{QString::fromStdString(last)},
+          "Delete takes the 3 picked slates out in one change; the slate on the board stays");
+    picker->setSelectMode(true);
+    picker->selectAll();
+    check(picker->picked() == std::vector<long long>{2} && tab.deletePicked(false) == 1 && build["slates"].size() == 1 &&
+              build["slates"][0].contains("cell"),
+          "Select all in select mode picks the inventory's slates only");
+}
+
+// The editors' checks on Mia_Sage_2: the DPS strips and batch delete.
+void checkMiaEditors(const tob::GameData& game, const CraftData& data, const nlohmann::json& mia) {
+    checkDpsStrips(game, data, mia);
+    checkGearBatchDelete(data, mia);
+    checkSlateBatchDelete(data);
 }
 
 int main(int argc, char* argv[]) {
@@ -952,7 +1214,7 @@ int main(int argc, char* argv[]) {
         std::printf("    worn ring: %s\n    spare ring: %s\n    empty Ring 2: %s\n", qPrintable(worn), qPrintable(swap),
                     qPrintable(empty));
         checkSameNamedItems(data, myth);
-        checkDpsStrips(game, data, readJson(dataDir / "builds" / "Mia_Sage_2.json"));
+        checkMiaEditors(game, data, readJson(dataDir / "builds" / "Mia_Sage_2.json"));
         check(worn.contains("Worn in Ring 1. Without it:") && worn.contains("-") && swap.contains("In Ring 1") &&
                   swap.contains("In Ring 2") && swap.contains("+0.00%") && empty.contains("Empty</b> in Ring 2"),
               "gear tooltips show the DPS change of wearing or removing an item");

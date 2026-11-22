@@ -289,6 +289,11 @@ public:
     // Adds items read from the game log (gamelog::importGear: slot + craft block) to the inventory and wears each in
     // its slot, with `energy[i]` (when given) as item i's Energy. Returns how many were added.
     int importItems(const std::vector<std::pair<std::string, nlohmann::json>>& items, const std::vector<int>& energy = {});
+    // Batch delete (owner, 2026-11-22): the inventory items ticked in the picker, after one question (`ask`); worn
+    // items are never in the grid, so never deleted. One change, so one Undo brings them all back. How many went.
+    int deletePicked(bool ask = true);
+    InventoryPicker* pickerForTest() const { return picker_; }
+    void clickTileForTest(long long id, Qt::KeyboardModifiers mods);   // as clicking its inventory tile
 
 signals:
     void changed();
@@ -313,6 +318,7 @@ private:
     void editItem();
     void duplicateItem();
     void deleteItem();
+    void clickTile(long long id, Qt::KeyboardModifiers mods);
     bool fits(const QString& slot, const nlohmann::json& item) const;
     bool isTwoHanded(const nlohmann::json& item) const;
     bool slotOpen(const QString& slot) const;   // false for the off hand under a two-handed weapon
@@ -334,6 +340,7 @@ private:
     TileGrid* bag_;
     QLineEdit* bagSearch_;   // filters the inventory grid by name or line
     QLabel* bagTitle_;
+    InventoryPicker* picker_;   // batch selection in the inventory grid
     QCheckBox* details_;   // the cards' Details view (tiers, section counts, roll ranges)
     long long selectedId_ = 0;
     QLabel* selectedTitle_;

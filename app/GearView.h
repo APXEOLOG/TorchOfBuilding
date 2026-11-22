@@ -8,9 +8,13 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <vector>
 
 class QPushButton;
+class QPainter;
+class QRectF;
+class TileGrid;
 
 // The Gear tab's game-style pieces: item tiles (the worn slots and the inventory grid) and the item card shown on
 // hover, laid out as the game's (owner's screenshots, 2026-10-31).
@@ -72,6 +76,10 @@ public:
     void setCorner(const QString& letter);   // "L", "R", "M", "S"
     void setSelected(bool selected);
     void setDisabledText(const QString& text);   // greyed with a reason (the off hand under a two-handed weapon)
+    // Batch selection (InventoryPicker): a gold tick in the top corner when picked; `checkable` shows the empty ring
+    // (select mode), so every tile shows it can be picked.
+    void setPick(bool checkable, bool picked);
+    bool picked() const { return picked_; }
     void setAcceptsDrops(bool accepts) { setAcceptDrops(accepts); }
     void setDraggable(bool draggable) { draggable_ = draggable; }   // off in the New item wizard
     // A drag of the owner's own in place of the system one (the Slates tab: the slate's shape follows the pointer and
@@ -90,6 +98,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void paintPickMark(QPainter& p, const QRectF& r) const;
     void mousePressEvent(QMouseEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
@@ -110,6 +119,8 @@ private:
     QString corner_;
     QString disabledText_;
     bool selected_ = false;
+    bool checkable_ = false;
+    bool picked_ = false;
     bool draggable_ = true;
     std::function<void(const QPoint&)> dragStarter_;
     bool hover_ = false;
@@ -144,6 +155,46 @@ private:
     std::function<bool(long long)> accepts_;
     std::function<void(long long)> dropped_;
     bool dropHover_ = false;
+};
+
+// Batch selection for an inventory grid (owner, 2026-11-22: "batch delete items from the inventories, both slate and
+// gear"): Ctrl-click adds or removes a tile, Shift-click adds the tiles from the last one clicked, and Select turns on
+// a select mode where a plain click ticks. Select all ticks every tile the grid shows (the search's), Clear unticks;
+// Delete asks the editor to delete the ticked ones (deleteRequested). Only shown tiles stay ticked: the grids hold what
+// is not worn or not on the board, so worn items and placed slates are never deleted.
+// The batch Delete's one question: "Delete 3 items from the inventory?" with their names (the first 10) and `note`.
+bool confirmBatchDelete(QWidget* parent, const QString& title, const QString& question, const QStringList& names,
+                        const QString& note);
+
+class InventoryPicker : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit InventoryPicker(QWidget* parent = nullptr);
+    // After the editor fills `grid`: its tiles in order (Select all, Shift ranges); ticks on tiles it no longer shows go.
+    void setShown(TileGrid* grid);
+    // A tile clicked with `mods` held; `current` is the editor's selected tile (0 none), where a first Ctrl-click or
+    // a Shift range starts. True when it was a pick (the editor then leaves its selection alone).
+    bool click(long long id, Qt::KeyboardModifiers mods, long long current = 0);
+    std::vector<long long> picked() const;   // in the grid's order
+    bool selectMode() const;
+    void setSelectMode(bool on);
+    void selectAll();
+    void clear();
+
+signals:
+    void deleteRequested();
+
+private:
+    void showPicks();
+    TileGrid* grid_ = nullptr;
+    std::vector<long long> shown_;
+    std::set<long long> picked_;
+    long long anchor_ = 0;
+    QPushButton* mode_;
+    QPushButton* all_;
+    QPushButton* clear_;
+    QPushButton* delete_;
 };
 
 // The hover card, a borderless tool window beside the tile it describes.

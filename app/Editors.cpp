@@ -38,6 +38,8 @@
 #include <QToolTip>
 #include <QSet>
 #include <QSettings>
+#include <QShortcut>
+#include <QGuiApplication>
 #include <regex>
 #include <functional>
 #include <optional>
@@ -2080,7 +2082,8 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     });
     left->addWidget(details_);
     auto* help = new QLabel("Hover an item for its card. Double-click an item or drag it onto a slot to wear it; "
-                            "double-click a worn item or drag it to the inventory to take it off; right-click for more.");
+                            "double-click a worn item or drag it to the inventory to take it off; right-click for more. "
+                            "Ctrl- or Shift-click inventory items (or Select) to delete several at once.");
     help->setWordWrap(true);
     help->setStyleSheet("color: palette(placeholder-text)");
     help->setMaximumWidth(2 * 92 + 6);
@@ -2097,6 +2100,17 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     bagTitle_->setFont(titleFont);
     bagHead->addWidget(bagTitle_);
     bagHead->addStretch();
+    picker_ = new InventoryPicker;
+    bagHead->addWidget(picker_);
+    connect(picker_, &InventoryPicker::deleteRequested, this, [this] { deletePicked(); });
+    // Delete deletes the ticked items (a text box being typed in keeps the key).
+    for (const auto k : {Qt::Key_Delete, Qt::Key_Backspace}) {
+        auto* shortcut = new QShortcut(QKeySequence(k), this);
+        shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(shortcut, &QShortcut::activated, this, [this] {
+            if (!picker_->picked().empty()) deletePicked();
+        });
+    }
     QPushButton* add = button("New item...", bagHead);
     stylePrimaryButton(add);
     right->addLayout(bagHead);
@@ -2197,6 +2211,7 @@ void GearEditor::setBuild(nlohmann::json* build, bool keepView) {
     if (build_) syncEquipped();   // e.g. an item a build file wears in two slots stays in one
     if (!keepView || !build_ || !itemById(selectedId_))
         selectedId_ = build_ && !inventory().empty() ? inventory()[0].value("id", 0LL) : 0;
+    picker_->clear();
     refresh();
 }
 
@@ -2846,12 +2861,15 @@ void GearEditor::refresh() {
         tile->setSelected(id == selectedId_);
         connect(tile, &ItemTile::hovered, this, [this, tile] { hoverTile(tile); });
         connect(tile, &ItemTile::left, popup_, &QWidget::hide);
-        connect(tile, &ItemTile::clicked, this, [this, id] { select(id); });
-        connect(tile, &ItemTile::doubleClicked, this, [this, id] { wearBest(id); });
+        connect(tile, &ItemTile::clicked, this, [this, id] { clickTile(id, QGuiApplication::keyboardModifiers()); });
+        connect(tile, &ItemTile::doubleClicked, this, [this, id] {
+            if (!picker_->selectMode()) wearBest(id);
+        });
         connect(tile, &ItemTile::menuRequested, this, [this, id](const QPoint& p) { itemMenu(id, p); });
         tiles.push_back(tile);
     }
     bag_->setTiles(tiles);
+    picker_->setShown(bag_);
     bagTitle_->setText(words.isEmpty() ? QString("Inventory (%1 not worn)").arg(notWorn)
                                        : QString("Inventory (%1 of %2 not worn)").arg(tiles.size()).arg(notWorn));
 
@@ -2988,6 +3006,41 @@ void GearEditor::deleteItem() {
     syncEquipped();   // drops slots that wore it
     refresh();
     emit changed();
+}
+
+void GearEditor::clickTile(long long id, Qt::KeyboardModifiers mods) {
+    if (!picker_->click(id, mods, selectedId_)) select(id);
+}
+
+void GearEditor::clickTileForTest(long long id, Qt::KeyboardModifiers mods) { clickTile(id, mods); }
+
+int GearEditor::deletePicked(bool ask) {
+    if (!build_) return 0;
+    std::set<long long> ids;
+    QStringList names;
+    for (long long id : picker_->picked())
+        if (const nlohmann::json* item = findItem(id); item && wornSlot(id).isEmpty()) {
+            ids.insert(id);
+            names << itemLabel(*item);
+        }
+    if (ids.empty()) return 0;
+    popup_->hide();
+    const int n = static_cast<int>(ids.size());
+    if (ask && !confirmBatchDelete(this, "Delete items",
+                                   n == 1 ? QString("Delete 1 item from the inventory?")
+                                          : QString("Delete %1 items from the inventory?").arg(n),
+                                   names, "Worn items are not in the inventory grid and stay worn. Undo (Ctrl+Z) brings "
+                                          "them all back."))
+        return 0;
+    nlohmann::json& inv = inventory();
+    inv.erase(std::remove_if(inv.begin(), inv.end(), [&](const nlohmann::json& i) { return ids.count(i.value("id", 0LL)) > 0; }),
+              inv.end());
+    if (ids.count(selectedId_)) selectedId_ = 0;
+    picker_->clear();
+    syncEquipped();
+    refresh();
+    emit changed();
+    return n;
 }
 
 namespace {

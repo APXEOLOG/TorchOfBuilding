@@ -18,6 +18,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QShortcut>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QKeyEvent>
@@ -1062,6 +1063,9 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     bagTitle_->setFont(titleFont);
     bagHead->addWidget(bagTitle_);
     bagHead->addStretch();
+    picker_ = new InventoryPicker;
+    bagHead->addWidget(picker_);
+    connect(picker_, &InventoryPicker::deleteRequested, this, [this] { deletePicked(); });
     auto* add = new QPushButton("Add Slate");
     add->setToolTip("Craft a new slate into the inventory");
     stylePrimaryButton(add);
@@ -1087,7 +1091,8 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     right->addWidget(scroll, 1);
     auto* help = new QLabel("Hover a slate for its card. Drag it onto the board to place it, or off the board onto the "
-                            "inventory to take it off; right-click for more.");
+                            "inventory to take it off; right-click for more. Ctrl- or Shift-click slates in the "
+                            "inventory (or Select) to delete several at once.");
     help->setWordWrap(true);
     help->setStyleSheet("color: palette(placeholder-text)");
     right->addWidget(help);
@@ -1116,8 +1121,15 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     };
     key(QKeySequence(Qt::Key_R), [this](int i) { slateAction(i, "Rotate"); });
     key(QKeySequence(Qt::Key_F), [this](int i) { slateAction(i, "Flip"); });
-    for (const auto k : {Qt::Key_Delete, Qt::Key_Backspace})
-        key(QKeySequence(k), [this](int i) { slateAction(i, slates()[i].contains("cell") ? "Take off the board" : "Delete"); });
+    // With slates ticked in the inventory, Delete deletes them (after asking).
+    for (const auto k : {Qt::Key_Delete, Qt::Key_Backspace}) {
+        auto* shortcut = new QShortcut(QKeySequence(k), this);
+        shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(shortcut, &QShortcut::activated, this, [this] {
+            if (!picker_->picked().empty()) deletePicked();
+            else if (selected()) slateAction(selected_, slates()[selected_].contains("cell") ? "Take off the board" : "Delete");
+        });
+    }
 }
 
 void SlateEditor::setDpsFunction(std::function<double(const nlohmann::json&)> dps) {
@@ -1131,6 +1143,7 @@ void SlateEditor::setBuild(nlohmann::json* build, bool keepView) {
     if (!build_) return;
     if (other && craftDps_ && crafter_->isVisible()) craftDps_->snapshotBase();   // weighed against the new build
     if (!keepView) selected_ = -1;
+    picker_->clear();
     // Older build files: slates without a kind keep their lines as custom slates.
     for (auto& s : slates()) {
         if (!s.contains("kind")) s["kind"] = "custom";
@@ -2354,8 +2367,9 @@ void SlateEditor::refreshInventory() {
             showSlateCard(index, {-1, -1}, QRect(tile->mapToGlobal(QPoint(0, 0)), tile->size()), false);
         });
         connect(tile, &ItemTile::left, this, [this] { hideSlateCard(); });
-        connect(tile, &ItemTile::clicked, this, [this, index] { select(index); });
+        connect(tile, &ItemTile::clicked, this, [this, index] { clickTile(index, QGuiApplication::keyboardModifiers()); });
         connect(tile, &ItemTile::doubleClicked, this, [this, index] {
+            if (picker_->selectMode()) return;
             select(index);
             openCrafter();
         });
@@ -2363,8 +2377,45 @@ void SlateEditor::refreshInventory() {
         tiles.push_back(tile);
     }
     bag_->setTiles(tiles);
+    if (pickedFor_ != list.size()) picker_->clear();   // a slate added or deleted: the ticks' indices moved
+    pickedFor_ = list.size();
+    picker_->setShown(bag_);
     bagTitle_->setText(words.isEmpty() ? QString("Slate Inventory (%1)").arg(off)
                                        : QString("Slate Inventory (%1 of %2)").arg(tiles.size()).arg(off));
+}
+
+void SlateEditor::clickTile(int index, Qt::KeyboardModifiers mods) {
+    if (!picker_->click(index + 1, mods, selected_ + 1)) select(index);
+}
+
+int SlateEditor::deletePicked(bool ask) {
+    if (!build_) return 0;
+    std::vector<int> gone;   // indices, in the inventory's order
+    QStringList names;
+    for (long long id : picker_->picked())
+        if (id > 0 && id <= static_cast<long long>(slates().size()) && !slates()[id - 1].contains("cell")) {
+            gone.push_back(static_cast<int>(id - 1));
+            names << qs(slates()[id - 1].value("name", ""));
+        }
+    if (gone.empty()) return 0;
+    hideSlateCard();
+    const int n = static_cast<int>(gone.size());
+    if (ask && !confirmBatchDelete(this, "Delete slates",
+                                   n == 1 ? QString("Delete 1 slate from the Slate Inventory?")
+                                          : QString("Delete %1 slates from the Slate Inventory?").arg(n),
+                                   names, "Slates on the board are not in the inventory and stay on it. Undo (Ctrl+Z) "
+                                          "brings them all back."))
+        return 0;
+    std::sort(gone.begin(), gone.end(), std::greater<int>());   // from the back, so the others keep their indices
+    for (int index : gone) {
+        slates().erase(slates().begin() + index);
+        if (selected_ == index) selected_ = -1;
+        else if (selected_ > index) --selected_;
+    }
+    picker_->clear();
+    notify({});
+    commit();
+    return n;
 }
 
 bool SlateEditor::editSlate(int index, const std::function<void(nlohmann::json&)>& change, bool moves) {

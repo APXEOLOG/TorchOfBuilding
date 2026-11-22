@@ -153,6 +153,11 @@ public:
     bool slateAction(int index, const QString& action);
     QStringList slateActionsForTest(int index);
     QStringList inventoryForTest() const;   // the inventory's tiles, by slate name
+    // Batch delete (owner, 2026-11-22): the inventory slates ticked in the picker, after one question (`ask`); slates on
+    // the board are never in the inventory, so never deleted. One change, so one Undo. How many went.
+    int deletePicked(bool ask = true);
+    InventoryPicker* pickerForTest() const { return picker_; }
+    void clickTileForTest(int index, Qt::KeyboardModifiers mods) { clickTile(index, mods); }   // its inventory tile
     // Self-test hooks: the slots ("Section|text"), selecting one, the shown options, a filter, picking, removing.
     QStringList craftSlotsForTest();
     void craftSelectForTest(int slot);
@@ -191,6 +196,7 @@ private:
     void refresh();
     void refreshBoard();
     void refreshInventory();
+    void clickTile(int index, Qt::KeyboardModifiers mods);
     // Changes slate `index`, then its lines, copies and the views follow. `moves`: its cells change, so it counts only
     // where it now fits (see settle() in the .cpp). Whether it counts on the board after.
     bool editSlate(int index, const std::function<void(nlohmann::json&)>& change, bool moves = false);
@@ -301,6 +307,8 @@ private:
     TileGrid* bag_;
     QLabel* bagTitle_;
     QLineEdit* bagSearch_;
+    InventoryPicker* picker_;        // batch selection in the inventory; its ids are slate index + 1
+    std::size_t pickedFor_ = 0;      // how many slates the build had when the ticks were made (indices shift)
     QLabel* warnings_;
     QLabel* notice_;   // why the last change was refused
     QPushButton* optimize_ = nullptr;

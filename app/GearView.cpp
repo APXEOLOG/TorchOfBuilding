@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLinearGradient>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace {
 
@@ -154,10 +156,34 @@ void ItemTile::setSelected(bool selected) {
     update();
 }
 
+void ItemTile::setPick(bool checkable, bool picked) {
+    if (checkable == checkable_ && picked == picked_) return;
+    checkable_ = checkable;
+    picked_ = picked;
+    update();
+}
+
 void ItemTile::setDisabledText(const QString& text) {
     disabledText_ = text;
     setToolTip(text);
     update();
+}
+
+// The batch selection's mark in the tile's top-right corner: a gold disc with a dark tick when picked, an empty ring
+// in select mode (the game's multi-select marks are gold).
+void ItemTile::paintPickMark(QPainter& p, const QRectF& r) const {
+    const QRectF mark(r.right() - 21, r.top() + 4, 17, 17);
+    p.setPen(QPen(QColor(picked_ ? "#5a4210" : "#9aa6b2"), 1.5));
+    p.setBrush(picked_ ? QColor("#e8c050") : QColor(0, 0, 0, 150));
+    p.drawEllipse(mark);
+    if (!picked_) return;
+    QPainterPath tick;
+    tick.moveTo(mark.left() + 4.2, mark.center().y() + 0.3);
+    tick.lineTo(mark.left() + 7.3, mark.bottom() - 4.4);
+    tick.lineTo(mark.right() - 3.8, mark.top() + 5.0);
+    p.setPen(QPen(QColor("#1d1405"), 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(tick);
 }
 
 void ItemTile::paintEvent(QPaintEvent*) {
@@ -199,8 +225,10 @@ void ItemTile::paintEvent(QPaintEvent*) {
             p.setPen(kText);
             p.drawText(r.adjusted(6, 6, -6, -22), Qt::AlignCenter | Qt::TextWordWrap, title_);
         }
-        p.setPen(QPen(QColor(selected_ ? "#f2d070" : hover_ ? "#e6dccb" : "#0e141b"), selected_ || hover_ ? 2 : 1.5));
+        p.setPen(QPen(QColor(picked_ ? "#e8c050" : selected_ ? "#f2d070" : hover_ ? "#e6dccb" : "#0e141b"),
+                      picked_ || selected_ || hover_ ? 2 : 1.5));
         p.drawPath(shape);
+        if (picked_ || checkable_) paintPickMark(p, r);
     }
     if (!corner_.isEmpty()) {
         const QRectF badge(r.center().x() - 9, r.bottom() - 22, 18, 18);
@@ -287,6 +315,134 @@ void ItemTile::dropEvent(QDropEvent* e) {
     if (id <= 0) return;
     e->acceptProposedAction();
     emit dropped(id);
+}
+
+namespace {
+
+// The picker's buttons: small and dark like the tab's, the select toggle gold when on, Delete red (it removes items).
+QPushButton* pickerButton(const QString& text, const QString& accent, QHBoxLayout* row) {
+    auto* b = new QPushButton(text);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setStyleSheet(QString("QPushButton { background: #18212c; color: #d8d2c6; border: 1px solid #3a4a5c; border-radius: 3px;"
+                             " padding: 3px 10px; }"
+                             "QPushButton:hover { border-color: %1; }"
+                             "QPushButton:checked { background: #3a2f14; color: #f2d070; border-color: #e8c050; }"
+                             "QPushButton:disabled { color: #5d6e80; border-color: #2c3a4a; }")
+                         .arg(accent));
+    row->addWidget(b);
+    return b;
+}
+
+} // namespace
+
+InventoryPicker::InventoryPicker(QWidget* parent) : QWidget(parent) {
+    auto* row = new QHBoxLayout(this);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(4);
+    mode_ = pickerButton("Select", "#e8c050", row);
+    mode_->setCheckable(true);
+    mode_->setToolTip("Pick several to delete at once: a click ticks or unticks.\n"
+                      "Also without it: Ctrl-click adds or removes one, Shift-click adds a run.");
+    all_ = pickerButton("Select all", "#e8c050", row);
+    all_->setToolTip("Tick everything the inventory shows (what the search keeps)");
+    clear_ = pickerButton("Clear", "#e8c050", row);
+    clear_->setToolTip("Untick everything");
+    delete_ = pickerButton("Delete", "#e05555", row);
+    delete_->setStyleSheet(delete_->styleSheet() + "QPushButton:enabled { background: #4a1a1a; color: #f4d2d2; border-color: #a83a3a; }"
+                                                   "QPushButton:enabled:hover { border-color: #ff6a6a; }");
+    delete_->setToolTip("Delete the ticked ones (Delete key); Undo brings them back");
+    connect(mode_, &QPushButton::toggled, this, [this](bool on) {
+        if (!on) picked_.clear();
+        showPicks();
+    });
+    connect(all_, &QPushButton::clicked, this, &InventoryPicker::selectAll);
+    connect(clear_, &QPushButton::clicked, this, &InventoryPicker::clear);
+    connect(delete_, &QPushButton::clicked, this, [this] {
+        if (!picked_.empty()) emit deleteRequested();
+    });
+    showPicks();
+}
+
+void InventoryPicker::setShown(TileGrid* grid) {
+    grid_ = grid;
+    shown_.clear();
+    for (const ItemTile* tile : grid->tiles()) shown_.push_back(tile->id());
+    const std::set<long long> shown(shown_.begin(), shown_.end());
+    for (auto it = picked_.begin(); it != picked_.end();) it = shown.count(*it) ? std::next(it) : picked_.erase(it);
+    showPicks();
+}
+
+bool InventoryPicker::click(long long id, Qt::KeyboardModifiers mods, long long current) {
+    const auto at = [this](long long x) { return std::find(shown_.begin(), shown_.end(), x); };
+    if (id <= 0 || at(id) == shown_.end()) return false;
+    if (mods & Qt::ShiftModifier) {
+        const long long from = anchor_ > 0 && at(anchor_) != shown_.end() ? anchor_ : current;
+        auto a = at(from), b = at(id);
+        if (a == shown_.end()) a = b;
+        if (a > b) std::swap(a, b);
+        for (auto it = a; it <= b; ++it) picked_.insert(*it);
+    } else if (mods & Qt::ControlModifier) {
+        // The first Ctrl-click keeps the tile already selected, as a list's does.
+        if (picked_.empty() && current > 0 && current != id && at(current) != shown_.end()) picked_.insert(current);
+        if (!picked_.erase(id)) picked_.insert(id);
+        anchor_ = id;
+    } else if (selectMode()) {
+        if (!picked_.erase(id)) picked_.insert(id);
+        anchor_ = id;
+    } else {
+        anchor_ = id;
+        if (!picked_.empty()) clear();
+        return false;
+    }
+    showPicks();
+    return true;
+}
+
+std::vector<long long> InventoryPicker::picked() const {
+    std::vector<long long> out;
+    for (long long id : shown_)
+        if (picked_.count(id)) out.push_back(id);
+    return out;
+}
+
+bool InventoryPicker::selectMode() const { return mode_->isChecked(); }
+
+void InventoryPicker::setSelectMode(bool on) { mode_->setChecked(on); }
+
+void InventoryPicker::selectAll() {
+    picked_.insert(shown_.begin(), shown_.end());
+    showPicks();
+}
+
+void InventoryPicker::clear() {
+    picked_.clear();
+    anchor_ = 0;
+    showPicks();
+}
+
+// The ticks on the tiles, and the buttons: Select alone until select mode is on or something is ticked.
+void InventoryPicker::showPicks() {
+    const bool active = selectMode() || !picked_.empty();
+    if (grid_)
+        for (ItemTile* tile : grid_->tiles()) tile->setPick(selectMode(), picked_.count(tile->id()) > 0);
+    all_->setVisible(active);
+    clear_->setVisible(active);
+    delete_->setVisible(active);
+    all_->setEnabled(picked_.size() < shown_.size());
+    clear_->setEnabled(!picked_.empty());
+    delete_->setEnabled(!picked_.empty());
+    delete_->setText(picked_.empty() ? QString("Delete") : QString("Delete %1...").arg(picked_.size()));
+}
+
+bool confirmBatchDelete(QWidget* parent, const QString& title, const QString& question, const QStringList& names,
+                        const QString& note) {
+    QStringList shown = names.mid(0, 10);
+    if (names.size() > 10) shown << QString("... and %1 more").arg(names.size() - 10);
+    QMessageBox box(QMessageBox::Question, title, question, QMessageBox::Yes | QMessageBox::No, parent);
+    box.setInformativeText(shown.join(QChar('\n')) + QString("\n\n") + note);
+    box.setDefaultButton(QMessageBox::No);
+    box.button(QMessageBox::Yes)->setText("Delete");
+    return box.exec() == QMessageBox::Yes;
 }
 
 void TileGrid::setDropHandler(std::function<bool(long long)> accepts, std::function<void(long long)> dropped) {

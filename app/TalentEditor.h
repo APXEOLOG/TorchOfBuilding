@@ -7,11 +7,10 @@
 
 #include <QPointer>
 
+#include "DpsAsk.h"
+
 #include <functional>
-#include <future>
-#include <map>
 #include <optional>
-#include <tuple>
 #include <vector>
 
 class QAbstractButton;
@@ -72,7 +71,7 @@ public:
     bool installInverse(int page, int index, int col, int row);   // the same for "inverse_inventory"
     bool removeInverse(int page);
     // Main-skill DPS of a build; when set, a talent's tooltip shows the DPS change of filling or emptying it.
-    void setDpsFunction(std::function<double(const nlohmann::json&)> dps) { dpsOf_ = std::move(dps); }
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps);
     // That tooltip part for one talent (empty when there is nothing to compare).
     QString nodeDpsText(int page, int col, int row) const;
     // Waits for a hover's DPS work still running (the window calls it on closing, before the data goes).
@@ -153,24 +152,13 @@ private:
     Row rows_[4];
     std::function<double(const nlohmann::json&)> dpsOf_;
     // A hover's DPS what-ifs (owner, 2026-11-11: hovering stuttered while they ran): the card shows at once and
-    // its DPS lines come from a worker thread. `labels` and `builds` (the build first, then each variant) from
-    // the main thread; `format` turns the worker's DPS into the card's lines.
-    struct NodeDpsAsk {
-        QStringList labels;
-        std::vector<nlohmann::json> builds;
-    };
-    NodeDpsAsk nodeDpsAsk(int page, int col, int row) const;
-    static QString formatNodeDps(const NodeDpsAsk& ask, const std::vector<double>& dps);
-    // The talent's DPS lines when worked out for this build; else starts the work (or queues it behind the one
-    // running) and the card is shown again with them when they come.
+    // its DPS lines come from a worker thread (DpsAsker). The builds they compare are made on the main thread.
+    DpsAsk nodeDpsAsk(int page, int col, int row) const;
+    // The talent's DPS lines when worked out for this build; else starts the work (or leaves it to the hover after
+    // the one running) and the card is shown again with them when they come.
     std::optional<QString> askNodeDps(QAbstractButton* b, int page, int col, int row);
-    using DpsKey = std::tuple<int, int, int>;   // page, col, row
-    std::map<DpsKey, QString> dpsLines_;        // worked out for the build `dpsBuild_` hashes to
-    std::size_t dpsBuild_ = 0;
-    std::future<void> dpsJob_;                  // the one running
-    bool dpsRunning_ = false;
-    bool dpsPending_ = false;                   // a newer hover waits for it
-    DpsKey dpsPendingKey_{};
+    void dpsCame();
+    DpsAsker* dpsAsker_;
     QPointer<QAbstractButton> dpsHover_;        // the talent whose card waits for its lines
     QStackedWidget* pages_;
     int placingPage_ = -1;    // a prism waiting for a click on this page's talents

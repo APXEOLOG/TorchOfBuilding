@@ -880,6 +880,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     slateEditor_->setDpsFunction(dpsOf);
     editTabs->addTab(withBanner(slateEditor_, GamePart::Slates), "Slates");
     pactEditor_ = new PactEditor(craftData_.pactspirits, craftData_.fates);
+    pactEditor_->setDpsFunction(dpsOf);
     editTabs->addTab(withBanner(pactEditor_, GamePart::Pacts), "Pactspirits");
     followerEditor_ = new FollowerEditor(craftData_.followers, data_.skills);
     editTabs->addTab(followerEditor_, "Follower");
@@ -948,7 +949,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     event->accept();
-    if (talentEditor_) talentEditor_->waitForDps();   // a talent hover's DPS work uses the game data
+    // A talent or Pactspirit hover's DPS work uses the game data.
+    if (talentEditor_) talentEditor_->waitForDps();
+    if (pactEditor_) pactEditor_->waitForDps();
     // Closing the window ends the app, whatever else is open (a closed app was once left running with no window,
     // 2026-10-31; Qt's quit-on-last-window did not fire).
     QCoreApplication::quit();

@@ -7,6 +7,7 @@
 #include <QAbstractButton>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QCursor>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -31,6 +32,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <optional>
 #include <tuple>
 
 namespace {
@@ -294,6 +296,21 @@ QStringList PactEditor::problems(const nlohmann::json& build, const nlohmann::js
     return out;
 }
 
+// The hover card, as the game's tooltips but without their empty space: the name in its rarity's colour with the
+// picture beside it, a thin rule, the lines (a Fate's marked with a diamond, as in game), its DPS lines and short
+// notes. Themes from the game: original nodes charcoal with a tan name, Magic teal, Rare purple, Legendary orange,
+// Ultimate red.
+struct PactCard {
+    QString title;
+    QString subtitle;   // where it is: "Micro 3", "Major node  |  Level 6"
+    QString rarity;     // "", "Magic", "Rare", "Legendary", "Ultimate"
+    QPixmap picture;
+    QStringList lines;
+    bool marked = false;   // a Fate's lines, with a diamond before each
+    std::vector<std::pair<QString, QColor>> notes;
+    std::vector<std::pair<QString, QColor>> dps;   // the hover's DPS lines, once worked out
+};
+
 namespace {
 
 // Board geometry, in board units round the page centre (y down), for the top-left Pactspirit; the top-right and
@@ -329,18 +346,7 @@ QColor fateColour(const std::string& kind) {
 const QColor kUndeterminedColour(106, 79, 216);
 const QColor kSelected(246, 214, 136);   // gold, as the game marks a chosen node
 
-// The hover card, as the game's tooltips but without their empty space: the name in its rarity's colour with the
-// picture beside it, a thin rule, the lines (a Fate's marked with a diamond, as in game), and short notes. Themes
-// from the game: original nodes charcoal with a tan name, Magic teal, Rare purple, Legendary orange, Ultimate red.
-struct Card {
-    QString title;
-    QString subtitle;   // where it is: "Micro 3", "Major node  |  Level 6"
-    QString rarity;     // "", "Magic", "Rare", "Legendary", "Ultimate"
-    QPixmap picture;
-    QStringList lines;
-    bool marked = false;   // a Fate's lines, with a diamond before each
-    std::vector<std::pair<QString, QColor>> notes;
-};
+using Card = PactCard;
 
 struct CardTheme {
     QColor top, bottom, border, title, mark;
@@ -408,6 +414,7 @@ private:
         : QWidget(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput) {
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
+        setObjectName("pactCard");
     }
 
     // Lays the card out for its text (as wide as its longest line, at most kWidth), then shows it beside the cursor.
@@ -415,12 +422,14 @@ private:
         card_ = card;
         pieces_.clear();
         const CardTheme t = cardTheme(card.rarity);
-        QFont titleFont = font(), subFont = font(), lineFont = font(), noteFont = font();
+        QFont titleFont = font(), subFont = font(), lineFont = font(), noteFont = font(), dpsFont = font();
         titleFont.setPixelSize(16);
         subFont.setPixelSize(11);
         lineFont.setPixelSize(13);
         noteFont.setPixelSize(11);
         noteFont.setItalic(true);
+        dpsFont.setPixelSize(12);
+        dpsFont.setBold(true);
         const bool icon = !card.picture.isNull();
         const QString mark = QString(QChar(0x25C6)) + "  ";
         const double markWidth = card.marked ? QFontMetrics(lineFont).horizontalAdvance(mark) : 0.0;
@@ -432,6 +441,7 @@ private:
         widen(subFont, card.subtitle, icon ? kIcon + 8 : 0);
         for (const QString& l : card.lines) widen(lineFont, l, markWidth);
         for (const auto& [n, c] : card.notes) widen(noteFont, n, 0);
+        for (const auto& [n, c] : card.dps) widen(dpsFont, n, 0);
         inner = std::min(inner, kWidth - 2 * kPad);
         auto block = [&](const QFont& f, const QString& text, QColor colour, double x, double y, double w) {
             const QRect r = QFontMetrics(f).boundingRect(QRect(0, 0, int(w), 4000), Qt::TextWordWrap, text);
@@ -447,7 +457,7 @@ private:
             head = std::max<double>(head, kIcon);
         }
         y += head + 7;
-        if (!card.lines.isEmpty() || !card.notes.empty()) {
+        if (!card.lines.isEmpty() || !card.notes.empty() || !card.dps.empty()) {
             pieces_.push_back({QRectF(kPad, y, inner, 1), {}, {}, {}, {}, true});
             y += 7;
         }
@@ -455,7 +465,15 @@ private:
             if (card.marked) block(lineFont, mark, t.mark, kPad, y, markWidth + 4);
             y += block(lineFont, l, QColor(238, 240, 244), kPad + markWidth, y, inner - markWidth) + 3;
         }
-        if (!card.notes.empty() && !card.lines.isEmpty()) y += 3;
+        if (!card.dps.empty() && !card.lines.isEmpty()) y += 3;
+        QStringList dpsText;   // also kept as a property, for checks
+        for (const auto& [n, c] : card.dps) {
+            y += block(dpsFont, n, c, kPad, y, inner) + 2;
+            dpsText << n;
+        }
+        setProperty("dps", dpsText.join(QChar(0x0a)));
+        setProperty("title", card.title);
+        if (!card.notes.empty() && (!card.lines.isEmpty() || !card.dps.empty())) y += 3;
         for (const auto& [n, c] : card.notes) y += block(noteFont, n, c, kPad, y, inner) + 2;
         resize(inner + 2 * kPad, int(y + kPad - 2));
         // Beside the cursor, kept on its screen.
@@ -479,23 +497,28 @@ const QColor kNoteHint(150, 154, 166);
 const QColor kNoteOff(255, 120, 110);
 const QColor kNoteWarn(255, 190, 90);
 
-// Shows the hover card of the inventory tile under the mouse, at once, and hides it off the tiles.
+// Shows the hover card of the tile (an inventory's, or a dropdown's entry) under the mouse, at once, and hides it off
+// the tiles.
 class TileCards : public QObject {
 public:
-    TileCards(QListWidget* list, std::function<Card(const QListWidgetItem&)> make)
-        : QObject(list), list_(list), make_(std::move(make)) {
-        list->viewport()->installEventFilter(this);
-        list->viewport()->setMouseTracking(true);
+    TileCards(QAbstractItemView* view, std::function<Card(const QModelIndex&)> make)
+        : QObject(view), view_(view), make_(std::move(make)) {
+        view->viewport()->installEventFilter(this);
+        view->viewport()->setMouseTracking(true);
+    }
+    // The card again for the tile under the pointer (its DPS lines came), if the pointer is still on the list.
+    bool rehover() {
+        if (!view_->viewport()->underMouse() || !HoverCard::instance().isVisible()) return false;
+        show(last_);
+        return true;
     }
 
 protected:
     bool eventFilter(QObject*, QEvent* e) override {
         if (e->type() == QEvent::MouseMove || e->type() == QEvent::ToolTip) {
-            const QPoint at = e->type() == QEvent::MouseMove ? static_cast<QMouseEvent*>(e)->position().toPoint()
-                                                             : static_cast<QHelpEvent*>(e)->pos();
-            const QListWidgetItem* item = list_->itemAt(at);
-            if (item && !item->isHidden()) HoverCard::showAt(make_(*item), list_->viewport()->mapToGlobal(at));
-            else HoverCard::hideCard();
+            last_ = e->type() == QEvent::MouseMove ? static_cast<QMouseEvent*>(e)->position().toPoint()
+                                                   : static_cast<QHelpEvent*>(e)->pos();
+            show(last_);
             return e->type() == QEvent::ToolTip;
         }
         if (e->type() == QEvent::Leave || e->type() == QEvent::Hide || e->type() == QEvent::Wheel) HoverCard::hideCard();
@@ -503,8 +526,49 @@ protected:
     }
 
 private:
-    QListWidget* list_;
-    std::function<Card(const QListWidgetItem&)> make_;
+    void show(QPoint at) {
+        const QModelIndex index = view_->indexAt(at);
+        const auto* list = qobject_cast<QListView*>(view_);
+        if (index.isValid() && !(list && list->isRowHidden(index.row())))
+            HoverCard::showAt(make_(index), view_->viewport()->mapToGlobal(at));
+        else HoverCard::hideCard();
+    }
+
+    QAbstractItemView* view_;
+    std::function<Card(const QModelIndex&)> make_;
+    QPoint last_;
+};
+
+// The same for a button (a level, Remove): its card while the pointer is on it, when make() gives one.
+class WidgetCard : public QObject {
+public:
+    WidgetCard(QWidget* widget, std::function<std::optional<Card>()> make) : QObject(widget), widget_(widget), make_(std::move(make)) {
+        widget->installEventFilter(this);
+    }
+    bool rehover() {
+        if (!widget_->underMouse() || !HoverCard::instance().isVisible()) return false;
+        show();
+        return true;
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* e) override {
+        if (e->type() == QEvent::Enter || e->type() == QEvent::ToolTip) {
+            show();
+            return e->type() == QEvent::ToolTip;
+        }
+        if (e->type() == QEvent::Leave || e->type() == QEvent::Hide) HoverCard::hideCard();
+        return false;
+    }
+
+private:
+    void show() {
+        if (const std::optional<Card> card = make_()) HoverCard::showAt(*card, QCursor::pos());
+        else HoverCard::hideCard();
+    }
+
+    QWidget* widget_;
+    std::function<std::optional<Card>()> make_;
 };
 
 struct NodeView {
@@ -623,6 +687,11 @@ private:
 
 } // namespace
 
+// A board place's key in the hover DPS cache.
+static QString placeKey(const PactEditor::Pick& pick) {
+    return QString("place:%1:%2:%3").arg(pick.pact).arg(static_cast<int>(pick.part)).arg(pick.index);
+}
+
 // The painted page. It asks the editor what each place holds and reports clicks back.
 class PactBoard : public QWidget {
 public:
@@ -635,6 +704,15 @@ public:
     std::vector<NodeView> views() const;
     enum class Line { Unchosen, Active, Off };
     std::vector<std::pair<QPolygonF, Line>> lines() const;
+    QPoint pointOf(const PactEditor::Pick& pick) const;
+    // The card for the place at pos (widget) beside global, with its DPS lines once worked out; again where the
+    // pointer last was, if it is still on the board.
+    void hover(QPoint pos, QPoint global);
+    bool rehover() {
+        if (!underMouse() || !HoverCard::instance().isVisible()) return false;
+        hover(lastPos_, lastGlobal_);
+        return true;
+    }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -659,6 +737,7 @@ private:
     }
 
     PactEditor* editor_;
+    QPoint lastPos_, lastGlobal_;
 };
 
 // Each branch as two lines: the active part from the portrait to the last active node, and the rest (drawn black,
@@ -979,12 +1058,28 @@ void PactBoard::paintEvent(QPaintEvent*) {
     }
 }
 
-void PactBoard::mouseMoveEvent(QMouseEvent* e) {
+void PactBoard::mouseMoveEvent(QMouseEvent* e) { hover(e->position().toPoint(), e->globalPosition().toPoint()); }
+
+void PactBoard::hover(QPoint pos, QPoint global) {
+    lastPos_ = pos;
+    lastGlobal_ = global;
     const auto all = views();
-    const NodeView* v = at(e->position(), all);
+    const NodeView* v = at(pos, all);
     setCursor(v ? Qt::PointingHandCursor : Qt::ArrowCursor);
-    if (v) HoverCard::showAt(v->card, e->globalPosition().toPoint());
-    else HoverCard::hideCard();
+    if (!v) {
+        HoverCard::hideCard();
+        return;
+    }
+    Card card = v->card;
+    const PactEditor::Pick pick = v->pick;
+    editor_->addDps(card, placeKey(pick), [this, pick] { return editor_->placeAsk(pick); });
+    HoverCard::showAt(card, global);
+}
+
+QPoint PactBoard::pointOf(const PactEditor::Pick& pick) const {
+    for (const NodeView& v : views())
+        if (v.pick == pick) return toWidget().map(v.at).toPoint();
+    return {-1, -1};
 }
 
 // Left-click picks a place; right-click on a branch node or the major node switches the chain there: an active
@@ -997,12 +1092,70 @@ void PactBoard::mousePressEvent(QMouseEvent* e) {
     else editor_->select(v->pick);
 }
 
+namespace {
+
+// An empty portrait, as Remove leaves it.
+nlohmann::json emptyEntry() { return {{"name", ""}, {"kind", "custom"}, {"lines", nlohmann::json::array()}}; }
+
+// A Pactspirit put on a portrait: at level 6 with its chain whole, keeping the Fates the slot had (its branch nodes'
+// and its Undetermined Fate with the Fates in its slots; owner, 2026-11-22: changing the Pactspirit leaves the
+// Fates). Every battle Pactspirit has the same 6 Micro and 3 Medium nodes and the Fates name none, so each fits.
+void choosePact(nlohmann::json& p, const std::string& name) {
+    const nlohmann::json old = p.value("kind", "") == "pact" ? p : nlohmann::json::object();
+    p = {{"name", name}, {"kind", "pact"}, {"level", 6}, {"fates", old.value("fates", nlohmann::json::object())}};
+    if (old.contains("undetermined")) p["undetermined"] = old["undetermined"];
+}
+
+// The chain switched at a step, as a right-click does: an active step deactivated with the ones after it, an inactive
+// one activated with the ones before it.
+void switchChain(nlohmann::json& p, int step) {
+    const int active = step < activeSteps(p) ? step : step + 1;
+    if (active == kChainSteps) p.erase("active");
+    else p["active"] = active;
+}
+
+// The Fate in a branch node or an extra Fate slot, or empty.
+QString fateIn(const nlohmann::json& p, const PactEditor::Pick& at) {
+    if (at.part == PactEditor::Part::Node) {
+        const nlohmann::json fates = p.value("fates", nlohmann::json::object());
+        const std::string key = std::to_string(at.index);
+        return fates.contains(key) && fates[key].is_object() ? qs(fates[key].value("name", "")) : QString();
+    }
+    if (at.part != PactEditor::Part::Extra) return {};
+    const nlohmann::json openSlots = p.value("undetermined", nlohmann::json::object()).value("slots", nlohmann::json::array());
+    return at.index < static_cast<int>(openSlots.size()) && openSlots[at.index].is_object() ? qs(openSlots[at.index].value("name", ""))
+                                                                                     : QString();
+}
+
+// A Fate put there with its default rolls, as a click in the Fate inventory does; empty: the node's own effect back,
+// or the slot emptied.
+void putFate(nlohmann::json& p, const PactEditor::Pick& at, const QString& fate) {
+    const nlohmann::json chosen =
+        fate.isEmpty() ? nlohmann::json() : nlohmann::json{{"name", fate.toStdString()}, {"values", nlohmann::json::array()}};
+    if (at.part == PactEditor::Part::Node) {
+        if (!p["fates"].is_object()) p["fates"] = nlohmann::json::object();
+        if (fate.isEmpty()) p["fates"].erase(std::to_string(at.index));
+        else p["fates"][std::to_string(at.index)] = chosen;
+        return;
+    }
+    nlohmann::json& openSlots = p["undetermined"]["slots"];
+    if (!openSlots.is_array()) openSlots = nlohmann::json::array();
+    while (static_cast<int>(openSlots.size()) <= at.index) openSlots.push_back(nullptr);
+    openSlots[at.index] = chosen;
+}
+
+}  // namespace
+
 PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates, QWidget* parent)
     : QWidget(parent), pacts_(pacts), fates_(fates) {
+    dpsAsker_ = new DpsAsker(this);
+    dpsAsker_->done = [this] { rehover(); };
     auto* outer = new QHBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);   // the board and the panel edge to edge, no light frame round them
     outer->setSpacing(0);
     board_ = new PactBoard(this);
+    board_->setObjectName("pactBoard");
+    rehovers_.push_back([this] { return board_->rehover(); });
     outer->addWidget(board_, 3);
 
     auto* side = new QVBoxLayout;
@@ -1049,8 +1202,13 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
         auto* b = new QPushButton(QString::number(lv));
         b->setObjectName(QString("level%1").arg(lv));
         b->setCheckable(true);
-        b->setToolTip(QString("Level %1 (the major node's effect)").arg(lv));
         levels_->addButton(b, lv);
+        auto* card = new WidgetCard(b, [this, lv]() -> std::optional<Card> {
+            Card c;
+            if (!levelCard(lv, c)) return std::nullopt;
+            return c;
+        });
+        rehovers_.push_back([card] { return card->rehover(); });
         levelLayout->addWidget(b);
     }
     levelLayout->addStretch(1);
@@ -1111,14 +1269,17 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
         item->setForeground(rarityColour(rarity));
     }
     pactLayout->addWidget(pactList_, 1);
-    new TileCards(pactList_, [this](const QListWidgetItem& item) {
-        const std::string name = item.data(Qt::UserRole).toString().toStdString();
+    auto* pactCards = new TileCards(pactList_, [this](const QModelIndex& item) {
+        const QString shown = item.data(Qt::UserRole).toString();
+        const std::string name = shown.toStdString();
         const nlohmann::json& pact = pacts_[name];
         Card card{qs(name), QString("%1 %2  |  Major node at level 6").arg(qs(pact.value("rarity", "")), qs(pact.value("type", ""))),
                   qs(pact.value("rarity", "")), pactspiritImage(name), jsonLines(pact["levels"].value("6", nlohmann::json::array()))};
+        addDps(card, QString("pact:%1:%2").arg(pick_.pact).arg(shown), [this, shown] { return pactAsk(shown); });
         card.notes.push_back({"Click to put it on this portrait", kNoteHint});
         return card;
     });
+    rehovers_.push_back([pactCards] { return pactCards->rehover(); });
     side->addWidget(pactPage_, 10);
 
     customPage_ = new QWidget;
@@ -1154,6 +1315,12 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     undLayout->addWidget(undetermined_);
     undLayout->addWidget(undHint);
     side->addWidget(undPage_);
+    auto* variantCards = new TileCards(undetermined_->view(), [this](const QModelIndex& item) {
+        Card c;
+        variantCard(item, c);
+        return c;
+    });
+    rehovers_.push_back([variantCards] { return variantCards->rehover(); });
 
     extraPage_ = new QWidget;
     auto* extraLayout = new QVBoxLayout(extraPage_);
@@ -1205,8 +1372,9 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     fateList_->viewport()->setAttribute(Qt::WA_Hover);
     fateList_->setMinimumHeight(300);
     invLayout->addWidget(fateList_, 1);
-    new TileCards(fateList_, [this](const QListWidgetItem& item) {
-        const std::string name = item.data(Qt::UserRole).toString().toStdString();
+    auto* fateCards = new TileCards(fateList_, [this](const QModelIndex& item) {
+        const QString shown = item.data(Qt::UserRole).toString();
+        const std::string name = shown.toStdString();
         const nlohmann::json* f = fateNamed(fates_, name);
         QStringList lines;
         if (f)
@@ -1214,13 +1382,23 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
                 for (const QString& part : l.split(" | "))
                     if (!part.trimmed().isEmpty()) lines << part.trimmed();
         Card card{qs(name), {}, f ? qs(f->value("rarity", "")) : QString(), fateImage(name), lines, true};
+        addDps(card, fateKey(shown), [this, shown] { return fateAsk(shown); });
         card.notes.push_back({"Click to put it in this slot", kNoteHint});
         return card;
     });
+    rehovers_.push_back([fateCards] { return fateCards->rehover(); });
     side->addWidget(inventory_, 10);
 
     connect(fateSearch_, &QLineEdit::textChanged, this, [this] { filterInventory(); });
     connect(fateKinds_, &QTabBar::currentChanged, this, [this] { filterInventory(); });
+    for (QPushButton* remove : {pactRemove_, fateRemove_}) {
+        auto* card = new WidgetCard(remove, [this, remove]() -> std::optional<Card> {
+            Card c;
+            if (!removeCard(remove, c)) return std::nullopt;
+            return c;
+        });
+        rehovers_.push_back([card] { return card->rehover(); });
+    }
     connect(fateList_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
         if (updating_ || !item) return;
         pickedFate_ = item->data(Qt::UserRole).toString();
@@ -1273,6 +1451,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
 
 void PactEditor::setBuild(nlohmann::json* build) {
     build_ = build;
+    hoverKey_.clear();
     if (!build_) return;
     nlohmann::json& list = (*build_)["pactspirits"];
     if (!list.is_array()) list = nlohmann::json::array();
@@ -1515,8 +1694,7 @@ void PactEditor::detailsEdited(QObject* from) {
                     if (!l.trimmed().isEmpty()) lines.push_back(l.trimmed().toStdString());
             p["lines"] = lines;
         } else if (p.value("name", "") != chosenPact.toStdString() || p.value("kind", "") != "pact") {
-            // A newly chosen Pactspirit starts with its own nodes at level 6.
-            p = {{"name", chosenPact.toStdString()}, {"kind", "pact"}, {"level", 6}, {"fates", nlohmann::json::object()}};
+            choosePact(p, chosenPact.toStdString());
         } else if (from == levels_) {
             p["level"] = level();
         }
@@ -1548,10 +1726,7 @@ void PactEditor::detailsEdited(QObject* from) {
             p["fates"][std::to_string(pick_.index)].is_null())
             p["fates"].erase(std::to_string(pick_.index));
     } else if (from == board_) {   // a right-click on the chain
-        const int step = pick_.part == Part::Major ? kMajorStep : chainStep(pick_.index);
-        const int active = step < activeSteps(p) ? step : step + 1;
-        if (active == kChainSteps) p.erase("active");
-        else p["active"] = active;
+        switchChain(p, pick_.part == Part::Major ? kMajorStep : chainStep(pick_.index));
     } else if (from == undetermined_) {
         const QString variant = undetermined_->currentData().toString();
         if (variant.isEmpty()) p.erase("undetermined");
@@ -1561,13 +1736,230 @@ void PactEditor::detailsEdited(QObject* from) {
     finish();
     select(pick_);
     emit changed();
+    rehover();   // the card under the pointer, for the build as it is now
 }
 
 // Recomputes lines for the whole page (Dual Kismets depend on all three) and the warnings.
 void PactEditor::finish() {
+    hoverKey_.clear();
     writeLines(*build_, pacts_, fates_, &groups_);
     const QStringList issues = problems(*build_, fates_);
     warnings_->setText(issues.join("\n"));
     warnings_->setVisible(!issues.isEmpty());
     board_->update();
+}
+
+// ---- Hover DPS (owner, 2026-11-22: as the Talent page's) ----
+
+void PactEditor::setDpsFunction(std::function<double(const nlohmann::json&)> dps) {
+    dpsOf_ = dps;
+    dpsAsker_->setDps(std::move(dps));
+    hoverKey_.clear();
+}
+
+void PactEditor::waitForDps() { dpsAsker_->wait(); }
+
+PactEditor::~PactEditor() { waitForDps(); }
+
+void PactEditor::leaveEvent(QEvent* e) {
+    hoverKey_.clear();   // another tab may change the build before the pointer comes back
+    QWidget::leaveEvent(e);
+}
+
+void PactEditor::hideEvent(QHideEvent* e) {
+    hoverKey_.clear();
+    HoverCard::hideCard();
+    QWidget::hideEvent(e);
+}
+
+nlohmann::json PactEditor::withEntry(int pact, const std::function<void(nlohmann::json&)>& edit) const {
+    nlohmann::json after = *build_;
+    edit(after["pactspirits"][pact]);
+    writeLines(after, pacts_, fates_);   // the engine reads the lines, and Dual Kismets need the whole page
+    return after;
+}
+
+// The build first, then one variant per line; nothing when there is no line.
+namespace {
+struct AskBuilder {
+    const nlohmann::json& build;
+    int pact;
+    DpsAsk ask;
+    std::function<nlohmann::json(int, const std::function<void(nlohmann::json&)>&)> with;
+    void add(const QString& label, const std::function<void(nlohmann::json&)>& edit) {
+        if (ask.builds.empty()) ask.builds.push_back(build);
+        ask.labels << label;
+        ask.builds.push_back(with(pact, edit));
+    }
+};
+}  // namespace
+
+DpsAsk PactEditor::placeAsk(const Pick& pick) const {
+    if (!build_ || pick.pact < 0 || pick.pact > 2) return {};
+    AskBuilder a{*build_, pick.pact, {}, [this](int i, const auto& edit) { return withEntry(i, edit); }};
+    const nlohmann::json& p = entry(pick.pact);
+    const bool chosen = p.value("kind", "") == "pact" && pacts_.contains(p.value("name", ""));
+    const auto empty = [](nlohmann::json& e) { e = emptyEntry(); };
+    const auto restore = [pick](nlohmann::json& e) { putFate(e, pick, {}); };
+    switch (pick.part) {
+    case Part::Portrait:
+        if (chosen) a.add("Removing this Pactspirit: %1 DPS", empty);
+        else if (!p.value("lines", nlohmann::json::array()).empty()) a.add("Removing these affixes: %1 DPS", empty);
+        break;
+    case Part::Major:
+        if (chosen)
+            a.add(majorActive(p) ? "Deactivating it: %1 DPS" : "Activating the whole chain: %1 DPS",
+                  [](nlohmann::json& e) { switchChain(e, kMajorStep); });
+        break;
+    case Part::Node:
+        if (chosen) {
+            const bool on = nodeActive(p, pick.index);
+            a.add(on ? "Deactivating it and the nodes after it: %1 DPS" : "Activating the chain up to it: %1 DPS",
+                  [pick](nlohmann::json& e) { switchChain(e, chainStep(pick.index)); });
+            if (on && !fateIn(p, pick).isEmpty()) a.add("Restoring the original node: %1 DPS", restore);
+        }
+        break;
+    case Part::Undetermined:
+        if (chosen && majorActive(p) && variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", "")))
+            a.add("Removing the Undetermined Fate: %1 DPS", [](nlohmann::json& e) { e.erase("undetermined"); });
+        break;
+    case Part::Extra:
+        if (chosen && majorActive(p) && !fateIn(p, pick).isEmpty()) a.add("Emptying the slot: %1 DPS", restore);
+        break;
+    }
+    return a.ask;
+}
+
+// A Pactspirit put on the selected portrait, as a click in the Pactspirit inventory (choosePact).
+DpsAsk PactEditor::pactAsk(const QString& name) const {
+    if (!build_ || (pick_.part != Part::Portrait && pick_.part != Part::Major) || !pacts_.contains(name.toStdString())) return {};
+    const nlohmann::json& p = entry(pick_.pact);
+    if (p.value("kind", "") == "pact" && qs(p.value("name", "")) == name) return {};
+    AskBuilder a{*build_, pick_.pact, {}, [this](int i, const auto& edit) { return withEntry(i, edit); }};
+    a.add("Putting it on this portrait: %1 DPS", [name](nlohmann::json& e) { choosePact(e, name.toStdString()); });
+    return a.ask;
+}
+
+// A Fate put in the selected slot (empty: the slot's own effect back, or the slot emptied).
+DpsAsk PactEditor::fateAsk(const QString& fate) const {
+    if (!build_) return {};
+    const nlohmann::json& p = entry(pick_.pact);
+    const bool chosen = p.value("kind", "") == "pact" && pacts_.contains(p.value("name", ""));
+    const bool slot = chosen && (pick_.part == Part::Node ||
+                                 (pick_.part == Part::Extra &&
+                                  variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", ""))));
+    if (!slot || fateIn(p, pick_) == fate) return {};
+    AskBuilder a{*build_, pick_.pact, {}, [this](int i, const auto& edit) { return withEntry(i, edit); }};
+    const Pick at = pick_;
+    a.add(!fate.isEmpty()                ? "Putting it in this slot: %1 DPS"
+          : at.part == Part::Node        ? "Restoring the original node: %1 DPS"
+                                         : "Emptying the slot: %1 DPS",
+          [at, fate](nlohmann::json& e) { putFate(e, at, fate); });
+    return a.ask;
+}
+
+DpsAsk PactEditor::levelAsk(int lv) const {
+    if (!build_ || lv < 1 || lv > 6) return {};
+    const nlohmann::json& p = entry(pick_.pact);
+    if (p.value("kind", "") != "pact" || !pacts_.contains(p.value("name", "")) || std::clamp(p.value("level", 6), 1, 6) == lv) return {};
+    AskBuilder a{*build_, pick_.pact, {}, [this](int i, const auto& edit) { return withEntry(i, edit); }};
+    a.add(QString("Setting it to level %1: ").arg(lv) + "%1 DPS", [lv](nlohmann::json& e) { e["level"] = lv; });
+    return a.ask;
+}
+
+// An Undetermined Fate chosen in the selected Undetermined slot, its extra slots empty (empty: none, the +6% back).
+DpsAsk PactEditor::variantAsk(const QString& variant) const {
+    if (!build_ || pick_.part != Part::Undetermined) return {};
+    const nlohmann::json& p = entry(pick_.pact);
+    if (p.value("kind", "") != "pact" || !pacts_.contains(p.value("name", ""))) return {};
+    const Variant* now = variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", ""));
+    if ((now ? QString(now->name) : QString()) == variant) return {};
+    AskBuilder a{*build_, pick_.pact, {}, [this](int i, const auto& edit) { return withEntry(i, edit); }};
+    a.add("Choosing it: %1 DPS", [variant](nlohmann::json& e) {
+        if (variant.isEmpty()) e.erase("undetermined");
+        else e["undetermined"] = {{"variant", variant.toStdString()}, {"slots", nlohmann::json::array()}};
+    });
+    return a.ask;
+}
+
+QString PactEditor::syncText(const DpsAsk& ask) const {
+    return dpsOf_ ? dpsLinesText(dpsLines(ask, dpsOfAll(ask, dpsOf_))) : QString();
+}
+QString PactEditor::placeDpsText(const Pick& pick) const { return syncText(placeAsk(pick)); }
+QString PactEditor::pactDpsText(const QString& name) const { return syncText(pactAsk(name)); }
+QString PactEditor::fateDpsText(const QString& fate) const { return syncText(fateAsk(fate)); }
+QString PactEditor::levelDpsText(int level) const { return syncText(levelAsk(level)); }
+QString PactEditor::variantDpsText(const QString& variant) const { return syncText(variantAsk(variant)); }
+
+std::optional<QString> PactEditor::askPlaceDps(const Pick& pick) {
+    if (!dpsOf_ || !build_) return QString();
+    const std::optional<DpsLines> lines = dpsAsker_->ask(*build_, placeKey(pick), [&] { return placeAsk(pick); });
+    if (!lines) return std::nullopt;
+    return dpsLinesText(*lines);
+}
+
+QPoint PactEditor::boardPoint(const Pick& pick) const { return board_->pointOf(pick); }
+
+QString PactEditor::fateKey(const QString& fate) const {
+    return QString("fate:%1:%2:%3:%4").arg(pick_.pact).arg(static_cast<int>(pick_.part)).arg(pick_.index).arg(fate);
+}
+
+void PactEditor::addDps(Card& card, const QString& key, const std::function<DpsAsk()>& make) {
+    if (!dpsOf_ || !build_) return;
+    // Asked once per hover: the pointer moving over the same place keeps its lines (or keeps waiting for them).
+    if (key != hoverKey_) {
+        hoverKey_ = key;
+        hoverLines_ = dpsAsker_->ask(*build_, key, make);
+    }
+    if (!hoverLines_) return;
+    for (const DpsLine& l : *hoverLines_) {
+        const QString colour = dpsColourName(l.change);
+        card.dps.push_back({l.text(), colour.isEmpty() ? QColor(200, 204, 214) : QColor(colour)});
+    }
+}
+
+void PactEditor::rehover() {
+    hoverKey_.clear();
+    if (!HoverCard::instance().isVisible()) return;
+    for (const auto& again : rehovers_)
+        if (again()) return;
+}
+
+// A level button's card: the major node at that level, and the DPS change of setting it.
+bool PactEditor::levelCard(int lv, Card& card) {
+    if (!build_) return false;
+    const nlohmann::json& p = entry(pick_.pact);
+    const std::string name = p.value("name", "");
+    if (p.value("kind", "") != "pact" || !pacts_.contains(name)) return false;
+    card = {QString("Level %1").arg(lv), "Major node", {}, pactNodeImage(name, 10),
+            jsonLines(pacts_[name]["levels"].value(std::to_string(lv), nlohmann::json::array()))};
+    addDps(card, QString("level:%1:%2").arg(pick_.pact).arg(lv), [this, lv] { return levelAsk(lv); });
+    card.notes.push_back({std::clamp(p.value("level", 6), 1, 6) == lv ? "Its level now" : "Click to set it", kNoteHint});
+    return true;
+}
+
+// An Undetermined Fate's entry in its dropdown: the slots it opens, and the DPS change of choosing it.
+void PactEditor::variantCard(const QModelIndex& item, Card& card) {
+    const QString variant = item.data(Qt::UserRole).toString();
+    const Variant* v = variantNamed(variant.toStdString());
+    QStringList adds;
+    if (v && v->medium) adds << QString("Adds %1 Medium Destiny Slot(s)").arg(v->medium);
+    if (v && v->micro) adds << QString("Adds %1 Micro Destiny Slot(s)").arg(v->micro);
+    card = v ? Card{"Undetermined Fate", qs(v->name), "Ultimate", fateImage("Undetermined Fate"), adds, true}
+             : Card{"Undetermined slot", "Empty: its own effect", {}, {}, {kDefaultUndetermined}};
+    addDps(card, QString("variant:%1:%2").arg(pick_.pact).arg(variant), [this, variant] { return variantAsk(variant); });
+}
+
+// Remove (the Pactspirit) and the Fate inventory's Restore / Empty button: the DPS change of a click.
+bool PactEditor::removeCard(QPushButton* remove, Card& card) {
+    if (!build_ || !remove->isEnabled()) return false;
+    if (remove == pactRemove_) {
+        const Pick portrait{pick_.pact, Part::Portrait, 0};
+        card = {"Remove", QString("Pactspirit %1").arg(pick_.pact + 1), {}, {}, {}};
+        addDps(card, placeKey(portrait), [this, portrait] { return placeAsk(portrait); });
+    } else {
+        card = {remove->text(), fateIn(entry(pick_.pact), pick_), {}, {}, {}};
+        addDps(card, fateKey(QString()), [this] { return fateAsk(QString()); });
+    }
+    return true;
 }

@@ -5,19 +5,25 @@
 
 #include <nlohmann/json.hpp>
 
+#include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
+
+#include "DpsAsk.h"
 
 class QButtonGroup;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QModelIndex;
 class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QTabBar;
 class PactBoard;
+struct PactCard;
 class RollEditor;
 
 // The Pact page (owner's rules): 3 battle Pactspirits. Each branch has 6 Micro nodes, 3 Medium nodes and the
@@ -69,6 +75,25 @@ public:
     // chain, or activated with the ones before it.
     void toggleActive(const Pick& pick);
 
+    // Hover DPS, as the Talent page's (owner, 2026-11-22): with a DPS function set, the hover card of everything the
+    // page lets you pick shows how much the build's DPS changes if it were taken or dropped. The cards show at once
+    // and their DPS lines come from a worker thread. Below, those lines worked out here, one per row, plain (empty
+    // when there is nothing to compare): a place on the board (a Pactspirit removed, a node deactivated or
+    // activated with its chain, a Fate taken out, the Undetermined Fate removed); and, for the selected place, a
+    // Pactspirit put on its portrait, a Fate put in its slot (empty: the slot emptied), a level, an Undetermined Fate.
+    void setDpsFunction(std::function<double(const nlohmann::json&)> dps);
+    QString placeDpsText(const Pick& pick) const;
+    QString pactDpsText(const QString& name) const;
+    QString fateDpsText(const QString& fate) const;
+    QString levelDpsText(int level) const;
+    QString variantDpsText(const QString& variant) const;   // empty: no Undetermined Fate
+    // A board place's lines as its hover asks for them: nullopt while worked out in the background.
+    std::optional<QString> askPlaceDps(const Pick& pick);
+    void waitForDps();
+    // Where a place is drawn on the board, in the board's coordinates (for checks).
+    QPoint boardPoint(const Pick& pick) const;
+    ~PactEditor() override;
+
 signals:
     void changed();
 
@@ -84,6 +109,29 @@ private:
     int level() const;
     void detailsEdited(QObject* from);
     void finish();
+    void leaveEvent(QEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
+
+    // The hover DPS: the build with one Pactspirit's entry edited and its lines written again; each pick's ask.
+    nlohmann::json withEntry(int pact, const std::function<void(nlohmann::json&)>& edit) const;
+    DpsAsk placeAsk(const Pick& pick) const;
+    DpsAsk pactAsk(const QString& name) const;
+    DpsAsk fateAsk(const QString& fate) const;
+    DpsAsk levelAsk(int level) const;
+    DpsAsk variantAsk(const QString& variant) const;
+    QString syncText(const DpsAsk& ask) const;
+    // A hover card's DPS lines added, when worked out (the last hover's kept while the pointer stays on it).
+    void addDps(PactCard& card, const QString& key, const std::function<DpsAsk()>& make);
+    QString fateKey(const QString& fate) const;   // a Fate put in the selected slot, in the cache
+    bool levelCard(int level, PactCard& card);
+    void variantCard(const QModelIndex& item, PactCard& card);
+    bool removeCard(QPushButton* remove, PactCard& card);
+    void rehover();   // a hover's lines came, or the build changed: the card under the pointer shown again
+    std::function<double(const nlohmann::json&)> dpsOf_;
+    DpsAsker* dpsAsker_;
+    QString hoverKey_;
+    std::optional<DpsLines> hoverLines_;
+    std::vector<std::function<bool()>> rehovers_;   // each hover source: shows its card again if under the pointer
 
     const nlohmann::json& pacts_;
     const nlohmann::json& fates_;
