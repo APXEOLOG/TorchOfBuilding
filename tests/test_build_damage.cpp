@@ -239,9 +239,28 @@ TEST_CASE("Passive skills: Passive Skill Level reaches them, Active Skill Level 
             if (m.source.starts_with("Granted: ") && m.stat == "Damage") return m.value;
         return -1.0;
     };
-    CHECK(grantedValue(build({"You have a Lv. 15 Test Wrath"})) == Approx(15));
-    CHECK(grantedValue(build({"You have a Lv. 15 Test Wrath", "+2 Skill Level", "+2 Aura Skill Level", "+2 Passive Skill Level"})) ==
-          Approx(15));
+    CHECK(grantedValue(build({"You have a Lv. 25 Test Wrath"})) == Approx(25));
+    CHECK(grantedValue(build({"You have a Lv. 30 Test Wrath", "+2 Skill Level", "+2 Aura Skill Level", "+2 Passive Skill Level"})) ==
+          Approx(30));
+    // The same aura slotted and granted counts once, the stronger copy (owner, 2026-11-22): the higher level, the
+    // slotted one on a tie. Its line is in once; the other copy is listed as inactive.
+    auto copies = [](const BuildState& b) {
+        int n = 0;
+        for (const Mod& m : b.mods.mods())
+            if ((m.source == "Aura: Test Wrath" || m.source.starts_with("Granted: ")) && m.stat == "Damage") ++n;
+        return n;
+    };
+    const BuildState weaker = build({"You have a Lv. 15 Test Wrath"});
+    CHECK(copies(weaker) == 1);
+    CHECK(auraValue(weaker) == Approx(20));
+    CHECK(weaker.config.var("auras").value_or(0) == Approx(1));
+    const BuildState stronger = build({"You have a Lv. 25 Test Wrath"});
+    CHECK(copies(stronger) == 1);
+    CHECK(auraValue(stronger) == Approx(-1));
+    const BuildState tie = build({"You have a Lv. 20 Test Wrath"});
+    CHECK(copies(tie) == 1);
+    CHECK(auraValue(tie) == Approx(20));
+    CHECK(copies(build({"You have a Lv. 15 Test Wrath", "You have a Lv. 25 Test Wrath"})) == 1);
     // Spirit Magus skills' compensation reaches "Summon ... Magus".
     const Defences d = calculateDefences(build({"+25% Sealed Mana Compensation for Spirit Magus Skills"}));
     for (const Defences::Seal& s : d.seals)

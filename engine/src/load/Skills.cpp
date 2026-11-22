@@ -1190,6 +1190,26 @@ void LoadContext::passiveSkills() {
         for (std::size_t i = from; i < to; ++i)
             slotSupports[i].push_back({{"name", sup->value("name", m.group)}, {"level", static_cast<int>(m.value)}});
     }
+    // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level (owner,
+    // 2026-11-03, tested in game: level bonuses do not reach them, unlike gear-granted supports).
+    // "You have a Lv. 22 Spell Amplification when at Full Mana": the aura's lines keep the condition. ASSUMED: it still
+    // counts toward "affected by N Auras".
+    std::vector<std::tuple<std::string, int, std::vector<Condition>>> granted;
+    for (const Mod& m : b.mods.mods())
+        if (m.stat == "GrantSkill") granted.emplace_back(m.group, static_cast<int>(m.value), m.conditions);
+    // The same aura twice (owner, 2026-11-22: a slotted Precise: Cruelty and Lone Walker's Boots' one) counts once, the
+    // stronger copy. Supports reach an aura by its name, so the copies differ by level: the highest wins, a slotted one
+    // on a tie; a slotted copy that loses is left out with its supports.
+    auto cardName = [&](const std::string& name) {
+        const nlohmann::json* card = data.skill(name);
+        return looseKey(card ? card->value("name", name) : name);
+    };
+    std::map<std::string, int> bestGranted;   // card name -> the highest granted level
+    for (const auto& [name, level, conditions] : granted) {
+        int& best = bestGranted.try_emplace(cardName(name), level).first->second;
+        best = std::max(best, level);
+    }
+    std::map<std::string, int> slottedAura;   // card name -> the level of the slotted copy that counts
     std::size_t passiveIndex = 0;
     for (nlohmann::json p : passiveSlots) {
         const std::size_t slot = passiveIndex++;
@@ -1219,7 +1239,15 @@ void LoadContext::passiveSkills() {
             if (auto strike = focusStrike(*card, level)) focusPassives.push_back({p, level, *strike});
             // Worked out for its strike (below), its supports come with it as the skill's.
             if (card->value("name", name) == b.main.name) continue;
+        } else if (const auto item = bestGranted.find(cardName(name)); item != bestGranted.end() && item->second > level) {
+            b.lines.push_back({"Aura: " + name, name, true, true,
+                               "inactive: an item's Lv. " + std::to_string(item->second) + " copy is stronger"});
+            continue;
+        } else if (slottedAura.contains(cardName(name))) {
+            b.lines.push_back({"Aura: " + name, name, true, true, "inactive: the same aura counts once"});
+            continue;
         } else if (loadAura(b, data, name, level, "Aura: " + name)) {
+            slottedAura[cardName(name)] = level;
             ++auras;
         }
         if (card && card->value("tags", nlohmann::json::array()).dump().find("Spirit Magus") != std::string::npos) {
@@ -1244,14 +1272,16 @@ void LoadContext::passiveSkills() {
         if (const nlohmann::json* card = data.skill(name)) loadOrigin(b, *card, level, "Granted: " + card->value("name", name) + " Origin");
         else b.lines.push_back({"Granted", name, false, false, "unknown Spirit Magus"});
     }
-    // Skills granted by items ("You have a Lv. 20 Precise Spell Amplification") keep their fixed level (owner,
-    // 2026-11-03, tested in game: level bonuses do not reach them, unlike gear-granted supports).
-    // "You have a Lv. 22 Spell Amplification when at Full Mana": the aura's lines keep the condition. ASSUMED: it still
-    // counts toward "affected by N Auras".
-    std::vector<std::tuple<std::string, int, std::vector<Condition>>> granted;
-    for (const Mod& m : b.mods.mods())
-        if (m.stat == "GrantSkill") granted.emplace_back(m.group, static_cast<int>(m.value), m.conditions);
+    std::set<std::string> grantedLoaded;
     for (const auto& [name, level, conditions] : granted) {
+        const std::string key = cardName(name);
+        if (slottedAura.contains(key) || level < bestGranted[key] || grantedLoaded.contains(key)) {
+            b.lines.push_back({"Granted: " + name, name, true, true,
+                               slottedAura.contains(key) ? "inactive: the slotted copy counts (the same aura counts once)"
+                                                         : "inactive: the same aura counts once"});
+            continue;
+        }
+        grantedLoaded.insert(key);
         const std::size_t first = b.mods.mods().size();
         if (loadAura(b, data, name, level, "Granted: " + name)) ++auras;
         for (std::size_t i = first; i < b.mods.mods().size(); ++i)

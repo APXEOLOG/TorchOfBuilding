@@ -1144,3 +1144,26 @@ TEST_CASE("Rhythm: +N% additional damage a metre moved in its trigger interval, 
     build["items"].back()["lines"][0] = "Triggers the supported skill on the closest enemy within 20m every 1s";
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(fast.dps / 2.0));   // the damage follows the rate
 }
+
+TEST_CASE("Tendonslicer's damage taken is the supported skill's only (owner, 2026-11-22)") {
+    GameData data = attackData();
+    data.skills["Tendonslicer"] = gameData().skills["Tendonslicer"];
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 40; ++i)
+        rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                "+1% Movement Speed"}}});
+    data.skills["Test Haste"] = {{"name", "Test Haste"}, {"tags", {"Aura"}}, {"stats", nlohmann::json::object()}, {"levels", rows}};
+    const nlohmann::json tendon = {{"name", "Tendonslicer"}, {"level", 20}};
+    auto dps = [&](bool onMain, bool onAura) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["passive"] = nlohmann::json::array({{{"name", "Test Haste"}, {"level", 20}}});
+        if (onMain) b["skills"]["active"][0]["supports"] = nlohmann::json::array({tendon});
+        if (onAura) b["skills"]["passive"][0]["supports"] = nlohmann::json::array({tendon});
+        return calculateMainSkillDps(loadBuild(data, b)).dps;
+    };
+    const double plain = dps(false, false);
+    // On a skill that deals no damage it does nothing for the main skill.
+    CHECK(dps(false, true) == Approx(plain));
+    // On the main skill: its +10% damage taken (and its Physical Damage) reach it.
+    CHECK(dps(true, false) > plain * 1.10);
+}

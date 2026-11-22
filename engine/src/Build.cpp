@@ -32,7 +32,10 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
         // Projection on a Spirit Magus) is a debuff on the target, so the main skill's hits take it too.
         // Weakness Infiltration's "+30% Infiltration Effect taken by enemies" is one too, and a copy on another skill
         // (a Module's minions) stacks with the main skill's (owner, 2026-10-28).
-        const bool enemyDebuff = m.stat == "DamageTaken" || m.stat == "HitDamageTaken" || m.stat == "InflictEnhancedMark" ||
+        // Damage taken "from the supported skill" (Tendonslicer's debuff, owner 2026-11-22) stays the supported skill's.
+        const bool fromSupported = normalizeText(text).find("from the supported skill") != std::string::npos;
+        const bool enemyDebuff = ((m.stat == "DamageTaken" || m.stat == "HitDamageTaken") && !fromSupported) ||
+                                 m.stat == "InflictEnhancedMark" ||
                                  (m.stat.ends_with("InfiltrationEffect") && text.find("taken by enemies") != std::string::npos);
         if (!o.scope.empty() && !enemyDebuff && !pr.playerBuff) m.skillScope = o.scope;
         if (pr.fixedEffect) {
