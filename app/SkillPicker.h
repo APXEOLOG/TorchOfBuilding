@@ -103,6 +103,7 @@ private:
     void filter();
     int activeSlot() const;
     void layoutTiles();
+    void setChanges(const std::map<QString, double>& changes);   // the tiles' DPS changes, then best first again
     void tileClicked(const QString& name);
     void showSlots();
     void rerank();

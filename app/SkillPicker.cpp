@@ -690,10 +690,17 @@ void SkillPicker::showSlots() {
 void SkillPicker::setRanker(Ranker ranker, int openedSlot) {
     ranker_ = std::move(ranker);
     // The changes the options came with are those for the opened slot with nothing picked.
+    // Only when every option came with one: else they are worked out here (a support the slot's own list left out).
     std::map<QString, double> opened;
-    for (const Option& o : options_) opened[o.name] = o.change;
-    rankCache_[QString::number(openedSlot) + "|"] = std::move(opened);
-    rankKey_ = QString::number(openedSlot) + "|";
+    bool complete = true;
+    for (const Option& o : options_) {
+        opened[o.name] = o.change;
+        complete = complete && !std::isnan(o.change);
+    }
+    if (complete) {
+        rankCache_[QString::number(openedSlot) + "|"] = std::move(opened);
+        rankKey_ = QString::number(openedSlot) + "|";
+    }
     rerank();
 }
 
@@ -719,10 +726,7 @@ void SkillPicker::rerank() {
     rankKey_ = key;
     if (const auto known = rankCache_.find(key); known != rankCache_.end()) {
         stopRanking();
-        for (SkillTile* t : tiles_) {
-            const auto c = known->second.find(t->name());
-            t->setChange(c != known->second.end() ? c->second : std::numeric_limits<double>::quiet_NaN());
-        }
+        setChanges(known->second);
         return;
     }
     stopRanking();
@@ -748,12 +752,23 @@ void SkillPicker::rerank() {
         QMetaObject::invokeMethod(this, [this, changes = std::move(changes), key] {
             rankCache_[key] = changes;
             if (key != rankKey_) return;
-            for (SkillTile* t : tiles_) {
-                const auto c = changes.find(t->name());
-                t->setChange(c != changes.end() ? c->second : std::numeric_limits<double>::quiet_NaN());
-            }
+            setChanges(changes);
         }, Qt::QueuedConnection);
     });
+}
+
+// The tiles were sorted by the changes they opened with; when the live ones come in (owner, 2026-11-22: a support with
+// the bigger gain sat at the bottom, having opened with none), they are sorted again: best first, unknown last.
+void SkillPicker::setChanges(const std::map<QString, double>& changes) {
+    for (SkillTile* t : tiles_) {
+        const auto c = changes.find(t->name());
+        t->setChange(c != changes.end() ? c->second : std::numeric_limits<double>::quiet_NaN());
+    }
+    std::stable_sort(tiles_.begin(), tiles_.end(), [](const SkillTile* a, const SkillTile* b) {
+        if (std::isnan(a->change()) || std::isnan(b->change())) return !std::isnan(a->change()) && std::isnan(b->change());
+        return a->change() > b->change();
+    });
+    layoutTiles();
 }
 
 void SkillPicker::waitRanksForTest() {
