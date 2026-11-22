@@ -512,10 +512,13 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
     // Other ways of Numbing, on top of the skills' one stack (owner, 2026-11-10; Ailments.cpp otherNumbStacks): Thunder
     // Spike's True Body adds 1 stack of its own; Thunder Spike: Numb's chance per Shadow hit stacks; the gear line every
     // interval.
+    // Its interval rides in the group ("true body|0", filled from the line's cut "Interval: N s" in ModParserLine.cpp):
+    // each application is a stack group of its own, put on at most once an interval and only on a use (Ailments.cpp).
     r.push_back(Rule{re(R"(^(?:when the skill's shadow strike true body hits an enemy, it|the skill's shadow strike true body) inflicts (\d+) stacks? of numbed on enemies within .*$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          Mod mod = make("NumbedOwnStacks", ModType::Base, std::stod(m[1].str()));
-                         mod.group = "true body";   // takes "Inflicts N additional stack(s) of Numbed" (owner, 2026-11-22)
+                         // Takes "Inflicts N additional stack(s) of Numbed" (owner, 2026-11-22).
+                         mod.group = "true body|0";
                          out.push_back(std::move(mod));
                          return true;
                      }});

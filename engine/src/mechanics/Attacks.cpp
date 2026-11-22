@@ -588,7 +588,6 @@ void CalcContext::attackRate() {
                                                  spare, bombCritChance * 100.0, spareDamage, attacksPerSecond));
     }
     r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
-    r.shadowHitsPerSecond = shadowCount * r.castsPerSecond;   // ASSUMED: each Shadow hits once a use
     // An attack only a trigger casts (a Focus strike, Build.cpp): the trigger's rate, whatever the Attack Speed.
     if (const auto rate = build.config.var("triggered casts per second")) {
         r.castsPerSecond = std::min(kMaxActionsPerSecond, *rate);
@@ -596,6 +595,8 @@ void CalcContext::attackRate() {
         if (r.multistrikeAttacks > 0.0) attacksPerSecond = r.castsPerSecond * msTime / r.multistrikeAttacks;
         r.breakdown.add("Speed", std::format("Cast only by its trigger: {:.3g} a second", r.castsPerSecond));
     }
+    // ASSUMED: each Shadow hits once a use. A triggered skill's Shadows come on its triggers, not at its Attack Speed.
+    r.shadowHitsPerSecond = shadowCount * r.castsPerSecond;
     // Mirage (owner): the Shadows alone attack once per interval, shortened by the skill's Attack Speed bonuses.
     // ASSUMED: Multistrike does not repeat these attacks.
     if (const Mod* mi = db.findOverride("MirageInterval", ctx); mi && mi->value > 0.0 && shadowShare > 0.0 &&

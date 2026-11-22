@@ -432,6 +432,7 @@ struct CalcContext {
     double ownNumbStacks{};        // the stacks this skill's own lines keep up (otherNumbStacks)     // Feline Figure's own stacks held, with Charging Equation
     bool dealsLightning{};         // the skill's damage is or becomes Lightning
     double otherNumbStacks();
+    double trueBodyNumbStacks(double stacks, double interval, double seconds);
     void numbed();
     double felineCritNumbed(double stacks);
     void ailmentTypeCounts();

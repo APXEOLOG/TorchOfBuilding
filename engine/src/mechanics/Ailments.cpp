@@ -235,11 +235,26 @@ void CalcContext::numbed() {
 // Also: the Assassin slate's K stacks every interval while 3 Agility Blessings are there to spend (at most the gain over
 // the cost); Thundercloud: Thunderous Blow's 3 stacks on hit once a second; Voltaic Ripple: Jolt's 3 held (owner, until
 // a dummy test); Thunder Focus: Tremor's K stacks for every N Focus consumed, on each Focus strike.
-// Thunder Spike's True Body adds its 1 stack; Thunder Spike: Numb rolls its chance on each Shadow hit, so it holds Shadow
+// Thunder Spike's True Body: trueBodyNumbStacks; Thunder Spike: Numb rolls its chance on each Shadow hit, so it holds Shadow
 // hits a second x chance x stacks x duration; "Every N time(s) Lightning Damage is dealt, inflicts K stacks ... Interval:
 // I s" (hits and Lightning damage over time) holds K x duration / I while you deal Lightning Damage. The duration: 2 s,
 // lengthened by Numbed, Ailment and Skill Effect Duration added together. ASSUMED: the gear line's N Lightning
 // instances always come within its interval; each Shadow hits once a use.
+// Thunder Spike's True Body (owner's dummy clips, 2026-11-22: Rhythm every 0.5, 0.8 and 1 s): each application is its own
+// stack group with its own timer, 1 stack and the "additional stacks" (owner, 2026-11-22). It comes only on a use, and at
+// most once an interval, so it lands on the first use at least an interval after the last: every 1 s with uses every 0.5
+// or 1 s, every 1.6 s with uses every 0.8 s (the clips held 2 groups, 2 and 1.25 on average). Held: duration / spacing.
+// Before the second pass knows the uses a second, every interval.
+double CalcContext::trueBodyNumbStacks(double stacks, double interval, double seconds) {
+    const double each = std::max(0.0, stacks + std::max(0.0, base("NumbedExtraStacks")));
+    double spacing = std::max(interval, 1e-3);
+    if (const double rate = cfg.varOr("casts per second", 0.0); rate > 0.0) {
+        const double period = 1.0 / rate;
+        spacing = std::max(period, period * std::ceil(interval / period - 1e-6));
+    }
+    return each * seconds / spacing;
+}
+
 double CalcContext::otherNumbStacks() {
     const double seconds = 2.0 * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0);
     double out = 0.0;
@@ -247,8 +262,10 @@ double CalcContext::otherNumbStacks() {
     for (const Mod& m : db.mods()) {
         if (!db.applies(m, ctx)) continue;
         const double before = out;
-        if (m.stat == "NumbedOwnStacks")   // True Body's stack takes the additional stacks too (owner, 2026-11-22)
-            out += std::max(0.0, db.effectiveValue(m, ctx) + (m.group == "true body" ? std::max(0.0, base("NumbedExtraStacks")) : 0.0));
+        if (m.stat == "NumbedOwnStacks" && m.group.starts_with("true body|"))
+            out += trueBodyNumbStacks(db.effectiveValue(m, ctx), std::stod(m.group.substr(10)), seconds);
+        else if (m.stat == "NumbedOwnStacks")
+            out += std::max(0.0, db.effectiveValue(m, ctx));
         else if (m.stat == "ShadowNumbChance")
             out += cfg.varOr("shadow hits per second", 0.0) * m.value / 100.0 * std::stod(m.group) * seconds;
         else if (m.stat == "NumbedPerInterval" && (dealsLightning || m.source.starts_with("Support: ")) && std::stod(m.group) > 0.0)

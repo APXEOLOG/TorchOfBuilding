@@ -771,7 +771,9 @@ SkillDpsResult calculateFiring(const BuildState& build) {
         if (m.critBuffSeconds > 0.0) critBuffs.insert(m.critBuffSeconds);
         numbOnCrit = numbOnCrit || m.castBuffSeconds > 0.0;   // a buff gained when casting needs casts per second
         // Blessing consumption compares stacks gained per second (hits, crits, casts) with stacks spent.
-        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat == "ShadowNumbChance" || m.stat == "NumbedFromAgility" || m.stat.ends_with("BlessingSourceNonCrit") ||
+        numbOnCrit = numbOnCrit || m.stat == "InflictNumbedOnCrit" || m.stat == "ShadowNumbChance" ||
+                     (m.stat == "NumbedOwnStacks" && m.group.starts_with("true body|")) ||   // True Body lands on uses
+                     m.stat == "NumbedFromAgility" || m.stat.ends_with("BlessingSourceNonCrit") ||
                      m.stat == "BlessingCastBonus" || m.stat == "BlessingPeriodicConsume" || m.stat == "GodsBoon" ||
                      m.stat == "BlessingConsumePerCast" || m.stat == "BlessingVeryLucky" || m.stat == "MultistrikeMaxSpeed" ||
                      // Prophecy of Revelation's sources: on an ailing enemy, Regain, Mana spent, Warcries, chains.

@@ -580,6 +580,9 @@ TOB_NOINLINE bool readWholeLine(const std::string& s, ParseResult& result, const
             if (const auto bar = mod.group.find("|0|"); result.interval > 0 && mod.stat.find("BlessingSource") != std::string::npos &&
                                                         bar != std::string::npos)
                 mod.group.replace(bar, 3, std::format("|{:g}|", result.interval));
+            // True Body's interval: "true body|0" -> "true body|<interval>" (1 s when the line has none).
+            if (mod.stat == "NumbedOwnStacks" && mod.group == "true body|0")
+                mod.group = std::format("true body|{:g}", result.interval > 0 ? result.interval : 1.0);
         }
         // "..., the supported skill deals ..." in the middle of the line.
         if (s.find("the supported skill") != std::string::npos) result.supportScoped = true;

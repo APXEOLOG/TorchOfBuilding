@@ -656,8 +656,9 @@ TEST_CASE("Ice Puppet's Ice Cage: 4 stacks on a Frostbitten target, up all the t
 }
 
 // Other ways of Numbing add on top of the skills' one stack (owner, 2026-11-10; docs/review/numbed-questions.md 8-11):
-// Thunder Spike's True Body adds its own 1 stack; "Every N time(s) Lightning Damage is dealt, inflicts K stack(s) of
-// Numbed ... Interval: I s" holds K x 2 s / I (durations added).
+// "Every N time(s) Lightning Damage is dealt, inflicts K stack(s) of Numbed ... Interval: I s" holds K x 2 s / I
+// (durations added). Thunder Spike's True Body: each application its own group (owner's clips, 2026-11-22), on the first
+// use at least its 1 s interval after the last; cast here once a second, so 2 groups are held.
 TEST_CASE("Numbed: True Body's own stack and the gear line's stacks every interval add to the skills' stack") {
     auto spark = [](std::initializer_list<const char*> lines) {
         nlohmann::json build = attackBuild(false, false);
@@ -666,6 +667,7 @@ TEST_CASE("Numbed: True Body's own stack and the gear line's stacks every interv
         nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
         for (const char* l : lines) ring["lines"].push_back(l);
         build["items"].push_back(ring);
+        build["config"]["vars"]["triggered casts per second"] = 1.0;
         return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
     };
     const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
@@ -673,14 +675,34 @@ TEST_CASE("Numbed: True Body's own stack and the gear line's stacks every interv
                            "of the enemy hit. Interval: 1 s";
     const char* every = "Every 3 time(s) Lightning Damage is dealt, inflicts 2 stack(s) of Numbed on enemies within 10 m nearby. Interval: 1 s";
     const double plain = spark({});
-    CHECK(spark({trueBody}) == Approx(plain * 1.05));          // its own stack alone
-    CHECK(spark({numb, trueBody}) == Approx(plain * 1.10));    // the skill's stack and its own: 2
+    CHECK(spark({trueBody}) == Approx(plain * 1.10));          // its own 2 groups of 1 alone
+    CHECK(spark({numb, trueBody}) == Approx(plain * 1.15));    // the skill's stack and its own 2
     CHECK(spark({numb, every}) == Approx(plain * 1.25));       // 1 + 2 x 2 s / 1 s
     CHECK(spark({numb, every, "+50% Numbed Duration"}) == Approx(plain * 1.35));   // 1 + 2 x 3 s / 1 s
-    // True Body's stack takes the additional stacks too (owner, 2026-11-22): 1 + 2 of its own, on top of the hit's 1 + 2.
+    // True Body's groups take the additional stacks too (owner, 2026-11-22): 2 x (1 + 2), on top of the hit's 1 + 2.
     const char* extra = "Inflicts 2 additional stack(s) of Numbed";
-    CHECK(spark({trueBody, extra}) == Approx(plain * 1.15));
-    CHECK(spark({numb, trueBody, extra}) == Approx(plain * 1.30));
+    CHECK(spark({trueBody, extra}) == Approx(plain * 1.30));
+    CHECK(spark({numb, trueBody, extra}) == Approx(plain * 1.45));
+}
+
+// Owner's clips, 2026-11-22 (Thunder Spike on Rhythm, the Numbed icon read frame by frame): True Body's stack came every
+// 1 s with Rhythm every 0.5 s or 1 s (2 held all the time) and every 1.6 s with Rhythm every 0.8 s (1, and 2 for 0.4 s
+// of each 1.6 s): the first use at least its 1 s interval after the last, each stack 2 s.
+TEST_CASE("Numbed: True Body lands on the first use an interval after the last") {
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    auto spark = [&](double usesPerSecond, bool withBody) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", withBody ? nlohmann::json{trueBody} : nlohmann::json::array()}});
+        build["config"]["vars"]["triggered casts per second"] = usesPerSecond;
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(spark(2.0, true) / spark(2.0, false) == Approx(1.10));     // every 0.5 s: 2 held
+    CHECK(spark(1.0, true) / spark(1.0, false) == Approx(1.10));     // every 1 s: 2 held
+    CHECK(spark(1.25, true) / spark(1.25, false) == Approx(1.0625)); // every 0.8 s: one every 1.6 s, 1.25 held
 }
 
 // Owner, 2026-11-22 (gale slash lego2): a skill's own Numbed Effect (Thunder Spike: Tremble) raises every stack it
@@ -714,16 +736,17 @@ TEST_CASE("Numbed: another Full DPS skill's own stacks reach the worked-out skil
         if (tick) bolt["full_dps"] = true;
         build["skills"]["active"].push_back(bolt);
         build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage"}}});
+        build["config"]["vars"]["triggered casts per second"] = 1.0;   // True Body every 1 s: 2 held
         return loadBuild(attackData(), build);
     };
     const double shared = calculateMainSkillDps(spark(false, {trueBody})).hitDps;   // not ticked: its stack is not there
     const BuildState ticked = spark(true, {trueBody, "+72% Numbed Effect"});
     REQUIRE(ticked.fullDpsNumbed.size() == 1);
     CHECK(ticked.fullDpsNumbed[0].skill == "Test Bolt");
-    CHECK(ticked.fullDpsNumbed[0].stacks == Approx(1.0));
+    CHECK(ticked.fullDpsNumbed[0].stacks == Approx(2.0));
     CHECK(ticked.fullDpsNumbed[0].perStack == Approx(5.0 * 1.72));
-    // Test Spark's own stack at +5%, Test Bolt's at +8.6%.
-    CHECK(calculateMainSkillDps(ticked).hitDps == Approx(shared * (1.0 + 0.05 + 0.086) / 1.05));
+    // Test Spark's own stack at +5%, Test Bolt's 2 at +8.6%.
+    CHECK(calculateMainSkillDps(ticked).hitDps == Approx(shared * (1.0 + 0.05 + 0.172) / 1.05));
     CHECK(spark(true, {"+72% Numbed Effect"}).fullDpsNumbed.empty());   // no Numbing of its own: not worked out
 }
 
@@ -741,11 +764,11 @@ TEST_CASE("Numbed: with Config's count set, another Full DPS skill's own stacks 
         if (tick) bolt["full_dps"] = true;
         build["skills"]["active"].push_back(bolt);
         build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage"}}});
-        build["config"]["vars"] = {{"numbed stacks", 3.0}};
+        build["config"]["vars"] = {{"numbed stacks", 3.0}, {"triggered casts per second", 1.0}};
         return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
     };
-    // 3 held either way: all shared at +5%, or Test Bolt's own at +8.6% and 2 shared.
-    CHECK(spark(true) / spark(false) == Approx((1.0 + 0.086 + 0.10) / 1.15));
+    // 3 held either way: all shared at +5%, or Test Bolt's own 2 at +8.6% and 1 shared.
+    CHECK(spark(true) / spark(false) == Approx((1.0 + 0.172 + 0.05) / 1.15));
 }
 
 // The left-over Numb lines (owner, 2026-11-10; docs/review/numbed-questions.md 13-18).
