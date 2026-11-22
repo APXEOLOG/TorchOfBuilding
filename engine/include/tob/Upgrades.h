@@ -45,6 +45,11 @@ enum class SupportFit { Fits, DoesNotFit, Unknown };
 SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
                        std::string* reason = nullptr);
 
+// A skill and its Precise version are one skill for what can be on together (owner, 2026-11-22: Precise: Focus Buff and
+// Focus Buff, Precise: Cruelty and Cruelty): the looseKey of the name without its "Precise: " ("Precise " when the rest
+// is a card, Precise Restrain; Precise Projectiles is itself the plain card of Precise: Precise Projectiles).
+std::string skillFamily(const nlohmann::json& skillData, const std::string& name);
+
 // DPS without each item, non-main skill, main-skill support, Pactspirit, follower, Hero Memory, talent page and
 // slate, most valuable first.
 std::vector<Contribution> contributions(const GameData& data, const nlohmann::json& build);

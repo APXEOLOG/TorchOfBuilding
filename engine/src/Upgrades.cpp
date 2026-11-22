@@ -158,6 +158,16 @@ SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill
     return result;
 }
 
+std::string skillFamily(const nlohmann::json& skillData, const std::string& name) {
+    const std::string low = lower(name);
+    if (low.starts_with("precise: ")) return looseKey(name.substr(9));
+    if (low.starts_with("precise ")) {
+        const std::string rest = name.substr(8);
+        if (skillData.is_object() && skillData.contains(rest)) return looseKey(rest);
+    }
+    return looseKey(name);
+}
+
 double buildDps(const GameData& data, const nlohmann::json& build) {
     const DpsOnly dpsOnly;   // a number only: no sheet (DpsOnly.h)
     const BuildState state = loadBuild(data, build);

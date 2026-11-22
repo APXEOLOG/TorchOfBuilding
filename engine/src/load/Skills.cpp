@@ -5,6 +5,7 @@
 #include "LoadContext.h"
 
 #include "tob/SkillDps.h"
+#include "tob/Upgrades.h"
 
 namespace tob::load {
 
@@ -314,21 +315,25 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
                                                             sup.value("level", kBaseSkillLevel));
     };
     // The same support twice on one skill (a socketed gem and gear's "Main Skill is supported by"): only the copy with
-    // the higher level applies (owner, 2026-11-01); the first one on a tie.
+    // the higher level applies (owner, 2026-11-01); the first one on a tie. A support and its Precise version are the
+    // same support (owner, 2026-11-22: they cannot be on together).
     std::map<std::string, std::size_t> kept;
     for (std::size_t i = 0; i < supports.size(); ++i) {
         const auto& sup = supports[i];
         if (!sup.is_object() || sup.value("name", "").empty() || sup.contains("stars")) continue;
-        auto [at, fresh] = kept.try_emplace(sup.value("name", ""), i);
+        auto [at, fresh] = kept.try_emplace(skillFamily(data.skills, sup.value("name", "")), i);
         if (!fresh && levelOf(sup) > levelOf(supports[at->second])) at->second = i;
     }
     for (std::size_t i = 0; i < supports.size(); ++i) {
         const auto& sup = supports[i];
         if (!sup.is_object() || sup.value("name", "").empty()) continue;   // empty support slot
         const std::string name = sup.value("name", "");
-        if (auto at = kept.find(name); at != kept.end() && at->second != i) {
+        if (auto at = kept.find(skillFamily(data.skills, name)); at != kept.end() && at->second != i) {
+            const std::string other = supports[at->second].value("name", "");
             b.lines.push_back({"Support: " + name + " (" + skill + ")", "Lv. " + std::to_string(levelOf(sup)) + " " + name,
-                               true, true, "inactive: a higher-level copy of this support is on the skill (only one applies)"});
+                               true, true,
+                               other == name ? "inactive: a higher-level copy of this support is on the skill (only one applies)"
+                                             : "inactive: " + other + " is on the skill (only one of the two applies)"});
             continue;
         }
         const nlohmann::json* card = data.skill(name);
@@ -1207,9 +1212,10 @@ void LoadContext::passiveSkills() {
     // The same aura twice (owner, 2026-11-22: a slotted Precise: Cruelty and Lone Walker's Boots' one) counts once, the
     // stronger copy. Supports reach an aura by its name, so the copies differ by level: the highest wins, a slotted one
     // on a tie; a slotted copy that loses is left out with its supports.
+    // A skill and its Precise version are one (owner, 2026-11-22: Precise: Cruelty and Cruelty cannot be on together).
     auto cardName = [&](const std::string& name) {
         const nlohmann::json* card = data.skill(name);
-        return looseKey(card ? card->value("name", name) : name);
+        return skillFamily(data.skills, card ? card->value("name", name) : name);
     };
     std::map<std::string, int> bestGranted;   // card name -> the highest granted level
     for (const auto& [name, level, conditions] : granted) {
@@ -1217,6 +1223,7 @@ void LoadContext::passiveSkills() {
         best = std::max(best, level);
     }
     std::map<std::string, int> slottedAura;   // card name -> the level of the slotted copy that counts
+    std::map<std::string, std::string> slottedFamily;   // card name -> the passive skill that has it
     std::size_t passiveIndex = 0;
     for (nlohmann::json p : passiveSlots) {
         const std::size_t slot = passiveIndex++;
@@ -1232,6 +1239,10 @@ void LoadContext::passiveSkills() {
         b.skillLevels[name] = skillLevel(b, tags, p.value("level", kBaseSkillLevel));
         b.skillLevelMakeup[name] = {p.value("level", kBaseSkillLevel), tags, false};
         if (!p.value("enabled", true)) continue;
+        if (const auto [at, fresh] = slottedFamily.try_emplace(cardName(name), name); !fresh) {
+            b.lines.push_back({"Passive: " + name, name, true, true, "inactive: " + at->second + " is slotted (only one of the two applies)"});
+            continue;
+        }
         if (const double sealed = percentStat(card, "Sealed Mana", 0.0); sealed > 0.0) {
             std::vector<double> multipliers;
             for (const auto& sup : p.value("supports", nlohmann::json::array()))
@@ -1249,9 +1260,6 @@ void LoadContext::passiveSkills() {
         } else if (const auto item = bestGranted.find(cardName(name)); item != bestGranted.end() && item->second > level) {
             b.lines.push_back({"Aura: " + name, name, true, true,
                                "inactive: an item's Lv. " + std::to_string(item->second) + " copy is stronger"});
-            continue;
-        } else if (slottedAura.contains(cardName(name))) {
-            b.lines.push_back({"Aura: " + name, name, true, true, "inactive: the same aura counts once"});
             continue;
         } else if (loadAura(b, data, name, level, "Aura: " + name)) {
             slottedAura[cardName(name)] = level;

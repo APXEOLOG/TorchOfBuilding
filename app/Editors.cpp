@@ -1509,12 +1509,18 @@ void SkillsEditor::showSupports() {
         // Slots fill in order: an empty slot opens once the one before it is used, and emptying one moves the later
         // supports up (removeSupport).
         if (current == "(empty)" || k >= lastUsed || canRemoveSupport(k)) combo->addItem("(empty)");
-        // A support the skill already has in another slot is not offered again; emptying that slot brings it back.
+        // A support the skill already has in another slot is not offered again, nor its Precise or plain version (owner,
+        // 2026-11-22: they cannot be on together); emptying that slot brings them back.
         QStringList offered = supportsForSlot(k, skillName);
         if (skill) {
             const nlohmann::json& list = arrayAt(*skill, "supports");
             for (int j = 0; j < kSupportSlots && j < static_cast<int>(list.size()); ++j)
-                if (j != k && list[j].is_object()) offered.removeAll(qs(list[j].value("name", "")));
+                if (j != k && list[j].is_object()) {
+                    const std::string family = tob::skillFamily(skillData_, list[j].value("name", ""));
+                    offered.erase(std::remove_if(offered.begin(), offered.end(),
+                                                 [&](const QString& n) { return tob::skillFamily(skillData_, n.toStdString()) == family; }),
+                                  offered.end());
+                }
         }
         combo->addItems(offered);
         if (combo->findText(current) < 0) combo->addItem(current);   // kept from the build file even if unknown
@@ -3168,8 +3174,17 @@ SkillCard::Roll supportRollOf(const nlohmann::json& skillData, const nlohmann::j
 std::unique_ptr<SkillPicker> SkillsEditor::skillPicker(const std::string& kind, int index) {
     QStringList names = kind == "active" ? activeNames_ : passiveNames_;
     if (kind == "active" && magiInActiveSlots()) names += magusNames_;
+    // A skill in another slot of this kind, or its Precise or plain version, is not offered (owner, 2026-11-22: Precise:
+    // Cruelty and Cruelty cannot be on together).
+    std::set<std::string> elsewhere;
+    if (build_) {
+        const nlohmann::json& list = arrayAt((*build_)["skills"], kind.c_str());
+        for (int j = 0; j < static_cast<int>(list.size()); ++j)
+            if (j != index && list[j].is_object()) elsewhere.insert(tob::skillFamily(skillData_, list[j].value("name", "")));
+    }
     std::vector<SkillPicker::Option> options;
-    for (const QString& n : names) options.push_back({n});
+    for (const QString& n : names)
+        if (!elsewhere.contains(tob::skillFamily(skillData_, n.toStdString()))) options.push_back({n});
     auto picker = std::make_unique<SkillPicker>(skillData_, kind == "active" ? QString("Active skill %1").arg(index + 1)
                                                                             : QString("Passive skill %1").arg(index + 1),
                                                 std::move(options), this);
@@ -3216,9 +3231,17 @@ std::unique_ptr<SkillPicker> SkillsEditor::supportPicker(int slot) {
     nlohmann::json* skill = selectedSkill();
     if (!skill || slot < 0 || slot >= kSupportSlots) return nullptr;
     const QString skillName = qs(skill->value("name", ""));
-    QSet<QString> onSkill;
-    for (const auto& s : arrayAt(*skill, "supports"))
-        if (s.is_object()) onSkill.insert(qs(s.value("name", "")));
+    // Supports on the skill, by family: a support's Precise or plain version cannot go on with it (owner, 2026-11-22).
+    // The one in the opened slot is being changed, so its other version is offered (Focus Buff -> Precise: Focus Buff);
+    // the support itself is not.
+    std::set<std::string> onSkill;
+    QString opened;
+    const nlohmann::json& onList = arrayAt(*skill, "supports");
+    for (int k = 0; k < static_cast<int>(onList.size()); ++k) {
+        if (!onList[k].is_object()) continue;
+        if (k == slot) opened = qs(onList[k].value("name", ""));
+        else onSkill.insert(tob::skillFamily(skillData_, onList[k].value("name", "")));
+    }
     std::map<QString, double> change;
     if (dpsOf_) {
         rankSupports(slot);
@@ -3226,7 +3249,7 @@ std::unique_ptr<SkillPicker> SkillsEditor::supportPicker(int slot) {
     }
     std::vector<SkillPicker::Option> options;
     for (const QString& name : supportNames_) {
-        if (onSkill.contains(name)) continue;
+        if (name == opened || onSkill.contains(tob::skillFamily(skillData_, name.toStdString()))) continue;
         if (isCanvas(name.toStdString()) && !name.startsWith(skillName + ":")) continue;
         if (tob::supportFits(skillData_, skillName.toStdString(), name.toStdString()) == tob::SupportFit::DoesNotFit) continue;
         const auto c = change.find(name);

@@ -74,6 +74,8 @@ TEST_CASE("Sealed Mana: card % x supports' Mana Cost Multipliers / Sealed Mana C
     };
     data.skills["Test Ward"] = {{"name", "Test Ward"}, {"tags", {"Spell", "Aura", "Persistent"}},
                                 {"stats", {{"Sealed Mana", "50%"}}}, {"levels", table({})}};
+    data.skills["Test Shield"] = data.skills["Test Ward"];
+    data.skills["Test Shield"]["name"] = "Test Shield";
     data.skills["Test Costly"] = {{"name", "Test Costly"}, {"tags", {"Support"}},
                                   {"stats", {{"Mana Cost Multiplier", "110.0%"}}},
                                   {"levels", table({"-20% Sealed Mana Compensation for the supported skill"})}};
@@ -104,10 +106,11 @@ TEST_CASE("Sealed Mana: card % x supports' Mana Cost Multipliers / Sealed Mana C
     CHECK(run(bare, {"Seals 10% Max Life"}).sealedLifePercent == Approx(10));
     CHECK(run(bare, {"Seals 10% Max Mana"}).seals.back().percent == Approx(10));
     // Two seals add up, to at most 100%.
-    nlohmann::json two = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}}}}, {{"name", "Test Ward"}}};
+    // (Two different skills: the same one twice is one, owner 2026-11-22.)
+    nlohmann::json two = {{{"name", "Test Ward"}, {"supports", {{{"name", "Test Costly"}}}}}, {{"name", "Test Shield"}}};
     CHECK(run(two).sealedManaPercent == Approx(100));
-    // More than the game allows. Both are "Test Ward", so the support's own -20% reaches the second one too.
-    CHECK(run(two).manaSealNeeded == Approx(50 * 1.1 / 0.8 + 50 / 0.8));
+    // More than the game allows. The support's own -20% is Test Ward's only.
+    CHECK(run(two).manaSealNeeded == Approx(50 * 1.1 / 0.8 + 50));
     CHECK(run(two).seals.size() == 2);
     // Sealed Life instead of Mana.
     const Defences life = run({{{"name", "Test Ward"}, {"supports", {{{"name", "Test Lifeward"}}}}}});
@@ -236,9 +239,11 @@ TEST_CASE("Sealed Mana Compensation for a named skill or a tag reaches only that
                                          {"stats", {{"Sealed Mana", "50%"}}}, {"levels", table({})}};
     data.skills["Test Focus"] = {{"name", "Test Focus"}, {"tags", {"Focus", "Persistent"}},
                                  {"stats", {{"Sealed Mana", "20%"}}}, {"levels", table({})}};
-    auto run = [&](std::initializer_list<const char*> lines) {
+    // A skill and its Precise version cannot be on together (owner, 2026-11-22): `precise` slots the Precise one.
+    auto run = [&](std::initializer_list<const char*> lines, bool precise = false) {
         nlohmann::json build = attackBuild(false, false);
-        build["skills"]["passive"] = {{{"name", "Steadfast"}}, {{"name", "Test Focus"}}, {{"name", "Precise: Steadfast"}}};
+        build["skills"]["passive"] = nlohmann::json::array(
+            {{{"name", precise ? "Precise: Steadfast" : "Steadfast"}}, {{"name", "Test Focus"}}});
         nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
         for (const char* l : lines) ring["lines"].push_back(l);
         build["items"].push_back(ring);
@@ -252,7 +257,8 @@ TEST_CASE("Sealed Mana Compensation for a named skill or a tag reaches only that
     const Defences named = run({"+25% Sealed Mana Compensation for Steadfast"});
     CHECK(seal(named, "Steadfast") == Approx(50 / 1.25));
     CHECK(seal(named, "Test Focus") == Approx(20));
-    CHECK(seal(named, "Precise: Steadfast") == Approx(50 / 1.25));   // an aura's lines cover its Precise version
+    // An aura's lines cover its Precise version.
+    CHECK(seal(run({"+25% Sealed Mana Compensation for Steadfast"}, true), "Precise: Steadfast") == Approx(50 / 1.25));
     const Defences tagged = run({"+25% Sealed Mana Compensation for Focus Skills", "+25% Sealed Mana Compensation for Aura Skills"});
     CHECK(seal(tagged, "Steadfast") == Approx(50 / 1.25));
     CHECK(seal(tagged, "Test Focus") == Approx(20 / 1.25));

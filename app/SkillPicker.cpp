@@ -18,6 +18,8 @@
 #include <QScrollBar>
 #include <QVBoxLayout>
 
+#include "tob/Upgrades.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -583,6 +585,19 @@ void SkillPicker::tileClicked(const QString& name) {
         for (int i = 0; i < 5 && k < 0; ++i)
             if (!setup_.current[i].locked && setup_.current[i].name.isEmpty() && pending_[i].isEmpty()) k = i;
         if (k < 0) note_ = "No free slot: click a slot below to change its support.";
+    }
+    // A support and its Precise or plain version cannot be on together (owner, 2026-11-22): not next to one in another slot,
+    // on the skill or picked.
+    if (k >= 0) {
+        const std::string family = tob::skillFamily(skillData_, name.toStdString());
+        for (int i = 0; i < 5 && k >= 0; ++i) {
+            if (i == k) continue;
+            const QString there = !pending_[i].isEmpty() ? pending_[i] : setup_.current[i].name;
+            if (!there.isEmpty() && tob::skillFamily(skillData_, there.toStdString()) == family) {
+                note_ = QString("%1 cannot go on with %2 (slot %3): change that slot instead.").arg(name, there).arg(i + 1);
+                k = -1;
+            }
+        }
     }
     if (k >= 0) pending_[k] = name;
     showSlots();

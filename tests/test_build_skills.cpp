@@ -1260,3 +1260,38 @@ TEST_CASE("Tendonslicer's damage taken is the supported skill's only (owner, 202
     // On the main skill: its +10% damage taken (and its Physical Damage) reach it.
     CHECK(dps(true, false) > plain * 1.10);
 }
+
+TEST_CASE("A skill and its Precise version are one: only one applies (owner, 2026-11-22)") {
+    CHECK(skillFamily(gameData().skills, "Precise: Focus Buff") == skillFamily(gameData().skills, "Focus Buff"));
+    CHECK(skillFamily(gameData().skills, "Precise Restrain") == skillFamily(gameData().skills, "Restrain"));
+    CHECK(skillFamily(gameData().skills, "Precise: Precise Projectiles") == skillFamily(gameData().skills, "Precise Projectiles"));
+    CHECK(skillFamily(gameData().skills, "Precise: Cruelty") != skillFamily(gameData().skills, "Precise: Fearless"));
+
+    GameData data = attackData();
+    for (const char* name : {"Cruelty", "Precise: Cruelty", "Focus Buff", "Precise: Focus Buff"})
+        data.skills[name] = gameData().skills[name];
+    auto inactive = [](const BuildState& b, const std::string& source) {
+        return std::ranges::any_of(b.lines, [&](const LineReport& l) {
+            return l.source.starts_with(source) && l.error.find("only one of the two applies") != std::string::npos;
+        });
+    };
+    auto fromSource = [](const BuildState& b, const std::string& source) {
+        return std::ranges::count_if(b.mods.mods(), [&](const Mod& m) { return m.source.starts_with(source); });
+    };
+    // Two passive slots: the first one counts, the second is listed as inactive.
+    nlohmann::json both = attackBuild(false, false);
+    both["skills"]["passive"] = nlohmann::json::array({{{"name", "Precise: Cruelty"}, {"level", 20}}, {{"name", "Cruelty"}, {"level", 20}}});
+    const BuildState auras = loadBuild(data, both);
+    CHECK(fromSource(auras, "Aura: Precise: Cruelty") > 0);
+    CHECK(fromSource(auras, "Aura: Cruelty") == 0);
+    CHECK(inactive(auras, "Passive: Cruelty"));
+    CHECK(auras.config.var("auras").value_or(0) == Approx(1));
+    // Two supports on one skill: the higher level applies, the other is listed as inactive.
+    nlohmann::json sup = attackBuild(false, false);
+    sup["skills"]["active"][0]["supports"] =
+        nlohmann::json::array({{{"name", "Focus Buff"}, {"level", 10}}, {{"name", "Precise: Focus Buff"}, {"level", 20}}});
+    const BuildState supports = loadBuild(data, sup);
+    CHECK(fromSource(supports, "Support: Precise: Focus Buff") > 0);
+    CHECK(fromSource(supports, "Support: Focus Buff") == 0);
+    CHECK(inactive(supports, "Support: Focus Buff"));
+}
