@@ -149,12 +149,22 @@ TEST_CASE("Activation Mediums use the chosen tier, bonus and rolls") {
     CHECK(lines[0] == "Prepares the supported skill every 5 s");
     CHECK(lines[1] == "+15% additional Duration for the supported skill");   // the Cooldown bonus is left out
 
-    // Defaults: the best tier with the Cooldown bonus at the top of its range.
+    // Defaults: the best tier with the Cooldown bonus at the top of its range. tlidb's T0 lists no trigger line: it
+    // comes from the trigger's best tier (T1), after the tier's own lines.
     lines.clear();
     for (const LineReport& l : loadBuild(gameData(), youga()).lines)
         if (l.source == "Support: Activation Medium: Preparation (Biting Cold)") lines.push_back(l.line);
-    REQUIRE(lines.size() == 1);
+    REQUIRE(lines.size() == 2);
     CHECK(lines[0] == "The supported skill +25% additional Cooldown Recovery Speed");
+    CHECK(lines[1].starts_with("Prepares the supported skill every "));
+
+    // Rhythm saved with no tier (Legolas_V2's Thunder Spike): T0 has no "every N s" line, so the skill lost its trigger
+    // and was counted as attacked by hand at its Attack Speed.
+    const nlohmann::json& rhythm = gameData().skills["Activation Medium: Rhythm"];
+    const std::vector<std::string> rolled = activationMediumLines(rhythm, {{"name", "Activation Medium: Rhythm"}});
+    CHECK(std::ranges::count_if(rolled, [](const std::string& l) {
+              return l.starts_with("Triggers the supported skill on the closest enemy within 20m every ");
+          }) == 1);
 }
 
 // Each line of a medium rolls its own tier (owner, 2026-10-26): the owner's Preparation has its trigger at T2 (6 s)
@@ -220,6 +230,11 @@ TEST_CASE("Blends and core talents: Very Lucky, Transition, Impermanence, two-ha
     const char* imp = "[Impermanence] -90% additional Min Physical Damage, and +80% additional Max Physical Damage";
     CHECK(skillWith("Test Strike", {imp}).hitDps == Approx(skillWith("Test Strike", {}).hitDps * 0.95));
     CHECK(skillWith("Test Spark", {imp}).averageHit == Approx(spark));
+    // Physical converted to Lightning keeps the Min / Max Physical lines (owner's dummy clips, 2026-11-22: on a flat
+    // 178-178 weapon the hits repeated within 1-2% without Impermanence and spread from 0.6x to past 1.6x with it,
+    // beyond the generic -32% / +32% lines alone).
+    const char* convert = "Converts 100% of Physical Damage to Lightning Damage";
+    CHECK(skillWith("Test Strike", {imp, convert}).hitDps == Approx(skillWith("Test Strike", {convert}).hitDps * 0.95));
 
     // "for Two-Handed Weapons": the "holding a two-handed weapon" Config switch.
     auto twoHanded = [](bool holding) {

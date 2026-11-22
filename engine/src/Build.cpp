@@ -409,9 +409,23 @@ std::vector<MediumLine> mediumTemplate(const nlohmann::json& card, const nlohman
     const nlohmann::json* tier = &tiers.back();
     for (const auto& t : tiers)
         if (t.value("tier", "") == wanted) tier = &t;
+    std::vector<bool> present(groups.size(), false);
     for (const auto& l : (*tier)["lines"]) {
         if (!keep(l.get<std::string>())) continue;   // the bonus picks whole lines, as saved before
-        for (const std::string& line : splitLines(nlohmann::json{{"lines", {l}}})) out.push_back({groupOf(line), line});
+        for (const std::string& line : splitLines(nlohmann::json{{"lines", {l}}})) {
+            const int g = groupOf(line);
+            if (g >= 0) present[static_cast<std::size_t>(g)] = true;
+            out.push_back({g, line});
+        }
+    }
+    // A tier tlidb lists without some line (Rhythm's T0 has no "every N s" trigger) takes that line from the line's best
+    // tier, as line_tiers does. Added after the tier's own lines so saved "values" keep their order.
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        if (present[g] || groups[g].tiers.empty()) continue;
+        for (const auto& t : tiers)
+            if (t.value("tier", "") == groups[g].tiers.back())
+                for (const std::string& line : splitLines(t))
+                    if (groupOf(line) == static_cast<int>(g) && keep(line)) out.push_back({static_cast<int>(g), line});
     }
     return out;
 }
