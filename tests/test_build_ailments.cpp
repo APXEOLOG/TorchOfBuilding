@@ -750,6 +750,24 @@ TEST_CASE("Numbed: another Full DPS skill's own stacks reach the worked-out skil
     CHECK(spark(true, {"+72% Numbed Effect"}).fullDpsNumbed.empty());   // no Numbing of its own: not worked out
 }
 
+// Owner, 2026-11-23 (Bmlego_gale2 without the Assassin's "Inflicts Numbed when dealing Hit Lightning Damage"): True Body
+// and Thunder Spike: Numb Numb with no way of Numbing, and the worked-out skill gets those stacks without one of its own.
+TEST_CASE("Numbed: another Full DPS skill's own stacks need no way of Numbing") {
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    auto spark = [&](bool tick) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json bolt = {{"name", "Test Bolt"}, {"supports", {{{"name", "Test Canvas (Noble)"}, {"stars", 1}, {"lines", {trueBody}}}}}};
+        if (tick) bolt["full_dps"] = true;
+        build["skills"]["active"].push_back(bolt);
+        build["config"]["vars"]["triggered casts per second"] = 1.0;   // True Body every 1 s: 2 held
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    CHECK(spark(true) / spark(false) == Approx(1.10));   // Test Bolt's 2 stacks, nothing of Test Spark's
+}
+
 // Owner, 2026-11-21 (gale slash lego2: Tremble did nothing with "numbed stacks" set): Config's count is the total held,
 // and the skills' own stacks within it keep their own strength.
 TEST_CASE("Numbed: with Config's count set, another Full DPS skill's own stacks keep their strength") {

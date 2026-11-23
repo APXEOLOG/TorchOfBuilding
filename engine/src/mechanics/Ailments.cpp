@@ -138,6 +138,9 @@ void CalcContext::ailmentsOnEnemy() {
                     (m.stat == "NumbedFromAgility" && dealsLightning)) && db.applies(m, ctx);
         }))
         ailments.insert("Numbed");
+    // Another Full DPS skill's own stacks (Thunder Spike's True Body and Thunder Spike: Numb) need no way of Numbing of this
+    // skill's (owner, 2026-11-23).
+    if (std::ranges::any_of(build.fullDpsNumbed, [](const auto& p) { return p.stacks > 0.0; })) ailments.insert("Numbed");
     // Erika's Feline Figure Numbs on its own but fires once a fight, unless Charging Equation retriggers it every 1 s
     // (off any Numb, its own too: owner, 2026-11-10). Then each firing puts a stack per Electrify stack, plus each
     // "Inflicts N additional stack(s) of Numbed" (Thunder Manipulator, slates, talents: owner), lasting 2 s (4 s with
@@ -164,7 +167,9 @@ void CalcContext::ailmentsOnEnemy() {
 // (owner).
 void CalcContext::numbed() {
     const double others = otherNumbStacks();
-    const double fromSkills = skillNumbs || (felineNumbStacks <= 0.0 && others <= 0.0) ? 1.0 + std::max(0.0, base("NumbedExtraStacks")) : 0.0;
+    const double fromSkills = skillNumbs || (felineNumbStacks <= 0.0 && others <= 0.0 && build.fullDpsNumbed.empty())
+                                  ? 1.0 + std::max(0.0, base("NumbedExtraStacks"))
+                                  : 0.0;
     // Thundercloud: Alarmed Awakening eats a stack whenever the dummy has one (owner): one fewer held. ASSUMED: one less on
     // average (it eats one a second; the skills' stack is put back by the next hit).
     const double eaten = flagSet("ConsumesNumbed") ? 1.0 : 0.0;
