@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 class GearEditor;
+class LoadoutBar;
 class HeroEditor;
 class TalentEditor;
 class ConfigPage;
@@ -102,6 +103,10 @@ private:
     void calculateBuild();
     void addAnalysisTabs(QTabWidget* tabs);   // Upgrades and Dummy
     void recalculate();
+    // Build Loadouts (LoadoutBar.h): the bar above the results panel, its shortcuts, and a switch or an edit of the
+    // loadouts applied as one Undo step.
+    QWidget* withLoadouts(QWidget* results);
+    void applyLoadoutChange(const nlohmann::json& build);
     void showLines();
     // The Sheet and Calcs of the skill picked above them: the main skill, or a skill ticked "Full DPS".
     void showSkillDetails();
@@ -137,6 +142,7 @@ private:
     PactEditor* pactEditor_ = nullptr;
     FollowerEditor* followerEditor_ = nullptr;
     UpgradesPage* upgrades_ = nullptr;
+    LoadoutBar* loadouts_ = nullptr;
     DummyPage* dummy_ = nullptr;
     DummyPage* advancedDummy_ = nullptr;   // the Advanced Dummy window's page, once opened
     void openAdvancedDummy();

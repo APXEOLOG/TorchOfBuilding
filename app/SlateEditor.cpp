@@ -1,5 +1,7 @@
 #include "SlateEditor.h"
 #include "CraftBoard.h"
+#include "DpsAsk.h"
+#include "CraftUndo.h"
 #include "DpsStrip.h"
 #include "GameImages.h"
 #include "Searchable.h"
@@ -1130,10 +1132,18 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
             else if (selected()) slateAction(selected_, slates()[selected_].contains("cell") ? "Take off the board" : "Delete");
         });
     }
+    // An inventory slate's hover DPS: once worked out, the card still showing it gets its line.
+    dpsAsker_ = new DpsAsker(this);
+    dpsAsker_->done = [this] {
+        if (card_ && card_->isVisible() && cardIndex_ >= 0 && cardIndex_ < static_cast<int>(slates().size()) &&
+            !slates()[cardIndex_].contains("cell"))
+            showSlateCard(cardIndex_, cardCell_, cardAnchor_, false);
+    };
 }
 
 void SlateEditor::setDpsFunction(std::function<double(const nlohmann::json&)> dps) {
     dpsOf_ = std::move(dps);
+    dpsAsker_->setDps(dpsOf_);
     if (craftDps_) craftDps_->setFunctions(dpsOf_, [this] { return build_ ? *build_ : nlohmann::json::object(); });
 }
 
@@ -2324,7 +2334,9 @@ QString slateBlurb(const std::string& type) {
 } // namespace
 
 void SlateEditor::select(int index) {
+    const int was = selected_;
     selected_ = build_ && index >= 0 && index < static_cast<int>(slates().size()) ? index : -1;
+    if (craftUndo_ && selected_ != was) craftUndo_->reset();   // the crafting window's steps were the other slate's
     for (ItemTile* tile : bag_->tiles()) tile->setSelected(tile->id() == selected_ + 1);
     refreshBoard();
 }
@@ -3249,9 +3261,11 @@ void SlateEditor::showSlateCard(int index, Cell cell, const QRect& anchor, bool 
             sourceOnly = at == cells.begin();
         }
     }
-    // 0: no DPS yet, 1: working it out, 2: with it.
+    // 0: no DPS yet, 1: working it out, 2: with it. An inventory slate's DPS is its own lines' (inventoryDpsNote).
+    const bool inInventory = !s.contains("cell");
+    const std::optional<QString> inventoryNote = inInventory ? inventoryDpsNote(index) : std::nullopt;
     const bool ready = withDps && dpsReady(index);
-    const int stage = !withDps ? 0 : ready ? 2 : 1;
+    const int stage = inInventory ? (inventoryNote && inventoryNote->startsWith("<i>Working") ? 1 : 2) : !withDps ? 0 : ready ? 2 : 1;
     const QString slate = QString("%1|%2|%3|").arg(index).arg(key.first).arg(key.second);
     if (card_->isVisible() && cardShown_.startsWith(slate) && cardShown_.mid(slate.size()).toInt() >= stage) return;
     cardShown_ = slate + QString::number(stage);
@@ -3260,12 +3274,47 @@ void SlateEditor::showSlateCard(int index, Cell cell, const QRect& anchor, bool 
     cardIndex_ = index;
     cardDps_ = withDps;
     ItemCard card = slateCard(index, cell, ready, sourceOnly);
-    if (stage == 1) {
+    if (inventoryNote) card.notes << *inventoryNote;
+    else if (stage == 1) {
         card.notes = {"<i>Working out the DPS without it...</i>"};
         startDpsSearch(index);
     }
     card_->showCard(card, anchor);
 }
+
+nlohmann::json SlateEditor::withOwnLines(int index) {
+    nlohmann::json copy = *build_;
+    nlohmann::json& s = copy["slates"][index];
+    // Only its own lines, as written off the board: nothing the board would make of them.
+    for (const char* key : {"effective_lines", "core_talent_effect", "unsettled"}) s.erase(key);
+    s["cell"] = nlohmann::json::array({-1, -1});   // the engine counts a slate with a cell; where it lies is not read
+    return copy;
+}
+
+DpsAsk SlateEditor::inventoryAsk(int index) {
+    DpsAsk ask;
+    if (!build_ || index < 0 || index >= static_cast<int>(slates().size())) return ask;
+    const nlohmann::json& s = slates()[index];
+    if (s.value("lines", nlohmann::json::array()).empty() && s.value("core_talents", nlohmann::json::array()).empty())
+        return ask;
+    ask.labels << "Adding its lines to the build: %1 DPS";
+    ask.builds = {*build_, withOwnLines(index)};
+    return ask;
+}
+
+std::optional<QString> SlateEditor::inventoryDpsNote(int index) {
+    if (!dpsOf_ || !build_ || index < 0 || index >= static_cast<int>(slates().size())) return std::nullopt;
+    const nlohmann::json& s = slates()[index];
+    if (s.value("kind", "") == "sparks")
+        return QString("<i>No lines of its own: it copies the slates it touches on the board.</i>");
+    const std::optional<DpsLines> lines =
+        dpsAsker_->ask(*build_, QString::number(index), [this, index] { return inventoryAsk(index); });
+    if (!lines) return QString("<i>Working out the DPS of its lines...</i>");
+    if (lines->empty()) return std::nullopt;
+    return dpsLinesHtml(*lines) + "<br><i>Its own lines only, not what the board would make of them.</i>";
+}
+
+void SlateEditor::waitForDps() { dpsAsker_->wait(); }
 
 bool SlateEditor::dpsReady(int index) {
     return build_ && index == withoutIndex_ && withoutKey_ == std::hash<std::string>{}(build_->dump());
@@ -3282,7 +3331,10 @@ void SlateEditor::stopDpsSearch(bool waitAll) {
     });
 }
 
-SlateEditor::~SlateEditor() { stopDpsSearch(true); }
+SlateEditor::~SlateEditor() {
+    stopDpsSearch(true);
+    dpsAsker_->wait();
+}
 
 void SlateEditor::startDpsSearch(int index) {
     if (!dpsOf_ || !build_ || index < 0 || index >= static_cast<int>(slates().size())) return;
@@ -3670,6 +3722,7 @@ void SlateEditor::openCrafter() {
         auto* close = new QPushButton("Close");
         connect(close, &QPushButton::clicked, crafter_, &QDialog::accept);
         auto* bottom = new QHBoxLayout;
+        bottom->addWidget(makeCraftUndo());
         bottom->addStretch(1);
         bottom->addWidget(close);
         right->addLayout(bottom);
@@ -3689,9 +3742,45 @@ void SlateEditor::openCrafter() {
         b->setChecked(false);
     }
     refreshCrafter();
+    craftUndo_->reset();   // a history per opening
     crafter_->show();
     crafter_->raise();
     crafter_->activateWindow();
+}
+
+namespace {
+// What the crafting window changes on a slate; the rest (where it sits, its turn, shape and side) is the board's.
+constexpr const char* kCraftedKeys[] = {"fixed", "branded", "mods", "core_talents", "core_count", "divinity", "effect"};
+} // namespace
+
+// The crafting window's own Undo / Redo (CraftUndo, owner 2026-11-23): its steps are the selected slate's talents (and
+// a Nether King slate's Divinity and effect), put back through editSlate as any change is, so the board, the window
+// and its DPS strip follow.
+QWidget* SlateEditor::makeCraftUndo() {
+    craftUndo_ = new CraftUndo(
+        crafter_,
+        [this]() -> nlohmann::json {
+            const nlohmann::json* s = selected();
+            if (!s) return nullptr;
+            nlohmann::json state = {{"at", selected_}, {"uid", s->value("uid", nlohmann::json())}};
+            for (const char* key : kCraftedKeys)
+                if (s->contains(key)) state["slate"][key] = (*s)[key];
+            return state;
+        },
+        [this](const nlohmann::json& state) {
+            const nlohmann::json* s = selected();
+            if (!s || !state.is_object() || state.value("at", -1) != selected_ || s->value("uid", nlohmann::json()) != state["uid"])
+                return;
+            const nlohmann::json slate = state.value("slate", nlohmann::json::object());
+            editSlate(selected_, [&slate](nlohmann::json& t) {
+                for (const char* key : kCraftedKeys) {
+                    if (slate.contains(key)) t[key] = slate[key];
+                    else t.erase(key);
+                }
+            }, isNetherKing(*s));   // a Nether King's Brands are cells: where they land decides whether it counts
+            refreshCrafter();
+        });
+    return craftUndo_->buttons();
 }
 
 void SlateEditor::refreshCrafter() {
@@ -3766,6 +3855,7 @@ void SlateEditor::refreshCrafter() {
     craftFilters_["Core"]->setVisible(!nodes.empty() && nodes[craftSlot_].group == 3);
     craftClear_->setEnabled(!nodes.empty() && !nodes[craftSlot_].text.isEmpty() && nodes[craftSlot_].group != 3);
     showCraftOptions();
+    if (craftUndo_) craftUndo_->note();   // after each of the window's edits (no step when nothing changed)
 }
 
 void SlateEditor::showCraftOptions() {

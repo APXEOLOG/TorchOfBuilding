@@ -106,6 +106,9 @@ struct Defences {
 //                Damage" multiplies it). Avoid = Chance to Avoid Damage, at most 60% (tlidb).
 //   DoT EHP    = pool / taken(T) without Armor: no Armor, Block, Evade or Avoid (tlidb Damage Form).
 Defences calculateDefences(const BuildState& build);
+// A resistance as the sheet shows it: what applies, and past the max the lines' total in brackets, as the crit chance
+// row does ("75% (112%)").
+std::string resistanceText(const Defences::Resistance& res);
 // Life Regeneration a second (Life points) from the build's lines, read with `ctx` (Defences::lifeRegenPerSecond; the
 // calculation works it out again once Blessing stacks are known, for "per stack of Tenacity Blessing owned").
 double lifeRegeneration(const ModDB& db, const EvalContext& ctx, double maxLife);

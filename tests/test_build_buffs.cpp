@@ -190,6 +190,10 @@ TEST_CASE("A curse cast by hand is up for its duration out of its cooldown") {
     // The Dummy casts it by hand on its cooldown.
     nlohmann::json build = youga3();
     slotSupport(build, "Preparation", "");
+    // Terrain of Malice makes it "an instant-cast skill" (owner, 2026-11-25: no cast time).
+    const SkillDpsResult instant = calculateMainSkillDps(loadBuild(gameData(), build));
+    CHECK(std::ranges::any_of(instant.handCasts, [](const HandCast& h) { return h.name == "Biting Cold" && h.castSeconds == 0.0; }));
+    slotSupport(build, "Terrain of Malice", "");
     const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), build));
     CHECK(std::ranges::any_of(r.handCasts, [](const HandCast& h) { return h.name == "Biting Cold" && h.castSeconds > 0.0; }));
 }

@@ -92,7 +92,7 @@ bool isModelledStat(std::string_view stat) {
         "EnergyShieldBypass", "CritDamageMitigation", "AvoidDamage", "NoSpellEvasionPenalty", "SpellEvasion",
         // No DPS effect on their own (owner): the effects they lengthen or widen are counted as always up.
         "CurseDuration", "FervorDuration", "NumbedDuration", "TangleDuration", "AuraArea", "HolyDomainRadius",
-        "WarcryCooldownRecoverySpeed", "NumbedEffect", "FrailEffect", "FelineStimulantSource", "MaxFelineStimulant", "PenFromMinElementalResistance", "SpellDamageAlsoAttack", "TrinityMultiplier", "MysticMercurySource", "RealmDrain", "MysticRetain", "BaptismRecord", "BaptismPts", "BaptismInfiltration", "MysticMercuryEffect", "RealmOfMercuryEffect", "PureHeartSource", "MaxPureHeart", "NumbedBase", "InflictNumbedOnCrit",
+        "WarcryCooldownRecoverySpeed", "NumbedEffect", "FrailEffect", "FelineStimulantSource", "MaxFelineStimulant", "PenFromMinElementalResistance", "SpellDamageAlsoAttack", "TrinityMultiplier", "MysticMercurySource", "RealmDrain", "MysticRetain", "RealmManaRestored", "BaptismRecord", "BaptismPts", "BaptismInfiltration", "MysticMercuryEffect", "MysticMercuryActive", "RealmOfMercuryEffect", "PureHeartSource", "MaxPureHeart", "NumbedBase", "InflictNumbedOnCrit",
         "NumbedExtraStacks", "CannotInflictElementalAilments", "AilmentLimit", "AilmentExtraStacks",
         "IgniteExplosion", "ExplosionDamage", "ExplosionIgniteDamageTaken", "NoExplosion", "RippleChance", "RipplePercent",
         "MaxTenacityBlessing", "TenacityBlessingSource", "TenacityBase", "AllBlessingBase", "AllBlessingTaken", "BlessingMaxFixed",
@@ -267,9 +267,62 @@ SkillDpsResult calculateOnce(const BuildState& build) {
 
 namespace {
 
+// A hit's roll in its range over its average roll (mean 1), as the Dummy rolls it (Dummy.cpp rollFactor).
+double rangeRoll(std::mt19937_64& rng, const SkillDpsResult& r) {
+    if (r.hitSpread <= 0.0) return 1.0;
+    const double share = std::clamp(r.hitRollShare, 0.01, 0.99);
+    double u = static_cast<double>(rng() >> 11) * 0x1.0p-53;
+    if (r.hitExtremes) u = u < share ? 1.0 : 0.0;
+    else if (share > 0.5) u = std::pow(u, (1.0 - share) / share);
+    else if (share < 0.5) u = 1.0 - std::pow(1.0 - u, share / (1.0 - share));
+    return (1.0 + r.hitSpread * (2.0 * u - 1.0)) / (1.0 + r.hitSpread * (2.0 * share - 1.0));
+}
+
+// A Combo skill's hits frame by frame (owner, 2026-11-23: a Starter and a Finisher, and each Multistrike Count, differ
+// far too much for one average size): chains of attacks walk the combo's order as comboAttack does, each attack at
+// its stage's average over its own crit, Triple / Double Damage and range rolls. Scaled so the hits add up to the
+// skill's hit DPS (the passes the calculation blends, Bull's Rage on and off, keep their share).
+// ASSUMED: an attack's hits land in its frame (Soaring's repeat "after a brief delay" too).
+void comboFrames(const SkillDpsResult& r, std::vector<double>& frame, std::mt19937_64& rng) {
+    using namespace constants;
+    const SkillDpsResult::ComboPlan& plan = r.combo;
+    auto chance = [&rng]() { return static_cast<double>(rng() >> 11) * 0x1.0p-53; };
+    auto rolls = [&](double p) { return p >= 1.0 || (p > 0.0 && chance() < p); };
+    const double c = std::clamp(r.critChance, 0.0, 1.0);
+    const double critAverage = (1.0 - c) + c * r.critHitRatio;
+    const double seconds = static_cast<double>(frame.size()) / kFramesPerSecond;
+    double t = 0.0, dealt = 0.0;
+    std::size_t step = 0;
+    while (t < seconds) {
+        int chain = plan.chains.front().first;
+        if (plan.chains.size() > 1 && chance() < plan.chains[1].second) chain = plan.chains[1].first;
+        for (int k = 0; k < chain && t < seconds; ++k) {
+            const SkillDpsResult::ComboStage& st = plan.stages[plan.order[step++ % plan.order.size()]];
+            const int count = std::min(k + plan.initialCount, chain - 1);
+            const double multiple = st.tripled * 3.0 + (1.0 - st.tripled) * (1.0 + st.doubled * (1.0 + 2.0 * st.quadShare));
+            const double at = plan.countMultiplier[static_cast<std::size_t>(std::min<int>(count, static_cast<int>(plan.countMultiplier.size()) - 1))] *
+                              (count >= 1 ? st.gained : 1.0);
+            const double unit = st.damage * at / st.hits / (critAverage * multiple);   // one non-crit hit
+            const auto f = static_cast<std::size_t>(t * kFramesPerSecond);
+            for (int j = 0; j < st.hits && f < frame.size(); ++j) {
+                double v = unit * rangeRoll(rng, r);
+                if (rolls(c)) v *= r.critHitRatio;
+                if (rolls(st.tripled)) v *= 3.0;
+                else if (rolls(st.doubled)) v *= rolls(st.quadShare) ? 4.0 : 2.0;
+                frame[f] += v;
+                dealt += v;
+            }
+            t += st.time * (k == 0 ? 1.0 : st.extraTime);
+        }
+    }
+    const double k = dealt > 0.0 ? (r.hitDps + r.rippleDps) * seconds / dealt : 0.0;
+    for (double& v : frame) v *= k;
+}
+
 // Average DPS left after capping every 6-frame window at 3T, from 10 minutes of fighting frame by frame.
 // ASSUMED (to test, see docs/mechanics/needs-dummy-testing.md):
-// - Casts or attacks land evenly spaced; a Spell Burst's casts are spread like the others.
+// - Casts or attacks land evenly spaced; a Spell Burst's casts are spread like the others. Combo skills play their
+//   stages in order instead (comboFrames).
 // - Each one's hits (projectiles x Tangle copies) land in the same frame, or spread evenly over Config
 //   "cast spread frames" frames; Spell Ripple's Pulses ride on the hits that spawn them.
 // - Every hit rolls crit and Double Damage on its own. Ailments and other damage over time are spread evenly.
@@ -290,7 +343,9 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
     std::vector<double> frame(frames, 0.0);
     std::mt19937_64 rng(20261027);
     auto rolls = [&rng](double p) { return p >= 1.0 || (p > 0.0 && static_cast<double>(rng() >> 11) * 0x1.0p-53 < p); };
-    for (long i = 0; rate > 0.0 && unit > 0.0; ++i) {
+    const bool combo = !r.combo.stages.empty() && !r.combo.order.empty() && !r.combo.chains.empty();
+    if (combo) comboFrames(r, frame, rng);
+    for (long i = 0; !combo && rate > 0.0 && unit > 0.0; ++i) {
         const int first = static_cast<int>((static_cast<double>(i) + 0.5) / rate * kFramesPerSecond);
         if (first >= frames) break;
         for (int j = 0; j < hits; ++j) {
@@ -319,12 +374,13 @@ double windowCappedDps(const SkillDpsResult& r, const Config& cfg, double& cappe
 } // namespace
 
 // The game caps damage at 3T per player in every 6 frames, 15T a second (owner). Off by default, so builds past it
-// still compare. Config "damage cap" applies it to the average; with "damage cap per window" as well, window by window.
+// still compare. Config "damage cap" applies it to the average; "damage cap per window", alone or with it, window by
+// window (owner, 2026-11-23: Legolas_V2 takes the window cap without the 15T one).
 // Ill Omen's True Damage, like elimination and other life removal, is not capped (owner, 2026-10-30): it is set aside
 // and added back after.
 SkillDpsResult withDamageCap(SkillDpsResult r, const Config& cfg) {
     r.uncappedDps = r.dps;
-    if (!cfg.flag("damage cap")) return r;
+    if (!cfg.flag("damage cap") && !cfg.flag("damage cap per window")) return r;
     const double uncapped = std::min((cfg.flag("ill omen") ? r.illOmenDps : 0.0) + (cfg.flag("onset of depravity") ? r.depravityDps : 0.0), r.dps);
     r.dps -= uncapped;
     if (cfg.flag("damage cap per window")) {
@@ -1547,7 +1603,40 @@ static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life) {
     return r;
 }
 
+static SkillDpsResult mainSkillDpsAt(const BuildState& build);
+
+// Numbed coming and going on a trigger's beat (owner, 2026-11-25; CalcContext::numbCycle): the DPS, after the damage cap,
+// averaged over the counts the dummy holds. The first pass holds the count held the longest; its other numbers are kept.
 static SkillDpsResult mainSkillDpsOnce(const BuildState& build) {
+    SkillDpsResult r = mainSkillDpsAt(build);
+    if (r.numbedCycle.steps.empty()) return r;
+    const std::vector<std::pair<double, double>> shares = calc::numbedShares(r.numbedCycle);
+    std::vector<SkillDpsResult> passes;
+    passes.reserve(shares.size());
+    std::size_t longest = 0;
+    for (std::size_t i = 1; i < shares.size(); ++i)
+        if (shares[i].second > shares[longest].second) longest = i;
+    for (std::size_t i = 0; i < shares.size(); ++i) {
+        if (i == longest) {
+            passes.push_back(r);
+            continue;
+        }
+        BuildState at = build;
+        at.config.vars["numbed stacks"] = shares[i].first;
+        passes.push_back(mainSkillDpsAt(at));
+    }
+    std::vector<MixPart> parts{{shares[longest].second, 1.0, &passes[longest]}};
+    for (std::size_t i = 0; i < shares.size(); ++i)
+        if (i != longest) parts.push_back({shares[i].second, 1.0, &passes[i]});
+    SkillDpsResult out = mixResults(parts);
+    out.cappedWindows = 0.0;
+    for (std::size_t i = 0; i < shares.size(); ++i) out.cappedWindows += shares[i].second * passes[i].cappedWindows;
+    out.breakdown.add("DPS", std::format("Numbed coming and going: {:.4g} DPS, against {:.4g} with {:.3g} stacks all the time", out.dps, r.dps,
+                                         shares[longest].first));
+    return out;
+}
+
+static SkillDpsResult mainSkillDpsAt(const BuildState& build) {
     SkillDpsResult r = magusGrowthAveraged(build);
     if (build.magi.vigilantPlain && build.main.minions.troops > 1) {
         const SkillDpsResult merged = r;

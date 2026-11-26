@@ -1,4 +1,5 @@
 #include "HeroEditor.h"
+#include "CraftUndo.h"
 #include "DpsStrip.h"
 #include "HoverStyle.h"
 #include "Editors.h"
@@ -543,6 +544,7 @@ void HeroEditor::buildEnhancing(int i) {
     enhanceDps_[i]->setTitle("DPS with this memory");
     enhanceDps_[i]->setBaseOnShow("Before these changes");
     column->addWidget(enhanceDps_[i]);
+    buildEnhancingUndo(i, column);
     auto* left = new QVBoxLayout;
     auto* cardFrame = new QFrame;
     cardFrame->setObjectName("enhanceCard");
@@ -963,6 +965,7 @@ void HeroEditor::setBuild(nlohmann::json* build) {
     refreshBoard();
     refreshScent();
     for (int i = 0; i < 4; ++i) refreshInventory(i);
+    if (other) resetEnhancingUndo();   // the Enhancing windows' steps were the other build's
 }
 
 const nlohmann::json* HeroEditor::tree() const {
@@ -1411,6 +1414,35 @@ void HeroEditor::memoryEdited(int i) {
     if (inventoryDialogs_[i] && inventoryDialogs_[i]->isVisible()) refreshInventory(i);
     emit changed();
     if (enhanceDps_[i]) enhanceDps_[i]->schedule();
+    if (enhanceUndo_[i] && !undoingMemory_) enhanceUndo_[i]->note();
+}
+
+// The Enhancing window's own Undo / Redo (CraftUndo, owner 2026-11-23): its steps are the slot's worn memory as it was.
+// Undoing puts that back and reloads the memories as wearing one does (the Special slot follows a revival), as one more
+// change to the build.
+void HeroEditor::buildEnhancingUndo(int i, QVBoxLayout* column) {
+    enhanceUndo_[i] = new CraftUndo(
+        enhancing_[i],
+        [this, i] {
+            if (!build_ || i >= static_cast<int>((*build_)["hero_memories"].size())) return nlohmann::json();
+            return (*build_)["hero_memories"][i];
+        },
+        [this, i](const nlohmann::json& entry) {
+            if (!build_ || entry.is_null() || i >= static_cast<int>((*build_)["hero_memories"].size())) return;
+            (*build_)["hero_memories"][i] = entry;
+            undoingMemory_ = true;
+            reloadMemories();
+            undoingMemory_ = false;
+        });
+    auto* row = new QHBoxLayout;
+    row->addWidget(enhanceUndo_[i]->buttons());
+    row->addStretch(1);
+    column->addLayout(row);
+}
+
+void HeroEditor::resetEnhancingUndo(int slot) {
+    for (int i = 0; i < 4; ++i)
+        if (enhanceUndo_[i] && (slot < 0 || slot == i)) enhanceUndo_[i]->reset();
 }
 
 void HeroEditor::setDpsFunction(std::function<double(const nlohmann::json&)> dps) {
@@ -1743,6 +1775,7 @@ void HeroEditor::deleteMemory(long long id) {
             inv.erase(k);
             break;
         }
+    resetEnhancingUndo();
     for (int i = 0; i < 4; ++i) {
         if (inventorySelected_[i] == id) inventorySelected_[i] = 0;
         refreshInventory(i);
@@ -1809,10 +1842,14 @@ QDialog* HeroEditor::memoryInventoryDialog(int slot) {
             else if (!wearMemory(slot, id))
                 inventoryInfo_[slot]->setText("That memory does not fit here: only one memory can carry a revival, and the "
                                               "Special slot takes no revived memory nor one above its rarity.");
+            resetEnhancingUndo(slot);   // another memory in the slot: the Enhancing window's steps were the last one's
             refreshInventory(slot);
         });
         connect(enhance, &QPushButton::clicked, this, [this, slot] {
-            if (inventorySelected_[slot] && equippedId(slot) != inventorySelected_[slot]) wearMemory(slot, inventorySelected_[slot]);
+            if (inventorySelected_[slot] && equippedId(slot) != inventorySelected_[slot]) {
+                wearMemory(slot, inventorySelected_[slot]);
+                resetEnhancingUndo(slot);
+            }
             if (equippedId(slot)) {
                 QDialog* e = enhancingDialog(slot);
                 e->show();
@@ -1898,6 +1935,7 @@ void HeroEditor::closeOtherMemorySlots(int slot) {
 
 QDialog* HeroEditor::enhancingDialog(int slot) {
     refreshEnhancing(slot);
+    if (enhancing_[slot] && !enhancing_[slot]->isVisible()) resetEnhancingUndo(slot);   // a history per opening
     return enhancing_[slot];
 }
 

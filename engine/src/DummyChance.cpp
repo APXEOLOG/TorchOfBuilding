@@ -11,6 +11,7 @@
 // stacks count them); a use's successes count from its next use; Frantic Shadow's Shadow hits come evenly at their average
 // rate (the run does not place Shadow hits apart); states scale the damage independently (their ratios multiply); a
 // Pre-buffed run starts as if the fight had gone on before it (the usual count), a Cold Start run from none.
+#include "CalcContext.h"
 #include "CommandTicks.h"
 #include "CommandTimeline.h"
 #include "DummyInternal.h"
@@ -325,6 +326,23 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
             live_.push_back(std::move(s));
             continue;
         }
+        if (c.event == "numbed") {   // the cycle from a use both Numbs land on (Cold Start), or from a rolled point
+            const SkillDpsResult& r = plan.stages.back().skills.front();
+            const auto& cycle = r.numbedCycle;
+            s.base.assign(skills, 0.0);   // the average over the cycle
+            for (const auto& [stacks, share] : calc::numbedShares(cycle))
+                for (std::size_t k = 0; k < skills; ++k) s.base[k] += share * dpsAt(d, k, stacks);
+            const double into = plan.coldStart ? 0.0 : roll_(rng_) * cycle.seconds;
+            for (std::size_t f = 0; f < frames; ++f) {
+                const double t = std::fmod(into + static_cast<double>(f) / kFps + 1e-6, cycle.seconds);
+                double held = cycle.steps.back().second;
+                for (const auto& [from, stacks] : cycle.steps)
+                    if (from <= t) held = stacks;
+                s.series.push_back(held);
+            }
+            live_.push_back(std::move(s));
+            continue;
+        }
         if (c.event == "mercury") {   // the cycle from a Mystic phase's start (Cold Start), or from a rolled point
             const std::vector<float>& cycle = plan.stages.back().skills.front().mercuryCycle;
             const auto into = plan.coldStart ? std::size_t{0} : static_cast<std::size_t>(roll_(rng_) * static_cast<double>(cycle.size()));
@@ -507,6 +525,11 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
     if (!last.front().mercuryCycle.empty())
         states.push_back({"mercury pts", "Mercury Pts", "Buffs", "", last.front().mercuryPtsHeld, last.front().mercuryPtsMax, 1.0, 1.0, 1.0, 1.0,
                           0.0, false, "mercury"});
+    // Numbed on a trigger's beat (owner, 2026-11-25): its count stepped along its cycle.
+    const BuildState::NumbedCycle& numbed = last.front().numbedCycle;
+    if (!numbed.steps.empty())
+        states.push_back({"numbed stacks", "Numbed", "Enemy debuffs", "", numbed.steps.front().second, 10.0, 1.0, 1.0, 1.0, 1.0, 0.0, false, "numbed"});
+    const bool windowCap = std::ranges::any_of(last, [](const SkillDpsResult& r) { return r.cappedWindows > 0.0; });
     for (const ChanceState& c : states) {
         if (c.eventsPerSecond <= 0.0 || c.chance <= 0.0 || c.seconds <= 0.0 || c.var.empty()) continue;
         std::vector<double> values{0.0};
@@ -519,6 +542,9 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
             for (int n = 1; n <= static_cast<int>(std::ceil(mostBreeze)); ++n) values.push_back(n);
         } else if (c.event == "blur") {
             values = {0.0, 0.001, 25.0, 50.0, 75.0, constants::kMaxBlurRating};
+        } else if (c.event == "numbed") {
+            values.clear();
+            for (const auto& [stacks, share] : calc::numbedShares(numbed)) values.insert(values.begin(), stacks);
         } else if (c.event == "mercury") {
             values = {0.0, c.max};
         } else if (c.event == "frostfire") {
@@ -549,7 +575,8 @@ void addChanceStates(DummyPlan& plan, const GameData& data, const nlohmann::json
             if (!config["vars"].is_object()) config["vars"] = nlohmann::json::object();
             config["vars"][c.var] = v;
             std::vector<double> dps;
-            for (const SkillDpsResult& r : dummy::calculate(data, at, last.size())) dps.push_back(r.dps);
+            // The run caps its own windows: the hits' sizes before the cap (Numbed's dips are shorter than most windows).
+            for (const SkillDpsResult& r : dummy::calculate(data, at, last.size())) dps.push_back(c.event == "numbed" && windowCap ? r.uncappedDps : r.dps);
             d.at.push_back(v);
             d.dps.push_back(std::move(dps));
         }

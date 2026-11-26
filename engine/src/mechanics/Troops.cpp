@@ -573,7 +573,7 @@ void CalcContext::troopHits() {
                 for (std::size_t k = 0; k < original; ++k)
                     if (bit(portions[k].type) & *from)
                         portions.push_back({t, static_cast<DamageTypeMask>(portions[k].history | *to),
-                                            {portions[k].damage.min * share, portions[k].damage.max * share}});
+                                            {portions[k].damage.min * share, portions[k].damage.max * share}, portions[k].origin});
             }
         }
         for (const Mod& m : own.mods())

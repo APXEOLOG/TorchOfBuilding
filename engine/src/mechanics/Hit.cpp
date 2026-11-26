@@ -163,7 +163,7 @@ TOB_NOINLINE std::vector<DamagePortion> CalcContext::withGained(std::vector<Dama
             for (std::size_t i = 0; i < original; ++i)
                 if (bit(portions[i].type) & *from)
                     portions.push_back({t, static_cast<DamageTypeMask>(portions[i].history | *to),
-                                        {portions[i].damage.min * share, portions[i].damage.max * share}});
+                                        {portions[i].damage.min * share, portions[i].damage.max * share}, portions[i].origin});
         }
     }
     // "You can only deal Cold Damage": what is left of any other type is lost, after conversion and gains.

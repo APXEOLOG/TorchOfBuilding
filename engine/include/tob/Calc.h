@@ -103,10 +103,13 @@ struct CalcInput {
 // Confirmed TLI rule (owner's sheet tests: Thunder Spike physical->lightning, Chain Lightning lightning->cold):
 // damage mods, increased and additional, apply for every type in the history; mitigation and type debuffs use
 // the final type (`type`). The same holds for damage gained as another type ("Adds X% of Physical as Fire").
+// `origin` is the type the slice started as, before any conversion or gain: "additional Min / Max <type> Damage"
+// lines go by it (owner, 2026-11-26).
 struct DamagePortion {
     DamageType type;
     DamageTypeMask history;
     DamageRange damage;
+    DamageType origin;
 };
 
 // Splits raw damage into portions after conversions (over-conversion is scaled down to 100%).

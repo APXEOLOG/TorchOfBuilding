@@ -19,6 +19,7 @@ class QScrollArea;
 class QStackedWidget;
 class QTabBar;
 class DpsStrip;
+class CraftUndo;
 class QComboBox;
 class QFormLayout;
 class QGroupBox;
@@ -102,6 +103,8 @@ public:
         QString text;          // the strip's text, as shown
     };
     DpsShown dpsShown() const;
+    // The window's own Undo / Redo (Ctrl+Z, Ctrl+Y): each edit one step, apart from the main window's history.
+    CraftUndo* undoHistory() const { return undo_; }
 
     // The item's lines as its in-game card groups them, in the order of item()["lines"]: one row per modifier (a
     // "a | b" modifier is one row of two lines). kind: "base" (the base type's own lines), "implicit" (a legendary's),
@@ -180,7 +183,7 @@ private:
     QString organText(int i) const;
     void updateSummary();
     void loadCraft(const nlohmann::json& craft);
-    nlohmann::json craftJson() const;
+    nlohmann::json craftJson(bool keepEmptyRows = false) const;
     QStringList resolvedLines() const;
 
     const CraftData& data_;
@@ -307,4 +310,7 @@ private:
     // The DPS strip (setDpsPreview).
     DpsPreview dpsPreview_;
     DpsStrip* dpsStrip_ = nullptr;
+    CraftUndo* undo_ = nullptr;
+    void addButtons(QVBoxLayout* outer);   // Undo, Redo, OK, Cancel
+    void openFirstSlot();
 };

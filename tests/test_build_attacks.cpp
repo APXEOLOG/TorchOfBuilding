@@ -68,6 +68,30 @@ TEST_CASE("Main-hand and off-hand lines count only on that hand's swings") {
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx((240 + 50 * 1.4) * 1.0375 * 1.8 * 1.1));
 }
 
+TEST_CASE("Main-Hand damage lines multiply only the weapon's own damage (owner, 2026-11-24)") {
+    // GRosa2's sheet: Oathkeeper x 1.16, the ring's flat Lightning and 60% of Thunder Branch without it, to every digit.
+    nlohmann::json build = attackBuild(true, false);
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"},
+                              {"lines", {"Joined Forces", "Adds 40 - 40 Physical Damage to Attacks",
+                                         "+50% additional damage for Main-Hand Weapons"}}});
+    // Main hand 240 at 100% (200% weapon damage x 0.5 armor), off hand 50, flat 40.
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps ==
+          Approx((240 * 1.5 + 0.6 * 50 + 40) * 1.0375 * 1.8 * 1.1));
+}
+
+TEST_CASE("Min / Max Damage lines of a type reach only damage that started as it, not converted damage (owner, 2026-11-26)") {
+    // GRosa2_Bettergear's dummy runs: Thunder Manipulator's Max Lightning did nothing on Gale Slash (Physical converted to
+    // Lightning by Assassin) and worked on Chain Lightning; Impermanence's Max Physical still reached Gale Slash.
+    // Test Axe rolls 240-240: +50% additional Max Damage makes it 240-360, x1.25 on average.
+    const char* convert = "Converts 100% of Physical Damage to Lightning Damage";
+    const double physical = withLines({}).hitDps, converted = withLines({convert}).hitDps;
+    CHECK(withLines({"+50% additional Max Physical Damage"}).hitDps == Approx(physical * 1.25));
+    CHECK(withLines({"+50% additional Max Lightning Damage"}).hitDps == Approx(physical));
+    CHECK(withLines({convert, "+50% additional Max Physical Damage"}).hitDps == Approx(converted * 1.25));
+    CHECK(withLines({convert, "+50% additional Max Lightning Damage"}).hitDps == Approx(converted));
+    CHECK(withLines({convert, "+50% additional Max Damage"}).hitDps == Approx(converted * 1.25));
+}
+
 TEST_CASE("Dual-wield speed matches the owner's character sheet") {
     // 1.35 and 1.46 swords with +38% Attack Speed and +6% additional: 1.405 x 1.38 x 1.06 x 1.10 = 2.26 per hand.
     nlohmann::json build = attackBuild(true, false);
@@ -87,6 +111,31 @@ TEST_CASE("Joined Forces adds 60% of the off-hand to the main hand") {
     build["items"].back()["lines"] = {"Off-Hand Weapons do not participate in Attacks while Dual Wielding",
                                       "Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon"};
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx((240 + 0.6 * 50) * 1.0375 * 1.8 * 1.1));
+}
+
+TEST_CASE("Dual wielding: the weapons' average speed, the main hand's own with Joined Force (owner, 2026-11-25)") {
+    auto run = [](std::initializer_list<const char*> lines, bool leap = false) {
+        nlohmann::json build = attackBuild(true, false);   // 1.8 and 1.0 a second, +10% for dual wielding
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (leap) {
+            build["skills"]["active"].push_back({{"name", "Test Leap"}});
+            build["config"]["flags"].push_back("used mobility skill recently");
+        }
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const char* joined = "Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon";
+    CHECK(run({}).castsPerSecond == Approx(1.4 * 1.1));
+    CHECK(run({joined}).castsPerSecond == Approx(1.8 * 1.1));
+    // Under the Mobility falloff too.
+    const char* falloff = "This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill";
+    auto speed = [](double weapon) { return 1.1 / (0.1 + (1.0 / weapon - 0.1) / 2.0); };
+    CHECK(run({"+100% Attack Speed", falloff}).castsPerSecond == Approx(speed(1.4)));
+    CHECK(run({"+100% Attack Speed", falloff, joined}).castsPerSecond == Approx(speed(1.8)));
+    // And for the Mobility Skill woven in, one cast every 4 s.
+    CHECK(run({}, true).hitDps == Approx(run({}).hitDps * (1.0 - 1.0 / (1.4 * 1.1) / 4.0)));
+    CHECK(run({joined}, true).hitDps == Approx(run({joined}).hitDps * (1.0 - 1.0 / (1.8 * 1.1) / 4.0)));
 }
 
 TEST_CASE("Multi-part attacks report each part and can leave parts out of the total") {
@@ -421,6 +470,20 @@ TEST_CASE("Combo: an extra Finisher charge casts the Finisher again with the sam
           Approx(per100 * (2.0 + 2.0 + 2 * 3.0 * 1.6) / (5 * t)));
 }
 
+TEST_CASE("Combo: Mercury Baptism records a Combo skill's Elemental hits too (owner, 2026-11-23)") {
+    const std::initializer_list<const char*> lines = {
+        "Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury",
+        "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes 30 Mercury Pts every "
+        "second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again",
+        "Inside Realm of Mercury, selects the enemy with the highest rarity that took damage from you recently and records 20% of "
+        "the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every 0.5 s, it casts Mercury Baptism on all enemies "
+        "within it and gains 5 Mercury Pts"};
+    const SkillDpsResult r = skillWith("Test Combo", lines, {{"realm of mercury uptime", 100.0}});
+    REQUIRE(r.baptismDps > 0.0);
+    CHECK(r.dps == Approx(r.hitDps + r.baptismDps));
+    CHECK(r.baptismDps < 0.2 * r.hitDps);   // the weapon's Physical part is not recorded
+}
+
 TEST_CASE("Combo: a Combo skill has a Sheet as other attacks do") {
     const SkillDpsResult r = skillWith("Test Combo", {});
     REQUIRE_FALSE(r.sheet.empty());
@@ -603,13 +666,17 @@ TEST_CASE("Gale Slash: Mobility falloff, damage per Attack Speed, Wind Wake and 
     const double t = 1.0 / 1.8;
     const char* falloff = "This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill";
     const char* perSpeed = "0.2% additional damage for this skill for every +1% Attack Speed";
-    // The increased bonus kept: 280 x ln(1 + bonus / 320) (fitted to the owner's sheet); additional Attack Speed is not reduced.
-    const double kept = 280.0 * std::log(1.0 + 100.0 / 320.0);
+    // The first 0.1 s of an attack is not shortened by the increased bonus (owner, 2026-11-25). Test Combo's second
+    // Starter is at -50% additional speed: a combo takes 4 attacks' time.
+    auto time = [&](double inc) { return 0.1 + (t - 0.1) / (1.0 + inc / 100.0); };
     const SkillDpsResult plain = skillWith("Test Combo", {"+100% Attack Speed"});
     const SkillDpsResult slowed = skillWith("Test Combo", {"+100% Attack Speed", falloff});
-    CHECK(slowed.castsPerSecond == Approx(plain.castsPerSecond * (1.0 + kept / 100.0) / 2.0));
+    CHECK(slowed.castsPerSecond == Approx(3.0 / (4 * time(100.0))));
     CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, "The Attack Speed bonus provided by the supported skill no longer falls off"})
               .castsPerSecond == Approx(plain.castsPerSecond));
+    // Multistrike's +20% goes into the same bonus.
+    CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, "+100% Multistrike Chance"}).castsPerSecond ==
+          Approx(6.0 / (4 * time(100.0) + 4 * time(120.0))));
     // 0.2% a +1% of the bonus before the falloff: +100% gives x1.2; Soaring turns it off.
     CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, perSpeed}).dps == Approx(slowed.dps * 1.2));
     CHECK(skillWith("Test Combo", {"+100% Attack Speed", falloff, perSpeed,
@@ -638,6 +705,106 @@ TEST_CASE("Gale Slash: Mobility falloff, damage per Attack Speed, Wind Wake and 
     const SkillDpsResult dominant = skillWith("Test Combo", {sure, "Gains 2 Combo Point(s) on Critical Strikes from the Combo Starter of the "
                                                                    "supported skill. Each skill cast can only trigger this effect once"});
     CHECK(dominant.dps / always.dps == Approx((2.0 + 2.0 + 5.0 * (1 + 0.3 * 6)) / (2.0 + 2.0 + 3.0 * 1.6)));
+}
+
+TEST_CASE("Mobility falloff: the speeds the game logged and the owner's sheet shots (owner, 2026-11-25)") {
+    auto speed = [](double weapon, double inc, double more) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"][0]["lines"] = {"100 - 100 Physical Damage", "500 Critical Strike Rating", std::format("{} Attack Speed", weapon)};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill",
+                                             std::format("{:+}% Attack Speed", inc), std::format("{:+}% additional Attack Speed", more)}}});
+        return calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond;
+    };
+    CHECK(speed(1.5, 140, 0) == Approx(2.9752066).epsilon(1e-6));
+    CHECK(speed(1.5, 246, 39.6656) == Approx(5.2948463).epsilon(1e-6));
+    CHECK(speed(1.5, 242, 49.74951) == Approx(5.6362048).epsilon(1e-6));
+    CHECK(speed(1.5, 239, 67.59872) == Approx(6.273386).epsilon(1e-6));
+    CHECK(speed(1.5, 246, 67.59872) == Approx(6.3538156).epsilon(1e-6));
+    CHECK(speed(1.5, 204, 39.6656) == Approx(4.8765324).epsilon(1e-6));
+    CHECK(speed(1.5, 5, 8) == Approx(1.6883375).epsilon(1e-6));
+    CHECK(speed(1.5, -2, 8) == Approx(1.5923771).epsilon(1e-6));   // a bonus below 0 too
+    CHECK(speed(1.665, 140, 0) == Approx(3.2406).epsilon(2e-5));
+    // The sheet shots show two decimals.
+    const std::array<std::array<double, 3>, 5> shots{{{24, 0, 1.62}, {59, 0, 1.99}, {86, 0, 2.25}, {140, 0, 2.72}, {170, 8, 3.20}}};
+    for (const auto& [inc, more, shown] : shots) CHECK(std::abs(speed(1.35, inc, more) - shown) <= 0.00501);
+    // The sixth shows +32% additional as a whole number: exactly +32% reads 3.694, +32.5% reads 3.708, the shot 3.70.
+    CHECK(speed(1.35, 149, 31.5) < 3.70);
+    CHECK(speed(1.35, 149, 32.5) > 3.70);
+}
+
+TEST_CASE("Gale Slash: its attacks' parts are each rounded up to whole frames, as the owner's clips read (owner, 2026-11-25)") {
+    // Gale Slash's card without its falloff (Soaring), at the sheet's Attack Speed, its increased part and Finisher Combo's
+    // -15% on the Starters.
+    auto built = [](const char* name, double speed, double bonus, bool finisherCombo, int finishers, std::initializer_list<const char*> more = {}) {
+        GameData data = attackData();
+        nlohmann::json levels = nlohmann::json::array();
+        for (int i = 1; i <= 20; ++i)
+            levels.push_back({{"level", i},
+                              {"text", {"Combo Starter 1:", "Deals 100% Weapon Attack Damage.",
+                                        "+20% additional Attack Speed for the Combo Starter 1 of this skill",
+                                        "Combo Starter 2:", "Deals 100% Weapon Attack Damage",
+                                        "Combo Finisher:", "Deals 100% Weapon Attack Damage",
+                                        "-50% additional Attack Speed for the Combo Finisher of this skill"}}});
+        for (const char* n : {"Gale Slash", "Plain Combo"})
+            data.skills[n] = {{"name", n}, {"tags", {"Attack", "Melee", "Physical", "Combo"}},
+                              {"stats", nlohmann::json::object()}, {"levels", levels}};
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = name;
+        build["skills"]["active"][0]["name"] = name;
+        build["items"][0]["lines"] = {"100 - 100 Physical Damage", "500 Critical Strike Rating",
+                                      std::format("{} Attack Speed", speed / (1.0 + bonus / 100.0))};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {std::format("+{}% Attack Speed", bonus)}}};
+        if (finisherCombo) ring["lines"].push_back("-15% Attack Speed for the Combo Starter of this skill");
+        if (finishers > 1) ring["lines"].push_back(std::format("+{} Combo Finisher charge(s)", finishers - 1));
+        for (const char* l : more) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    auto frames = [&](double speed, double bonus, bool finisherCombo, int finishers) {
+        return (2 + finishers) * 30.0 / built("Gale Slash", speed, bonus, finisherCombo, finishers).castsPerSecond;
+    };
+    struct Clip { double speed, bonus; bool finisherCombo; int finishers; double read; };
+    const std::vector<Clip> clips{
+        {6.766, 174, true, 1, 22.15}, {7.0799, 135, true, 1, 19.03}, {7.2607, 141, true, 1, 19.0}, {7.4414, 147, true, 1, 19.1},
+        {7.8933, 162, true, 1, 19.05}, {8.0741, 168, true, 1, 18.05}, {8.2549, 174, true, 1, 18.1}, {9.0683, 201, true, 1, 17.03},
+        {9.8817, 228, true, 1, 16.1}, {5.5707, 96, true, 1, 26.2}, {5.5434, 84, true, 1, 26.15}, {6.0857, 102, true, 1, 23.2},
+        {8.0741, 168, false, 1, 17.07}, {6.0857, 102, false, 1, 22.2}, {9.8817, 228, false, 1, 16.2},
+        {7.8933, 162, false, 1, 18.1}, {5.7242, 90, false, 1, 24.2}, {6.1158, 103, false, 2, 34.15},
+        {7.0799, 135, true, 2, 29.05}, {7.0799, 135, true, 3, 39.07}, {7.4414, 147, true, 3, 37.15}, {8.0741, 168, true, 3, 36.2},
+        {9.0683, 201, true, 3, 35.07}, {9.1587, 204, true, 3, 35.25}, {7.3511, 144, true, 3, 39.05}, {9.8817, 228, true, 3, 32.1},
+        {10.424, 246, true, 3, 29.2}, {6.0857, 102, true, 3, 47.15}, {6.8991, 129, false, 3, 42.2}, {6.2012, 147, true, 3, 45.0}};
+    for (const Clip& c : clips) {
+        INFO(std::format("{} attacks a second, {}% increased, Finisher Combo {}, {} Finisher(s)", c.speed, c.bonus, c.finisherCombo, c.finishers));
+        CHECK(std::abs(frames(c.speed, c.bonus, c.finisherCombo, c.finishers) - c.read) <= 0.3);
+    }
+    // Each of them a whole number of frames.
+    CHECK(frames(8.0741, 168, true, 3) == Approx(36.0));
+    CHECK(frames(10.424, 246, true, 3) == Approx(29.0));
+
+    // No other Combo skill is rounded: 1/1.2 + 1 + 2 attacks' time, each extra Finisher 2.
+    CHECK(5.0 / built("Plain Combo", 8.0741, 168, false, 3).castsPerSecond == Approx((1.0 / 1.2 + 1.0 + 6.0) / 8.0741));
+    // The damage is the same, over the longer combo.
+    const SkillDpsResult plain = built("Plain Combo", 8.0741, 168, false, 3), gale = built("Gale Slash", 8.0741, 168, false, 3);
+    CHECK(gale.dps / gale.castsPerSecond == Approx(plain.dps / plain.castsPerSecond));
+
+    // The plan the Dummy plays: the two earlier Finishers are a stage of their own time, the same damage.
+    const SkillDpsResult three = built("Gale Slash", 6.0857, 102, true, 3);   // 12, 12 and 11 frames
+    REQUIRE(three.combo.stages.size() == 4);
+    CHECK(three.combo.order == std::vector<std::size_t>{0, 1, 3, 3, 2});
+    CHECK(three.combo.stages[3].damage == Approx(three.combo.stages[2].damage));
+    double walked = 0.0;
+    for (const std::size_t i : three.combo.order) walked += three.combo.stages[i].time;
+    CHECK(walked == Approx(5.0 / three.castsPerSecond));
+    CHECK(built("Gale Slash", 8.0741, 168, true, 1).combo.stages.size() == 3);
+    CHECK(built("Plain Combo", 8.0741, 168, true, 3).combo.stages.size() == 3);
+    // Multistrike's extra attacks are rounded at their own speed (ASSUMED), each in whole frames.
+    const SkillDpsResult repeated = built("Gale Slash", 8.0741, 168, true, 1, {"+100% Multistrike Chance"});
+    for (const auto& st : repeated.combo.stages) {
+        const double played = st.time * st.extraTime * 30.0;
+        CHECK(played == Approx(std::round(played)));
+        CHECK(st.extraTime <= 1.0);
+    }
 }
 
 TEST_CASE("Sheet: Multistrike, Triple Damage, Movement Speed and Skill Area rows, only when the build uses them") {

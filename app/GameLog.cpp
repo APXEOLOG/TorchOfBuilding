@@ -342,21 +342,26 @@ const nlohmann::json* legendaryWithLine(const nlohmann::json& legendaries, long 
     return nullptr;
 }
 
-// A legendary that rolls one of a few line pairs (Unholy Prayer's Blessings; legendaries.json pair_ids): this affix's
-// pair becomes the group's choice, once for both its lines.
-bool pickedPair(const nlohmann::json& leg, long long affixId, bool corroded, nlohmann::json& choices) {
+// A legendary that rolls one of a few line pairs (Unholy Prayer's Blessings; legendaries.json pair_ids) or of a few lines
+// (Oathkeeper's element): this affix's pair becomes the group's choice, once for both its lines, with a lone line's rolls.
+bool pickedPair(const nlohmann::json& leg, const Affix& affix, bool corroded, nlohmann::json& choices) {
     const nlohmann::json pairs = leg.value("pair_ids", nlohmann::json::object());
     for (const auto& [group, options] : pairs.items())
         for (std::size_t i = 0; i < options.size(); ++i)
             for (const auto& id : options[i]) {
-                if (id.get<long long>() != affixId / 10) continue;
+                if (id.get<long long>() != affix.id / 10) continue;
                 for (auto& c : choices)
                     if (c.value("group", "") == group) {
                         c["corroded"] = c.value("corroded", false) || corroded;
                         return true;
                     }
-                choices.push_back({{"group", group}, {"index", static_cast<int>(i)}, {"corroded", corroded},
-                                   {"values", nlohmann::json::array()}});
+                nlohmann::json values = nlohmann::json::array();
+                if (options[i].size() == 1) {
+                    const nlohmann::json texts = leg.value("variants", nlohmann::json::object())
+                                                     .value(corroded ? group + " Corroded" : group, nlohmann::json::array());
+                    if (i < texts.size()) values = fit(affix.values, texts[i].get<std::string>());
+                }
+                choices.push_back({{"group", group}, {"index", static_cast<int>(i)}, {"corroded", corroded}, {"values", values}});
                 return true;
             }
     return false;
@@ -396,7 +401,7 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
                     lines[i] = {{"corroded", corroded}, {"values", fit(a.values, text)}};
                     placed = true;
                 }
-            if (!placed) placed = pickedPair(*leg, a.id, corroded, choices);
+            if (!placed) placed = pickedPair(*leg, a, corroded, choices);
             // A random line ("<You have a random Lv. 20 Precise Bonus Damage Aura>"): found by its text in the
             // legendary's choice groups; "... Corroded" groups hold the corroded texts.
             const std::string text = known && known->contains("lines") ? idText((*known)["lines"], a.id) : std::string();

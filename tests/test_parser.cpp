@@ -348,6 +348,7 @@ TEST_CASE("Two stats in two sentences, crit rating for a skill kind, and enemy d
         REQUIRE(hand.ok);
         CHECK(hand.mods.at(0).conditions.at(0).flag == "main hand");
     }
+    CHECK(parseModLine("+25% additional damage for Main-Hand Weapons").mods.at(0).stat == "WeaponBaseDamage");
     const ParseResult offBase = parseModLine("+40% additional Base Damage for Off-Hand Weapons");
     REQUIRE(offBase.ok);
     CHECK(offBase.mods.at(0).stat == "WeaponBaseDamage");
@@ -1540,6 +1541,8 @@ TEST_CASE("Rosa's build lines (owner, 2026-10-31)") {
     REQUIRE(mystic.ok);
     CHECK(mystic.mods.at(0).stat == "Damage");
     CHECK(mystic.effectStat == "MysticMercuryEffect");
+    // A "while active" line is not one of Mystic Mercury's effects: it counts in full while it exists (owner, 2026-11-22).
+    CHECK(parseModLine("While Mystic Mercury is active, +22% additional damage for Main-Hand Weapon").effectStat == "MysticMercuryActive");
     CHECK(parseModLine("Mystic Mercury still exists when it becomes Realm of Mercury and retains 40% effect").mods.at(0).value == 40.0);
     CHECK(parseModLine("While Mystic Mercury is active, using non-Channeled Attack Skills grants Mercury Pts").inert);
     CHECK(parseModLine("Gains 4 Mercury Pts upon defeating an enemy within Realm of Mercury").inert);

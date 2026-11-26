@@ -3,6 +3,8 @@
 
 #include "CalcContext.h"
 
+#include <numeric>
+
 namespace tob::calc {
 
 constexpr double kMaxNumbedStacks = 10.0;   // tlidb's Numbed hover
@@ -159,6 +161,35 @@ void CalcContext::ailmentsOnEnemy() {
     }
 }
 
+// Each count a Numbed cycle holds, and its share of the time, most stacks first.
+std::vector<std::pair<double, double>> numbedShares(const BuildState::NumbedCycle& c) {
+    std::map<double, double, std::greater<>> share;
+    for (std::size_t i = 0; i < c.steps.size(); ++i) {
+        const double to = i + 1 < c.steps.size() ? c.steps[i + 1].first : c.seconds;
+        share[c.steps[i].second] += (to - c.steps[i].first) / c.seconds;
+    }
+    return {share.begin(), share.end()};
+}
+
+namespace {
+double averageNumbed(const BuildState::NumbedCycle& c) {
+    double sum = 0.0;
+    for (const auto& [stacks, share] : calc::numbedShares(c)) sum += stacks * share;
+    return sum;
+}
+
+// The count held the longest; -1 without a cycle.
+double mostHeldNumbed(const BuildState::NumbedCycle& c) {
+    double count = -1.0, most = 0.0;
+    for (const auto& [stacks, share] : numbedShares(c))
+        if (share > most) {
+            most = share;
+            count = stacks;
+        }
+    return count;
+}
+} // namespace
+
 // Numbed (tlidb): up to 10 stacks, each +5% additional Lightning Damage taken, all adding into one multiplier. On the
 // dummy (owner, 2026-11-10; docs/review/numbed-questions.md): your skills' Numb is one stack, applied again as soon as
 // it times out (the dummy never loses Life, so a hit never gives more), plus "Inflicts N additional stack(s) of
@@ -174,7 +205,17 @@ void CalcContext::numbed() {
     // average (it eats one a second; the skills' stack is put back by the next hit).
     const double eaten = flagSet("ConsumesNumbed") ? 1.0 : 0.0;
     const bool numbConfigured = cfg.var("numbed stacks").has_value();
-    const double stacks = std::clamp(cfg.varOr("numbed stacks", fromSkills + felineNumbStacks + others - eaten), 0.0, kMaxNumbedStacks);
+    const double raw = fromSkills + felineNumbStacks + others - eaten;
+    double stacks = std::clamp(cfg.varOr("numbed stacks", raw), 0.0, kMaxNumbedStacks);
+    r.ownNumbCycle = numbCycle(ownHitNumbs && !s.name.empty() ? fromSkills : 0.0);
+    // Gaps in a triggered skill's Numb: this pass holds the count held the longest, and SkillDps.cpp averages the DPS
+    // over the others (numbedDips).
+    if (!numbConfigured) r.numbedCycle = numbedOnDummy(raw, fromSkills);
+    if (trueBodyHeld > 0.0 && !trueBodyOwn) r.ownNumbCycle = {};   // a line for every skill: not this skill's own stacks
+    double ownMost = 0.0;   // this skill's own stacks at the cycle's most
+    for (const auto& [from, held] : r.ownNumbCycle.steps) ownMost = std::max(ownMost, held);
+    const double longest = mostHeldNumbed(r.numbedCycle);
+    if (longest >= 0.0) stacks = longest;
     // The Dummy's Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit that can Numb adds one stack.
     if (!cfg.var("numbed stacks"))
         r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, kMaxNumbedStacks, cfg.varOr("hits per second", 0.0), 1.0, true, "Enemy debuffs"});
@@ -201,8 +242,8 @@ void CalcContext::numbed() {
     // are all it applies: its hits' Numb (1 + additional stacks) and its own lines' (owner, 2026-11-22: Tremble raises
     // every stack Thunder Spike applies, True Body's with the additional stacks too, up to 10).
     const double ownHit = ownHitNumbs && !s.name.empty() ? std::min(fromSkills, stacks) : 0.0;
-    const double ownHeld = std::min(ownNumbStacks + ownHit, stacks);
-    r.ownNumbStacks = ownHeld;
+    const double ownHeld = std::min(ownMost > 0.0 ? ownMost : ownNumbStacks + ownHit, stacks);
+    r.ownNumbStacks = ownMost > 0.0 ? std::min(ownMost, kMaxNumbedStacks) : ownHeld;
     r.ownNumbHitStacks = ownHit;
     r.ownNumbPerStack = own;
     r.ownNumbLightningOnly = lightningOnly;
@@ -218,7 +259,7 @@ void CalcContext::numbed() {
         published += p.stacks - std::min(p.hitStacks, fromSkills);
     }
     std::ranges::stable_sort(parts, std::greater<>{}, &Part::each);
-    const double cap = numbConfigured ? stacks : std::min(kMaxNumbedStacks, stacks + published);
+    const double cap = numbConfigured || longest >= 0.0 ? stacks : std::min(kMaxNumbedStacks, stacks + published);
     double held = 0.0, value = 0.0;
     std::string detail;
     for (const Part& p : parts) {
@@ -234,6 +275,84 @@ void CalcContext::numbed() {
     cfg.vars["numbed stacks"] = held;
     cfg.flags["numbed"] = true;
     r.breakdown.add("Ailments", std::format("Numbed: {:.3g} stacks ({})", held, detail));
+    if (longest >= 0.0) {
+        std::string shares;
+        for (const auto& [count, share] : numbedShares(r.numbedCycle))
+            shares += std::format("{}{:.3g} stacks {:.0f}% of the time", shares.empty() ? "" : ", ", count, share * 100.0);
+        r.breakdown.add("Ailments", std::format("Numbed over its {:.2f} s cycle: {}", r.numbedCycle.seconds, shares));
+    }
+}
+
+// A triggered skill's Numb over time (owner, 2026-11-25: Legolas's Thunder Spike on a 0.8 s Rhythm drops to 5 stacks).
+// Its uses come on a fixed beat, and only they Numb: True Body's groups on the first use at least its interval after the
+// last, each with its own timer; the hits' Numb cannot be renewed until it runs out (owner, 2026-11-22), so it comes back
+// on the first use after it. One cycle of the two, from a use both land on: the skill's own stacks, its other lines'
+// (Thunder Spike: Numb) at their average. Empty without gaps (its stacks never change), and for a skill you use yourself.
+// ASSUMED: a use on the very moment the Numb runs out renews it; uses you make yourself leave no gaps (the owner's fast
+// skill's clip, 2026-11-22, shows none).
+BuildState::NumbedCycle CalcContext::numbCycle(double hitStacks) {
+    BuildState::NumbedCycle out;
+    const double rate = build.config.varOr("triggered casts per second", 0.0);
+    const double seconds = numbSeconds();
+    const double body = trueBodyEach > 0.0 && trueBodyInterval > 0.0 ? trueBodyEach : 0.0;
+    if (rate <= 0.0 || seconds <= 0.0 || (body <= 0.0 && hitStacks <= 0.0)) return out;
+    const double period = 1.0 / rate;
+    auto beats = [&](double gap) { return std::max(1L, std::lround(std::ceil(gap / period - 1e-6))); };
+    const long bodyBeats = body > 0.0 ? beats(trueBodyInterval) : 1, hitBeats = hitStacks > 0.0 ? beats(seconds) : 1;
+    const long cycleBeats = std::lcm(bodyBeats, hitBeats);
+    if (cycleBeats > 1000) return out;
+    const double cycle = static_cast<double>(cycleBeats) * period;
+    std::set<double> times{0.0};
+    auto edges = [&](double spacing) {   // where its groups come and go
+        for (double t = 0.0; t < cycle - 1e-9; t += spacing) {
+            times.insert(t);
+            times.insert(std::fmod(t + seconds, cycle));
+        }
+    };
+    const double bodyEvery = static_cast<double>(bodyBeats) * period, hitEvery = static_cast<double>(hitBeats) * period;
+    if (body > 0.0) edges(bodyEvery);
+    if (hitStacks > 0.0) edges(hitEvery);
+    auto groups = [&](double t, double spacing) { return std::floor((seconds - std::fmod(t, spacing)) / spacing) + 1.0; };
+    const double steady = std::max(0.0, ownNumbStacks - (trueBodyOwn ? trueBodyHeld : 0.0));
+    for (auto it = times.begin(); it != times.end(); ++it) {
+        const double to = std::next(it) == times.end() ? cycle : *std::next(it);
+        if (to - *it < 1e-6) continue;
+        const double middle = (*it + to) / 2.0;
+        const double held = steady + (body > 0.0 ? body * std::max(0.0, groups(middle, bodyEvery)) : 0.0) +
+                            (hitStacks > 0.0 && std::fmod(middle, hitEvery) < seconds ? hitStacks : 0.0);
+        if (out.steps.empty() || std::abs(out.steps.back().second - held) > 1e-9) out.steps.emplace_back(*it, held);
+    }
+    if (out.steps.size() < 2) return {};
+    out.seconds = cycle;
+    return out;
+}
+
+// The Numbed stacks on the dummy over a triggered skill's cycle, its own or another Full DPS skill's: its stacks of the
+// moment and everything else's average, up to 10. ASSUMED: this skill's hits do not fill the gaps in the other skill's
+// hits' Numb (the same stack, at that skill's strength: numbed), as Legolas's clips show with Gale Slash; with several
+// such skills only one's gaps are followed. Empty when the count never changes.
+BuildState::NumbedCycle CalcContext::numbedOnDummy(double raw, double fromSkills) {
+    BuildState::NumbedCycle out;
+    const BuildState::NumbedCycle* cycle = r.ownNumbCycle.steps.empty() ? nullptr : &r.ownNumbCycle;
+    double rest = raw;
+    if (cycle) rest -= ownNumbStacks + (trueBodyOwn ? 0.0 : trueBodyHeld) + (ownHitNumbs && !s.name.empty() ? fromSkills : 0.0);
+    for (const auto& p : build.fullDpsNumbed) {
+        rest -= std::min(p.hitStacks, fromSkills);
+        if (!cycle && !p.cycle.steps.empty()) cycle = &p.cycle;
+        else rest += p.cycle.steps.empty() ? p.stacks : averageNumbed(p.cycle);
+    }
+    if (!cycle) return out;
+    for (const auto& [from, own] : cycle->steps) {
+        const double held = std::clamp(rest + own, 0.0, kMaxNumbedStacks);
+        if (out.steps.empty() || std::abs(out.steps.back().second - held) > 1e-9) out.steps.emplace_back(from, held);
+    }
+    if (out.steps.size() < 2) return {};
+    out.seconds = cycle->seconds;
+    return out;
+}
+
+double CalcContext::numbSeconds() const {
+    return 2.0 * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0);
 }
 
 // Other ways of Numbing (owner, 2026-11-10; docs/review/numbed-questions.md 8-18), each on top of the skills' stack.
@@ -252,24 +371,28 @@ void CalcContext::numbed() {
 // Before the second pass knows the uses a second, every interval.
 double CalcContext::trueBodyNumbStacks(double stacks, double interval, double seconds) {
     const double each = std::max(0.0, stacks + std::max(0.0, base("NumbedExtraStacks")));
+    trueBodyEach = each;
+    trueBodyInterval = interval;
     double spacing = std::max(interval, 1e-3);
     if (const double rate = cfg.varOr("casts per second", 0.0); rate > 0.0) {
         const double period = 1.0 / rate;
         spacing = std::max(period, period * std::ceil(interval / period - 1e-6));
     }
-    return each * seconds / spacing;
+    return trueBodyHeld = each * seconds / spacing;
 }
 
 double CalcContext::otherNumbStacks() {
-    const double seconds = 2.0 * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"NumbedDuration", "AilmentDuration", "SkillEffectDuration"}, ctx) / 100.0);
+    const double seconds = numbSeconds();
     double out = 0.0;
-    ownNumbStacks = 0.0;
+    trueBodyOwn = false;
+    ownNumbStacks = trueBodyEach = trueBodyInterval = trueBodyHeld = 0.0;
     for (const Mod& m : db.mods()) {
         if (!db.applies(m, ctx)) continue;
         const double before = out;
-        if (m.stat == "NumbedOwnStacks" && m.group.starts_with("true body|"))
+        if (m.stat == "NumbedOwnStacks" && m.group.starts_with("true body|")) {
+            trueBodyOwn = !s.name.empty() && m.skillScope == s.name;
             out += trueBodyNumbStacks(db.effectiveValue(m, ctx), std::stod(m.group.substr(10)), seconds);
-        else if (m.stat == "NumbedOwnStacks")
+        } else if (m.stat == "NumbedOwnStacks")
             out += std::max(0.0, db.effectiveValue(m, ctx));
         else if (m.stat == "ShadowNumbChance")
             out += cfg.varOr("shadow hits per second", 0.0) * m.value / 100.0 * std::stod(m.group) * seconds;

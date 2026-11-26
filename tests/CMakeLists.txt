@@ -36,6 +36,7 @@ add_executable(tob_tests
     test_build_rulings.cpp
     test_build_dummy.cpp
     test_upgrades.cpp
+    test_loadouts.cpp
     no_dialogs.cpp
 )
 target_link_libraries(tob_tests PRIVATE tob_engine Catch2::Catch2WithMain)

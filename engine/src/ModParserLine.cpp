@@ -1225,6 +1225,11 @@ TOB_NOINLINE void readParts(std::string& s, ParseResult& result, const std::stri
         if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mana consumed recently" || p.var == "mobility skills cast recently" ||
             p.var == "follower steep strikes recently" || p.var == "follower sweep slashes recently")
             p.exact = true;
+        // Ralph's Journey (its sheet reads +10% per 10 Dexterity with the Dexterity's fractions) and Magnus' Scar's Fire
+        // Damage per 10 Strength (owner, 2026-11-24). Other attribute steps count whole.
+        if ((p.var == "dexterity" && m[1].str().ends_with("additional lightning damage")) ||
+            (p.var == "strength" && m[1].str().ends_with("additional fire damage")))
+            p.exact = true;
         p.limit = limit;
         p.multiplies = result.multiplies;
         if (p.var == "metres moved recently" && !maxStacks && !limit) {   // fully on when moved recently: needs a cap
@@ -1332,6 +1337,11 @@ TOB_NOINLINE void readParts(std::string& s, ParseResult& result, const std::stri
         // "+15% Main-Hand Weapon Attack Speed" raises that weapon's own speed before the hands are averaged (owner's
         // sheet: Severed Wrist 1.5 x 1.15 = 1.72 with a 1.5 off hand shows 1.77 on both hands).
         if (handed && mod.stat == "AttackSpeed" && mod.type == ModType::Increased) mod.stat = "HandAttackSpeed";
+        // "+16% additional damage for Main-Hand Weapons" multiplies that weapon's own damage, not flat damage from other
+        // gear nor Joined Force's share of the off-hand weapon (owner, 2026-11-24; GRosa2's sheet to every digit).
+        if (mod.stat == "Damage" && mod.type == ModType::Additional && mod.damageTypes == 0 &&
+            std::any_of(mod.conditions.begin(), mod.conditions.end(), [](const Condition& c) { return c.flag == "main hand"; }))
+            mod.stat = "WeaponBaseDamage";
         // An Elite nearby or targeted is always true on the dummy (owner): such lines count unless the Config says
         // the fight is not against an Elite, or (for "nearby") that the player stands further than 6 m away.
         bool nearbyToo = false;

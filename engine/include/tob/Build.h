@@ -380,12 +380,17 @@ struct BuildState {
     // Thunder Spike's True Body, Thunder Spike: Numb), at that skill's own strength a stack (Thunder Spike: Tremble raises
     // only its own stacks; owner, 2026-11-11). Worked out once when the build loads, each in its own calculation; every
     // calculation adds them to the dummy's Numbed (Ailments.cpp numbed).
+    struct NumbedCycle {
+        double seconds = 0.0;                                // its length; 0: no dips
+        std::vector<std::pair<double, double>> steps;        // from this time (s), these stacks are held
+    };
     struct PublishedNumbed {
         std::string skill;
         double stacks = 0.0;
         double perStack = 0.0;   // % additional damage taken a stack
         double hitStacks = 0.0;  // of them, its hits' Numb (1 + additional stacks), the stack every skill's hits keep up
         bool lightningOnly = true;
+        NumbedCycle cycle;       // its stacks over time, when its trigger's beat leaves gaps (Ailments.cpp numbCycle)
     };
     std::vector<PublishedNumbed> fullDpsNumbed;
     struct Magi {

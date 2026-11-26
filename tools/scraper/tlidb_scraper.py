@@ -529,10 +529,13 @@ def parse_legendary(slug: str, html: str) -> dict:
 
 # Legendaries whose fixed lines tlidb lists are really alternatives: the item rolls one pair of them, with its own
 # implicit (owner, 2026-11-09: an Unholy Prayer has one Blessing's two lines; his Focus one has +4% Cold Resistance,
-# tlidb's Agility one +4% Lightning). slug -> (group, [(pair word, implicit)]). ASSUMED: Tenacity's is Fire.
+# tlidb's Agility one +4% Lightning). slug -> (group, [(pair word, implicit)]). ASSUMED: Tenacity's is Fire. An Oathkeeper
+# has one element's "Adds X - Y <type> Damage to the gear" (owner, 2026-11-24; the game log's two have one each): no
+# implicit (None), so the base's lines and the other lines stay.
 PICK_ONE_PAIRS = {
     "Unholy_Prayer": ("<Random Blessing>", [("Agility", "+4% Lightning Resistance"), ("Focus", "+4% Cold Resistance"),
                                            ("Tenacity", "+4% Fire Resistance")]),
+    "Oathkeeper": ("<Random Elemental Damage>", [("Fire", None), ("Cold", None), ("Lightning", None)]),
 }
 
 
@@ -545,13 +548,15 @@ def pick_one_pair(entry: dict) -> None:
     normal, corroded, ids = [], [], []
     for word, implicit in pairs:
         mine = [l for l in entry["lines"] if f" {word} " in l["text"]]
-        normal.append(" | ".join([implicit] + [l["text"] for l in mine]))
-        corroded.append(" | ".join([implicit] + [l.get("corroded", l["text"]) for l in mine]))
+        own = [implicit] if implicit else []
+        normal.append(" | ".join(own + [l["text"] for l in mine]))
+        corroded.append(" | ".join(own + [l.get("corroded", l["text"]) for l in mine]))
         ids.append([l["id"] for l in mine])
     entry["variants"][group] = normal
     entry["variants"][group + " Corroded"] = corroded
-    entry["implicit"] = []
-    entry["lines"] = []
+    if any(implicit for _, implicit in pairs):
+        entry["implicit"] = []
+    entry["lines"] = [l for l in entry["lines"] if not any(l["id"] in pair for pair in ids)]
     entry["random_at"] = {group: 0}
     entry["pair_ids"] = {group: ids}   # the game log names the pair by its lines' ids (app/GameLog.cpp)
 

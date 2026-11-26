@@ -15,6 +15,7 @@
 #include "ShareCode.h"
 #include "DummyPage.h"
 #include "UpgradesPage.h"
+#include "LoadoutBar.h"
 #include "DefenceGlance.h"
 #include "GameLog.h"
 
@@ -62,6 +63,7 @@
 #include <QSettings>
 #include <QStyle>
 #include <QStatusBar>
+#include <QShortcut>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -814,7 +816,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Like Path of Building: results in a narrow panel on the left, the editors take the rest. The
     // divider position is remembered between runs.
     auto* splitter = new QSplitter;
-    splitter->addWidget(resultTabs);
+    splitter->addWidget(withLoadouts(resultTabs));
     splitter->addWidget(editTabs);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
@@ -887,6 +889,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     editTabs->addTab(withBanner(skillsEditor_, GamePart::Skills), "Skills");
     editTabs->addTab(withBanner(gearEditor_, GamePart::Gear), "Gear");
     configPage_->setDpsFunction(dpsOf);
+    loadouts_->setDpsFunction(dpsOf);
     editTabs->addTab(configPage_, "Config");
     connect(skillsEditor_, &SkillsEditor::changed, this, [this] { buildEdited(true); });
     // An item that replaces the main skill (Immolating World) changes slot 1.
@@ -949,9 +952,11 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     event->accept();
-    // A talent or Pactspirit hover's DPS work uses the game data.
+    // A talent, Pactspirit or inventory slate hover's DPS work uses the game data.
     if (talentEditor_) talentEditor_->waitForDps();
     if (pactEditor_) pactEditor_->waitForDps();
+    if (slateEditor_) slateEditor_->waitForDps();
+    if (loadouts_) loadouts_->waitForJob();
     // Closing the window ends the app, whatever else is open (a closed app was once left running with no window,
     // 2026-10-31; Qt's quit-on-last-window did not fire).
     QCoreApplication::quit();
@@ -1611,6 +1616,42 @@ void MainWindow::recalculate() {
         calculateBuild();
     }
     rebuildConfigPanel();
+    if (loadouts_) loadouts_->setBuild(build_);
+}
+
+QWidget* MainWindow::withLoadouts(QWidget* results) {
+    loadouts_ = new LoadoutBar;
+    loadouts_->setObjectName("loadoutBar");
+    connect(loadouts_, &LoadoutBar::wantsBuild, this, [this] {
+        commitEdit();   // an edit still waiting for its pause is its own Undo step
+        loadouts_->setBuild(build_);
+    });
+    connect(loadouts_, &LoadoutBar::changeRequested, this, &MainWindow::applyLoadoutChange);
+    // Ctrl+Tab / Ctrl+Shift+Tab: the next or previous loadout; Ctrl+1 to Ctrl+9: that one.
+    auto shortcut = [this](const QKeySequence& keys, std::function<void()> run) {
+        auto* s = new QShortcut(keys, this);
+        connect(s, &QShortcut::activated, this, std::move(run));
+    };
+    shortcut(QKeySequence(Qt::CTRL | Qt::Key_Tab), [this] { loadouts_->cycle(1); });
+    shortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab), [this] { loadouts_->cycle(-1); });
+    for (int i = 0; i < 9; ++i)
+        shortcut(QKeySequence(QKeyCombination(Qt::ControlModifier, static_cast<Qt::Key>(Qt::Key_1 + i))), [this, i] {
+            if (i < loadouts_->count()) loadouts_->switchTo(i);
+        });
+    auto* wrap = new QWidget;
+    auto* v = new QVBoxLayout(wrap);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(0);
+    v->addWidget(loadouts_);
+    v->addWidget(results, 1);
+    return wrap;
+}
+
+void MainWindow::applyLoadoutChange(const nlohmann::json& build) {
+    if (!loaded_) return;
+    setBuild(build, true);   // one Undo step
+    if (upgrades_) upgrades_->buildChanged();
+    setDirty(build_ != saved_);
 }
 
 void MainWindow::addAnalysisTabs(QTabWidget* tabs) {
@@ -1765,9 +1806,10 @@ void MainWindow::calculateBuild() {
                           .arg(QString::number(std::llround(d.evasion)), muted, pct(d.evadeChance * 100.0),
                                pct(d.spellEvadeChance * 100.0)));
     if (d.avoidChance > 0) defRow("Chance to avoid damage", pct(d.avoidChance * 100.0, 0));
-    // Resistances as in game: what applies, then the max; red when the lines fall short of the max.
+    // Resistances as in game: what applies (past the max, the lines' total in brackets, as crit chance), then the max;
+    // red when the lines fall short of the max.
     auto resistance = [&](const QString& name, const Defences::Resistance& res) {
-        QString shown = pct(res.effective, 0);
+        QString shown = QString::fromStdString(resistanceText(res));
         if (res.effective < res.max) shown = "<span style='color:#e05555'>" + shown + "</span>";
         defRow(name + " Resistance", QString("%1 <span style='color:%2'>/ %3 max</span>").arg(shown, muted, pct(res.max, 0)));
     };

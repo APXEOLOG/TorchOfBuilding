@@ -175,7 +175,7 @@ TEST_CASE("Dummy: Life over the run follows the Berserk cycle's Life swing") {
     CHECK(simulateDummyRun({&plain}, s, 0).life.empty());
 }
 
-TEST_CASE("Dummy damage cap: 3T in each 6 frames, window by window (owner, 2026-11-09)") {
+TEST_CASE("Dummy damage cap: 3T in each fixed block of 6 frames (owner, 2026-11-09; fixed blocks 2026-11-23)") {
     // One 30T hit a second: each lands in one window, which keeps 3T of it.
     SkillDpsResult r;
     r.dps = r.uncappedDps = r.hitDps = 30e12;
@@ -187,19 +187,30 @@ TEST_CASE("Dummy damage cap: 3T in each 6 frames, window by window (owner, 2026-
     const DummyRun capped = simulateDummyRun({&r}, s, 0);
     CHECK(capped.spanDps == Approx(3e12));
     CHECK(capped.highest5s == Approx(3e12));
-    // It slides (owner, 2026-11-09: the meter never reads over 15T): a 30T hit every 0.1 s keeps 3T in any 6 frames, so
-    // no 5 s window holds more than 75T.
+    // A 30T hit every 0.1 s: each fixed block of 6 frames keeps 3T, from a rolled starting frame; the meter never reads
+    // over 15T (owner, 2026-11-09).
     SkillDpsResult fast = r;
     fast.dps = fast.uncappedDps = fast.hitDps = 300e12;
     fast.castsPerSecond = 10.0;
     const DummyRun sliding = simulateDummyRun({&fast}, s, 0);
     CHECK(*std::ranges::max_element(sliding.rolling5s) <= 15e12 * (1.0 + 1e-9));
     CHECK(sliding.highest5s == Approx(15e12));
-    for (std::size_t f = 0; f + 6 <= sliding.frames.size(); ++f) {
-        double sum = 0.0;
-        for (std::size_t g = f; g < f + 6; ++g) sum += sliding.frames[g];
-        REQUIRE(sum <= 3e12 * (1.0 + 1e-9));
+    bool blocksHold = false;   // for one starting frame, every block holds at most 3T
+    for (std::size_t phase = 0; phase < 6 && !blocksHold; ++phase) {
+        blocksHold = true;
+        for (std::size_t f = phase; f + 6 <= sliding.frames.size(); f += 6) {
+            double sum = 0.0;
+            for (std::size_t g = f; g < f + 6; ++g) sum += sliding.frames[g];
+            blocksHold = blocksHold && sum <= 3e12 * (1.0 + 1e-9);
+        }
     }
+    CHECK(blocksHold);
+    // Fixed, not sliding: a 10T hit every 5 frames (6 a second) keeps 3T in every block, 15T a second; a sliding cap
+    // would keep every second hit, 9T.
+    SkillDpsResult six = r;
+    six.dps = six.uncappedDps = six.hitDps = 60e12;
+    six.castsPerSecond = 6.0;
+    CHECK(simulateDummyRun({&six}, s, 0).spanDps == Approx(15e12).epsilon(0.02));
     // The span row divides by whole seconds: 1.9 s of capped damage (28.5T) over 1 s still reads the cap, 15T.
     CHECK(dummyMeterAt(sliding, 57).spanDps == Approx(15e12));
     CHECK(dummyMeterAt(sliding, 57).total > 15e12);
@@ -990,6 +1001,11 @@ TEST_CASE("Dummy: hand-cast buffs are cast one at a time, each its cast animatio
     triggered["skills"]["active"][2]["supports"].push_back({{"name", "Activation Medium: Rhythm"}, {"level", 20}});
     const SkillDpsResult t = calculateMainSkillDps(loadBuild(gameData(), triggered));
     CHECK(t.handCasts.size() == 1);
+    // Bull's Rage has no cast animation (owner, 2026-11-25).
+    nlohmann::json bull = build;
+    bull["skills"]["active"].push_back({{"name", "Bull's Rage"}, {"level", 20}, {"supports", nlohmann::json::array()}});
+    const SkillDpsResult rage = calculateMainSkillDps(loadBuild(gameData(), bull));
+    CHECK(std::ranges::any_of(rage.handCasts, [](const HandCast& h) { return h.name == "Bull's Rage" && h.castSeconds == 0.0; }));
     // Cold Start: Dark Gate at 0, 5, 10 (its cooldown from each cast's end); Machine Army's cast ends at 0.8, then 11.6,
     // 22.4, ... (10 s after each end, 0.8 s to cast). At 65 s Dark Gate is ready while Machine Army is being cast (64.8 to
     // 65.6): it waits for the cast, so it is cast at 65.6, not 65.
@@ -1193,4 +1209,63 @@ TEST_CASE("Dummy: Rosa's Mercury Pts are stepped along the Mystic and Realm cycl
     // Pts the Config sets are held: no row.
     build["config"]["vars"]["mercury pts"] = 60;
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).mercuryCycle.empty());
+}
+
+TEST_CASE("Dummy: Numbed's dips on a trigger's beat are stepped along their cycle (owner, 2026-11-25)") {
+    // Test Spark on a 0.8 s Rhythm (test_build_ailments.cpp): 10 stacks, 5 for the last 0.4 s of every 2.4 s.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Bolt";
+    build["skills"]["active"][0]["name"] = "Test Bolt";
+    build["skills"]["active"].push_back(
+        {{"name", "Test Spark"}, {"full_dps", true},
+         {"supports", {{{"name", "Test Canvas (Noble)"}, {"stars", 1},
+                        {"lines", {"Triggers the supported skill on the closest enemy within 20m every 0.8s.",
+                                   "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within "
+                                   "1000 m of the enemy hit. Interval: 1 s"}}}}}});
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage", "Inflicts 4 additional stack(s) of Numbed",
+                                         "+16% additional damage to Numbed enemies. For every stack of Numbed the enemy has, +1% additional damage"}}});
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE_FALSE(r.numbedCycle.steps.empty());
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, attackData(), build);
+    DummySettings s;
+    s.seconds = 30.0;
+    s.runs = 40;
+    DummyPlan cold = pre;
+    cold.coldStart = true;
+    const DummyRun run = simulateDummyRun(cold, s, 0);
+    const DummyTrack* row = rowOf(run, "Numbed");
+    REQUIRE(row);
+    for (double t : {1.0, 2.6, 4.2}) CHECK(rowAt(*row, t) == Approx(10.0));
+    for (double t : {2.2, 4.6, 7.0}) CHECK(rowAt(*row, t) == Approx(5.0));
+    CHECK(simulateDummy(pre, s).span.mean == Approx(r.dps).epsilon(0.02));
+    // A count the Config sets is held: no cycle.
+    build["config"]["vars"]["numbed stacks"] = 8;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).numbedCycle.steps.empty());
+}
+
+TEST_CASE("Dummy: a Combo skill's attacks come stage by stage at their own sizes (owner, 2026-11-23)") {
+    // Test Combo: Starters of 2.0 per100, a Finisher of 4.8, one attack every 0.56 s.
+    const SkillDpsResult plain = skillWith("Test Combo", {});
+    REQUIRE(plain.combo.stages.size() == 3);
+    CHECK(longRunMean(plain, 60.0, 20) == Approx(plain.dps).epsilon(0.01));
+    // Scaled so an attack averages 2.3T: with the Dummy's cap the Finisher (3.8T) keeps 3T, the Starters all of theirs;
+    // even-sized attacks would keep nearly everything.
+    const double factor = 2.3e12 / (plain.dps / plain.castsPerSecond);
+    const std::string line = std::format("+{:.0f}% additional damage", (factor - 1.0) * 100.0);
+    const SkillDpsResult big = skillWith("Test Combo", {line.c_str()});
+    const double c = big.critChance, ratio = big.critHitRatio;
+    double total = 0.0, kept = 0.0;
+    for (const auto& st : big.combo.stages) {
+        const double plainHit = st.damage / ((1.0 - c) + c * ratio);
+        total += st.damage;
+        kept += (1.0 - c) * std::min(plainHit, 3e12) + c * std::min(plainHit * ratio, 3e12);
+    }
+    DummySettings s;
+    s.seconds = 60.0;
+    s.runs = 20;
+    s.seed = 7;
+    s.damageCap = true;
+    CHECK(simulateDummy({&big}, s).span.mean == Approx(big.dps * kept / total).epsilon(0.03));
 }

@@ -14,19 +14,36 @@ namespace tob::calc {
 // its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
 // Gale Slash: "This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill" (tlidb's
 // Mobility manual: "Attack Mobility Skills enjoy a smaller Attack Speed bonus than the actual bonus (Base Attack Speed is
-// not affected)"). The increased bonus kept: 280 x ln(1 + bonus / 320), in %, fitted to the owner's six sheet shots
-// (2026-11-20, +24% to +170%: 1.62, 1.99, 2.25, 2.72, 3.20 and 3.70 /s on a 1.35 /s weapon, each within rounding).
-// ASSUMED: past +170% (docs/mechanics/needs-dummy-testing.md). Additional Attack Speed is not reduced (owner's shots
-// with +8% and +32%). Soaring stops it.
+// not affected)"). The first 0.1 s of an attack at the weapon's speed is not shortened by the increased bonus; the
+// additional bonuses shorten all of it (owner, 2026-11-25: the logged in-game speeds to every digit, 1.5 and 1.665 /s
+// weapons from -2% to +246%, and the six sheet shots of 2026-11-20 on a 1.35 /s weapon, within rounding). Soaring stops it.
+bool CalcContext::attackSpeedFallsOff() {
+    return !sentry && flagSet("MobilityAttackSpeedFalloff") && !flagSet("NoAttackSpeedFalloff");
+}
+
+double CalcContext::weaponsSpeed() const {
+    // Both hands attack at the average of the weapons' speeds (owner's sheet: 1.35 and 1.46 swords give
+    // 1.405 x bonuses on each hand, whichever hand holds which); with Joined Force or Conspire `weapons` holds the main
+    // hand only, so it is that weapon's own speed (owner, 2026-11-25).
+    double speed = 0.0;
+    for (const WeaponStats& w : weapons) speed += w.attackSpeed / static_cast<double>(weapons.size());
+    return speed;
+}
+
+// Attacks a second with the increased bonus (in %), before the additional ones.
+double CalcContext::increasedAttackSpeed(double speedInc) {
+    constexpr double kUnhastened = 0.1;   // seconds
+    const double speed = weaponsSpeed(), factor = 1.0 + speedInc / 100.0;
+    if (!attackSpeedFallsOff() || speed <= 0.0 || factor <= 0.0) return speed * factor;
+    return 1.0 / (kUnhastened + (1.0 / speed - kUnhastened) / factor);
+}
+
 void CalcContext::attackSpeedFalloff() {
-    if (!flagSet("MobilityAttackSpeedFalloff") || flagSet("NoAttackSpeedFalloff")) return;
+    if (!attackSpeedFallsOff() || weaponsSpeed() <= 0.0) return;
     const double bonus = db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
     if (bonus <= 0.0) return;
-    const double kept = 280.0 * std::log(1.0 + bonus / 320.0);
-    Mod m = builtin("AttackSpeed", ModType::Increased, kept - bonus, kAttackSpeedFalloffSource);
-    m.skillScope = s.name;
-    db.add(m);
-    r.breakdown.add("Speed", std::format("Mobility Skill falloff: +{:.1f}% Attack Speed bonus keeps +{:.1f}%", bonus, kept));
+    r.breakdown.add("Speed", std::format("Mobility Skill falloff: +{:.1f}% Attack Speed bonus keeps +{:.1f}%", bonus,
+                                         (increasedAttackSpeed(bonus) / weaponsSpeed() - 1.0) * 100.0));
 }
 
 // Gale Slash's Wind Wake: a stack for every Combo Point a Starter gains, kept between combos, up to 20 (owner,
@@ -61,8 +78,10 @@ void CalcContext::mobilitySkills() {
         } else {
             double speed = m.castSpeed;
             if (attack && !build.weapons.empty()) {
+                // The average of the hands that attack: the main hand's own speed with Joined Force or Conspire (owner, 2026-11-25).
+                const std::size_t hands = offHandMerge() > 0.0 ? 1 : build.weapons.size();
                 speed = 0.0;
-                for (const WeaponStats& w : build.weapons) speed += w.attackSpeed / static_cast<double>(build.weapons.size());
+                for (std::size_t h = 0; h < hands; ++h) speed += build.weapons[h].attackSpeed / static_cast<double>(hands);
             }
             speed *= (1.0 + db.sum(ModType::Increased, {attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx) / 100.0) *
                      db.more({attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx);

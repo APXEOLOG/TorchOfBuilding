@@ -16,10 +16,12 @@
 // "family"). A sign outside a range stays ("-#% ..."), and a full stop is not a number.
 QString familyKey(const QString& text);
 
+class CraftUndo;
 class DpsStrip;
 class QCheckBox;
 class QComboBox;
 class QDialog;
+class QVBoxLayout;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
@@ -72,6 +74,7 @@ public:
     // memory as edited against the build as it was when the window opened.
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps);
     DpsStrip* enhancingDps(int slot) const { return enhanceDps_[slot]; }   // self-test
+    CraftUndo* enhancingUndo(int slot) const { return enhanceUndo_[slot]; }   // the Enhancing window's Undo / Redo
     // Rewrites the lines and trait levels of the memories built from pools (after an import set only their
     // "memory" part). An imported memory's logged base stat value ("logged_base") turns on the +60% revival boost
     // when it matches the boosted value and not the plain one.
@@ -274,6 +277,10 @@ private:
     QDialog* enhancing_[4] = {};
     QWidget* enhanceCard_[4] = {};
     DpsStrip* enhanceDps_[4] = {};   // the Enhancing windows' DPS strips
+    CraftUndo* enhanceUndo_[4] = {};  // and their Undo / Redo
+    bool undoingMemory_ = false;      // an Enhancing window's Undo is putting a memory back
+    void buildEnhancingUndo(int i, QVBoxLayout* column);
+    void resetEnhancingUndo(int slot = -1);   // -1: every slot
     int affixRow_[4] = {2, 2, 2, 2};   // the Enhancing window's selected affix
     QListWidget* possible_[4] = {};
     QLineEdit* possibleSearch_[4] = {};

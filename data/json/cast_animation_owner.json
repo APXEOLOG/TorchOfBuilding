@@ -1,4 +1,5 @@
 {
-  "_comment": "Hand-kept (owner, 2026-11-10): skills cast with no cast animation. Every other hand-cast buff skill takes its card's Cast Speed to cast, one at a time. Skills cast by an Activation Medium, a trigger or Preparation need no cast either way.",
-  "Dark Gate": false
+  "_comment": "Hand-kept (owner, 2026-11-10; Bull's Rage 2026-11-25): skills cast with no cast animation. Every other hand-cast buff skill takes its card's Cast Speed to cast, one at a time. Skills cast by an Activation Medium, a trigger or Preparation need no cast either way, nor a curse Terrain of Malice supports (its card).",
+  "Dark Gate": false,
+  "Bull's Rage": false
 }

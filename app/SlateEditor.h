@@ -32,7 +32,10 @@ class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QCheckBox;
+class CraftUndo;
 class DpsStrip;
+class DpsAsker;
+struct DpsAsk;
 class QDialog;
 class QToolButton;
 class QVBoxLayout;
@@ -113,6 +116,16 @@ public:
     // The board with slate `index` placed so, copies and Nether King updated; applied to the build when `apply`.
     nlohmann::json withPlacement(int index, const Placement& p, bool apply = false);
     QString slateTooltip(int index);   // the DPS without it
+    // Inventory hover (owner, 2026-11-22): what an inventory slate's own lines would add to the build as it is, wherever
+    // it may go: its lines as written off the board (a god or legendary slate's mods, a custom slate's lines, a Nether
+    // King's Fixed and Brand nodes without the ones its Authority needs) and Pedigree of Gods' core talents. What the
+    // board makes of a slate (copies, Judgment's boost, projections, Nether King's Authority) is left out; a copying slate
+    // has no lines of its own. withOwnLines: the build with them counted.
+    nlohmann::json withOwnLines(int index);
+    DpsAsk inventoryAsk(int index);
+    // The card's note: the change (worked out off the window's thread: "Working out ..." until it comes), or none.
+    std::optional<QString> inventoryDpsNote(int index);
+    void waitForDps();   // for the inventory hover's job, if one runs
     // Optimize board (owner, 2026-11-02, in place of each slate's best spot): every legal move of every slate, and
     // every rearrangement with one other slate, tried; the best that raises the DPS made; again until none does (or
     // Stop). The moves go in as one change. Interactive: a progress window and a summary.
@@ -169,6 +182,7 @@ public:
     void selectSlateForTest(int index);
     QDialog* crafterForTest() const { return crafter_; }
     DpsStrip* crafterDpsForTest() const { return craftDps_; }
+    CraftUndo* crafterUndoForTest() const { return craftUndo_; }
     // The slate drag, for checks: started on slate `index` (grabbing board cell `grab` when it is on the board), moved
     // to a screen point, turned or flipped, dropped or cancelled; and the picture following the pointer.
     void dragStartForTest(int index, const QPoint& global, std::optional<std::pair<int, int>> grab = std::nullopt) {
@@ -313,6 +327,7 @@ private:
     QLabel* notice_;   // why the last change was refused
     QPushButton* optimize_ = nullptr;
     std::function<double(const nlohmann::json&)> dpsOf_;
+    DpsAsker* dpsAsker_ = nullptr;   // the inventory hover's DPS
     void boardEffects(nlohmann::json& build);   // copies and Nether King worked out on another build (a copy)
     // The last search, kept while the build is unchanged (hovering again costs nothing).
     std::size_t searchKey_ = 0;
@@ -345,6 +360,8 @@ private:
     void craftRemove();
     QDialog* crafter_ = nullptr;
     DpsStrip* craftDps_ = nullptr;   // the crafting window's DPS strip
+    CraftUndo* craftUndo_ = nullptr;   // and its Undo / Redo
+    QWidget* makeCraftUndo();
     QComboBox* craftDivinity_ = nullptr;   // a Nether King slate's Divinity
     QComboBox* craftEffect_ = nullptr;     // and Banishment's effect
     QComboBox* craftCores_ = nullptr;      // Pedigree of Gods: 1 or 2 core talents

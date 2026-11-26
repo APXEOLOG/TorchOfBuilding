@@ -22,6 +22,11 @@ std::string mediumOf(const nlohmann::json& supports) {
     return {};
 }
 
+// Terrain of Malice: "The supported Curse Skill becomes an instant-cast skill" (owner, 2026-11-25: no cast time).
+bool instantCast(const nlohmann::json& supports) {
+    return std::ranges::any_of(supports, [](const nlohmann::json& s) { return s.is_object() && s.value("name", "") == "Terrain of Malice"; });
+}
+
 int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
     constexpr TagMask kSummonsNothing = bit(SkillTag::Support) | bit(SkillTag::Empower) | bit(SkillTag::Aura);
     if ((tags & bit(SkillTag::Summon)) && !(tags & kSummonsNothing)) tags |= bit(SkillTag::Minion);
@@ -988,7 +993,7 @@ void LoadContext::activeSkillCards() {
                     timing.cooldown = std::atof((*card)["stats"]["Cooldown"].get<std::string>().c_str());
                 timing.medium = mediumOf(supports);
                 if (!timing.medium.empty()) timing.by = BuildState::CurseTiming::By::Medium;
-                if (card->value("cast_animation", true) && obj(*card, "stats").contains("Cast Speed") &&
+                if (!instantCast(supports) && card->value("cast_animation", true) && obj(*card, "stats").contains("Cast Speed") &&
                     (*card)["stats"]["Cast Speed"].is_string())
                     timing.cardCastSpeed = std::atof((*card)["stats"]["Cast Speed"].get<std::string>().c_str());
                 // Also triggered by a line (loaded before): cast by hand it stays up; on a Medium the line's renewal stays.
@@ -1331,7 +1336,7 @@ void LoadContext::auraCount() {
 }
 
 // A slotted Empower Skill or Warcry is cast by hand unless an Activation Medium (any trigger) or Preparation supports it
-// (owner, 2026-11-10); a hand cast takes its card's Cast Speed unless the skill has no cast animation (Dark Gate,
+// (owner, 2026-11-10); a hand cast takes its card's Cast Speed unless the skill has no cast animation (Dark Gate, Bull's Rage;
 // cast_animation_owner.json).
 void LoadContext::handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports) {
     buff.medium = mediumOf(supports);
@@ -1512,7 +1517,7 @@ void LoadContext::fullDpsNumbed() {
         if (std::ranges::none_of(state.mods.mods(), [&](const Mod& m) { return m.skillScope == name && kOwnNumbing.contains(m.stat); }))
             continue;
         const SkillDpsResult r = calculateMainSkillDps(state);
-        if (r.ownNumbStacks > 0.0) b.fullDpsNumbed.push_back({name, r.ownNumbStacks, r.ownNumbPerStack, r.ownNumbHitStacks, r.ownNumbLightningOnly});
+        if (r.ownNumbStacks > 0.0) b.fullDpsNumbed.push_back({name, r.ownNumbStacks, r.ownNumbPerStack, r.ownNumbHitStacks, r.ownNumbLightningOnly, r.ownNumbCycle});
     }
 }
 

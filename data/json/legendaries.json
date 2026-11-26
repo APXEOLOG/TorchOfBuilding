@@ -4241,6 +4241,16 @@
     "+32% additional Elemental Damage for Attack Skills",
     "+100% Attack Skill Mana Cost",
     "+10% additional damage for Attack Skills"
+   ],
+   "<Random Elemental Damage>": [
+    "Adds (25–26) - (33–36) Fire Damage to the gear",
+    "Adds (26–28) - (32–34) Cold Damage to the gear",
+    "Adds (2–4) - (55–58) Lightning Damage to the gear"
+   ],
+   "<Random Elemental Damage> Corroded": [
+    "Adds (33–34) - (44–46) Fire Damage to the gear",
+    "Adds (34–35) - (42–44) Cold Damage to the gear",
+    "Adds (4–6) - (73–74) Lightning Damage to the gear"
    ]
   },
   "implicit": [
@@ -4249,21 +4259,6 @@
    "1.5 Attack Speed"
   ],
   "lines": [
-   {
-    "id": 5124091,
-    "text": "Adds (25–26) - (33–36) Fire Damage to the gear",
-    "corroded": "Adds (33–34) - (44–46) Fire Damage to the gear"
-   },
-   {
-    "id": 5124092,
-    "text": "Adds (26–28) - (32–34) Cold Damage to the gear",
-    "corroded": "Adds (34–35) - (42–44) Cold Damage to the gear"
-   },
-   {
-    "id": 5124093,
-    "text": "Adds (2–4) - (55–58) Lightning Damage to the gear",
-    "corroded": "Adds (4–6) - (73–74) Lightning Damage to the gear"
-   },
    {
     "id": 5124094,
     "text": "+(11–13)% gear Attack Speed",
@@ -4284,7 +4279,23 @@
     "text": "+100% Attack Skill Mana Cost",
     "corroded": "+100% Attack Skill Mana Cost | +10% additional damage for Attack Skills"
    }
-  ]
+  ],
+  "random_at": {
+   "<Random Elemental Damage>": 0
+  },
+  "pair_ids": {
+   "<Random Elemental Damage>": [
+    [
+     5124091
+    ],
+    [
+     5124092
+    ],
+    [
+     5124093
+    ]
+   ]
+  }
  },
  "Silent Aria": {
   "slug": "Silent_Aria",

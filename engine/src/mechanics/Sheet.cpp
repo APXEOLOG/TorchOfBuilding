@@ -194,8 +194,7 @@ TOB_NOINLINE void CalcContext::fillSheet() {
             row.sources.push_back({"Time left after Mobility casts and channels", num(loopShare * 100.0, 1) + "%"});
     }
     // As the game's sheet: before Gale Slash's Mobility falloff (owner's shots, 2026-11-20); its speed row shows it.
-    bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx,
-             [](const Mod& m) { return m.source != kAttackSpeedFalloffSource; });
+    bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx);
     additionalRow("Damage", speedName + " Additional Bonus", {speedStat, "Speed"}, ctx);
     if (s.tags & bit(SkillTag::Attack)) sheetMultistrike(w);
     {

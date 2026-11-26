@@ -211,6 +211,11 @@ TEST_CASE("Defences: Armor, Evasion, resistances and Block by the tlidb manual's
     CHECK(res.lightning.effective == Approx(60));
     CHECK(res.erosion.effective == Approx(20));
     CHECK(run({"-30% Erosion Resistance"}).erosion.effective == Approx(-30));
+    // Shown as the crit chance row: past the max, the lines' total in brackets.
+    CHECK(resistanceText(res.fire) == "65% (90%)");
+    CHECK(resistanceText(res.cold) == "90%");
+    CHECK(resistanceText(res.erosion) == "20%");
+    CHECK(resistanceText(run({"-30% Erosion Resistance"}).erosion) == "-30%");
     // Block: chances up to 100%; the ratio from 30%, up to 60% (+ upper limit lines), never above 80%.
     const Defences block = run({"+30% Attack Block Chance", "+80% Spell Block Chance", "+30% Spell Block Chance", "+20% Block Ratio"});
     CHECK(block.attackBlock == Approx(30));

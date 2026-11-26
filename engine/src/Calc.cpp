@@ -11,7 +11,7 @@ namespace tob {
 std::vector<DamagePortion> applyConversions(const DamageByType& raw, const std::vector<Conversion>& conversions) {
     std::vector<DamagePortion> portions;
     for (DamageType t : kAllDamageTypeList) {
-        if (raw[index(t)].max > 0.0) portions.push_back({t, bit(t), raw[index(t)]});
+        if (raw[index(t)].max > 0.0) portions.push_back({t, bit(t), raw[index(t)], t});
     }
 
     // In-game Help (Damage Type Conversion): damage converts only from a lower to a higher priority type, low to high
@@ -42,7 +42,7 @@ std::vector<DamagePortion> applyConversions(const DamageByType& raw, const std::
                 if (c.from != from) continue;
                 double f = c.pct * scale / 100.0;
                 added.push_back({c.to, static_cast<DamageTypeMask>(p.history | bit(c.to)),
-                                 {p.damage.min * f, p.damage.max * f}});
+                                 {p.damage.min * f, p.damage.max * f}, p.origin});
             }
             double keep = 1.0 - std::min(total, 100.0) / 100.0;
             p.damage.min *= keep;

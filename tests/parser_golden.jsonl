@@ -955,7 +955,7 @@
 {"in":"+25% additional damage","mods":[{"stat":"Damage","type":"Additional","value":25.0}],"ok":true}
 {"in":"+25% additional damage dealt by this Projectile Skill if a Special Ammo is consumed","mods":[{"conditions":[{"atLeast":0.0,"flag":"special ammo consumed","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":25.0}],"ok":true}
 {"in":"+25% additional damage for 3 s after Blur ends","mods":[{"group":"3","stat":"BlurEndDamage","type":"Base","value":25.0}],"ok":true}
-{"in":"+25% additional damage for Main-Hand Weapons","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":25.0}],"ok":true}
+{"in":"+25% additional damage for Main-Hand Weapons","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"WeaponBaseDamage","type":"Additional","value":25.0}],"ok":true}
 {"in":"+25% additional damage for Minions summoned by the supported skill","mods":[{"requiredTags":35184372088832,"stat":"Damage","type":"Additional","value":25.0}],"ok":true}
 {"in":"+25% additional damage for the supported skill","mods":[{"stat":"Damage","type":"Additional","value":25.0}],"ok":true,"supportScoped":true}
 {"in":"+25% additional damage ratio granted by the supported skill's main attribute","mods":[{"stat":"MainStatDamageRatio","type":"Additional","value":25.0}],"ok":true}
@@ -1160,7 +1160,7 @@
 {"in":"+30% additional Spirit Magus Skill Damage","mods":[{"requiredTags":36283883716608,"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional damage","mods":[{"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional damage against Cursed enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
-{"in":"+30% additional damage for Main-Hand Weapons","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
+{"in":"+30% additional damage for Main-Hand Weapons","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"WeaponBaseDamage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional damage for manually used supported skill","mods":[{"conditions":[{"atLeast":0.0,"flag":"skill triggered","negate":true,"var":""}],"stat":"Damage","type":"Additional","value":30.0}],"ok":true,"supportScoped":true}
 {"in":"+30% additional damage for the supported skill","mods":[{"stat":"Damage","type":"Additional","value":30.0}],"ok":true,"supportScoped":true}
 {"in":"+30% additional damage for the supported skill when having at least 6 unfired Frost Bolt(s)","mods":[{"conditions":[{"atLeast":6.0,"flag":"","negate":false,"var":"unfired bolts"}],"stat":"Damage","type":"Additional","value":30.0}],"ok":true,"supportScoped":true}
@@ -1614,7 +1614,7 @@
 {"in":"+50% additional damage","mods":[{"stat":"Damage","type":"Additional","value":50.0}],"ok":true}
 {"in":"+50% additional damage against Frozen enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"frozen","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":50.0}],"ok":true}
 {"in":"+50% additional damage for Combo Finishers","mods":[{"conditions":[{"atLeast":0.0,"flag":"combo finisher","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":50.0}],"ok":true}
-{"in":"+50% additional damage for Main-Hand Weapons","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":50.0}],"ok":true}
+{"in":"+50% additional damage for Main-Hand Weapons","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"WeaponBaseDamage","type":"Additional","value":50.0}],"ok":true}
 {"in":"+50% additional damage for a Non-Main Synthetic Troop Skill for each empty Support Skill slot this skill has","mods":[{"stat":"NonMainTroopEmptySlotDamage","type":"Base","value":50.0}],"ok":true}
 {"in":"+50% additional damage for the supported skill","mods":[{"stat":"Damage","type":"Additional","value":50.0}],"ok":true,"supportScoped":true}
 {"in":"+50% additional damage if you have cast an Elixir Skill recently","mods":[{"conditions":[{"atLeast":0.0,"flag":"cast an elixir skill recently","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":50.0}],"ok":true}
@@ -1945,7 +1945,7 @@
 {"in":"+96% Cast Speed","mods":[{"stat":"CastSpeed","type":"Increased","value":96.0}],"ok":true}
 {"in":"+96% Critical Strike Damage","mods":[{"stat":"CritDamage","type":"Base","value":96.0}],"ok":true}
 {"in":"+97% Spell Damage","mods":[{"requiredTags":2,"stat":"Damage","type":"Increased","value":97.0}],"ok":true}
-{"in":"- 30% additional Mana restoration for Realm of Mercury","inert":true,"ok":true}
+{"in":"- 30% additional Mana restoration for Realm of Mercury","mods":[{"stat":"RealmManaRestored","type":"Additional","value":-30.0}],"ok":true}
 {"in":"- 5% Frostbite Effect for nearby allies for each Sweep Slash launched by this skill recently. Stacks up to 4 time(s)","mods":[{"per":{"exact":true,"maxSteps":4.0,"multiplies":false,"per":1.0,"var":"follower sweep slashes recently"},"stat":"FrostbiteEffect","type":"Increased","value":-5.0}],"ok":true}
 {"in":"-1 Focus Skill Level","mods":[{"requiredTags":536870912,"stat":"SkillLevel","type":"Base","value":-1.0}],"ok":true}
 {"in":"-1% additional Damage Over Time taken for every +2% Block Ratio owned","mods":[{"per":{"exact":true,"multiplies":false,"per":2.0,"var":"block ratio"},"stat":"IncomingDotDamage","type":"Additional","value":-1.0}],"ok":true}
@@ -3723,7 +3723,7 @@
 {"in":"While Dual Wielding, -10% additional Attack Speed, -30% Attack Block Chance, and +55% additional Melee Damage","mods":[{"conditions":[{"atLeast":0.0,"flag":"dual wielding","negate":false,"var":""}],"stat":"AttackSpeed","type":"Additional","value":-10.0},{"conditions":[{"atLeast":0.0,"flag":"dual wielding","negate":false,"var":""}],"stat":"AttackBlock","type":"Base","value":-30.0},{"conditions":[{"atLeast":0.0,"flag":"dual wielding","negate":false,"var":""}],"requiredTags":4,"stat":"Damage","type":"Additional","value":55.0}],"ok":true}
 {"in":"While Magic Shot is active, for every Special Ammo consumed, extends Magic Shot's Duration by 0.1 s","mods":[{"stat":"MagicShotExtension","type":"Base","value":0.1}],"ok":true}
 {"in":"While Magic Shot is active, using or triggering Projectile Skills consume all ammo in the magazine","mods":[{"stat":"MagicShotWholeMagazine","type":"Flag","value":1.0}],"ok":true}
-{"effectStat":"MysticMercuryEffect","in":"While Mystic Mercury is active, +22% additional damage for Main-Hand Weapon","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":22.0}],"ok":true}
+{"effectStat":"MysticMercuryActive","in":"While Mystic Mercury is active, +22% additional damage for Main-Hand Weapon","mods":[{"conditions":[{"atLeast":0.0,"flag":"main hand","negate":false,"var":""}],"stat":"WeaponBaseDamage","type":"Additional","value":22.0}],"ok":true}
 {"in":"While Mystic Mercury is active, using non-Channeled Attack Skills grants Mercury Pts","inert":true,"ok":true}
 {"in":"While Reconjuring, Spirit Magi regenerate 30% Life per second","mods":[{"requiredTags":36283883716608,"stat":"ReconjuringRegen","type":"Base","value":30.0}],"ok":true}
 {"in":"While Reconjuring, Spirit Magi regenerate 66% Life per second","mods":[{"requiredTags":36283883716608,"stat":"ReconjuringRegen","type":"Base","value":66.0}],"ok":true}

@@ -121,6 +121,26 @@ TEST_CASE("Conversions from gear and talents apply to attacks and spells") {
           Approx(plainBolt * 1.5));
 }
 
+TEST_CASE("Ralph's Journey: its per-Dexterity Lightning multiplier reaches converted Physical (owner, 2026-11-23)") {
+    // Legolas_V2: Assassin converts all Physical to Lightning, so "+8% additional Lightning Damage per 10 Dexterity"
+    // multiplies the whole hit; the boots' drawback takes away the main stat's whole damage bonus (owner: both right).
+    const char* convert = "Converts 100% of Physical Damage to Lightning Damage";
+    const char* noMain = "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence";
+    const double base = withLines({convert, noMain, "+100 Dexterity"}).hitDps;
+    CHECK(withLines({convert, noMain, "+100 Dexterity", "+8% additional Lightning Damage per 10 Dexterity"}).hitDps ==
+          Approx(withLines({convert, noMain, "+100 Dexterity", "+80% additional Lightning Damage"}).hitDps));
+    CHECK(withLines({convert, noMain, "+100 Dexterity", "+80% additional Lightning Damage"}).hitDps == Approx(base * 1.8));
+    // Its steps count their fractions (the game's sheet: 25.988 steps, owner, 2026-11-24): 105 Dexterity is 10.5 of them.
+    CHECK(withLines({convert, noMain, "+105 Dexterity", "+8% additional Lightning Damage per 10 Dexterity"}).hitDps ==
+          Approx(withLines({convert, noMain, "+105 Dexterity", "+84% additional Lightning Damage"}).hitDps));
+}
+
+TEST_CASE("Magnus' Scar: its Fire Damage per 10 Strength counts fractions (owner, 2026-11-24)") {
+    const char* convert = "Converts 100% of Physical Damage to Fire Damage";
+    const double base = withLines({convert, "+105 Strength"}).hitDps;
+    CHECK(withLines({convert, "+105 Strength", "+8% additional Fire Damage for every 10 Strength"}).hitDps == Approx(base * 1.84));
+}
+
 TEST_CASE("Damage cap: 15T a second, only with Config \"damage cap\"") {
     // 3T per 6 frames at 30 frames a second (owner). Off by default: DPS shows uncapped.
     BuildState b = loadBuild(gameData(), youga3());
@@ -157,6 +177,9 @@ TEST_CASE("Damage cap per window: 3T in every 6 frames") {
     REQUIRE(big.uncappedDps / big.castsPerSecond > 10 * constants::kDamageCapPerWindow);
     CHECK(big.dps == Approx(big.castsPerSecond * constants::kDamageCapPerWindow).epsilon(0.01));
     CHECK(big.cappedWindows == Approx(big.castsPerSecond / 5.0).epsilon(0.01));
+    // The window cap needs no "damage cap" with it (owner, 2026-11-23).
+    CHECK(capped({"+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage"}, {{"damage cap per window", true}}).dps ==
+          Approx(big.dps));
     // The flat cap alone keeps 15T.
     CHECK(capped({"+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage", "+100000% additional damage"}, {{"damage cap", true}}).dps ==
           Approx(constants::kDamageCapPerSecond));
@@ -164,6 +187,47 @@ TEST_CASE("Damage cap per window: 3T in every 6 frames") {
     const SkillDpsResult small = capped({}, on);
     CHECK(small.dps == Approx(small.uncappedDps));
     CHECK(small.cappedWindows == 0.0);
+}
+
+TEST_CASE("Damage cap per window: a Combo skill's stages at their own sizes (owner, 2026-11-23)") {
+    // Test Combo: Starters of 2.0 per100 each, a Finisher of 4.8, one attack every 0.56 s, so a window holds one attack
+    // at most. Scaled so an attack averages 2.3T: the Finisher (3.8T) goes over 3T, the Starters (1.6T) stay under.
+    // Even-sized attacks of 2.3T would keep nearly everything.
+    auto combo = [](double factor, bool cap) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Combo";
+        build["skills"]["active"][0]["name"] = "Test Combo";
+        const std::string line = std::format("+{:.0f}% additional damage",(factor - 1.0) * 100.0);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {line}}});
+        BuildState b = loadBuild(attackData(), build);
+        b.config.flags["damage cap per window"] = cap;
+        return calculateMainSkillDps(b);
+    };
+    const SkillDpsResult plain = combo(1.0, false);
+    REQUIRE(plain.combo.stages.size() == 3);
+    const double perAttack = plain.dps / plain.castsPerSecond;
+    const double factor = 2.3e12 / perAttack;
+    const SkillDpsResult capped = combo(factor, true);
+    const SkillDpsResult uncapped = combo(factor, false);
+    REQUIRE(capped.combo.stages[2].damage > constants::kDamageCapPerWindow);
+    REQUIRE(capped.combo.stages[0].damage < constants::kDamageCapPerWindow);
+    // Each attack keeps its non-crit and crit hit up to 3T (no Double Damage here).
+    const double c = capped.critChance, ratio = capped.critHitRatio;
+    auto kept = [&](double average) {
+        const double plainHit = average / ((1.0 - c) + c * ratio);
+        return (1.0 - c) * std::min(plainHit, constants::kDamageCapPerWindow) +
+               c * std::min(plainHit * ratio, constants::kDamageCapPerWindow);
+    };
+    double total = 0.0, keptTotal = 0.0;
+    for (const auto& st : capped.combo.stages) {
+        total += st.damage;
+        keptTotal += kept(st.damage);
+    }
+    CHECK(capped.dps == Approx(uncapped.dps * keptTotal / total).epsilon(0.02));
+    CHECK(capped.dps < 0.95 * uncapped.dps);
+    // Far under the cap the combo keeps everything.
+    const SkillDpsResult small = combo(1.0, true);
+    CHECK(small.dps == Approx(small.uncappedDps));
 }
 
 TEST_CASE("Attack and cast speed stop at 30 per second") {

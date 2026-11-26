@@ -541,7 +541,7 @@ TEST_CASE("Set 2 rulings: Focus supports, Transcendence, Melting Strike (owner, 
     CHECK(flame.focusDps == 0.0);   // a defeat sets it off
     const SkillDpsResult flint = girth("Flame Focus", {{{"name", "Flame Focus: Flint (Magnificent)"}}}, {"+100% chance to Ignite targets"});
     CHECK(flint.focusDps > 0.0);
-    CHECK(said(flint, "Flame Focus: 90.1 Focus Pts a second, 0.901 strikes a second"));   // 6.01 hits x 15 Pts
+    CHECK(said(flint, "Flame Focus: 108 Focus Pts a second, 1.08 strikes a second"));   // 7.21 hits x 15 Pts (Realm +20% at full Mana, 96% sealed)
 }
 
 TEST_CASE("Set 2 rulings: granted buffs, Triple and Quadruple Damage, Spell Burst on waves (owner, 2026-11-03)") {

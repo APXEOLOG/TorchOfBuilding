@@ -244,6 +244,12 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
                          out.push_back(make("MysticRetain", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
+    // Born to Cleanse: "- 30% additional Mana restoration for Realm of Mercury" (its 15% an attack).
+    r.push_back(Rule{re(R"(^([+-]) ?([\d.]+)% additional mana restoration for realm of mercury$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("RealmManaRestored", ModType::Additional, (m[1].str() == "-" ? -1.0 : 1.0) * std::stod(m[2].str())));
+                         return true;
+                     }});
     // Baptism of Purity: "... records 20% of the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every
     // 0.5 s, it casts Mercury Baptism on all enemies within it and gains 5 Mercury Pts".
     r.push_back(Rule{re(R"(^inside realm of mercury, selects the enemy .*records ([\d.]+)% of the non-channeled attack elemental hit damage .*gains ([\d.]+) mercury pts$)"),

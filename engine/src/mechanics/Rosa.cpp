@@ -25,8 +25,8 @@ void CalcContext::unsulliedBlade() {
 // Rosa's Unsullied Blade (tlidb hovers, owner 2026-10-31). Mystic Mercury: each non-Channeled attack takes 10% of
 // Unsealed Max Mana for 10 Mercury Pts (1% for 5 when Mana runs short); at max Pts it becomes Realm of Mercury, which
 // drains 30 Pts a second (Mercury Baptism adds its Pts every 0.5 s), restores 15% Unsealed Max Mana per attack, and
-// gives +2% additional Attack Speed and +2% additional Elemental Damage per 10% Unsealed Max Mana. Realm's share of
-// the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
+// gives +2% additional Attack Speed and +2% additional Elemental Damage per 10% Unsealed Max Mana held (realmManaShare).
+// Realm's share of the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
 // Max Mercury Pts is 100 (owner, 2026-11-01; Config "max mercury pts" overrides it). ASSUMED: each Mystic phase
 // starts at full Mana (Realm restores 15% per attack), and buffs on part of the time count by their share of it.
 // Utmost Devotion (owner, 2026-11-11; docs/review/rosa-unsullied-blade-questions.md 1-5):
@@ -38,6 +38,24 @@ void CalcContext::unsulliedBlade() {
 //   pts"); the Dummy steps it frame by frame along the cycle (SkillDpsResult::mercuryCycle).
 // ASSUMED: a cast pays its cost before Mystic Mercury takes its share, and a cost is paid with what Mana is left. The
 // attacks come evenly, the first one 1/aps into the phase. Realm's drain and its gains from the costs are spread evenly.
+// Realm's "+2% per 10% Unsealed Max Mana" reads the Mana you hold (owner, 2026-11-24) as a share of Unsealed Max Mana: the
+// sheet, open while attacking, reads +20% Attack Speed and Elemental Damage at full Mana with 50% and with 70% sealed alike.
+// Its fractions count, averaged over Realm's attacks. Each attack restores 15% of Unsealed Max Mana (less Born to Cleanse's
+// 30%) and Mystic Mercury, still there at its retained effect, takes that share of its 10%, or of 1% while Mana is short:
+// the sheet's +2.02% after the first attack, +1.3% for each one after. ASSUMED: the skills' costs do not slow the refill (the
+// owner: it fills before the next Mystic phase).
+double CalcContext::realmManaShare(double start, double attacks) {
+    const double restored = 0.15 * db.more({"RealmManaRestored"}, ctx), retained = base("MysticRetain") / 100.0;
+    double held = start, sum = 0.0;
+    for (double left = attacks; left > 0.0; left -= 1.0) {
+        const double taken = retained * (held >= 0.1 - 1e-9 ? 0.1 : 0.01);   // 1% while Mana is short: 10.1% after the first
+        held = std::clamp(held + restored - taken, 0.0, 1.0);
+        if (held >= 1.0 || left > 1e5) return (sum + left) / attacks;   // full for the rest
+        sum += held * std::min(1.0, left);
+    }
+    return attacks > 0.0 ? sum / attacks : 1.0;
+}
+
 CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
     MercuryCycle c;
     if (aps <= 0.0 || maxPts <= 0.0) return c;
@@ -76,13 +94,19 @@ CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
     c.mysticSeconds = attacks / aps;
     for (std::size_t k = 0; k + 1 < after.size(); ++k) integral += after[k] / aps;   // held from each attack to the next
     // Realm: drains its Pts a second, less Mercury Baptism's every 0.5 s and the costs' Pts a second.
-    const double drain = base("RealmDrain") - 2.0 * base("BaptismPts") - (per > 0.0 ? gain * cost * aps / per : 0.0);
+    // Born to Cleanse (owner, 2026-11-22): Mystic Mercury stays inside Realm at its retained effect, so each attack still
+    // grants Mercury Pts at that share of its 10 (Realm's 15% Mana per attack keeps Mana from running short). ASSUMED:
+    // Mystic's Mana taken inside Realm does not count for Utmost Devotion's Mana-spent Pts.
+    const double retainedPts = 10.0 * base("MysticRetain") / 100.0 * aps;
+    const double drain =
+        base("RealmDrain") - 2.0 * base("BaptismPts") - (per > 0.0 ? gain * cost * aps / per : 0.0) - retainedPts;
     if (drain <= 0.0) {
         c.realmSeconds = 1e9;
         c.averagePts = maxPts;
         return c;
     }
     c.realmSeconds = maxPts / drain;
+    c.realmMana = realmManaShare(unsealed > 0.0 ? mana / unsealed : 1.0, c.realmSeconds * aps);
     integral += maxPts / 2.0 * c.realmSeconds;
     c.averagePts = integral / (c.mysticSeconds + c.realmSeconds);
     const auto frames = static_cast<std::size_t>(std::ceil((c.mysticSeconds + c.realmSeconds) * 30.0));
@@ -168,7 +192,11 @@ void CalcContext::mysticMercury() {
     Mod realmScale = builtin("RealmOfMercuryEffect", ModType::Increased, (realmShare - 1.0) * 100.0, "Realm of Mercury uptime");
     db.add(realmScale);
     db.add(builtin("MysticMercuryEffect", ModType::Increased, (mystic - 1.0) * 100.0, "Mystic Mercury uptime"));
-    const double unsealedSteps = std::max(0.0, 100.0 - r.defences.sealedManaPercent) / 10.0;
+    // "While Mystic Mercury is active" lines: in full while it exists, inside Realm too with Born to Cleanse (owner, 2026-11-22).
+    const double active = (1.0 - realmShare) + (base("MysticRetain") > 0.0 ? realmShare : 0.0);
+    db.add(builtin("MysticMercuryActive", ModType::Increased, (active - 1.0) * 100.0, "Mystic Mercury uptime"));
+    // Never out of Realm (worked out or set in the Config): Mana stays full.
+    const double unsealedSteps = 10.0 * (realmShare >= 1.0 ? 1.0 : cycle.realmMana);
     Mod speed = builtin("AttackSpeed", ModType::Additional, 2.0 * unsealedSteps, "Realm of Mercury");
     speed.effectStat = "RealmOfMercuryEffect";
     db.add(speed);
@@ -178,7 +206,7 @@ void CalcContext::mysticMercury() {
     db.add(elemental);
     r.breakdown.add("Realm of Mercury",
                     std::format("{:.2f} s to fill {:g} Pts at {:.2f} attacks/s, {:.2f} s draining {:.3g} Pts/s: Realm up {:.0f}% of "
-                                "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% Unsealed Max Mana; {:.1f} Pts on average",
+                                "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% of Unsealed Max Mana held in Realm; {:.1f} Pts on average",
                                 mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realmShare * 100.0, mystic * 100.0,
                                 unsealedSteps * 10.0, cycle.averagePts));
     // Mercury Baptism inflicts the Infiltration of the highest recorded type while Realm is up; Infiltration lasts 6 s

@@ -144,10 +144,7 @@ void CalcContext::varResolver() {
         if (name == "attack speed") {
             if (const auto set = cfg.var(name)) return *set;
             if (db.flag("NoAttackSpeedDamage", ctx)) return 0.0;
-            double bonus = 0.0;
-            for (const auto& c : db.contributions(ModType::Increased, {"AttackSpeed", "Speed"}, ctx))
-                if (c.mod->source != kAttackSpeedFalloffSource) bonus += c.value;
-            return bonus;
+            return db.sum(ModType::Increased, {"AttackSpeed", "Speed"}, ctx);
         }
         // "+1% damage per 12 stats" (a Vorax Neck graft): the three attributes added together, as Void Embankment's
         // "per 40 stats" (owner, 2026-11-06; Defence.cpp sets it for the defences).

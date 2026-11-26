@@ -1,5 +1,6 @@
 #include "CraftDialog.h"
 #include "CraftBoard.h"
+#include "CraftUndo.h"
 #include "DpsStrip.h"
 #include "GameImages.h"
 #include "GearView.h"
@@ -579,10 +580,7 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
 
     summary_ = new QLabel(this);   // not shown: the picture's hover card shows the item (owner, 2026-10-31)
     summary_->hide();
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    outer->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    addButtons(outer);
 
     connect(kind_, &QComboBox::currentIndexChanged, this, [this] {
         if (!loading_) fillTypes();
@@ -668,7 +666,28 @@ CraftDialog::CraftDialog(const CraftData& data, const QString& slot, nlohmann::j
     const nlohmann::json craft = item_.value("craft", nlohmann::json::object());
     if (!craft.empty()) loadCraft(craft);
     else fillTypes();
-    // The first empty slot, or the first one.
+    openFirstSlot();
+    undo_->reset();
+}
+
+// Undo and Redo (CraftUndo) on the left of the OK / Cancel row.
+void CraftDialog::addButtons(QVBoxLayout* outer) {
+    undo_ = new CraftUndo(this, [this] { return craftJson(true); }, [this](const nlohmann::json& craft) {
+        const int slot = boardSlot_;
+        loadCraft(craft);
+        selectSlot(slot);
+    });
+    auto* row = new QHBoxLayout;
+    row->addWidget(undo_->buttons());
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    row->addWidget(buttons, 1);
+    outer->addLayout(row);
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+// The first empty slot, or the first one.
+void CraftDialog::openFirstSlot() {
     int first = 0;
     for (int s = 5; s >= 0; --s)
         if (rowAt(s).family->currentIndex() <= 0 && graftAt(s) < 0) first = s;
@@ -1797,7 +1816,7 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
     legendaryCorroded_.clear();
     legendaryLineData_ = nlohmann::json::array();
     const nlohmann::json* l = legendaryData(ss(legendary_->itemText(legendary_->currentIndex())));
-    const nlohmann::json lines = saved.is_object() ? saved.value("lines", nlohmann::json::array()) : nlohmann::json::array();
+    nlohmann::json lines = saved.is_object() ? saved.value("lines", nlohmann::json::array()) : nlohmann::json::array();
     if (l) {
         for (const auto& text : l->value("implicit", nlohmann::json::array())) {
             auto* roll = new RollEditor;
@@ -1828,6 +1847,11 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
         }
         refreshChoiceDuplicates();
         std::size_t i = 0;
+        // Saved when the alternatives were lines of their own, first on the item (Oathkeeper's three elements): the lines
+        // after them keep their rolls.
+        const std::size_t defs = l->value("lines", nlohmann::json::array()).size();
+        if (l->contains("pair_ids") && savedChoices.empty() && lines.size() > defs)
+            lines.erase(lines.begin(), lines.begin() + static_cast<std::ptrdiff_t>(lines.size() - defs));
         for (const auto& line : l->value("lines", nlohmann::json::array())) {
             const bool corroded = i < lines.size() && lines[i].value("corroded", false);
             auto* holder = new QWidget;
@@ -1950,6 +1974,7 @@ void CraftDialog::updateSummary() {
     refreshBoard();
     refreshLegendaryBoard();
     if (dpsStrip_) dpsStrip_->schedule();
+    if (undo_) undo_->note();
 }
 
 QStringList CraftDialog::resolvedLines() const {
@@ -2084,7 +2109,9 @@ int CraftDialog::requiredLevel() const {
     return 0;
 }
 
-nlohmann::json CraftDialog::craftJson() const {
+// keepEmptyRows (Undo's steps): an empty affix row stays in its place as family 0, so each affix comes back in its slot
+// (a saved item lists the filled ones only).
+nlohmann::json CraftDialog::craftJson(bool keepEmptyRows) const {
     nlohmann::json c = {{"kind", kind_->currentIndex() == 0 ? "crafted" : kind_->currentIndex() == 1 ? "vorax" : "legendary"}};
     if (kind_->currentIndex() == 2) {
         nlohmann::json lines = nlohmann::json::array();
@@ -2117,7 +2144,11 @@ nlohmann::json CraftDialog::craftJson() const {
     for (auto [rows, key] : {std::pair{&prefixes_, "prefixes"}, std::pair{&suffixes_, "suffixes"}}) {
         c[key] = nlohmann::json::array();
         for (const AffixRow& row : *rows) {
-            if (row.family->currentIndex() <= 0) continue;
+            if (row.family->currentIndex() <= 0) {
+                if (keepEmptyRows)
+                    c[key].push_back({{"family", 0}, {"tier", ""}, {"upgrade", 0}, {"values", nlohmann::json::array()}});
+                continue;
+            }
             c[key].push_back({{"family", row.family->currentData().toLongLong()},
                               {"tier", ss(row.tier->currentData().toString())},
                               {"upgrade", row.upgrade->currentIndex()},
@@ -2173,7 +2204,10 @@ void CraftDialog::loadCraft(const nlohmann::json& c) {
     typeChanged();
     loading_ = true;
     base_->setCurrentIndex(std::max(0, base_->findData(qs(c.value("base", "")))));
-    ilvl_->setCurrentIndex(std::max(0, ilvl_->findData(c.value("ilvl", 100))));
+    // The game's item level (an import's, 1 to 100+) in the bracket it falls in: 90 is an 86+ item (owner's rings, Lv. 88 and
+    // 90, came in as 82 and lost their T1 affixes to T2, 2026-11-25).
+    const int level = c.value("ilvl", 100);
+    ilvl_->setCurrentIndex(level >= 100 ? 2 : level >= 86 ? 1 : 0);
     corrosion_->setCurrentIndex(std::max(0, corrosion_->findData(qs(c.value("corrosion", "none")))));
     loading_ = false;
     for (const auto& a : c.value("base_affixes", nlohmann::json::array()))

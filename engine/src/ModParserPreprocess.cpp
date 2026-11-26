@@ -739,12 +739,13 @@ TOB_NOINLINE void rewriteWordings(std::string& s, ParseResult& result) {
     // Well-Fought Battle: "The supported skill +10% Effect every time it is cast, stacking up to 3 time(s)".
     strip(s, " every time it is cast");
     // Rosa's Mystic Mercury (Unsullied Blade): "Mystic Mercury gains an additional effect: +25% additional Elemental Damage"
-    // and "While Mystic Mercury is active, +34% additional damage for Main-Hand Weapon": scaled by its share of the time
-    // (SkillDps: MysticMercuryEffect).
+    // is one of its effects, scaled by its uptime and the effect it keeps inside Realm (SkillDps: MysticMercuryEffect).
+    // "While Mystic Mercury is active, +34% additional damage for Main-Hand Weapon" is not one of its effects, so it
+    // counts in full whenever Mystic Mercury exists, Born to Cleanse's Realm too (owner, 2026-11-22; MysticMercuryActive).
     static const Re kMystic = re(R"(^(?:mystic mercury gains an additional effect: (.+)|while mystic mercury is active, (.+))$)");
     if (std::smatch mm; rxMatch(s, mm, kMystic) && s.find("grants mercury pts") == std::string::npos) {
         s = std::string(mm[1].matched ? mm[1].str() : mm[2].str());
-        result.effectStat = "MysticMercuryEffect";
+        result.effectStat = mm[1].matched ? "MysticMercuryEffect" : "MysticMercuryActive";
     }
     // Heat Up (owner, 2026-11-08; divineshot-questions.md 11-15): "Heat Up: For every stack of Heat Up, +3% additional
     // Projectile Skill Damage and 0.1 Projectile Max Deviation Angle" and Eternal Flames' "Heat Up gains an additional

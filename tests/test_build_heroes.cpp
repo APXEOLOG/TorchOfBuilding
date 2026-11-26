@@ -1355,6 +1355,26 @@ TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mer
     const SkillDpsResult cycle = skillWith("Test Strike", rosa);
     const double mystic = 10.0 / cycle.castsPerSecond;
     CHECK(cycle.realmUptime == Approx(5.0 / (5.0 + mystic)).epsilon(0.05));
+    // Born to Cleanse (owner, 2026-11-22): Mystic Mercury stays inside Realm at 40% effect, so each attack still grants
+    // 4 Pts there: Realm drains 20 - 4 x attacks/s, and never ends once that reaches 0.
+    const char* retain = "Mystic Mercury still exists when it becomes Realm of Mercury and retains 40% effect";
+    const auto [l0, l1, l2, l3] = std::array{*rosa.begin(), *(rosa.begin() + 1), *(rosa.begin() + 2), *(rosa.begin() + 3)};
+    const SkillDpsResult retained = skillWith("Test Strike", {l0, l1, l2, l3, retain});
+    REQUIRE(retained.castsPerSecond < 5.0);
+    const double realmSeconds = 100.0 / (20.0 - 4.0 * retained.castsPerSecond);
+    CHECK(retained.realmUptime == Approx(realmSeconds / (realmSeconds + 10.0 / retained.castsPerSecond)).epsilon(0.05));
+    CHECK(skillWith("Test Strike", {l0, l1, l2, l3, retain, "+500% Attack Speed"}).realmUptime == Approx(1.0));
+    // Inside Realm its effects keep 40%, but a "While Mystic Mercury is active" line is not one of them: it counts in
+    // full while Mystic Mercury exists, all of Realm with Born to Cleanse, none of it without (owner, 2026-11-22).
+    const nlohmann::json inRealm = {{"realm of mercury uptime", 100.0}};
+    const char* gains = "Mystic Mercury gains an additional effect: +25% additional Elemental Damage";
+    const char* whileActive = "While Mystic Mercury is active, +20% additional Elemental Damage";
+    CHECK(skillWith("Test Strike", {l0, l1, retain, gains}, inRealm).dps ==
+          Approx(skillWith("Test Strike", {l0, l1, retain, "+10% additional Elemental Damage"}, inRealm).dps));
+    CHECK(skillWith("Test Strike", {l0, l1, retain, whileActive}, inRealm).dps ==
+          Approx(skillWith("Test Strike", {l0, l1, retain, "+20% additional Elemental Damage"}, inRealm).dps));
+    const double gone = skillWith("Test Strike", {l0, l1}, inRealm).dps;
+    CHECK(skillWith("Test Strike", {l0, l1, whileActive}, inRealm).dps == Approx(gone));
 
     // Mercury Baptism's Infiltration (13% additional damage taken) lasts 6 s; under Law of Trinity each hit is a random
     // Elemental type, so all three stay on (owner, 2026-11-01): x1.13 on every Elemental hit.
@@ -1373,6 +1393,32 @@ TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mer
                                                   "Lightning, it inflicts Lightning Infiltration. If the highest recorded "
                                                   "damage type is Cold, it inflicts Cold Infiltration"}, fullRealm).dps;
     CHECK(with == Approx(without * 1.13));
+}
+
+TEST_CASE("Rosa's Realm of Mercury: +2% per 10% Unsealed Max Mana follows the Mana held (owner, 2026-11-24)") {
+    const char* realm = "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes 30 Mercury Pts "
+                        "every second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again";
+    const char* retain = "Mystic Mercury still exists when it becomes Realm of Mercury and retains 40% effect";
+    const char* slower = "- 30% additional Mana restoration for Realm of Mercury";
+    CHECK_FALSE(parseModLine(slower).inert);
+    auto held = [](const SkillDpsResult& r) {
+        for (const std::string& l : r.breakdown.sections.at("Realm of Mercury"))
+            if (const auto at = l.find("% of Unsealed Max Mana held in Realm"); at != std::string::npos)
+                return std::stod(l.substr(l.rfind(' ', at) + 1));
+        return -1.0;
+    };
+    // Mystic's 10 attacks take all the Mana; Realm's attacks restore 15% each: 15, 30, ... 90%, then full.
+    const SkillDpsResult plain = skillWith("Test Strike", {"Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury", realm});
+    const double attacks = 100.0 / 30.0 * plain.castsPerSecond;
+    double sum = 0.0;
+    for (double k = 1.0, left = attacks; left > 0.0; k += 1.0, left -= 1.0) sum += std::min(100.0, 15.0 * k) * std::min(1.0, left);
+    CHECK(held(plain) == Approx(sum / attacks).epsilon(0.03));
+    // Born to Cleanse: 15% x 0.7 less Mystic's retained 4% of Mana is 6.5% an attack (the clip's 16 of 246).
+    const SkillDpsResult slow = skillWith("Test Strike", {"Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury", realm, retain, slower});
+    CHECK(held(slow) < held(plain));
+    // Never out of Realm: full Mana, 10 steps of 2% whatever share of Max Mana is sealed (the sheet at 50% and 70%).
+    const nlohmann::json inRealm = {{"realm of mercury uptime", 100.0}};
+    CHECK(held(skillWith("Test Strike", {"Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury", realm, slower}, inRealm)) == Approx(100.0));
 }
 
 TEST_CASE("Moto's Order Calling: Overload, Overload Program, Charge Forward, Radiation Field (owner, 2026-11-04)") {
@@ -2252,6 +2298,19 @@ TEST_CASE("Dance of the Deep: a Terra skill other than the Main Terra Skill deal
     CHECK(with.parts[1].dps == 0.0);
     CHECK(with.parts[0].dps == Approx(without.parts[0].dps));
     CHECK(full({line}, "Test Bolt").parts[1].dps > 0.0);
+}
+
+TEST_CASE("Unsullied Blade: Dreamweaver's \"dealt by Spell Skills\" line reaches Attacks (owner, 2026-11-24)") {
+    // Frost Spike with a 7 - 7 Physical weapon, all converted to Cold: x1.63 on the dummy with Dreamweaver at full penetration
+    // stacks against Poisoned Omen; x1.66 here with the line, x1.40 without it.
+    const char* blade = "Bonus and additional bonus to Spell Damage and also apply to Attack Damage";
+    const char* line = "+19% additional Elemental Damage dealt by Spell Skills";
+    const char* cold = "Converts 100% of Physical Damage to Cold Damage";
+    const double base = withLines({blade, cold}).hitDps;
+    CHECK(withLines({blade, cold, line}).hitDps == Approx(base * 1.19));
+    // Without Unsullied Blade it is a Spell's line; Physical that stays Physical is not Elemental.
+    CHECK(withLines({cold, line}).hitDps == Approx(base));
+    CHECK(withLines({blade, line}).hitDps == Approx(withLines({blade}).hitDps));
 }
 
 TEST_CASE("Rosa's Utmost Devotion: Max Mercury Pts, Pts from Mana spent, costs, the per-Pt damage; Baptism's Attack Speed") {

@@ -120,6 +120,8 @@ struct MixPart {
     const SkillDpsResult* result;
 };
 SkillDpsResult mixResults(const std::vector<MixPart>& parts);
+// Each count a Numbed cycle holds, and its share of the time, most stacks first (Ailments.cpp).
+std::vector<std::pair<double, double>> numbedShares(const BuildState::NumbedCycle& c);
 // Life swinging under self-damage and Life costs, with Regain giving it back (LifeSwing.cpp). Life points; shares in %.
 struct LifeLoad {
     double selfDamageShare = 0.0, selfDamageInterval = 0.0;   // % of current Life, every interval (s)
@@ -400,7 +402,6 @@ struct CalcContext {
     void channelledSpell();
 
     // --- Speed.cpp ------------------------------------------------------------------------------------------
-    static constexpr const char* kAttackSpeedFalloffSource = "Mobility Skill falloff";
     double loopShare = 1.0;   // the main skill's share of the time
     bool mainCastByHand();     // Speed.cpp
     double mobilityInterval = 0.0;   // seconds between Mobility casts, 0 = none
@@ -412,6 +413,9 @@ struct CalcContext {
     void bardSong(double speed);
     void triggeredCasts();
     void attackSpeedFalloff();
+    bool attackSpeedFallsOff();   // Gale Slash's Mobility falloff
+    double weaponsSpeed() const;
+    double increasedAttackSpeed(double speedInc);   // attacks a second before the additional bonuses
     double extraComboPoints(int starters);   // Attacks.cpp
     void windWake();
 
@@ -433,6 +437,11 @@ struct CalcContext {
     bool dealsLightning{};         // the skill's damage is or becomes Lightning
     double otherNumbStacks();
     double trueBodyNumbStacks(double stacks, double interval, double seconds);
+    double numbSeconds() const;   // a Numb's duration
+    BuildState::NumbedCycle numbCycle(double hitStacks);
+    BuildState::NumbedCycle numbedOnDummy(double raw, double fromSkills);
+    bool trueBodyOwn{};   // True Body is this skill's own line
+    double trueBodyEach{}, trueBodyInterval{}, trueBodyHeld{};   // True Body's stacks a landing, its interval and average
     void numbed();
     double felineCritNumbed(double stacks);
     void ailmentTypeCounts();
@@ -593,15 +602,18 @@ struct CalcContext {
     double includedHits = 0.0;
     SkillDpsResult attackDps();
     void weaponHands();
+    double offHandMerge();   // the off-hand's share joined to the main hand, 0 when both hands attack
     void attackStrike();
     void multistrike();
     SkillDpsResult comboAttack();
     void attackRate();
     void attackParts();
     void attackResults();
+    void mercuryBaptism();   // a share of the Elemental hit DPS while Realm of Mercury is up
     Strike strike(bool log);
     double multistrikeGain(double without);
     double extraTime(double speedInc);
+    double playedTime(const std::string& stage, bool lastFinisher, double seconds) const;
 
     // --- Rosa.cpp -------------------------------------------------------------------------------------------
     void unsulliedBlade();
@@ -609,9 +621,11 @@ struct CalcContext {
     double skillCostPerCast();   // Context.cpp: the main skill's Mana Cost a cast (0 when it costs Life)
     struct MercuryCycle {
         double mysticSeconds = 0.0, realmSeconds = 0.0, averagePts = 0.0;
+        double realmMana = 1.0;      // Mana held inside Realm, a share of Unsealed Max Mana, averaged over its attacks
         std::vector<float> frames;   // Pts each 1/30 s of one cycle; empty when Realm never ends
     };
     MercuryCycle mercuryCycle(double maxPts, double aps);
+    double realmManaShare(double start, double attacks);
     void baptismSpeed(double mysticSeconds, double realmSeconds, double realmShare);
 
     // --- BonusShares.cpp ------------------------------------------------------------------------------------

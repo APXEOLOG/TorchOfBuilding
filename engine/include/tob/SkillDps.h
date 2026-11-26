@@ -222,6 +222,8 @@ struct SkillDpsResult {
     // The Numbed stacks this skill's own lines keep on the enemy, and their strength a stack (BuildState::fullDpsNumbed).
     double ownNumbStacks = 0.0, ownNumbPerStack = 0.0;
     double ownNumbHitStacks = 0.0;      // of them, its hits' Numb (1 + additional stacks)
+    BuildState::NumbedCycle ownNumbCycle;   // this skill's own stacks over time, when its trigger's beat leaves gaps
+    BuildState::NumbedCycle numbedCycle;    // the stacks on the dummy over time (up to 10); its DPS is their average
     bool ownNumbLightningOnly = true;   // their time-average (what the calculation used) and the max
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps
@@ -292,6 +294,23 @@ struct SkillDpsResult {
     double quadrupleShare = 0.0;         // of the Double Damage hits, the share that deal Quadruple instead
     double deteriorationStacksPerSecond = 0.0;
     double cappedWindows = 0.0;     // share of 0.2 s windows over the damage cap (Config "damage cap per window")
+    // A Combo skill's hits in their order (comboAttack), so the window cap plays a Starter and a Finisher at their own
+    // sizes. Each stage's `damage` is one attack's average (crit and Double Damage in); chains of `chains` attacks walk
+    // `order`, each attack at its Multistrike Count's multiplier (`countMultiplier`, "during Multistrike" gains
+    // `gained` from count 1 on). Empty for other skills.
+    struct ComboStage {
+        double damage = 0.0, time = 0.0, extraTime = 1.0, gained = 1.0;
+        int hits = 1;
+        double tripled = 0.0, doubled = 0.0, quadShare = 0.0;
+    };
+    struct ComboPlan {
+        std::vector<ComboStage> stages;
+        std::vector<std::size_t> order;
+        std::vector<std::pair<int, double>> chains;   // attacks in a chain, its chance
+        std::vector<double> countMultiplier;
+        int initialCount = 0;
+    };
+    ComboPlan combo;
     double unfiredBolts = 0.0;
     double multistrikeAttacks = 1.0;     // expected attacks per Multistrike chain (1 = no Multistrike)
     double demolisherEvery = 0.0;        // seconds between Demolisher Charges gained (0: none)

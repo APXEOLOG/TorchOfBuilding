@@ -308,7 +308,7 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Gale Slash (owner, 2026-11-20). Its Attack Speed bonus falls off as a Mobility Skill's (Speed.cpp
-    // attackSpeedFalloff); Soaring stops the falloff and the damage from Attack Speed, and repeats the Finisher's hit.
+    // increasedAttackSpeed); Soaring stops the falloff and the damage from Attack Speed, and repeats the Finisher's hit.
     auto flagRule = [&r](const char* pattern, const char* stat) {
         r.push_back(Rule{re(pattern), [stat](const std::smatch&, std::vector<Mod>& out, std::string&) {
                              out.push_back(make(stat, ModType::Flag, 1.0));

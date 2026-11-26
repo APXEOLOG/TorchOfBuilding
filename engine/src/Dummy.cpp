@@ -12,8 +12,9 @@
 // averages are rolled on the run's own uses, hits and crits (DummyChance.cpp, addChanceStates); the rest of what the
 // engine averages stays averaged here: ailment damage (built up from none in a Cold Start), Incisive and the
 // other cycles with no Config knob, Vendetta's and the Spacetime Illusion's casts, Multistrike chains and Burst's
-// cooldown are in the passes' rates and hit sizes, not rolled. Spell Burst is played: the casts you make land, and every
-// castsPerBurst-th lands its burst's casts together (addPass, play). ASSUMED: uses land evenly spaced from time 0.
+// cooldown are in the passes' rates and hit sizes, not rolled; a Combo skill's chains are walked stage by stage, each
+// attack at its stage's time and size (comboUses, owner 2026-11-23). Spell Burst is played: the casts you make land, and
+// every castsPerBurst-th lands its burst's casts together (addPass, play). ASSUMED: uses land evenly spaced from time 0.
 #include "tob/Dummy.h"
 
 #include "tob/SkillDps.h"
@@ -39,6 +40,15 @@ struct Use {
     std::size_t frame = 0, skill = 0, source = 0;   // source: Timeline::sources
     std::size_t hand = 0;                           // the weapon attacking (hands in turn)
     bool burst = false;                             // a cast that activates Spell Burst
+    // A Combo skill's attack (comboUses): its hits' size over the source's unit and its stage (-1: not a combo).
+    double size = 1.0;
+    int stage = -1;
+};
+
+// Where a Combo skill is in its combo and its Multistrike chain; it runs on across the passes like the use timer.
+struct ComboCursor {
+    std::size_t step = 0;
+    int chainAt = 0, chainLength = 0;
 };
 
 struct Timeline {
@@ -80,7 +90,39 @@ struct HitSource {
     int burstCasts = 1;
     double burstScale = 1.0, burstExtra = 0.0;
     double castWeight(bool burst) const { return (burst ? burstCasts * burstScale : 1.0) + burstExtra; }
+    // A Combo skill (owner, 2026-11-23): its attacks come stage by stage at their own times and sizes (comboUses).
+    SkillDpsResult::ComboPlan combo;
+    ComboCursor cursor;
 };
+
+// A Combo skill's chain attack: its stage, and its hits' average non-crit, single-damage size (Multistrike Count in).
+struct ComboAttack {
+    std::size_t stage = 0;
+    double hitSize = 0.0, time = 0.0;
+};
+
+// Takes the next attack of the combo, starting a new Multistrike chain when the last one is done.
+ComboAttack nextComboAttack(const SkillDpsResult::ComboPlan& plan, ComboCursor& c, double critAverage, double draw) {
+    if (c.chainAt >= c.chainLength) {
+        c.chainLength = plan.chains.front().first;
+        if (plan.chains.size() > 1 && draw < plan.chains[1].second) c.chainLength = plan.chains[1].first;
+        c.chainAt = 0;
+    }
+    ComboAttack a;
+    a.stage = plan.order[c.step++ % plan.order.size()];
+    const SkillDpsResult::ComboStage& st = plan.stages[a.stage];
+    const int count = std::min(c.chainAt + plan.initialCount, c.chainLength - 1);
+    const std::size_t at = std::min<std::size_t>(static_cast<std::size_t>(count), plan.countMultiplier.size() - 1);
+    const double multiple = st.tripled * 3.0 + (1.0 - st.tripled) * (1.0 + st.doubled * (1.0 + 2.0 * st.quadShare));
+    a.hitSize = st.damage * plan.countMultiplier[at] * (count >= 1 ? st.gained : 1.0) / st.hits / (critAverage * multiple);
+    a.time = st.time * (c.chainAt == 0 ? 1.0 : st.extraTime);
+    ++c.chainAt;
+    return a;
+}
+
+bool hasCombo(const SkillDpsResult::ComboPlan& plan) {
+    return !plan.stages.empty() && !plan.order.empty() && !plan.chains.empty() && !plan.countMultiplier.empty();
+}
 
 // A hit's roll in its range, over the range's average roll (so its mean is 1). Lucky keeps the best of n rolls (n/(n+1)
 // on average): u^(1/n), with n from the roll share, a mix of shares in between; Unlucky the worst; Extremity the highest
@@ -142,11 +184,46 @@ HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
         perCast = (s.castWeight(true) + static_cast<double>(s.burstEvery - 1) * s.castWeight(false)) / static_cast<double>(s.burstEvery);
     }
     s.unit = hitDps * kept / s.rate / s.hits / expected / perCast;
+    if (hasCombo(p.combo)) {
+        // The combo's own average a second, from a long walk of it (a fixed seed), sets the unit so its attacks average
+        // the pass's hit DPS (the calculation blends passes, Bull's Rage on and off).
+        s.combo = p.combo;
+        const double critAverage = (1.0 - s.hands.front().critChance) + s.hands.front().critChance * s.critRatio;
+        std::mt19937_64 walk(20261123);
+        ComboCursor c;
+        double dealt = 0.0, time = 0.0;
+        for (int i = 0; i < 20000; ++i) {
+            const ComboAttack a = nextComboAttack(s.combo, c, critAverage, static_cast<double>(walk() >> 11) * 0x1.0p-53);
+            const SkillDpsResult::ComboStage& st = s.combo.stages[a.stage];
+            dealt += a.hitSize * st.hits * critAverage *
+                     (st.tripled * 3.0 + (1.0 - st.tripled) * (1.0 + st.doubled * (1.0 + 2.0 * st.quadShare)));
+            time += a.time;
+        }
+        s.unit = dealt > 0.0 && time > 0.0 ? hitDps * kept / (dealt / time) : 0.0;
+    }
     s.silent = hitDps <= 0.0;
     s.steady = (total - hitDps) * kept;
     for (const AilmentDps& a : p.ailments)
         if (a.rampSeconds > 0.0 && a.dps > 0.0) s.ramps.emplace_back(a.dps * kept, a.rampSeconds);
     return s;
+}
+
+// A Combo skill's attacks while the pass acts: each at its stage's time (over `scale`, the share of time it acts), with
+// its stage and size; chains of Multistrike attacks walk the combo as the calculation does (comboAttack).
+void comboUses(Timeline& t, HitSource& s, std::size_t source, double from, double end, double scale) {
+    const double critAverage = (1.0 - s.hands.front().critChance) + s.hands.front().critChance * s.critRatio;
+    double at = from + s.owed;
+    while (at < end) {
+        const auto f = static_cast<std::size_t>(at * kFps);
+        if (f >= t.frames.size()) break;
+        const ComboAttack a = nextComboAttack(s.combo, s.cursor, critAverage, t.uniform());
+        Use use{at, f, t.skill, source, static_cast<std::size_t>(s.used++ % static_cast<long>(s.hands.size())), false};
+        use.size = a.hitSize;
+        use.stage = static_cast<int>(a.stage);
+        t.uses.push_back(use);
+        at += a.time / scale;
+    }
+    s.owed = std::max(0.0, at - end);
 }
 
 // The pass acts from `from` to `to` (s), its rates times `scale` (a share of the time folded into the rate when there
@@ -169,6 +246,10 @@ void addPass(Timeline& t, HitSource& s, double from, double to, double scale) {
     if (rate <= 0.0 || (s.unit <= 0.0 && !s.silent)) return;
     const std::size_t source = t.sources.size();
     t.sources.push_back(s);
+    if (hasCombo(s.combo)) {
+        comboUses(t, s, source, from, end, scale);
+        return;
+    }
     double at = from + s.owed;
     for (long i = 0;; ++i, at = from + s.owed + static_cast<double>(i) / rate) {
         if (at >= end) {
@@ -208,12 +289,17 @@ void play(Timeline& t, dummy::ChanceRun& chances) {
             const double size = s.burstEvery > 0 ? s.castWeight(use.burst) / casts : 1.0;
             for (int c = 0; c < casts; ++c) {
                 crits.clear();
-                for (int j = 0; j < s.hits; ++j) {
-                    double v = s.unit * size * hand.share * rollFactor(t, s, hand.spread);
+                const SkillDpsResult::ComboStage* stage =
+                    use.stage >= 0 ? &s.combo.stages[static_cast<std::size_t>(use.stage)] : nullptr;
+                const int hits = stage ? stage->hits : s.hits;
+                const double tripled = stage ? stage->tripled : s.tripled, doubled = stage ? stage->doubled : s.doubled;
+                const double quadShare = stage ? stage->quadShare : s.quadShare;
+                for (int j = 0; j < hits; ++j) {
+                    double v = s.unit * size * use.size * hand.share * rollFactor(t, s, hand.spread);
                     const bool crit = t.rolls(hand.critChance);
                     if (crit) v *= s.critRatio;
-                    if (t.rolls(s.tripled)) v *= 3.0;
-                    else if (t.rolls(s.doubled)) v *= t.rolls(s.quadShare) ? 4.0 : 2.0;
+                    if (t.rolls(tripled)) v *= 3.0;
+                    else if (t.rolls(doubled)) v *= t.rolls(quadShare) ? 4.0 : 2.0;
                     t.frames[f] += v * k;
                     crits.push_back(crit);
                 }
@@ -320,6 +406,7 @@ void addSkill(Timeline& t, const DummyPlan& plan, std::size_t skill, double seco
     const SkillDpsResult& last = plan.stages.back().skills[skill];
     double owed[kParts] = {};
     long used[kParts] = {};
+    ComboCursor cursor[kParts] = {};
     for (const Window& w : windowsOf(last, seconds))
         for (std::size_t s = 0; s < plan.stages.size(); ++s) {
             const double lo = std::max(w.from, plan.stages[s].from);
@@ -331,9 +418,11 @@ void addSkill(Timeline& t, const DummyPlan& plan, std::size_t skill, double seco
             HitSource source = sourceOf(*r, t.windowCap);
             source.owed = owed[w.part];
             source.used = used[w.part];
+            source.cursor = cursor[w.part];
             addPass(t, source, lo, hi, w.scale);
             owed[w.part] = source.owed;
             used[w.part] = source.used;
+            cursor[w.part] = source.cursor;
         }
 }
 
@@ -357,16 +446,18 @@ std::vector<DummyTrack> cycleTracks(const SkillDpsResult& r, double seconds) {
     return out;
 }
 
-// The game's damage cap (SkillDps.cpp withDamageCap): at most 3T in any 6 frames running (owner, 2026-11-09: the meter
-// never reads over 15T a second; fixed windows let a 5 s span straddle one and read up to 15.6T). Each frame keeps what
-// the 5 frames before it left of the 3T. ASSUMED: the cap slides frame by frame.
-void capWindows(std::vector<double>& frames) {
+// The game's damage cap (SkillDps.cpp withDamageCap): at most 3T in each block of 6 frames, the blocks fixed (owner,
+// 2026-11-23: fixed for now, to be tested in game; builds at about 6 uses a second read 15T, which sliding would hold
+// to 9T). A block's first hits keep what is left of its 3T. Where the blocks start is unknown, so each run starts them
+// at its own rolled frame (`phase`). The meter's figures still never show over 15T (owner, 2026-11-09; readMeter).
+void capWindows(std::vector<double>& frames, std::size_t phase) {
     using namespace constants;
-    double recent = 0.0;   // kept in the frames before this one, within the window
+    const auto block = static_cast<std::size_t>(kDamageCapFrames);
+    double kept = 0.0;   // in this block so far
     for (std::size_t f = 0; f < frames.size(); ++f) {
-        if (f >= static_cast<std::size_t>(kDamageCapFrames)) recent -= frames[f - kDamageCapFrames];
-        frames[f] = std::clamp(frames[f], 0.0, std::max(0.0, kDamageCapPerWindow - recent));
-        recent += frames[f];
+        if ((f + block - phase % block) % block == 0) kept = 0.0;
+        frames[f] = std::clamp(frames[f], 0.0, std::max(0.0, kDamageCapPerWindow - kept));
+        kept += frames[f];
     }
 }
 
@@ -516,7 +607,7 @@ DummyRun simulateDummyRun(const DummyPlan& plan, const DummySettings& settings, 
     dummy::ChanceRun chances(plan, t.frames.size(), t.rng);
     pauseForCasts(t, chances.castWindows(), last);
     play(t, chances);
-    if (t.windowCap) capWindows(t.frames);
+    if (t.windowCap) capWindows(t.frames, static_cast<std::size_t>(t.uniform() * constants::kDamageCapFrames));
     out.capped = t.windowCap;
     readMeter(out, t.frames, seconds);
     for (const SkillDpsResult& r : last) {   // the Life swing and the cycle: the first skill that has one (your Life, your Rage)

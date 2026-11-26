@@ -6,6 +6,7 @@
 #include <limits>
 #include <cctype>
 #include <cmath>
+#include <format>
 #include <string>
 
 namespace tob {
@@ -79,6 +80,12 @@ double lifeRegeneration(const ModDB& db, const EvalContext& ctx, double maxLife)
         else if (m.type == ModType::Additional) more *= 1.0 + v / 100.0;
     }
     return std::max(0.0, (pct / 100.0 * maxLife + flat) * (1.0 + inc / 100.0) * more);
+}
+
+std::string resistanceText(const Defences::Resistance& res) {
+    std::string text = std::format("{:.0f}%", res.effective);
+    if (res.total > res.effective) text += std::format(" ({:.0f}%)", res.total);
+    return text;
 }
 
 Defences calculateDefences(const BuildState& build) {

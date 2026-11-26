@@ -705,6 +705,68 @@ TEST_CASE("Numbed: True Body lands on the first use an interval after the last")
     CHECK(spark(1.25, true) / spark(1.25, false) == Approx(1.0625)); // every 0.8 s: one every 1.6 s, 1.25 held
 }
 
+// Owner, 2026-11-25 (Legolas's clips: Thunder Spike on a 0.8 s Rhythm drops to 5 Numbed for ~0.4 s every ~2.4 s): the
+// triggered skill's hits' Numb cannot be renewed until it runs out (2 s), so it comes back on the use 2.4 s after it landed:
+// gone 0.4 s of every 2.4 s. True Body's groups land every 1.6 s. With 4 additional stacks each lands 5, up to 10 held.
+TEST_CASE("Numbed: a triggered skill's hits' Numb waits for the next use, and the DPS averages the dips") {
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    auto spark = [](double rate, std::initializer_list<const char*> lines, double stacks = -1.0) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Spark";
+        build["skills"]["active"][0]["name"] = "Test Spark";
+        nlohmann::json own = nlohmann::json::array();
+        for (const char* l : lines) own.push_back(l);
+        build["skills"]["active"][0]["supports"] = {{{"name", "Test Canvas (Noble)"}, {"stars", 1}, {"lines", own}}};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"Inflicts 4 additional stack(s) of Numbed"}}});
+        if (rate > 0.0) build["config"]["vars"]["triggered casts per second"] = rate;
+        if (stacks >= 0.0) build["config"]["vars"]["numbed stacks"] = stacks;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const double plain = spark(1.25, {}).hitDps;
+    // The hits' Numb alone: 5 stacks 2 s of every 2.4 s.
+    const SkillDpsResult hits = spark(1.25, {numb});
+    CHECK(hits.hitDps / plain == Approx(1.0 + 0.25 * 2.0 / 2.4));
+    CHECK(hits.numbedCycle.seconds == Approx(2.4));
+    // With True Body: 10, and 5 while the hits' Numb is gone and True Body holds one group: 0.4 s of every 2.4 s.
+    const SkillDpsResult both = spark(1.25, {numb, trueBody});
+    const double at10 = spark(1.25, {numb, trueBody}, 10.0).hitDps, at5 = spark(1.25, {numb, trueBody}, 5.0).hitDps;
+    CHECK(at10 / plain == Approx(1.5));
+    CHECK(both.hitDps == Approx(at10 * 2.0 / 2.4 + at5 * 0.4 / 2.4));
+    CHECK(both.ownNumbStacks == Approx(10.0));
+    // A use on the very moment it runs out renews it (every 0.5 s or 1 s), and uses of your own leave no gaps.
+    CHECK(spark(2.0, {numb}).numbedCycle.steps.empty());
+    CHECK(spark(1.0, {numb, trueBody}).numbedCycle.steps.empty());
+    CHECK(spark(0.0, {numb}).numbedCycle.steps.empty());
+}
+
+// The same, published by a triggered skill ticked for Full DPS (Test Spark on a 0.8 s Rhythm beside Test Bolt): the dips
+// reach the worked-out skill.
+TEST_CASE("Numbed: a triggered Full DPS skill's dips reach the worked-out skill") {
+    const char* trueBody = "When the skill's Shadow Strike True Body hits an enemy, it inflicts 1 stack of Numbed on enemies within 1000 m "
+                           "of the enemy hit. Interval: 1 s";
+    auto bolt = [&](double stacks) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"][0]["name"] = "Test Bolt";
+        build["skills"]["active"].push_back(
+            {{"name", "Test Spark"}, {"full_dps", true},
+             {"supports", {{{"name", "Test Canvas (Noble)"}, {"stars", 1},
+                            {"lines", {"Triggers the supported skill on the closest enemy within 20m every 0.8s.", trueBody}}}}}});
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {"Inflicts Numbed when dealing Hit Lightning Damage", "Inflicts 4 additional stack(s) of Numbed",
+                                             "+16% additional damage to Numbed enemies. For every stack of Numbed the enemy has, +1% additional damage"}}});
+        if (stacks >= 0.0) build["config"]["vars"]["numbed stacks"] = stacks;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult r = bolt(-1.0), at10 = bolt(10.0), at5 = bolt(5.0);
+    REQUIRE(!r.numbedCycle.steps.empty());
+    CHECK(r.numbedCycle.seconds == Approx(4.8));
+    CHECK(at10.hitDps / at5.hitDps == Approx(1.26 / 1.21));
+    CHECK(r.hitDps == Approx(at10.hitDps * 2.0 / 2.4 + at5.hitDps * 0.4 / 2.4));
+}
+
 // Owner, 2026-11-22 (gale slash lego2): a skill's own Numbed Effect (Thunder Spike: Tremble) raises every stack it
 // applies: its hits' Numb with the additional stacks, and its own lines' stacks.
 TEST_CASE("Numbed: a skill's own Numbed Effect raises its hits' stacks too") {

@@ -1,6 +1,7 @@
 // Headless check of the item crafter: opens it on saved craft choices for each item kind and prints the
 // modifier lines it produces. Run with QT_QPA_PLATFORM=offscreen; exits non-zero on a failed check.
 #include "CraftDialog.h"
+#include "CraftUndo.h"
 #include "DpsStrip.h"
 #include "Editors.h"
 #include "NewItemWizard.h"
@@ -20,10 +21,12 @@
 #include "ShareCode.h"
 #include "UpgradesPage.h"
 #include "GameLog.h"
+#include "LoadoutBar.h"
 #include <functional>
 
 #include "tob/Build.h"
 #include "tob/GameData.h"
+#include "tob/Loadouts.h"
 #include "tob/SkillDps.h"
 #include "tob/Upgrades.h"
 
@@ -45,6 +48,7 @@
 #include <QStyle>
 #include <QStyleOption>
 #include <QTabBar>
+#include <QTableWidget>
 #include <QPainter>
 #include <QImage>
 #include <QGroupBox>
@@ -148,8 +152,24 @@ bool hasLine(const nlohmann::json& item, const std::string& text) {
 
 } // namespace
 
+// An imported item keeps the affix tiers its own item level allows (owner, 2026-11-25): rings at Lv. 88 and 90 are 86+
+// items, with T1 affixes; they came in as 82 and lost them to T2. Below 86 there is no T1.
+void checkItemLevelBrackets(const CraftData& data) {
+    auto lines = [&](int level) {
+        const nlohmann::json ring = {{"kind", "crafted"}, {"type", "Ring"}, {"base", "Eternal Gloom Darkness Ring"}, {"ilvl", level},
+                                     {"corrosion", "none"}, {"base_affixes", nlohmann::json::array()}, {"suffixes", nlohmann::json::array()},
+                                     {"prefixes", {{{"family", 1402103}, {"tier", "1"}, {"upgrade", 0}, {"values", {71.0}}}}}};
+        CraftDialog dialog(data, "Ring 1", {{"slot", "Ring 1"}, {"name", "x"}, {"lines", nlohmann::json::array()}, {"craft", ring}});
+        return dialog.item();
+    };
+    bool kept = true;
+    for (const int level : {86, 88, 90, 99, 100, 105}) kept = kept && hasLine(lines(level), "+71% damage");
+    check(kept && !hasLine(lines(85), "+71% damage"), "an imported item keeps the T1 affixes its item level allows (86 to 99, and Priceless)");
+}
+
 // A log line without its roll is set to the top of its tier, with a note to check the item.
 void checkRolllessImport(const CraftData& data, const nlohmann::json& ids) {
+    checkItemLevelBrackets(data);
     const std::string rollless =
         "|   +equip+1+PageId [-1]\n"
         "|   |     | +Item+Level [100]\n"
@@ -236,6 +256,36 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
     check(prayed.size() == 1 && prayed[0].notes.empty() && prayerChoices.size() == 1 &&
               prayerChoices[0].value("group", "") == "<Random Blessing>" && prayerChoices[0].value("index", -1) == 1,
           "a game-log Unholy Prayer is its one Blessing pair (Focus)");
+    // Oathkeeper rolls one element's line (owner, 2026-11-24): the log's Lightning one, with its rolls, and no other element.
+    const std::string sword =
+        "|   +equip+2+PageId [-1]\n"
+        "|   |     | +Item+UniqueItmId [110409]\n"
+        "|   |     | |    +Prefix+1+DynArgs+1 [4.0]\n"
+        "|   |     | |    |      | |       +2 [57.0]\n"
+        "|   |     | |    |      | +Id [51240931]\n"
+        "|   |     | |    |      +2+DynArgs+1 [11.0]\n"
+        "|   |     | |    |      | +Id [51240941]\n"
+        "|   |     | +Index [2]\n";
+    const auto oath = gamelog::importGear(gamelog::wornItems(sword), data, ids);
+    const nlohmann::json kept = oath.size() == 1 ? oath[0].craft.value("legendary", nlohmann::json::object()) : nlohmann::json::object();
+    check(kept.value("choices", nlohmann::json::array()).size() == 1 && kept["choices"][0].value("index", -1) == 2 &&
+              kept["choices"][0]["values"] == nlohmann::json::array({4.0, 57.0}) &&
+              kept.value("lines", nlohmann::json::array()).size() == 4,
+          "a game-log Oathkeeper has its one element's line (Lightning, 4 - 57)");
+    CraftDialog oathDialog(data, "Main Hand", {{"slot", "Main Hand"}, {"name", "Oathkeeper"},
+                                               {"craft", {{"kind", "legendary"}, {"legendary", kept}}}});
+    const std::string oathLines = oathDialog.item()["lines"].dump();
+    check(oathLines.find("Adds 4 - 57 Lightning Damage to the gear") != std::string::npos &&
+              oathLines.find("Fire Damage to the gear") == std::string::npos && oathLines.find("Cold Damage to the gear") == std::string::npos,
+          "the Crafter's Oathkeeper has one element's line");
+    // One saved with all three elements (before 2026-11-24): its other lines keep their rolls.
+    nlohmann::json older = {{"name", "Oathkeeper"}, {"lines", nlohmann::json::array()}};
+    for (const auto& v : {std::vector<double>{26, 36}, {28, 34}, {4, 57}, {12}, {}, {}, {}})
+        older["lines"].push_back({{"corroded", false}, {"values", v}});
+    CraftDialog olderDialog(data, "Main Hand", {{"slot", "Main Hand"}, {"name", "Oathkeeper"},
+                                                {"craft", {{"kind", "legendary"}, {"legendary", older}}}});
+    check(olderDialog.item()["lines"].dump().find("+12% gear Attack Speed") != std::string::npos,
+          "an Oathkeeper saved with all three elements keeps its other rolls");
     checkPantheonsElegy(data);   // another legendary's random lines: three Dirges in the Crafter
 }
 
@@ -909,11 +959,358 @@ void checkSlateBatchDelete(const CraftData& data) {
           "Select all in select mode picks the inventory's slates only");
 }
 
+// Build Loadouts (owner, 2026-11-22): the bar's drop-down and Edit Loadouts, with the build going through the editors
+// as the window's does after each switch (they must keep the slates' and prisms' uids), and the DPS off the UI thread.
+void checkLoadoutBar(const tob::GameData& game, const CraftData& data, const nlohmann::json& mia) {
+    nlohmann::json build = mia;
+    GearEditor gear(data);
+    SlateEditor slates(data.slates);
+    TalentEditor talents(game.boards, data.prisms);
+    HeroEditor hero(game.traits, data.crafting);
+    PactEditor pacts(data.pactspirits, data.fates);
+    auto load = [&] {
+        hero.setBuild(&build);
+        talents.setBuild(&build);
+        slates.setBuild(&build);
+        pacts.setBuild(&build);
+        gear.setBuild(&build);
+    };
+    load();
+    const nlohmann::json loaded = build;   // as the editors leave it
+    const double dps = tob::buildDps(game, loaded);
+    LoadoutBar bar;
+    bar.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    int steps = 0;
+    QObject::connect(&bar, &LoadoutBar::wantsBuild, [&] { bar.setBuild(build); });
+    QObject::connect(&bar, &LoadoutBar::changeRequested, [&](const nlohmann::json& b) {
+        build = b;
+        load();
+        bar.setBuild(build);
+        ++steps;
+    });
+    bar.setBuild(build);
+    bar.waitForDps();
+    QComboBox* picker = bar.picker();
+    check(picker->count() == 3 && picker->itemText(0).startsWith("Default  -  ") && picker->itemText(2) == "Edit Loadouts..." &&
+              bar.dps()[0] && std::abs(*bar.dps()[0] - dps) <= dps * 1e-9,
+          "a build without loadouts shows Default with its Full DPS, then Edit Loadouts...");
+
+    bar.addNew(false);   // an empty one: nothing worn, the slates in the inventory
+    int onBoard = 0;
+    for (const auto& s : build["slates"]) onBoard += s.contains("cell");
+    check(steps == 1 && bar.count() == 2 && bar.active() == 1 && build["equipped"].empty() && onBoard == 0 &&
+              build["inventory"].size() == loaded["inventory"].size() && build["slates"].size() == loaded["slates"].size(),
+          "New Empty wears nothing and keeps every item and slate in the inventories");
+    bar.switchTo(0);
+    bool placed = true;
+    for (std::size_t i = 0; i < loaded["slates"].size(); ++i)
+        for (const char* key : {"cell", "rotation", "flip"})
+            placed = placed && loaded["slates"][i].value(key, nlohmann::json()) == build["slates"][i].value(key, nlohmann::json());
+    nlohmann::json pages = build["talents"];   // the prism and Inverse Image are back, with the uid they were given
+    for (auto& page : pages)
+        for (const char* key : {"prism", "inverse"})
+            if (page.contains(key)) page[key].erase("uid");
+    check(build["equipped"] == loaded["equipped"] && build["items"] == loaded["items"] && placed &&
+              build["pactspirits"] == loaded["pactspirits"] && pages == loaded["talents"],
+          "switching back through the editors wears and places everything as before");
+    bar.addNew(true);   // Default, Loadout, Default copy*
+    bar.waitForDps();
+    const auto all = bar.dps();
+    check(bar.count() == 3 && all.size() == 3 && all[0] && all[1] && all[2] && std::abs(*all[0] - dps) <= dps * 1e-9 &&
+              *all[1] == 0.0 && std::abs(*all[2] - dps) <= dps * 1e-9,
+          "each loadout's Full DPS is worked out (a copy's is the build's, an empty one's 0)");
+    check(std::abs(tob::buildDps(game, build) - dps) <= dps * 1e-9, "the copy's DPS as the window works it out");
+
+    LoadoutDialog* dialog = nullptr;
+    emit picker->activated(picker->count() - 1);   // Edit Loadouts...
+    for (QWidget* w : QApplication::topLevelWidgets())
+        if (auto* d = qobject_cast<LoadoutDialog*>(w); d && d->isVisible()) dialog = d;
+    QTableWidget* table = dialog ? dialog->table() : nullptr;
+    check(dialog && table->rowCount() == 3 && bar.active() == 2 && picker->currentIndex() == 2,
+          "Edit Loadouts... opens the loadouts window and leaves the drop-down on the active one");
+    if (table) {
+        std::printf("    Edit Loadouts:\n");
+        for (int r = 0; r < table->rowCount(); ++r)
+            std::printf("      %s | %s | %s | %s\n", qPrintable(table->item(r, 0)->text()), qPrintable(table->item(r, 1)->text()),
+                        qPrintable(table->item(r, 2)->text()), qPrintable(table->item(r, 3)->text()));
+        check(table->item(2, 2)->text() == "active" && table->item(0, 3)->text() == "the same" &&
+                  table->item(1, 2)->text().startsWith("-100.00%") && table->item(1, 3)->text().contains("gear") &&
+                  table->item(1, 3)->text().contains("slates"),
+              "Edit Loadouts shows each one's DPS change against the active one and what differs");
+        table->item(1, 0)->setText("Bare");   // renamed in its cell
+        check(tob::loadoutNames(build)[1] == "Bare" && table->item(1, 0)->text() == "Bare", "renaming a loadout in its cell");
+        if (const char* shot = env("TOB_LOADOUT_SHOT")) {
+            QApplication::processEvents();
+            dialog->grab().save(shot);
+        }
+    }
+    bar.move(2, 0);   // Default copy*, Default, Bare
+    check(tob::loadoutNames(build) == std::vector<std::string>{"Default copy", "Default", "Bare"} && bar.active() == 0,
+          "moving a loadout keeps the active one active");
+    bar.cycle(-1);
+    check(bar.active() == 2, "the previous loadout from the first is the last");
+    bar.remove(2);   // the active one: the one before it becomes active
+    check(bar.count() == 2 && bar.active() == 1 && build["inventory"].size() == loaded["inventory"].size() &&
+              build["slates"].size() == loaded["slates"].size() && build["equipped"] == loaded["equipped"],
+          "deleting a loadout keeps every item and slate");
+    if (dialog) dialog->hide();
+}
+
+// The Slate Inventory's hover DPS (owner, 2026-11-22): an inventory slate's own lines added to the build as it is,
+// worked out off the window's thread and shown in its card; where it may go on the board is not counted, so a
+// copying slate has none. Mia_Sage_2's last Fallen Starlight, alone in an otherwise empty board's inventory, must
+// read as it does placed alone on the board (nothing there to copy or boost it).
+void checkSlateInventoryDps(const tob::GameData& game, const CraftData& data, const nlohmann::json& mia) {
+    nlohmann::json build = mia, starlight = mia["slates"][7];
+    for (const char* key : {"cell", "unsettled", "effective_lines", "core_talent_effect", "status", "inactive_lines"})
+        starlight.erase(key);
+    build["slates"] = nlohmann::json::array({starlight});
+    SlateEditor tab(data.slates);
+    tab.setDpsFunction([&game](const nlohmann::json& b) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        return tob::buildDps(game, b);
+    });
+    tab.setBuild(&build);
+    tab.addSlate(tab.newSlate("Sparks of Moth Fire"));
+    nlohmann::json placed = build;
+    SlateEditor placer(data.slates);
+    placer.setBuild(&placed);
+    bool counts = false;
+    for (int r = 0; r < 6 && !counts; ++r)
+        for (int c = 0; c < 6 && !counts; ++c) counts = placer.placeSlate(0, {c, r});
+    const double expected = tob::buildDps(game, placed) / tob::buildDps(game, build) - 1.0;
+
+    QElapsedTimer clock;
+    clock.start();
+    const std::optional<QString> first = tab.inventoryDpsNote(0);
+    const qint64 askMs = clock.elapsed();
+    std::optional<QString> note = first;
+    while (note && note->contains("Working out") && clock.elapsed() < 30000) {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+        note = tab.inventoryDpsNote(0);
+    }
+    std::printf("    Inventory slate hover: %s\n", note ? qPrintable(*note) : "(none)");
+    check(first && first->contains("Working out") && askMs < 250, "an inventory slate's hover DPS is worked out in the background");
+    check(counts && note && note->contains("Adding its lines to the build") && note->contains(dpsPercent(expected)) &&
+              std::abs(expected) > 1e-6,
+          "an inventory slate's hover shows what its own lines add, as placed alone on the board");
+    const std::optional<QString> sparks = tab.inventoryDpsNote(1);
+    check(sparks && sparks->contains("No lines of its own") && !sparks->contains("Adding"),
+          "a copying slate in the inventory has no lines of its own to count");
+
+    // The card: hovering the tile shows the line in it once worked out.
+    tab.resize(1280, 820);
+    tab.show();
+    QApplication::processEvents();
+    std::vector<ItemTile*> tiles;
+    for (ItemTile* t : tab.findChildren<ItemTile*>())
+        if (t->isVisible()) tiles.push_back(t);
+    if (!tiles.empty()) emit tiles.front()->hovered();
+    auto cardText = [&tab] {
+        QString text;
+        if (auto* popup = tab.findChild<ItemCardPopup*>(); popup && popup->isVisible())
+            for (QLabel* l : popup->findChildren<QLabel*>()) text += l->text() + QChar(0x0a);
+        return text;
+    };
+    check(cardText().contains("Adding its lines to the build"), "the inventory slate's card shows its hover DPS");
+    // Batch delete still picks after a hover.
+    tab.clickTileForTest(0, Qt::NoModifier);
+    tab.clickTileForTest(1, Qt::ShiftModifier);
+    check(tab.pickerForTest()->picked() == std::vector<long long>{1, 2}, "Shift-click still picks slates after a hover");
+    tab.hide();
+    tab.waitForDps();
+}
+
+// --- Undo / Redo in the crafting windows (owner, 2026-11-23) ---------------------------------------------------------
+
+// An edit becomes its step once control is back in the event loop.
+void settleUndo() {
+    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+}
+
+// The window's Ctrl+Z, and its Ctrl+Y and Ctrl+Shift+Z, as pressing them (their shortcuts' activated signal).
+bool pressUndoKey(QWidget* window, bool redo) {
+    for (QShortcut* key : window->findChildren<QShortcut*>()) {
+        const QList<QKeySequence> keys = key->keys();
+        const bool isUndo = keys.contains(QKeySequence(Qt::CTRL | Qt::Key_Z));
+        const bool isRedo = keys.contains(QKeySequence(Qt::CTRL | Qt::Key_Y)) && keys.contains(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z));
+        if (key->context() == Qt::WindowShortcut && (redo ? isRedo : isUndo)) {
+            emit key->activated();
+            return true;
+        }
+    }
+    return false;
+}
+
+// The window's Undo and Redo buttons, enabled as its history allows.
+bool undoButtonsShow(QWidget* window, bool undo, bool redo) {
+    QPushButton *u = nullptr, *r = nullptr;
+    for (QPushButton* b : window->findChildren<QPushButton*>()) {
+        if (b->text() == "Undo") u = b;
+        if (b->text() == "Redo") r = b;
+    }
+    return u && r && u->isEnabled() == undo && r->isEnabled() == redo;
+}
+
+// The Crafter: emptying two affixes is two steps, a slider dragged in one go one more; Ctrl+Z / the button go back
+// step by step to the item as opened (the DPS strip back at "no change"), Redo forward again; a new edit after an Undo
+// drops the steps undone.
+void checkCrafterUndo(const tob::GameData& game, const CraftData& data, nlohmann::json mia) {
+    GearEditor gearTab(data);
+    gearTab.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    gearTab.setBuild(&mia);
+    const nlohmann::json* wand = nullptr;
+    for (const auto& it : mia["inventory"])
+        if (it.value("id", 0LL) == 12) wand = &it;   // Headless Cleric Wand, worn in the main hand
+    CraftDialog dialog(data, "Main Hand", *wand);
+    gearTab.previewDps(dialog, 12, *wand);
+    CraftUndo* undo = dialog.undoHistory();
+    const nlohmann::json opened = dialog.item();
+    const auto slotTexts = [&dialog] {
+        QStringList out;
+        for (int s = 0; s < 6; ++s) out << dialog.slotText(s);
+        return out;
+    };
+    const QStringList openedSlots = slotTexts();
+    std::vector<int> filled;
+    for (int s = 0; s < 6; ++s)
+        if (dialog.slotText(s) != "Empty affix") filled.push_back(s);
+    check(undo && undo->steps() == 0 && !undo->canUndo() && undoButtonsShow(&dialog, false, false),
+          "the Crafter opens with nothing to undo");
+    if (!undo || filled.size() < 2) {
+        check(false, "the Crafter's wand has two affixes to empty");
+        return;
+    }
+    dialog.setAffix(filled[0], 0);
+    settleUndo();
+    const nlohmann::json one = dialog.item();
+    dialog.setAffix(filled[1], 0);
+    settleUndo();
+    const nlohmann::json two = dialog.item();
+    check(undo->steps() == 2 && one != opened && two != one && undoButtonsShow(&dialog, true, false),
+          "each emptied affix in the Crafter is one Undo step");
+    // A slider moved through several values before the window gets control back: one step.
+    QSlider* slider = nullptr;
+    for (RollEditor* roll : dialog.findChildren<RollEditor*>())
+        if (!roll->text().isEmpty())
+            for (QSlider* sl : roll->findChildren<QSlider*>())
+                if (!slider && !sl->isHidden() && sl->maximum() >= 3) slider = sl;
+    if (slider) {
+        const int start = slider->value();
+        for (int k = 1; k <= 3; ++k) slider->setValue((start + k) % (slider->maximum() + 1));
+        settleUndo();
+    }
+    const nlohmann::json rolled = dialog.item();
+    check(slider && undo->steps() == 3 && rolled != two, "a roll's slider moved in one go is one Undo step in the Crafter");
+    check(pressUndoKey(&dialog, false) && dialog.item() == two, "Ctrl+Z in the Crafter undoes the roll");
+    check(undo->undo() && dialog.item() == one && undo->undo() && dialog.item() == opened && slotTexts() == openedSlots &&
+              !undo->canUndo() && undoButtonsShow(&dialog, false, true),
+          "Undo in the Crafter goes back step by step to the item as opened, each affix in its slot");
+    const DpsStrip::Shown back = settleStrip([&dialog] {
+        const auto d = dialog.dpsShown();
+        return DpsStrip::Shown{d.visible, d.pending, d.base, d.now, d.text};
+    });
+    check(!back.pending && back.text.contains("no change"), "the Crafter's DPS strip follows Undo back to no change");
+    check(pressUndoKey(&dialog, true) && dialog.item() == one && undo->redo() && dialog.item() == two &&
+              undoButtonsShow(&dialog, true, true),
+          "Ctrl+Y and Redo in the Crafter put the steps back");
+    const DpsStrip::Shown redone = settleStrip([&dialog] {
+        const auto d = dialog.dpsShown();
+        return DpsStrip::Shown{d.visible, d.pending, d.base, d.now, d.text};
+    });
+    check(!redone.pending && redone.now < redone.base * 0.999, "the Crafter's DPS strip follows Redo");
+    undo->undo();
+    dialog.setAffix(filled[1], 0);
+    settleUndo();
+    check(dialog.item() == two && !undo->canRedo() && undo->steps() == 2, "an edit after an Undo in the Crafter drops the steps undone");
+}
+
+// Memory Enhancing: swapping an affix is one step; Undo puts the memory back as worn (and its DPS strip at no change),
+// Redo the swap; opening the window again starts a new history.
+void checkHeroMemoryUndo(const tob::GameData& game, const CraftData& data, nlohmann::json mia) {
+    HeroEditor page(game.traits, data.crafting);
+    page.setBuild(&mia);
+    page.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    QDialog* enhance = page.enhancingDialog(2);   // Progress
+    enhance->show();
+    CraftUndo* undo = page.enhancingUndo(2);
+    DpsStrip* strip = page.enhancingDps(2);
+    settleStrip([strip] { return strip->shown(); });
+    const nlohmann::json worn = mia["hero_memories"][2];
+    page.selectAffix(2, 2);
+    QString other;
+    for (const QString& a : page.possibleAffixes(2))
+        if (other.isEmpty() && a.contains("Max Life")) other = QString(a).replace("X", "#");
+    page.reconstruct(2, other);
+    settleUndo();
+    const nlohmann::json swapped = mia["hero_memories"][2];
+    check(undo && undo->steps() == 1 && swapped != worn && undoButtonsShow(enhance, true, false),
+          "a reconstructed affix is one Undo step in Memory Enhancing");
+    check(pressUndoKey(enhance, false) && mia["hero_memories"][2] == worn && !undo->canUndo(),
+          "Ctrl+Z in Memory Enhancing puts the memory back as worn");
+    const DpsStrip::Shown back = settleStrip([strip] { return strip->shown(); });
+    check(!back.pending && back.text.contains("no change"), "Memory Enhancing's DPS strip follows Undo back to no change");
+    check(pressUndoKey(enhance, true) && mia["hero_memories"][2] == swapped && undoButtonsShow(enhance, true, false),
+          "Ctrl+Y in Memory Enhancing redoes the swap");
+    const DpsStrip::Shown redone = settleStrip([strip] { return strip->shown(); });
+    check(!redone.pending && redone.now < redone.base * 0.999, "Memory Enhancing's DPS strip follows Redo");
+    enhance->hide();
+    page.enhancingDialog(2)->show();
+    check(undo->steps() == 0 && !undo->canUndo(), "Memory Enhancing opened again starts a new history");
+    enhance->hide();
+}
+
+// Slate crafting: clearing a node is one step; Undo inscribes it again (the board's lines and the DPS strip follow),
+// Redo clears it; another slate selected starts a new history.
+void checkSlateUndo(const tob::GameData& game, const CraftData& data, nlohmann::json mia) {
+    SlateEditor editor(data.slates);
+    editor.setDpsFunction([&game](const nlohmann::json& b) { return tob::buildDps(game, b); });
+    editor.setBuild(&mia);
+    editor.selectSlateForTest(4);   // Goddess of Knowledge's Divinity (L), on the board
+    editor.openCrafter();
+    QDialog* crafter = editor.crafterForTest();
+    CraftUndo* undo = editor.crafterUndoForTest();
+    DpsStrip* strip = editor.crafterDpsForTest();
+    settleStrip([strip] { return strip->shown(); });
+    const QStringList before = editor.craftSlotsForTest();
+    const nlohmann::json lines = mia["slates"][4]["lines"];
+    int level = -1;
+    for (int k = 0; k < before.size(); ++k)
+        if (level < 0 && before[k].endsWith("+1 Spell Skill Level")) level = k;
+    editor.craftSelectForTest(std::max(0, level));
+    settleUndo();
+    check(undo && undo->steps() == 0, "selecting a slate's node is no Undo step in slate crafting");
+    editor.craftRemoveForTest();
+    settleUndo();
+    const QStringList cleared = editor.craftSlotsForTest();
+    check(level >= 0 && undo && undo->steps() == 1 && cleared != before && undoButtonsShow(crafter, true, false),
+          "clearing a slate's node is one Undo step in slate crafting");
+    check(pressUndoKey(crafter, false) && editor.craftSlotsForTest() == before && mia["slates"][4]["lines"] == lines,
+          "Ctrl+Z in slate crafting inscribes the node again");
+    const DpsStrip::Shown back = settleStrip([strip] { return strip->shown(); });
+    check(!back.pending && back.text.contains("no change"), "slate crafting's DPS strip follows Undo back to no change");
+    check(pressUndoKey(crafter, true) && editor.craftSlotsForTest() == cleared, "Ctrl+Shift+Z in slate crafting clears it again");
+    const DpsStrip::Shown redone = settleStrip([strip] { return strip->shown(); });
+    check(!redone.pending && redone.now < redone.base * 0.999, "slate crafting's DPS strip follows Redo");
+    editor.selectSlateForTest(3);
+    check(!undo->canUndo() && !undo->canRedo(), "another slate selected starts slate crafting's history again");
+    crafter->hide();
+}
+
+void checkCraftUndo(const tob::GameData& game, const CraftData& data, const nlohmann::json& mia) {
+    checkCrafterUndo(game, data, mia);
+    checkHeroMemoryUndo(game, data, mia);
+    checkSlateUndo(game, data, mia);
+}
+
 // The editors' checks on Mia_Sage_2: the DPS strips and batch delete.
 void checkMiaEditors(const tob::GameData& game, const CraftData& data, const nlohmann::json& mia) {
     checkDpsStrips(game, data, mia);
+    checkCraftUndo(game, data, mia);
     checkGearBatchDelete(data, mia);
     checkSlateBatchDelete(data);
+    checkSlateInventoryDps(game, data, mia);
+    checkLoadoutBar(game, data, mia);
 }
 
 int main(int argc, char* argv[]) {
