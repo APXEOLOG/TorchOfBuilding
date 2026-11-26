@@ -216,9 +216,7 @@ void CalcContext::numbed() {
     for (const auto& [from, held] : r.ownNumbCycle.steps) ownMost = std::max(ownMost, held);
     const double longest = mostHeldNumbed(r.numbedCycle);
     if (longest >= 0.0) stacks = longest;
-    // The Dummy's Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit that can Numb adds one stack.
-    if (!cfg.var("numbed stacks"))
-        r.coldRamps.push_back({"numbed stacks", "Numbed", stacks, kMaxNumbedStacks, cfg.varOr("hits per second", 0.0), 1.0, true, "Enemy debuffs"});
+    const double numbHitRate = cfg.varOr("hits per second", 0.0);
     cfg.vars["numbed stacks"] = stacks;   // before the effect: Charging Equation's +5% a stack reads it
     double perStack = 5.0;
     bool lightningOnly = true;
@@ -274,6 +272,12 @@ void CalcContext::numbed() {
     db.add(m);
     cfg.vars["numbed stacks"] = held;
     cfg.flags["numbed"] = true;
+    // The Dummy's row: every stack the dummy holds, the other Full DPS skills' too (they were left out of it, so it read 0
+    // with Thunder Spike's 10 counted in the damage). Cold Start (ruling 5): from none, a stack a hit. ASSUMED: each hit
+    // that can Numb adds one stack; stacks from other skills are there from the first hit, as the damage has them.
+    if (!numbConfigured)
+        r.coldRamps.push_back({"numbed stacks", "Numbed", held, kMaxNumbedStacks, held > stacks + 1e-9 ? 0.0 : numbHitRate, 1.0,
+                               true, "Enemy debuffs"});
     r.breakdown.add("Ailments", std::format("Numbed: {:.3g} stacks ({})", held, detail));
     if (longest >= 0.0) {
         std::string shares;

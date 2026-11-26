@@ -149,6 +149,8 @@ double CalcContext::rollAverage(double min, double max, const EvalContext& c) {
     return lo + (hi - lo) * rollShare(c, true);
 }
 
+// "Adds X% of Physical Damage as Fire Damage": from what is left of that type after conversion, so fully converted
+// Physical adds nothing (owner, 2026-11-26: Physical to Fire on Grosa2_11_26's Thunder Spike, "after, as now").
 TOB_NOINLINE std::vector<DamagePortion> CalcContext::withGained(std::vector<DamagePortion> portions) {
     const std::size_t original = portions.size();
     for (const Mod& m : db.mods()) {
