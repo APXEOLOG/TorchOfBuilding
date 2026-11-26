@@ -76,6 +76,8 @@ struct HitSource {
     double critRatio = 1.0, doubled = 0.0, tripled = 0.0, quadShare = 0.0;
     double rollShare = 0.5;   // where a roll averages in the range (Lucky 2/3)
     bool extremes = false;    // Extremity: the highest or the lowest
+    // Shadow Strike's Shadows (a fraction: a chance for one more): each attacks with the use, its hits rolled on their own.
+    double shadowCount = 0.0, shadowScale = 1.0;
     // Each hand in turn (one for spells): its hits' size over the unit, its range and its crit chance.
     std::vector<SkillDpsResult::HandHit> hands;
     // Acting time still owed before the next use, and the uses so far (whose hand is next). They run on only while the
@@ -183,7 +185,17 @@ HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
         s.burstExtra = p.spellBurstExtraPerCast;
         perCast = (s.castWeight(true) + static_cast<double>(s.burstEvery - 1) * s.castWeight(false)) / static_cast<double>(s.burstEvery);
     }
-    s.unit = hitDps * kept / s.rate / s.hits / expected / perCast;
+    // Shadow Strike (2026-11-26: Thunder Spike's casts in the owner's clip spread as each hit rolling its own crit and
+    // range): the Shadows attack with each use, the first at full damage and the rest at kShadowLaterHit, times their
+    // Shadow Damage. The calculation folds them into the hit's size; here each is its own hits. A fractional count
+    // rolls one more Shadow at its fraction, which keeps the average (the weight is straight between whole counts).
+    double perUse = 1.0;   // a use's damage over its own hits'
+    if (p.shadowCount > 0.0 && !hasCombo(p.combo)) {
+        s.shadowCount = p.shadowCount;
+        s.shadowScale = p.shadowScale;
+        perUse += (std::min(p.shadowCount, 1.0) + constants::kShadowLaterHit * std::max(0.0, p.shadowCount - 1.0)) * p.shadowScale;
+    }
+    s.unit = hitDps * kept / s.rate / s.hits / expected / perCast / perUse;
     if (hasCombo(p.combo)) {
         // The combo's own average a second, from a long walk of it (a fixed seed), sets the unit so its attacks average
         // the pass's hit DPS (the calculation blends passes, Bull's Rage on and off).
@@ -294,8 +306,12 @@ void play(Timeline& t, dummy::ChanceRun& chances) {
                 const int hits = stage ? stage->hits : s.hits;
                 const double tripled = stage ? stage->tripled : s.tripled, doubled = stage ? stage->doubled : s.doubled;
                 const double quadShare = stage ? stage->quadShare : s.quadShare;
-                for (int j = 0; j < hits; ++j) {
-                    double v = s.unit * size * use.size * hand.share * rollFactor(t, s, hand.spread);
+                // The use's own hits, then each Shadow's.
+                const int shadows = static_cast<int>(std::floor(s.shadowCount)) + (t.rolls(s.shadowCount - std::floor(s.shadowCount)) ? 1 : 0);
+                for (int j = 0; j < hits * (1 + shadows); ++j) {
+                    const int by = j / hits;   // 0: the use itself, then its Shadows
+                    const double weight = by == 0 ? 1.0 : (by == 1 ? 1.0 : constants::kShadowLaterHit) * s.shadowScale;
+                    double v = s.unit * size * use.size * hand.share * weight * rollFactor(t, s, hand.spread);
                     const bool crit = t.rolls(hand.critChance);
                     if (crit) v *= s.critRatio;
                     if (t.rolls(tripled)) v *= 3.0;

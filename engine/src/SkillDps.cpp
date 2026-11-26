@@ -77,7 +77,7 @@ bool isModelledStat(std::string_view stat) {
         "DeteriorationChance", "DeteriorationExtraStacks", "DeteriorationDamage", "DeteriorationDuration",
         "MaxSpellBurst", "SpellBurstChargeSpeed",
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
-        "AshEvery", "CannotCrit", "Constellation", "GashPerTerraCharge", "ComboPointOnFinisherCrit", "ArenaSource", "RenownSource", "LacerationSource", "LacerationEffectPerTrauma", "MomentumDamage", "ObliterateInterval", "DeteriorationNeedsObliterate", "DeteriorationTicks", "WindfieldDuration", "StormSource", "StormEffectPerUse", "SaintsConversion", "SaintsDamage", "SaintsLevelPerResistance", "ElementalLevelsNoBonus", "Extremity", "MultistrikeGainAs", "MaxAfflictionHitDamage", "ExtraAura", "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ProjectileSpeedToDamage", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
+        "AshEvery", "CannotCrit", "Constellation", "GashPerTerraCharge", "ComboPointOnFinisherCrit", "ArenaSource", "RenownSource", "LacerationSource", "LacerationEffectPerTrauma", "MomentumDamage", "ObliterateInterval", "DeteriorationNeedsObliterate", "DeteriorationTicks", "WindfieldDuration", "StormSource", "StormEffectPerUse", "SaintsConversion", "SaintsDamage", "SaintsLevelPerResistance", "ElementalLevelsNoBonus", "Extremity", "MultistrikeGainAs", "MaxAfflictionHitDamage", "ExtraAura", "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "MultistrikeIncrementPerSteepChance", "SteepEveryMultistrikes", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ProjectileSpeedToDamage", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
         "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
@@ -1759,26 +1759,56 @@ static SkillDpsResult mainSkillDpsAt(const BuildState& build) {
 
 // Event Activation Media with Full DPS (owner, 2026-11-22): the buffs and curses they cast are shared, so every part's
 // events count. A part whose own events left one short is worked out again with the pooled rate (Config
-// "medium events per second: <Medium>").
-static void pooledMediumEvents(const GameData& data, const nlohmann::json& build, FullDpsResult& out) {
-    if (out.parts.size() < 2 || std::ranges::none_of(out.parts, [](const auto& p) { return p.result.mediumEventsShort; })) return;
-    std::map<std::string, double> pooled;
-    for (const auto& p : out.parts)
-        for (const auto& [medium, rate] : p.result.mediumEventRates) pooled[medium] += rate;
+// "medium events per second: <Medium>"). A part only a trigger casts is worked out again with Realm of Mercury's
+// uptime from the others (sharedRealm).
+// A part's build worked out again: the skill in the main skill's place, with Config vars added.
+static SkillDpsResult partAgain(const GameData& data, const nlohmann::json& build, const std::string& skill,
+                                const std::map<std::string, double>& vars) {
     const std::string main = build.value("skills", nlohmann::json::object()).value("main", "");
+    nlohmann::json again = build;
+    again["skills"]["main"] = skill;
+    if (skill != main) again["skills"]["real_main"] = main;
+    for (const auto& [name, value] : vars) again["config"]["vars"][name] = value;
+    for (nlohmann::json s : build.value("skills", nlohmann::json::object()).value("passive", nlohmann::json::array()))   // a Spirit Magus part
+        if (s.is_object() && s.value("name", "") == skill && skill != main) {
+            s["passive"] = true;
+            again["skills"]["active"].push_back(std::move(s));
+        }
+    return calculateMainSkillDps(loadBuild(data, again));
+}
+
+// Realm of Mercury with Full DPS (owner, 2026-11-26): a skill only a trigger casts (Thunder Spike on Activation Medium:
+// Rhythm) fills no Mercury Pts but is affected by Realm, so it takes the uptime and Pts the skills you use keep up.
+// ASSUMED: of several such skills, the one that keeps Realm up longest (each is worked out as if used alone). The Config's
+// own "realm of mercury uptime" / "mercury pts" still win.
+static std::map<std::string, double> sharedRealm(const nlohmann::json& build, const FullDpsResult& out) {
+    std::map<std::string, double> vars;
+    const FullDpsPart* best = nullptr;
+    for (const auto& p : out.parts)
+        if (p.result.mercuryPtsMax > 0.0 && !p.result.realmByTrigger && (!best || p.result.realmUptime > best->result.realmUptime))
+            best = &p;
+    if (!best) return vars;
+    const nlohmann::json cfgVars = build.value("config", nlohmann::json::object()).value("vars", nlohmann::json::object());
+    if (!cfgVars.contains("realm of mercury uptime")) vars["realm of mercury uptime"] = best->result.realmUptime * 100.0;
+    if (!cfgVars.contains("mercury pts")) vars["mercury pts"] = best->result.mercuryPtsHeld;
+    return vars;
+}
+
+static void pooledMediumEvents(const GameData& data, const nlohmann::json& build, FullDpsResult& out) {
+    const std::map<std::string, double> realm = out.parts.size() < 2 ? std::map<std::string, double>{} : sharedRealm(build, out);
+    auto takesRealm = [&](const FullDpsPart& p) { return !realm.empty() && p.result.realmByTrigger && p.result.mercuryPtsMax > 0.0; };
+    const bool short_ = std::ranges::any_of(out.parts, [](const auto& p) { return p.result.mediumEventsShort; });
+    if (out.parts.size() < 2 || (!short_ && std::ranges::none_of(out.parts, takesRealm))) return;
+    std::map<std::string, double> pooled;
+    if (short_)
+        for (const auto& p : out.parts)
+            for (const auto& [medium, rate] : p.result.mediumEventRates) pooled[kMediumEventsVar + medium] += rate;
     out.dps = 0.0;
     for (auto& p : out.parts) {
-        if (p.result.mediumEventsShort) {
-            nlohmann::json again = build;
-            again["skills"]["main"] = p.skill;
-            if (p.skill != main) again["skills"]["real_main"] = main;
-            for (const auto& [medium, rate] : pooled) again["config"]["vars"][kMediumEventsVar + medium] = rate;
-            for (nlohmann::json skill : build.value("skills", nlohmann::json::object()).value("passive", nlohmann::json::array()))   // a Spirit Magus part
-                if (skill.is_object() && skill.value("name", "") == p.skill && p.skill != main) {
-                    skill["passive"] = true;
-                    again["skills"]["active"].push_back(std::move(skill));
-                }
-            p.result = calculateMainSkillDps(loadBuild(data, again));
+        if (p.result.mediumEventsShort || takesRealm(p)) {
+            std::map<std::string, double> vars = p.result.mediumEventsShort ? pooled : std::map<std::string, double>{};
+            if (takesRealm(p)) vars.insert(realm.begin(), realm.end());
+            p.result = partAgain(data, build, p.skill, vars);
             p.dps = p.result.dps;
         }
         out.dps += p.dps;

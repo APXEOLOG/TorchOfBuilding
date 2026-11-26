@@ -502,6 +502,20 @@ TOB_NOINLINE void addTheaShotgunAndRealmRules(std::vector<Rule>& r) {
                          out.push_back(make("SteepStrikeDamagePerChance", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
+    // Thunder Slash: "Gains a Steep Strike for every 2 Multistrikes performed during Sweep Slash" (Attacks.cpp
+    // multistrikeSteepShare).
+    r.push_back(Rule{re(R"(^gains a steep strike for every (\d+) multistrikes performed during sweep slash$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("SteepEveryMultistrikes", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Thunder Slash: "The skill's Multistrikes gain 2% additional damage increment for every +1% Steep Strike chance".
+    // Additional increment multiplies the increment by (100% + it) (tlidb's Multistrike manual); the chance counts in full.
+    r.push_back(Rule{re(R"(^the skill's multistrikes gain ([\d.]+)% additional damage increment for every \+?1% steep strike chance$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MultistrikeIncrementPerSteepChance", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
     // Activation Medium: Preparation's trigger. It sets how often a curse it casts is renewed (curse uptime,
     // SkillDps.cpp).
     r.push_back(Rule{re(R"(^prepares the supported skill every ([\d.]+) ?s$)"),

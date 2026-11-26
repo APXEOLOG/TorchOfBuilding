@@ -1337,6 +1337,38 @@ TEST_CASE("Law of Trinity: one Elemental type per hit at 5x, weighted against it
     CHECK(skillWith("Test Strike", {"Law of Trinity"}).dps == Approx(0.0).margin(1e-6));
 }
 
+// Owner, 2026-11-26 (Thunder Spike on Rhythm beside Thunder Slash): a skill only a trigger casts fills no Mercury Pts but
+// is affected by Realm: with Full DPS it takes the uptime the attack you use keeps up; on its own Realm never comes.
+TEST_CASE("Rosa's Realm of Mercury: a triggered skill fills no Pts but takes the others' uptime") {
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {"Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury",
+                                         "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury "
+                                         "consumes 30 Mercury Pts every second. When Mercury Pt is 0, Realm of Mercury becomes Mystic "
+                                         "Mercury again"}}});
+    build["skills"]["active"].push_back(
+        {{"name", "Test Shot"}, {"full_dps", true},
+         {"supports", {{{"name", "Test Canvas (Noble)"}, {"stars", 1},
+                        {"lines", {"Triggers the supported skill on the closest enemy within 20m every 0.25s."}}}}}});
+    const FullDpsResult full = calculateFullDps(attackData(), build);
+    REQUIRE(full.parts.size() == 2);
+    const SkillDpsResult& strike = full.parts[0].result;
+    const SkillDpsResult& shot = full.parts[1].result;
+    REQUIRE(strike.realmUptime > 0.0);
+    CHECK(!strike.realmByTrigger);
+    CHECK(shot.realmByTrigger);
+    CHECK(shot.castsPerSecond == Approx(4.0));   // faster than the Strike: alone it would keep Realm up longer
+    CHECK(shot.realmUptime == Approx(strike.realmUptime));
+    CHECK(shot.mercuryPtsHeld == Approx(strike.mercuryPtsHeld));
+    // As the main skill, with nothing used by hand: no Pts, no Realm.
+    nlohmann::json alone = build;
+    alone["skills"]["main"] = "Test Shot";
+    alone["skills"]["active"].erase(0);
+    const SkillDpsResult solo = calculateMainSkillDps(loadBuild(attackData(), alone));
+    CHECK(solo.realmByTrigger);
+    CHECK(solo.realmUptime == 0.0);
+}
+
 TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mercury Baptism") {
     std::initializer_list<const char*> rosa = {
         "Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury",

@@ -157,7 +157,10 @@ void CalcContext::baptismSpeed(double mysticSeconds, double realmSeconds, double
 }
 
 void CalcContext::mysticMercury() {
-    const double aps = cfg.varOr("casts per second", 1.0);
+    // A skill only a trigger casts (an Activation Medium) fills no Mercury Pts but is affected by Realm (owner, 2026-11-26):
+    // with Full DPS it takes the uptime and Pts of the skills you use (calculateFullDps), on its own none.
+    r.realmByTrigger = build.config.var("triggered casts per second").has_value();
+    const double aps = r.realmByTrigger ? 0.0 : cfg.varOr("casts per second", 1.0);
     double maxPts = cfg.varOr("max mercury pts", kDefaultMaxMercuryPts);
     if (!cfg.var("max mercury pts"))
         for (const Mod& m : db.mods()) {

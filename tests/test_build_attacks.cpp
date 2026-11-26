@@ -192,6 +192,20 @@ TEST_CASE("Slash-Strike: a cast is a Sweep Slash, or a Steep Strike at the Steep
     CHECK(slash("Test Slash", {hidden, "+130% Steep Strike chance"}).hitDps == Approx(per100 * 3.0 * 2.8));
     CHECK(slash("Test Slash", {"The supported skill cannot obtain Steep Strike attempts with Steep Strike Chance"}).hitDps ==
           Approx(per100 * 1.0));
+    // Thunder Slash (owner, 2026-11-26): a Steep Strike after every 2 Sweep Slashes in a Multistrike chain, the cast
+    // counting: at 200% every chain is Sweep, Sweep, Steep (1 + 1 + 3 against 3 Sweeps), in the same time.
+    const char* noChance = "This skill cannot obtain Steep Strike attempts with Steep Strike Chance";
+    const double sweeps = slash("Test Slash", {noChance, "+200% Multistrike Chance"}).hitDps;
+    CHECK(slash("Test Slash", {noChance, "+200% Multistrike Chance", "Gains a Steep Strike for every 2 Multistrikes performed during Sweep Slash"})
+              .hitDps == Approx(sweeps * 5.0 / 3.0));
+    // At 100% chains are two long; the attempt from a chain's last attack makes the next cast a Steep Strike, and the
+    // count carries over (ASSUMED): S S | T S | S T, still a third of the attacks.
+    const double sweeps2 = slash("Test Slash", {noChance, "+100% Multistrike Chance"}).hitDps;
+    CHECK(slash("Test Slash", {noChance, "+100% Multistrike Chance", "Gains a Steep Strike for every 2 Multistrikes performed during Sweep Slash"})
+              .hitDps == Approx(sweeps2 * 10.0 / 6.0));
+    // No Multistrike: no Steep Strikes.
+    CHECK(slash("Test Slash", {noChance, "Gains a Steep Strike for every 2 Multistrikes performed during Sweep Slash"}).hitDps ==
+          Approx(per100 * 1.0));
     // Blazing Sun (Dual Kismet: Sun Slash): at 60% chance, +10% additional Steep Strike Damage and +10% Slash-Strike Skill
     // Area, which Rampage's 29% turns into x1.029 more (owner, 2026-11-01: the area reaches Berserking Blade).
     const char* rampage = "29% of the bonuses and additional bonuses to Skill Area is also applied to the skill's additional Steep Strike Damage";
@@ -239,6 +253,16 @@ TEST_CASE("Multistrike: extra attacks with adding increment and faster follow-up
         CHECK(moving.multistrikeAttacks == 1.0);
         CHECK(moving.hitDps == Approx(plain.hitDps));
     }
+    // A skill only a trigger casts cannot Multistrike (owner, 2026-11-26: Thunder Spike on Activation Medium: Rhythm).
+    {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"+100% Multistrike Chance for this skill"}}});
+        build["skills"]["active"][0]["supports"] = {{{"name", "Test Canvas (Noble)"}, {"stars", 1},
+                                                     {"lines", {"Triggers the supported skill on the closest enemy within 20m every 0.5s."}}}};
+        const SkillDpsResult triggered = calculateMainSkillDps(loadBuild(attackData(), build));
+        CHECK(triggered.castsPerSecond == Approx(2.0));
+        CHECK(triggered.multistrikeAttacks == 1.0);
+    }
 
     // 150% with 10% increment: attacks deal 1, 1.1 and (half the time) 1.2 (increments add: 1 + 2 x 10%).
     const double time = 1.0 + 1.5 / 1.2;
@@ -247,6 +271,10 @@ TEST_CASE("Multistrike: extra attacks with adding increment and faster follow-up
     // Additional increment multiplies the increment: 10% x 1.5 = 15%.
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",
                      "+50% additional Multistrike damage increment"}).hitDps ==
+          Approx(plain.hitDps * (1.0 + 1.15 + 0.5 * 1.3) / time));
+    // Thunder Slash: +2% additional increment for every +1% Steep Strike chance: 25% chance makes it x1.5, 15% again.
+    CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage", "+25% Steep Strike chance.",
+                     "The skill's Multistrikes gain 2% additional damage increment for every +1% Steep Strike chance"}).hitDps ==
           Approx(plain.hitDps * (1.0 + 1.15 + 0.5 * 1.3) / time));
     // Increments from several sources add (owner's sheet: talent +16 and slate +32 = 48%): 10% + 10% = 20%.
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage",

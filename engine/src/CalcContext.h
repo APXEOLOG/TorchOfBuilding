@@ -593,6 +593,7 @@ struct CalcContext {
     double increment{};
     double msFull{};
     double msExtraChance{};
+    double msSteepShare = -1.0;   // Thunder Slash: the damage share of its Steep Strikes from Multistrikes (-1: none)
     EvalContext allTypes;
     double flat{};
     double attacksPerSecond{};
@@ -612,6 +613,7 @@ struct CalcContext {
     void mercuryBaptism();   // a share of the Elemental hit DPS while Realm of Mercury is up
     Strike strike(bool log);
     double multistrikeGain(double without);
+    double multistrikeSteepShare(double every, const std::function<double(double, double)>& attack);
     double extraTime(double speedInc);
     double playedTime(const std::string& stage, bool lastFinisher, double seconds) const;
 

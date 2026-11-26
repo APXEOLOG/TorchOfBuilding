@@ -284,10 +284,16 @@ void CalcContext::multistrike() {
     // Multistrike"); they never move.
     const TagMask noMultistrike = bit(SkillTag::Mobility) | bit(SkillTag::Channeled) |
                                   (flagSet("SentryMultistrike") ? TagMask{0} : bit(SkillTag::Sentry));
-    msChance = (s.tags & noMultistrike) || (!sentry && !cfg.flag("standing still while attacking"))
+    // A skill only a trigger casts cannot Multistrike (owner, 2026-11-26: Thunder Spike on Activation Medium: Rhythm).
+    // ASSUMED: the same for the other triggers that alone cast a skill (Focus strikes).
+    const bool triggerOnly = build.config.var("triggered casts per second").has_value();
+    msChance = (s.tags & noMultistrike) || triggerOnly || (!sentry && !cfg.flag("standing still while attacking"))
                    ? 0.0
                    : std::max(0.0, base("MultistrikeChance") / 100.0);
     increment = base("MultistrikeIncrement") / 100.0 * db.more({"MultistrikeIncrement"}, ctx);
+    // Thunder Slash: "+2% additional damage increment for every +1% Steep Strike chance", the chance in full.
+    if (const double perChance = base("MultistrikeIncrementPerSteepChance"); perChance != 0.0)
+        increment *= 1.0 + perChance / 100.0 * std::max(0.0, base("SteepStrikeChance"));
     msFull = std::floor(msChance);
     msExtraChance = msChance - msFull;
     if (msChance > 0.0) {
@@ -319,6 +325,7 @@ void CalcContext::multistrike() {
         const auto [shortTotal, shortAtMax] = chain(msFull + 1.0);
         const auto [longTotal, longAtMax] = chain(msFull + 2.0);
         msDamage = (1.0 - msExtraChance) * shortTotal + msExtraChance * longTotal;
+        if (const double every = base("SteepEveryMultistrikes"); every >= 1.0) msSteepShare = multistrikeSteepShare(every, attack);
         msAtMax = (1.0 - msExtraChance) * shortAtMax + msExtraChance * longAtMax;
         if (initial > 0.0 || dive > 0.0)
             r.breakdown.add("Multistrike", std::format("counts start at {:g}, {:.0f}% chance of a max-count attack",
@@ -348,6 +355,53 @@ void CalcContext::multistrike() {
     allTypes.config = &mainCfg;
     flat = (db.sum(ModType::Base, {"AddedDamageMin"}, allTypes) + db.sum(ModType::Base, {"AddedDamageMax"}, allTypes)) / 2.0;
     for (const DamageRange& d : weapons.front().damage) flat += d.avg();
+}
+
+// Thunder Slash: "Gains a Steep Strike for every 2 Multistrikes performed during Sweep Slash" (owner, 2026-11-26): the cast
+// counts, so a chain goes Sweep, Sweep, Steep, Sweep, Sweep, Steep; an attempt gained on a chain's last attack makes the
+// next cast a Steep Strike. ASSUMED: the Sweep count carries over to the next chain as the attempt does, and a cast with no
+// Multistrike counts nothing. Returns the Steep Strikes' share of a chain's damage multipliers (each attack weighted by
+// its Multistrike Count's), in the steady run of chains.
+TOB_NOINLINE double CalcContext::multistrikeSteepShare(double every, const std::function<double(double, double)>& attack) {
+    const double initial = std::max(0.0, std::floor(base("MultistrikeInitialCount")));
+    const int need = static_cast<int>(std::lround(every));
+    // State between chains: Sweeps counted so far (0 .. need-1) and an attempt held (0 / 1).
+    std::vector<double> state(static_cast<std::size_t>(2 * need), 0.0);
+    state[0] = 1.0;
+    double steep = 0.0, total = 0.0;
+    // The states can cycle (at 100%: S S | T S | S T), so each step keeps half of the old distribution: the steady
+    // distribution is the same and the steps settle on it. The last pass counts the shares from it.
+    for (int round = 0; round <= 400; ++round) {
+        std::vector<double> next(state.size(), 0.0);
+        steep = total = 0.0;
+        for (std::size_t from = 0; from < state.size(); ++from) {
+            if (state[from] <= 0.0) continue;
+            for (const auto& [length, chance] : {std::pair{msFull + 1.0, 1.0 - msExtraChance}, std::pair{msFull + 2.0, msExtraChance}}) {
+                if (chance <= 0.0) continue;
+                const double p = state[from] * chance;
+                int counted = static_cast<int>(from) % need;
+                bool held = from >= static_cast<std::size_t>(need);
+                for (double k = 0; k < length; ++k) {
+                    const double count = std::min(k + initial, length - 1.0);
+                    const double w = attack(count, length - 1.0);
+                    total += p * w;
+                    if (held) {
+                        steep += p * w;
+                        held = false;
+                    } else if (length >= 2.0 && ++counted >= need) {
+                        counted = 0;
+                        held = true;
+                    }
+                }
+                next[static_cast<std::size_t>(counted + (held ? need : 0))] += p;
+            }
+        }
+        if (round < 400)
+            for (std::size_t i = 0; i < state.size(); ++i) state[i] = 0.5 * state[i] + 0.5 * next[i];
+    }
+    const double share = total > 0.0 ? steep / total : 0.0;
+    r.breakdown.add("Multistrike", std::format("a Steep Strike after every {:g} Sweep Slashes: {:.1f}% of the damage multipliers", every, share * 100.0));
+    return share;
 }
 
 // A hit with the "during Multistrike" gains, over the same hit without them.
@@ -704,7 +758,9 @@ void CalcContext::attackParts() {
     const double attempt = cfg.flag("frozen") ? std::clamp(base("SteepStrikeAttemptOnFrozen") / 100.0, 0.0, 1.0) : 0.0;
     const double fromChance =
         base("NoSteepStrikeChance") > 0 ? 0.0 : std::clamp(base("SteepStrikeChance") / 100.0, 0.0, 1.0);
-    const double steepChance = base("NoSteepStrike") > 0 ? 0.0 : attempt + (1.0 - attempt) * fromChance;
+    const double steepChance = base("NoSteepStrike") > 0 ? 0.0
+                               : msSteepShare >= 0.0 ? msSteepShare   // Thunder Slash's Steep Strikes from Multistrikes
+                                                     : attempt + (1.0 - attempt) * fromChance;
     const double steepShare = spendsChannel ? steepChance / channelRounds : steepChance;
     const double sweepShare = spendsChannel ? 1.0 : 1.0 - steepChance;
     if (slashStrike)

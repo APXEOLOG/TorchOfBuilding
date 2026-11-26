@@ -217,6 +217,7 @@ struct SkillDpsResult {
     double deteriorationDps = 0.0;
     double baptismDps = 0.0;    // Rosa's Mercury Baptism: the recorded share of Elemental attack hits, as True Damage
     double realmUptime = 0.0;   // Rosa's Realm of Mercury: share of the time it is up
+    bool realmByTrigger = false;   // with Realm of Mercury: the skill is cast only by a trigger, so it fills no Pts
     std::vector<float> mercuryCycle;   // Mercury Pts each frame (1/30 s) of one cycle from a Mystic phase's start (Dummy row)
     double mercuryPtsHeld = 0.0, mercuryPtsMax = 0.0;
     // The Numbed stacks this skill's own lines keep on the enemy, and their strength a stack (BuildState::fullDpsNumbed).
@@ -270,6 +271,9 @@ struct SkillDpsResult {
     double hitsPerCast = 0.0;       // after shotgun falloff
     double tangles = 1.0;
     double projectiles = 1.0;       // whole projectiles per cast or attack
+    // Shadow Strike: the Shadows attacking with each cast (a fraction: a chance for one more) and their Shadow Damage scale;
+    // the first at full damage, the rest at kShadowLaterHit. The Dummy rolls each Shadow's hits on their own.
+    double shadowCount = 0.0, shadowScale = 1.0;
     double actionsPerSecond = 0.0;  // casts or attacks landing a second, Spell Burst casts included (0: castsPerSecond)
     double critChance = 0.0;
     double critChanceUncapped = 0.0;   // the rating's chance before the 100% cap (the sheet's "100% (107%)"; 0 if not read)

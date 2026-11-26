@@ -29,6 +29,8 @@ void CalcContext::shadowAttacks() {
         r.hitsPerCast *= 1.0 + weight + recourse;
         shadowShare = (weight + recourse) / (1.0 + weight + recourse);
         shadowCount = shadows;
+        r.shadowCount = shadows;
+        r.shadowScale = shadowScale;
         projectiles *= 1.0 + shadows;   // hits landing per cast, for ailments and on-hit effects
         r.breakdown.add("Shadows", std::format("{:g} Shadows attack with each cast: the first at full damage, the rest at "
                                                "{:g}%, Shadow Damage x{:.3f}: x{:.3f} damage per cast",

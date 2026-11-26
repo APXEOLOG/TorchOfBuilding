@@ -96,6 +96,35 @@ TEST_CASE("Dummy: crits and Double Damage roll, the seed repeats a run") {
     CHECK(dummyQuantile(v, 0.1) == Approx(1.4));
 }
 
+// Thunder Spike's casts in the owner's clip (2026-11-26) spread as each of True Body's and its Shadows' hits rolling its own
+// crit and range, not as one hit 2.3x the size.
+TEST_CASE("Dummy: each Shadow's hits roll on their own, the first at full damage, the rest at 30%") {
+    SkillDpsResult r;
+    r.dps = r.uncappedDps = r.hitDps = 2300.0;
+    r.castsPerSecond = 1.0;
+    r.shadowCount = 2.0;
+    DummySettings s;
+    s.seconds = 10.0;
+    // No crit, no range: each cast lands 1000 + 1000 + 300 together, the cast's whole 2300.
+    const DummyRun plain = simulateDummyRun({&r}, s, 0);
+    CHECK(plain.frames[0] == Approx(2300.0));
+    CHECK(plain.spanDps == Approx(2300.0));
+    // A crit lands on one hit, so a cast comes in more sizes than all-crit or none (as one hit it would be two).
+    r.critChance = 0.5;
+    r.critHitRatio = 2.0;
+    s.runs = 200;
+    const DummyRun rolled = simulateDummyRun({&r}, s, 3);
+    std::set<long> sizes;
+    for (double f : rolled.frames)
+        if (f > 0.0) sizes.insert(std::lround(f));
+    CHECK(sizes.size() > 2);
+    CHECK(simulateDummy({&r}, s).span.mean == Approx(2300.0).epsilon(0.02));
+    // A fraction of a Shadow rolls one more at its fraction, keeping the average.
+    r.shadowCount = 1.5;
+    r.dps = r.uncappedDps = r.hitDps = 2150.0;
+    CHECK(simulateDummy({&r}, s).span.mean == Approx(2150.0).epsilon(0.02));
+}
+
 TEST_CASE("Dummy: many runs average the app's DPS (Mia_Sage_2)") {
     std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/Mia_Sage_2.json");
     REQUIRE(in);
