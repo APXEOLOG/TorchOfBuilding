@@ -8,47 +8,50 @@ secret ships in the app, and keeps shared builds in Cloudflare D1 (counts) and K
 
 ```powershell
 cd worker
-npm test
+npm.cmd test
 ```
 
 No packages to install: the tests run the Worker against Node's built-in SQLite with the real `schema.sql`.
 
 ## First deploy (once)
 
-Run these from `worker\` in PowerShell. `npx wrangler@4` downloads Cloudflare's tool the first time.
+Run these from `worker\` in PowerShell. `npx.cmd wrangler@4` downloads Cloudflare's tool the first time.
+(`npx.cmd`, not `npx`: on a PC where PowerShell scripts are disabled, plain `npx` is blocked.)
 
 1. Sign in to Cloudflare (opens the browser):
    ```powershell
-   npx wrangler@4 login
+   npx.cmd wrangler@4 login
    ```
 2. Create the database and the file store, and paste the two ids they print into `wrangler.toml`
    (`database_id` and the KV `id`):
    ```powershell
-   npx wrangler@4 d1 create tob-feedback
-   npx wrangler@4 kv namespace create tob-feedback-files
+   npx.cmd wrangler@4 d1 create tob-feedback
+   npx.cmd wrangler@4 kv namespace create tob-feedback-files
    ```
 3. Create the tables:
    ```powershell
-   npx wrangler@4 d1 execute tob-feedback --remote --file=schema.sql
+   npx.cmd wrangler@4 d1 execute tob-feedback --remote --file=schema.sql
    ```
 4. A GitHub token for the Worker: github.com → Settings → Developer settings → Fine-grained tokens → Generate.
    Repository access: only `tlidpscalc/TorchOfBuilding`; permissions: **Issues: Read and write**, nothing else.
    Then store it, and an admin password of your choosing for the summary page, as Worker secrets (each command asks
    for the value; it is never written to a file):
    ```powershell
-   npx wrangler@4 secret put GITHUB_TOKEN
-   npx wrangler@4 secret put ADMIN_TOKEN
+   npx.cmd wrangler@4 secret put GITHUB_TOKEN
+   npx.cmd wrangler@4 secret put ADMIN_TOKEN
    ```
 5. Deploy:
    ```powershell
-   npx wrangler@4 deploy
+   npx.cmd wrangler@4 deploy
    ```
    It prints the address, `https://tob-feedback.<your-subdomain>.workers.dev`. Put it in `wrangler.toml` as
    `PUBLIC_URL` and deploy once more, so issue links point at it.
 6. Check it answers:
    ```powershell
-   Invoke-RestMethod https://tob-feedback.<your-subdomain>.workers.dev/v1/health
+   curl.exe https://tob-feedback.<your-subdomain>.workers.dev/v1/health
    ```
+   (`curl.exe`: Windows PowerShell 5.1's `Invoke-RestMethod` fails with "Could not create SSL/TLS secure channel".
+   A new subdomain's certificate can take a few minutes; until then the connection fails too.)
 
 ## The app side
 
@@ -58,18 +61,17 @@ The release build is configured with the address (an empty one hides the feature
 cmake --preset msvc -DTOB_FEEDBACK_URL=https://tob-feedback.<your-subdomain>.workers.dev
 ```
 
-The environment variable `TOB_FEEDBACK_URL` overrides it at run time (for `npx wrangler@4 dev`, or the window check's
+The environment variable `TOB_FEEDBACK_URL` overrides it at run time (for `npx.cmd wrangler@4 dev`, or the window check's
 stand-in server: `TOB_FEEDBACK_URL=http://127.0.0.1:47123`).
 
 ## Reading what came in
 
 ```powershell
-$h = @{ Authorization = "Bearer <your ADMIN_TOKEN>" }
-Invoke-RestMethod https://tob-feedback.<your-subdomain>.workers.dev/v1/admin/summary -Headers $h
+curl.exe -H "Authorization: Bearer <your ADMIN_TOKEN>" https://tob-feedback.<your-subdomain>.workers.dev/v1/admin/summary
 ```
 
 It lists the counts, the unsupported affix lines most players hit, what game imports could not read, and the most
-used skills and heroes. Anything else: `npx wrangler@4 d1 execute tob-feedback --remote --command "SELECT ..."`.
+used skills and heroes. Anything else: `npx.cmd wrangler@4 d1 execute tob-feedback --remote --command "SELECT ..."`.
 A shared build's file is in KV under `builds/<hash>.json`.
 
 ## Limits

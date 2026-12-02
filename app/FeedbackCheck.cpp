@@ -12,6 +12,9 @@
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTcpServer>
@@ -72,8 +75,21 @@ bool waitFor(const std::function<bool()>& done, int ms = 8000) {
 
 void checkFeedback(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines) {
     const QUrl url(feedback::endpoint());
-    if (url.isEmpty() || url.host() != "127.0.0.1") {
-        lines << "     feedback: not checked (run with TOB_FEEDBACK_URL=http://127.0.0.1:47123)";
+    if (url.isEmpty()) {
+        lines << "     feedback: off in this build (TOB_FEEDBACK_URL empty)";
+        return;
+    }
+    // The live Worker: only its health answer (Qt's TLS reaches it; nothing is sent or stored).
+    if (url.host() != "127.0.0.1") {
+        QNetworkAccessManager network;
+        QNetworkReply* reply = network.get(QNetworkRequest(QUrl(feedback::endpoint() + "/v1/health")));
+        waitFor([reply] { return reply->isFinished(); }, 20000);
+        const QByteArray body = reply->isFinished() ? reply->readAll() : QByteArray();
+        check(reply->error() == QNetworkReply::NoError && body.contains("\"ok\":true"),
+              "the live feedback Worker answers over HTTPS (" + url.host() + ")");
+        if (reply->error() != QNetworkReply::NoError) lines << "     " + reply->errorString();
+        reply->deleteLater();
+        lines << "     feedback: the dialog and uploads are checked with TOB_FEEDBACK_URL=http://127.0.0.1:47123";
         return;
     }
     StandIn server;
