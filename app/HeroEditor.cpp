@@ -229,9 +229,29 @@ QStringList HeroEditor::revivalModLines(const QString& line) {
 // 2026-11-20) and on Normal, Magic and Rare ones (owner, 2026-11-20: count them as 30%).
 double HeroEditor::revivalBoost(int rarity) { return rarity == 4 ? 1.6 : 1.3; }
 
+namespace {
+// The game's base stat table (memory_base_stats.json): tlidb text -> per rarity, the value at level 1 .. cap.
+nlohmann::json& baseStatTable() {
+    static nlohmann::json table = nlohmann::json::object();
+    return table;
+}
+} // namespace
+
+void HeroEditor::setBaseStatTable(const nlohmann::json& table) {
+    baseStatTable() = table.is_object() ? table : nlohmann::json::object();
+}
+
+// The game's table when it has the stat (2026-12-02: it matches the owner's 22 in-game readings, rounded to whole
+// numbers as the game shows them), else the curve below.
 double HeroEditor::baseStatValue(const std::string& statText, int rarity, int level) {
     rarity = std::clamp(rarity, 0, 4);
     level = std::clamp(level, 1, kCap[rarity]);
+    if (const auto& table = baseStatTable(); table.contains(statText)) {
+        const auto& rows = table[statText];
+        if (rows.is_array() && rarity < static_cast<int>(rows.size()) && rows[rarity].is_array() &&
+            level <= static_cast<int>(rows[rarity].size()) && rows[rarity][level - 1].is_number())
+            return std::floor(rows[rarity][level - 1].get<double>() + 0.5);
+    }
     const double curve = kStart[rarity] + (kMax[rarity] - kStart[rarity]) * (level - 1) / (kCap[rarity] - 1);
     static const QRegularExpression number(QStringLiteral("\\d+(?:\\.\\d+)?"));
     const QString text = qs(statText);
@@ -244,6 +264,7 @@ double HeroEditor::baseStatValue(const std::string& statText, int rarity, int le
 
 HeroEditor::HeroEditor(const nlohmann::json& traitData, const nlohmann::json& crafting, QWidget* parent)
     : QWidget(parent), traitData_(traitData), crafting_(crafting) {
+    setBaseStatTable(crafting_.value("memory_base_stats", nlohmann::json::object()));
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 

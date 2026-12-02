@@ -115,6 +115,34 @@ void checkMemoryScaling() {
           "Memory Revival: +60% Ultimate, +30% Epic and below base affix");
 }
 
+// Hero Memory base stats against the owner's in-game readings, from the game's table (memory_base_stats.json) and
+// from the curve the Hero tab falls back on without it; then a value only the table has.
+void checkBaseStats(const nlohmann::json& table) {
+    struct Reading { const char* stat; int rarity; int level; double value; };
+    for (const bool withTable : {true, false}) {
+        HeroEditor::setBaseStatTable(withTable ? table : nlohmann::json::object());
+        const std::string from = withTable ? " (table)" : " (curve)";
+        for (const Reading& r : {Reading{"+90 Intelligence", 4, 50, 110}, Reading{"+90 Intelligence", 4, 21, 67},
+                                 Reading{"+90 Intelligence", 4, 10, 50}, Reading{"+90 Intelligence", 4, 1, 37},
+                                 Reading{"+90 Intelligence", 3, 20, 59}, Reading{"+90 Intelligence", 3, 40, 90},
+                                 Reading{"+90 Intelligence", 2, 12, 41}, Reading{"+90 Intelligence", 2, 30, 70},
+                                 Reading{"+90 Intelligence", 1, 1, 17}, Reading{"+90 Intelligence", 1, 20, 50},
+                                 Reading{"+90 Intelligence", 0, 5, 19}, Reading{"+90 Intelligence", 0, 10, 30},
+                                 Reading{"+330 Max Life", 4, 50, 403}, Reading{"+525 Max Energy Shield", 4, 50, 642},
+                                 Reading{"+180 Max Mana", 4, 50, 220}, Reading{"+4320 Armor", 4, 50, 5280},
+                                 Reading{"+36% Cast Speed", 4, 50, 44}, Reading{"+30% Movement Speed", 4, 50, 30},
+                                 Reading{"+30% Movement Speed", 3, 40, 25}, Reading{"+90% damage", 4, 50, 132},
+                                 Reading{"+90% damage", 3, 40, 108}, Reading{"+90% Minion Damage", 4, 50, 132}}) {
+            const double v = HeroEditor::baseStatValue(r.stat, r.rarity, r.level);
+            check(v == r.value, std::string(r.stat) + " rarity " + std::to_string(r.rarity) + " level " +
+                                    std::to_string(r.level) + " = " + std::to_string(static_cast<int>(v)) + from);
+        }
+    }
+    HeroEditor::setBaseStatTable(table);
+    // The curve reads 371 here; the game's table has 370.
+    check(HeroEditor::baseStatValue("+330 Max Life", 4, 44) == 370, "Ultimate Max Life at level 44 = 370 (table)");
+}
+
 // The game pictures (data/icons) are the game's art and kept out of git, so a git worktree has none: TOB_ICON_DIR
 // names the folder to read them from instead (tools\check.ps1 -Full passes the main checkout's; owner, 2026-11-09).
 // The picture checks run where the scraper's "images" are (icons/talents) and are skipped with a note elsewhere.
@@ -1425,6 +1453,7 @@ int main(int argc, char* argv[]) {
                    std::filesystem::exists(json / "item_ids.json") ? readJson(json / "item_ids.json") : nlohmann::json()};
     data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
     data.crafting["hero_tree_layouts_owner"] = readJson(json / "hero_tree_layouts_owner.json");
+    data.crafting["memory_base_stats"] = readJson(json / "memory_base_stats.json");
     if (data.itemIds.is_object()) data.itemIds["heroes"] = readJson(json / "hero_ids_owner.json").value("heroes", nlohmann::json::object());
 
     // Game pictures (scraper "images", not in git): checked only where they were downloaded (loadPictures).
@@ -3243,23 +3272,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // Hero Memory base stats against the owner's in-game readings.
-    struct Reading { const char* stat; int rarity; int level; double value; };
-    for (const Reading& r : {Reading{"+90 Intelligence", 4, 50, 110}, Reading{"+90 Intelligence", 4, 21, 67},
-                             Reading{"+90 Intelligence", 4, 10, 50}, Reading{"+90 Intelligence", 4, 1, 37},
-                             Reading{"+90 Intelligence", 3, 20, 59}, Reading{"+90 Intelligence", 3, 40, 90},
-                             Reading{"+90 Intelligence", 2, 12, 41}, Reading{"+90 Intelligence", 2, 30, 70},
-                             Reading{"+90 Intelligence", 1, 1, 17}, Reading{"+90 Intelligence", 1, 20, 50},
-                             Reading{"+90 Intelligence", 0, 5, 19}, Reading{"+90 Intelligence", 0, 10, 30},
-                             Reading{"+330 Max Life", 4, 50, 403}, Reading{"+525 Max Energy Shield", 4, 50, 642},
-                             Reading{"+180 Max Mana", 4, 50, 220}, Reading{"+4320 Armor", 4, 50, 5280},
-                             Reading{"+36% Cast Speed", 4, 50, 44}, Reading{"+30% Movement Speed", 4, 50, 30},
-                             Reading{"+30% Movement Speed", 3, 40, 25}, Reading{"+90% damage", 4, 50, 132},
-                             Reading{"+90% damage", 3, 40, 108}, Reading{"+90% Minion Damage", 4, 50, 132}}) {
-        const double v = HeroEditor::baseStatValue(r.stat, r.rarity, r.level);
-        check(v == r.value, std::string(r.stat) + " rarity " + std::to_string(r.rarity) + " level " +
-                                std::to_string(r.level) + " = " + std::to_string(static_cast<int>(v)));
-    }
+    checkBaseStats(data.crafting["memory_base_stats"]);
 
     // The Hero tab keeps an older build's traits and memories (custom lines, trait level 3).
     nlohmann::json heroBuild = readJson(dataDir / "builds" / "youga_ultimate_one.json");

@@ -80,8 +80,11 @@ public:
     // when it matches the boosted value and not the plain one.
     void refreshMemoryLines();
 
-    // Base stat value of a memory: the attribute curve for its rarity and level, scaled to the stat.
+    // Base stat value of a memory for its rarity and level: the game's table (setBaseStatTable) when it has the
+    // stat, else the attribute curve scaled to the stat.
     static double baseStatValue(const std::string& statText, int rarity, int level);
+    // memory_base_stats.json (crafting["memory_base_stats"]); the constructor sets it from the crafting data.
+    static void setBaseStatTable(const nlohmann::json& table);
     // What Memory Revival multiplies a memory's base stat by, for its rarity (1.6 Ultimate, 1.3 the others).
     static double revivalBoost(int rarity);
 

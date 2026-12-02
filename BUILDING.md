@@ -46,5 +46,9 @@ python tlidb_scraper.py skills                 # all active skills
 python tlidb_scraper.py icons                  # the skill and item pictures
 ```
 
+One table comes from elsewhere: `data/json/memory_base_stats.json` (Hero Memory base stats by rarity and level) is
+made from the game tables of [tli-dps-calc](https://github.com/SheF1k/tli-dps-calc) (CC0) with
+`python tools/scraper/memory_base_stats.py <tli-dps-calc>/data/derived/memories.json`.
+
 Requests are spaced at least 1 s apart (default 2 s) and every page is cached in `data/raw/`, so re-running only
 re-parses. Use `--refresh` at the start of a new season.

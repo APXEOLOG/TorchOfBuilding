@@ -549,10 +549,11 @@ nlohmann::json emptyBuild() {
 
 } // namespace
 
-// The owner's hand-kept tables the Hero page reads with the crafting data: Hero Memory tiers seen in game that tlidb
-// lacks, and where the game draws linked trait trees (from the owner's screenshots).
+// The tables the Hero page reads with the crafting data besides tlidb's: the owner's hand-kept Hero Memory tiers seen
+// in game that tlidb lacks and where the game draws linked trait trees (from the owner's screenshots), and the game's
+// Hero Memory base stat values by rarity and level (tools/scraper/memory_base_stats.py).
 static void addOwnerTables(nlohmann::json& crafting, const QDir& json) {
-    for (const char* name : {"memory_tiers_owner", "hero_tree_layouts_owner"})
+    for (const char* name : {"memory_tiers_owner", "hero_tree_layouts_owner", "memory_base_stats"})
         if (const QString file = json.filePath(QString(name) + ".json"); QFile::exists(file)) crafting[name] = readJsonFile(file);
 }
 
