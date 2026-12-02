@@ -137,7 +137,8 @@ void unpack(QObject* context, const QString& zip, const QString& folder, const Q
         const QString root = packageRoot(folder);
         if (status != QProcess::NormalExit || code != 0 || root.isEmpty())
             return done(false, {}, "could not unpack the download (" + QString::fromLocal8Bit(tar->readAllStandardError()).trimmed() + ")");
-        done(true, writeSwapScript(root, install, QCoreApplication::applicationPid()), {});
+        done(true, writeSwapScript(root, install, QCoreApplication::applicationPid(),
+                                   QFileInfo(QCoreApplication::applicationFilePath()).fileName()), {});
     });
     const QString system = qEnvironmentVariable("SystemRoot", "C:\\Windows");
     tar->start(QDir(system).filePath("System32/tar.exe"), {"-xf", QDir::toNativeSeparators(zip), "-C", QDir::toNativeSeparators(folder)});
@@ -232,7 +233,7 @@ void prepare(QObject* context, const Release& release, const QString& install, P
     });
 }
 
-QString writeSwapScript(const QString& from, const QString& install, qint64 pid) {
+QString writeSwapScript(const QString& from, const QString& install, qint64 pid, const QString& image) {
     const QString script = QDir(QFileInfo(from).absolutePath()).filePath("apply_update.cmd");
     const QString src = QDir::toNativeSeparators(QDir(from).absolutePath());
     const QString dst = QDir::toNativeSeparators(QDir(install).absolutePath());
@@ -242,17 +243,18 @@ QString writeSwapScript(const QString& from, const QString& install, qint64 pid)
         "setlocal\r\n"
         "set \"LOG=%~dp0update.log\"\r\n"
         "echo Updating TorchOfBuilding in \"%2\" > \"%LOG%\"\r\n"
-        // Wait for the app (process %3) to close; ping as a one-second sleep (timeout needs a console).
+        // Wait for the app (process %3, %5) to close; ping as a one-second sleep (timeout needs a console).
         ":wait\r\n"
-        "tasklist /FI \"PID eq %3\" /NH 2>nul | find \" %3 \" >nul\r\n"
+        "tasklist /FI \"PID eq %3\" /FI \"IMAGENAME eq %5\" /NH 2>nul | find \" %3 \" >nul\r\n"
         "if not errorlevel 1 (ping -n 2 127.0.0.1 >nul & goto wait)\r\n"
-        // Copy the new files over the old ones; files the player made stay (no /MIR). Below 8 is success.
-        "robocopy \"%1\" \"%2\" /E /R:10 /W:1 /NP /NFL /NDL >> \"%LOG%\"\r\n"
+        // Copy the new files over the old ones; files the player made stay (no /MIR). /IS /IT: every file is copied, even
+        // one robocopy would call the same (equal size and time) and skip. Below 8 is success.
+        "robocopy \"%1\" \"%2\" /E /IS /IT /R:10 /W:1 /NP /NFL /NDL >> \"%LOG%\"\r\n"
         "if errorlevel 8 (echo FAILED >> \"%LOG%\" & goto end)\r\n"
         "echo OK >> \"%LOG%\"\r\n"
         "if exist \"%4\" start \"\" \"%4\"\r\n"
         ":end\r\n"
-        "endlocal\r\n").arg(src, dst, QString::number(pid), exe);
+        "endlocal\r\n").arg(src, dst, QString::number(pid), exe, image);
     QFile f(script);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(text.toLocal8Bit());
     return script;

@@ -152,24 +152,27 @@ void checkDownload(QWidget& w, const std::function<void(bool, const QString&)>& 
 }
 
 // The hand-over script on a scratch install: waits for a process that has ended, copies, keeps the player's files.
-void checkSwap(const std::function<void(bool, const QString&)>& check, const QString& scratch) {
+void checkSwap(const std::function<void(bool, const QString&)>& check, const QString& scratch, QStringList& lines) {
     const QString from = QDir(scratch).filePath("swap/new"), install = QDir(scratch).filePath("swap/install");
     writeFile(from + "/data/new.txt", "new");
     writeFile(from + "/data/builds/example.json", "new example");
     writeFile(install + "/data/builds/example.json", "old example");
     writeFile(install + "/data/builds/mine.json", "the player's own");
+    // A program the script itself never runs (it runs cmd, tasklist, find, ping and robocopy).
     QProcess ended;
-    ended.start(qEnvironmentVariable("ComSpec", "cmd.exe"), {"/c", "exit"});
+    ended.start(QDir(qEnvironmentVariable("SystemRoot", "C:\Windows")).filePath("System32/hostname.exe"));
     ended.waitForStarted();
     const qint64 pid = ended.processId();
     ended.waitForFinished();
-    const QString script = updater::writeSwapScript(from, install, pid);
+    const QString script = updater::writeSwapScript(from, install, pid, "hostname.exe");
     const int code = runCmd(qEnvironmentVariable("ComSpec", "cmd.exe"), {"/c", QDir::toNativeSeparators(script)});
     const QByteArray log = readFile(QDir(QFileInfo(script).absolutePath()).filePath("update.log"));
     check(code == 0 && log.contains("OK") && readFile(install + "/data/new.txt") == "new" &&
               readFile(install + "/data/builds/example.json") == "new example" &&
               readFile(install + "/data/builds/mine.json") == "the player's own",
           "the hand-over copies the new files over the old ones and keeps the player's own");
+    if (code != 0 || !log.contains("OK"))
+        lines << QString("     hand-over exit %1, log: %2").arg(code).arg(QString::fromLocal8Bit(log).simplified().left(400));
 }
 
 } // namespace
@@ -181,7 +184,7 @@ void checkUpdates(QWidget& w, const std::function<void(bool, const QString&)>& c
     checkVersions(check);
     QTemporaryDir scratch;
     checkDownload(w, check, scratch.path());
-    checkSwap(check, scratch.path());
+    checkSwap(check, scratch.path(), lines);
 
     auto* mw = qobject_cast<MainWindow*>(&w);
     auto* edit = w.findChild<QTabWidget*>("editTabs");

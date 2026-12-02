@@ -20,6 +20,8 @@ Builds
   the bar above the results panel (Ctrl+Tab, Ctrl+1..9). Inventories, slates, level and dummy records are shared.
 - Crafter: Undo. Imported items of item level 86-99 keep their T1 affixes.
 - Support picker: tiles re-sort as their DPS changes come in.
+- Pactspirit page: right-click switches each slot of an Undetermined Fate (and the empty slot's own +6% damage) on
+  or off by itself, and a node's hover shows what that node alone is worth, not its whole chain.
 - A skill and its Precise version (Focus Buff and Precise: Focus Buff, Cruelty and Precise: Cruelty, ...) cannot
   be on together: the editors offer one or the other, and a build with both counts only one.
 

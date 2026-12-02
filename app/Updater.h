@@ -39,9 +39,10 @@ using Prepared = std::function<void(bool ok, const QString& script, const QStrin
 void prepare(QObject* context, const Release& release, const QString& install, Prepared done,
              std::function<void(qint64 got, qint64 total)> progress = {});
 
-// The hand-over script: waits for process `pid` to end, copies `from` over `install`, starts TorchOfBuilding.exe
-// there if it has one, and leaves a log next to itself.
-QString writeSwapScript(const QString& from, const QString& install, qint64 pid);
+// The hand-over script: waits for process `pid` running `image` (its exe's file name) to end, copies `from` over
+// `install`, starts TorchOfBuilding.exe there if it has one, and leaves a log next to itself. Both the id and the name
+// are matched: Windows reuses a process id as soon as it is free.
+QString writeSwapScript(const QString& from, const QString& install, qint64 pid, const QString& image);
 
 // Settings: the check on start, and a version the player chose to skip.
 bool checkOnStart();
