@@ -13,3 +13,11 @@ __pycache__/
 
 # Skill icons (scraper "icons"): the game's art, not committed
 data/icons/
+
+# Internal notes: kept on disk, not published
+CLAUDE.md
+OVERNIGHT_REPORT.md
+docs/overnight/
+docs/review/
+docs/feedback/
+docs/mechanics/

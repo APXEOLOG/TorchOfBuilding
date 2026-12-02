@@ -66,3 +66,8 @@ python tlidb_scraper.py skills                 # all active skills
 
 Requests are spaced at least 1 s apart (default 2 s) and every page is cached in `data/raw/`,
 so re-running only re-parses. Use `--refresh` at the start of a new season.
+
+## License
+
+TorchOfBuilding is free software under the [GNU General Public License v3.0](LICENSE).
+Torchlight Infinite and its art belong to their owners; this is a fan-made tool, not affiliated with XD.
