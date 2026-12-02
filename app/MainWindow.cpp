@@ -17,6 +17,7 @@
 #include "UpgradesPage.h"
 #include "LoadoutBar.h"
 #include "DefenceGlance.h"
+#include "Feedback.h"
 #include "GameLog.h"
 
 #include "tob/ModParser.h"
@@ -687,6 +688,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                            "the developer and publisher of Torchlight Infinite. Torchlight Infinite, its names and its art "
                            "belong to XD Inc.</p>");
     });
+    addFeedbackMenus(settingsMenu, help);   // Report a bug, build sharing (MainWindowFeedback.cpp)
 
     recalcTimer_ = new QTimer(this);
     recalcTimer_->setSingleShot(true);
@@ -919,6 +921,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     if (autosave.is_object() && autosave.contains("build") && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
         (qEnvironmentVariableIsEmpty("TOB_UITEST") || qEnvironmentVariableIsSet("TOB_UITEST_RECOVER")))
         QTimer::singleShot(0, this, [this, autosave] { offerRecovery(autosave); });
+    startFeedback();
 }
 
 void MainWindow::showTextFile(const QString& file, const QString& title) {
@@ -952,6 +955,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     event->accept();
+    feedback::markRunning(false);   // a clean exit: no crash report offered next time
     // A talent, Pactspirit or inventory slate hover's DPS work uses the game data.
     if (talentEditor_) talentEditor_->waitForDps();
     if (pactEditor_) pactEditor_->waitForDps();
@@ -1300,6 +1304,7 @@ void MainWindow::openGameImport() {
     const nlohmann::json before = committed_;
     const std::size_t undoSize = undo_.size();
     QString imported, failed, checkList;
+    QStringList importNotes;   // what could not be read, for an opted-in upload
     int checkCount = 0;
     for (GamePart part : parts) {
         const auto info = std::ranges::find_if(kGameParts, [part](const auto& p) { return p.first == static_cast<int>(part); });
@@ -1318,8 +1323,10 @@ void MainWindow::openGameImport() {
         }
         if (r.done.isEmpty()) {
             failed += "<li><b>" + tab + ":</b> " + r.failure.toHtmlEscaped() + "</li>";
+            importNotes << tab + ": " + r.failure;
             continue;
         }
+        for (const QString& c : r.checks) importNotes << tab + ": " + c;
         imported += "<li><b>" + tab + ":</b> " + r.done.join(", ").toHtmlEscaped() + "</li>";
         showImportBanner(part, r.checks);
         for (const QString& c : r.checks) checkList += "<li>" + tab + ": " + c.toHtmlEscaped() + "</li>";
@@ -1333,6 +1340,7 @@ void MainWindow::openGameImport() {
         setDirty(true);
     }
     updateHistoryActions();
+    if (!imported.isEmpty()) shareCurrentBuild(importNotes, &text);
 
     QString message;
     if (checkCount > 0)
@@ -1425,6 +1433,7 @@ bool MainWindow::saveBuild() {
     saved_ = build_;
     setDirty(false);
     addRecent(buildPath_);
+    shareCurrentBuild();   // only when the player opted in
     return true;
 }
 
@@ -1692,6 +1701,7 @@ void MainWindow::openAdvancedDummy() {
 
 void MainWindow::calculateBuild() {
     SkillDpsResult r;
+    headlineDps_ = 0.0;
     QElapsedTimer clock;
     clock.start();
     try {
@@ -1768,6 +1778,7 @@ void MainWindow::calculateBuild() {
     for (const FullDpsPart& part : full.parts)
         addEntry(QString::fromStdString(part.skill) + (part.main ? " (main skill)" : ""), part.dps, part.result);
     const bool withOthers = entries.size() > 1;
+    headlineDps_ = withOthers && !full.parts.empty() ? full.dps : r.dps;
     if (withOthers) {
         out += QString("<p style='color:%1; font-size:large; margin-bottom:0'>Full DPS (%2 skills)</p>").arg(muted).arg(entries.size());
         out += QString("<p style='font-size:xx-large; font-weight:bold; margin-top:2px'>%1 <span style='color:%2; "

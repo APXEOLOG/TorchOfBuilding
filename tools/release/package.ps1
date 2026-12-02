@@ -2,7 +2,7 @@
 # Run from a VS Developer PowerShell after: cmake --preset msvc; cmake --build --preset msvc-release --target TorchOfBuilding
 # -StartBuild <build.json>: the package also ships that build and opens on it (data\start_build.txt names it); without
 # it the app starts on a fresh build.
-param([string]$Version = "0.9.3-alpha", [string]$StartBuild = "")
+param([string]$Version = "0.10.0-alpha", [string]$StartBuild = "")
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\.."

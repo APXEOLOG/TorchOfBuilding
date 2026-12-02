@@ -645,6 +645,14 @@ TEST_CASE("Flame Jet's Fire Bombs, Storm Field's Currents targets, Nether Grasp,
     CHECK(jet.castsPerSecond == Approx(2.0));
     CHECK(field.castsPerSecond == Approx(1.0));
     CHECK(jet.hitDps / field.hitDps == Approx(210.0 * 2 / (100.0 * 1.06)));
+    // Flame Jet's supports (owner, 2026-12-02): Eruption Interval x (1 + bonus); Furnace's "+2 erupted Fire Bomb(s)"
+    // all hit (10 + 4 x 100); Scorched Earth's interval no longer shortened by Cast Speed.
+    CHECK(skillWith("Test Jet", {"+48% Eruption Interval for the supported skill"}).castsPerSecond == Approx(2.0 / 1.48));
+    CHECK(skillWith("Test Jet", {"-30% Eruption Interval for the supported skill"}).castsPerSecond == Approx(2.0 / 0.7));
+    CHECK(skillWith("Test Jet", {"+2 erupted Fire Bomb(s) for the supported skill"}).hitDps == Approx(jet.hitDps * 410.0 / 210.0));
+    CHECK(skillWith("Test Jet", {"+50% Cast Speed"}).castsPerSecond == Approx(3.0));
+    CHECK(skillWith("Test Jet", {"+50% Cast Speed", "The supported skill's Eruption Interval is no longer affected by Cast Speed"})
+              .castsPerSecond == Approx(2.0));
     // 3 targets: the Thunderstrike joins (100 + 200) and +9%; the boost stops at 8 targets.
     CHECK(skillWith("Test Field", {}, {{"currents targets", 3}}).hitDps == Approx(field.hitDps * 3 * 1.09 / 1.06));
     CHECK(skillWith("Test Field", {}, {{"currents targets", 12}}).hitDps == Approx(field.hitDps * 3 * 1.24 / 1.06));

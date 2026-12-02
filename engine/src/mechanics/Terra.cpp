@@ -125,14 +125,15 @@ void CalcContext::terra() {
 // Barrage skills (Fallen Star) also take Barrage Wave Interval (owner); Nether Grasp's interval is fixed (owner).
 void CalcContext::eruptions() {
     if (s.terra.eruptionInterval > 0.0) {
-        const double speedFactor =
-            s.terra.eruptionFixed ? 1.0 : (1.0 + castInc / 100.0) * (s.terra.eruptionMoreCastSpeed ? castMore : 1.0);
-        double interval = s.terra.eruptionInterval;
+        // Flame Jet (owner, 2026-12-02): "Eruption Interval" bonuses x (1 + bonus); Scorched Earth fixes it against Cast Speed.
+        const bool fixed = s.terra.eruptionFixed || flagSet("EruptionNoCastSpeed");
+        const double speedFactor = fixed ? 1.0 : (1.0 + castInc / 100.0) * (s.terra.eruptionMoreCastSpeed ? castMore : 1.0);
+        double interval = s.terra.eruptionInterval * std::max(0.0, 1.0 + db.sum(ModType::Increased, {"EruptionInterval"}, ctx) / 100.0);
         if (s.tags & bit(SkillTag::Barrage))
             interval *= std::max(0.0, 1.0 + db.sum(ModType::Increased, {"BarrageWaveInterval"}, ctx) / 100.0);
         r.castsPerSecond = interval > 0.0 ? std::min(kMaxActionsPerSecond, speedFactor / interval) : kMaxActionsPerSecond;
         r.breakdown.add("Speed", std::format("Erupts every {:.3g} s{}: {:.3g} per second", interval,
-                                             s.terra.eruptionFixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
+                                             fixed ? "" : ", shortened by Cast Speed", r.castsPerSecond));
     }
 }
 

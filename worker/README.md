@@ -1,0 +1,78 @@
+# Feedback Worker
+
+The small Cloudflare service behind the app's **Help → Report a bug** and its opt-in build sharing
+([PRIVACY.md](../PRIVACY.md) says what is sent). It turns reports into GitHub issues with its own token, so no
+secret ships in the app, and keeps shared builds in Cloudflare D1 (counts) and KV (files). Free plan, no card.
+
+## Test
+
+```powershell
+cd worker
+npm test
+```
+
+No packages to install: the tests run the Worker against Node's built-in SQLite with the real `schema.sql`.
+
+## First deploy (once)
+
+Run these from `worker\` in PowerShell. `npx wrangler@4` downloads Cloudflare's tool the first time.
+
+1. Sign in to Cloudflare (opens the browser):
+   ```powershell
+   npx wrangler@4 login
+   ```
+2. Create the database and the file store, and paste the two ids they print into `wrangler.toml`
+   (`database_id` and the KV `id`):
+   ```powershell
+   npx wrangler@4 d1 create tob-feedback
+   npx wrangler@4 kv namespace create tob-feedback-files
+   ```
+3. Create the tables:
+   ```powershell
+   npx wrangler@4 d1 execute tob-feedback --remote --file=schema.sql
+   ```
+4. A GitHub token for the Worker: github.com → Settings → Developer settings → Fine-grained tokens → Generate.
+   Repository access: only `tlidpscalc/TorchOfBuilding`; permissions: **Issues: Read and write**, nothing else.
+   Then store it, and an admin password of your choosing for the summary page, as Worker secrets (each command asks
+   for the value; it is never written to a file):
+   ```powershell
+   npx wrangler@4 secret put GITHUB_TOKEN
+   npx wrangler@4 secret put ADMIN_TOKEN
+   ```
+5. Deploy:
+   ```powershell
+   npx wrangler@4 deploy
+   ```
+   It prints the address, `https://tob-feedback.<your-subdomain>.workers.dev`. Put it in `wrangler.toml` as
+   `PUBLIC_URL` and deploy once more, so issue links point at it.
+6. Check it answers:
+   ```powershell
+   Invoke-RestMethod https://tob-feedback.<your-subdomain>.workers.dev/v1/health
+   ```
+
+## The app side
+
+The release build is configured with the address (an empty one hides the features):
+
+```powershell
+cmake --preset msvc -DTOB_FEEDBACK_URL=https://tob-feedback.<your-subdomain>.workers.dev
+```
+
+The environment variable `TOB_FEEDBACK_URL` overrides it at run time (for `npx wrangler@4 dev`, or the window check's
+stand-in server: `TOB_FEEDBACK_URL=http://127.0.0.1:47123`).
+
+## Reading what came in
+
+```powershell
+$h = @{ Authorization = "Bearer <your ADMIN_TOKEN>" }
+Invoke-RestMethod https://tob-feedback.<your-subdomain>.workers.dev/v1/admin/summary -Headers $h
+```
+
+It lists the counts, the unsupported affix lines most players hit, what game imports could not read, and the most
+used skills and heroes. Anything else: `npx wrangler@4 d1 execute tob-feedback --remote --command "SELECT ..."`.
+A shared build's file is in KV under `builds/<hash>.json`.
+
+## Limits
+
+Per install: 5 reports and 200 build uploads a day, 10 requests a minute; 100 reports a day overall. Reports up to
+6 MB (a 4 MB screenshot), builds up to 2 MB.

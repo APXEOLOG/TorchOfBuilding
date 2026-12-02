@@ -1,0 +1,29 @@
+# TorchOfBuilding feedback Worker. Setup steps: worker/README.md.
+name = "tob-feedback"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# No request logs with IP addresses: the Worker logs only its own errors.
+[observability]
+enabled = false
+
+[vars]
+GITHUB_REPO = "tlidpscalc/TorchOfBuilding"
+# This Worker's own address (shown after the first deploy), for the file links in issues.
+PUBLIC_URL = "https://tob-feedback.REPLACE-WITH-YOUR-SUBDOMAIN.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tob-feedback"
+database_id = "REPLACE-WITH-THE-ID-FROM-wrangler-d1-create"
+
+# Report files and shared builds (KV: no payment card needed on the free plan, unlike R2).
+[[kv_namespaces]]
+binding = "FILES"
+id = "REPLACE-WITH-THE-ID-FROM-wrangler-kv-namespace-create"
+
+# At most 10 requests a minute per install id (on top of the daily caps in src/index.js).
+[[ratelimits]]
+name = "RATE"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }

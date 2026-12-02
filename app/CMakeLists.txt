@@ -1,7 +1,7 @@
 if(DEFINED ENV{QT_DIR})
     list(APPEND CMAKE_PREFIX_PATH "$ENV{QT_DIR}")
 endif()
-find_package(Qt6 6.5 QUIET COMPONENTS Widgets)
+find_package(Qt6 6.5 QUIET COMPONENTS Widgets Network)
 if(NOT Qt6_FOUND)
     message(WARNING "Qt6 not found: skipping the desktop app. Set QT_DIR / CMAKE_PREFIX_PATH or use -DTOB_BUILD_APP=OFF.")
     return()
@@ -97,14 +97,23 @@ add_library(tob_app_main OBJECT
     DefenceGlance.cpp
     DummyPage.h
     DummyPage.cpp
+    Feedback.h
+    Feedback.cpp
+    MainWindowFeedback.cpp
+    FeedbackCheck.h
+    FeedbackCheck.cpp
 )
-target_link_libraries(tob_app_main PUBLIC tob_app_ui)
+target_link_libraries(tob_app_main PUBLIC tob_app_ui Qt6::Network)
 target_precompile_headers(tob_app_main PRIVATE ${TOB_APP_PCH})
 if(WIN32)
     target_link_libraries(tob_app_main PUBLIC dwmapi)   # dark title bars
 endif()
 # Shown in the window title, so testers' screenshots say which build they used.
 target_compile_definitions(tob_app_main PRIVATE TOB_VERSION="${PROJECT_VERSION}-alpha")
+# The feedback Worker's address (worker/README.md): bug reports and opted-in build uploads. Empty hides those features
+# (dev builds); the release sets it, and the environment variable TOB_FEEDBACK_URL overrides it at run time.
+set(TOB_FEEDBACK_URL "" CACHE STRING "Address of the feedback Worker (https://...workers.dev)")
+target_compile_definitions(tob_app_main PRIVATE TOB_FEEDBACK_URL="${TOB_FEEDBACK_URL}")
 
 qt_add_executable(TorchOfBuilding)
 target_link_libraries(TorchOfBuilding PRIVATE tob_app_main)

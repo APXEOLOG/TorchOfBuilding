@@ -535,6 +535,8 @@ TOB_NOINLINE void addSkillCardAndDamageRules(std::vector<Rule>& r) {
                      }});
     // Barrage Wave Interval (Carpet Bombardment): owner, Fallen Star's comet waves come faster with it.
     r.push_back(qualifiedRule("(?:barrage )?wave interval", "BarrageWaveInterval", ModType::Increased));
+    // Eruption Interval (Flame Jet's Scorched Earth and Furnace; owner, 2026-12-02): the interval x (1 + bonus).
+    r.push_back(qualifiedRule("eruption interval", "EruptionInterval", ModType::Increased));
 
     // Steep Strike and Sweep Slash damage (owner, 2026-10-29): each "+X% additional" line is its own multiplier on
     // its form only (Icy Blade's explosions are part of the Steep Strike). Highest Glance has both, joined by ";".

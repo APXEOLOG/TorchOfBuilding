@@ -291,7 +291,8 @@ double CalcContext::baseAverage(const EvalContext& c) {
                  waveBurstFor(s.spellParts.empty() ? std::string("hit") : s.spellParts.front().name);
     for (const MainSkill::ExtraHit& e : s.extraHits)
         if (e.minTargets <= 0.0 || cfg.varOr("currents targets", 0.0) >= e.minTargets)
-            avg += e.count * rollAverage(e.min + addedMin, e.max + addedMax, c) * waveBurstFor(e.name);
+            avg += (e.count + (e.name == "Fire Bomb" ? std::max(0.0, base("EruptedFireBombs")) : 0.0)) *
+                   rollAverage(e.min + addedMin, e.max + addedMax, c) * waveBurstFor(e.name);
     return avg;
 }
 

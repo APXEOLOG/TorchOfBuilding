@@ -1,6 +1,43 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.10.0-alpha
+------------
+Public release
+- TorchOfBuilding is now open source under the GPL-3.0 (LICENSE.txt), with releases on GitHub.
+- This package opens on a fresh new build. Example builds are in data\builds (File -> Open).
+
+Builds
+- Build Loadouts: keep variations of one build (gear, skills, talents, hero, Config) and switch between them from
+  the bar above the results panel (Ctrl+Tab, Ctrl+1..9). Inventories, slates, level and dummy records are shared.
+- Crafter: Undo. Imported items of item level 86-99 keep their T1 affixes.
+- Support picker: tiles re-sort as their DPS changes come in.
+- A skill and its Precise version (Focus Buff and Precise: Focus Buff, Cruelty and Precise: Cruelty, ...) cannot
+  be on together: the editors offer one or the other, and a build with both counts only one.
+
+Damage
+- Blizzard: no cooldown, every wave a full hit, its Cold Damage taken reaches every skill. Freezing Point is cast
+  on its cooldown.
+- Every Barrage skill: each wave adds its bonus again (wave N deals 1 + bonus x (N - 1)). Avalanche, Numbing Cold
+  and Rockfall follow their own wave rules.
+- Thunder Slash: Steep Strikes from Multistrikes during Sweep Slash.
+- Flame Jet: Eruption Interval lines, Furnace's extra erupted Fire Bombs, and Scorched Earth's interval that Cast
+  Speed no longer shortens.
+- "additional Min / Max <type> Damage" reaches only damage that started as that type (before conversion).
+- Gale Slash: each attack part takes whole frames.
+- A skill cast only by a trigger cannot Multistrike and fills no Mercury Pts, but Realm of Mercury still affects it.
+- True Body's Numb: each application is its own stack group on a 1 s interval; triggered Shadows hit at the
+  trigger rate. Another Full DPS skill's Numbed stacks are kept.
+- Activation Media saved without a tier keep their trigger line.
+
+Dummy
+- Every Barrage wave lands at its own time and size. True Body and each Shadow roll their own crit, Double Damage
+  and damage range.
+- The Advanced Dummy's Debuff Timeline shows Numbed stacks kept up by another Full DPS skill.
+
+Affixes
+- More lines read: 29 lines with no DPS effect and 4 new wordings.
+
 0.9.3-alpha
 -----------
 Start

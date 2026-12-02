@@ -111,6 +111,13 @@ private:
     // The Sheet and Calcs of the skill picked above them: the main skill, or a skill ticked "Full DPS".
     void showSkillDetails();
     void showDpsRows(const tob::SkillDpsResult& shown);
+    // Feedback (MainWindowFeedback.cpp, Feedback.h): Help -> Report a bug, Settings -> Share builds, the first-start
+    // question and the crash report offer; an opted-in upload of the build as it is (with an import's notes).
+    void addFeedbackMenus(QMenu* settingsMenu, QMenu* help);
+    void startFeedback();
+    // After an import, `logText` (the log's last character) gives the in-game sheet to send along.
+    void shareCurrentBuild(const QStringList& logNotes = {}, const std::string* logText = nullptr);
+    double headlineDps_ = 0.0;   // the DPS panel's headline (Full DPS when shown), 0 with no main skill
 
     tob::GameData data_;
     CraftData craftData_;

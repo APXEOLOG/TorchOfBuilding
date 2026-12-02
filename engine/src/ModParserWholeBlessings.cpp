@@ -796,6 +796,15 @@ TOB_NOINLINE void addDesecrationAndRatingRules(std::vector<Rule>& r) {
         out.push_back(make(stat, ModType::Flag, 1.0));
         return true;
     };
+    // Flame Jet (owner, 2026-12-02): Furnace's "+2 erupted Fire Bomb(s)", every bomb on the dummy as the card's 2;
+    // Scorched Earth's "Eruption Interval is no longer affected by Cast Speed".
+    r.push_back(Rule{re(R"(^\+?(\d+) erupted fire bombs?(?:\(s\))?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("EruptedFireBombs", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^(?:the supported skill's )?eruption interval is no longer affected by cast speed$)"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("EruptionNoCastSpeed", out); }});
     // Blizzard's Drop Speed (owner, 2026-12-02): only how fast its waves fall, no DPS effect; it times them on the Dummy.
     r.push_back(Rule{re(R"(^this skill's drop speed is affected by cast speed, up to \+?100%, but never slower than base speed$)"),
                      [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("DropSpeedFromCastSpeed", out); }});
