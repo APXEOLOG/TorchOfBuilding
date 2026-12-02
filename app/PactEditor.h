@@ -41,10 +41,12 @@ class RollEditor;
 //
 // A branch's nodes can be deactivated, as in game: the active ones are the first along the chain from the portrait
 // (Micro, Micro, Medium, three times, then the major node); the Undetermined slot hangs off the major node. A
-// deactivated node and its Fate give nothing.
+// deactivated node and its Fate give nothing. While the major node is on, each extra Fate slot of an Undetermined Fate
+// (and the empty slot's own effect) is switched off and on by itself with a right-click (owner, 2026-12-02).
 //
 // Build file: "pactspirits" [{name, level, kind "pact", fates {node index: {name, values}}, undetermined
-// {variant, slots [{name, values}]}, active (nodes active along the chain, 0-10; left out: all 10), lines}];
+// {variant, slots [{name, values}]}, undetermined_off (extra slots switched off, 0-4, and -1 for the empty slot's
+// own effect; left out: none), active (nodes active along the chain, 0-10; left out: all 10), lines}];
 // "lines" is what the engine reads. Entries without kind keep
 // their lines as written (older build files).
 class PactEditor : public QWidget {
@@ -79,7 +81,8 @@ public:
     // page lets you pick shows how much the build's DPS changes if it were taken or dropped. The cards show at once
     // and their DPS lines come from a worker thread. Below, those lines worked out here, one per row, plain (empty
     // when there is nothing to compare): a place on the board (a Pactspirit removed, a node deactivated or
-    // activated with its chain, a Fate taken out, the Undetermined Fate removed); and, for the selected place, a
+    // activated alone, never with its chain (owner, 2026-12-02), a Fate taken out, the Undetermined Fate removed); and,
+    // for the selected place, a
     // Pactspirit put on its portrait, a Fate put in its slot (empty: the slot emptied), a level, an Undetermined Fate.
     void setDpsFunction(std::function<double(const nlohmann::json&)> dps);
     QString placeDpsText(const Pick& pick) const;

@@ -85,9 +85,37 @@ constexpr int kMajorStep = 9;
 int chainStep(int node) { return static_cast<int>(std::find(kPathOrder, kPathOrder + 9, node) - kPathOrder); }
 // How many nodes along the chain are active (the first ones; owner, 2026-11-07, from the game's page).
 int activeSteps(const nlohmann::json& p) { return std::clamp(p.value("active", kChainSteps), 0, kChainSteps); }
-bool nodeActive(const nlohmann::json& p, int node) { return chainStep(node) < activeSteps(p); }
+// "alone_step" (the hover's variants only, never in a saved build): one step switched by itself, so a hover can show
+// what that node alone gives (owner, 2026-12-02: each node's own DPS, not the chain's).
+int aloneStep(const nlohmann::json& p) { return p.value("alone_step", -1); }
+bool nodeActive(const nlohmann::json& p, int node) { return (chainStep(node) < activeSteps(p)) != (aloneStep(p) == chainStep(node)); }
 // The Undetermined slot hangs off the major node: off with it.
 bool majorActive(const nlohmann::json& p) { return kMajorStep < activeSteps(p); }
+// The Undetermined Fate's nodes switched off by themselves while the major node is on (owner, 2026-12-02):
+// "undetermined_off" holds 0-4 for an extra Fate slot and -1 for the empty slot's own effect (+6% damage). An
+// Undetermined Fate itself has no effect of its own (it opens the slots), so only its slots switch.
+bool undeterminedOff(const nlohmann::json& p, int node) {
+    for (const auto& n : p.value("undetermined_off", nlohmann::json::array()))
+        if (n.is_number_integer() && n.get<int>() == node) return true;
+    return false;
+}
+bool undeterminedActive(const nlohmann::json& p, int node) { return majorActive(p) && !undeterminedOff(p, node); }
+void switchUndetermined(nlohmann::json& p, int node) {
+    nlohmann::json off = nlohmann::json::array();
+    for (const auto& n : p.value("undetermined_off", nlohmann::json::array()))
+        if (n.is_number_integer() && n.get<int>() != node) off.push_back(n);
+    if (!undeterminedOff(p, node)) off.push_back(node);
+    if (off.empty()) p.erase("undetermined_off");
+    else p["undetermined_off"] = off;
+}
+// A new Undetermined Fate (or none): its slots start on; the empty slot's switch stays.
+void setVariant(nlohmann::json& p, const QString& variant) {
+    if (variant.isEmpty()) p.erase("undetermined");
+    else p["undetermined"] = {{"variant", variant.toStdString()}, {"slots", nlohmann::json::array()}};
+    const bool emptyOff = undeterminedOff(p, -1);
+    p.erase("undetermined_off");
+    if (emptyOff) p["undetermined_off"] = nlohmann::json::array({-1});
+}
 
 // Sums lines that differ only in their numbers ("+12% Attack Damage" twice is "+24% Attack Damage"); a line with no
 // number that comes more than once is shown once with its count. "additional" lines are separate multipliers
@@ -180,9 +208,9 @@ std::map<std::string, int> fateCounts(const nlohmann::json& build) {
         const nlohmann::json fates = p.value("fates", nlohmann::json::object());   // items() needs a living object
         for (const auto& [k, f] : fates.items())
             if (nodeActive(p, std::stoi(k))) ++counts[f.value("name", "")];
-        if (majorActive(p))
-            for (const auto& f : p.value("undetermined", nlohmann::json::object()).value("slots", nlohmann::json::array()))
-                if (f.is_object()) ++counts[f.value("name", "")];
+        const nlohmann::json openSlots = p.value("undetermined", nlohmann::json::object()).value("slots", nlohmann::json::array());
+        for (std::size_t e = 0; e < openSlots.size(); ++e)
+            if (openSlots[e].is_object() && undeterminedActive(p, static_cast<int>(e))) ++counts[openSlots[e].value("name", "")];
     }
     return counts;
 }
@@ -230,7 +258,7 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
         const auto& pact = pacts[p.value("name", "")];
         // Major node at the Pactspirit's level.
         const std::string level = std::to_string(std::clamp(p.value("level", 6), 1, 6));
-        if (majorActive(p)) addLines(major, pact["levels"].value(level, nlohmann::json::array()));
+        if (majorActive(p) != (aloneStep(p) == kMajorStep)) addLines(major, pact["levels"].value(level, nlohmann::json::array()));
         const auto nodes = branchNodes(pact);
         const auto chosen = p.value("fates", nlohmann::json::object());
         // The Undetermined Fate's slots are part of the branch (owner, 2026-11-01), and off with the major node.
@@ -239,9 +267,10 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
         std::vector<nlohmann::json> branchFates;
         for (const auto& [k, f] : chosen.items())
             if (nodeActive(p, std::stoi(k))) branchFates.push_back(f);
+        const nlohmann::json openSlots = und.value("slots", nlohmann::json::array());
         if (undetermined)
-            for (const auto& f : und.value("slots", nlohmann::json::array()))
-                if (f.is_object()) branchFates.push_back(f);
+            for (std::size_t e = 0; e < openSlots.size(); ++e)
+                if (openSlots[e].is_object() && undeterminedActive(p, static_cast<int>(e))) branchFates.push_back(openSlots[e]);
         double microBoost = 0.0;
         for (const auto& f : branchFates)
             for (const QString& l : fateLines(fates, f))
@@ -264,10 +293,12 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
             (i >= 6 ? medium : micro) << nodeLines[i];
         }
         if (majorActive(p)) {
-            if (!undetermined) undLines << kDefaultUndetermined;
-            else
-                for (const auto& f : und.value("slots", nlohmann::json::array()))
-                    if (f.is_object()) addFate(f, undLines);
+            if (!undetermined) {
+                if (undeterminedActive(p, -1)) undLines << kDefaultUndetermined;
+            } else {
+                for (std::size_t e = 0; e < openSlots.size(); ++e)
+                    if (openSlots[e].is_object() && undeterminedActive(p, static_cast<int>(e))) addFate(openSlots[e], undLines);
+            }
         }
         // The engine's order, as before: major node, the branch in tlidb order, the Undetermined slot.
         QStringList lines = major;
@@ -767,12 +798,15 @@ std::vector<std::pair<QPolygonF, PactBoard::Line>> PactBoard::lines() const {
         if (split < 0) split = static_cast<int>(branch.size()) - 1;
         if (split > 0) out.push_back({branch.mid(0, split + 1), Line::Active});
         if (split < branch.size() - 1) out.push_back({branch.mid(split), Line::Off});
-        QPolygonF extra;
-        extra << turned(kMajor, i) << turned(kUndetermined, i);
+        // The Undetermined slot's line, then one to each extra slot, each lit while its node is on.
         const nlohmann::json und = p.value("undetermined", nlohmann::json::object());
-        if (const Variant* v = variantNamed(und.value("variant", "")))
-            for (int e = 0; e < v->medium + v->micro; ++e) extra << turned(kExtras[e], i);
-        out.push_back({extra, majorActive(p) ? Line::Active : Line::Off});
+        const Variant* v = variantNamed(und.value("variant", ""));
+        const bool slotOn = v ? majorActive(p) : undeterminedActive(p, -1);
+        out.push_back({QPolygonF{turned(kMajor, i), turned(kUndetermined, i)}, slotOn ? Line::Active : Line::Off});
+        if (v)
+            for (int e = 0; e < v->medium + v->micro; ++e)
+                out.push_back({QPolygonF{e == 0 ? turned(kUndetermined, i) : turned(kExtras[e - 1], i), turned(kExtras[e], i)},
+                               undeterminedActive(p, e) ? Line::Active : Line::Off});
     }
     return out;
 }
@@ -877,8 +911,10 @@ std::vector<NodeView> PactBoard::views() const {
             slot.card = {"Undetermined Fate", "Undetermined slot", "Ultimate", fatePicture.isNull() ? slot.picture : fatePicture, adds, true};
         } else {
             slot.card = {"Undetermined slot", "Empty: its own effect", {}, slot.picture, {kDefaultUndetermined}};
+            if (majorActive(p))
+                slot.card.notes.push_back({QString("Right-click: ") + (undeterminedOff(p, -1) ? "activate it" : "deactivate it"), kNoteHint});
         }
-        if (!majorActive(p)) off(slot);
+        if (var ? !majorActive(p) : !undeterminedActive(p, -1)) off(slot);
         out.push_back(slot);
         if (!var) continue;
         const auto saved = und.value("slots", nlohmann::json::array());
@@ -894,7 +930,9 @@ std::vector<NodeView> PactBoard::views() const {
                 v.card.notes.push_back({"Click it, then pick a Fate", kNoteHint});
                 v.picture = pactNodeImage(name, 12 + e);
             }
-            if (!majorActive(p)) off(v);
+            if (majorActive(p))
+                v.card.notes.push_back({QString("Right-click: ") + (undeterminedOff(p, e) ? "activate it" : "deactivate it"), kNoteHint});
+            if (!undeterminedActive(p, e)) off(v);
             out.push_back(v);
         }
     }
@@ -1083,7 +1121,8 @@ QPoint PactBoard::pointOf(const PactEditor::Pick& pick) const {
 }
 
 // Left-click picks a place; right-click on a branch node or the major node switches the chain there: an active
-// node is deactivated with the ones after it, an inactive one activated with the ones before it (owner, 2026-11-08).
+// node is deactivated with the ones after it, an inactive one activated with the ones before it (owner, 2026-11-08);
+// on one of the Undetermined Fate's nodes it switches that node alone (owner, 2026-12-02).
 void PactBoard::mousePressEvent(QMouseEvent* e) {
     const auto all = views();
     const NodeView* v = at(e->position(), all);
@@ -1104,6 +1143,7 @@ void choosePact(nlohmann::json& p, const std::string& name) {
     const nlohmann::json old = p.value("kind", "") == "pact" ? p : nlohmann::json::object();
     p = {{"name", name}, {"kind", "pact"}, {"level", 6}, {"fates", old.value("fates", nlohmann::json::object())}};
     if (old.contains("undetermined")) p["undetermined"] = old["undetermined"];
+    if (old.contains("undetermined_off")) p["undetermined_off"] = old["undetermined_off"];
 }
 
 // The chain switched at a step, as a right-click does: an active step deactivated with the ones after it, an inactive
@@ -1467,9 +1507,15 @@ nlohmann::json& PactEditor::entry(int i) { return (*build_)["pactspirits"][i]; }
 const nlohmann::json& PactEditor::entry(int i) const { return (*build_)["pactspirits"][i]; }
 
 void PactEditor::toggleActive(const Pick& pick) {
-    if (!build_ || (pick.part != Part::Major && pick.part != Part::Node)) return;
+    if (!build_ || pick.part == Part::Portrait) return;
     const nlohmann::json& p = entry(pick.pact);
     if (p.value("kind", "") != "pact" || !pacts_.contains(p.value("name", ""))) return;
+    // The Undetermined Fate's nodes switch by themselves, while the major node is on; an Undetermined Fate has no
+    // effect of its own to switch.
+    const bool hasVariant = variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", "")) != nullptr;
+    if ((pick.part == Part::Undetermined || pick.part == Part::Extra) &&
+        (!majorActive(p) || (pick.part == Part::Undetermined) == hasVariant))
+        return;
     select(pick);
     detailsEdited(board_);
 }
@@ -1593,6 +1639,10 @@ void PactEditor::showDetails() {
     }
     if (chosen && (pick_.part == Part::Major || pick_.part == Part::Node) &&
         (pick_.part == Part::Major ? kMajorStep : chainStep(pick_.index)) >= activeSteps(p))
+        where += " (deactivated)";
+    if (chosen && ((pick_.part == Part::Extra && !undeterminedActive(p, pick_.index)) ||
+                   (pick_.part == Part::Undetermined && !variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", "")) &&
+                    !undeterminedActive(p, -1))))
         where += " (deactivated)";
     title_->setText(where);
     // The Pactspirit's lines by node kind, matching lines summed in each.
@@ -1725,13 +1775,13 @@ void PactEditor::detailsEdited(QObject* from) {
         if (pick_.part == Part::Node && p["fates"].contains(std::to_string(pick_.index)) &&
             p["fates"][std::to_string(pick_.index)].is_null())
             p["fates"].erase(std::to_string(pick_.index));
-    } else if (from == board_) {   // a right-click on the chain
-        switchChain(p, pick_.part == Part::Major ? kMajorStep : chainStep(pick_.index));
+    } else if (from == board_) {   // a right-click on the chain, or on one of the Undetermined Fate's nodes
+        if (pick_.part == Part::Undetermined) switchUndetermined(p, -1);
+        else if (pick_.part == Part::Extra) switchUndetermined(p, pick_.index);
+        else switchChain(p, pick_.part == Part::Major ? kMajorStep : chainStep(pick_.index));
     } else if (from == undetermined_) {
         const QString variant = undetermined_->currentData().toString();
-        if (variant.isEmpty()) p.erase("undetermined");
-        else if (p.value("undetermined", nlohmann::json::object()).value("variant", "") != variant.toStdString())
-            p["undetermined"] = {{"variant", variant.toStdString()}, {"slots", nlohmann::json::array()}};
+        if (p.value("undetermined", nlohmann::json::object()).value("variant", "") != variant.toStdString()) setVariant(p, variant);
     }
     finish();
     select(pick_);
@@ -1808,23 +1858,30 @@ DpsAsk PactEditor::placeAsk(const Pick& pick) const {
         break;
     case Part::Major:
         if (chosen)
-            a.add(majorActive(p) ? "Deactivating it: %1 DPS" : "Activating the whole chain: %1 DPS",
-                  [](nlohmann::json& e) { switchChain(e, kMajorStep); });
+            a.add(majorActive(p) ? "Deactivating this node alone: %1 DPS" : "Activating this node alone: %1 DPS",
+                  [](nlohmann::json& e) { e["alone_step"] = kMajorStep; });
         break;
     case Part::Node:
         if (chosen) {
             const bool on = nodeActive(p, pick.index);
-            a.add(on ? "Deactivating it and the nodes after it: %1 DPS" : "Activating the chain up to it: %1 DPS",
-                  [pick](nlohmann::json& e) { switchChain(e, chainStep(pick.index)); });
+            a.add(on ? "Deactivating this node alone: %1 DPS" : "Activating this node alone: %1 DPS",
+                  [pick](nlohmann::json& e) { e["alone_step"] = chainStep(pick.index); });
             if (on && !fateIn(p, pick).isEmpty()) a.add("Restoring the original node: %1 DPS", restore);
         }
         break;
     case Part::Undetermined:
         if (chosen && majorActive(p) && variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", "")))
-            a.add("Removing the Undetermined Fate: %1 DPS", [](nlohmann::json& e) { e.erase("undetermined"); });
+            a.add("Removing the Undetermined Fate: %1 DPS", [](nlohmann::json& e) { setVariant(e, {}); });
+        else if (chosen && majorActive(p))
+            a.add(undeterminedOff(p, -1) ? "Activating this node alone: %1 DPS" : "Deactivating this node alone: %1 DPS",
+                  [](nlohmann::json& e) { switchUndetermined(e, -1); });
         break;
     case Part::Extra:
-        if (chosen && majorActive(p) && !fateIn(p, pick).isEmpty()) a.add("Emptying the slot: %1 DPS", restore);
+        if (chosen && majorActive(p) && !fateIn(p, pick).isEmpty()) {
+            a.add(undeterminedOff(p, pick.index) ? "Activating this node alone: %1 DPS" : "Deactivating this node alone: %1 DPS",
+                  [pick](nlohmann::json& e) { switchUndetermined(e, pick.index); });
+            if (!undeterminedOff(p, pick.index)) a.add("Emptying the slot: %1 DPS", restore);
+        }
         break;
     }
     return a.ask;
@@ -1875,10 +1932,7 @@ DpsAsk PactEditor::variantAsk(const QString& variant) const {
     const Variant* now = variantNamed(p.value("undetermined", nlohmann::json::object()).value("variant", ""));
     if ((now ? QString(now->name) : QString()) == variant) return {};
     AskBuilder a{*build_, pick_.pact, {}, [this](int i, const auto& edit) { return withEntry(i, edit); }};
-    a.add("Choosing it: %1 DPS", [variant](nlohmann::json& e) {
-        if (variant.isEmpty()) e.erase("undetermined");
-        else e["undetermined"] = {{"variant", variant.toStdString()}, {"slots", nlohmann::json::array()}};
-    });
+    a.add("Choosing it: %1 DPS", [variant](nlohmann::json& e) { setVariant(e, variant); });
     return a.ask;
 }
 

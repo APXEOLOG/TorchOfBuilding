@@ -505,11 +505,13 @@ void checkPactDpsLines(const tob::GameData& game, const CraftData& data, const n
                 qPrintable(extraFate));
     const QStringList nodeLines = node.split('\n');
     check(portrait.startsWith("Removing this Pactspirit: -") && nodeLines.size() == 2 &&
-              nodeLines[0].startsWith("Deactivating it and the nodes after it: -") &&
+              nodeLines[0].startsWith("Deactivating this node alone: -") && !portrait.endsWith(nodeLines[0].section(':', 1)) &&
               nodeLines[1].startsWith("Restoring the original node: ") && nodeLines[1] == restore &&
-              later.startsWith("Deactivating it and the nodes after it: ") && !later.contains('\n') &&
-              major.startsWith("Deactivating it: ") && noUndetermined.isEmpty(),
-          "Pactspirit hovers: removing a Pactspirit, deactivating a node or the major node, restoring a node's own effect");
+              later.startsWith("Deactivating this node alone: ") && !later.contains('\n') &&
+              major.startsWith("Deactivating this node alone: ") && noUndetermined.startsWith("Deactivating this node alone: -") &&
+              !noUndetermined.contains(QChar(0x0a)),
+          "Pactspirit hovers: removing a Pactspirit, deactivating a node, the major node or the empty Undetermined slot, "
+          "restoring a node's own effect");
     check(level.startsWith("Setting it to level 6: ") && sameLevel.isEmpty() && pact.startsWith("Putting it on this portrait: ") &&
               samePact.isEmpty() && sameFate.isEmpty() && fate.startsWith("Putting it in this slot: ") &&
               variant.startsWith("Choosing it: -") && noVariant.isEmpty() &&
@@ -565,7 +567,7 @@ void checkPactHoverCards(const tob::GameData& game, const CraftData& data, const
     const bool boardOk = board && hover(board, [&] {
         QMouseEvent move(QEvent::MouseMove, at, board->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(board, &move);
-    }, "Deactivating it: ");
+    }, "Deactivating this node alone: ");
     page.select({1, Part::Portrait, 0});
     QApplication::processEvents();
     QWidget* six = page.findChild<QPushButton*>("level6");
@@ -588,6 +590,36 @@ void checkPactHoverCards(const tob::GameData& game, const CraftData& data, const
           "Pactspirit hover cards (board, level, inventory) show at once; their DPS lines come once worked out");
     if (card) card->hide();
     page.hide();
+}
+
+// A chain node's hover shows what that node alone gives (owner, 2026-12-02), never the nodes after or before it: with
+// the chain cut right after a node, deactivating it alone is what cutting the chain one step earlier does, and
+// activating the next one alone is what lengthening the chain by one does.
+void checkPactNodeAlone(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga) {
+    using Part = PactEditor::Part;
+    nlohmann::json b = pactHoverBuild(youga);
+    PactEditor page(data.pactspirits, data.fates);
+    page.setDpsFunction([&game](const nlohmann::json& build) { return tob::buildDps(game, build); });
+    page.setBuild(&b);
+    auto chainOf = [&](int active) {
+        nlohmann::json v = b;
+        v["pactspirits"][1]["active"] = active;
+        PactEditor::writeLines(v, data.pactspirits, data.fates);
+        return tob::buildDps(game, v);
+    };
+    // The chain's order is nodes 0, 1, 6, 2, 3, 7, 4, 5, 8: right-clicking node 4 (step 6) leaves 6 steps, node 7 last.
+    page.toggleActive({1, Part::Node, 4});
+    const double now = tob::buildDps(game, b), shorter = chainOf(5), longer = chainOf(7);
+    const QString last = page.placeDpsText({1, Part::Node, 7}), next = page.placeDpsText({1, Part::Node, 4}),
+                  beyond = page.placeDpsText({1, Part::Node, 5});
+    std::printf("    pact node alone: last active %s | next %s | further %s (chain one shorter %s, one longer %s, active %d)\n",
+                qPrintable(last), qPrintable(next), qPrintable(beyond), qPrintable(dpsPercent(shorter / now - 1.0)),
+                qPrintable(dpsPercent(longer / now - 1.0)), b["pactspirits"][1].value("active", 0));
+    check(b["pactspirits"][1].value("active", 0) == 6 && last == "Deactivating this node alone: " + dpsPercent(shorter / now - 1.0) + " DPS" &&
+              next == "Activating this node alone: " + dpsPercent(longer / now - 1.0) + " DPS" &&
+              beyond.startsWith("Activating this node alone: ") && !b["pactspirits"][1].contains("alone_step"),
+          "a Pactspirit node's hover shows what that node alone gives, on or off");
+    page.waitForDps();
 }
 
 // Changing the Pactspirit on a portrait keeps the slot's Fates (owner, 2026-11-22): its branch nodes' Fates and its
@@ -620,8 +652,70 @@ void checkPactKeepsFates(const CraftData& data, const nlohmann::json& youga) {
           "changing a portrait's Pactspirit keeps its Fates and Undetermined Fate (level 6, chain whole)");
 }
 
+// The Undetermined Fate's nodes switch off and on by themselves while the major node stays on (owner, 2026-12-02): a
+// right-click on an extra Fate slot drops only that slot's lines, its hover says what that changes, and the empty
+// slot's own +6% damage switches the same way.
+void checkPactUndeterminedSwitch(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga) {
+    using Part = PactEditor::Part;
+    nlohmann::json b = pactHoverBuild(youga);
+    b["pactspirits"][1]["undetermined"] = {{"variant", "2 Micro"},
+                                           {"slots", {{{"name", "Micro Fate: Critical Strike Damage"}, {"values", {13, 13}}},
+                                                      {{"name", "Micro Fate: Critical Strike Damage"}, {"values", {13, 13}}}}}};
+    PactEditor::writeLines(b, data.pactspirits, data.fates);
+    PactEditor page(data.pactspirits, data.fates);
+    page.setDpsFunction([&game](const nlohmann::json& build) { return tob::buildDps(game, build); });
+    page.setBuild(&b);
+    const nlohmann::json& witch = b["pactspirits"][1];
+    auto critLines = [&witch] {
+        int n = 0;
+        for (const auto& l : witch.value("lines", nlohmann::json::array()))
+            n += l.get<std::string>().find("Critical Strike Damage") != std::string::npos;
+        return n;
+    };
+    const nlohmann::json linesOn = witch["lines"];
+    const int on = critLines();
+    const double dpsOn = tob::buildDps(game, b);
+    const QString hoverOn = page.placeDpsText({1, Part::Extra, 0});
+    page.toggleActive({1, Part::Extra, 0});
+    const int oneOff = critLines();
+    const double dpsOff = tob::buildDps(game, b);
+    const QString hoverOff = page.placeDpsText({1, Part::Extra, 0});
+    std::printf("    Undetermined extra slot: on %s | off %s\n", qPrintable(hoverOn), qPrintable(hoverOff));
+    check(witch.value("undetermined_off", nlohmann::json()) == nlohmann::json::array({0}) && !witch.contains("active") &&
+              oneOff > 0 && oneOff < on && dpsOff < dpsOn,
+          "right-clicking an Undetermined Fate's slot switches it off alone; the major node stays on");
+    check(hoverOn.contains("Deactivating this node alone: " + dpsPercent(dpsOff / dpsOn - 1.0)) &&
+              hoverOff.contains("Activating this node alone: " + dpsPercent(dpsOn / dpsOff - 1.0)),
+          "an Undetermined Fate slot's hover shows the DPS change for switching it off or on");
+    page.toggleActive({1, Part::Extra, 1});
+    page.toggleActive({1, Part::Undetermined, 0});   // holds an Undetermined Fate: nothing of its own to switch
+    check(critLines() == on - 2 * (on - oneOff) && witch.contains("undetermined") &&
+              witch["undetermined_off"] == nlohmann::json::array({0, 1}),
+          "each Undetermined Fate slot switches by itself; the Undetermined Fate stays");
+    page.toggleActive({1, Part::Extra, 0});
+    page.toggleActive({1, Part::Extra, 1});
+    check(!witch.contains("undetermined_off") && witch["lines"] == linesOn, "switched back on, the slots give their lines again");
+
+    // The empty slot's own +6% damage.
+    nlohmann::json plain = pactHoverBuild(youga);
+    PactEditor::writeLines(plain, data.pactspirits, data.fates);
+    page.setBuild(&plain);
+    auto damageLine = [&plain] {
+        const auto& l = plain["pactspirits"][1]["lines"];
+        return std::find(l.begin(), l.end(), "+6% damage") != l.end();
+    };
+    const bool before = damageLine();
+    page.toggleActive({1, Part::Undetermined, 0});
+    check(before && !damageLine() && plain["pactspirits"][1]["undetermined_off"] == nlohmann::json::array({-1}) &&
+              !plain["pactspirits"][1].contains("active"),
+          "the empty Undetermined slot's +6% damage switches off by itself");
+    page.waitForDps();
+}
+
 void checkNewBuildPicker(const tob::GameData& game, const CraftData& data, const nlohmann::json& talentBuild) {
     checkPactKeepsFates(data, talentBuild);
+    checkPactNodeAlone(game, data, talentBuild);
+    checkPactUndeterminedSwitch(game, data, talentBuild);
     checkTalentHoverWaits(game, data, talentBuild);
     checkPactDpsLines(game, data, talentBuild);   // the Pactspirit page's hovers, as the Talent page's
     checkPactHoverCards(game, data, talentBuild);
