@@ -31,7 +31,7 @@ Damage
 - Thunder Slash: Steep Strikes from Multistrikes during Sweep Slash.
 - Flame Jet: Eruption Interval lines, Furnace's extra erupted Fire Bombs, and Scorched Earth's interval that Cast
   Speed no longer shortens.
-- "additional Min / Max <type> Damage" reaches only damage that started as that type (before conversion).
+- "additional Min / Max [type] Damage" lines reach only damage that started as that type (before conversion).
 - Gale Slash: each attack part takes whole frames.
 - A skill cast only by a trigger cannot Multistrike and fills no Mercury Pts, but Realm of Mercury still affects it.
 - True Body's Numb: each application is its own stack group on a 1 s interval; triggered Shadows hit at the
