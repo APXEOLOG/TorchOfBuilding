@@ -2,14 +2,10 @@
 
 ## An offline build planner and DPS calculator for Torchlight Infinite
 
-<!-- SCREENSHOTS TO ADD: put talents.png and gear-sheet.png in docs/screenshots/, then delete this comment line and the two around the block below.
--->
-<!--
 <p float="middle">
-  <img alt="Talents tab with the DPS panel" src="docs/screenshots/talents.png" width="48%" />
-  <img alt="Gear tab with the character sheet" src="docs/screenshots/gear-sheet.png" width="48%" />
+  <img alt="Talents tab with the character sheet" src="docs/screenshots/Talents.png" width="48%" />
+  <img alt="Divinity Slates board with a slate's card" src="docs/screenshots/slates.png" width="48%" />
 </p>
--->
 
 > **Alpha.** TorchOfBuilding is in active development. Numbers are checked against in-game dummy runs where we
 > can, but some mechanics are still being worked out. If something looks wrong, please
@@ -42,18 +38,17 @@
 * Import your character from the game (see below)
 * Works offline; checks GitHub for new versions and updates itself
 
-<!-- SCREENSHOTS TO ADD: put slates.png and pactspirits.png and hero.png and crafter.png in docs/screenshots/, then delete this comment line and the two around the block below.
--->
-<!--
-<p float="middle">
-  <img alt="Divinity Slates board" src="docs/screenshots/slates.png" width="48%" />
-  <img alt="Pactspirits page and the Upgrades tab" src="docs/screenshots/pactspirits.png" width="48%" />
-</p>
 <p float="middle">
   <img alt="Hero traits" src="docs/screenshots/hero.png" width="48%" />
-  <img alt="Gear Crafter" src="docs/screenshots/crafter.png" width="48%" />
+  <img alt="Pactspirits page" src="docs/screenshots/pactspirits.png" width="48%" />
 </p>
--->
+<p float="middle">
+  <img alt="Crafter on the Gear tab" src="docs/screenshots/crafter.png" width="68%" />
+  <img alt="Item card with what the item is worth in DPS" src="docs/screenshots/Item%20Hover.png" width="28%" />
+</p>
+<p float="middle">
+  <img alt="Advanced Dummy with its DPS chart and buff timeline" src="docs/screenshots/Dummy.png" width="60%" />
+</p>
 
 ## Download
 
