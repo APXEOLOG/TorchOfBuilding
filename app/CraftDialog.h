@@ -30,6 +30,16 @@ class QListWidget;
 class QVBoxLayout;
 
 // Game data the crafter draws from (data/json): gear_types.json, vorax.json, crafting.json, legendaries.json.
+// Adds legendary_tiers.json's lower tiers to legendaries.json's fixed lines, as each line's "lower" (tier 2, 3 texts).
+void addLegendaryTiers(nlohmann::json& legendaries, const nlohmann::json& tiers);
+// A legendary line's text at a tier: 0 its corroded text, 1 its normal one, 2 and 3 its lower ones ("lower"); the
+// normal text when the line has no such tier.
+std::string legendaryLineText(const nlohmann::json& line, int tier);
+// Adds affix_tiers.json's rows (tools/scraper/affix_tiers.py: the game's tiers of crafted affixes that tlidb lacks, e.g.
+// a Scepter's Intelligence T8-T12) to gear_types.json's prefixes and suffixes, by gear type. Rows with "crafted": false
+// (the tiers past T7) stay off the crafting board's ranges and Tier: list.
+void addAffixTiers(nlohmann::json& gearTypes, const nlohmann::json& tiers);
+
 struct CraftData {
     nlohmann::json gearTypes;
     nlohmann::json vorax;
@@ -228,7 +238,11 @@ private:
     std::vector<RollEditor*> legendaryImplicit_;
     std::vector<RollEditor*> legendaryRolls_;
     std::vector<QCheckBox*> legendaryCorroded_;
-    nlohmann::json legendaryLineData_ = nlohmann::json::array();   // {text, corroded} per line
+    // Per line, its tier picker (Tier 1 the normal line, 2 and 3 the lower ones; legendary_tiers.json), null when the
+    // line has no lower tiers.
+    std::vector<QComboBox*> legendaryTier_;
+    int legendaryTier(std::size_t i) const;   // 1 unless a lower tier is picked
+    nlohmann::json legendaryLineData_ = nlohmann::json::array();   // {text, corroded, lower} per line
     // "<You have a random ...>" lines: one pick per group from its list (and its Corroded list), with rolls.
     struct ChoiceRow {
         std::string group;
@@ -243,6 +257,8 @@ private:
     // An option one random line holds cannot roll on another (owner, 2026-11-11: Pantheon's Elegy's Dirges).
     void refreshChoiceDuplicates();
     void addLegendaryChoice(const nlohmann::json& legendary, const std::string& group, const nlohmann::json& saved);
+    // One fixed line's row: its roll, Corroded and, for a line with lower tiers, its tier; saved: {corroded, tier, values}.
+    void addLegendaryLine(const nlohmann::json& line, const nlohmann::json& saved);
     // The crafting board (crafted gear and Vorax limbs).
     AffixRow& rowAt(int slot);
     const AffixRow& rowAt(int slot) const;

@@ -130,14 +130,39 @@ TEST_CASE("Support fit is read from the support card's text") {
     CHECK(supportFits(skills, "Summon Thunder Magus", "Precise: Superpower") == SupportFit::Fits);
     CHECK(supportFits(skills, "Homing Frost Bolt", "Focused Shot: Aspire (Magnificent)", &why) == SupportFit::DoesNotFit);
     CHECK(why == "it only supports Focused Shot");
-    CHECK(supportFits(skills, "Homing Frost Bolt", "Ailment Termination") == SupportFit::Unknown);   // "skills that hit enemies"
     // A summon's supports act on its minion's skills: Target Projection works on Thunder Magus (confirmed in game).
     CHECK(supportFits(skills, "Summon Thunder Magus", "Target Projection") != SupportFit::DoesNotFit);
 }
 
+// The game's own rules (support_rules.json) decide before the card's text (owner, 2026-12-03).
+TEST_CASE("Support fit follows the game's support rules") {
+    const nlohmann::json& skills = gameData().skills;
+    REQUIRE(skills["Ailment Termination"].contains("support_rule"));
+    REQUIRE(skills["Homing Frost Bolt"].contains("game_tags"));
+    // "Supports skills that hit enemies": the text cannot say, the game's rule can.
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Ailment Termination") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Aim", "Ailment Termination") == SupportFit::DoesNotFit);
+    // Stricter than the text: Control Spell's "Supports Spell Skills" needs a spell that hits or deals damage over time,
+    // and Spell Tangle leaves Channeled skills out.
+    std::string why;
+    CHECK(supportFits(skills, "Biting Cold", "Control Spell", &why) == SupportFit::DoesNotFit);
+    CHECK(why == "the game does not allow it on Biting Cold");
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Control Spell") == SupportFit::Fits);
+    CHECK(supportFits(skills, "Thundercloud", "Spell Tangle") == SupportFit::DoesNotFit);
+    // Looser than the text: Elemental Impact ("Supports Attack Skills") takes any skill that hits.
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Elemental Impact") == SupportFit::Fits);
+    // The text's reason stays when both say no.
+    CHECK(supportFits(skills, "Homing Frost Bolt", "Mass Effect", &why) == SupportFit::DoesNotFit);
+    CHECK(why == "it supports Empower Skills");
+    // A summon: the game's "no" leaves it to the text (Blind on a Module, used in Mia's Sage setup), and a passive
+    // summon still takes no Preparation.
+    CHECK(supportFits(skills, "Module: Ratlin Stormer Captain", "Blind") != SupportFit::DoesNotFit);
+    CHECK(supportFits(skills, "Summon Thunder Magus", "Preparation") == SupportFit::DoesNotFit);
+}
+
 // Every support in the test builds was set up in game, so none may be refused.
 TEST_CASE("No support in the Youga builds is refused") {
-    for (const char* file : {"youga_ultimate_one", "youga_myth_test", "youga_lewis_test"}) {
+    for (const char* file : {"youga_ultimate_one", "youga_myth_test", "youga_lewis_test", "Mia_Sage_2"}) {
         std::ifstream in(std::string(TOB_DATA_DIR) + "/builds/" + file + ".json");
         const nlohmann::json build = nlohmann::json::parse(in);
         for (const char* kind : {"active", "passive"})

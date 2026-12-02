@@ -111,6 +111,41 @@ nlohmann::json rollJson(const RollEditor* r) {
 
 } // namespace
 
+void addLegendaryTiers(nlohmann::json& legendaries, const nlohmann::json& tiers) {
+    if (!legendaries.is_object() || !tiers.is_object()) return;
+    for (auto& [name, legendary] : legendaries.items()) {
+        if (!legendary.is_object() || !legendary.contains("lines")) continue;
+        for (auto& line : legendary["lines"]) {
+            const std::string id = std::to_string(line.value("id", 0LL));
+            if (tiers.contains(id) && tiers[id].is_array()) line["lower"] = tiers[id];
+        }
+    }
+}
+
+void addAffixTiers(nlohmann::json& gearTypes, const nlohmann::json& tiers) {
+    if (!gearTypes.is_object() || !tiers.is_object()) return;
+    for (const auto& [type, sides] : tiers.items()) {
+        if (!gearTypes.contains(type) || !sides.is_object()) continue;
+        for (const char* side : {"prefixes", "suffixes"}) {
+            const auto rows = sides.find(side);
+            if (rows == sides.end() || !rows->is_array()) continue;
+            nlohmann::json& into = gearTypes[type][side];
+            for (const auto& row : *rows) into.push_back(row);
+        }
+    }
+}
+
+std::string legendaryLineText(const nlohmann::json& line, int tier) {
+    if (tier == 0 && line.contains("corroded")) return line.value("corroded", "");
+    const nlohmann::json lower = line.value("lower", nlohmann::json::array());
+    if (tier >= 2 && tier - 2 < static_cast<int>(lower.size())) return lower[static_cast<std::size_t>(tier - 2)].get<std::string>();
+    return line.value("text", "");
+}
+
+int CraftDialog::legendaryTier(std::size_t i) const {
+    return i < legendaryTier_.size() && legendaryTier_[i] ? legendaryTier_[i]->currentData().toInt() : 1;
+}
+
 // --- RollEditor ----------------------------------------------------------------------------------
 
 RollEditor::RollEditor(QWidget* parent) : QWidget(parent) {
@@ -1179,6 +1214,7 @@ void CraftDialog::refreshLegendaryBoard() {
         BoardSlot* tile = legendaryButtons_[i];
         QString text;
         QString tier;   // empty: a plain line
+        int tierNumber = 1;
         bool corroded = false;
         if (auto it = std::find(legendaryImplicit_.begin(), legendaryImplicit_.end(), holder); it != legendaryImplicit_.end()) {
             text = (*it)->resolved();
@@ -1188,16 +1224,18 @@ void CraftDialog::refreshLegendaryBoard() {
                 if (legendaryRolls_[k]->parentWidget() == holder) {
                     text = legendaryRolls_[k]->resolved();
                     corroded = legendaryCorroded_[k]->isChecked();
-                    tier = corroded ? "T0" : "T1";
+                    tierNumber = corroded ? 0 : legendaryTier(k);
+                    tier = QString("T%1").arg(tierNumber);
                 }
             for (const ChoiceRow& c : legendaryChoices_)
                 if (c.roll->parentWidget() == holder) {
                     text = c.roll->resolved();
                     corroded = c.corroded->isChecked();
-                    tier = corroded ? "T0" : "T1";
+                    tierNumber = corroded ? 0 : 1;
+                    tier = QString("T%1").arg(tierNumber);
                 }
         }
-        tile->setContent(text.replace(" | ", "\n"), tier, tier.isEmpty() ? QColor() : tierColor(corroded ? 0 : 1), {}, false,
+        tile->setContent(text.replace(" | ", "\n"), tier, tier.isEmpty() ? QColor() : tierColor(tierNumber), {}, false,
                          corroded ? QColor("#a68cf0") : QColor());
         tile->setSelected(static_cast<int>(i) == legendarySel_);
         holder->setVisible(static_cast<int>(i) == legendarySel_);
@@ -1242,6 +1280,7 @@ std::vector<CraftDialog::Possible> CraftDialog::possibleAffixes(int slot, const 
             for (const auto* r : families[id]) {
                 const std::string rt = r->value("tier", "");
                 if (exact ? rt != tier : tierRank(rt) < 1) continue;
+                if (!r->value("crafted", true)) continue;   // the game's tiers past T7: not on the board
                 all.push_back(r);
                 if (r->value("level", 0) <= ilvl) craftable.push_back(r);
             }
@@ -1300,7 +1339,8 @@ std::vector<std::string> CraftDialog::boardTiers(int slot) const {
     std::set<int> ranks;
     if (const nlohmann::json* t = typeData())
         for (const auto& r : (*t)[slot < 3 ? "prefixes" : "suffixes"])
-            if (const int rank = tierRank(r.value("tier", "")); rank >= 0 && r.value("level", 0) <= ilvl_->currentData().toInt())
+            if (const int rank = tierRank(r.value("tier", ""));
+                rank >= 0 && r.value("level", 0) <= ilvl_->currentData().toInt() && r.value("crafted", true))
                 ranks.insert(rank);
     std::vector<std::string> out;
     for (auto it = ranks.rbegin(); it != ranks.rend(); ++it) out.push_back(std::to_string(*it));
@@ -1804,6 +1844,49 @@ void CraftDialog::refreshChoiceDuplicates() {
 // A legendary's implicit lines stay as they are; each other line has exactly one corroded counterpart,
 // which Arrogance (1 line) or Desecration (2 lines) switches to. Mutation adds a Corrosion Base affix of
 // the legendary's gear type (owner).
+// A lower tier (lower-level legendaries; legendary_tiers.json) is the line's other version: it cannot be corroded too.
+void CraftDialog::addLegendaryLine(const nlohmann::json& line, const nlohmann::json& saved) {
+    const bool corroded = saved.is_object() && saved.value("corroded", false);
+    const int lowerTiers = static_cast<int>(line.value("lower", nlohmann::json::array()).size());
+    const int tier = corroded ? 0 : std::clamp(saved.is_object() ? saved.value("tier", 1) : 1, 1, 1 + lowerTiers);
+    auto* holder = new QWidget;
+    auto* row = new QHBoxLayout(holder);
+    row->setContentsMargins(0, 0, 0, 0);
+    auto* roll = new RollEditor;
+    auto* box = new QCheckBox("Corroded");
+    box->setChecked(corroded);
+    box->setEnabled(line.contains("corroded") && tier <= 1);
+    roll->setText(qs(legendaryLineText(line, tier)), saved.is_object() ? toValues(saved.value("values", nlohmann::json())) : std::vector<double>{});
+    row->addWidget(roll, 1);
+    QComboBox* tierBox = nullptr;
+    if (lowerTiers > 0) {
+        tierBox = new QComboBox;
+        tierBox->setToolTip("Lower-level legendaries roll lower versions of some lines");
+        for (int t = 1; t <= 1 + lowerTiers; ++t) tierBox->addItem(QString("Tier %1").arg(t), t);
+        tierBox->setCurrentIndex(std::max(0, tier - 1));
+        row->addWidget(tierBox);
+    }
+    row->addWidget(box);
+    legendaryLines_->addWidget(holder);
+    legendaryRolls_.push_back(roll);
+    legendaryCorroded_.push_back(box);
+    legendaryTier_.push_back(tierBox);
+    legendaryLineData_.push_back(line);
+    connect(roll, &RollEditor::changed, this, &CraftDialog::updateSummary);
+    connect(box, &QCheckBox::toggled, this, [this, roll, line, tierBox](bool on) {
+        if (tierBox) tierBox->setEnabled(!on);
+        roll->setText(qs(legendaryLineText(line, on ? 0 : tierBox ? tierBox->currentData().toInt() : 1)));
+        refreshLegendaryCorrosion();
+    });
+    if (tierBox) {
+        tierBox->setEnabled(!corroded);
+        connect(tierBox, &QComboBox::currentIndexChanged, this, [this, roll, line, tierBox](int) {
+            roll->setText(qs(legendaryLineText(line, tierBox->currentData().toInt())));
+            refreshLegendaryCorrosion();
+        });
+    }
+}
+
 void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
     // Deleted now, not later: a dialog opened with exec() would keep showing rows whose deletion waits for the
     // outer event loop (a saved legendary first fills the default one's rows, then its own).
@@ -1814,6 +1897,7 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
     legendaryImplicit_.clear();
     legendaryRolls_.clear();
     legendaryCorroded_.clear();
+    legendaryTier_.clear();
     legendaryLineData_ = nlohmann::json::array();
     const nlohmann::json* l = legendaryData(ss(legendary_->itemText(legendary_->currentIndex())));
     nlohmann::json lines = saved.is_object() ? saved.value("lines", nlohmann::json::array()) : nlohmann::json::array();
@@ -1846,34 +1930,14 @@ void CraftDialog::fillLegendaryLines(const nlohmann::json& saved) {
             addLegendaryChoice(*l, group, pick);
         }
         refreshChoiceDuplicates();
-        std::size_t i = 0;
         // Saved when the alternatives were lines of their own, first on the item (Oathkeeper's three elements): the lines
         // after them keep their rolls.
         const std::size_t defs = l->value("lines", nlohmann::json::array()).size();
         if (l->contains("pair_ids") && savedChoices.empty() && lines.size() > defs)
             lines.erase(lines.begin(), lines.begin() + static_cast<std::ptrdiff_t>(lines.size() - defs));
+        std::size_t i = 0;
         for (const auto& line : l->value("lines", nlohmann::json::array())) {
-            const bool corroded = i < lines.size() && lines[i].value("corroded", false);
-            auto* holder = new QWidget;
-            auto* row = new QHBoxLayout(holder);
-            row->setContentsMargins(0, 0, 0, 0);
-            auto* roll = new RollEditor;
-            auto* box = new QCheckBox("Corroded");
-            box->setChecked(corroded);
-            box->setEnabled(line.contains("corroded"));
-            const QString text = qs(line.value(corroded ? "corroded" : "text", ""));
-            roll->setText(text, i < lines.size() ? toValues(lines[i]["values"]) : std::vector<double>{});
-            row->addWidget(roll, 1);
-            row->addWidget(box);
-            legendaryLines_->addWidget(holder);
-            legendaryRolls_.push_back(roll);
-            legendaryCorroded_.push_back(box);
-            legendaryLineData_.push_back(line);
-            connect(roll, &RollEditor::changed, this, &CraftDialog::updateSummary);
-            connect(box, &QCheckBox::toggled, this, [this, roll, line](bool on) {
-                roll->setText(qs(line.value(on ? "corroded" : "text", "")));
-                refreshLegendaryCorrosion();
-            });
+            addLegendaryLine(line, i < lines.size() ? lines[i] : nlohmann::json());
             ++i;
         }
         // Random lines go where the game shows them among the fixed lines (Immolating World's last).
@@ -1942,7 +2006,7 @@ void CraftDialog::refreshLegendaryCorrosion() {
     }
     for (std::size_t i = 0; i < legendaryCorroded_.size(); ++i)
         legendaryCorroded_[i]->setEnabled(legendaryLineData_[i].contains("corroded") &&
-                                          (legendaryCorroded_[i]->isChecked() || used < allowed));
+                                          (legendaryCorroded_[i]->isChecked() || (used < allowed && legendaryTier(i) <= 1)));
     for (const ChoiceRow& c : legendaryChoices_)
         c.corroded->setEnabled(c.canCorrode && (c.corroded->isChecked() || used < allowed));
     legendaryMutationBox_->setVisible(kind_->currentIndex() == 2 && corrosion == "mutation");
@@ -2115,8 +2179,10 @@ nlohmann::json CraftDialog::craftJson(bool keepEmptyRows) const {
     nlohmann::json c = {{"kind", kind_->currentIndex() == 0 ? "crafted" : kind_->currentIndex() == 1 ? "vorax" : "legendary"}};
     if (kind_->currentIndex() == 2) {
         nlohmann::json lines = nlohmann::json::array();
-        for (std::size_t i = 0; i < legendaryRolls_.size(); ++i)
+        for (std::size_t i = 0; i < legendaryRolls_.size(); ++i) {
             lines.push_back({{"corroded", legendaryCorroded_[i]->isChecked()}, {"values", legendaryRolls_[i]->values()}});
+            if (!legendaryCorroded_[i]->isChecked() && legendaryTier(i) > 1) lines.back()["tier"] = legendaryTier(i);
+        }
         c["legendary"] = {{"name", ss(legendary_->itemText(legendary_->currentIndex()))}, {"lines", lines}};
         if (!legendaryChoices_.empty()) {
             c["legendary"]["choices"] = nlohmann::json::array();

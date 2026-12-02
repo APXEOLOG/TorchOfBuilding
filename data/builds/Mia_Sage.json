@@ -2345,7 +2345,8 @@
     "+24% damage",
     "+24% Minion Damage",
     "+4% Movement Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Elixir Fairies"
   },
@@ -2380,7 +2381,8 @@
     "+80 Affliction inflicted per second",
     "Damage Penetrates 4% Elemental Resistance",
     "+8% Cast Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Dreamweaver"
   },
@@ -2434,7 +2436,8 @@
     "+5% Elemental Resistance",
     "Immune to Elemental Ailments",
     "-25% Erosion Resistance",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Preserver of Eternity"
   }

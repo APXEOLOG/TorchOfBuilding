@@ -48,7 +48,12 @@ struct Variant {
 constexpr Variant kVariants[] = {{"1 Micro", 0, 1},  {"2 Micro", 0, 2},           {"3 Micro", 0, 3},  {"4 Micro", 0, 4},
                                  {"5 Micro", 0, 5},  {"1 Medium", 1, 0},          {"1 Medium + 1 Micro", 1, 1},
                                  {"2 Medium", 2, 0}, {"3 Medium", 3, 0},          {"1 Medium + 2 Micro", 1, 2}};
-constexpr const char* kDefaultUndetermined = "+6% damage";   // the slot's effect without an Undetermined Fate
+// The slot's effect without an Undetermined Fate: one game stat with both lines (owner, 2026-12-03, from the game's
+// Pactspirit table, every Pactspirit with the slot: +6% damage and +6% Minion Damage; tlidb's template has both).
+const QStringList& defaultUndetermined() {
+    static const QStringList lines{"+6% damage", "+6% Minion Damage"};
+    return lines;
+}
 
 const Variant* variantNamed(const std::string& name) {
     for (const Variant& v : kVariants)
@@ -294,7 +299,7 @@ void PactEditor::writeLines(nlohmann::json& build, const nlohmann::json& pacts, 
         }
         if (majorActive(p)) {
             if (!undetermined) {
-                if (undeterminedActive(p, -1)) undLines << kDefaultUndetermined;
+                if (undeterminedActive(p, -1)) undLines << defaultUndetermined();
             } else {
                 for (std::size_t e = 0; e < openSlots.size(); ++e)
                     if (openSlots[e].is_object() && undeterminedActive(p, static_cast<int>(e))) addFate(openSlots[e], undLines);
@@ -910,7 +915,7 @@ std::vector<NodeView> PactBoard::views() const {
             const QPixmap fatePicture = fateImage("Undetermined Fate");
             slot.card = {"Undetermined Fate", "Undetermined slot", "Ultimate", fatePicture.isNull() ? slot.picture : fatePicture, adds, true};
         } else {
-            slot.card = {"Undetermined slot", "Empty: its own effect", {}, slot.picture, {kDefaultUndetermined}};
+            slot.card = {"Undetermined slot", "Empty: its own effect", {}, slot.picture, defaultUndetermined()};
             if (majorActive(p))
                 slot.card.notes.push_back({QString("Right-click: ") + (undeterminedOff(p, -1) ? "activate it" : "deactivate it"), kNoteHint});
         }
@@ -1347,7 +1352,7 @@ PactEditor::PactEditor(const nlohmann::json& pacts, const nlohmann::json& fates,
     undLayout->setContentsMargins(0, 0, 0, 0);
     undetermined_ = new QComboBox;
     undetermined_->setObjectName("undetermined");
-    undetermined_->addItem(QString("(none: %1)").arg(kDefaultUndetermined), QString());
+    undetermined_->addItem(QString("(none: %1)").arg(defaultUndetermined().join(", ")), QString());
     for (const Variant& var : kVariants) undetermined_->addItem(QString("Undetermined Fate: %1").arg(var.name), var.name);
     auto* undHint = new QLabel("An Undetermined Fate opens extra Fate slots, drawn next to it on the board. They do not "
                                "count toward the 9 Micro and 4 Medium Fates.");
@@ -2000,7 +2005,7 @@ void PactEditor::variantCard(const QModelIndex& item, Card& card) {
     if (v && v->medium) adds << QString("Adds %1 Medium Destiny Slot(s)").arg(v->medium);
     if (v && v->micro) adds << QString("Adds %1 Micro Destiny Slot(s)").arg(v->micro);
     card = v ? Card{"Undetermined Fate", qs(v->name), "Ultimate", fateImage("Undetermined Fate"), adds, true}
-             : Card{"Undetermined slot", "Empty: its own effect", {}, {}, {kDefaultUndetermined}};
+             : Card{"Undetermined slot", "Empty: its own effect", {}, {}, defaultUndetermined()};
     addDps(card, QString("variant:%1:%2").arg(pick_.pact).arg(variant), [this, variant] { return variantAsk(variant); });
 }
 

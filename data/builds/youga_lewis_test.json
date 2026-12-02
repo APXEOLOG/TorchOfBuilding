@@ -277,7 +277,8 @@
     "+60% Minion Critical Strike Rating",
     "Damage Penetrates 4% Elemental Resistance",
     "+8% Cast Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Dreamweaver"
   },
@@ -298,7 +299,8 @@
     "+4% chance for Spells to deal Double Damage",
     "+24% Spell Damage",
     "+8% Cast Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Starcatcher"
   },
@@ -342,7 +344,8 @@
     "+60% Minion Critical Strike Rating",
     "+14% Projectile Speed",
     "+20% Projectile Damage",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Iron Lion"
   }

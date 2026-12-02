@@ -86,11 +86,9 @@ std::optional<bool> hasType(const nlohmann::json& card, const std::string& type,
     return std::nullopt;
 }
 
-} // namespace
-
-SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
+// The support card's text: "Supports Spell Skills.", "Cannot support Channeled Skills."
+SupportFit fitFromText(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
                        std::string* reason) {
-    if (!skillData.contains(skill) || !skillData.contains(support)) return SupportFit::Unknown;
     const nlohmann::json& card = skillData[skill];
     const auto& desc = skillData[support].value("description", nlohmann::json::array());
     if (desc.empty() || !desc[0].is_array() || desc[0].empty()) return SupportFit::Unknown;
@@ -156,6 +154,56 @@ SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill
         }
     }
     return result;
+}
+
+// Whether a tag set holds every tag of one of the groups.
+bool anyGroup(const nlohmann::json& groups, const std::set<long long>& tags) {
+    if (!groups.is_array()) return false;
+    return std::any_of(groups.begin(), groups.end(), [&](const nlohmann::json& group) {
+        return group.is_array() && std::all_of(group.begin(), group.end(), [&](const nlohmann::json& tag) {
+                   return tag.is_number_integer() && tags.count(tag.get<long long>());
+               });
+    });
+}
+
+// The game's own rule (support_rules.json, put on the cards by GameData::load): the skill has every tag of one "needs"
+// group and of no "excludes" group. Unknown when either card lacks its part.
+SupportFit fitFromGameRule(const nlohmann::json& skillCard, const nlohmann::json& supportCard) {
+    const auto tagsIt = skillCard.find("game_tags");
+    const auto ruleIt = supportCard.find("support_rule");
+    if (tagsIt == skillCard.end() || !tagsIt->is_array() || ruleIt == supportCard.end() || !ruleIt->is_object())
+        return SupportFit::Unknown;
+    std::set<long long> tags;
+    for (const auto& t : *tagsIt)
+        if (t.is_number_integer()) tags.insert(t.get<long long>());
+    const bool needed = anyGroup(ruleIt->value("needs", nlohmann::json::array()), tags);
+    const bool excluded = anyGroup(ruleIt->value("excludes", nlohmann::json::array()), tags);
+    return needed && !excluded ? SupportFit::Fits : SupportFit::DoesNotFit;
+}
+
+} // namespace
+
+SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
+                       std::string* reason) {
+    if (!skillData.contains(skill) || !skillData.contains(support)) return SupportFit::Unknown;
+    const nlohmann::json& card = skillData[skill];
+    const SupportFit game = fitFromGameRule(card, skillData[support]);
+    if (game == SupportFit::Fits) return SupportFit::Fits;
+    std::string why;
+    const SupportFit text = fitFromText(skillData, skill, support, &why);
+    if (game == SupportFit::Unknown) {
+        if (reason) *reason = why;
+        return text;
+    }
+    // A summon's supports act on its minions' skills (Target Projection on Summon Thunder Magus, Blind on a Module, both
+    // used in game), whose tags the summon's own card lacks: there the game's "no" leaves it to the card's text.
+    const auto& tags = card.value("tags", nlohmann::json::array());
+    if (std::find(tags.begin(), tags.end(), "Summon") != tags.end()) {
+        if (reason) *reason = why;
+        return text;
+    }
+    if (reason) *reason = text == SupportFit::DoesNotFit && !why.empty() ? why : "the game does not allow it on " + skill;
+    return SupportFit::DoesNotFit;
 }
 
 std::string skillFamily(const nlohmann::json& skillData, const std::string& name) {

@@ -37,10 +37,13 @@ std::vector<std::string> defaultUpgradeLines();
 // DPS with each line added to the build's extra modifiers, best first.
 std::vector<StatWeight> statWeights(const GameData& data, const nlohmann::json& build, const std::vector<std::string>& lines);
 
-// Whether a support can support a skill, read from the support card's own text: "Supports Spell Skills.",
-// "Supports Empower, Defensive, ... and Elixir Skills.", "Supports Focused Shot.", "Cannot support Channeled
-// Skills or Attack Skills." Unknown when the card says something the reader does not understand ("Supports
-// skills that hit enemies"), so callers only refuse on DoesNotFit.
+// Whether a support can support a skill. The game's own rule decides first (support_rules.json, from the game's
+// files: the skill's tags against the support's needs and excludes; owner 2026-12-03: the game files win over the
+// card's text). A summon's supports act on its minions' skills, whose tags the summon lacks, so for a summon the
+// game's "no", and any skill or support with no rule, fall back on the support card's text: "Supports Spell
+// Skills.", "Supports Empower, Defensive, ... and Elixir Skills.", "Supports Focused Shot.", "Cannot support
+// Channeled Skills or Attack Skills." Unknown when the card says something the reader does not understand
+// ("Supports skills that hit enemies"), so callers only refuse on DoesNotFit.
 enum class SupportFit { Fits, DoesNotFit, Unknown };
 SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
                        std::string* reason = nullptr);

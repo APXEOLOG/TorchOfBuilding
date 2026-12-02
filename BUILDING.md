@@ -46,9 +46,14 @@ python tlidb_scraper.py skills                 # all active skills
 python tlidb_scraper.py icons                  # the skill and item pictures
 ```
 
-One table comes from elsewhere: `data/json/memory_base_stats.json` (Hero Memory base stats by rarity and level) is
-made from the game tables of [tli-dps-calc](https://github.com/SheF1k/tli-dps-calc) (CC0) with
-`python tools/scraper/memory_base_stats.py <tli-dps-calc>/data/derived/memories.json`.
+Four tables come from elsewhere, the game tables of [tli-dps-calc](https://github.com/SheF1k/tli-dps-calc) (CC0):
+`data/json/memory_base_stats.json` (Hero Memory base stats by rarity and level) with
+`python tools/scraper/memory_base_stats.py <tli-dps-calc>/data/derived/memories.json`,
+`data/json/legendary_tiers.json` (the lower tiers of legendary lines that lower-level legendaries roll) with
+`python tools/scraper/legendary_tiers.py <tli-dps-calc>/data/derived`, `data/json/support_rules.json` (the
+game's rules for which skills each support can support) with
+`python tools/scraper/support_rules.py <tli-dps-calc>/data/derived`, and `data/json/affix_tiers.json` (the game's tiers
+of crafted gear affixes that tlidb lacks) with `python tools/scraper/affix_tiers.py <tli-dps-calc>/data/derived`.
 
 Requests are spaced at least 1 s apart (default 2 s) and every page is cached in `data/raw/`, so re-running only
 re-parses. Use `--refresh` at the start of a new season.

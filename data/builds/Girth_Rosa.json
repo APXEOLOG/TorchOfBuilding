@@ -1941,7 +1941,8 @@
     "+4% Attack Speed",
     "+44% Attack Critical Strike Rating",
     "+3% Max Elemental Resistance",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Azure Gunslinger"
   },
@@ -1990,7 +1991,8 @@
     "+3% Max Elemental Resistance",
     "+45% Attack Critical Strike Rating",
     "+8% Attack Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Red Umbrella"
   },
@@ -2027,7 +2029,8 @@
     "Gains Blazing Sun",
     "+44% Attack Critical Strike Rating",
     "+8% Attack Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Kitty Express"
   }

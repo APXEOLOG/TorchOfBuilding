@@ -88,8 +88,8 @@ struct Defences {
     TypeEhp physicalEhp, fireEhp, coldEhp, lightningEhp, erosionEhp;
 };
 
-// Config "enemy level" (default 90, the formula's cap) and "enemy accuracy" (default 680, the top of tlidb's
-// 130-680 range; owner: fine) set the attacker.
+// Config "enemy level" (default 90, the formula's cap) and "enemy accuracy" (default: the game's monster Accuracy at
+// that level, 130 at level 1 to 680 from level 90) set the attacker.
 //
 // EHP (a model, not a game number; proposed 2026-10-28, open questions marked ASSUMED):
 //   pool       = min(x / (1 - f), x + unsealed Mana), x = unsealed Life + Max ES, or min(Life / b, Life + ES) when b of

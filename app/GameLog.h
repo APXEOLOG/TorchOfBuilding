@@ -11,8 +11,8 @@ struct CraftData;
 // Reads a character's worn gear from the game's own log (UE_game.log in the game's Saved/Logs folder). On login the
 // game dumps the character's data as indented trees ("|   +Prefix+1+Id [107320000]"); worn items sit on page -1.
 // Ids map to text through item_ids.json (scraper `ids`): a crafted affix id is its family * 100 + its tier
-// ("107320000": family 1073200, tier 0), a legendary line id is its legendaries.json line id * 10 + 1 (normal) or
-// + 0 (corroded), and base, mutation, tower and blending ids are looked up by the text tlidb shows for them.
+// ("107320000": family 1073200, tier 0), a legendary line id is its legendaries.json line id * 10 + 1 (normal),
+// + 0 (corroded) or + 2 / 3 (lower tiers, legendary_tiers.json), and base, mutation, tower and blending ids are looked up by the text tlidb shows for them.
 namespace gamelog {
 
 // One tree node: "Prefix" with children "1", "2", ...; leaves carry the bracketed value.

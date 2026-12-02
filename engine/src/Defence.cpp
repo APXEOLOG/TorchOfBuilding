@@ -25,7 +25,21 @@ constexpr double kAvoidCap = 0.6;            // tlidb Chance to Avoid Damage
 constexpr double kBaseMaxResistance = 60.0, kMaxResistanceCap = 90.0;
 constexpr double kBaseBlockRatio = 30.0, kBaseMaxBlockRatio = 60.0, kBlockRatioCap = 80.0, kBlockChanceCap = 100.0;
 constexpr double kRegainCap = 30.0, kBaseRegainInterval = 0.5;   // tlidb Regain
-constexpr double kDefaultEnemyLevel = 90.0, kDefaultEnemyAccuracy = 680.0;   // the accuracy is ASSUMED
+constexpr double kDefaultEnemyLevel = 90.0;
+
+// A monster's Accuracy at levels 1-90 (680 from 90 on): the game's monster table, from tli-dps-calc's CC0 game data
+// (data/derived/npc-reference.json, https://github.com/SheF1k/tli-dps-calc; 2026-12-02). It spans tlidb's 130-680.
+constexpr std::array<double, 90> kMonsterAccuracy = {
+    130, 140, 150, 160, 170, 180, 180, 180, 180, 200, 200, 200, 200, 220, 220, 220, 220, 250, 250, 250,
+    250, 270, 270, 270, 270, 290, 290, 290, 290, 320, 320, 320, 320, 350, 350, 350, 350, 370, 370, 370,
+    370, 390, 390, 390, 390, 420, 420, 420, 420, 440, 440, 440, 440, 460, 460, 460, 460, 490, 490, 490,
+    490, 510, 510, 510, 510, 530, 530, 530, 530, 560, 560, 560, 560, 580, 580, 580, 580, 600, 600, 600,
+    600, 630, 630, 630, 630, 660, 660, 660, 660, 680};
+
+double monsterAccuracy(double level) {
+    const int whole = std::clamp(static_cast<int>(std::lround(level)), 1, static_cast<int>(kMonsterAccuracy.size()));
+    return kMonsterAccuracy[static_cast<std::size_t>(whole - 1)];
+}
 
 double scaled(const ModDB& db, const char* stat, double base, const EvalContext& ctx) {
     return (base + db.sum(ModType::Base, {stat}, ctx)) * (1.0 + db.sum(ModType::Increased, {stat}, ctx) / 100.0) *
@@ -140,7 +154,7 @@ Defences calculateDefences(const BuildState& build) {
 
     // Armor and Evasion against the attacker in Config.
     const double enemyLevel = build.config.varOr("enemy level", kDefaultEnemyLevel);
-    const double accuracy = build.config.varOr("enemy accuracy", kDefaultEnemyAccuracy);
+    const double accuracy = build.config.varOr("enemy accuracy", monsterAccuracy(enemyLevel));
     d.armor = std::max(0.0, scaled(db, "Armor", 0.0, ctx));
     // The 80% cap comes after the non-Physical share (owner): high enough Armor reaches it against both.
     const double armorShare = d.armor / (0.9 * d.armor + 3000.0 + 300.0 * std::min(enemyLevel, kArmorLevelCap));

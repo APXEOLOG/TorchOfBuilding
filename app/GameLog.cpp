@@ -393,12 +393,16 @@ Imported legendaryItem(const Item& it, const CraftData& data, const nlohmann::js
     for (const auto* list : {&it.prefixes, &it.suffixes})
         for (const Affix& a : *list) {
             const bool corroded = a.id % 10 == 0;
+            // The id's last digit is the line's tier: 0 corroded, 1 normal, 2 and 3 the lower ones lower-level
+            // legendaries roll (legendary_tiers.json; a tier it lacks reads as the normal line).
+            const int tier = static_cast<int>(a.id % 10);
             bool placed = false;
             for (std::size_t i = 0; i < defs.size(); ++i)
                 if (defs[i].value("id", 0LL) == a.id / 10) {
-                    const std::string text = corroded && defs[i].contains("corroded") ? defs[i].value("corroded", "")
-                                                                                      : defs[i].value("text", "");
-                    lines[i] = {{"corroded", corroded}, {"values", fit(a.values, text)}};
+                    const int lowerTiers = static_cast<int>(defs[i].value("lower", nlohmann::json::array()).size());
+                    const int known = tier >= 2 && tier - 1 <= lowerTiers ? tier : corroded ? 0 : 1;
+                    lines[i] = {{"corroded", corroded}, {"values", fit(a.values, legendaryLineText(defs[i], known))}};
+                    if (known >= 2) lines[i]["tier"] = known;
                     placed = true;
                 }
             if (!placed) placed = pickedPair(*leg, a, corroded, choices);

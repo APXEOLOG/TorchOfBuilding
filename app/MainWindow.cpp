@@ -844,7 +844,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         loadGameImages(dataDir_);
         const QDir json(QDir(dataDir_).filePath("json"));
         craftData_.legendaries = readJsonFile(json.filePath("legendaries.json"));
+        // The lower tiers tlidb leaves out (tools/scraper/legendary_tiers.py).
+        if (QFile::exists(json.filePath("legendary_tiers.json")))
+            addLegendaryTiers(craftData_.legendaries, readJsonFile(json.filePath("legendary_tiers.json")));
         craftData_.gearTypes = readJsonFile(json.filePath("gear_types.json"));
+        // The game's affix tiers tlidb leaves out (tools/scraper/affix_tiers.py).
+        if (QFile::exists(json.filePath("affix_tiers.json")))
+            addAffixTiers(craftData_.gearTypes, readJsonFile(json.filePath("affix_tiers.json")));
         craftData_.vorax = readJsonFile(json.filePath("vorax.json"));
         craftData_.crafting = readJsonFile(json.filePath("crafting.json"));
         addOwnerTables(craftData_.crafting, json);

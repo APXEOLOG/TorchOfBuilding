@@ -186,6 +186,17 @@ TEST_CASE("Defences: Armor, Evasion, resistances and Block by the tlidb manual's
     CHECK(evasion.evadeChance ==
           Approx(1.0 - 680 * 1.15 / (680 + 0.5 * std::pow((2 * 99 + 1000) * 1.5, 0.75))));
     CHECK(run({"+100000000 Evasion"}).evadeChance == Approx(0.75));
+    // The default Accuracy follows the enemy level (the game's monster table, 2026-12-02): 600 at 80, 130 at 1, 680
+    // from 90 on; a set "enemy accuracy" wins.
+    auto evadeAgainst = [](double accuracy, double evasion) {
+        return 1.0 - accuracy * 1.15 / (accuracy + 0.5 * std::pow(evasion, 0.75));
+    };
+    const double evasionValue = (2 * 99 + 1000) * 1.5;
+    CHECK(run({"+1000 gear Evasion", "+50% Evasion"}, {{"enemy level", 80}}).evadeChance == Approx(evadeAgainst(600, evasionValue)));
+    CHECK(run({"+1000 gear Evasion", "+50% Evasion"}, {{"enemy level", 1}}).evadeChance == Approx(evadeAgainst(130, evasionValue)));
+    CHECK(run({"+1000 gear Evasion", "+50% Evasion"}, {{"enemy level", 100}}).evadeChance == Approx(evadeAgainst(680, evasionValue)));
+    CHECK(run({"+1000 gear Evasion", "+50% Evasion"}, {{"enemy level", 80}, {"enemy accuracy", 400}}).evadeChance ==
+          Approx(evadeAgainst(400, evasionValue)));
     // Marksman's "+1% Evasion per 24 Dexterity" reads the Dexterity, and "+39% Defense" raises Armor, Evasion and Energy
     // Shield (owner, 2026-11-10; Killer_Sage_forking's sheet, 2026-11-11: both read nothing before).
     const double plain = run({"+1000 gear Evasion", "+2400 Dexterity"}).evasion;

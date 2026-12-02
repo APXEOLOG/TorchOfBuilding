@@ -1983,7 +1983,8 @@
     "+5% Elemental Resistance",
     "+6% Block Ratio",
     "+6% Block Ratio",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Preserver of Eternity"
   },
@@ -2024,7 +2025,8 @@
     "+24% Elemental Damage",
     "Damage Penetrates 4% Elemental Resistance",
     "+8% Cast Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Dreamweaver"
   },
@@ -2074,7 +2076,8 @@
     "+12% additional damage against Low Life enemies",
     "+14% Projectile Speed",
     "+20% Projectile Damage",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Iron Lion"
   }

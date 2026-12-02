@@ -17,6 +17,18 @@ nlohmann::json readJson(const std::string& path, bool required) {
     return nlohmann::json::parse(in);
 }
 
+// The game's support rules (support_rules.json, tools/scraper/support_rules.py): each skill's tags as "game_tags" and
+// each support's rule as "support_rule" ({"needs", "excludes"}), read by supportFits.
+void addSupportRules(nlohmann::json& skills, const nlohmann::json& rules) {
+    if (!skills.is_object() || !rules.is_object()) return;
+    if (const auto it = rules.find("skills"); it != rules.end() && it->is_object())
+        for (const auto& [name, tags] : it->items())
+            if (skills.contains(name) && tags.is_array()) skills[name]["game_tags"] = tags;
+    if (const auto it = rules.find("supports"); it != rules.end() && it->is_object())
+        for (const auto& [name, rule] : it->items())
+            if (skills.contains(name) && rule.is_object()) skills[name]["support_rule"] = rule;
+}
+
 } // namespace
 
 // ASCII letters and digits, as std::isalnum / std::tolower give them in the "C" locale, without their locale lookups
@@ -77,6 +89,7 @@ GameData GameData::load(const std::string& dataDir) {
                 }
             }
         }
+    addSupportRules(d.skills, readJson(dir + "support_rules.json", false));
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
     d.keystones = readJson(dir + "keystones.json", false);

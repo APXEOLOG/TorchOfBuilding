@@ -115,6 +115,16 @@ void checkMemoryScaling() {
           "Memory Revival: +60% Ultimate, +30% Epic and below base affix");
 }
 
+// The tables the app adds to tlidb's (MainWindow): the owner's hand-kept ones, the game's memory base stats and the
+// legendary lines' lower tiers.
+void addExtraTables(CraftData& data, const std::filesystem::path& json) {
+    data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
+    data.crafting["hero_tree_layouts_owner"] = readJson(json / "hero_tree_layouts_owner.json");
+    data.crafting["memory_base_stats"] = readJson(json / "memory_base_stats.json");
+    addLegendaryTiers(data.legendaries, readJson(json / "legendary_tiers.json"));
+    addAffixTiers(data.gearTypes, readJson(json / "affix_tiers.json"));
+}
+
 // Hero Memory base stats against the owner's in-game readings, from the game's table (memory_base_stats.json) and
 // from the curve the Hero tab falls back on without it; then a value only the table has.
 void checkBaseStats(const nlohmann::json& table) {
@@ -195,9 +205,46 @@ void checkItemLevelBrackets(const CraftData& data) {
     check(kept && !hasLine(lines(85), "+71% damage"), "an imported item keeps the T1 affixes its item level allows (86 to 99, and Priceless)");
 }
 
+// The game's affix tiers tlidb lacks (affix_tiers.json): a Scepter's Intelligence T8-T12 and Max Mana T7-T12, offered on
+// a low-level item and saved with their rolls.
+void checkAffixTiers(const CraftData& data) {
+    const nlohmann::json& rows = data.gearTypes["Scepter"]["prefixes"];
+    auto row = [&](long long family, const char* tier) {
+        const auto it = std::find_if(rows.begin(), rows.end(), [&](const nlohmann::json& r) {
+            return r.value("family", 0LL) == family && r.value("tier", "") == tier;
+        });
+        return it == rows.end() ? std::string() : it->value("text", "");
+    };
+    check(row(1093400, "12") == "+(5–8) Intelligence" && row(1043400, "7") == "+(28–36) Max Mana",
+          "the Scepter has the game's Intelligence T12 and Max Mana T7, which tlidb lacks");
+    const nlohmann::json scepter = {{"kind", "crafted"}, {"type", "Scepter"}, {"base", "Withering Scepter"}, {"ilvl", 10},
+                                    {"corrosion", "none"}, {"base_affixes", nlohmann::json::array()}, {"suffixes", nlohmann::json::array()},
+                                    {"prefixes", {{{"family", 1093400}, {"tier", "12"}, {"upgrade", 0}, {"values", {6.0}}}}}};
+    CraftDialog dialog(data, "Main Hand", {{"slot", "Main Hand"}, {"name", "x"}, {"lines", nlohmann::json::array()}, {"craft", scepter}});
+    const nlohmann::json item = dialog.item();
+    check(hasLine(item, "+6 Intelligence") && item["craft"]["prefixes"].size() == 1 &&
+              item["craft"]["prefixes"][0].value("tier", "") == "12",
+          "a Lv. 10 Scepter keeps a T12 Intelligence (+6) and saves its tier");
+    // The crafting board stops at T7, as the game's does: its Intelligence range starts at T7's 15, not T12's 5.
+    const auto board = dialog.possibleAffixes(0);
+    check(std::any_of(board.begin(), board.end(), [](const CraftDialog::Possible& p) {
+              return p.text.startsWith("+(15-") && p.text.endsWith(") Intelligence");
+          }),
+          "the crafting board leaves the game's tiers past T7 out of its ranges");
+}
+
+// tlidb lacks the owner's ring's T7 Critical Strike Rating; the game's (affix_tiers.json, +(9–13)%) holds its 11.
+void checkOwnerRingTier(const nlohmann::json& ring, const std::vector<std::string>& notes) {
+    check(ring.is_object() && ring["suffixes"].size() == 1 && ring["suffixes"][0].value("tier", "") == "7" &&
+              ring["suffixes"][0].value("values", nlohmann::json()) == nlohmann::json::array({11.0}) &&
+              std::none_of(notes.begin(), notes.end(), [](const std::string& n) { return n.find("isn't in tlidb") != std::string::npos; }),
+          "an affix tier tlidb lacks is read at the game's tier (the owner's ring T7, +11% Critical Strike Rating)");
+}
+
 // A log line without its roll is set to the top of its tier, with a note to check the item.
 void checkRolllessImport(const CraftData& data, const nlohmann::json& ids) {
     checkItemLevelBrackets(data);
+    checkAffixTiers(data);
     const std::string rollless =
         "|   +equip+1+PageId [-1]\n"
         "|   |     | +Item+Level [100]\n"
@@ -269,6 +316,43 @@ void checkPantheonsElegy(const CraftData& data) {
     }
 }
 
+// Lower tiers of legendary lines (legendary_tiers.json): Iris's Lv. 35 Interlocking Soul rolled +82% Minion Damage,
+// inside tier 2's 60-90 (owner, 2026-11-07), and a tier 2 Cry of Divinity gives 4 Command (owner, 2026-11-04).
+void checkLegendaryTiers(const CraftData& data, const nlohmann::json& ids) {
+    const nlohmann::json* soul = data.legendaries.contains("Interlocking Soul") ? &data.legendaries["Interlocking Soul"] : nullptr;
+    check(soul && (*soul)["lines"][1].value("lower", nlohmann::json::array()) == nlohmann::json::array({"+(60–90)% Minion Damage"}),
+          "Interlocking Soul's Minion Damage line has its tier 2, +(60–90)%");
+    // The game log's tier digit 2 picks it, with its roll.
+    const std::string log =
+        "|   +equip+2+PageId [-1]\n"
+        "|   |     | +Item+UniqueItmId [110607]\n"
+        "|   |     | |    +Prefix+1+DynArgs+1 [82.0]\n"
+        "|   |     | |    |      | +Id [51260722]\n"
+        "|   |     | +Index [2]\n";
+    const auto imported = gamelog::importGear(gamelog::wornItems(log), data, ids);
+    const nlohmann::json legendary = imported.size() == 1 ? imported[0].craft.value("legendary", nlohmann::json::object()) : nlohmann::json::object();
+    const nlohmann::json line = legendary.value("lines", nlohmann::json::array()).size() > 1 ? legendary["lines"][1] : nlohmann::json();
+    check(line.is_object() && line.value("tier", 1) == 2 && line.value("values", nlohmann::json()) == nlohmann::json::array({82.0}),
+          "a game-log tier 2 Interlocking Soul line is tier 2 with its +82%");
+    CraftDialog soulDialog(data, "Main Hand", {{"slot", "Main Hand"}, {"name", "Interlocking Soul"},
+                                               {"craft", {{"kind", "legendary"}, {"legendary", legendary}}}});
+    const nlohmann::json soulItem = soulDialog.item();
+    check(hasLine(soulItem, "+82% Minion Damage") &&
+              soulItem["craft"]["legendary"]["lines"][1].value("tier", 1) == 2,
+          "the Crafter shows the tier 2 line (+82% Minion Damage) and saves its tier");
+    // Cry of Divinity's tier 2 (its third line); a corroded line is the corroded one whatever tier was saved.
+    nlohmann::json cry = {{"kind", "legendary"}, {"corrosion", "arrogance"},
+                          {"legendary", {{"name", "Cry of Divinity"},
+                                         {"lines", {{{"corroded", false}, {"values", nlohmann::json::array()}},
+                                                    {{"corroded", false}, {"values", nlohmann::json::array()}},
+                                                    {{"corroded", false}, {"tier", 2}, {"values", nlohmann::json::array()}}}}}}};
+    check(hasLine(craft(data, "Belt", cry), "Gains 4 Command every second for 2 s when Minions land a Critical Strike"),
+          "a tier 2 Cry of Divinity gains 4 Command for 2 s");
+    cry["legendary"]["lines"][2]["corroded"] = true;
+    check(hasLine(craft(data, "Belt", cry), "Gains 12 Command every second for 4 s when Minions land a Critical Strike"),
+          "a corroded line is the corroded one, whatever tier was saved");
+}
+
 void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
     const std::string prayer =
         "|   +equip+2+PageId [-1]\n"
@@ -315,6 +399,7 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
     check(olderDialog.item()["lines"].dump().find("+12% gear Attack Speed") != std::string::npos,
           "an Oathkeeper saved with all three elements keeps its other rolls");
     checkPantheonsElegy(data);   // another legendary's random lines: three Dirges in the Crafter
+    checkLegendaryTiers(data, ids);
 }
 
 // "[+1 Max Youga Count in the Universe]" (owner, 2026-11-10): with the three picks made, a fourth trait reachable
@@ -1451,9 +1536,7 @@ int main(int argc, char* argv[]) {
                    readJson(json / "pactspirits.json"), readJson(json / "fates.json"),
                    {{"letters", readJson(json / "followers.json")}, {"mods", readJson(json / "follower_mods.json")}},
                    std::filesystem::exists(json / "item_ids.json") ? readJson(json / "item_ids.json") : nlohmann::json()};
-    data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
-    data.crafting["hero_tree_layouts_owner"] = readJson(json / "hero_tree_layouts_owner.json");
-    data.crafting["memory_base_stats"] = readJson(json / "memory_base_stats.json");
+    addExtraTables(data, json);
     if (data.itemIds.is_object()) data.itemIds["heroes"] = readJson(json / "hero_ids_owner.json").value("heroes", nlohmann::json::object());
 
     // Game pictures (scraper "images", not in git): checked only where they were downloaded (loadPictures).
@@ -4950,7 +5033,9 @@ int main(int argc, char* argv[]) {
                                                   {"6", {{"name", dual}, {"values", nlohmann::json::array()}}}}}});
         PactEditor::writeLines(page, data.pactspirits, data.fates);
         const auto& lines = page["pactspirits"][0]["lines"];
-        check(std::find(lines.begin(), lines.end(), "+6% damage") != lines.end(), "empty Undetermined slot gives +6% damage");
+        check(std::find(lines.begin(), lines.end(), "+6% damage") != lines.end() &&
+                  std::find(lines.begin(), lines.end(), "+6% Minion Damage") != lines.end(),
+              "empty Undetermined slot gives +6% damage and +6% Minion Damage");
         const auto& dw = data.pactspirits["Dreamweaver"];
         check(lines[0] == dw["levels"]["1"][0], "level 1 major node is used");
         const std::size_t single = lines.size();
@@ -5494,9 +5579,7 @@ int main(int argc, char* argv[]) {
               "two-part base affix and Blending lines match the id table's text");
         check(limb.is_object() && limb.value("corrosion", "") == "festered" && limb.contains("organ"),
               "a corroded Vorax limb with no corroded organ reads as Festered");
-        check(ring.is_object() && ring["suffixes"].size() == 1 && ring["suffixes"][0].value("tier", "") == "6" &&
-                  std::any_of(ownerNotes.begin(), ownerNotes.end(), [](const std::string& n) { return n.find("tier 7 isn't in tlidb") != std::string::npos; }),
-              "an affix tier tlidb lacks goes on the nearest tier, with a note");
+        checkOwnerRingTier(ring, ownerNotes);
         check(std::none_of(ownerNotes.begin(), ownerNotes.end(), [](const std::string& n) { return n.find("left out") != std::string::npos || n.find("check it") != std::string::npos; }),
               "the owner's worn crafted items import with no left-out lines");
         check(std::count_if(ownerItems.begin(), ownerItems.end(), [](const gamelog::Imported& i) { return i.energy == 61; }) == 1 &&

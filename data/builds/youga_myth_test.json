@@ -830,7 +830,8 @@
     "+24% Spell Damage",
     "+45% Spell Critical Strike Rating",
     "+8% Cast Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Witch of the Night"
   },
@@ -861,7 +862,8 @@
     "+24% Elemental Damage",
     "Damage Penetrates 4% Elemental Resistance",
     "+8% Cast Speed",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Dreamweaver"
   },
@@ -914,7 +916,8 @@
     "+5% Elemental Resistance",
     "+3% chance to avoid damage",
     "-20% XP lost upon death",
-    "+6% damage"
+    "+6% damage",
+    "+6% Minion Damage"
    ],
    "name": "Preserver of Eternity"
   }
