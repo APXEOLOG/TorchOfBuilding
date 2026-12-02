@@ -6,6 +6,14 @@ TorchOfBuilding - patch notes
 Public release
 - TorchOfBuilding is now open source under the GPL-3.0 (LICENSE.txt), with releases on GitHub.
 - This package opens on a fresh new build. Example builds are in data\builds (File -> Open).
+- Updates: the app looks for a new version once a day (Settings -> Check for updates on start) and on Help -> Check
+  for updates. Update now downloads it, replaces the app's files and reopens your build where you were, unsaved
+  changes included.
+- New builds are saved in Documents\TorchOfBuilding, outside the app's folder, so updates never touch them.
+- Help -> Report a bug sends a report (with your build and a picture of the window if you like) as a public GitHub
+  issue. After a crash, the app offers to send one.
+- Settings -> Share builds to improve the calculator (asked once, off unless you say yes): saved and imported builds
+  are sent with the affix lines the calculator cannot read yet. PRIVACY.md on GitHub says what is sent.
 
 Builds
 - Build Loadouts: keep variations of one build (gear, skills, talents, hero, Config) and switch between them from

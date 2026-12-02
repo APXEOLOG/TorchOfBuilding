@@ -7,7 +7,9 @@
 
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
 
+#include <functional>
 #include <map>
 #include <set>
 #include <vector>
@@ -118,6 +120,19 @@ private:
     // After an import, `logText` (the log's last character) gives the in-game sheet to send along.
     void shareCurrentBuild(const QStringList& logNotes = {}, const std::string* logText = nullptr);
     double headlineDps_ = 0.0;   // the DPS panel's headline (Full DPS when shown), 0 with no main skill
+    // Updates (MainWindowUpdate.cpp, Updater.h): Help -> Check for updates, the daily check of a packaged copy, and
+    // the hand-over: the build as it is (unsaved edits too), its file and the open tabs are written aside, the window
+    // closes without asking, and the new version reopens there.
+    void addUpdateMenus(QMenu* settingsMenu, QMenu* help);
+    void startUpdateCheck();
+    bool closeForUpdate();
+    bool writeResume();         // the build, its file and the open tabs, for the next start
+    friend void checkUpdates(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines);
+    bool resumeAfterUpdate();   // true when it reopened a build an update left
+    // Where builds are saved and opened by default: Documents\TorchOfBuilding in a packaged copy (an update replaces
+    // the app's own folder), data/builds otherwise. Opening falls back to the example builds while that is empty.
+    QString buildsFolder(bool forOpening) const;
+    bool closingForUpdate_ = false;
 
     tob::GameData data_;
     CraftData craftData_;

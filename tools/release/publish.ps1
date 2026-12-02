@@ -10,6 +10,9 @@ if (-not $gh) { $gh = "C:\Program Files\GitHub CLI\gh.exe" }
 $zip = Join-Path $root "dist\TorchOfBuilding-$Version.zip"
 if (-not (Test-Path $zip)) { throw "not found: $zip (run package.ps1 -Version $Version first)" }
 $tag = "v$Version"
+# The app's updater checks the download against this before it replaces anything (app/Updater.cpp).
+$sha = "$zip.sha256"
+[IO.File]::WriteAllText($sha, "{0}  {1}`n" -f (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(), (Split-Path $zip -Leaf))
 
 # The release is the commit the package was built from: nothing may be left uncommitted or unpushed.
 git -C $root fetch -q origin
@@ -33,5 +36,5 @@ git -C $root push -q origin $tag
 $flags = @()
 if ($Version -match 'alpha|beta') { $flags += "--prerelease" }
 if ($Draft) { $flags += "--draft" }
-& $gh release create $tag $zip --repo tlidpscalc/TorchOfBuilding --title "TorchOfBuilding $Version" --notes-file $notes @flags
+& $gh release create $tag $zip $sha --repo tlidpscalc/TorchOfBuilding --title "TorchOfBuilding $Version" --notes-file $notes @flags
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

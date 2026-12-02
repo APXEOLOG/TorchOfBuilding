@@ -18,6 +18,9 @@ Running it
 3. It opens on a fresh build. Use File (New / Open / Save) in the toolbar for your builds; they are plain JSON
    files you can save anywhere. Example builds, checked against dummy runs, are in data\builds.
 
+Updates: the app looks for a new version once a day and on Help -> Check for updates; "Update now" installs it
+and reopens your build. Your builds are saved in Documents\TorchOfBuilding, so updates leave them alone.
+
 What's new: PATCH_NOTES.txt next to this file, or Help -> Patch notes in the app (they also open by themselves
 the first time a new version starts).
 
@@ -51,7 +54,7 @@ Known gaps
 
 Reporting problems
 ------------------
-Open an issue at https://github.com/tlidpscalc/TorchOfBuilding/issues with:
+Help -> Report a bug in the app, or open an issue at https://github.com/tlidpscalc/TorchOfBuilding/issues with:
 - a screenshot (the window title shows the version, e.g. "0.10.0-alpha"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).

@@ -689,6 +689,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                            "belong to XD Inc.</p>");
     });
     addFeedbackMenus(settingsMenu, help);   // Report a bug, build sharing (MainWindowFeedback.cpp)
+    addUpdateMenus(settingsMenu, help);     // Check for updates (MainWindowUpdate.cpp)
 
     recalcTimer_ = new QTimer(this);
     recalcTimer_->setSingleShot(true);
@@ -712,6 +713,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(configPage_, &ConfigPage::changed, this, [this](bool linesChanged) { buildEdited(linesChanged); });
 
     auto* editTabs = new QTabWidget;
+    editTabs->setObjectName("editTabs");   // an update reopens on the same tabs (MainWindowUpdate.cpp)
     editTabs->setMinimumWidth(420);
 
     // Right: results and line report.
@@ -739,6 +741,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     sheet_ = makeSheetTree();
     calcs_ = makeSheetTree();
     auto* resultTabs = new QTabWidget;
+    resultTabs->setObjectName("resultTabs");
     // Main: DPS and Defences at a glance.
     auto* mainPage = new QWidget;
     auto* mainLayout = new QVBoxLayout(mainPage);
@@ -918,10 +921,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         QSettings().setValue("patchNotesSeen", TOB_VERSION);
         QTimer::singleShot(0, this, [this] { showTextFile("PATCH_NOTES.txt", "Patch notes"); });
     }
-    if (autosave.is_object() && autosave.contains("build") && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
+    if (!resumeAfterUpdate() && autosave.is_object() && autosave.contains("build") && qEnvironmentVariableIsEmpty("TOB_SHOT") &&
         (qEnvironmentVariableIsEmpty("TOB_UITEST") || qEnvironmentVariableIsSet("TOB_UITEST_RECOVER")))
         QTimer::singleShot(0, this, [this, autosave] { offerRecovery(autosave); });
     startFeedback();
+    startUpdateCheck();
 }
 
 void MainWindow::showTextFile(const QString& file, const QString& title) {
@@ -950,7 +954,7 @@ void MainWindow::showTextFile(const QString& file, const QString& title) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (!confirmDiscard()) {
+    if (!closingForUpdate_ && !confirmDiscard()) {   // an update keeps unsaved changes in its resume file
         event->ignore();
         return;
     }
@@ -1404,7 +1408,7 @@ QWidget* MainWindow::withBanner(QWidget* editor, GamePart part) {
 
 void MainWindow::openBuild() {
     if (!confirmDiscard()) return;
-    const QString start = buildPath_.isEmpty() ? QDir(dataDir_).filePath("builds") : QFileInfo(buildPath_).path();
+    const QString start = buildPath_.isEmpty() ? buildsFolder(true) : QFileInfo(buildPath_).path();
     const QString path = QFileDialog::getOpenFileName(this, "Open build", start, "Build files (*.json)");
     if (!path.isEmpty()) loadBuildPath(path);
 }
@@ -1438,7 +1442,9 @@ bool MainWindow::saveBuild() {
 }
 
 bool MainWindow::saveBuildAs() {
-    const QString start = buildPath_.isEmpty() ? QDir(dataDir_).filePath("builds/new_build.json") : buildPath_;
+    const QString start = buildPath_.isEmpty() || buildPath_.startsWith(QDir(dataDir_).filePath("builds"))
+                              ? QDir(buildsFolder(false)).filePath(buildPath_.isEmpty() ? "new_build.json" : QFileInfo(buildPath_).fileName())
+                              : buildPath_;
     const QString path = QFileDialog::getSaveFileName(this, "Save build", start, "Build files (*.json)");
     if (path.isEmpty()) return false;
     buildPath_ = path;

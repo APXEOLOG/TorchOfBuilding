@@ -352,6 +352,7 @@ static void checkTabs(QWidget& w, QAction* undo, QAction* redo, const std::funct
     checkDummyTab(w, check, lines);
     checkLoadouts(w, undo, check, lines);
     checkFeedback(w, check, lines);
+    checkUpdates(w, check, lines);
 }
 
 int main(int argc, char* argv[]) {

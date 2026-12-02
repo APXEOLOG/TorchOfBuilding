@@ -45,6 +45,8 @@ foreach ($sub in "slates", "slates_hd", "talents", "talent_art", "marks", "pacts
 Copy-Item "$PSScriptRoot\ALPHA_README.txt" "$out\README.txt"
 Copy-Item "$PSScriptRoot\PATCH_NOTES.txt" "$out\PATCH_NOTES.txt"
 Copy-Item "$PSScriptRoot\..\..\LICENSE" "$out\LICENSE.txt"
+# Marks a packaged copy: only one may update itself (app/Updater.h); a checkout updates through git.
+[IO.File]::WriteAllText("$out\data\package.json", "{`"version`": `"$Version`"}")
 
 # Qt libraries and plugins, plus the Visual C++ runtime so testers need nothing installed.
 & "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations --no-opengl-sw "$out\TorchOfBuilding.exe" | Out-Null

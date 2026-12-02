@@ -2,6 +2,7 @@
 
 TorchOfBuilding works offline. It sends something over the internet only in the two cases below, and only to its
 own feedback service (a Cloudflare Worker run by the TorchOfBuilding maintainer; its code is in [`worker/`](worker/)).
+Apart from that, it asks GitHub for the list of releases to look for updates (see the end).
 
 ## Bug reports (Help → Report a bug)
 
@@ -42,6 +43,15 @@ differ from the game's. Builds you share are not published.
   apart, so one player saving the same build often counts once. It is not linked to you.
 - Shared builds and counts of unreadable lines are kept while TorchOfBuilding is developed. Reports stay as GitHub
   issues.
+
+## Update checks
+
+Once a day when it starts (switch it off under **Settings → Check for updates on start**), and whenever you choose
+**Help → Check for updates**, the app asks GitHub's public release list whether a newer version exists. Nothing about
+you or your builds is sent; GitHub sees the request as it sees any visit
+([GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
+An update downloads the new version from GitHub and checks it against its published checksum before anything is
+replaced.
 
 ## Removing your data
 
