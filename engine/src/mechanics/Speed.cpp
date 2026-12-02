@@ -131,6 +131,24 @@ void CalcContext::castRate() {
         cfg.vars["explosions recently"] = kRecentlySeconds * r.castsPerSecond / channelRounds;
 }
 
+// Freezing Point (owner, 2026-12-02): "The cooldown of the supported skill becomes 2 s", and with no casting action the
+// skill is used on that cooldown whatever its Cast Speed (otherwise its casts are capped by it). ASSUMED: Cooldown
+// Recovery Speed shortens it, as other skills' cooldowns, within the card's limits.
+void CalcContext::fixedCooldownCasts() {
+    const double set = base("SkillCooldownSet");
+    if (set <= 0.0) return;
+    const double recovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *
+                            db.more({"CooldownRecoverySpeed"}, ctx);
+    double cooldown = recovery > 0.0 ? set / recovery : set;
+    if (s.cooldownFloor > 0.0) cooldown = std::max(cooldown, s.cooldownFloor);
+    if (s.cooldownCeiling > 0.0) cooldown = std::min(cooldown, s.cooldownCeiling);
+    const double rate = 1.0 / std::max(cooldown, 1e-3);
+    const bool noCast = flagSet("NoCastingAction");
+    r.castsPerSecond = noCast ? std::min(kMaxActionsPerSecond, rate) : std::min(r.castsPerSecond, rate);
+    r.breakdown.add("Speed", std::format("Cooldown {:g} s ({:.3g} s after Cooldown Recovery Speed){}: {:.3g} casts a second", set,
+                                         cooldown, noCast ? ", no casting action" : "", r.castsPerSecond));
+}
+
 // Selena's Bard (owner, 2026-11-10): a skill that is not Channeled, Mobility or instant is used by Bard Song, which
 // channels a stack every 0.8 s over your speed and at max stacks casts a bubble that uses the whole skill once. A Spell
 // ticks at its Cast Speed bonuses (its own cast time does not count); an Attack at its weapons' attack rate, worked out as

@@ -1,4 +1,4 @@
-// Build tests: skill mechanics (spells, channels, projectiles, sentries, Terra, Tangles, Spell Burst and Ripple, triggers, Mobility and Focus skills, Energy).
+﻿// Build tests: skill mechanics (spells, channels, projectiles, sentries, Terra, Tangles, Spell Burst and Ripple, triggers, Mobility and Focus skills, Energy).
 #include "build_fixtures.h"
 
 using namespace tob;
@@ -236,15 +236,23 @@ TEST_CASE("Released channels and Demolisher Charge") {
     // Inexhaustible Barrage: 1 + 5 waves of 1 + 5 projectiles (100%) on release.
     CHECK(run("Inexhaustible Barrage", {}).hitDps == Approx(per100 * 36.0 / 6.0));
     CHECK(run("Inexhaustible Barrage", {"+1 to the Min Channeled Stacks"}).hitDps == Approx(per100 * 36.0 / 5.0));
-    // Barrage waves (owner, 2026-11-01): "+1 to Barrage Skill Total Waves" at its chance (ASSUMED: no more past 100%);
-    // "+60% damage increase per wave" averages +150% increased over 6 waves.
+    // Barrage waves (owner, 2026-11-01): "+1 to Barrage Skill Total Waves" at its chance (no more past 100%). The Barrage
+    // rule (owner, 2026-12-02, every Barrage skill): "+60% damage increase per wave" makes the Nth wave x(1 + 0.6 (N - 1)),
+    // a multiplier of its own, x2.5 on average over 6 waves, whatever the increased damage beside it.
     CHECK(run("Inexhaustible Barrage", {"+125% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"}).hitDps ==
           Approx(per100 * 42.0 / 6.0));
     CHECK(run("Inexhaustible Barrage", {"+50% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"}).hitDps ==
           Approx(per100 * 39.0 / 6.0));
     CHECK(run("Inexhaustible Barrage", {"Barrage Skills +60% damage increase per wave"}).hitDps ==
-          Approx(run("Inexhaustible Barrage", {"+150% damage"}).hitDps));
+          Approx(run("Inexhaustible Barrage", {"+150% additional damage"}).hitDps));
+    CHECK(run("Inexhaustible Barrage", {"Barrage Skills +60% damage increase per wave", "+100% damage"}).hitDps ==
+          Approx(run("Inexhaustible Barrage", {"+100% damage"}).hitDps * 2.5));
     CHECK(run("Test Strike", {"Barrage Skills +60% damage increase per wave"}).hitDps == Approx(per100 * 2.0));
+    // Its waves land on the release, every 6 attacks, one by one on the Dummy (owner, 2026-12-02: every Barrage skill).
+    const SkillDpsResult barrage = run("Inexhaustible Barrage", {});
+    CHECK(barrage.barrageWaves.fixed == Approx(6.0));
+    CHECK(barrage.barrageWaves.releaseEvery == Approx(6.0));
+    CHECK(barrage.barrageWaves.gap == Approx(0.8));
     // Other Demolisher skills consume a charge on a cast when they have one: casts 0.556 s apart and a 4 s restore
     // put a charge on every 8th cast.
     CHECK(run("Test Strike", {"This skill gains Demolisher Charge once every 4s.",
@@ -1294,4 +1302,189 @@ TEST_CASE("A skill and its Precise version are one: only one applies (owner, 202
     CHECK(fromSource(supports, "Support: Precise: Focus Buff") > 0);
     CHECK(fromSource(supports, "Support: Focus Buff") == 0);
     CHECK(inactive(supports, "Support: Focus Buff"));
+}
+
+namespace {
+
+// attackData() with tlidb's Blizzard and its Hail and Freezing Point supports (owner's stat fixes applied).
+GameData blizzardData() {
+    GameData data = attackData();
+    for (const char* name : {"Blizzard", "Blizzard: Hail (Magnificent)", "Blizzard: Freezing Point (Magnificent)"})
+        data.skills[name] = gameData().skills[name];
+    data.indexSkills();
+    return data;
+}
+
+const nlohmann::json kFreezingPoint = {
+    {"name", "Blizzard: Freezing Point (Magnificent)"}, {"stars", 1}, {"tier", "1"},
+    {"lines", {"The supported skill becomes an Empower Skill and no longer has a casting action\\nDebuffs inflicted when the "
+               "supported skill hits are now affected by Empower Effect\\nThe cooldown of the supported skill becomes 2 s, and "
+               "the duration of inflicted debuffs becomes 4 s",
+               "The supported skill's Barrage wave bonus is fixed at 0", "+300% additional Skill Area for the supported skill",
+               "+180% additional Empower Effect for the supported skill"}}};
+
+} // namespace
+
+TEST_CASE("Blizzard: no cooldown, every cast drops all its waves at full damage, its debuff on the enemy (owner, 2026-12-02)") {
+    const GameData data = blizzardData();
+    // tlidb's card lists a 2 s cooldown; Blizzard has none (skill_stats_owner.json).
+    CHECK_FALSE(data.skill("Blizzard")->at("stats").contains("Cooldown"));
+    auto run = [&](nlohmann::json supports, std::initializer_list<const char*> ring = {}) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Blizzard";
+        b["skills"]["active"] = {{{"name", "Blizzard"}, {"supports", std::move(supports)}}};
+        nlohmann::json item = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : ring) item["lines"].push_back(l);
+        b["items"].push_back(item);
+        const BuildState state = loadBuild(data, b);
+        // "+10% additional Cold Damage taken" is the enemy's debuff, not the damage you take.
+        CHECK(std::ranges::any_of(state.mods.mods(), [](const Mod& m) { return m.stat == "DamageTaken" && m.value == 10.0; }));
+        CHECK(std::ranges::none_of(state.mods.mods(), [](const Mod& m) { return m.stat == "IncomingDamage"; }));
+        return calculateMainSkillDps(state);
+    };
+    const SkillDpsResult three = run(nlohmann::json::array());
+    CHECK(three.hitsPerCast == Approx(3.0));   // 1 base wave + 2
+    // One crit roll a cast for all its waves (owner's clip): the Dummy tab lands the cast as one use, one roll.
+    CHECK(three.projectiles == Approx(1.0));
+    // Hail: +1 total waves, one more full hit a cast (its +20% additional damage aside).
+    const SkillDpsResult four = run(nlohmann::json::array({{{"name", "Blizzard: Hail (Magnificent)"}, {"stars", 1},
+                                                            {"lines", {"+1 total waves for the supported skill"}}}}));
+    CHECK(four.hitsPerCast == Approx(4.0));
+    CHECK(four.dps == Approx(three.dps * 4.0 / 3.0).epsilon(0.001));
+    // Its casts follow Cast Speed, with no cooldown in the way.
+    CHECK(three.castsPerSecond > 0.5);
+    CHECK(run(nlohmann::json::array(), {"+100% Cast Speed"}).castsPerSecond == Approx(three.castsPerSecond * 2.0).epsilon(0.01));
+    // Stellar Vestment (owner's clip, 2026-12-02): +102% chance gives a 4th wave every cast, and "+57% damage increase per
+    // wave" makes the Nth wave x(1 + 0.57 (N - 1)): 1, 1.57, 2.14, 2.71, 7.42 hits' worth a cast against 3.
+    const SkillDpsResult vestment = run(nlohmann::json::array(), {"Barrage Skills +57% damage increase per wave",
+                                                                  "+102% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"});
+    CHECK(vestment.hitsPerCast == Approx(4.0));
+    CHECK(vestment.dps == Approx(three.dps * 7.42 / 3.0).epsilon(0.001));
+    // At 50%: 3 or 4 waves, (3 + 0.57 x 3) or (4 + 0.57 x 6) hits' worth, averaged.
+    const SkillDpsResult half = run(nlohmann::json::array(), {"Barrage Skills +57% damage increase per wave",
+                                                              "+50% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill"});
+    CHECK(half.hitsPerCast == Approx(3.5));
+    CHECK(half.dps == Approx(three.dps * ((3.0 + 0.57 * 3.0) + (4.0 + 0.57 * 6.0)) / 2.0 / 3.0).epsilon(0.001));
+    // The waves' timing, for the Dummy (owner's clips: 0.40-0.43 s at +111% Cast Speed, 8 frames with -40% Wave Interval;
+    // ASSUMED base 0.8 s, Drop Speed capped at +100%, rounded up to whole frames).
+    CHECK(three.barrageWaves.fixed == Approx(3.0));
+    CHECK(three.barrageWaves.gap == Approx(0.8));
+    CHECK(run(nlohmann::json::array(), {"+111% Cast Speed"}).barrageWaves.gap == Approx(0.4));
+    CHECK(run(nlohmann::json::array(), {"+111% Cast Speed", "-40% Barrage Skill Wave Interval"}).barrageWaves.gap == Approx(8.0 / 30.0));
+    CHECK(vestment.barrageWaves.bonus == Approx(0.57));
+    // Drop Speed only times the waves (above): no DPS effect.
+    CHECK(parseModLine("This skill's Drop Speed is affected by Cast Speed, up to +100%, but never slower than base speed", "t").ok);
+}
+
+TEST_CASE("Blizzard: Freezing Point casts on its 2 s cooldown; its debuff takes Empower Effect and reaches other skills (owner, 2026-12-02)") {
+    const GameData data = blizzardData();
+    // As the main skill: no casting action, once every 2 s whatever the Cast Speed; its hits still deal damage.
+    auto mainBlizzard = [&](std::initializer_list<const char*> ring) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Blizzard";
+        b["skills"]["active"] = {{{"name", "Blizzard"}, {"supports", nlohmann::json::array({kFreezingPoint})}}};
+        nlohmann::json item = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : ring) item["lines"].push_back(l);
+        b["items"].push_back(item);
+        return calculateMainSkillDps(loadBuild(data, b));
+    };
+    // tlidb's three lines joined by a literal backslash-n, or by a line break.
+    const std::string joined = kFreezingPoint["lines"][0].get<std::string>();
+    std::string broken = joined;
+    for (std::size_t at; (at = broken.find("\\n")) != std::string::npos;) broken.replace(at, 2, "\n");
+    for (const std::string& line : {joined, broken}) {
+        const ParseResult pr = parseModLine(line, "Support: Blizzard: Freezing Point (Magnificent) (Blizzard)");
+        CHECK(pr.ok);
+        CHECK(pr.mods.size() == 3);
+    }
+    const SkillDpsResult fp = mainBlizzard({});
+    CHECK(fp.castsPerSecond == Approx(0.5));
+    CHECK(mainBlizzard({"+100% Cast Speed"}).castsPerSecond == Approx(0.5));
+    CHECK(fp.hitsPerCast == Approx(3.0));
+    CHECK(fp.dps > 0.0);
+    // Beside a Cold main skill: the debuff reaches it, +10% additional Cold Damage taken, x(1 + 180%) with Freezing Point.
+    auto bolt = [&](int blizzard) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Bolt";
+        b["skills"]["active"] = {{{"name", "Test Bolt"}}};
+        if (blizzard == 1) b["skills"]["active"].push_back({{"name", "Blizzard"}});
+        if (blizzard == 2) b["skills"]["active"].push_back({{"name", "Blizzard"}, {"supports", nlohmann::json::array({kFreezingPoint})}});
+        return calculateMainSkillDps(loadBuild(data, b)).dps;
+    };
+    const double alone = bolt(0);
+    CHECK(bolt(1) == Approx(alone * 1.10).epsilon(0.001));
+    CHECK(bolt(2) == Approx(alone * 1.28).epsilon(0.001));
+}
+
+TEST_CASE("Rockfall: a Barrage spell with one volley drops 1 wave, which the Barrage rule adds to (owner, 2026-12-02)") {
+    GameData data = attackData();
+    data.skills["Rockfall"] = gameData().skills["Rockfall"];
+    data.indexSkills();
+    auto run = [&](std::initializer_list<const char*> ring) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Rockfall";
+        b["skills"]["active"] = {{{"name", "Rockfall"}}};
+        nlohmann::json item = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : ring) item["lines"].push_back(l);
+        b["items"].push_back(item);
+        return calculateMainSkillDps(loadBuild(data, b));
+    };
+    const SkillDpsResult one = run({});
+    CHECK(one.hitsPerCast == Approx(1.0));
+    CHECK(one.barrageWaves.fixed == Approx(1.0));
+    // +100% chance: a 2nd wave every cast, x1.57 with +57% per wave; no Drop Speed line, so Cast Speed leaves the gap.
+    const SkillDpsResult two = run({"+100% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill",
+                                    "Barrage Skills +57% damage increase per wave", "+111% Cast Speed"});
+    CHECK(two.hitsPerCast == Approx(2.0));
+    CHECK(two.barrageWaves.gap == Approx(0.8));
+    CHECK(two.dps / two.castsPerSecond == Approx(one.dps / one.castsPerSecond * 2.57).epsilon(0.001));
+}
+
+TEST_CASE("Blizzard: Avalanche drops every wave at once, each as the last; the area sets how many land (owner's clips, 2026-12-02)") {
+    const GameData data = blizzardData();
+    auto run = [&](std::initializer_list<const char*> ring, std::optional<double> landing = std::nullopt) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Blizzard";
+        b["skills"]["active"] = {{{"name", "Blizzard"}}};
+        nlohmann::json item = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : ring) item["lines"].push_back(l);
+        b["items"].push_back(item);
+        if (landing) b["config"]["vars"]["barrage waves hitting the dummy"] = *landing;
+        return calculateMainSkillDps(loadBuild(data, b));
+    };
+    const SkillDpsResult three = run({});
+    const char* kVestment = "Barrage Skills +57% damage increase per wave";
+    const char* kFourth = "+102% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill";
+    const char* kAvalanche = "All waves of the supported skill will be released at the same time\nAll waves of the supported skill are considered the last wave";
+    // Small area (clip 1): all 4 waves on the dummy at once, each x2.71 (585 a cast, 4 x 148).
+    const SkillDpsResult all = run({kVestment, kFourth, kAvalanche});
+    CHECK(all.hitsPerCast == Approx(4.0));
+    CHECK(all.barrageWaves.gap == 0.0);
+    CHECK(all.barrageWaves.lastWave);
+    CHECK(all.dps == Approx(three.dps * 4.0 * 2.71 / 3.0).epsilon(0.001));
+    // Large area (clip 2): one of them lands, still x2.71 (133-168 a cast).
+    const SkillDpsResult one = run({kVestment, kFourth, kAvalanche}, 1.0);
+    CHECK(one.hitsPerCast == Approx(1.0));
+    CHECK(one.dps == Approx(three.dps * 2.71 / 3.0).epsilon(0.001));
+}
+
+TEST_CASE("Blizzard: Numbing Cold's penetration counts every wave the cast drops (owner's clips, 2026-12-02)") {
+    const GameData data = blizzardData();
+    auto run = [&](std::initializer_list<const char*> ring) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Blizzard";
+        b["skills"]["active"] = {{{"name", "Blizzard"}}};
+        nlohmann::json item = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : ring) item["lines"].push_back(l);
+        b["items"].push_back(item);
+        return calculateMainSkillDps(loadBuild(data, b));
+    };
+    // 3 waves: 18% Cold Penetration on every wave against the dummy's 30%: x0.88 / 0.70 (the clips: x1.43 with its
+    // +17.1% additional damage, 1.171 x 1.257 = 1.47).
+    const double plain = run({}).dps;
+    CHECK(run({"+6% Cold Penetration for the supported skill for every Barrage wave"}).dps == Approx(plain * 0.88 / 0.70).epsilon(0.001));
+    // A 4th wave: 24%.
+    const char* kFourth = "+100% chance to +1 to Barrage Skill Total Waves when casting a Barrage Skill";
+    CHECK(run({"+6% Cold Penetration for the supported skill for every Barrage wave", kFourth}).dps ==
+          Approx(run({kFourth}).dps * 0.94 / 0.70).epsilon(0.001));
 }

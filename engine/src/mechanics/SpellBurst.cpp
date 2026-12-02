@@ -75,7 +75,8 @@ void CalcContext::spellBurst() {
     // skill keeps its cast rate.
     // Spell Burst never casts a Terra skill (owner, 2026-11-03); their eruptions can spend it instead (Terra canvas
     // supports, above).
-    const bool burstBlocked = ((s.cardCooldown > 0.0 || (s.autoCast && !s.triggerCanBurst) ||
+    // A cooldown set by a support (Freezing Point's 2 s) blocks it as a card's does (ASSUMED).
+    const bool burstBlocked = ((s.cardCooldown > 0.0 || base("SkillCooldownSet") > 0.0 || (s.autoCast && !s.triggerCanBurst) ||
                                 (s.tags & bit(SkillTag::Combo))) &&
                                !flagSet("CanActivateSpellBurst")) ||
                               (s.tags & bit(SkillTag::Terra));

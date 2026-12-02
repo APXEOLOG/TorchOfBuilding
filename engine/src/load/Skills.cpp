@@ -27,6 +27,43 @@ bool instantCast(const nlohmann::json& supports) {
     return std::ranges::any_of(supports, [](const nlohmann::json& s) { return s.is_object() && s.value("name", "") == "Terrain of Malice"; });
 }
 
+// A line's shape, its numbers left out ("+10% additional cold damage taken" -> "+#% additional cold damage taken").
+std::string lineShape(const std::string& line) {
+    static const std::regex kNumber(R"(\d+(?:\.\d+)?)");
+    return std::regex_replace(normalizeText(line), kNumber, "#");
+}
+
+// Debuffs a card inflicts on hit (Blizzard, owner 2026-12-02: "The skill inflicts debuff on hit: +10% additional Cold
+// Damage taken for 6s", always up): the level line of that shape is the enemy's, so it is read as "Enemies take ...", a
+// debuff every skill's hits take (Build.cpp addLine), not the damage you take. Freezing Point's "Debuffs inflicted when
+// the supported skill hits are now affected by Empower Effect" scales it by the skill's Empower Effect (its supports are
+// loaded before). Returns the shapes of the level lines it read.
+std::set<std::string> inflictedDebuffs(BuildState& b, const nlohmann::json& card, const nlohmann::json& lines,
+                                       const std::string& name, const std::string& source) {
+    std::set<std::string> read;
+    if (!card.contains("description") || !card["description"].is_array() || card["description"].empty()) return read;
+    static const std::regex kInflicts(R"(the skill inflicts debuff on hit: (.+?) for [\d.]+ ?s\.?$)");
+    static const std::regex kTaken(R"(^([+-]?[\d.]+% additional (?:[a-z]+ )?damage) taken$)");
+    const bool empower = std::ranges::any_of(b.mods.mods(), [&](const Mod& m) {
+        return m.stat == "DebuffsTakeEmpowerEffect" && m.skillScope == name;
+    });
+    for (const auto& summary : card["description"][0]) {
+        std::smatch m;
+        const std::string text = summary.is_string() ? normalizeText(summary.get<std::string>()) : "";
+        if (!std::regex_search(text, m, kInflicts)) continue;
+        const std::string shape = lineShape(m[1].str());
+        for (const auto& l : lines) {
+            const std::string line = l.is_string() ? normalizeText(l.get<std::string>()) : "";
+            std::smatch tm;
+            if (lineShape(line) != shape || !std::regex_match(line, tm, kTaken)) continue;
+            addLine(b, "Enemies take " + tm[1].str(), source,
+                    {.scope = name, .effectStat = empower ? "EmpowerEffect" : "", .effectScope = empower ? name : ""});
+            read.insert(shape);
+        }
+    }
+    return read;
+}
+
 int skillLevel(const BuildState& b, TagMask tags, int base = kBaseSkillLevel) {
     constexpr TagMask kSummonsNothing = bit(SkillTag::Support) | bit(SkillTag::Empower) | bit(SkillTag::Aura);
     if ((tags & bit(SkillTag::Summon)) && !(tags & kSummonsNothing)) tags |= bit(SkillTag::Minion);
@@ -955,6 +992,7 @@ void LoadContext::activeSkillCards() {
                 else if (m.skillScope.empty() && (m.stat == "AilmentBaseMin" || m.stat == "AilmentFromFlatMin") && m.value > 0.0)
                     baseDamage.insert(m.group);
             }
+            inflictedDebuffs(b, *card, levelText(*card, level), name, source);
             if (!noElemental && numbs && (tags & bit(SkillTag::Lightning))) b.externalAilments.push_back("Numbed");
             if (!noElemental && frosts) b.externalAilments.push_back("Frostbite");
             for (const auto& [ailment, label] : {std::pair{"ignite", "Ignite"}, {"wilt", "Wilt"}, {"trauma", "Trauma"}})
@@ -973,6 +1011,13 @@ void LoadContext::activeSkillCards() {
                                        normalizeText(text.back().get<std::string>()).starts_with("reaps "))))
                     text.back() = text.back().get<std::string>() + " " + line;
                 else text.push_back(line);
+            }
+            const std::set<std::string> debuffs = inflictedDebuffs(b, *card, text, name, source);
+            if (!debuffs.empty()) {
+                nlohmann::json rest = nlohmann::json::array();
+                for (const auto& l : text)
+                    if (!debuffs.contains(lineShape(l.get<std::string>()))) rest.push_back(l);
+                text = std::move(rest);
             }
             addLines(b, text, source, {.scope = name});
         } else if (tags & bit(SkillTag::Curse)) {

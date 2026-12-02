@@ -2449,3 +2449,44 @@ TEST_CASE("Coverage pass 2026-11-11: new wordings of modelled stats") {
     // A count running into another sentence is not a count: Hare's Agility's buff stays unread.
     CHECK_FALSE(parseModLine("+14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed").ok);
 }
+
+TEST_CASE("Support and skill card lines with no DPS effect on the dummy are recognised (2026-12-01)") {
+    for (const char* line : {"#skillstone, 1894, affix#", "Click it again while casting to interrupt.",
+                             "Cooldown cannot be reduced below 0.2s", "Thundercloud attacks up to 3 targets.",
+                             "The supported skill can now only hit 1 enemy", "Summon Trog 2nd General:",
+                             "-20% additional damage dealt by enemies outside the circle as the buff lasts",
+                             "When there are no enemies within 8 m, the supported skill cannot consume Demolisher Charge"}) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << ": " << r.error);
+        CHECK(r.ok);
+        CHECK(r.inert);
+    }
+}
+
+TEST_CASE("Support wordings read onto existing rules (2026-12-01)") {
+    auto one = [](const char* line) {
+        const ParseResult r = parseModLine(line);
+        INFO(line << ": " << r.error);
+        REQUIRE(r.ok);
+        REQUIRE(r.mods.size() == 1);
+        return r.mods[0];
+    };
+    const Mod wave = one("The supported skill +20% damage increase per wave");
+    CHECK(wave.stat == "BarrageWaveDamage");
+    CHECK(wave.value == 20.0);
+    const Mod demolisher = one("When the cast of the Supported Skill consumes Demolisher Charge, +45% additional damage for that cast");
+    CHECK(demolisher.stat == "Damage");
+    CHECK(demolisher.type == ModType::Additional);
+    CHECK(demolisher.value == 45.0);
+    REQUIRE(demolisher.conditions.size() == 1);
+    CHECK(demolisher.conditions[0].flag == "consuming demolisher charge");
+    const Mod frostbite = one("When a Projectile of the supported skill hits, for every 1 Frostbite Rating the enemy has, 0.3% additional damage, up to +30%");
+    CHECK(frostbite.stat == "Damage");
+    CHECK(frostbite.value == 0.3);
+    REQUIRE(frostbite.per.has_value());
+    CHECK(frostbite.per->limit.value_or(0.0) == 30.0);
+    const Mod mana = one("+1% additional damage for the skill for every 100 Max Mana, up to +70%");
+    REQUIRE(mana.per.has_value());
+    CHECK(mana.per->var == "max mana");
+    CHECK(mana.per->per == 100.0);
+}

@@ -95,6 +95,11 @@ struct HitSource {
     // A Combo skill (owner, 2026-11-23): its attacks come stage by stage at their own times and sizes (comboUses).
     SkillDpsResult::ComboPlan combo;
     ComboCursor cursor;
+    // A Barrage spell's waves (Blizzard): each cast rolls its chance waves, then lands its waves `waveFrames` apart, the
+    // Nth x(1 + bonus x (N - 1)) over `waveMean` (the waves' expected total, so a cast still averages the unit).
+    SkillDpsResult::BarrageWaves waves;
+    int waveFrames = 0;
+    double waveMean = 1.0;
 };
 
 // A Combo skill's chain attack: its stage, and its hits' average non-crit, single-damage size (Multistrike Count in).
@@ -137,6 +142,33 @@ double rollFactor(Timeline& t, const HitSource& s, double spread) {
     else if (share > 0.5) u = std::pow(u, (1.0 - share) / share);
     else if (share < 0.5) u = 1.0 - std::pow(1.0 - u, share / (1.0 - share));
     return (1.0 + spread * (2.0 * u - 1.0)) / (1.0 + spread * (2.0 * share - 1.0));
+}
+
+// A Barrage use's waves landing on the dummy (Config cap, else all) for `n` dropped.
+double wavesLanding(const SkillDpsResult::BarrageWaves& w, double n) {
+    return w.landing > 0.0 ? std::min(n, w.landing) : n;
+}
+
+// Their total size: the Nth wave 1 + bonus x (N - 1), or every wave the last one's (Avalanche).
+double waveTotal(const SkillDpsResult::BarrageWaves& w, double n) {
+    const double k = wavesLanding(w, n);
+    return w.lastWave ? k * (1.0 + w.bonus * (n - 1.0)) : k + w.bonus * k * (k - 1.0) / 2.0;
+}
+
+// Its expected total over the chance waves (every combination, weighed), as the calculation averages it.
+double waveTotalMean(const SkillDpsResult::BarrageWaves& w) {
+    const std::size_t count = std::min<std::size_t>(w.chances.size(), 12);
+    double mean = 0.0;
+    for (std::size_t mask = 0; mask < (std::size_t{1} << count); ++mask) {
+        double weight = 1.0, n = w.fixed;
+        for (std::size_t i = 0; i < count; ++i) {
+            const bool on = (mask >> i) & 1U;
+            weight *= on ? w.chances[i].first : 1.0 - w.chances[i].first;
+            if (on) n += w.chances[i].second;
+        }
+        mean += weight * waveTotal(w, n);
+    }
+    return mean > 0.0 ? mean : 1.0;
 }
 
 HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
@@ -213,6 +245,16 @@ HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
         }
         s.unit = dealt > 0.0 && time > 0.0 ? hitDps * kept / (dealt / time) : 0.0;
     }
+    if (p.barrageWaves.fixed >= 1.0) {
+        // A channelled Barrage's waves come on its release: one use a release, the rounds before it deal nothing.
+        if (p.barrageWaves.releaseEvery > 1.0) {
+            s.rate /= p.barrageWaves.releaseEvery;
+            s.unit *= p.barrageWaves.releaseEvery;
+        }
+        s.waves = p.barrageWaves;
+        s.waveFrames = std::max(0, static_cast<int>(std::lround(p.barrageWaves.gap * kFps)));
+        s.waveMean = waveTotalMean(s.waves);
+    }
     s.silent = hitDps <= 0.0;
     s.steady = (total - hitDps) * kept;
     for (const AilmentDps& a : p.ailments)
@@ -284,6 +326,24 @@ void addPass(Timeline& t, HitSource& s, double from, double to, double scale) {
 // crit damage is the one that starts a buff on crit). The game works damage out once a frame, 1/30 s (owner,
 // 2026-11-10): every hit in a frame sees the states as they are at its start, and a use's successes count from the next
 // frame.
+// A Barrage cast (Blizzard, owner's clips 2026-12-02): its chance waves rolled, then each wave lands waveFrames after
+// the one before (together with Avalanche), the Nth x(1 + bonus x (N - 1)) (every one the last's with Avalanche; only
+// the Config's count of them on the dummy) with its own damage roll, all with the cast's one crit and Double
+// Damage roll (`cast`: the cast's damage, those rolls in). Waves past the run's end are lost. ASSUMED: Double and Triple
+// Damage roll once a cast as crit does, and every wave sees the chance-based states as they were at the cast.
+void landWaves(Timeline& t, const HitSource& s, std::size_t f, double cast, double spread) {
+    double n = s.waves.fixed;
+    for (const auto& [chance, waves] : s.waves.chances)
+        if (t.rolls(chance)) n += waves;
+    const int count = static_cast<int>(std::lround(wavesLanding(s.waves, n)));
+    for (int i = 0; i < count; ++i) {
+        const std::size_t at = f + static_cast<std::size_t>(i) * static_cast<std::size_t>(s.waveFrames);
+        const double size = (1.0 + s.waves.bonus * (s.waves.lastWave ? n - 1.0 : i)) / s.waveMean;
+        const double roll = rollFactor(t, s, spread);
+        if (at < t.frames.size()) t.frames[at] += cast * size * roll;
+    }
+}
+
 void play(Timeline& t, dummy::ChanceRun& chances) {
     std::ranges::stable_sort(t.uses, [](const Use& a, const Use& b) { return a.at < b.at || (a.at == b.at && a.skill < b.skill); });
     const bool rolled = !chances.empty();
@@ -311,12 +371,13 @@ void play(Timeline& t, dummy::ChanceRun& chances) {
                 for (int j = 0; j < hits * (1 + shadows); ++j) {
                     const int by = j / hits;   // 0: the use itself, then its Shadows
                     const double weight = by == 0 ? 1.0 : (by == 1 ? 1.0 : constants::kShadowLaterHit) * s.shadowScale;
-                    double v = s.unit * size * use.size * hand.share * weight * rollFactor(t, s, hand.spread);
+                    double v = s.unit * size * use.size * hand.share * weight;
                     const bool crit = t.rolls(hand.critChance);
-                    if (crit) v *= s.critRatio;
-                    if (t.rolls(tripled)) v *= 3.0;
-                    else if (t.rolls(doubled)) v *= t.rolls(quadShare) ? 4.0 : 2.0;
-                    t.frames[f] += v * k;
+                    double rolled = crit ? s.critRatio : 1.0;
+                    if (t.rolls(tripled)) rolled *= 3.0;
+                    else if (t.rolls(doubled)) rolled *= t.rolls(quadShare) ? 4.0 : 2.0;
+                    if (s.waves.fixed >= 1.0) landWaves(t, s, f, v * rolled * k, hand.spread);
+                    else t.frames[f] += v * rollFactor(t, s, hand.spread) * rolled * k;
                     crits.push_back(crit);
                 }
                 if (rolled) chances.onUse(use.skill, nextFrame, crits);

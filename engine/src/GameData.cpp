@@ -62,6 +62,21 @@ GameData GameData::load(const std::string& dataDir) {
     if (animation.is_object() && d.skills.is_object())
         for (const auto& [name, has] : animation.items())
             if (!name.starts_with("_") && d.skills.contains(name) && has.is_boolean()) d.skills[name]["cast_animation"] = has;
+    // Hand-kept stat corrections (owner): each value replaces the card's stat, null removes it (Blizzard has no cooldown,
+    // owner 2026-12-02, though tlidb lists 2 s).
+    const nlohmann::json statFixes = readJson(dir + "skill_stats_owner.json", false);
+    if (statFixes.is_object() && d.skills.is_object())
+        for (const auto& [name, fixes] : statFixes.items()) {
+            if (name.starts_with("_") || !d.skills.contains(name) || !fixes.is_object()) continue;
+            nlohmann::json& stats = d.skills[name]["stats"];
+            for (const auto& [stat, value] : fixes.items()) {
+                if (value.is_null()) {
+                    if (stats.is_object()) stats.erase(stat);
+                } else {
+                    stats[stat] = value;
+                }
+            }
+        }
     d.traits = readJson(dir + "hero_traits.json", true);
     d.alternateYouga = readJson(dir + "alternate_spacetime_youga.json", false);
     d.keystones = readJson(dir + "keystones.json", false);

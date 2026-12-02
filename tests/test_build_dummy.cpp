@@ -1298,3 +1298,72 @@ TEST_CASE("Dummy: a Combo skill's attacks come stage by stage at their own sizes
     s.damageCap = true;
     CHECK(simulateDummy({&big}, s).span.mean == Approx(big.dps * kept / total).epsilon(0.03));
 }
+
+TEST_CASE("Dummy: a Barrage spell's waves land one by one, each its own size, one crit roll a cast (owner's clips, 2026-12-02)") {
+    // Blizzard with Stellar Vestment: 3 waves + a 4th at +102%, +57% per wave, 8 frames apart; a cast every 2 s.
+    SkillDpsResult r;
+    r.castsPerSecond = 0.5;
+    r.dps = r.uncappedDps = r.hitDps = 0.5 * 742.0;   // a cast: 100 x (1 + 1.57 + 2.14 + 2.71)
+    r.projectiles = 1.0;
+    r.hitsPerCast = 4.0;
+    r.barrageWaves.fixed = 3.0;
+    r.barrageWaves.bonus = 0.57;
+    r.barrageWaves.gap = 8.0 / 30.0;
+    r.barrageWaves.chances = {{1.0, 1.0}};
+    DummySettings s;
+    s.seconds = 10.0;
+    const DummyRun run = simulateDummyRun({&r}, s, 0);
+    CHECK(run.frames[0] == Approx(100.0));
+    CHECK(run.frames[8] == Approx(157.0));
+    CHECK(run.frames[16] == Approx(214.0));
+    CHECK(run.frames[24] == Approx(271.0));
+    CHECK(run.frames[4] == 0.0);
+    CHECK(run.frames[60] == Approx(100.0));   // the next cast
+    CHECK(run.total == Approx(5.0 * 742.0));
+    // Every cast crits or none of its waves do.
+    r.critChance = 0.5;
+    r.critHitRatio = 2.0;
+    r.dps = r.uncappedDps = r.hitDps = 0.5 * 742.0 * 1.5;
+    for (int seed = 0; seed < 20; ++seed) {
+        const DummyRun crits = simulateDummyRun({&r}, s, seed);
+        for (std::size_t c = 0; c + 24 < crits.frames.size(); c += 60)
+            CHECK(crits.frames[c + 24] / crits.frames[c] == Approx(2.71));
+    }
+}
+
+TEST_CASE("Dummy: a channelled Barrage drops its waves on the release (owner, 2026-12-02)") {
+    // 6 attacks a cycle at 3 a second: a release every 2 s of 2 waves, 0.4 s apart.
+    SkillDpsResult r;
+    r.castsPerSecond = 3.0;
+    r.dps = r.uncappedDps = r.hitDps = 100.0;   // 200 a release
+    r.projectiles = 1.0;
+    r.barrageWaves.fixed = 2.0;
+    r.barrageWaves.gap = 0.4;
+    r.barrageWaves.releaseEvery = 6.0;
+    DummySettings s;
+    s.seconds = 10.0;
+    const DummyRun run = simulateDummyRun({&r}, s, 0);
+    CHECK(run.frames[0] == Approx(100.0));
+    CHECK(run.frames[12] == Approx(100.0));
+    CHECK(run.frames[10] == 0.0);
+    CHECK(run.frames[60] == Approx(100.0));
+    CHECK(run.total == Approx(1000.0));
+}
+
+TEST_CASE("Dummy: Avalanche lands its waves together, each the last wave's size, as many as land (owner's clips, 2026-12-02)") {
+    SkillDpsResult r;
+    r.castsPerSecond = 0.5;
+    r.dps = r.uncappedDps = r.hitDps = 0.5 * 4.0 * 271.0;
+    r.projectiles = 1.0;
+    r.barrageWaves.fixed = 4.0;
+    r.barrageWaves.bonus = 0.57;
+    r.barrageWaves.lastWave = true;
+    DummySettings s;
+    s.seconds = 10.0;
+    CHECK(simulateDummyRun({&r}, s, 0).frames[0] == Approx(4.0 * 271.0));
+    r.barrageWaves.landing = 1.0;
+    r.dps = r.uncappedDps = r.hitDps = 0.5 * 271.0;
+    const DummyRun one = simulateDummyRun({&r}, s, 0);
+    CHECK(one.frames[0] == Approx(271.0));
+    CHECK(one.total == Approx(5.0 * 271.0));
+}

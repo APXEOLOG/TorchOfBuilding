@@ -1,0 +1,4 @@
+{
+  "_comment": "Hand-kept corrections to scraped skill card stats (owner's word). Each value replaces the card's stat; null removes it. Blizzard: no cooldown of its own (owner, 2026-12-02); tlidb's card lists 'Cooldown: 2 s', which is Freezing Point's.",
+  "Blizzard": {"Cooldown": null}
+}

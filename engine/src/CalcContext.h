@@ -396,6 +396,9 @@ struct CalcContext {
     double extraHits = 0.0;   // their hits per second
     double extraAilmentHits = 0.0;   // the same weighted by the Shotgun falloff, for ailments
     void channelling();
+    void barrageWaveBonus(double fixed);   // the Barrage rule: chance waves, damage increase per wave
+    void castWaves();
+    double waveGap();   // seconds between a Barrage spell's waves
     void tides();   // Tides.cpp
     void holyDomain();   // HolyDomain.cpp
     void channelledParts();
@@ -409,6 +412,7 @@ struct CalcContext {
     double castMore{};
     void mobilitySkills();
     void castRate();
+    void fixedCooldownCasts();
     double bardSongTicks();
     void bardSong(double speed);
     void triggeredCasts();

@@ -780,6 +780,63 @@ TOB_NOINLINE void addDesecrationAndRatingRules(std::vector<Rule>& r) {
                          out.push_back(std::move(mod));
                          return true;
                      }});
+    // Blizzard (owner, 2026-12-02): "Drops 1 wave of Blizzard in its base state" and "+2 total waves of the skill" (Hail's
+    // "+1 total waves for the supported skill"): every cast drops all its waves, each at full damage (SkillDps).
+    r.push_back(Rule{re(R"(^drops (\d+) waves? of [a-z' ]+ in its base state$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("BarrageBaseWaves", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^\+?(\d+) total waves(?: of the skill)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("BarrageTotalWaves", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    auto flagMod = [](const char* stat, std::vector<Mod>& out) {
+        out.push_back(make(stat, ModType::Flag, 1.0));
+        return true;
+    };
+    // Blizzard's Drop Speed (owner, 2026-12-02): only how fast its waves fall, no DPS effect; it times them on the Dummy.
+    r.push_back(Rule{re(R"(^this skill's drop speed is affected by cast speed, up to \+?100%, but never slower than base speed$)"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("DropSpeedFromCastSpeed", out); }});
+    // Avalanche (owner's clips, 2026-12-02): every wave lands at once and counts as the last (barrageWaveBonus).
+    static const std::string kTogether = R"(all waves(?: of the supported skill)? will be released at the same time)";
+    static const std::string kLastWave = R"(all waves(?: of the supported skill)? are considered the last wave)";
+    r.push_back(Rule{re("^" + kTogether + "$"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("BarrageWavesTogether", out); }});
+    r.push_back(Rule{re("^" + kLastWave + "$"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("BarrageAllLastWave", out); }});
+    r.push_back(Rule{re("^" + kTogether + R"((?:\\n| ))" + kLastWave + "$"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         return flagMod("BarrageWavesTogether", out) && flagMod("BarrageAllLastWave", out);
+                     }});
+    // Freezing Point: "The supported skill's Barrage wave bonus is fixed at 0" (damage increase per wave counts for nothing).
+    r.push_back(Rule{re(R"(^(?:the supported skill's )?barrage wave bonus is fixed at 0$)"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return flagMod("NoBarrageWaveBonus", out); }});
+    // Freezing Point (owner, 2026-12-02): an Empower Skill with no casting action, cast on its 2 s cooldown; its hits still
+    // deal damage, and the debuffs it inflicts on hit take its Empower Effect and reach every skill (load/Skills.cpp).
+    // The 4 s debuff outlasts the cooldown, so it is always up. tlidb runs the three together with a literal backslash-n
+    // (or a line break).
+    auto noCastingAction = [=](std::vector<Mod>& out) { return flagMod("NoCastingAction", out); };
+    auto debuffEmpower = [=](std::vector<Mod>& out) { return flagMod("DebuffsTakeEmpowerEffect", out); };
+    auto cooldownSet = [](const std::string& seconds, std::vector<Mod>& out) {
+        out.push_back(make("SkillCooldownSet", ModType::Base, std::stod(seconds)));
+        return true;
+    };
+    static const std::string kNoCast = R"((?:the supported skill )?becomes an empower skill and no longer has a casting action)";
+    static const std::string kEmpowerDebuffs = R"(debuffs inflicted when the supported skill hits are now affected by empower effect)";
+    static const std::string kCooldownSet =
+        R"((?:the )?cooldown (?:of the supported skill )?becomes ([\d.]+) ?s, and the duration of inflicted debuffs becomes [\d.]+ ?s)";
+    r.push_back(Rule{re("^" + kNoCast + "$"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return noCastingAction(out); }});
+    r.push_back(Rule{re("^" + kEmpowerDebuffs + "$"),
+                     [=](const std::smatch&, std::vector<Mod>& out, std::string&) { return debuffEmpower(out); }});
+    r.push_back(Rule{re("^" + kCooldownSet + "$"),
+                     [=](const std::smatch& m, std::vector<Mod>& out, std::string&) { return cooldownSet(m[1].str(), out); }});
+    r.push_back(Rule{re("^" + kNoCast + R"((?:\\n| ))" + kEmpowerDebuffs + R"((?:\\n| ))" + kCooldownSet + "$"),
+                     [=](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         return noCastingAction(out) && debuffEmpower(out) && cooldownSet(m[1].str(), out);
+                     }});
     // Gemma's Cold Pulse: Frostbitten Heart's trigger interval, Dance of Frost's "-2 s Cold Pulse Interval", Blooming
     // Frost Flower's extra cast per Frostbite (its per-target interval). The pulse itself is worked out in SkillDps.
     r.push_back(Rule{re(R"(^cold pulse interval ([\d.]+)$)"),

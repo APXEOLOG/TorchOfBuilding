@@ -2,6 +2,9 @@
 // Steps of CalcContext::run (SkillDps.cpp), in its order; CalcContext.h holds what they share.
 
 #include "CalcContext.h"
+#include "tob/Dummy.h"
+
+#include <numeric>
 
 namespace tob::calc {
 
@@ -21,23 +24,15 @@ void CalcContext::channelling() {
     spendsChannel = channelled && ((s.tags & bit(SkillTag::Beam)) || s.name == "Whirlwind");
     channelRounds = std::max(1.0, maxChannel - minChannel);   // rounds per cycle, when spent at max
     // Barrage waves (owner, 2026-11-01): Inexhaustible Barrage drops 1 wave plus one per channeled stack on release, and
-    // "+1 to Barrage Skill Total Waves" at its chance (ASSUMED: a chance past 100% adds no more). "+60% damage increase
-    // per wave": each wave after the first takes 60% more increased damage than the one before, averaged over the waves.
+    // "+1 to Barrage Skill Total Waves" at its chance; "damage increase per wave" by the Barrage rule (barrageWaveBonus).
     if (channelled && s.name == "Inexhaustible Barrage") {
-        double extra = 0.0;
-        for (const Mod& m : db.mods())
-            if (m.stat == "BarrageExtraWaves" && db.applies(m, ctx))
-                extra += std::clamp(m.value / 100.0, 0.0, 1.0) * std::stod(m.group);
-        barrageWaves = 1.0 + cfg.varOr("channeled stacks", maxChannel) + extra;
-        const double perWave = db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
-        if (perWave != 0.0 && barrageWaves > 1.0)
-            db.add(builtin("Damage", ModType::Increased, perWave * (barrageWaves - 1.0) / 2.0, "Damage increase per wave"));
-        r.breakdown.add("DPS", std::format("{:.3g} Barrage waves per release, +{:g}% damage per wave", barrageWaves, perWave));
+        barrageWaveBonus(1.0 + cfg.varOr("channeled stacks", maxChannel));
+        r.breakdown.add("DPS", std::format("{:.3g} Barrage waves per release", barrageWaves));
     }
     // Fallen Star (owner, 2026-11-01): each wave of Comets is a fresh wave, so the per-wave increase does not build up;
     // the Comets' hits take the card's 80% of it as increased Hit Damage, a flat bonus on every wave (owner: the card).
     if (s.terra.barrageWaveToHit > 0.0) {
-        const double perWave = db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
+        const double perWave = flagSet("NoBarrageWaveBonus") ? 0.0 : db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
         if (perWave != 0.0) {
             db.add(builtin("HitDamage", ModType::Increased, s.terra.barrageWaveToHit * perWave, "Damage increase per wave on Comets"));
             r.breakdown.add("DPS", std::format("Comets: +{:g}% Hit Damage ({:g}% of +{:g}% damage increase per wave)",
@@ -56,6 +51,94 @@ void CalcContext::channelling() {
                                                    spendsChannel ? std::format("spent at max every {:g} rounds", channelRounds)
                                                                  : std::string("held at max"),
                                                    *cfg.var("channeled stacks")));
+}
+
+// The Barrage rule (owner, 2026-12-02, from the Blizzard clips; every Barrage skill): a use drops `fixed` waves, plus
+// each "+1 to Barrage Skill Total Waves" line's waves on its chance's share of the uses (+102% gave a 4th wave every
+// cast; a chance past 100% adds no more). "Damage increase per wave": the Nth wave deals x(1 + bonus x (N - 1)), a
+// multiplier of its own (not added to increased damage, not compounding); Freezing Point fixes the bonus at 0.
+// Avalanche (owner's clips, 2026-12-02): "all waves are considered the last wave" gives every wave the last one's
+// x(1 + bonus x (N - 1)); "released at the same time", they land together, spread over the area: all 4 hit the dummy
+// with a small area, 1 with a large one. Config "barrage waves hitting the dummy" (all by default) sets how many land;
+// the bonus still counts every wave dropped. Sets barrageWaves (the waves landing, on average) and adds the average
+// wave's multiplier over every combination of chance waves.
+void CalcContext::barrageWaveBonus(double fixed) {
+    std::vector<std::pair<double, double>> chances;   // (chance, waves)
+    for (const Mod& m : db.mods())
+        if (m.stat == "BarrageExtraWaves" && db.applies(m, ctx))
+            chances.emplace_back(std::clamp(m.value / 100.0, 0.0, 1.0), std::stod(m.group));
+    if (chances.size() > 12) chances.resize(12);
+    const double perWave = flagSet("NoBarrageWaveBonus") ? 0.0 : db.sum(ModType::Increased, {"BarrageWaveDamage"}, ctx);
+    const double b = perWave / 100.0;
+    const bool lastWave = flagSet("BarrageAllLastWave");
+    const auto cap = cfg.var("barrage waves hitting the dummy");
+    double meanLanding = 0.0, meanSize = 0.0, meanDropped = 0.0;   // waves landing, their sizes' total, waves dropped
+    for (std::size_t mask = 0; mask < (std::size_t{1} << chances.size()); ++mask) {
+        double weight = 1.0, n = fixed;
+        for (std::size_t i = 0; i < chances.size(); ++i) {
+            const bool on = (mask >> i) & 1U;
+            weight *= on ? chances[i].first : 1.0 - chances[i].first;
+            if (on) n += chances[i].second;
+        }
+        const double k = cap ? std::clamp(std::floor(*cap), 0.0, n) : n;
+        meanLanding += weight * k;
+        meanDropped += weight * n;
+        meanSize += weight * (lastWave ? k * (1.0 + b * (n - 1.0)) : k + b * k * (k - 1.0) / 2.0);
+    }
+    barrageWaves = meanLanding;
+    // Numbing Cold (owner's clips, 2026-12-02, 1 star): "+6% Cold Penetration for every Barrage wave" counts every wave
+    // the use drops, on all of them alike (3 waves: 18% on each; later waves were no bigger than without it).
+    if (!cfg.var("barrage wave")) cfg.vars["barrage wave"] = meanDropped;
+    r.barrageWaves.fixed = fixed;
+    r.barrageWaves.bonus = b;
+    r.barrageWaves.chances = chances;
+    r.barrageWaves.lastWave = lastWave;
+    r.barrageWaves.landing = cap ? std::max(0.0, std::floor(*cap)) : 0.0;
+    const double average = meanLanding > 0.0 ? (meanSize / meanLanding - 1.0) * 100.0 : 0.0;   // % on an average wave
+    if (cap) r.breakdown.add("DPS", std::format("{:g} of the Barrage waves hit the dummy (Config)", r.barrageWaves.landing));
+    if (std::abs(average) < 1e-9) return;
+    db.add(builtin("Damage", ModType::Additional, average, "Damage increase per wave"));
+    r.breakdown.add("DPS", std::format("+{:g}% damage per Barrage wave after the first{}: x{:.3f} on an average wave", perWave,
+                                       lastWave ? ", every wave as the last" : "", 1.0 + average / 100.0));
+}
+
+// Blizzard (owner, 2026-12-02): every cast drops its base waves ("Drops 1 wave of Blizzard in its base state") plus
+// "+N total waves" (the card's +2, Hail's +1), each wave a hit at full damage on the dummy, its damage rolled on its own
+// but one crit roll for the whole cast (owner's clip, confirmed 2026-12-02): r.projectiles stays the cast's, so the Dummy
+// tab lands the waves as one use with one roll. Drop Speed only times them. Chance waves and the per-wave bonus by the
+// Barrage rule (barrageWaveBonus). ASSUMED: Projectile Quantity adds no waves (tlidb: "Waves are affected by Quantity
+// bonuses", which ones is open).
+void CalcContext::castWaves() {
+    // A Barrage spell whose card names no waves (Rockfall's one volley) drops 1 (ASSUMED), so "+1 to Barrage Skill
+    // Total Waves" and the per-wave bonus reach it too. Fallen Star's waves are its eruptions (Terra.cpp).
+    double baseWaves = base("BarrageBaseWaves");
+    if (baseWaves <= 0.0 && (s.tags & bit(SkillTag::Barrage)) && (s.tags & bit(SkillTag::Spell)) && !(s.tags & bit(SkillTag::Terra)))
+        baseWaves = 1.0;
+    if (baseWaves <= 0.0 || channelled) return;
+    barrageWaveBonus(std::max(1.0, baseWaves + base("BarrageTotalWaves")));
+    r.hitsPerCast *= barrageWaves;
+    projectiles *= barrageWaves;   // hits landing per cast, for ailments and on-hit effects
+    r.barrageWaves.gap = flagSet("BarrageWavesTogether") ? 0.0 : waveGap();
+    std::string sizes;
+    const double most = r.barrageWaves.fixed + std::accumulate(r.barrageWaves.chances.begin(), r.barrageWaves.chances.end(), 0.0,
+                                                               [](double a, const auto& c) { return a + (c.first > 0.0 ? c.second : 0.0); });
+    for (int n = 1; n <= static_cast<int>(std::lround(most)); ++n)
+        sizes += std::format("{}wave {}: x{:.3g}", n > 1 ? ", " : "", n,
+                             1.0 + r.barrageWaves.bonus * (r.barrageWaves.lastWave ? most - 1.0 : n - 1.0));
+    r.breakdown.add("Speed", std::format("{:.3g} Barrage waves a cast, each a hit, {:.3g} s apart ({})", barrageWaves,
+                                         r.barrageWaves.gap, sizes));
+}
+
+// The time between a Barrage skill's waves (owner's Blizzard clips, 2026-12-02): 0.40-0.43 s with Drop Speed at its
+// +100% cap, 8 frames with -40% Barrage Skill Wave Interval as well. ASSUMED: a base of 0.8 s, over Drop Speed (Cast
+// Speed bonuses, from +0% to +100%, only for a card that says so: Blizzard), times (1 + Wave Interval bonuses), rounded up
+// to whole frames (0.24 s -> 8 frames, as the clip). ASSUMED for the other Barrage skills (Rockfall, Inexhaustible
+// Barrage): the same 0.8 s base. Times the Dummy only: it changes no average DPS.
+double CalcContext::waveGap() {
+    constexpr double kBaseWaveGap = 0.8;
+    const double drop = flagSet("DropSpeedFromCastSpeed") ? std::clamp((1.0 + castInc / 100.0) * castMore, 1.0, 2.0) : 1.0;
+    const double interval = std::max(0.0, 1.0 + db.sum(ModType::Increased, {"BarrageWaveInterval"}, ctx) / 100.0);
+    return std::ceil(kBaseWaveGap / drop * interval * kDummyFramesPerSecond - 1e-9) / kDummyFramesPerSecond;
 }
 
 // --- Channelled spells (owner, 2026-10-27) ----------------------------------------------------------

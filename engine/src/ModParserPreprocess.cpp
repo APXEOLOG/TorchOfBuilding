@@ -476,6 +476,20 @@ TOB_NOINLINE void rewriteTriggerLines(std::string& s, ParseResult& result) {
     static const Re kCritInstruction = re(
         R"(^when the supported skill lands a critical strike, sends (\d+) instruction(?:\(s\)|s)?\. interval: ?([\d.]+) ?s\.?$)");
     s = rxReplace(s, kCritInstruction, "instructions on crit $1 interval $2");
+    // Wordings of rules the parser has (2026-12-01): Carpet Bombardment's "The supported skill +20% damage increase per
+    // wave" (it supports Barrage Skills), Groundshaker: Cripple's "When the cast of the Supported Skill consumes Demolisher
+    // Charge, +45% additional damage for that cast", Ice Shot: Ice Blast's "When a Projectile of the supported skill hits,
+    // for every 1 Frostbite Rating the enemy has, 0.3% additional damage, up to +30%" and Moon Strike's "... for the skill
+    // for every 100 Max Mana".
+    static const Re kWaveIncrease = re(R"(^the supported skill \+?([\d.]+)% damage increase per wave$)");
+    s = rxReplace(s, kWaveIncrease, "barrage skills +$1% damage increase per wave");
+    static const Re kCastConsumesDemolisher = re(R"(^when the cast of the supported skill consumes demolisher charge, (.+) for that cast$)");
+    s = rxReplace(s, kCastConsumesDemolisher, "when consuming demolisher charge, $1");
+    static const Re kProjectileFrostbite = re(
+        R"(^when a projectile of the supported skill hits, for every 1 frostbite rating the enemy has, \+?([\d.]+)% additional damage, up to \+?([\d.]+)%$)");
+    s = rxReplace(s, kProjectileFrostbite, "+$1% additional damage for every 1 frostbite rating the enemy has, up to +$2%");
+    static const Re kForTheSkillPer = re(R"(^(\+?[\d.]+% additional damage) for the skill (for every [\d.]+ max mana, up to \+?[\d.]+%)$)");
+    s = rxReplace(s, kForTheSkillPer, "$1 for this skill $2");
     // A gear trigger keeps its interval as a cooldown: "Triggers Lv. 20 Fearless Warcry when hitting an enemy. Interval: 8s".
     static const Re kTriggerInterval = re(R"(^((?:\+?[\d.]+% chance to )?triggers? lv\. \d+ .+?)\. interval: ?([\d.]+) ?s\.?$)");
     s = rxReplace(s, kTriggerInterval, "$1. cooldown: $2s");

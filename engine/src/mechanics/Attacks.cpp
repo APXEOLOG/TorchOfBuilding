@@ -775,6 +775,11 @@ void CalcContext::attackParts() {
     const bool released = channelled && kReleased.contains(s.name);
     const double cycleAttacks = released ? channelRounds + 1.0 : 1.0;
     const double releaseStacks = cfg.varOr("channeled stacks", maxChannel);
+    // Inexhaustible Barrage's waves land on the release, one by one on the Dummy (the Barrage rule, owner 2026-12-02).
+    if (released && r.barrageWaves.fixed >= 1.0) {
+        r.barrageWaves.releaseEvery = cycleAttacks;
+        r.barrageWaves.gap = flagSet("BarrageWavesTogether") ? 0.0 : waveGap();
+    }
     // Demolisher Charge: consumed at the start of a cast or channel when there is one; a channel that started
     // without one consumes it on release if it has come back by then (owner). "When consuming Demolisher Charge"
     // bonuses apply to the share of casts (or releases) that consume one.

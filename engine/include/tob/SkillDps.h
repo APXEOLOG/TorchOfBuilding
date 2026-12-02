@@ -315,6 +315,18 @@ struct SkillDpsResult {
         int initialCount = 0;
     };
     ComboPlan combo;
+    // A Barrage spell's waves (Blizzard; castWaves, the Barrage rule): every cast drops `fixed` waves plus each chance
+    // line's waves (chance, waves) on its share of the casts; the Nth wave deals x(1 + bonus x (N - 1)) and lands `gap`
+    // seconds after the one before. The cast's hit (hitsPerCast) is their average; the Dummy lands them one by one, with
+    // the cast's one crit roll. fixed 0: none.
+    // A channelled Barrage (Inexhaustible Barrage) drops them on its release, every `releaseEvery` uses.
+    struct BarrageWaves {
+        double fixed = 0.0, bonus = 0.0, gap = 0.0, releaseEvery = 1.0;
+        bool lastWave = false;   // Avalanche: every wave x(1 + bonus x (N - 1))
+        double landing = 0.0;    // waves hitting the dummy (Config), 0: all
+        std::vector<std::pair<double, double>> chances;
+    };
+    BarrageWaves barrageWaves;
     double unfiredBolts = 0.0;
     double multistrikeAttacks = 1.0;     // expected attacks per Multistrike chain (1 = no Multistrike)
     double demolisherEvery = 0.0;        // seconds between Demolisher Charges gained (0: none)

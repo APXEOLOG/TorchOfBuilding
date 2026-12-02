@@ -110,6 +110,29 @@ const std::vector<Re>& inertPatterns() {
            R"(activates resonance when you use the supported skill|)"
            // Activation Medium: Multistrike's trigger, for Multistrike skills; taken for its Duration bonus.
            R"(triggers the supported skill upon reaching the max multistrike count|)"
+           // No DPS effect on the dummy (2026-12-01): defensive or for allies only, other targets (the dummy is one),
+           // movement, the UI, tlidb's placeholders, headers whose effect is in the lines after them, and limits the loader
+           // or the engine reads itself (cooldownLimits; kElectricFieldPerStack, kThundercloudMaxFrequencyStacks).
+           R"(^#skillstone, \d+, affix#$|^click it again(?: while casting to interrupt)?\.?$|)"
+           R"(^can only be used when a non-channeled, non-mobility, or main melee attack skill is equipped\.?$|)"
+           R"(^at the end of the skill channeling, generates an area that follows the caster\. sentries within this area gain euphoria:$|)"
+           R"(^sentry grants euphoria to nearby allies within [\d.]+ ?m:$|^summon trog \d+(?:st|nd|rd|th) general:$|)"
+           R"(^when casting the supported skill, gains the buff:$|)"
+           R"(^cooldown cannot be (?:reduced below|increased above) [\d.]+ ?s\.?$|)"
+           R"(^each channeled stack grants \+?[\d.]+ ?s electric field duration\.?$|)"
+           R"(^thundercloud's attack frequency reaches max at \d+ channeled stacks\.?$|^thundercloud attacks up(?: to \d+ targets?)?\.?$|)"
+           R"(^-[\d.]+% all max resistances for [\d.]+ ?s$|)"
+           R"(^-[\d.]+% additional damage dealt by enemies (?:outside the circle as the buff lasts|within [\d.]+ ?m nearby)$|)"
+           R"(^\+?[\d.]+% reaping duration for the follower and allies$|)"
+           R"(^marked rain of arrows' explosion deals a small amount of attack fire damage to you\. each skill can only hit once$|)"
+           R"(^no more thunderbolts will be generated after reaching the upper limit\.?$|)"
+           R"(^the replenished barrage wave will not trigger this effect$|^the skill triggered by this effect won't trigger this effect again$|)"
+           R"(^the skill and some mobility skills share the same cooldown\.?$|^(?:the supported skill )?can now be triggered$|)"
+           R"(^(?:the supported skill )?can now only hit 1 enemy$|^(?:the supported skill )?does not take effect on other allies$|)"
+           R"(^(?:the supported skill )?gains [\d.]+ charging progress when suffering a severe injury$|)"
+           R"(^deals damage to the target and all other enemies that have serpent bind\.?$|)"
+           R"(^when there are no enemies within [\d.]+ ?m, the supported skill cannot consume demolisher charge$|)"
+           R"(^after the supported skill hits an enemy, blinks to the enemy\.(?: effect)?$|)"
            // Event Media (owner, 2026-11-22): SkillDps renews what they cast from the event's rate, by the Medium's name.
            R"(^triggers the supported skill (?:when suffering a severe injury|upon gaining demolisher charge|)"
            R"(when activating spell burst|when resonance is activated)$|)"

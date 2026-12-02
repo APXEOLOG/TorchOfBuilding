@@ -1,7 +1,7 @@
 # The DPS calculation's steps (calculateOnce)
 
 `calculateOnce` (engine/src/SkillDps.cpp) makes a `CalcContext` (engine/src/CalcContext.h) from the build and runs
-`CalcContext::run`: 86 steps in a fixed order (two of them, `troopsAndMagi` and `attackDps`, run 19 steps of their own),
+`CalcContext::run`: 88 steps in a fixed order (two of them, `troopsAndMagi` and `attackDps`, run 19 steps of their own),
 each a member function in its mechanic family's file under engine/src/mechanics/. They were one 5,000-line function until 2026-11-09; the split changed no result (every
 build's DPS, breakdown, Sheet and Config reads compared bit for bit, at 17 digits).
 
@@ -116,6 +116,7 @@ last. Worked out from the code with a script; a step's helpers are counted with 
   - `troopAilments` (Troops.cpp): writes r.ailments, r.dps. after `magusTraits` (enhancedChance); `troopMods` (levelFactor, troopTags); `enemySide` (mainStatPerPoint); `troopRotation` (n); `troopHits` (perSecond, skillDbs)
   - `troopSheet` (Troops.cpp): writes r.castsPerSecond. after `troopAilments` (perSecond, r.dps, skillDbs); `troopMods` (command, levelFactor, magus, troopDb, troopTags); `troopHits` (critShare, perTroop, sheetCritChance, sheetCritMultiplier, sheetHit, yourCritDamage, yourRating); `magusTraits` (enhancedChance, magusCtx, worldWithin); `troopRotation` (n, speeds); `troopUses` (recasts)
 - `castRate` (Speed.cpp): writes Config "explosions recently"; r.castsPerSecond; castInc, castMore. after `troopSheet` (r.castsPerSecond); `channelling` (channelRounds, spendsChannel); `mobilitySkills` (loopShare)
+- `fixedCooldownCasts` (Speed.cpp): writes r.castsPerSecond (a support's set cooldown, Freezing Point: cast on it with no casting action, else capped by it). after `castRate` (r.castsPerSecond)
 - `blessingTriggers` (Blessings.cpp): writes r.castsPerSecond; BlessingTriggerTiming, triggerInc, triggerMore, triggerTiming. after `blessingSources` (maxAgility, maxFocus, maxTenacity)
 - `skillBuffStacks` (Buffs.cpp): writes Config "skill buff stacks"; terraCastRate
 - `terra` (Terra.cpp, if): writes Config "terra charges consumed"; built-in mods. after `skillBuffStacks` (terraCastRate)
@@ -127,6 +128,7 @@ last. Worked out from the code with a script; a step's helpers are counted with 
 - `skillCosts` (Context.cpp): writes Config "life consumed recently", "life points consumed recently", "mana consumed recently". after `triggeredCasts` (r.castsPerSecond)
 - `projectileCount` (Projectiles.cpp): writes Config "own projectile quantity", "unfired bolts"; r.doubleDamageChance, r.projectiles, r.quadrupleShare, r.tripleDamageChance, r.unfiredBolts; laterHit, multipleDamage, partProjectileHits, projectiles. after `triggeredCasts` (r.castsPerSecond); `tangleCount` (r.tangles); `castRate` (castInc); `escapistBombs` (throwsBombs)
 - `projectileHits` (Projectiles.cpp): writes r.hitsPerCast. after `numbed` (Config numbed); `movementAndStacks` (jumps); `projectileCount` (laterHit, projectiles)
+- `castWaves` (Channelling.cpp): writes built-in mods (damage increase per wave); r.barrageWaves, r.hitsPerCast; barrageWaves, projectiles (Blizzard's waves a cast, each a hit, and their timing for the Dummy). after `projectileHits` (r.hitsPerCast); `projectileCount` (projectiles); `channelling` (channelled); `castRate` (castInc, castMore)
 - `shadowAttacks` (ShadowStrike.cpp, if): writes r.hitsPerCast. after `projectileCount` (projectiles)
 - `ailmentDefs` (Ailments.cpp): writes AilmentDef, explosion, fight, kAilments
 - `burningShot` (Ailments.cpp): writes built-in mods. after `ailmentDefs` (explosion)

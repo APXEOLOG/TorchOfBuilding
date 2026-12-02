@@ -1,4 +1,4 @@
-{"error":"no matching pattern for '#skillstone, 1894, affix#'","in":"#skillstone, 1894, affix#","ok":false}
+{"in":"#skillstone, 1894, affix#","inert":true,"ok":true}
 {"in":"#！S10赛季玩法-宠物大点","inert":true,"ok":true}
 {"in":"+ 1 Command per second","mods":[{"stat":"CommandPerSecond","type":"Base","value":1.0}],"ok":true}
 {"in":"+ 15 Command per second","mods":[{"stat":"CommandPerSecond","type":"Base","value":15.0}],"ok":true}
@@ -2438,7 +2438,7 @@
 {"in":"At Max Multistrike Count, +1 to Max Stalker Stacks, up to +3 , until Stalker ends","mods":[{"stat":"MaxStalkerStacks","type":"Base","value":3.0}],"ok":true}
 {"in":"At max channeled stacks, +8% additional damage for Channeled Skills for 4 s","mods":[{"requiredTags":256,"stat":"Damage","type":"Additional","value":8.0}],"ok":true}
 {"in":"At max channeled stacks, there's a chance to deal damage to enemies in a large area. The chance is equal to the skill's Steep Strike chance.","inert":true,"ok":true}
-{"error":"no matching pattern for 'at the end of the skill channeling, generates an area that follows the caster. sentries within this area gain euphoria:'","in":"At the end of the skill channeling, generates an area that follows the caster. Sentries within this area gain Euphoria:","ok":false}
+{"in":"At the end of the skill channeling, generates an area that follows the caster. Sentries within this area gain Euphoria:","inert":true,"ok":true}
 {"in":"Attack Skills: a +2% chance to deal Double Damage","mods":[{"requiredTags":1,"stat":"DoubleDamageChance","type":"Base","value":2.0}],"ok":true}
 {"in":"Attacks trigger Burst once on hit while Berserk is active. Cooldown: 0.3 s","mods":[{"stat":"BurstCooldown","type":"Base","value":0.3}],"ok":true}
 {"in":"Automatically generates a windfield centered on yourself for 8 s. Cooldown: 10 s","mods":[{"group":"10","stat":"WindfieldDuration","type":"Base","value":8.0}],"ok":true}
@@ -3426,7 +3426,7 @@
 {"in":"The maximum stacks of Terra Charge are 1","inert":true,"ok":true}
 {"in":"The number of Max Synthetic Troops In Map is fixed at 1","mods":[{"stat":"SyntheticTroopsFixed","type":"Base","value":1.0}],"ok":true}
 {"in":"The projectiles of bombs upon detonation will not be fired in all directions.","mods":[{"stat":"BombsAimed","type":"Flag","value":1.0}],"ok":true}
-{"error":"no matching pattern for 'the skill and some mobility skills share the same cooldown'","in":"The skill and some Mobility Skills share the same cooldown.","ok":false}
+{"in":"The skill and some Mobility Skills share the same cooldown.","inert":true,"ok":true}
 {"in":"The skill fires 1 Projectile in its base state.","inert":true,"ok":true}
 {"in":"The skill fires 1 beam in its base state.","inert":true,"ok":true}
 {"in":"The skill fires 3 Projectiles in its base state.","inert":true,"ok":true}
@@ -3457,7 +3457,7 @@
 {"in":"The supported skill adds 73 - 135 Fire Damage","mods":[{"damageTypes":2,"stat":"AddedDamageMin","type":"Base","value":73.0},{"damageTypes":2,"stat":"AddedDamageMax","type":"Base","value":135.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill can activate Spell Burst","mods":[{"stat":"CanActivateSpellBurst","type":"Flag","value":1.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill can activate Spell Burst. +20% additional Hit Damage for skills cast by Spell Burst when Spell Burst is activated by the supported skill","mods":[{"conditions":[{"atLeast":0.0,"flag":"cast by spell burst","negate":false,"var":""}],"stat":"CanActivateSpellBurst","type":"Flag","value":1.0},{"conditions":[{"atLeast":0.0,"flag":"cast by spell burst","negate":false,"var":""}],"stat":"HitDamage","type":"Additional","value":20.0}],"ok":true,"supportScoped":true}
-{"error":"no matching pattern for 'can now only hit 1 enemy'","in":"The supported skill can now only hit 1 enemy","ok":false,"supportScoped":true}
+{"in":"The supported skill can now only hit 1 enemy","inert":true,"ok":true,"supportScoped":true}
 {"in":"The supported skill can only deploy 1 Sentry(ies)","mods":[{"stat":"SentryLimit","type":"Override","value":1.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill cannot Jump, launches 2 bolt(s) of lightning in its base state, and launches 1 additional bolt of lightning at Numbed enemies within 10m nearby, up to 4 bolts of lightning","mods":[{"group":"4","stat":"LassoBolts","type":"Base","value":2.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill cannot change directions","inert":true,"ok":true,"supportScoped":true}
