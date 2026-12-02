@@ -12,7 +12,8 @@ if (-not (Test-Path $zip)) { throw "not found: $zip (run package.ps1 -Version $V
 $tag = "v$Version"
 # The app's updater checks the download against this before it replaces anything (app/Updater.cpp).
 $sha = "$zip.sha256"
-[IO.File]::WriteAllText($sha, "{0}  {1}`n" -f (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(), (Split-Path $zip -Leaf))
+$sumLine = "{0}  {1}`n" -f (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(), (Split-Path $zip -Leaf)
+[IO.File]::WriteAllText($sha, $sumLine)
 
 # The release is the commit the package was built from: nothing may be left uncommitted or unpushed.
 git -C $root fetch -q origin
