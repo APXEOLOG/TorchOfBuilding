@@ -47,12 +47,17 @@ function fakeKV() {
     };
 }
 
-let env, issues, realFetch;
+let env, issues, discord, realFetch;
 beforeEach(() => {
     env = { DB: fakeD1(), FILES: fakeKV(), GITHUB_TOKEN: "gh-secret", GITHUB_REPO: "owner/repo", PUBLIC_URL: "https://fb.example/", ADMIN_TOKEN: "admin-secret" };
     issues = [];
+    discord = [];
     realFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
+        if (String(url).startsWith("https://discord.example/")) {
+            discord.push({ url, body: JSON.parse(init.body) });
+            return new Response(null, { status: url.endsWith("/down") ? 500 : 204 });
+        }
         issues.push({ url, init, body: JSON.parse(init.body) });
         return new Response(JSON.stringify({ html_url: `https://github.com/owner/repo/issues/${issues.length}` }), { status: 201 });
     };
@@ -200,6 +205,48 @@ test("the summary needs the admin token", async () => {
     assert.equal(s.builds, 1);
     assert.equal(s.installs, 1);
     assert.equal(s.topUnsupported[0].line, "+5% Foo");
+});
+
+test("without webhooks nothing goes to Discord", async () => {
+    await post("/v1/report", report());
+    await post("/v1/builds", upload());
+    assert.equal(discord.length, 0);
+});
+
+test("a report is posted to the reports channel with its issue link and no pings", async () => {
+    env.DISCORD_REPORTS_WEBHOOK = "https://discord.example/reports";
+    await post("/v1/report", report({ title: "@everyone DPS wrong", kind: "crash", dps: "6.20T", screenshot: PNG }));
+    assert.equal(discord.length, 1);
+    const { url, body } = discord[0];
+    assert.equal(url, "https://discord.example/reports");
+    assert.deepEqual(body.allowed_mentions, { parse: [] });
+    const embed = body.embeds[0];
+    assert.equal(embed.title, "[Crash] @everyone DPS wrong");
+    assert.equal(embed.url, "https://github.com/owner/repo/issues/1");
+    assert.equal(embed.description, "Too high");
+    assert.deepEqual(embed.fields.map((f) => f.value), ["0.10.0-alpha", "6.20T", "screenshot"]);
+});
+
+test("a Discord failure does not fail the report", async () => {
+    env.DISCORD_REPORTS_WEBHOOK = "https://discord.example/down";
+    assert.equal((await post("/v1/report", report())).status, 201);
+    globalThis.fetch = async (url, init) =>
+        String(url).includes("discord") ? Promise.reject(new Error("offline")) : new Response(JSON.stringify({ html_url: "x" }), { status: 201 });
+    assert.equal((await post("/v1/report", report({ installId: OTHER }))).status, 201);
+});
+
+test("a fresh shared build is posted to the builds channel, a re-send is not", async () => {
+    env.DISCORD_BUILDS_WEBHOOK = "https://discord.example/builds";
+    await post("/v1/builds", upload());
+    await post("/v1/builds", upload());
+    await post("/v1/builds", upload({ installId: OTHER }));
+    assert.equal(discord.length, 2);
+    const [first, second] = discord.map((d) => d.body.embeds[0]);
+    assert.equal(first.title, "New shared build");
+    assert.equal(second.title, "Shared build (seen before)");
+    assert.deepEqual(first.fields.slice(0, 4).map((f) => f.value), ["Rosa", "Gale Slash", "0.10.0-alpha", "1.500e+12"]);
+    assert.equal(first.fields[4].value, "+5% Foo");
+    assert.ok(!JSON.stringify(discord).includes("builds/"), "the build file is never linked");
 });
 
 test("unknown routes are 404", async () => {

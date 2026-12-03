@@ -4,7 +4,9 @@
 // address; uploads carry only the app's random install id).
 //
 // Bindings (wrangler.toml): DB (D1, schema.sql), FILES (KV: files up to 25 MB, no card needed on the free plan), RATE (rate limiter, optional), secrets GITHUB_TOKEN and
-// ADMIN_TOKEN, vars GITHUB_REPO ("owner/name") and PUBLIC_URL (this Worker's own address, for file links).
+// ADMIN_TOKEN, vars GITHUB_REPO ("owner/name") and PUBLIC_URL (this Worker's own address, for file links). Optional
+// secrets DISCORD_REPORTS_WEBHOOK and DISCORD_BUILDS_WEBHOOK: each new report / new shared build is also posted to that
+// Discord channel (docs/discord-setup.md). A Discord failure never fails the request.
 //
 //   GET  /v1/health                  {ok, version}
 //   POST /v1/report                  a bug or crash report -> GitHub issue (+ build and screenshot in KV)
@@ -159,6 +161,59 @@ async function createIssue(env, title, body, labels) {
     return issue.html_url;
 }
 
+// Posts one message through a Discord webhook. Best effort: Discord being down or the webhook deleted is logged and
+// ignored, since the report or upload itself already succeeded. No mention in player text may ping anyone.
+export async function postDiscord(webhook, message) {
+    if (!webhook) return false;
+    try {
+        const response = await fetch(webhook, {
+            method: "POST",
+            headers: { "content-type": "application/json", "user-agent": "TorchOfBuilding-feedback-worker" },
+            body: JSON.stringify({ ...message, allowed_mentions: { parse: [] } }),
+        });
+        if (!response.ok) console.error(`Discord webhook refused the message (${response.status})`);
+        return response.ok;
+    } catch (error) {
+        console.error(`Discord webhook failed: ${error}`);
+        return false;
+    }
+}
+
+// Discord's embed limits: title 256, description 4096, field value 1024.
+function cut(text, max) {
+    return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+export function reportMessage(kind, title, report, issueUrl, links) {
+    const fields = [{ name: "Version", value: report.app, inline: true }];
+    if (report.dps) fields.push({ name: "App's DPS", value: report.dps, inline: true });
+    const attached = [links.build && "build", links.screenshot && "screenshot"].filter(Boolean);
+    if (attached.length) fields.push({ name: "Attached", value: attached.join(", "), inline: true });
+    return {
+        embeds: [{
+            title: cut(`[${kind === "crash" ? "Crash" : "Bug"}] ${title}`, 256),
+            url: issueUrl,
+            description: cut(report.description, 1000),
+            color: kind === "crash" ? 0xd9534f : 0xf0ad4e,
+            fields,
+        }],
+    };
+}
+
+// A shared build's summary for a private maintainers' channel. The build file itself stays private (not linked).
+export function buildMessage(upload) {
+    const fields = [
+        { name: "Hero", value: upload.hero || "?", inline: true },
+        { name: "Skill", value: upload.skill || "?", inline: true },
+        { name: "Version", value: upload.app, inline: true },
+    ];
+    if (upload.dps !== null) fields.push({ name: "DPS", value: upload.dps.toExponential(3), inline: true });
+    const list = (items, max) => cut(items.slice(0, max).join("\n"), 1024);
+    if (upload.lines.length) fields.push({ name: `Unread lines (${upload.lines.length})`, value: list(upload.lines, 15) });
+    if (upload.notes.length) fields.push({ name: `Import notes (${upload.notes.length})`, value: list(upload.notes, 10) });
+    return { embeds: [{ title: upload.known ? "Shared build (seen before)" : "New shared build", color: 0x5bc0de, fields }] };
+}
+
 async function handleReport(request, env, now) {
     const body = await readJson(request, LIMITS.reportBytes);
     const install = installId(body.installId);
@@ -201,6 +256,7 @@ async function handleReport(request, env, now) {
     await env.DB.prepare(
         "INSERT INTO reports (id, created, app, kind, title, issue_url, has_build, has_screenshot) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     ).bind(report.id, now.toISOString(), app, kind, title, issueUrl, links.build ? 1 : 0, links.screenshot ? 1 : 0).run();
+    await postDiscord(env.DISCORD_REPORTS_WEBHOOK, reportMessage(kind, title, report, issueUrl, links));
     return reply(201, { id: report.id, issue: issueUrl });
 }
 
@@ -278,6 +334,7 @@ async function handleBuild(request, env, now) {
             "INSERT INTO game_sheets (install, hash, created, app, sheet) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (install, hash) DO NOTHING",
         ).bind(install, hash, stamp, app, JSON.stringify(sheet)));
     await env.DB.batch(statements);
+    await postDiscord(env.DISCORD_BUILDS_WEBHOOK, buildMessage({ hero, skill, app, dps, lines, notes, known: !!known }));
     return reply(201, { hash, duplicate: false });
 }
 

@@ -14,6 +14,8 @@ Only when you press **Send**. A report becomes a **public issue** on
 - if ticked: your build file and a picture of the TorchOfBuilding window (both public, linked from the issue),
 - the random install id described below (kept with the report, not shown in the issue).
 
+The report's title, text, version and issue link are also posted to the TorchOfBuilding Discord server.
+
 The same report is offered after the app closed unexpectedly; nothing is sent unless you send it.
 
 ## Sharing builds (off unless you say yes)
@@ -27,7 +29,8 @@ each time you save a build or import one from the game it sends:
   your in-game character sheet that the game wrote to its log (Damage, Crit, Speed, ... as the game shows them).
 
 This tells us which affixes and items players use that TorchOfBuilding does not handle yet, and where its numbers
-differ from the game's. Builds you share are not published.
+differ from the game's. Builds you share are not published. The maintainers see a short notice of each in a private
+Discord channel: hero, main skill, DPS, version and the unread lines (not the build file, nor your install id).
 
 ## What is never sent
 

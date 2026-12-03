@@ -53,6 +53,21 @@ Run these from `worker\` in PowerShell. `npx.cmd wrangler@4` downloads Cloudflar
    (`curl.exe`: Windows PowerShell 5.1's `Invoke-RestMethod` fails with "Could not create SSL/TLS secure channel".
    A new subdomain's certificate can take a few minutes; until then the connection fails too.)
 
+## Discord (optional)
+
+Each new report and each newly shared build can also be posted to a Discord channel. In Discord: the channel's
+**Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL**, then store it as a secret:
+
+```powershell
+npx.cmd wrangler@4 secret put DISCORD_REPORTS_WEBHOOK
+npx.cmd wrangler@4 secret put DISCORD_BUILDS_WEBHOOK
+```
+
+Reports go out as the issue's title, text, version and link (the issue is public already). Shared builds go out as
+hero, skill, version, DPS and their unread lines, never the build file: point that one at a private channel. Either
+can be left unset. A Discord failure is logged and never fails the report or upload. `npx.cmd wrangler@4 secret
+delete <NAME>` stops it. The server's layout: [docs/discord-setup.md](../docs/discord-setup.md).
+
 ## The app side
 
 The release build is configured with the address (an empty one hides the features):
