@@ -182,6 +182,28 @@ nlohmann::json craft(const CraftData& data, const char* slot, const nlohmann::js
     return item;
 }
 
+bool shareCodeChecksLength();
+
+// A valid code holding no build field (another tool's own payload) is refused; a new build's fields are enough.
+bool shareCodeNeedsBuildFields() {
+    return !sharecode::decode(sharecode::encode({{"name", "x"}})) &&
+           sharecode::decode(sharecode::encode({{"skills", nlohmann::json::object()}})).has_value() && shareCodeChecksLength();
+}
+
+// A code whose 4-byte declared length is wrong (too short, too long, over 16 MB) is refused; so is one over 256K
+// characters. TLI Companion's reader refuses these too (2026-12-03).
+bool shareCodeChecksLength() {
+    const QString good = sharecode::encode({{"skills", nlohmann::json::object()}});
+    const auto withLength = [&](quint32 n) {
+        QByteArray raw = QByteArray::fromBase64(good.mid(5).toLatin1(), QByteArray::Base64UrlEncoding);
+        for (int i = 0; i < 4; ++i) raw[i] = static_cast<char>((n >> (24 - 8 * i)) & 0xFF);
+        return "TOB1:" + QString::fromLatin1(raw.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    };
+    return sharecode::decode(good) && !sharecode::decode(withLength(5)) && !sharecode::decode(withLength(1000)) &&
+           !sharecode::decode(withLength(17u * 1024 * 1024)) && !sharecode::decode(withLength(0x7FFFFFFF)) &&
+           !sharecode::decode(good + QString(256 * 1024, 'A'));
+}
+
 bool hasLine(const nlohmann::json& item, const std::string& text) {
     for (const auto& l : item["lines"])
         if (l.get<std::string>() == text) return true;
@@ -274,6 +296,41 @@ void checkRepeatedRandomLines(const CraftData& data) {
     check(lists.size() == 4 && picked.size() == 4 && lines == 6,
           "False God's Skin has its four random stat buff lines in the Crafter, no two alike (" + std::to_string(lists.size()) +
               " lists, " + std::to_string(lines) + " lines)");
+}
+
+// Omniscient Prototype (SS14) on Divine Body (base 3299), an INT Chest Armor no type page lists (owner's
+// report, 2026-12-03): it imports, and its gear type is found for the Crafter.
+void checkOmniscientPrototypeImport(const CraftData& data) {
+    const std::string protoLog =
+        "|   +wearItems+1+PageId [-1]\n"
+        "|   |         | +Item+BaseId [3299]\n"
+        "|   |         | |    +UniqueItmId [112145]\n"
+        "|   |         | |    +Prefix+1+Id [51414511]\n"
+        "|   |         | |    |      | +DynArgs+1 [7.0]\n"
+        "|   |         | |    |      +2+Id [51414521]\n"
+        "|   |         | |    |      +3+Id [51414531]\n"
+        "|   |         | |    |      +4+Id [51414541]\n"
+        "|   |         | +Index [4]\n";
+    const auto proto = gamelog::importGear(gamelog::wornItems(protoLog), data, data.itemIds);
+    for (const auto& n : proto.empty() ? std::vector<std::string>() : proto[0].notes) std::cout << "    prototype note: " << n << "\n";
+    check(proto.size() == 1 && proto[0].slot == "Chest" && proto[0].craft.is_object() && proto[0].notes.empty() &&
+              proto[0].craft["legendary"].value("name", "") == "Omniscient Prototype",
+          "Omniscient Prototype imports from the game log into the Chest slot");
+    if (proto.size() == 1 && proto[0].craft.is_object()) {
+        nlohmann::json protoBuild = nlohmann::json::object();
+        GearEditor protoTab(data);
+        protoTab.setBuild(&protoBuild);
+        protoTab.importItems({{proto[0].slot, proto[0].craft}}, {0});
+        std::cout << "    prototype item: " << protoBuild["items"].dump() << "\n";
+        const nlohmann::json protoLines = protoBuild["items"].empty() ? nlohmann::json::array() : protoBuild["items"][0]["lines"];
+        check(std::find(protoLines.begin(), protoLines.end(), "+7 Gear Armor") != protoLines.end() &&
+                  std::find(protoLines.begin(), protoLines.end(), "Almighty") != protoLines.end(),
+              "an imported Omniscient Prototype keeps its rolled Gear Armor and Almighty");
+        CraftDialog protoDialog(data, "Chest", protoBuild["items"].empty() ? nlohmann::json::object() : protoBuild["items"][0]);
+        const nlohmann::json reopened = protoDialog.item();
+        check(protoDialog.gearTypeName() == "INT Chest Armor" && reopened.value("name", "") == "Omniscient Prototype",
+              "the Crafter opens an imported Omniscient Prototype as an INT Chest Armor");
+    }
 }
 
 // Unholy Prayer rolls one Blessing's pair with its own resistance (owner, 2026-11-09): its Focus lines' ids name the
@@ -416,6 +473,7 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
           "an Oathkeeper saved with all three elements keeps its other rolls");
     checkPantheonsElegy(data);   // another legendary's random lines: three Dirges in the Crafter
     checkRepeatedRandomLines(data);
+    checkOmniscientPrototypeImport(data);   // a legendary on a base no type page lists
     checkLegendaryTiers(data, ids);
 }
 
@@ -2652,8 +2710,8 @@ int main(int argc, char* argv[]) {
         const auto back = sharecode::decode("  " + wrapped + "\n");
         std::printf("    share code: %lld characters (build file %zu)\n", static_cast<long long>(code.size()), myth.dump(1).size());
         check(code.startsWith("TOB1:") && back && *back == myth && !sharecode::decode("TOB1:not-a-build") &&
-                  !sharecode::decode("hello"),
-              "share codes round-trip a build and refuse anything else");
+                  !sharecode::decode("hello") && shareCodeNeedsBuildFields(),
+              "share codes round-trip a build and refuse anything else (no build field, a wrong declared length, too long)");
     }
     {
         // An older build's "Custom" gear item becomes Extra modifiers; the DPS is the same.

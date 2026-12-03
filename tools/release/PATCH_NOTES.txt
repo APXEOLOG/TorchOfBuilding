@@ -1,6 +1,20 @@
 TorchOfBuilding - patch notes
 =============================
 
+Next release (set its version before packaging)
+-----------------------------------------------
+Sharing
+- Import / Share -> Import share code or link also opens TLI Companion build links (tlicompanion.com/b/...): paste
+  the link instead of the code.
+- Import / Share -> Share as link uploads the build to TLI Companion and gives a short link to post (it asks first,
+  says what is uploaded, and can remove the link again). PRIVACY.md on GitHub says what is sent.
+- "Open in TorchOfBuilding" buttons on websites (TLI Companion's build viewer first) now open the build in the app:
+  it registers torchofbuilding:// links for your Windows user when it starts (start it once after unzipping). A link
+  clicked while the app is open goes to that window. Settings -> Open torchofbuilding:// links from websites turns
+  it off.
+- Share codes are checked more strictly: a code whose declared length is wrong, one over 256K characters, or one
+  holding no build is refused instead of opening as an empty character.
+
 0.10.0-alpha
 ------------
 Public release

@@ -134,6 +134,11 @@ private:
     // the app's own folder), data/builds otherwise. Opening falls back to the example builds while that is empty.
     QString buildsFolder(bool forOpening) const;
     bool closingForUpdate_ = false;
+    // torchofbuilding:// links (MainWindowLinks.cpp, LinkHandler.h): Settings -> Open torchofbuilding:// links, links
+    // handed over by a later start and the one this copy started with; each opens as a new, unsaved build.
+    void addLinkMenus(QMenu* settingsMenu);
+    void openLink(const QString& link);
+    friend void checkLinkScheme(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines);
 
     tob::GameData data_;
     CraftData craftData_;

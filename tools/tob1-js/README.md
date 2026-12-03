@@ -1,4 +1,4 @@
-# @tlidpscalc/tob1
+# @gdefiled/tob1
 
 Read and write **TOB1 share codes**, the build codes for Torchlight: Infinite that
 [TorchOfBuilding](https://github.com/tlidpscalc/TorchOfBuilding), TLI Companion's build planner and tli-dps-calc
@@ -26,19 +26,16 @@ independent JavaScript implementation written from those documents: it shares no
 
 This folder, `tools/tob1-js`, sits in TorchOfBuilding's repository but is separate from the app: the C++ build
 does not use it, and it has its own `package.json` and tests. Version 0.2.0, published on npm as
-`@tlidpscalc/tob1` once released. Until then, build it here (`npm install && npm run build`) and depend on the
-folder (`"@tlidpscalc/tob1": "file:path/to/tools/tob1-js"`), or copy the conformance files you need.
-
-Once published:
+[`@gdefiled/tob1`](https://www.npmjs.com/package/@gdefiled/tob1).
 
 ```sh
-npm install @tlidpscalc/tob1
+npm install @gdefiled/tob1
 ```
 
 ## Usage
 
 ```ts
-import { decode, encode } from "@tlidpscalc/tob1";
+import { decode, encode } from "@gdefiled/tob1";
 
 const result = decode(pastedText);
 if (result.ok) {
@@ -53,14 +50,14 @@ const code = encode({ schema: 1, skills: {}, items: [], config: { flags: [], var
 CommonJS works the same way:
 
 ```js
-const { decode, encode } = require("@tlidpscalc/tob1");
+const { decode, encode } = require("@gdefiled/tob1");
 ```
 
 In the browser, through any bundler (Vite, webpack, esbuild...), or straight from a CDN:
 
 ```html
 <script type="module">
-  import { decode } from "https://esm.sh/@tlidpscalc/tob1";
+  import { decode } from "https://esm.sh/@gdefiled/tob1";
   console.log(decode(document.querySelector("textarea").value));
 </script>
 ```
@@ -141,7 +138,7 @@ Cells are `[column, row]`, 0-based, column 0 on the left and row 0 at the top, a
 is 6 × 6 with rows of 2, 4, 6, 6, 4, 2 usable cells, centred.
 
 ```ts
-import { shapeCells, onBoard, slateCells, fromGameLog, netherKingCells, netherKingRotation } from "@tlidpscalc/tob1";
+import { shapeCells, onBoard, slateCells, fromGameLog, netherKingCells, netherKingRotation } from "@gdefiled/tob1";
 
 shapeCells("L", 1, [2, 1], false); // [[4,1], [3,1], [2,1], [2,2]]  (order not significant)
 onBoard(0, 0);                     // false: row 0 has only columns 2-3
@@ -188,7 +185,7 @@ share-code cases against your own decoder in either mode (`--mode strict` or `--
 it checks its own small one, on stock zlib, which passes all of them in both modes. The files are also exported from the package:
 
 ```js
-import cases from "@tlidpscalc/tob1/conformance/share-codes.json" with { type: "json" };
+import cases from "@gdefiled/tob1/conformance/share-codes.json" with { type: "json" };
 ```
 
 ## What this library does not do

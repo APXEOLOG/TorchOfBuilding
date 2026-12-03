@@ -6,4 +6,4 @@
   434  app/CraftDialog.cpp     CraftDialog::CraftDialog
   447  app/Editors.cpp         SkillsEditor::SkillsEditor
  5080  app/craft_selftest.cpp  main
-  417  app/main.cpp            main
+  413  app/main.cpp            main

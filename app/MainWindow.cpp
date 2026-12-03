@@ -18,6 +18,7 @@
 #include "LoadoutBar.h"
 #include "DefenceGlance.h"
 #include "Feedback.h"
+#include "BuildLinks.h"
 #include "GameLog.h"
 
 #include "tob/ModParser.h"
@@ -621,11 +622,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     QMenu* share = dropDown("Import / Share");
     share->setToolTipsVisible(true);
     QAction* gameImport = share->addAction("Import from game...");
-    QAction* importCode = share->addAction("Import share code...");
-    importCode->setToolTip("Open a build from a share code");
+    QAction* importCode = share->addAction("Import share code or link...");
+    importCode->setToolTip("Open a build from a share code or a TLI Companion build link");
     share->addSeparator();
     QAction* copyCode = share->addAction("Copy share code");
     copyCode->setToolTip("Copy this build as a share code (paste it in a chat; Import share code reads it back)");
+    QAction* shareLink = share->addAction("Share as link...");
+    shareLink->setObjectName("shareLink");
+    shareLink->setToolTip("Upload this build to TLI Companion and get a short link to post (asks first)");
+    shareLink->setVisible(buildlinks::enabled());
+    connect(shareLink, &QAction::triggered, this, [this] { if (loaded_) buildlinks::shareDialog(this, build_); });
     connect(copyCode, &QAction::triggered, this, [this] {
         if (!loaded_) return;
         const QString code = sharecode::encode(build_);
@@ -634,25 +640,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
     connect(importCode, &QAction::triggered, this, [this] {
         if (!confirmDiscard()) return;
-        QDialog dialog(this);
-        dialog.setWindowTitle("Import code");
-        auto* layout = new QVBoxLayout(&dialog);
-        layout->addWidget(new QLabel("Paste a share code (it starts with TOB1:)"));
-        auto* text = new QPlainTextEdit;
-        const QString clip = QGuiApplication::clipboard()->text().trimmed();
-        if (clip.startsWith("TOB1:")) text->setPlainText(clip);
-        layout->addWidget(text);
-        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        layout->addWidget(buttons);
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        dialog.resize(520, 260);
-        if (dialog.exec() != QDialog::Accepted) return;
-        const auto build = sharecode::decode(text->toPlainText());
-        if (!build) {
-            QMessageBox::warning(this, "Import code", "That is not a TorchOfBuilding share code.");
-            return;
-        }
+        const auto build = buildlinks::importDialog(this);   // a code, or a link fetched first
+        if (!build) return;
         buildPath_.clear();
         setBuild(*build);
         setDirty(true);   // not saved anywhere yet
@@ -701,6 +690,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
     addFeedbackMenus(settingsMenu, help);   // Report a bug, build sharing (MainWindowFeedback.cpp)
     addUpdateMenus(settingsMenu, help);     // Check for updates (MainWindowUpdate.cpp)
+    addLinkMenus(settingsMenu);             // torchofbuilding:// links (MainWindowLinks.cpp)
 
     recalcTimer_ = new QTimer(this);
     recalcTimer_->setSingleShot(true);

@@ -1,5 +1,5 @@
 {
-  "name": "@tlidpscalc/tob1",
+  "name": "@gdefiled/tob1",
   "version": "0.2.0",
   "description": "Read and write TOB1 build share codes (TorchOfBuilding, TLI Companion, tli-dps-calc) for Torchlight: Infinite, with Divinity slate placement and a conformance test set.",
   "license": "MIT",
@@ -20,7 +20,7 @@
   "homepage": "https://github.com/tlidpscalc/TorchOfBuilding/tree/main/tools/tob1-js#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/tlidpscalc/TorchOfBuilding.git",
+    "url": "git+https://github.com/tlidpscalc/TorchOfBuilding.git",
     "directory": "tools/tob1-js"
   },
   "bugs": {

@@ -24,15 +24,35 @@ In detail:
   keeps reading `TOB1:`.
 - **Base64:** the URL-safe alphabet (`-` and `_` in place of `+` and `/`), with no `=` padding. When reading,
   drop all whitespace first, because codes pasted from chat may be wrapped across lines.
-- **Length prefix:** this is how Qt's `qCompress` stores data. An encoder must write it, or the app rejects the
-  code. A decoder can skip the 4 bytes and inflate the rest, but it should check the length against a limit
-  first, so a hostile code cannot make it allocate gigabytes.
-- **JSON:** UTF-8 and always a JSON object. It is exactly the build file the app saves (`data/builds/*.json`),
-  with nothing added or removed.
+- **Length prefix:** this is how Qt's `qCompress` stores data. An encoder must write it, and it must be the
+  JSON's exact byte count.
+- **Limits the app enforces:**
+  - The declared length must be 1 to 16 MB.
+  - The inflated JSON must be exactly that length.
+  - The whole code must be at most 256K characters. Real builds make codes of about 10,000.
 
-The build JSON has no written schema yet, and its fields change as the app grows. Gear, talents and other
-modifiers are kept as in-game text lines. Readers should ignore fields they do not know. A writer should start
-from a build the app saved and keep any fields it does not change.
+  Codes outside these limits are refused. A decoder of your own should check the declared length before
+  inflating and stop once the output passes it, as the Python decoder below does. The browser one checks the
+  length only after inflating, since `DecompressionStream` runs to the end.
+- **JSON:** UTF-8 and always a JSON object. It is exactly the build file the app saves (`data/builds/*.json`),
+  with nothing added or removed. The app refuses a code whose object has none of a build's top-level fields
+  (`skills`, `items`, `inventory`, `equipped`, `traits`, `hero`, `talents`, `pactspirits`, `slates`,
+  `hero_memories`, `config`, `character_level`, `follower`, `loadouts`); a new, empty build holds `skills`,
+  `items` and `config`. So the `{"name":"x"}` example below tests the packing only: the app would not open it.
+
+The build JSON's fields, which ones the calculation reads, and what a writer must fill in are in
+[build-format.md](build-format.md). Readers should ignore fields they do not know; a writer should keep any
+fields it does not change.
+
+## A ready-made library
+
+For JavaScript and TypeScript, use [`@gdefiled/tob1`](https://www.npmjs.com/package/@gdefiled/tob1)
+(`npm install @gdefiled/tob1`; source in [`tools/tob1-js`](../tools/tob1-js/)). It reads codes as strictly as the
+app by default, and as 0.10.0 did with `{ compat: "0.10.0" }`. Its conformance set,
+`tools/tob1-js/conformance/share-codes.json`, gives each test code with the result both versions of the app give.
+`python tools/tob1-js/conformance/run.py mymodule:decode` checks any Python decoder against it.
+
+The short decoders below show the format; use them where adding a package is not worth it.
 
 ## Python
 

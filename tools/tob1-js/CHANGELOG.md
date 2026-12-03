@@ -14,7 +14,7 @@ After review by TorchOfBuilding's developer:
 - `+` and `/` are refused in both modes (Qt's URL-safe base64 refuses them). `=` padding is still accepted.
 - `slateCells`: a Space Rift is read at rotation 0 whatever is stored, and `shape: "Z"` as `S` with `flip`
   toggled.
-- Package `@tlidpscalc/tob1`, ready for npm: repository, homepage and bugs point at TorchOfBuilding;
+- Package `@gdefiled/tob1`, ready for npm: repository, homepage and bugs point at TorchOfBuilding;
   author Snoopiisz, contributor Gdefiled.
 - Conformance set version 2: each case gives its result in both modes; new cases for a declared length of 0, a
   code over 256K characters, Space Rift and Z slates; `conformance/run.py --mode`.

@@ -5,6 +5,7 @@
 #include "ConfigPage.h"
 #include "LoadoutBar.h"
 #include "FeedbackCheck.h"
+#include "LinkHandler.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -435,11 +436,7 @@ int main(int argc, char* argv[]) {
     QIcon icon;
     for (int size : {16, 24, 32, 48, 64, 128, 256}) icon.addFile(QString(":/icon/TorchOfBuilding_%1.png").arg(size));
     QApplication::setWindowIcon(icon);
-    // Dev: TOB_SETTINGS_DIR=<folder> keeps settings (and the autosave) there instead of the user's own.
-    if (const QString dir = qEnvironmentVariable("TOB_SETTINGS_DIR"); !dir.isEmpty()) {
-        QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir);
-    }
+    if (linkhandler::beforeWindow()) return 0;   // TOB_SETTINGS_DIR; a link handed to the open window
     MainWindow w;
     w.resize(1280, 800);
     // Dev: TOB_SHOT_SIZE=<width>x<height> for screenshots of a bigger window.

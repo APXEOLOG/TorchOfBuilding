@@ -2,7 +2,8 @@
 
 TorchOfBuilding works offline. It sends something over the internet only in the two cases below, and only to its
 own feedback service (a Cloudflare Worker run by the TorchOfBuilding maintainer; its code is in [`worker/`](worker/)).
-Apart from that, it asks GitHub for the list of releases to look for updates (see the end).
+Apart from that, it talks to TLI Companion only when you use its build links (below), and asks GitHub for the list of
+releases to look for updates (see the end).
 
 ## Bug reports (Help → Report a bug)
 
@@ -31,6 +32,24 @@ each time you save a build or import one from the game it sends:
 This tells us which affixes and items players use that TorchOfBuilding does not handle yet, and where its numbers
 differ from the game's. Builds you share are not published. The maintainers see a short notice of each in a private
 Discord channel: hero, main skill, DPS, version and the unread lines (not the build file, nor your install id).
+
+## Build links (TLI Companion)
+
+Short build links are made and stored by **TLI Companion** ([tlicompanion.com](https://tlicompanion.com)), a site run
+by another developer, not by TorchOfBuilding. The app uses it only when you ask:
+
+- **Import / Share → Share as link**, and only when you press **Create link**: it uploads the build's share code
+  (the whole build file, including your Config, notes and dummy runs if the build has any) and the title and name you
+  typed. **Anyone with the link can see the build.** No install id or API key is sent. The app keeps the link's
+  delete key on your PC, so **Remove link** can take it down again; TLI Companion's own terms and privacy apply to
+  what it stores.
+- **Import / Share → Import share code or link**, when you paste a link: it fetches that build's share code from
+  tlicompanion.com. Nothing about you or your builds is sent; TLI Companion sees the request as it sees any visit.
+- **Open in TorchOfBuilding** buttons on websites (`torchofbuilding://import/...` links): a link holding a TLI
+  Companion build id is fetched from tlicompanion.com as above; one holding a share code is read on your PC. To make
+  these links work, the app adds an entry for them under your Windows user's registry
+  (`HKEY_CURRENT_USER\Software\Classes\torchofbuilding`) when it starts; **Settings → Open torchofbuilding:// links
+  from websites** turns that off and removes it.
 
 ## What is never sent
 
