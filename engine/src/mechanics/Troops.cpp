@@ -316,6 +316,7 @@ void CalcContext::troopRotation() {
     n = s.minions.skills.size();
     perSecond = std::vector<double>(n, 0.0); speeds = std::vector<double>(n, 0.0); magusCycle = std::vector<double>(n, 0.0);
     overloadPairing = std::vector<double>(n, 1.0);
+    magusSpeedBuffs.clear();
     // "+20% Minion Attack and Cast Speed for 4 s when your Synthetic Troops deal Double Damage" (Mechanical Throne):
     // up min(1, Double Damage hits a second of all the troops x 4 s), from their speeds without it (ASSUMED).
     std::vector<Mod> onDouble;
@@ -354,6 +355,9 @@ void CalcContext::troopRotation() {
             m.skillScope = s.name;
             r.breakdown.add("Troops", std::format("{} buff ({}) up {:.0f}% of the time{}", s.minions.skills[i].name, m.stat, uptime * 100.0,
                                                   effect != 1.0 ? std::format(", Empower Skill Effect x{:.2f}", effect) : ""));
+            if (magus && uptime > 0.0 && uptime < 1.0 && (m.stat == "AttackSpeed" || m.stat == "CastSpeed" || m.stat == "Speed") &&
+                (m.type == ModType::Increased || m.type == ModType::Additional))
+                magusSpeedBuffs.push_back({m, uptime});
             troopDb.add(std::move(m));
         }
     if (magus) rotate(false);   // an Empower Skill's speed buff
@@ -362,6 +366,40 @@ void CalcContext::troopRotation() {
         if (s.minions.skills[i].ultimate) r.magusUltimatePerSecond += perSecond[i];
         r.magusUsesPerSecond += perSecond[i];
     }
+}
+
+// A Magus' uses a second, each use rounded up to whole frames. An Empower Skill's speed buff (Thundercloud Surge's +35%
+// additional Attack Speed) is rounded while it is up and while it is down, then the rates averaged by its uptime, as
+// Overload is (owner, 2026-12-03: rounding the averaged speed lost a Lv. 16 Thunder Magus 3.6% of its uses: 21 frames
+// for 18 up and 24 down).
+double CalcContext::magusFramedSpeed(const MainSkill::MinionSkill& ms, const EvalContext& mc, std::string_view speedStat,
+                                     double speedInc, double speedMore) {
+    std::vector<std::pair<const MagusSpeedBuff*, double>> own;   // each buff and its full value
+    for (const MagusSpeedBuff& b : magusSpeedBuffs)
+        if ((b.averaged.stat == speedStat || b.averaged.stat == "Speed") && troopDb.applies(b.averaged, mc)) {
+            const double averaged = troopDb.effectiveValue(b.averaged, mc);
+            own.emplace_back(&b, averaged / b.uptime);
+            if (b.averaged.type == ModType::Increased) speedInc -= averaged;
+            else speedMore /= 1.0 + averaged / 100.0;
+        }
+    auto framed = [&](double inc, double more) {
+        const double speed = std::min(kMaxActionsPerSecond, ms.castSpeed * (1.0 + inc / 100.0) * more);
+        return kFramesPerSecond / std::max(1.0, std::ceil(kFramesPerSecond / speed - 1e-9));
+    };
+    // Every buff up or down on its own (one Empower Skill a Magus: one buff, or a few with the same uptime).
+    double average = 0.0;
+    for (std::size_t up = 0; up < (std::size_t{1} << own.size()); ++up) {
+        double weight = 1.0, inc = speedInc, more = speedMore;
+        for (std::size_t k = 0; k < own.size(); ++k) {
+            const bool on = (up >> k) & 1u;
+            weight *= on ? own[k].first->uptime : 1.0 - own[k].first->uptime;
+            if (!on) continue;
+            if (own[k].first->averaged.type == ModType::Increased) inc += own[k].second;
+            else more *= 1.0 + own[k].second / 100.0;
+        }
+        if (weight > 0.0) average += weight * framed(inc, more);
+    }
+    return average;
 }
 
 void CalcContext::rotate(bool report) {
@@ -386,7 +424,7 @@ for (std::size_t i = 0; i < n; ++i) {
         const double m = speeds[i] / std::max(1e-9, ms.castSpeed);
         speeds[i] = kFramesPerSecond / (std::round(1.2 / m) + std::round(11.8 / m) + std::ceil(26.0 / m - 1e-9) + 7.0);
     } else if (magus) {
-        speeds[i] = kFramesPerSecond / std::max(1.0, std::ceil(kFramesPerSecond / speeds[i] - 1e-9));
+        speeds[i] = magusFramedSpeed(ms, mc, speedStat, speedInc, speedMore);
     }
     // A Synthetic Troop's use takes its time rounded up to whole 1/15 s (owner's Spider Tank clips, 2026-11-10: Aimed Shot
     // every 6, 8, 10 and 12 frames at 5.07, 4.64/4.24/3.78, 3.45 and 2.89 a second). Modules are not tested yet.

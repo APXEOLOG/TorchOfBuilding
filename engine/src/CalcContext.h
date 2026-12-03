@@ -544,6 +544,13 @@ struct CalcContext {
     double overloadUpDamage = 1.0;    // troopOverload: its damage multiplier while up, and on average (troopDb holds the average)
     double overloadAverageDamage = 1.0;
     std::vector<double> overloadPairing;   // rotate: x on each skill's hits for Overload's speed and damage coming together
+    struct MagusSpeedBuff {
+        Mod averaged;       // as added to troopDb: its value x its uptime
+        double uptime{};
+    };
+    std::vector<MagusSpeedBuff> magusSpeedBuffs;   // troopRotation: a Magus' Empower Skill speed buffs, for rotate
+    double magusFramedSpeed(const MainSkill::MinionSkill& ms, const EvalContext& mc, std::string_view speedStat, double speedInc,
+                            double speedMore);
     std::vector<ModDB> skillDbs;
     double critShare{};
     double yourRating{};

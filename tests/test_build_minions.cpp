@@ -468,6 +468,15 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     CHECK(said(magus("Summon Frost Magus", 100.0, {"+1 Spell Skill Level"}), "Lv. 21"));
     CHECK(said(magus("Summon Thunder Magus", 100.0, {"+1 Lightning Skill Level"}), "Lv. 21"));
     CHECK(said(magus("Summon Thunder Magus", 100.0, {"+1 Attack Skill Level"}), "Lv. 20"));
+    // Thundercloud Surge's +35% additional Attack Speed, up 6 s of each 11 s cycle, is rounded to whole frames while it is up
+    // and while it is down, then the rates averaged (owner, 2026-12-03, as Overload): Lightning Star 18 frames up and 24 down,
+    // the Surge's own cast 14 and 18. Rounding the averaged speed gave 21 frames (1.36 hits a second at Lv. 16 against 1.41).
+    {
+        const double up = 6.0 / 11.0;
+        const double star = up * 30.0 / 18.0 + (1.0 - up) * 1.25, surge = up * 30.0 / 14.0 + (1.0 - up) * 30.0 / 18.0;
+        CHECK(magus("Summon Thunder Magus", 100.0, {}, nlohmann::json::array(), 16).magusUsesPerSecond ==
+              Approx((1.0 - 1.0 / 11.0 / surge) * star + 1.0 / 11.0));
+    }
     // Only the Magus' own lines reach it.
     CHECK(magus("Summon Frost Magus", 100.0, {"+30% additional Spirit Magus Skill Damage"}).dps == Approx(one.dps * 1.3));
     CHECK(magus("Summon Frost Magus", 100.0, {"+100% additional damage"}).dps == Approx(one.dps));
