@@ -82,6 +82,42 @@ TEST_CASE("Legendaries keep their base's own line") {
     CHECK(implicit("Phantom") == std::vector<std::string>{"+3 Intelligence"});
 }
 
+// Every gear legendary sits under a gear type, which is how the editors list it for a slot. Omniscient Prototype (SS14)
+// is on Divine Body, an INT Chest Armor that drops only as it, so tlidb's INT Chest Armor page leaves it out; the
+// scraper reads its type from the base's page (2026-12-03, the owner's report). Its lines all load.
+TEST_CASE("Every gear legendary has a gear type") {
+    std::ifstream lin(std::string(TOB_DATA_DIR) + "/json/legendaries.json");
+    const nlohmann::json legendaries = nlohmann::json::parse(lin);
+    std::ifstream gin(std::string(TOB_DATA_DIR) + "/json/gear_types.json");
+    const nlohmann::json gearTypes = nlohmann::json::parse(gin);
+    auto typeOf = [&](const std::string& slug) {
+        for (const auto& [type, g] : gearTypes.items())
+            for (const auto& s : g.value("legendaries", nlohmann::json::array()))
+                if (s == slug) return type;
+        return std::string();
+    };
+    for (const auto& [name, l] : legendaries.items())
+        if (!l.value("variants", nlohmann::json::object()).empty()) {
+            INFO(name);
+            CHECK_FALSE(typeOf(l.at("slug")).empty());
+        }
+    CHECK(typeOf("Omniscient_Prototype") == "INT Chest Armor");
+
+    nlohmann::json chest = {{"slot", "Chest"},
+                            {"name", "Omniscient Prototype"},
+                            {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "Omniscient Prototype"}}}}},
+                            {"lines", {"+10 gear Energy Shield", "+7 Gear Armor", "+1 Max Life", "+1 Max Mana", "Almighty"}}};
+    const BuildState s = loadBuild(gameData(), nlohmann::json{{"items", {chest}}});
+    int lines = 0;
+    for (const LineReport& l : s.lines)
+        if (l.source.starts_with("Gear: Chest")) {
+            INFO(l.line << ": " << l.error);
+            CHECK(l.error.empty());
+            ++lines;
+        }
+    CHECK(lines == 5);
+}
+
 TEST_CASE("Pantheon's Elegy: a Dirge stands for its lines, and a Corroded one adds its line") {
     // Alpha feedback (Mia, 2026-11-01): the Dirges were not supported. Their lines are tlidb's hover cards
     // (keystones.json); a Corroded belt's Dirge comes with one more line after the name.

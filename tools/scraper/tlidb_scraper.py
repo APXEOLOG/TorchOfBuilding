@@ -1037,6 +1037,27 @@ def cmd_ids(f: Fetcher) -> None:
     print(f"  {len(out['bases'])} bases, {len(out['legendaries'])} legendaries, {len(out['affixes'])} affixes")
 
 
+def _add_unlisted_legendaries(f: Fetcher, data: dict) -> None:
+    """Legendaries on a base that only drops as that legendary (Omniscient Prototype on Divine Body, an INT Chest
+    Armor from the Netherrealm Trait Card [Tolerant]) are missing from their gear type page's Legendary Gear tab:
+    each one's type is read from its base's page ("Base: Divine Body" -> "INT Chest Armor")."""
+    path = JSON_DIR / "legendaries.json"
+    if not path.exists():
+        return
+    listed = {slug for g in data.values() for slug in g.get("legendaries", [])}
+    for leg in json.loads(path.read_text(encoding="utf-8")).values():
+        if leg["slug"] in listed or not leg.get("variants"):   # slates and other gear-less entries have no variants
+            continue
+        base = re.search(r'data-hover="\?s=ItemBase%2F\d+" href="([^"]+)"', f.get(leg["slug"]))
+        text = BeautifulSoup(f.get(base.group(1)), "html.parser").get_text("\n", strip=True) if base else ""
+        type_name = next((n for n in data if re.search(rf"^{re.escape(n)}$", text, re.M)), None)
+        if type_name:
+            data[type_name]["legendaries"].append(leg["slug"])
+            print(f"  {leg['name']}: on {base.group(1)}, a {type_name} (not on the type page)")
+        else:
+            print(f"  ? {leg['name']}: no gear type found", file=sys.stderr)
+
+
 def cmd_gear(f: Fetcher) -> None:
     # Matchless legendaries (tlidb's Matchless Legendary gear page): First Aember's Desecration turns it into a random
     # pair of Matchless Legendary Gloves (the Crafter's "Made from First Aember").
@@ -1048,6 +1069,7 @@ def cmd_gear(f: Fetcher) -> None:
         print(f"  {name}: {len(g['bases'])} bases, {len(g['prefixes'])} prefix rows, {len(g['suffixes'])} suffix rows, "
               f"{len(g['base_affixes'])} base affixes, {len(g['corrosion_base'])} corrosion")
         data[name] = g
+    _add_unlisted_legendaries(f, data)
     write_json("gear_types.json", data)
     vorax = {}
     for name in VORAX_TYPES:
