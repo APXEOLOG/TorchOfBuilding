@@ -260,6 +260,22 @@ void checkRolllessImport(const CraftData& data, const nlohmann::json& ids) {
           "a log line without its roll is set to the top of its tier, with a note to check the item");
 }
 
+// Issue #9 (2026-12-03): a legendary whose card repeats one random line (False God's Skin's four "<Random stat buff
+// affix>", tlidb) has that many lines in the Crafter, each with its list, no two alike.
+void checkRepeatedRandomLines(const CraftData& data) {
+    const nlohmann::json skin = {{"slot", "Amulet"}, {"name", "False God's Skin"},
+                                 {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "False God's Skin"}}}}}};
+    CraftDialog dialog(data, "Amulet", skin);
+    const auto lists = dialog.findChildren<QListWidget*>("legendaryChoiceList");
+    QSet<QString> picked;
+    for (QListWidget* l : lists)
+        if (l->currentItem()) picked.insert(l->currentItem()->text());
+    const std::size_t lines = dialog.item()["lines"].size();   // +8 Strength, All Stats and the four random lines
+    check(lists.size() == 4 && picked.size() == 4 && lines == 6,
+          "False God's Skin has its four random stat buff lines in the Crafter, no two alike (" + std::to_string(lists.size()) +
+              " lists, " + std::to_string(lines) + " lines)");
+}
+
 // Unholy Prayer rolls one Blessing's pair with its own resistance (owner, 2026-11-09): its Focus lines' ids name the
 // legendary and pick the Focus pair, once.
 // Pantheon's Elegy (owner, 2026-11-11): one Six Gods Dirge and two Six Gods and Lesser Deities Dirges, each
@@ -399,6 +415,7 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
     check(olderDialog.item()["lines"].dump().find("+12% gear Attack Speed") != std::string::npos,
           "an Oathkeeper saved with all three elements keeps its other rolls");
     checkPantheonsElegy(data);   // another legendary's random lines: three Dirges in the Crafter
+    checkRepeatedRandomLines(data);
     checkLegendaryTiers(data, ids);
 }
 

@@ -378,7 +378,13 @@
   ],
   "random_at": {
    "<Random skill slot-related affix>": 1
-  }
+  },
+  "random_order": [
+   "<Random skill slot-related affix>",
+   "<Random skill slot-related affix>",
+   "<Random skill slot-related affix>",
+   "<Random skill slot-related affix>"
+  ]
  },
  "Rock Lizard's Skull": {
   "slug": "Rock_Lizards_Skull",
@@ -1366,7 +1372,14 @@
    "<Random Cold Attack or Spell Damage>": 0,
    "<Random Lightning Attack or Spell Damage>": 0,
    "<Random Attack or Spell Erosion Damage>": 0
-  }
+  },
+  "random_order": [
+   "<Random Physical Attack or Spell Damage>",
+   "<Random Fire Attack or Spell Damage>",
+   "<Random Cold Attack or Spell Damage>",
+   "<Random Lightning Attack or Spell Damage>",
+   "<Random Attack or Spell Erosion Damage>"
+  ]
  },
  "Desire of Survival": {
   "slug": "Desire_of_Survival",
@@ -4832,7 +4845,11 @@
   ],
   "random_at": {
    "<A Random Critical Strike or Regain Affix>": 2
-  }
+  },
+  "random_order": [
+   "<A Random Critical Strike or Regain Affix>",
+   "<A Random Critical Strike or Regain Affix>"
+  ]
  },
  "On the Sublime": {
   "slug": "On_the_Sublime",
@@ -6896,7 +6913,11 @@
   "random_at": {
    "<A Random Curse Affix>": 2,
    "<A Random Ailment Base Damage Affix>": 2
-  }
+  },
+  "random_order": [
+   "<A Random Curse Affix>",
+   "<A Random Ailment Base Damage Affix>"
+  ]
  },
  "Shattered Moonlight": {
   "slug": "Shattered_Moonlight",
@@ -12524,7 +12545,12 @@
   ],
   "random_at": {
    "<A Random Origin of Spirit Magus Affix>": 0
-  }
+  },
+  "random_order": [
+   "<A Random Origin of Spirit Magus Affix>",
+   "<A Random Origin of Spirit Magus Affix>",
+   "<A Random Origin of Spirit Magus Affix>"
+  ]
  },
  "Frozen Ripples": {
   "slug": "Frozen_Ripples",
@@ -12826,7 +12852,12 @@
   ],
   "random_at": {
    "<A Random Legendary Affix>": 3
-  }
+  },
+  "random_order": [
+   "<A Random Legendary Affix>",
+   "<A Random Legendary Affix>",
+   "<A Random Legendary Affix>"
+  ]
  },
  "Arcane Shield": {
   "slug": "Arcane_Shield",
@@ -13359,7 +13390,12 @@
   ],
   "random_at": {
    "<Random Six Gods' blessings affix>": 3
-  }
+  },
+  "random_order": [
+   "<Random Six Gods' blessings affix>",
+   "<Random Six Gods' blessings affix>",
+   "<Random Six Gods' blessings affix>"
+  ]
  },
  "Exemption Thunderhell": {
   "slug": "Exemption_Thunderhell",
@@ -14188,7 +14224,11 @@
   "random_at": {
    "<Random stat affix>": 1,
    "<Cooldown Recovery Speed or Duration Bonus>": 1
-  }
+  },
+  "random_order": [
+   "<Random stat affix>",
+   "<Cooldown Recovery Speed or Duration Bonus>"
+  ]
  },
  "Warden's Breastpin": {
   "slug": "Wardens_Breastpin",
@@ -15003,7 +15043,13 @@
   ],
   "random_at": {
    "<Random stat buff affix>": 1
-  }
+  },
+  "random_order": [
+   "<Random stat buff affix>",
+   "<Random stat buff affix>",
+   "<Random stat buff affix>",
+   "<Random stat buff affix>"
+  ]
  },
  "Rat King's Megagon Dice": {
   "slug": "Rat_Kings_Megagon_Dice",
@@ -15643,7 +15689,12 @@
   "random_at": {
    "<A Random Necklace Aember Base Affix>": 1,
    "<A Random Constellation Affix>": 1
-  }
+  },
+  "random_order": [
+   "<A Random Necklace Aember Base Affix>",
+   "<A Random Necklace Aember Base Affix>",
+   "<A Random Constellation Affix>"
+  ]
  },
  "Eternal Sun": {
   "slug": "Eternal_Sun",
