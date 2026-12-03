@@ -422,9 +422,10 @@ double CalcContext::multistrikeGain(double without) {
 // at 158%, chains of 4, 4 and 4, 5, 5). They reach the dummy only with a Shotgun Effect (Blitz Strike's); returned:
 // the attack's hits over a count-0 attack's. Swift Strike: "Buffs gained from Multistrikes ... also +6% additional
 // damage" per stack, up to 3 (owner); ASSUMED: the stacks are the attack's Multistrike Count, as the projectiles are.
+// Corrosive Throw: Augmentation's "+3 buff stack upper limit" raises that cap to 6 (owner, 2026-12-04).
 double CalcContext::multistrikeCountStacks(double count) {
     const double cap = base("ProjectilesPerMultistrikeCountMax");
-    return std::clamp(count, 0.0, cap > 0.0 ? cap : 3.0);
+    return std::clamp(count, 0.0, (cap > 0.0 ? cap : 3.0) + base("SkillBuffMaxStacksBonus"));
 }
 
 double CalcContext::multistrikeCountShot(double count) {

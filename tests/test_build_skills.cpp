@@ -244,6 +244,13 @@ TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with 
     CHECK(run("Test Throw", {"+100% Multistrike Chance", "Buffs gained from Multistrikes of the supported skill also +10% "
                                                          "additional Attack Speed for the supported skill"}).hitDps ==
           Approx(plainChain * 2.0 / (1.0 + 1.0 / 1.1)));
+    // Corrosive Throw: Augmentation (owner, 2026-12-04): "+3 buff stack upper limit" raises the card buff's cap of 3 to
+    // 6, Swift Strike's stacks with it. At 400% a chain is 5 attacks, counts 0 to 4: stacks 0, 1, 2, 3, 3 at the cap of
+    // 3 (+54% over the chain), 0 to 4 with the limit raised (+60%).
+    constexpr const char* kSwift6 = "Buffs gained from Multistrikes of the supported skill also +6% additional damage for the supported skill";
+    const double capped = run("Test Throw", {"+400% Multistrike Chance", kSwift6}).hitDps;
+    CHECK(run("Test Throw", {"+400% Multistrike Chance", kSwift6, "+3 buff stack upper limit for the supported skill"}).hitDps ==
+          Approx(capped * 5.60 / 5.54));
     // A fixed count from the card ignores Projectile Quantity: 2 projectiles, the second at 50%.
     CHECK(run("Test Spikes", {}).hitDps == Approx(arrow * 1.5));
     CHECK(run("Test Spikes", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.5));
