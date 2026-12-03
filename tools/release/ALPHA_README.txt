@@ -55,6 +55,6 @@ Known gaps
 Reporting problems
 ------------------
 Help -> Report a bug in the app, or open an issue at https://github.com/tlidpscalc/TorchOfBuilding/issues with:
-- a screenshot (the window title shows the version, e.g. "0.10.0-alpha"),
+- a screenshot (the window title shows the version, e.g. "0.11.0-alpha"),
 - your build file (File -> Save as),
 - what you expected (an in-game DPS number or tooltip helps a lot).

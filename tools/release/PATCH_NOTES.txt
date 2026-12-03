@@ -1,8 +1,8 @@
 TorchOfBuilding - patch notes
 =============================
 
-Next release (set its version before packaging)
------------------------------------------------
+0.11.0-alpha
+------------
 Sharing
 - Import / Share -> Import share code or link also opens TLI Companion build links (tlicompanion.com/b/...): paste
   the link instead of the code.
@@ -14,6 +14,32 @@ Sharing
   it off.
 - Share codes are checked more strictly: a code whose declared length is wrong, one over 256K characters, or one
   holding no build is refused instead of opening as an empty character.
+- Help -> Join the Discord opens the TorchOfBuilding Discord.
+
+Fixes
+- The app no longer crashes on closing after changing the Config tab's Mobility rows (issue #3).
+- Legendaries with several random lines show all of them (issue #9): False God's Skin and Enamor (4), Verdant Steps,
+  Illusory Chimera and Chaotic Ending (3), Throat-Slasher (2), Realm Beyond Reach.
+- Omniscient Prototype is in the Crafter and the game import (INT Chest Armor).
+
+Game data
+- Lower tiers of legendary lines (tier 2 and 3, as lower-level legendaries roll): the Crafter's Tier picker, and the
+  game import reads them.
+- Lower tiers of crafted affixes that tlidb leaves out (mostly T8 to T12) show on the affix rows and come in with
+  Import from game. The crafting board still offers T7 to T1, as in game.
+- Which supports fit which skills now follows the game's own rules.
+- Hero Memory base stats use the game's value for each level instead of a straight line between level 1 and the
+  cap (most differ by 1 to 4).
+
+Damage
+- Corrosive Throw: its extra projectiles follow each attack's Multistrike Count (up to 3, more with Augmentation),
+  and Swift Strike's stacks too. Blitz Strike's Shotgun Effect is up 2 s of every 3, and its Blinks count as movement.
+- Skills whose projectiles cannot hit the same enemy (Corrosive Throw, Split Shot, Ice Lances) no longer get a
+  Shotgun Effect from their own card, only from a support that grants one (issue #8).
+- Curses cool down in 0.5 s (8 s only with Terrain of Malice): a hand-cast Timid is up all the time (issue #7).
+- Thea's Prophecy of Truth counts up to N Legendary Medium Talents, not N% (issue #7).
+- A Spirit Magus' Empower speed buff (Thundercloud Surge) is worked out with and without the buff apart: a little more
+  damage.
 
 0.10.0-alpha
 ------------
