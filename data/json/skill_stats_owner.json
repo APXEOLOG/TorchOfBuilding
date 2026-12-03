@@ -1,4 +1,12 @@
 {
-  "_comment": "Hand-kept corrections to scraped skill card stats (owner's word). Each value replaces the card's stat; null removes it. Blizzard: no cooldown of its own (owner, 2026-12-02); tlidb's card lists 'Cooldown: 2 s', which is Freezing Point's.",
-  "Blizzard": {"Cooldown": null}
+  "_comment": "Hand-kept corrections to scraped skill card stats (owner's word). Each value replaces the card's stat; null removes it. Blizzard: no cooldown of its own (owner, 2026-12-02); tlidb's card lists 'Cooldown: 2 s', which is Freezing Point's. Curses: 0.5 s base cooldown (owner, 2026-12-03, issue #7); tlidb's cards list the 8 s Terrain of Malice changes it to (load/Skills.cpp curse timing).",
+  "Blizzard": {"Cooldown": null},
+  "Biting Cold": {"Cooldown": "0.5 s"},
+  "Corruption": {"Cooldown": "0.5 s"},
+  "Electrocute": {"Cooldown": "0.5 s"},
+  "Entangled Pain": {"Cooldown": "0.5 s"},
+  "Ominous": {"Cooldown": "0.5 s"},
+  "Scorch": {"Cooldown": "0.5 s"},
+  "Timid": {"Cooldown": "0.5 s"},
+  "Vulnerability": {"Cooldown": "0.5 s"}
 }

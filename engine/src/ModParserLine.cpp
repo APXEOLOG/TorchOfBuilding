@@ -940,6 +940,14 @@ TOB_NOINLINE bool readTrailingClauses(std::string& s, ParseResult& result, Claus
         s = trim(m[1].str());
     }
 
+    // Thea's Prophecy of Truth: "+3% additional damage for each Legendary Medium Talent allocated, up to 8": up to 8
+    // talents, not 8% (tlidb /cn/: "上限 8 个", 个 counting the talents; issue #7, 2026-12-03).
+    static const Re kTalentCount = re(R"(^(.* for each legendary medium talent allocated), up to (\d+)$)");
+    if (!maxStacks && rxMatch(s, m, kTalentCount)) {
+        maxStacks = std::stod(m[2].str());
+        s = trim(m[1].str());
+    }
+
     // "0.5% Elemental Resistance per 3000 Armor. Stacks up to 6%": a cap on the value, not a stack count.
     static const Re kStacksPercent = re(R"(^(.*?)\. stacks up to \+?(\d+(?:\.\d+)?)%$)");
     if (rxMatch(s, m, kStacksPercent)) {

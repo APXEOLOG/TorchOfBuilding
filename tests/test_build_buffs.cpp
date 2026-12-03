@@ -198,6 +198,25 @@ TEST_CASE("A curse cast by hand is up for its duration out of its cooldown") {
     CHECK(std::ranges::any_of(r.handCasts, [](const HandCast& h) { return h.name == "Biting Cold" && h.castSeconds > 0.0; }));
 }
 
+// Owner, 2026-12-03 (issue #7): a curse's own cooldown is 0.5 s; Terrain of Malice changes it to 8 s (tlidb's cards list
+// the 8 s). Cast by hand without it, a curse that lasts 2.5 s is renewed before it runs out.
+TEST_CASE("A curse's cooldown is 0.5 s, 8 s with Terrain of Malice") {
+    const CurseRun malice = curseRun([](nlohmann::json& build) {
+        slotSupport(build, "Preparation", "");
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"-78% Curse Duration"}}});
+    });
+    const CurseRun own = curseRun([](nlohmann::json& build) {
+        slotSupport(build, "Preparation", "");
+        slotSupport(build, "Terrain of Malice", "");
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"-78% Curse Duration"}}});
+    });
+    INFO(own.line << " / " << malice.line);
+    // The build's Cooldown Recovery Speed shortens both alike.
+    CHECK(malice.renewed / own.renewed == Approx(16.0).epsilon(0.02));
+    CHECK(own.line.find("up 100% of the time") != std::string::npos);
+    CHECK(own.blended == Approx(own.up).epsilon(1e-6));
+}
+
 // Enhanced Mark is a debuff on the target: Target Projection on Thunder Magus raises the main skill's Projectile Damage
 // taken by 15%. Confirmed: turning Thunder Magus off cost the Myth build x1.557 (engine x1.556 with the Mark).
 TEST_CASE("Enhanced Mark from a Spirit Magus' support reaches the main skill") {

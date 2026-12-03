@@ -1036,6 +1036,8 @@ void LoadContext::activeSkillCards() {
                 }
                 if (card->contains("stats") && (*card)["stats"].contains("Cooldown"))
                     timing.cooldown = std::atof((*card)["stats"]["Cooldown"].get<std::string>().c_str());
+                // Terrain of Malice: "CD of the supported skill is changed to 8s" (curses' own is 0.5 s: owner, 2026-12-03).
+                if (instantCast(supports)) timing.cooldown = 8.0;
                 timing.medium = mediumOf(supports);
                 if (!timing.medium.empty()) timing.by = BuildState::CurseTiming::By::Medium;
                 if (!instantCast(supports) && card->value("cast_animation", true) && obj(*card, "stats").contains("Cast Speed") &&

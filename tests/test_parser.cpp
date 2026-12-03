@@ -1231,6 +1231,13 @@ TEST_CASE("Movement lines read the Config's standing still / moved recently swit
     CHECK(recent.mods[0].per->per == 8.0);
     CHECK(recent.mods[0].per->maxSteps == 4.0);
     CHECK_FALSE(parseModLine("+10% additional damage for every 10 m moved recently").ok);   // no cap to sit at
+    // Thea's Prophecy of Truth (issue #7, tlidb /cn/ "上限 8 个"): up to 8 talents, not up to 8%.
+    const ParseResult truth = parseModLine("+3% additional damage for each Legendary Medium Talent allocated, up to 8");
+    REQUIRE(truth.ok);
+    REQUIRE(truth.mods.at(0).per);
+    CHECK(truth.mods[0].value == 3.0);
+    CHECK(truth.mods[0].per->maxSteps == 8.0);
+    CHECK_FALSE(truth.mods[0].per->limit);
     const ParseResult agility = parseModLine("50% chance to gain Agility Blessing per 6 m you move");
     REQUIRE(agility.ok);
     CHECK(agility.mods.at(0).stat == "AgilityBlessingSource");
