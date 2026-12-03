@@ -307,9 +307,13 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     }
     static const std::regex kFalloff(
         R"((?:shotgun effect falloff coefficient|shotgun effect falloff coefficient of this skill) is (\d+(?:\.\d+)?)%)");
+    // "In general, the Projectiles shot by this skill cannot hit the same enemy" (Corrosive Throw, Split Shot, Ice Lances):
+    // the card's falloff is only for what grants a Shotgun Effect (issue #8, 2026-12-03: Corrosive Throw's 5 projectiles
+    // all hit the dummy).
+    static const std::regex kNoSameEnemy(R"(projectiles (?:shot|fired) by this skill cannot hit the same enemy)");
     if (std::regex_search(text, m, kFalloff)) {
         s.projectiles.shotgunFalloffPct = std::stod(m[1].str());
-        s.projectiles.hasShotgun = true;
+        s.projectiles.hasShotgun = !std::regex_search(text, kNoSameEnemy);
     }
     // Projectile count (owner): the card's base, +1 per +1 Projectile Quantity unless the card rules it out. Skills that
     // count their own projectiles are left alone: Homing Frost Bolt (bolts per 2 Quantity), Ring of Blades (blades

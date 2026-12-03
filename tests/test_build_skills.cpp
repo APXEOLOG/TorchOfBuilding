@@ -203,6 +203,13 @@ TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with 
     CHECK(run("Test Arrow", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect",
                              "-20% base damage coefficient for subsequent effects of Shotgun Effect for the supported skill"})
               .hitDps == Approx(arrow * (1.0 + 2.0 * 0.288)));
+    // Issue #8 (Corrosive Throw): a card whose projectiles cannot hit the same enemy has no Shotgun Effect of its own,
+    // whatever its falloff; one granted by a support uses the support's falloff.
+    CHECK(run("Test Throw", {"+2 Projectile Quantity"}).projectiles == 1.0);
+    CHECK(run("Test Throw", {"+2 Projectile Quantity"}).hitDps == Approx(arrow));
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect. The Shotgun Effect falloff "
+                                                      "coefficient is 70%, but it has a shorter range"}).hitDps ==
+          Approx(arrow * 1.6));
     // A fixed count from the card ignores Projectile Quantity: 2 projectiles, the second at 50%.
     CHECK(run("Test Spikes", {}).hitDps == Approx(arrow * 1.5));
     CHECK(run("Test Spikes", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.5));

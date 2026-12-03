@@ -270,6 +270,10 @@ GameData attackData() {
     shot("Test Arrow", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state."});
     shot("Test Volley", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state.",
                          "This skill's Shotgun Effect falloff coefficient is 70%"});
+    // As Corrosive Throw's card (issue #8): a falloff, but its projectiles cannot hit the same enemy.
+    shot("Test Throw", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state.",
+                        "In general, the Projectiles shot by this skill cannot hit the same enemy.",
+                        "The skill's Shotgun Effect falloff coefficient is 87%."});
     shot("Test Spikes", {"Deals 100% Weapon Attack Damage.", "Fires 2 Projectiles in its base state",
                          "This skill's Projectile Quantity is not affected by bonuses",
                          "The Shotgun Effect falloff coefficient of this skill is 50%"});
