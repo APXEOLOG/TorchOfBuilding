@@ -4,7 +4,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, issueBody, LIMITS } from "../src/index.js";
+import { handle, issueBody, dpsText, LIMITS } from "../src/index.js";
 
 const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const INSTALL = "123e4567-e89b-42d3-a456-426614174000";
@@ -244,9 +244,18 @@ test("a fresh shared build is posted to the builds channel, a re-send is not", a
     const [first, second] = discord.map((d) => d.body.embeds[0]);
     assert.equal(first.title, "New shared build");
     assert.equal(second.title, "Shared build (seen before)");
-    assert.deepEqual(first.fields.slice(0, 4).map((f) => f.value), ["Rosa", "Gale Slash", "0.10.0-alpha", "1.500e+12"]);
+    assert.deepEqual(first.fields.slice(0, 4).map((f) => f.value), ["Rosa", "Gale Slash", "0.10.0-alpha", "1.500T"]);
     assert.equal(first.fields[4].value, "+5% Foo");
     assert.ok(!JSON.stringify(discord).includes("builds/"), "the build file is never linked");
+});
+
+test("DPS reads as the app shows it", () => {
+    assert.equal(dpsText(6.2041e12), "6.204T");
+    assert.equal(dpsText(249e9), "249.000B");
+    assert.equal(dpsText(1.5e6), "1.500M");
+    assert.equal(dpsText(2500), "2.500K");
+    assert.equal(dpsText(812), "812");
+    assert.equal(dpsText(0), "0");
 });
 
 test("unknown routes are 404", async () => {

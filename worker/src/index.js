@@ -200,6 +200,14 @@ export function reportMessage(kind, title, report, issueUrl, links) {
     };
 }
 
+// "6.204T", as the app's DPS panel shows it (dpsText in app/MainWindowFeedback.cpp).
+export function dpsText(dps) {
+    if (!(dps > 0)) return "0";
+    for (const [scale, unit] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]])
+        if (dps >= scale) return `${(dps / scale).toFixed(3)}${unit}`;
+    return dps.toFixed(0);
+}
+
 // A shared build's summary for a private maintainers' channel. The build file itself stays private (not linked).
 export function buildMessage(upload) {
     const fields = [
@@ -207,7 +215,7 @@ export function buildMessage(upload) {
         { name: "Skill", value: upload.skill || "?", inline: true },
         { name: "Version", value: upload.app, inline: true },
     ];
-    if (upload.dps !== null) fields.push({ name: "DPS", value: upload.dps.toExponential(3), inline: true });
+    if (upload.dps !== null) fields.push({ name: "DPS", value: dpsText(upload.dps), inline: true });
     const list = (items, max) => cut(items.slice(0, max).join("\n"), 1024);
     if (upload.lines.length) fields.push({ name: `Unread lines (${upload.lines.length})`, value: list(upload.lines, 15) });
     if (upload.notes.length) fields.push({ name: `Import notes (${upload.notes.length})`, value: list(upload.notes, 10) });
