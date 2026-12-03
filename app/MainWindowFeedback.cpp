@@ -1,5 +1,5 @@
 // The window's part of the feedback features (Feedback.h): menus, the first-start question, the crash report offer and
-// opted-in build uploads. Kept out of MainWindow.cpp so its constructor does not grow.
+// opted-in build uploads, and Help's link to the community Discord. Kept out of MainWindow.cpp so its constructor does not grow.
 #include "MainWindow.h"
 
 #include "Feedback.h"
@@ -7,13 +7,19 @@
 
 #include <QAction>
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QGuiApplication>
 #include <QStatusBar>
 #include <QMenu>
 #include <QMessageBox>
 #include <QTimer>
+#include <QUrl>
 
 #include <tob/Build.h>
+
+#ifndef TOB_DISCORD_URL
+#define TOB_DISCORD_URL ""
+#endif
 
 namespace {
 
@@ -32,6 +38,14 @@ bool devRun() { return !qEnvironmentVariableIsEmpty("TOB_SHOT") || !qEnvironment
 } // namespace
 
 void MainWindow::addFeedbackMenus(QMenu* settingsMenu, QMenu* help) {
+    // The invite link is compiled in (CMake TOB_DISCORD_URL); a build without one shows no entry.
+    if (const QString discord = QString::fromUtf8(TOB_DISCORD_URL); !discord.isEmpty()) {
+        help->addSeparator();
+        QAction* join = help->addAction("Join the Discord...");
+        join->setObjectName("joinDiscord");
+        join->setToolTip("Questions, build talk, bug reports and new versions");
+        connect(join, &QAction::triggered, this, [discord] { QDesktopServices::openUrl(QUrl(discord)); });
+    }
     if (!feedback::enabled()) return;
     settingsMenu->addSection("Privacy");
     QAction* share = settingsMenu->addAction("Share builds to improve the calculator");

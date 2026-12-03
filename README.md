@@ -79,6 +79,11 @@ The log stays on your PC. Anything the import could not read is listed on the ta
 
 [PRIVACY.md](PRIVACY.md) shows you what data is being collected so you can decide to opt-in.
 
+## Community
+
+Questions, build talk and new versions on the [TorchOfBuilding Discord](https://discord.gg/t8htdDwbqK) (also
+**Help → Join the Discord**). Bug reports from the app and each new release are posted there too.
+
 ## Changelog
 
 What changed in each version: [PATCH_NOTES.txt](tools/release/PATCH_NOTES.txt), also on each

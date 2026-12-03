@@ -118,6 +118,9 @@ target_compile_definitions(tob_app_main PRIVATE TOB_VERSION="${PROJECT_VERSION}-
 # (-DTOB_FEEDBACK_URL=) hides those features; the environment variable TOB_FEEDBACK_URL overrides it at run time.
 set(TOB_FEEDBACK_URL "https://tob-feedback.torchofbuilding.workers.dev" CACHE STRING "Address of the feedback Worker")
 target_compile_definitions(tob_app_main PRIVATE TOB_FEEDBACK_URL="${TOB_FEEDBACK_URL}")
+# The community Discord's invite link (docs/discord-setup.md): Help -> Join the Discord. Empty hides it.
+set(TOB_DISCORD_URL "https://discord.gg/t8htdDwbqK" CACHE STRING "Invite link of the TorchOfBuilding Discord server")
+target_compile_definitions(tob_app_main PRIVATE TOB_DISCORD_URL="${TOB_DISCORD_URL}")
 
 qt_add_executable(TorchOfBuilding)
 target_link_libraries(TorchOfBuilding PRIVATE tob_app_main)

@@ -39,3 +39,26 @@ if ($Version -match 'alpha|beta') { $flags += "--prerelease" }
 if ($Draft) { $flags += "--draft" }
 & $gh release create $tag $zip $sha --repo tlidpscalc/TorchOfBuilding --title "TorchOfBuilding $Version" --notes-file $notes @flags
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+
+# Announce it on Discord when TOB_DISCORD_RELEASE_WEBHOOK is set (an announcements channel's webhook URL; keep it out
+# of the repo: [Environment]::SetEnvironmentVariable("TOB_DISCORD_RELEASE_WEBHOOK", "<url>", "User")). Drafts are not
+# announced. The release is already out, so a Discord failure only warns.
+$webhook = $env:TOB_DISCORD_RELEASE_WEBHOOK
+if ($webhook -and -not $Draft) {
+    $page = "https://github.com/tlidpscalc/TorchOfBuilding/releases/tag/$tag"
+    $text = ($lines[($start + 2)..($end - 1)] -join "`n").Trim()
+    if ($text.Length -gt 3900) { $text = $text.Substring(0, 3900) + "`n..." }   # an embed's description holds 4096
+    $message = @{
+        content = "**TorchOfBuilding $Version** is out. The app offers the update on its next start, or download it: $page"
+        embeds = @(@{ title = "What changed in $Version"; url = $page; description = $text; color = 0xE8822A })
+        allowed_mentions = @{ parse = @() }
+    } | ConvertTo-Json -Depth 5
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12   # PowerShell 5.1 defaults below it
+        Invoke-RestMethod -Method Post -Uri $webhook -ContentType "application/json; charset=utf-8" `
+            -Body ([Text.Encoding]::UTF8.GetBytes($message)) | Out-Null
+        Write-Host "Announced on Discord"
+    } catch {
+        Write-Warning "Discord announcement failed: $($_.Exception.Message)"
+    }
+}
