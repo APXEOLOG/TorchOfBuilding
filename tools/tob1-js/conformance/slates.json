@@ -1,0 +1,2764 @@
+{
+ "format": "tob1-conformance/slates",
+ "version": 2,
+ "about": [
+  "Cells are [column, row], 0-based, column 0 on the left and row 0 at the top. Compare cell lists as sets.",
+  "Cases with source 'spec' are the examples of TorchOfBuilding's slate-placement.md; 'derived' cases follow its rules and were not checked in TorchOfBuilding itself."
+ ],
+ "board": {
+  "columns": 6,
+  "rows": 6,
+  "usableCells": [
+   [
+    2,
+    0
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    2,
+    1
+   ],
+   [
+    3,
+    1
+   ],
+   [
+    4,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    2
+   ],
+   [
+    4,
+    2
+   ],
+   [
+    5,
+    2
+   ],
+   [
+    0,
+    3
+   ],
+   [
+    1,
+    3
+   ],
+   [
+    2,
+    3
+   ],
+   [
+    3,
+    3
+   ],
+   [
+    4,
+    3
+   ],
+   [
+    5,
+    3
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    2,
+    4
+   ],
+   [
+    3,
+    4
+   ],
+   [
+    4,
+    4
+   ],
+   [
+    2,
+    5
+   ],
+   [
+    3,
+    5
+   ]
+  ]
+ },
+ "shapes": {
+  "L": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "T": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    2,
+    0
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "Box": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "S": [
+   [
+    1,
+    0
+   ],
+   [
+    2,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "1x1": [
+   [
+    0,
+    0
+   ]
+  ],
+  "Fallen Starlight": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "A Corner of Divinity": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "Space Rift": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    0,
+    5
+   ]
+  ],
+  "Pedigree of Gods": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    2,
+    1
+   ],
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    2
+   ]
+  ],
+  "Residence of Stars": [
+   [
+    2,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    2,
+    1
+   ],
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    2
+   ],
+   [
+    1,
+    3
+   ]
+  ]
+ },
+ "shapeCells": [
+  {
+   "shape": "L",
+   "rotation": 0,
+   "cell": [
+    2,
+    1
+   ],
+   "flip": false,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "source": "spec"
+  },
+  {
+   "shape": "L",
+   "rotation": 1,
+   "cell": [
+    2,
+    1
+   ],
+   "flip": false,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "source": "spec"
+  },
+  {
+   "shape": "L",
+   "rotation": 0,
+   "cell": [
+    2,
+    1
+   ],
+   "flip": true,
+   "cells": [
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "source": "spec"
+  },
+  {
+   "shape": "L",
+   "rotation": 1,
+   "cell": [
+    2,
+    1
+   ],
+   "flip": true,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   "source": "spec"
+  },
+  {
+   "shape": "S",
+   "rotation": 0,
+   "cell": [
+    1,
+    2
+   ],
+   "flip": true,
+   "cells": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "source": "spec"
+  },
+  {
+   "shape": "T",
+   "rotation": 2,
+   "cell": [
+    2,
+    3
+   ],
+   "flip": false,
+   "cells": [
+    [
+     3,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   "source": "spec"
+  }
+ ],
+ "netherKing": {
+  "anchors": {
+   "Judgment": [
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   "Banishment": [
+    [
+     3,
+     5
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     5,
+     2
+    ]
+   ],
+   "Contamination": []
+  },
+  "cases": [
+   {
+    "divinity": "Judgment",
+    "source": [
+     4,
+     4
+    ],
+    "rotation": 3,
+    "brands": 3,
+    "cells": [
+     [
+      4,
+      4
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "from": "spec"
+   },
+   {
+    "divinity": "Judgment",
+    "source": [
+     1,
+     4
+    ],
+    "rotation": 0,
+    "brands": 3,
+    "cells": [
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      1
+     ],
+     [
+      4,
+      1
+     ]
+    ],
+    "from": "derived"
+   },
+   {
+    "divinity": "Judgment",
+    "source": [
+     1,
+     4
+    ],
+    "rotation": 0,
+    "brands": 1,
+    "cells": [
+     [
+      1,
+      4
+     ]
+    ],
+    "from": "derived"
+   },
+   {
+    "divinity": "Banishment",
+    "source": [
+     3,
+     5
+    ],
+    "rotation": 0,
+    "brands": 3,
+    "cells": [
+     [
+      3,
+      5
+     ],
+     [
+      4,
+      4
+     ],
+     [
+      5,
+      3
+     ]
+    ],
+    "from": "derived"
+   },
+   {
+    "divinity": "Banishment",
+    "source": [
+     3,
+     5
+    ],
+    "rotation": 0,
+    "brands": 2,
+    "cells": [
+     [
+      3,
+      5
+     ],
+     [
+      4,
+      4
+     ]
+    ],
+    "from": "derived"
+   },
+   {
+    "divinity": "Contamination",
+    "source": [
+     2,
+     2
+    ],
+    "rotation": 0,
+    "brands": 3,
+    "cells": [
+     [
+      2,
+      2
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      2,
+      1
+     ]
+    ],
+    "from": "derived"
+   }
+  ],
+  "rotation": [
+   {
+    "divinity": "Judgment",
+    "source": [
+     4,
+     4
+    ],
+    "current": 0,
+    "rotation": 3,
+    "from": "spec"
+   },
+   {
+    "divinity": "Judgment",
+    "source": [
+     2,
+     2
+    ],
+    "current": 2,
+    "rotation": 2,
+    "from": "spec",
+    "note": "not on an anchor: keeps its last turn"
+   },
+   {
+    "divinity": "Banishment",
+    "source": [
+     0,
+     3
+    ],
+    "current": 0,
+    "rotation": 1,
+    "from": "derived"
+   },
+   {
+    "divinity": "Contamination",
+    "source": [
+     3,
+     3
+    ],
+    "current": 2,
+    "rotation": 0,
+    "from": "spec",
+    "note": "Contamination never turns"
+   }
+  ],
+  "baseIds": {
+   "394004": "Judgment",
+   "394005": "Contamination",
+   "394006": "Banishment"
+  }
+ },
+ "slateCells": [
+  {
+   "slate": {
+    "kind": "legendary",
+    "shape": "Space Rift",
+    "rotation": 1,
+    "cell": [
+     2,
+     0
+    ]
+   },
+   "cells": [
+    [
+     2,
+     0
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "note": "a Space Rift is read at rotation 0 whatever is stored"
+  },
+  {
+   "slate": {
+    "kind": "legendary",
+    "shape": "Space Rift",
+    "rotation": 3,
+    "flip": false,
+    "cell": [
+     3,
+     0
+    ]
+   },
+   "cells": [
+    [
+     3,
+     0
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     3,
+     5
+    ]
+   ],
+   "note": "a Space Rift is read at rotation 0 whatever is stored"
+  },
+  {
+   "slate": {
+    "kind": "god",
+    "shape": "Z",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     1,
+     2
+    ]
+   },
+   "cells": [
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "note": "Z is S with flip toggled"
+  },
+  {
+   "slate": {
+    "kind": "god",
+    "shape": "Z",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     1,
+     2
+    ]
+   },
+   "cells": [
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "note": "Z is S with flip toggled"
+  },
+  {
+   "slate": {
+    "kind": "god",
+    "shape": "Z",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     2,
+     1
+    ]
+   },
+   "cells": [
+    [
+     3,
+     2
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "note": "Z is S with flip toggled"
+  },
+  {
+   "slate": {
+    "kind": "god",
+    "shape": "L",
+    "rotation": 1,
+    "flip": true,
+    "cell": [
+     2,
+     1
+    ]
+   },
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   "note": "spec example, through slateCells"
+  }
+ ],
+ "gameLog": [
+  {
+   "index": 34,
+   "shapeId": 1030,
+   "direction": 1,
+   "cells": [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 2,
+    "flip": true,
+    "cell": [
+     2,
+     3
+    ]
+   },
+   "source": "spec"
+  },
+  {
+   "index": 24,
+   "shapeId": 1010,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1010,
+   "direction": 1,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 14,
+   "shapeId": 1010,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 22,
+   "shapeId": 1010,
+   "direction": 3,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 1020,
+   "direction": 0,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 1,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1020,
+   "direction": 1,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1020,
+   "direction": 2,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 1,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 1020,
+   "direction": 3,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "S",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 14,
+   "shapeId": 1030,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 1,
+    "flip": true,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 22,
+   "shapeId": 1030,
+   "direction": 1,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 2,
+    "flip": true,
+    "cell": [
+     1,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 33,
+   "shapeId": 1030,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 3,
+    "flip": true,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 1030,
+   "direction": 3,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 33,
+   "shapeId": 1040,
+   "direction": 0,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 3,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 1040,
+   "direction": 1,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     1,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 1040,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1040,
+   "direction": 3,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "L",
+    "rotation": 2,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 1050,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Box",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1050,
+   "direction": 1,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Box",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 1050,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Box",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 14,
+   "shapeId": 1050,
+   "direction": 3,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Box",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1060,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "T",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1060,
+   "direction": 1,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "T",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1060,
+   "direction": 2,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "T",
+    "rotation": 2,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 1060,
+   "direction": 3,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "T",
+    "rotation": 3,
+    "flip": false,
+    "cell": [
+     1,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2010,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "1x1",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2010,
+   "direction": 1,
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "1x1",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2010,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "1x1",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2010,
+   "direction": 3,
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "1x1",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 14,
+   "shapeId": 2020,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Fallen Starlight",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2020,
+   "direction": 1,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "Fallen Starlight",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2020,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Fallen Starlight",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2020,
+   "direction": 3,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "Fallen Starlight",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 14,
+   "shapeId": 2030,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "A Corner of Divinity",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 13,
+   "shapeId": 2030,
+   "direction": 1,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "A Corner of Divinity",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2030,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "A Corner of Divinity",
+    "rotation": 2,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2030,
+   "direction": 3,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "A Corner of Divinity",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 34,
+   "shapeId": 2080,
+   "direction": 0,
+   "cells": [
+    [
+     2,
+     0
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "placement": {
+    "shape": "Space Rift",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     2,
+     0
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 33,
+   "shapeId": 2080,
+   "direction": 1,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "Space Rift",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 33,
+   "shapeId": 2080,
+   "direction": 2,
+   "cells": [
+    [
+     2,
+     0
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "placement": {
+    "shape": "Space Rift",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     2,
+     0
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 43,
+   "shapeId": 2080,
+   "direction": 3,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     2
+    ]
+   ],
+   "placement": {
+    "shape": "Space Rift",
+    "rotation": 1,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 2090,
+   "direction": 0,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Pedigree of Gods",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2090,
+   "direction": 1,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Pedigree of Gods",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 2090,
+   "direction": 2,
+   "cells": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Pedigree of Gods",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     2
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2090,
+   "direction": 3,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "placement": {
+    "shape": "Pedigree of Gods",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 2100,
+   "direction": 0,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2100,
+   "direction": 1,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 33,
+   "shapeId": 2100,
+   "direction": 2,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 34,
+   "shapeId": 2100,
+   "direction": 3,
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": false,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 34,
+   "shapeId": 2101,
+   "direction": 0,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 24,
+   "shapeId": 2101,
+   "direction": 1,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 23,
+   "shapeId": 2101,
+   "direction": 2,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  },
+  {
+   "index": 33,
+   "shapeId": 2101,
+   "direction": 3,
+   "cells": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "placement": {
+    "shape": "Residence of Stars",
+    "rotation": 0,
+    "flip": true,
+    "cell": [
+     0,
+     1
+    ]
+   },
+   "source": "derived"
+  }
+ ]
+}

@@ -1,0 +1,76 @@
+{
+  "name": "@tlidpscalc/tob1",
+  "version": "0.2.0",
+  "description": "Read and write TOB1 build share codes (TorchOfBuilding, TLI Companion, tli-dps-calc) for Torchlight: Infinite, with Divinity slate placement and a conformance test set.",
+  "license": "MIT",
+  "author": "Snoopiisz",
+  "contributors": [
+    {
+      "name": "Gdefiled",
+      "url": "https://github.com/tlidpscalc"
+    }
+  ],
+  "keywords": [
+    "torchlight-infinite",
+    "tob1",
+    "share-code",
+    "build",
+    "torchofbuilding"
+  ],
+  "homepage": "https://github.com/tlidpscalc/TorchOfBuilding/tree/main/tools/tob1-js#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tlidpscalc/TorchOfBuilding.git",
+    "directory": "tools/tob1-js"
+  },
+  "bugs": {
+    "url": "https://github.com/tlidpscalc/TorchOfBuilding/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./conformance/share-codes.json": "./conformance/share-codes.json",
+    "./conformance/slates.json": "./conformance/slates.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "conformance",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "npm run build && node --test test/share-code.test.mjs test/slates.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "conformance": "node scripts/make-conformance.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
