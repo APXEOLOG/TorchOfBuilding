@@ -513,6 +513,7 @@ struct CalcContext {
     double partProjectileHits = 1.0;
     double multipleDamage{};
     double laterHit{};
+    double blitzShare{};   // Blitz Strike: share of the time with its Shotgun Effect (projectileCount)
     void projectileCount();
     double multipleDamageNow();   // Double / Triple / Quadruple Damage under the current Config (a combo stage's)
     void projectileHits();
@@ -626,6 +627,9 @@ struct CalcContext {
     double multistrikeGain(double without);
     double multistrikeSteepShare(double every, const std::function<double(double, double)>& attack);
     double extraTime(double speedInc);
+    double multistrikeCountStacks(double count);
+    double multistrikeCountShot(double count);
+    double multistrikeChainTime(double length);
     double playedTime(const std::string& stage, bool lastFinisher, double seconds) const;
 
     // --- Rosa.cpp -------------------------------------------------------------------------------------------

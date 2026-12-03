@@ -1,0 +1,2260 @@
+{
+ "character_level": 87,
+ "config": {
+  "flags": [],
+  "vars": {}
+ },
+ "equipped": {
+  "Amulet": 5,
+  "Belt": 8,
+  "Boots": 10,
+  "Chest": 4,
+  "Gloves": 9,
+  "Helmet": 1,
+  "Main Hand": 2,
+  "Off Hand": 3,
+  "Ring 1": 6,
+  "Ring 2": 7
+ },
+ "follower": {
+  "custom_lines": [],
+  "player_lines": []
+ },
+ "hero": "Lightbringer|Rosa",
+ "hero_memories": [
+  {
+   "lines": [
+    "+90 Dexterity",
+    "+15% Spell Block Chance",
+    "+18% Attack Block Chance",
+    "+24% Spell Block Chance",
+    "+19% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 1,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "slot": "Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+330 Max Life",
+    "+40% Critical Strike Damage",
+    "+6% Attack Speed",
+    "+17% Attack Block Chance",
+    "+19% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Discipline",
+   "slot": "Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+36% Attack Speed",
+    "+20% Spell Block Chance",
+    "+19% Attack Block Chance",
+    "+37% attack Critical Strike Damage",
+    "+80% Attack Critical Strike Rating"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       37.0
+      ]
+     },
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Progress",
+   "slot": "Progress",
+   "trait_level_bonus": 2
+  }
+ ],
+ "inventory": [
+  {
+   "craft": {
+    "base": "Ranger's Broken Mask",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1407001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       57.0
+      ]
+     },
+     {
+      "family": 1097004,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       52.0
+      ]
+     },
+     {
+      "family": 1047000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       170.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1107000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       114.0
+      ]
+     },
+     {
+      "family": 1087000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       25.0
+      ]
+     },
+     {
+      "family": 1107001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       60.0
+      ]
+     }
+    ],
+    "type": "STR Helmet"
+   },
+   "energy": 60,
+   "id": 1,
+   "lines": [
+    "+1920 Gear Armor",
+    "+57% damage",
+    "+52 Dexterity",
+    "+170 Max Life",
+    "+114% Critical Strike Rating",
+    "+25% Fire Resistance",
+    "+60% Critical Strike Damage"
+   ],
+   "name": "Ranger's Broken Mask",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Shadowless Swordsman's Blade",
+    "base_affixes": [
+     {
+      "text": "+(26–32)% chance to Multistrike",
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1060600,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       22.0,
+       26.0
+      ]
+     },
+     {
+      "family": 1090601,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       82.0
+      ]
+     },
+     {
+      "family": 1400605,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1300605,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     },
+     {
+      "family": 1100601,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       56.0
+      ]
+     },
+     {
+      "family": 1400608,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       63.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "energy": 61,
+   "id": 2,
+   "lines": [
+    "178 - 178 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+32% chance to Multistrike",
+    "Adds 22 - 26 Physical Damage to the gear",
+    "+82 Dexterity",
+    "Multistrikes deal 32% increasing damage",
+    "+34% chance to deal Double Damage",
+    "+56% chance to Multistrike",
+    "+63% Physical Damage"
+   ],
+   "name": "Shadowless Swordsman's Blade",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Iron Sword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1400604,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1090601,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "id": 3,
+   "lines": [
+    "10 - 10 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+16% Melee Damage",
+    "+16 Dexterity",
+    "+15% Physical Damage"
+   ],
+   "name": "Iron Sword",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        13.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -6.0
+       ]
+      }
+     ],
+     "name": "Double Rainbow"
+    }
+   },
+   "energy": 119,
+   "id": 4,
+   "lines": [
+    "+274 gear Evasion",
+    "+1% All Stats",
+    "+10% Elemental Resistance",
+    "+13% additional damage for every 2 types of Resistance with identical values (multiplies)",
+    "-6% additional damage taken for every 2 types of Elemental Resistance with identical values (multiplies)"
+   ],
+   "name": "Double Rainbow",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        94.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        70.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Heart of Animitta"
+    }
+   },
+   "id": 5,
+   "lines": [
+    "+8 Dexterity",
+    "+94 Max Life and Max Energy Shield",
+    "-10% additional damage taken for 0.5 s after using Combo Skills",
+    "+1 Combo Finisher charge(s)",
+    "+11% additional Combo Skill Damage",
+    "+70% Combo Finisher Amplification",
+    "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
+   ],
+   "name": "Heart of Animitta",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "base": "Eternal Gloom Darkness Ring",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1042100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       157.0
+      ]
+     },
+     {
+      "family": 1092101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       48.0
+      ]
+     },
+     {
+      "family": 1402103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       71.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1102100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       100.0
+      ]
+     },
+     {
+      "family": 1082103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1302103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       50.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 6,
+   "lines": [
+    "+12% Erosion Resistance",
+    "+157 Max Life",
+    "+48 Dexterity",
+    "+71% damage",
+    "+100% Critical Strike Rating",
+    "+27% Erosion Resistance",
+    "+50% Critical Strike Damage"
+   ],
+   "name": "Eternal Gloom Darkness Ring",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "Eternal Sleep Ice Ring",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1042100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       166.0
+      ]
+     },
+     {
+      "family": 1092101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       46.0
+      ]
+     },
+     {
+      "family": 1402103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       68.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1082100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 1402110,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       1.0
+      ]
+     },
+     {
+      "family": 1102100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       104.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 7,
+   "lines": [
+    "+12% Cold Resistance",
+    "+166 Max Life",
+    "+46 Dexterity",
+    "+68% damage",
+    "+22% Fire Resistance",
+    "+1 Combo Points gained from Combo Starters",
+    "+1% additional damage",
+    "+104% Critical Strike Rating"
+   ],
+   "name": "Eternal Sleep Ice Ring",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "Conqueror Waistguard",
+    "base_affixes": [],
+    "blending": {
+     "text": "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage | When casting a skill, there is a 25% chance for that cast to deal +32% additional damage | When casting a skill, there is a 10% chance for that cast to deal +80% additional damage",
+     "values": []
+    },
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1092301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": 1042300,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       198.0
+      ]
+     },
+     {
+      "family": 1402303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       53.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0,
+       12.0
+      ]
+     },
+     {
+      "family": 1082301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1082303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "type": "Belt"
+   },
+   "id": 8,
+   "lines": [
+    "+95 Max Life",
+    "+51 Dexterity",
+    "+198 Max Life",
+    "+53% damage",
+    "+8% Elemental Resistance",
+    "+12% chance to avoid Elemental Ailments",
+    "+27% Cold Resistance",
+    "+20% Erosion Resistance",
+    "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage",
+    "When casting a skill, there is a 25% chance for that cast to deal +32% additional damage",
+    "When casting a skill, there is a 10% chance for that cast to deal +80% additional damage"
+   ],
+   "name": "Conqueror Waistguard",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        2502.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        47.0,
+        47.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        30.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        36.0
+       ]
+      }
+     ],
+     "name": "Thunder Manipulator"
+    }
+   },
+   "energy": 61,
+   "id": 9,
+   "lines": [
+    "+1920 gear Evasion",
+    "+2502 gear Evasion",
+    "+47% additional Lightning Damage against Numbed enemies",
+    "+47% additional Max Lightning Damage to an enemy when they have at least 10 stack(s) of Numbed",
+    "+30% Lightning Resistance",
+    "Inflicts 4 additional stack(s) of Numbed",
+    "+36% additional Numbed Effect on Critical Strike with Lightning Damage for 2 s"
+   ],
+   "name": "Thunder Manipulator",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ralph's Journey"
+    }
+   },
+   "energy": 60,
+   "id": 10,
+   "lines": [
+    "+1920 gear Evasion",
+    "+18% Dexterity",
+    "+1% Movement Speed for every 20 Dexterity, up to +255%",
+    "+10% additional Lightning Damage per 10 Dexterity",
+    "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence"
+   ],
+   "name": "Ralph's Journey",
+   "slot": "Boots"
+  }
+ ],
+ "items": [
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        94.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        70.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Heart of Animitta"
+    }
+   },
+   "id": 5,
+   "lines": [
+    "+8 Dexterity",
+    "+94 Max Life and Max Energy Shield",
+    "-10% additional damage taken for 0.5 s after using Combo Skills",
+    "+1 Combo Finisher charge(s)",
+    "+11% additional Combo Skill Damage",
+    "+70% Combo Finisher Amplification",
+    "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
+   ],
+   "name": "Heart of Animitta",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "base": "Conqueror Waistguard",
+    "base_affixes": [],
+    "blending": {
+     "text": "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage | When casting a skill, there is a 25% chance for that cast to deal +32% additional damage | When casting a skill, there is a 10% chance for that cast to deal +80% additional damage",
+     "values": []
+    },
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1092301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": 1042300,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       198.0
+      ]
+     },
+     {
+      "family": 1402303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       53.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0,
+       12.0
+      ]
+     },
+     {
+      "family": 1082301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1082303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "type": "Belt"
+   },
+   "id": 8,
+   "lines": [
+    "+95 Max Life",
+    "+51 Dexterity",
+    "+198 Max Life",
+    "+53% damage",
+    "+8% Elemental Resistance",
+    "+12% chance to avoid Elemental Ailments",
+    "+27% Cold Resistance",
+    "+20% Erosion Resistance",
+    "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage",
+    "When casting a skill, there is a 25% chance for that cast to deal +32% additional damage",
+    "When casting a skill, there is a 10% chance for that cast to deal +80% additional damage"
+   ],
+   "name": "Conqueror Waistguard",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ralph's Journey"
+    }
+   },
+   "energy": 60,
+   "id": 10,
+   "lines": [
+    "+1920 gear Evasion",
+    "+18% Dexterity",
+    "+1% Movement Speed for every 20 Dexterity, up to +255%",
+    "+10% additional Lightning Damage per 10 Dexterity",
+    "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence"
+   ],
+   "name": "Ralph's Journey",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        13.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -6.0
+       ]
+      }
+     ],
+     "name": "Double Rainbow"
+    }
+   },
+   "energy": 119,
+   "id": 4,
+   "lines": [
+    "+274 gear Evasion",
+    "+1% All Stats",
+    "+10% Elemental Resistance",
+    "+13% additional damage for every 2 types of Resistance with identical values (multiplies)",
+    "-6% additional damage taken for every 2 types of Elemental Resistance with identical values (multiplies)"
+   ],
+   "name": "Double Rainbow",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        2502.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        47.0,
+        47.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        30.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        36.0
+       ]
+      }
+     ],
+     "name": "Thunder Manipulator"
+    }
+   },
+   "energy": 61,
+   "id": 9,
+   "lines": [
+    "+1920 gear Evasion",
+    "+2502 gear Evasion",
+    "+47% additional Lightning Damage against Numbed enemies",
+    "+47% additional Max Lightning Damage to an enemy when they have at least 10 stack(s) of Numbed",
+    "+30% Lightning Resistance",
+    "Inflicts 4 additional stack(s) of Numbed",
+    "+36% additional Numbed Effect on Critical Strike with Lightning Damage for 2 s"
+   ],
+   "name": "Thunder Manipulator",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "base": "Ranger's Broken Mask",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1407001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       57.0
+      ]
+     },
+     {
+      "family": 1097004,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       52.0
+      ]
+     },
+     {
+      "family": 1047000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       170.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1107000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       114.0
+      ]
+     },
+     {
+      "family": 1087000,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       25.0
+      ]
+     },
+     {
+      "family": 1107001,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       60.0
+      ]
+     }
+    ],
+    "type": "STR Helmet"
+   },
+   "energy": 60,
+   "id": 1,
+   "lines": [
+    "+1920 Gear Armor",
+    "+57% damage",
+    "+52 Dexterity",
+    "+170 Max Life",
+    "+114% Critical Strike Rating",
+    "+25% Fire Resistance",
+    "+60% Critical Strike Damage"
+   ],
+   "name": "Ranger's Broken Mask",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Shadowless Swordsman's Blade",
+    "base_affixes": [
+     {
+      "text": "+(26–32)% chance to Multistrike",
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 100,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1060600,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       22.0,
+       26.0
+      ]
+     },
+     {
+      "family": 1090601,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       82.0
+      ]
+     },
+     {
+      "family": 1400605,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       32.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1300605,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       34.0
+      ]
+     },
+     {
+      "family": 1100601,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       56.0
+      ]
+     },
+     {
+      "family": 1400608,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       63.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "energy": 61,
+   "id": 2,
+   "lines": [
+    "178 - 178 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+32% chance to Multistrike",
+    "Adds 22 - 26 Physical Damage to the gear",
+    "+82 Dexterity",
+    "Multistrikes deal 32% increasing damage",
+    "+34% chance to deal Double Damage",
+    "+56% chance to Multistrike",
+    "+63% Physical Damage"
+   ],
+   "name": "Shadowless Swordsman's Blade",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Iron Sword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1400604,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1090601,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       15.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "id": 3,
+   "lines": [
+    "10 - 10 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+16% Melee Damage",
+    "+16 Dexterity",
+    "+15% Physical Damage"
+   ],
+   "name": "Iron Sword",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "base": "Eternal Gloom Darkness Ring",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1042100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       157.0
+      ]
+     },
+     {
+      "family": 1092101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       48.0
+      ]
+     },
+     {
+      "family": 1402103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       71.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1102100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       100.0
+      ]
+     },
+     {
+      "family": 1082103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1302103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       50.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 6,
+   "lines": [
+    "+12% Erosion Resistance",
+    "+157 Max Life",
+    "+48 Dexterity",
+    "+71% damage",
+    "+100% Critical Strike Rating",
+    "+27% Erosion Resistance",
+    "+50% Critical Strike Damage"
+   ],
+   "name": "Eternal Gloom Darkness Ring",
+   "slot": "Ring 1"
+  },
+  {
+   "craft": {
+    "base": "Eternal Sleep Ice Ring",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1042100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       166.0
+      ]
+     },
+     {
+      "family": 1092101,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       46.0
+      ]
+     },
+     {
+      "family": 1402103,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       68.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1082100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       22.0
+      ]
+     },
+     {
+      "family": 1402110,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       1.0
+      ]
+     },
+     {
+      "family": 1102100,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       104.0
+      ]
+     }
+    ],
+    "type": "Ring"
+   },
+   "id": 7,
+   "lines": [
+    "+12% Cold Resistance",
+    "+166 Max Life",
+    "+46 Dexterity",
+    "+68% damage",
+    "+22% Fire Resistance",
+    "+1 Combo Points gained from Combo Starters",
+    "+1% additional damage",
+    "+104% Critical Strike Rating"
+   ],
+   "name": "Eternal Sleep Ice Ring",
+   "slot": "Ring 2"
+  }
+ ],
+ "memory_equipped": {
+  "Discipline": 2,
+  "Origin": 1,
+  "Progress": 3
+ },
+ "memory_inventory": [
+  {
+   "id": 1,
+   "lines": [
+    "+90 Dexterity",
+    "+15% Spell Block Chance",
+    "+18% Attack Block Chance",
+    "+24% Spell Block Chance",
+    "+19% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 1,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 2,
+   "lines": [
+    "+330 Max Life",
+    "+40% Critical Strike Damage",
+    "+6% Attack Speed",
+    "+17% Attack Block Chance",
+    "+19% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 3,
+   "lines": [
+    "+36% Attack Speed",
+    "+20% Spell Block Chance",
+    "+19% Attack Block Chance",
+    "+37% attack Critical Strike Damage",
+    "+80% Attack Critical Strike Rating"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       37.0
+      ]
+     },
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Progress",
+   "trait_level_bonus": 2
+  }
+ ],
+ "pactspirits": [
+  {
+   "fates": {},
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+26% chance for Attacks to inflict Paralysis on hit",
+    "+14% additional Attack Damage dealt to Nearby enemies",
+    "+12% additional Attack Damage dealt to Nearby enemies",
+    "+4% additional damage",
+    "+12% Attack Damage",
+    "+12% Attack Damage",
+    "+22% Attack Critical Strike Rating",
+    "+22% Attack Critical Strike Rating",
+    "+4% Attack Speed",
+    "+4% Attack Speed",
+    "+24% Attack Damage",
+    "+45% Attack Critical Strike Rating",
+    "+8% Attack Speed",
+    "+6% damage",
+    "+6% Minion Damage"
+   ],
+   "name": "Red Umbrella"
+  },
+  {
+   "fates": {
+    "5": {
+     "name": "Micro Fate: Cold Resistance",
+     "values": [
+      6.0
+     ]
+    },
+    "6": {
+     "name": "Dual Kismet: Peerless",
+     "values": []
+    },
+    "8": {
+     "name": "Dual Kismet: Peerless",
+     "values": []
+    }
+   },
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+19% additional Elemental Damage dealt by Spell Skills",
+    "1.2% Elemental Resistance Penetration when hitting an enemy with Elemental Damage, stacking up to 4 times",
+    "+3% Elemental Resistance Penetration every time you hit an enemy with Elemental Damage recently. Stacks up to 4 times",
+    "+4% additional damage",
+    "+12% Elemental Damage",
+    "+12% Elemental Damage",
+    "Damage Penetrates 2% Elemental Resistance",
+    "Damage Penetrates 2% Elemental Resistance",
+    "+4% Cast Speed",
+    "+6% Cold Resistance",
+    "Damage Penetrates 4% Elemental Resistance",
+    "+1 Combo Finisher charge",
+    "The time before Combo Sequence resets is fixed at 0.3s",
+    "+6% damage",
+    "+6% Minion Damage"
+   ],
+   "name": "Dreamweaver"
+  },
+  {
+   "fates": {},
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+45% Numbed Effect",
+    "When inflicting Numbed, restores 3% Missing Life and Energy Shield. Interval: 0.2 s",
+    "+30% Movement Speed if you have inflicted Numbed recently",
+    "+4% Attack and Cast Speed",
+    "+4% Attack and Cast Speed",
+    "+12% Lightning Damage",
+    "+12% Lightning Damage",
+    "+3% Movement Speed",
+    "+3% Movement Speed",
+    "+8% Attack and Cast Speed",
+    "+24% Lightning Damage",
+    "+6% Movement Speed",
+    "+6% damage",
+    "+6% Minion Damage"
+   ],
+   "name": "Backup Power"
+  }
+ ],
+ "schema": 1,
+ "skills": {
+  "active": [
+   {
+    "level": 16,
+    "name": "Corrosive Throw",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     {
+      "lines": [
+       "Buffs gained from Multistrikes of the supported skill also +10% additional Attack Speed for the supported skill",
+       "Buffs gained from Multistrikes of the supported skill also +4.5% additional damage for the supported skill"
+      ],
+      "name": "Corrosive Throw: Swift Strike (Noble)",
+      "stars": 1,
+      "tier": "2",
+      "values": [
+       4.5
+      ]
+     }
+    ]
+   },
+   {
+    "level": 19,
+    "name": "Thunder Spike",
+    "supports": [
+     null,
+     {
+      "level": 19,
+      "name": "Weakness Infiltration"
+     },
+     {
+      "level": 19,
+      "name": "Exhaustion"
+     },
+     {
+      "level": 19,
+      "name": "Haunt"
+     },
+     null
+    ]
+   },
+   {
+    "level": 18,
+    "name": "Life Tonic",
+    "supports": [
+     {
+      "level": 18,
+      "name": "Hyper Metabolism"
+     },
+     {
+      "level": 18,
+      "name": "Emergency restoration"
+     },
+     null,
+     null,
+     null
+    ]
+   },
+   null,
+   null
+  ],
+  "main": "Corrosive Throw",
+  "passive": [
+   {
+    "enabled": true,
+    "level": 19,
+    "name": "Fearless",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": true,
+    "level": 19,
+    "name": "Thunder Focus",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": false,
+    "level": 8,
+    "name": "Ice Focus",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "enabled": false,
+    "level": 12,
+    "name": "Swiftness",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ },
+ "slates": [
+  {
+   "cell": [
+    2,
+    2
+   ],
+   "core_count": 1,
+   "core_talents": [
+    "Preemptive Strike"
+   ],
+   "flip": true,
+   "kind": "legendary",
+   "lines": [
+    "+20% chance to gain Blur when inflicting crowd control effects(Max Active Divinity: 1)",
+    "+18% Cold Damage",
+    "+18% Damage Over Time"
+   ],
+   "mods": [
+    {
+     "god": "Warlock",
+     "kind": "legendary",
+     "name": "",
+     "text": "+20% chance to gain Blur when inflicting crowd control effects(Max Active Divinity: 1)"
+    },
+    {
+     "god": "Prophet",
+     "kind": "medium",
+     "name": "",
+     "text": "+18% Cold Damage"
+    },
+    {
+     "god": "Psychic",
+     "kind": "medium",
+     "name": "",
+     "text": "+18% Damage Over Time"
+    }
+   ],
+   "name": "Pedigree of Gods",
+   "rotation": 0,
+   "shape": "Pedigree of Gods",
+   "side": "",
+   "slate": "Pedigree of Gods"
+  },
+  {
+   "cell": [
+    1,
+    1
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "Multistrikes deal 16% increasing damage",
+    "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding"
+   ],
+   "mods": [
+    {
+     "god": "Bladerunner",
+     "kind": "legendary",
+     "name": "",
+     "text": "Multistrikes deal 16% increasing damage"
+    },
+    {
+     "god": "Bladerunner",
+     "kind": "legendary",
+     "name": "",
+     "text": "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding"
+    }
+   ],
+   "name": "A Corner of Divinity",
+   "rotation": 1,
+   "shape": "A Corner of Divinity",
+   "side": "",
+   "slate": "A Corner of Divinity"
+  },
+  {
+   "cell": [
+    3,
+    1
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+9% damage",
+    "+9% Minion Damage",
+    "+3% Max Life",
+    "+1 Physical Skill Level",
+    "+32% chance to Multistrike"
+   ],
+   "mods": [
+    {
+     "god": "Lich",
+     "kind": "micro",
+     "name": "",
+     "text": "+9% damage | +9% Minion Damage"
+    },
+    {
+     "god": "Warrior",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Max Life"
+    },
+    {
+     "god": "God of War",
+     "kind": "legendary",
+     "name": "",
+     "text": "+1 Physical Skill Level"
+    },
+    {
+     "god": "Ronin",
+     "kind": "legendary",
+     "name": "",
+     "text": "+32% chance to Multistrike"
+    }
+   ],
+   "name": "Fallen Starlight (Lv89)",
+   "rotation": 1,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  },
+  {
+   "cell": [
+    2,
+    2
+   ],
+   "flip": false,
+   "kind": "sparks",
+   "lines": [
+    "+18% Damage Over Time",
+    "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding"
+   ],
+   "name": "When Sparks Set the Prairie Ablaze",
+   "rotation": 0,
+   "shape": "1x1",
+   "side": "All",
+   "slate": "When Sparks Set the Prairie Ablaze"
+  },
+  {
+   "cell": [
+    1,
+    3
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+3% Attack Speed",
+    "+12% Sentry Damage",
+    "Multistrikes deal 16% increasing damage",
+    "+8% additional Physical Damage while having Fervor"
+   ],
+   "mods": [
+    {
+     "god": "Bladerunner",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Attack Speed"
+    },
+    {
+     "god": "Artisan",
+     "kind": "micro",
+     "name": "",
+     "text": "+12% Sentry Damage"
+    },
+    {
+     "god": "Bladerunner",
+     "kind": "legendary",
+     "name": "",
+     "text": "Multistrikes deal 16% increasing damage"
+    },
+    {
+     "god": "God of War",
+     "kind": "legendary",
+     "name": "",
+     "text": "+8% additional Physical Damage while having Fervor"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 0,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  }
+ ],
+ "talents": [
+  {
+   "board": "Goddess_of_Hunting",
+   "core": [
+    "Impermanence",
+    "Rushed"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     1,
+     1
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     5,
+     3,
+     1
+    ],
+    [
+     6,
+     0,
+     1
+    ]
+   ],
+   "slot": "main"
+  },
+  {
+   "board": "Bladerunner",
+   "core": [
+    "Joined Force"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     3,
+     3
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ],
+    [
+     6,
+     1,
+     1
+    ],
+    [
+     6,
+     3,
+     1
+    ]
+   ],
+   "slot": "sub"
+  },
+  {
+   "board": "Ranger",
+   "core": [
+    "Impending"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     2,
+     0,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     2,
+     2,
+     1
+    ],
+    [
+     3,
+     0,
+     3
+    ],
+    [
+     3,
+     1,
+     1
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     5,
+     2,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  },
+  {
+   "board": "Assassin",
+   "core": [
+    "Conductive"
+   ],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     2,
+     4,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     3,
+     4,
+     3
+    ],
+    [
+     4,
+     1,
+     1
+    ],
+    [
+     4,
+     4,
+     1
+    ],
+    [
+     5,
+     1,
+     3
+    ],
+    [
+     5,
+     4,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  }
+ ],
+ "traits": {
+  "nodes": [
+   {
+    "level": 1,
+    "name": "Unsullied Blade"
+   },
+   {
+    "level": 2,
+    "name": "Baptism of Purity"
+   },
+   {
+    "level": 2,
+    "name": "Boundless Sanctuary"
+   },
+   {
+    "level": 2,
+    "name": "Born to Cleanse"
+   }
+  ],
+  "picks": [
+   "Baptism of Purity",
+   "Boundless Sanctuary",
+   "Born to Cleanse"
+  ],
+  "picks_b": [
+   "",
+   "",
+   ""
+  ],
+  "tree": "Unsullied_Blade"
+ }
+}

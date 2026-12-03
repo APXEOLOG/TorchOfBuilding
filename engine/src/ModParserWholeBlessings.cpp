@@ -439,6 +439,35 @@ TOB_NOINLINE void addTheaShotgunAndRealmRules(std::vector<Rule>& r) {
                          out.push_back(make("ShotgunSubsequent", ModType::Additional, std::stod(m[1].str())));
                          return true;
                      }});
+    // Corrosive Throw: Blitz Strike (owner, 2026-12-03): "Every 3 s, the next time the supported skill is cast, Blinks
+    // ... then gains a buff that lasts for 2 s" and "While the buff is active, the supported skill has Shotgun Effect":
+    // the Shotgun Effect (the card's falloff) is up 2 s of every 3; the Blink does nothing for DPS.
+    r.push_back(Rule{re(R"(^every ([\d.]+) ?s, the next time (?:the supported skill )?is cast, blinks forward .*then gains a buff that lasts for ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("BlitzInterval", ModType::Base, std::stod(m[1].str())));
+                         out.push_back(make("BlitzDuration", ModType::Base, std::stod(m[2].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^while the buff is active, (?:the supported skill )?has shotgun effect\.?$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ShotgunWhileBlitz", ModType::Flag, 1.0);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Corrosive Throw's card and Swift Strike (owner's clips, 2026-12-03): one more projectile per Multistrike Count,
+    // up to 3; Swift Strike's bonuses per stack (CalcContext::multistrikeCountShot).
+    r.push_back(Rule{re(R"(^every time this skill multistrikes, gains 1 stack of buff\.? \+(\d+) projectile quantity for each stack of the buff, up to (\d+) ?, which is reset when multistrike ends\. the increased projectile quantity is affected by the multistrike count of the current skill$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ProjectilesPerMultistrikeCount", ModType::Base, std::stod(m[1].str())));
+                         out.push_back(make("ProjectilesPerMultistrikeCountMax", ModType::Base, std::stod(m[2].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^buffs gained from multistrikes(?: of the supported skill)? also \+([\d.]+)% additional (attack speed|damage)(?: for the supported skill)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make(m[2].str() == "damage" ? "MultistrikeBuffDamage" : "MultistrikeBuffAttackSpeed",
+                                            ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
     // Without a number (Sparkle: Magnetic Field), most skills' later hits deal 36% (in-game Shotgun Effect tooltip):
     // a 64% falloff.
     r.push_back(Rule{re(R"(^(?:the supported skill )?has shotgun effect\.?$)"),

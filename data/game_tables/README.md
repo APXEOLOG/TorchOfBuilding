@@ -24,6 +24,7 @@ Known so far (2026-12-03):
 |---|---|---|
 | 10152 | Path of Flames' damage over time (damage 161) | tli-dps-calc ties damage 161 to Path of Flames' skill (stone 1340) |
 | 10180 | Mind Control's damage over time (damage 251) | damage 251 is Mind Control's (stone 1390) |
+| 81930 | probably Boundless Sanctuary (Rosa's trait: +5% additional Elemental Damage per enemy inside Realm of Mercury), tag 5200066 | the owner's in-combat sheet tooltip (2026-12-03, GRosa2) lists it under Buff Effect Source as `char_buff\|name\|81930_0` x1.25: the Elite dummy's 5 enemies x 5%, and no other source on that build is +25% |
 | 81614 | named by an area modifier's effect | the only buff id in the owner's 2026-12-02 `UE_game.log` (49 MB), in an area's `replaceAffixEffect` ("bUseBuffCfgId": true, "buff": 81614), with no name |
 
 The game log of 2026-12-02 logs no buffs being gained or lost (no `BuffId`, `AddBuff` or similar), so it names

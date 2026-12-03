@@ -210,6 +210,40 @@ TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with 
     CHECK(run("Test Throw", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect. The Shotgun Effect falloff "
                                                       "coefficient is 70%, but it has a shorter range"}).hitDps ==
           Approx(arrow * 1.6));
+    // Blitz Strike (owner, 2026-12-03): Shotgun Effect 2 s of every 3, at the card's 87% falloff: 1 + 2 x 0.13 x 2/3.
+    constexpr const char* kBlitz = "Every 3 s, the next time the supported skill is cast, Blinks forward by up to 8 m or to "
+                                   "the highest rarity enemy within 8 m, then gains a buff that lasts for 2 s";
+    constexpr const char* kBlitzShotgun = "While the buff is active, the supported skill has Shotgun Effect";
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", kBlitz, kBlitzShotgun}).hitDps ==
+          Approx(arrow * (1.0 + 2.0 * 0.13 * 2.0 / 3.0)));
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", kBlitz}).hitDps == Approx(arrow));
+    // Corrosive Throw's card (owner's clips, 2026-12-03): one more projectile per Multistrike Count, up to 3. At 100%
+    // a chain is counts 0, 1: with a 70% Shotgun Effect 3 projectiles (1 + 2 x 0.3 = 1.6 hits), then 4 (1.9).
+    constexpr const char* kCard = "Every time this skill Multistrikes, gains 1 stack of buff. +1 Projectile Quantity for each "
+                                  "stack of the buff, up to 3 , which is reset when Multistrike ends. The increased "
+                                  "Projectile Quantity is affected by the Multistrike Count of the current skill";
+    constexpr const char* kShotgun70 = "The supported skill has Shotgun Effect. The Shotgun Effect falloff coefficient is 70%, "
+                                       "but it has a shorter range";
+    const double chain = run("Test Throw", {"+2 Projectile Quantity", kShotgun70, "+100% Multistrike Chance"}).hitDps;
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", kShotgun70, "+100% Multistrike Chance", kCard}).hitDps ==
+          Approx(chain * (1.6 + 1.9) / 3.2));
+    // Preemptive Strike's +1 initial count: both attacks at count 1, 4 projectiles each.
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", kShotgun70, "+100% Multistrike Chance", kCard, "+1 initial Multistrike Count"})
+              .hitDps == Approx(run("Test Throw", {"+2 Projectile Quantity", kShotgun70, "+100% Multistrike Chance",
+                                                   "+1 initial Multistrike Count"}).hitDps * 1.9 / 1.6));
+    // Without a Shotgun Effect one projectile lands whatever the count.
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", "+100% Multistrike Chance", kCard}).hitDps ==
+          Approx(run("Test Throw", {"+2 Projectile Quantity", "+100% Multistrike Chance"}).hitDps));
+    // Swift Strike (owner): +6% additional damage and +10% additional Attack Speed per stack, the stacks the attack's
+    // Multistrike Count (ASSUMED). At 100% the extra attack (count 1) takes both; every attack plays in 1/1.2 of an attack
+    // outside Multistrike (owner, 2026-12-03).
+    const double plainChain = run("Test Throw", {"+100% Multistrike Chance"}).hitDps;
+    CHECK(run("Test Throw", {"+100% Multistrike Chance", "Buffs gained from Multistrikes of the supported skill also +6% "
+                                                         "additional damage for the supported skill"}).hitDps ==
+          Approx(plainChain * 2.06 / 2.0));
+    CHECK(run("Test Throw", {"+100% Multistrike Chance", "Buffs gained from Multistrikes of the supported skill also +10% "
+                                                         "additional Attack Speed for the supported skill"}).hitDps ==
+          Approx(plainChain * 2.0 / (1.0 + 1.0 / 1.1)));
     // A fixed count from the card ignores Projectile Quantity: 2 projectiles, the second at 50%.
     CHECK(run("Test Spikes", {}).hitDps == Approx(arrow * 1.5));
     CHECK(run("Test Spikes", {"+2 Projectile Quantity"}).hitDps == Approx(arrow * 1.5));
@@ -676,6 +710,55 @@ TEST_CASE("Flame Jet's Fire Bombs, Storm Field's Currents targets, Nether Grasp,
     CHECK(skillWith("Test Bolt", {slow}, {{"slow stacks", 2}}).hitDps == Approx(bolt * 1.10));
     // Barrage Wave Interval shortens a Barrage Terra's waves (owner).
     CHECK(skillWith("Test Star", {"-50% Barrage Wave Interval"}).castsPerSecond == Approx(2.5));
+}
+
+TEST_CASE("Canvas supports carry their card's fixed lines at every star (owner's 1-star Blitz Strike tooltip, 2026-12-03)") {
+    // A saved 1-star Blitz Strike holds only its first fixed line and its star's line; the card's other lines (the
+    // Shotgun Effect while the buff is up, ...) still apply, and its "+20% additional damage" is the 5-star bonus only.
+    auto run = [](nlohmann::json supports) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Corrosive Throw";
+        build["skills"]["active"] = nlohmann::json::array({{{"name", "Corrosive Throw"}, {"supports", supports}}});
+        return loadBuild(gameData(), build);
+    };
+    const nlohmann::json blitz = {
+        {"name", "Corrosive Throw: Blitz Strike (Noble)"}, {"stars", 1}, {"tier", "2"},
+        {"lines", {"Every 3 s, the next time the supported skill is cast, Blinks forward by up to 8 m or to the highest "
+                   "rarity enemy within 8 m, then gains a buff that lasts for 2 s",
+                   "-4% additional damage for the supported skill"}}};
+    const BuildState with = run(nlohmann::json::array({blitz}));
+    auto count = [&](const std::string& stat) {
+        return std::ranges::count_if(with.mods.mods(), [&](const Mod& m) { return m.stat == stat; });
+    };
+    CHECK(count("ShotgunWhileBlitz") == 1);
+    CHECK(count("BlitzInterval") == 1);   // the saved Blink line, not added a second time
+    // Only the star line's -4%: no +20% from the card.
+    double additional = 0.0;
+    for (const Mod& m : with.mods.mods())
+        if (m.stat == "Damage" && m.type == ModType::Additional && m.source.find("Blitz Strike") != std::string::npos)
+            additional += m.value;
+    CHECK(additional == Approx(-4.0));
+}
+
+TEST_CASE("Blitz Strike's Blinks are movement: Rushed and 'moved recently' are on (owner, 2026-12-03)") {
+    // Rushed ("+30% additional damage if you have recently moved more than 5 m") is off by default (the owner's
+    // standing-still runs matched without it); Blitz Strike's Blink every ~3 s turns it on (21.9M run against 22.31M).
+    auto load = [](bool blitz) {
+        nlohmann::json build = nlohmann::json::object();
+        build["skills"]["main"] = "Corrosive Throw";
+        nlohmann::json supports = nlohmann::json::array();
+        if (blitz)
+            supports.push_back({{"name", "Corrosive Throw: Blitz Strike (Noble)"}, {"stars", 1}, {"tier", "2"},
+                                {"lines", {"-4% additional damage for the supported skill"}}});
+        build["skills"]["active"] = nlohmann::json::array({{{"name", "Corrosive Throw"}, {"supports", supports}}});
+        build["items"] = nlohmann::json::array(
+            {{{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+30% additional damage if you have recently moved more than 5 m"}}}});
+        return loadBuild(gameData(), build);
+    };
+    CHECK_FALSE(load(false).config.flag("recently moved more than 5 m"));
+    const BuildState with = load(true);
+    CHECK(with.config.flag("recently moved more than 5 m"));
+    CHECK(with.config.flag("moved recently"));
 }
 
 TEST_CASE("Thunder Core's Jumps, Formation Breaker and Origin Tartarus's Sentry lines") {

@@ -239,10 +239,12 @@ TEST_CASE("Multistrike: extra attacks with adding increment and faster follow-up
     const SkillDpsResult plain = withLines({});
     CHECK(plain.multistrikeAttacks == 1.0);
 
-    // 100%: one guaranteed extra attack at +20% increased attack speed (no global attack speed here).
+    // 100%: one guaranteed extra attack. Attacking without pause the chains run back to back and every attack takes the
+    // +20% increased attack speed, the chain's first too (owner, 2026-12-03, Clean_Iris2 clips: 30 frames between every
+    // throw, none at the 36 of an attack outside Multistrike). No global attack speed here.
     const SkillDpsResult one = withLines({"+100% Multistrike Chance for this skill"});
     CHECK(one.multistrikeAttacks == Approx(2.0));
-    CHECK(one.hitDps == Approx(plain.hitDps * 2.0 / (1.0 + 1.0 / 1.2)));
+    CHECK(one.hitDps == Approx(plain.hitDps * 2.0 / (2.0 / 1.2)));
     // Moving interrupts Multistrike: none with Config "standing still while attacking" off (owner).
     {
         nlohmann::json build = attackBuild(false, false);
@@ -265,7 +267,7 @@ TEST_CASE("Multistrike: extra attacks with adding increment and faster follow-up
     }
 
     // 150% with 10% increment: attacks deal 1, 1.1 and (half the time) 1.2 (increments add: 1 + 2 x 10%).
-    const double time = 1.0 + 1.5 / 1.2;
+    const double time = 2.5 / 1.2;
     CHECK(withLines({"+150% chance to Multistrike", "Multistrikes deal 10% increasing damage"}).hitDps ==
           Approx(plain.hitDps * (1.0 + 1.1 + 0.5 * 1.2) / time));
     // Additional increment multiplies the increment: 10% x 1.5 = 15%.
@@ -283,10 +285,10 @@ TEST_CASE("Multistrike: extra attacks with adding increment and faster follow-up
     // The increments add, 1 + count x increment (owner, 2026-11-22: the game's manual, "the second attack receives the
     // bonus once, the third twice", and a dummy clip at 209%: a chain's hits read 1 : 3.1 : 5.3 : 7.4).
     CHECK(withLines({"+400% chance to Multistrike", "Multistrikes deal 209% increasing damage"}).hitDps ==
-          Approx(plain.hitDps * (1.0 + 3.09 + 5.18 + 7.27 + 9.36) / (1.0 + 4.0 / 1.2)));
+          Approx(plain.hitDps * (1.0 + 3.09 + 5.18 + 7.27 + 9.36) / (5.0 / 1.2)));
     // Extra speed during Multistrike is one flat bonus, not growing per strike (confirmed).
     CHECK(withLines({"+200% Multistrike Chance", "+10% Attack Speed for this skill for every attack made during Multistrike"}).hitDps ==
-          Approx(plain.hitDps * 3.0 / (1.0 + 2.0 / 1.3)));
+          Approx(plain.hitDps * 3.0 / (3.0 / 1.3)));
 
     // The increment does not raise ailment damage (one refreshed Ignite stack either way).
     const double ignite = ailmentDps(withLines({"Adds 100 - 100 Base Ignite Damage", "+50% Ignite chance"}), "ignite");
@@ -407,8 +409,9 @@ TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive
     // Owner, 2026-10-30: Stalker sits at max stacks; the max Multistrike Count is wherever a chain ends.
     const SkillDpsResult plain = withLines({});
     constexpr const char* kStalker = "Gains 1 stack of Stalker for every 1 m of movement";
-    const double two = 1.0 + 1.0 / 1.2;   // a 2-attack chain's time
-    const double three = 1.0 + 2.0 / 1.2;
+    // A chain's time: every attack at the Multistrike speed, the first too (owner, 2026-12-03).
+    const double two = 2.0 / 1.2;
+    const double three = 3.0 / 1.2;
     auto chain = [&](std::initializer_list<const char*> lines) { return withLines(lines).hitDps / plain.hitDps; };
     // 100%, 50% increment: 1 + 1.5. Stalker's 3 stacks: +39% additional damage on the Multistrike attack.
     CHECK(chain({"+100% Multistrike Chance", "Multistrikes deal 50% increasing damage"}) == Approx(2.5 / two));
@@ -434,9 +437,9 @@ TEST_CASE("Wind Stalker: Stalker at max, Cat's Vision, Scratch, Punches and Dive
     // Bladerunner's Preemptive Strike: "+1 initial Multistrike Count" works the same way (counts 1, 2, 2).
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+1 initial Multistrike Count"}) ==
           Approx((1.5 + 2.0 + 2.0) / three));
-    // "+10% additional Attack Speed when performing Multistrikes" multiplies the extra attacks' speed.
+    // "+10% additional Attack Speed when performing Multistrikes" multiplies every attack's speed in the chain.
     CHECK(chain({"+200% Multistrike Chance", "+10% additional Attack Speed when performing Multistrikes"}) ==
-          Approx(3.0 / (1.0 + 2.0 / (1.2 * 1.1))));
+          Approx(3.0 / (3.0 / (1.2 * 1.1))));
     // Cat Dive with +100% Movement Speed: a 36% chance for a Multistrike attack below the max to deal the max count's.
     CHECK(chain({"+200% Multistrike Chance", "Multistrikes deal 50% increasing damage", "+100% Movement Speed",
                  "During Multistrike, there is a 0.36% chance for this attack to deal damage equal to the Max Multistrike "

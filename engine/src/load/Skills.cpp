@@ -349,6 +349,35 @@ void loadMainSkillCard(BuildState& b, const nlohmann::json& card) {
     if (std::regex_search(text, m, kEfficiency)) s.projectiles.condensationCastSpeedEfficiency = std::stod(m[1].str()) / 100.0;
 }
 
+// A canvas support's fixed lines (owner's 1-star Blitz Strike tooltip, 2026-12-03): every star shows all of the card's
+// lines (tlidb's first description block), but a saved support holds only the first of them and its star's tier line.
+// The card's "+20% additional damage" is the 5-star bonus the star count already gives (kCanvasStarDamage); lines the
+// support already holds (by shape, numbers left out) are not added twice.
+void canvasFixedLines(BuildState& b, const nlohmann::json& card, const nlohmann::json& sup, const std::string& source,
+                      const std::string& skill, int minions) {
+    const auto& description = card.value("description", nlohmann::json::array());
+    if (!description.is_array() || description.empty() || !description[0].is_array()) return;
+    static const std::regex kRange(R"(\(#–#\))");
+    auto shape = [](const std::string& line) { return std::regex_replace(lineShape(line), kRange, "#"); };
+    std::set<std::string> held;
+    // A saved line may join several of the card's lines with a line break or a literal "\n" (Freezing Point).
+    static const std::regex kJoin(R"(\\n|\n)");
+    for (const auto& l : arr(sup, "lines")) {
+        if (!l.is_string()) continue;
+        const std::string text = l.get<std::string>();
+        for (std::sregex_token_iterator it(text.begin(), text.end(), kJoin, -1), end; it != end; ++it) held.insert(shape(*it));
+    }
+    static const std::regex kStarBonus(R"(^\+\d+% additional damage for the supported skill$)", std::regex::icase);
+    for (const auto& l : description[0]) {
+        if (!l.is_string()) continue;
+        const std::string line = l.get<std::string>();
+        if (line.starts_with("Supports ") || line.starts_with("This skill can only be installed") ||
+            std::regex_match(line, kStarBonus) || held.contains(shape(line)))
+            continue;
+        addLine(b, line, source, {.scope = skill, .minions = minions});
+    }
+}
+
 void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& supports, const std::string& skill,
                   int minions = 1) {
     // A support gains the levels of every tag on its card, besides Support Skill Level and All Skills' levels: "+1
@@ -428,6 +457,7 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
                                "% additional damage for the supported skill",
                         source, {.scope = skill});
             addLines(b, arr(sup, "lines"), source, {.scope = skill, .minions = minions});
+            if (card) canvasFixedLines(b, *card, sup, source, skill, minions);
             continue;
         }
         // Canvas supports (Noble, Magnificent) have tiers too, but keep their lines in the build ("stars" above).

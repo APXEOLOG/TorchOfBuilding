@@ -297,7 +297,9 @@ void CalcContext::multistrike() {
     msFull = std::floor(msChance);
     msExtraChance = msChance - msFull;
     if (msChance > 0.0) {
-        for (double k = 1; k <= msFull + 1; ++k) msTime += (k <= msFull ? 1.0 : msExtraChance) * extraTime(plain.speedInc);
+        // Each attack's Multistrike Count also sets Corrosive Throw's extra projectiles and Swift Strike's bonuses
+        // (multistrikeCountShot, multistrikeCountSpeed), so a chain's time is summed attack by attack.
+        msTime += (1.0 - msExtraChance) * multistrikeChainTime(msFull + 1.0) + msExtraChance * multistrikeChainTime(msFull + 2.0);
         // A chain is its guaranteed attacks, or one more at the leftover chance. Each attack's Multistrike Count is
         // its place in the chain (the first 0) plus Cat's Punches' initial count, up to the chain's last (owner,
         // 2026-10-30: at 200% with +1, "Multistrike 1, 2, 2"); it deals 1 + count x increment, and attacks with a
@@ -309,7 +311,7 @@ void CalcContext::multistrike() {
         // the same attacks: only the extra ones, or every one when an initial count moves the chain up.
         const double during = db.more({"MultistrikeExtraDamage"}, ctx) * multistrikeGain(plain.damage);
         auto attack = [&](double count, double last) {
-            const double at = multistrikeMultiplier(increment, count) * (count >= 1 ? during : 1.0);
+            const double at = multistrikeMultiplier(increment, count) * (count >= 1 ? during : 1.0) * multistrikeCountShot(count);
             if (count < 1 || count >= last) return at;
             return (1.0 - dive) * at + dive * multistrikeMultiplier(increment, last) * during;
         };
@@ -412,6 +414,45 @@ double CalcContext::multistrikeGain(double without) {
     const double with = strike(false).damage;
     duringMultistrike = false;
     return with / without;
+}
+
+// Corrosive Throw's card (owner's clips, 2026-12-03): "+1 Projectile Quantity for each stack of the buff, up to 3 ...
+// affected by the Multistrike Count of the current skill": each attack fires one more projectile per Multistrike Count,
+// up to 3 (at 70% Multistrike with Preemptive Strike's +1 initial count a lone attack fired 3, both attacks of a chain 4;
+// at 158%, chains of 4, 4 and 4, 5, 5). They reach the dummy only with a Shotgun Effect (Blitz Strike's); returned:
+// the attack's hits over a count-0 attack's. Swift Strike: "Buffs gained from Multistrikes ... also +6% additional
+// damage" per stack, up to 3 (owner); ASSUMED: the stacks are the attack's Multistrike Count, as the projectiles are.
+double CalcContext::multistrikeCountStacks(double count) {
+    const double cap = base("ProjectilesPerMultistrikeCountMax");
+    return std::clamp(count, 0.0, cap > 0.0 ? cap : 3.0);
+}
+
+double CalcContext::multistrikeCountShot(double count) {
+    const double stacks = multistrikeCountStacks(count);
+    double factor = 1.0 + base("MultistrikeBuffDamage") / 100.0 * stacks;
+    const double perCount = base("ProjectilesPerMultistrikeCount");
+    if (perCount > 0.0 && projectiles > 1.0 && projectiles >= firedProjectiles) {
+        double landing = projectiles + perCount * stacks;
+        if (const auto cap = cfg.var("projectiles hitting the dummy")) landing = std::min(landing, std::max(*cap, projectiles));
+        factor *= (1.0 + (landing - 1.0) * laterHit) / (1.0 + (projectiles - 1.0) * laterHit);
+    }
+    return factor;
+}
+
+// A chain of `length` attacks' time past one normal attack's (msTime starts at 1), in normal attacks' time, each attack
+// at its Multistrike Count's Swift Strike speed ("+10% additional Attack Speed" per stack, owner: up to 3). Attacking
+// without pause, the chains run back to back and every attack takes the Multistrike speed (extraTime), the chain's
+// first too (owner, 2026-12-03, Clean_Iris2 clips: 30 frames between every throw at the +20%, 36 with Preemptive
+// Strike's -20%; the 158% GRosa2 clip throws 6.75 a second, 6.72 this way). Sentries keep their first cast at Cast
+// Frequency (ASSUMED: untested).
+double CalcContext::multistrikeChainTime(double length) {
+    const double initial = std::max(0.0, std::floor(base("MultistrikeInitialCount")));
+    const double perStack = base("MultistrikeBuffAttackSpeed") / 100.0;
+    auto speedTime = [&](double count) { return 1.0 / (1.0 + perStack * multistrikeCountStacks(std::min(count, length - 1.0))); };
+    const double each = extraTime(plain.speedInc);
+    double total = (sentry ? 1.0 : each) * speedTime(initial) - 1.0;
+    for (double k = 1; k < length; ++k) total += each * speedTime(k + initial);
+    return total;
 }
 
 // Time of an extra attack relative to an attack outside Multistrike.

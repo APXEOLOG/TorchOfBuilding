@@ -97,6 +97,15 @@ void LoadContext::situationFlags() {
                    std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "stalker active"; });
         }))
         b.config.flags.try_emplace("stalker active", true);
+    // Blitz Strike's Blinks are movement (owner, 2026-12-03: its "Multistrike will not be interrupted" is there for that):
+    // one every ~3 s keeps "moved recently" and "recently moved more than N m" (Rushed) on. Rushed is otherwise off by
+    // default (owner: the standing-still runs matched without it), unlike "moved recently".
+    if (hasStat("BlitzInterval")) {
+        b.config.flags.try_emplace("moved recently", true);
+        for (const Mod& m : b.mods.mods())
+            for (const Condition& c : m.conditions)
+                if (c.flag.starts_with("recently moved more than")) b.config.flags.try_emplace(c.flag, true);
+    }
     const bool readsMoving = std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
         return (m.per && m.per->var == "metres moved recently") ||
                std::ranges::any_of(m.conditions, [](const Condition& c) { return c.flag == "moved recently"; });

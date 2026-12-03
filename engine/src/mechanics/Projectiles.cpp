@@ -27,7 +27,13 @@ void CalcContext::projectileCount() {
     // "Projectile Quantity is fixed at 1": that many, whatever the Quantity bonuses (owner, 2026-11-03).
     if (const double fixedCount = base("BaseProjectilesFixed"); fixedCount > 0.0) fired = fixedCount;
     const double supportFalloff = base("ShotgunFalloff");
-    const bool shotgun = s.projectiles.hasShotgun || supportFalloff > 0.0;
+    // Blitz Strike (owner, 2026-12-03): Shotgun Effect for 2 s of every 3 (the card's falloff); outside it one projectile
+    // lands, so the later ones count for the buff's share of the time.
+    const double blitzEvery = base("BlitzInterval");
+    blitzShare = flagSet("ShotgunWhileBlitz") && blitzEvery > 0.0 ? std::clamp(base("BlitzDuration") / blitzEvery, 0.0, 1.0) : 0.0;
+    const bool ownShotgun = s.projectiles.hasShotgun || supportFalloff > 0.0;
+    const bool shotgun = ownShotgun || blitzShare > 0.0;
+    if (ownShotgun) blitzShare = 0.0;
     const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.projectiles.shotgunFalloffPct;
     projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
     // A bomb fires its projectiles in all directions; Radiation Effect fires them all at the target (owner, 2026-11-07).
@@ -80,6 +86,10 @@ void CalcContext::projectileCount() {
     // Later hits' coefficient: (100 - falloff)%, times "base damage coefficient for subsequent effects of Shotgun
     // Effect" bonuses (owner's reading: multiplicative).
     laterHit = (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx);
+    if (blitzShare > 0.0) {
+        laterHit *= blitzShare;
+        r.breakdown.add("Speed", std::format("Blitz Strike: Shotgun Effect {:.0f}% of the time", blitzShare * 100.0));
+    }
 }
 
 void CalcContext::projectileHits() {
