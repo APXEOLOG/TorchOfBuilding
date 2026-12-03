@@ -76,11 +76,11 @@ Make a webhook in each channel (**Edit Channel → Integrations → Webhooks →
 `TorchOfBuilding`, give it the app icon, **Copy Webhook URL**), then from `worker\`:
 
 ```powershell
-npx.cmd wrangler@4 secret put DISCORD_REPORTS_WEBHOOK
+npx.cmd wrangler secret put DISCORD_REPORTS_WEBHOOK
 ```
 
 ```powershell
-npx.cmd wrangler@4 secret put DISCORD_BUILDS_WEBHOOK
+npx.cmd wrangler secret put DISCORD_BUILDS_WEBHOOK
 ```
 
 A webhook URL is a password for posting to that channel: never put it in a file in the repo. Posts never ping
