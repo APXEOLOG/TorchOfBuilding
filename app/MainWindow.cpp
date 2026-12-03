@@ -25,6 +25,7 @@
 #include "tob/Upgrades.h"
 
 #include <QAction>
+#include <QPointer>
 #include <QAbstractSpinBox>
 #include <QAbstractTextDocumentLayout>
 #include <QKeyEvent>
@@ -555,6 +556,15 @@ nlohmann::json emptyBuild() {
 static void addOwnerTables(nlohmann::json& crafting, const QDir& json) {
     for (const char* name : {"memory_tiers_owner", "hero_tree_layouts_owner", "memory_base_stats"})
         if (const QString file = json.filePath(QString(name) + ".json"); QFile::exists(file)) crafting[name] = readJsonFile(file);
+}
+
+// The pages first, while the game data and the build are still here (issue #3, 2026-12-03): their background jobs (the
+// Config tab's passes, the editors' ranked lists) run buildDps on data_, and each page's destructor waits for its jobs.
+// Left to QObject, they were deleted after data_, and a job still running read freed memory.
+MainWindow::~MainWindow() {
+    std::vector<QPointer<QWidget>> pages;
+    for (QWidget* page : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) pages.emplace_back(page);
+    for (const QPointer<QWidget>& page : pages) delete page.data();   // null if another page's deletion took it
 }
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {

@@ -33,6 +33,7 @@
 #include <QSpinBox>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QTableWidget>
@@ -61,6 +62,64 @@ static void checkSelectionKept(QWidget& w, QAction* undo, QAction* redo, const s
     } else {
         check(false, "Undo and Redo keep the Skills tab's selected skill (no Skills tab found)");
     }
+}
+
+// UI test (issue #3, 2026-12-03: a crash "changing mobility skills used recently in config"): with Show all
+// configurations, the Mobility rows are switched and typed into, the pointer on them, while each change's recalculation
+// and the Config passes come back. The window must live through it and exit cleanly: the passes still running when it
+// closed read the game data after MainWindow had freed it (now ~MainWindow deletes the pages first).
+static void checkConfigMobility(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines) {
+    auto* page = w.findChild<ConfigPage*>();
+    if (!page) return check(false, "the Config tab exists");
+    for (QTabWidget* tabs : w.findChildren<QTabWidget*>())
+        if (const int at = tabs->indexOf(page); at >= 0) tabs->setCurrentIndex(at);
+    auto wait = [](int ms) {
+        QEventLoop loop;
+        QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+        loop.exec();
+    };
+    if (auto* showAll = page->findChild<QPushButton*>("showAll")) showAll->setChecked(true);
+    wait(300);
+    auto row = [page](const std::string& name) -> ConfigRow* {
+        for (ConfigRow* r : page->findChildren<ConfigRow*>())
+            if (r->name() == name && !r->isHidden()) return r;
+        return nullptr;
+    };
+    auto hover = [](QWidget* r) {
+        QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5));
+        QApplication::sendEvent(r, &enter);
+    };
+    int steps = 0;
+    for (int round = 0; round < 4; ++round)
+        for (const char* pick : {"On", "Off"}) {
+            ConfigRow* used = row("used mobility skill recently");
+            if (!used) break;
+            hover(used);
+            for (QPushButton* b : used->findChildren<QPushButton*>())
+                if (b->text() == pick) b->click();
+            ++steps;
+            wait(round % 2 ? 900 : 60);   // before and after the recalculation
+        }
+    for (const char* text : {"3", "40", "", "1e300", "0"}) {
+        ConfigRow* count = row("mobility skills cast recently");
+        auto* box = count ? count->findChild<QLineEdit*>() : nullptr;
+        if (!box) break;
+        hover(count);
+        box->setFocus();
+        box->setText(text);
+        emit box->editingFinished();
+        ++steps;
+        const QPointer<ConfigRow> kept(count);   // the recalculation may rebuild the rows
+        wait(400);
+        if (!kept) continue;
+        for (const QPointer<QToolButton> b : kept->findChildren<QToolButton*>("step")) {
+            if (!kept || !b || row("mobility skills cast recently") != kept) break;
+            b->click();
+            wait(30);
+        }
+    }
+    lines << QString("     Config mobility steps: %1").arg(steps);
+    check(steps >= 8, "switching and typing into the Mobility rows of the Config tab leaves the window running");
 }
 
 // UI test: the Config tab (owner, 2026-11-11). Only what the calculation reads shows, worked-out stats only with "Show
@@ -143,6 +202,20 @@ static void checkConfigTab(QWidget& w, const std::function<void(bool, const QStr
 // TOB_UITEST with TOB_UITEST_FRESH: the window opens as the app does with no build named, on a fresh, clean new build
 // (owner, 2026-11-10), with nothing added to Recent. Writes the report and quits.
 static int checkFreshStart(QWidget& w, const QString& report) {
+    // TOB_UITEST_CONFIG_EXIT (with a build named, issue #3): the Config steps on that build, then the window closes at
+    // once, its passes still running; the process must exit cleanly (exit code 0). A Mobility build with long passes
+    // (Bmlego_gale2) crashed every time before ~MainWindow deleted the pages first.
+    if (qEnvironmentVariableIsSet("TOB_UITEST_CONFIG_EXIT")) {
+        QTimer::singleShot(1500, &w, [&w, report] {
+            QStringList lines;
+            auto check = [&lines](bool ok, const QString& what) { lines << QString(ok ? "ok   " : "FAIL ") + what; };
+            checkConfigMobility(w, check, lines);
+            QFile out(report);
+            if (out.open(QIODevice::WriteOnly | QIODevice::Text)) out.write(lines.join('\n').toUtf8() + '\n');
+            QApplication::exit(0);
+        });
+        return QApplication::exec();
+    }
     QTimer::singleShot(1500, &w, [&w, report] {
         QStringList lines;
         auto check = [&lines](bool ok, const QString& what) { lines << QString(ok ? "ok   " : "FAIL ") + what; };
