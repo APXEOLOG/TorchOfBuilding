@@ -2,6 +2,8 @@
 
 ## An offline build planner and DPS calculator for Torchlight Infinite
 
+Join the TorchOfBuilding Discord at https://discord.gg/t8htdDwbqK to discuss about the app, post findings and be notified when a new version releases. 
+
 <p float="middle">
   <img alt="Talents tab with the character sheet" src="docs/screenshots/Talents.png" width="48%" />
   <img alt="Divinity Slates board with a slate's card" src="docs/screenshots/slates.png" width="48%" />
