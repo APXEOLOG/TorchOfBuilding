@@ -1,6 +1,25 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.11.1-alpha
+------------
+Damage
+- Blade-dancer's Fingers: its stacks count the Life points consumed recently (a stack for every 3300, with
+  fractions), not a percentage of Max Life, so it now gives stacks.
+- Druid lines "if you have Regained in the last 8s" and "for each time you have Regained in the last 8s" turn on
+  whenever Life Regain fires; before, they were always off.
+- Backup Power's "When inflicting Numbed, restores 3% Missing Life and Energy Shield" now restores Life in the
+  Life swing, and Fury's Onslaught's Spirit starts costing Life when it arrives, 0.9 s into Berserk.
+- The Seething Spirit no longer casts Gale Slash (it needs movement, so only the character casts it).
+- Pure Heart: the Config tab sets its stacks (unset is the max, as before).
+- More affix lines are read: double Trauma chance, Trauma from crits, Damaging Ailment chance for attacks, enemy
+  Damage Over Time taken (with its own Sheet row), Blessing Effect, additional Curse Effect, followers' curses and
+  the curse limit, Random Elemental damage, "for Weapons" lines, Projectile Jumps, Ronin's next Main Skill bonus,
+  Hare's Agility, Demolisher Paralysis slates and Raging Warcry (unread lines 621 to 592 across the sample builds).
+
+Fixes
+- Skills that only Synthetic Troops and Spirit Magi use are no longer offered in the hero's skill slots.
+
 0.11.0-alpha
 ------------
 Sharing
