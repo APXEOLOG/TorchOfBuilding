@@ -1844,3 +1844,18 @@ TEST_CASE("Coverage Set 3 (owner, 2026-12-04): Ronin, Hare's Agility, Demolisher
     CHECK(jump.mods.at(0).stat == "Jumps");
     CHECK(jump.mods.at(0).requiredTags == (bit(SkillTag::Projectile) | bit(SkillTag::Horizontal)));
 }
+
+TEST_CASE("Miraculous Gain's Empower or Defensive pick draws from every such card (owner, 2026-12-04)") {
+    // "Triggers a Lv. 20 Empower Skill or Defensive Skill that might be useful": any Empower or Defensive skill with a card.
+    auto build = [](bool touch) {
+        nlohmann::json b = {{"skills", {{"main", "Fire Burst"}, {"active", {{{"name", "Fire Burst"}}}}}},
+                            {"config", {{"vars", {{"elixir skills cast recently", 4}}}}}};
+        if (touch) b["extra_lines"] = {"Triggers Miraculous Gain when casting an Elixir Skill"};
+        return loadBuild(gameData(), b);
+    };
+    const BuildState with = build(true);
+    const auto picked = std::ranges::count_if(with.mods.mods(), [](const Mod& m) { return m.source.starts_with("Miraculous Gain: "); });
+    CHECK(picked > 10);
+    CHECK(std::ranges::none_of(build(false).mods.mods(), [](const Mod& m) { return m.source.starts_with("Miraculous Gain: "); }));
+    CHECK(calculateMainSkillDps(with).dps > calculateMainSkillDps(build(false)).dps);
+}

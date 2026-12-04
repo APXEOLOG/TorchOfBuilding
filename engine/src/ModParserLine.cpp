@@ -356,6 +356,12 @@ const std::vector<Re>& inertPatterns() {
         // Only takes effect once on each enemy": up the first seconds against the one dummy, so off (it would count in a
         // Cold Start run only, which does not add it yet).
         re(R"(against enemies with max affliction\. lasts for [\d.]+ ?s\. only takes effect once on each enemy)"),
+        // Violent Blast's "The skill triggered by this effect won't trigger this effect again": the one repeat a crit
+        // gives (CalcContext::triggeredCasts).
+        re(R"(^the skill triggered by this effect won't trigger this effect again$)"),
+        // A prism's "Gains 1 Lv. 1 random curse for 5 s after casting a Curse Skill": the curse is on you (owner, 2026-12-04:
+        // curses on the player follow no curse limit), so it is defensive only.
+        re(R"(^gains \d+ lv\. \d+ random curses? for [\d.]+ ?s after casting a curse skill$)"),
         // A Memory Revival affix's hero restriction ("Hero Trait Exclusive: Scent Weaver Sage|Licorice Note").
         re(R"(^hero trait exclusive: .*$)"),
     };

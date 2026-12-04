@@ -588,3 +588,82 @@ TEST_CASE("Coverage Set 4: debuffs, Max Affliction, stacks and caps read as rule
     CHECK(only("Projectile Quantity Upper limit: 5").at(0).stat == "ProjectileQuantityCap");
     CHECK(only("The supported skill's Attack Speed is fixed at 3").at(0).stat == "AttackSpeedFixed");
 }
+
+TEST_CASE("Coverage Set 4 J7: repeats on crit and Double Damage chance (owner, 2026-12-04)") {
+    // Violent Blast: one more cast for each cast that crits, at the first pass's crit chance.
+    const char* rating = "+1000 Critical Strike Rating";
+    const SkillDpsResult plain = skillWith("Test Spark", {rating});
+    REQUIRE(plain.critChance > 0.0);
+    const SkillDpsResult blast = skillWith("Test Spark", {rating, "When the supported skill lands a Critical Strike, triggers the supported skill on the target once"});
+    CHECK(blast.castsPerSecond == Approx(plain.castsPerSecond * (1.0 + plain.critChance)));
+    CHECK(parseModLine("The skill triggered by this effect won't trigger this effect again").inert);
+    // Multishot: +1% chance to double the projectiles per +1% Double Damage chance; Threads of Arrows: the crit chance.
+    auto projectileLines = [](const SkillDpsResult& r) {
+        const auto it = r.breakdown.sections.find("Projectiles");
+        return it == r.breakdown.sections.end() ? std::string() : it->second.empty() ? std::string() : it->second.front();
+    };
+    const SkillDpsResult multishot = skillWith("Test Arrows", {"+30% chance to deal Double Damage",
+        "For every +1% Double Damage Chance the supported skill has, +1% chance to double Projectile Quantity"});
+    CHECK(projectileLines(multishot).find("30.0% chance to double the projectiles") != std::string::npos);
+    CHECK(parseModLine("When using the supported skill, there is a chance to double the Projectile Quantity. This chance is equal to the Critical Strike Chance of the supported skill")
+              .mods.at(0).stat == "CritDoublesProjectiles");
+}
+
+TEST_CASE("Prism cores read line by line: Hare's Agility and Dark Advance (owner, 2026-12-04)") {
+    // A prism's core_add holds Hare's Agility as two lines; the second carries the bonus at the 5 stacks.
+    const ParseResult first = parseModLine("When exiting Stand Still, gains 1 stack of buff that lasts for 2s, up to 5 times");
+    CHECK(first.ok);
+    const ParseResult second = parseModLine("+14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed");
+    REQUIRE(second.ok);
+    CHECK(second.mods.at(0).value == Approx(70.0));
+    CHECK(second.mods.at(0).conditions.at(0).flag == "moving while attacking");
+    // Dark Advance: Dark Gate's own Cooldown Recovery Speed.
+    const ParseResult gate = parseModLine("+50% additional Cooldown Recovery Speed to Dark Gate");
+    REQUIRE(gate.ok);
+    CHECK(gate.mods.at(0).skillScope == "Dark Gate");
+}
+
+TEST_CASE("Sweeping Fury: a ring cast a cast at -60% additional damage (owner, 2026-12-04)") {
+    const char* fury = "On hit, Main Ranged Horizontal Projectile Skills have a 100% chance to cast an additional Main Skill, whose "
+                       "projectiles fire in a ring and deal -60% additional damage. Interval: 0.03s. Does not affect Sentry Skills, "
+                       "Vertical Skills, and Channeled Skills.";
+    // No Shotgun Effect: one ring projectile on the dummy, 0.4 of a hit more a cast.
+    const SkillDpsResult plain = skillWith("Test Ranged Arrow", {});
+    const SkillDpsResult ring = skillWith("Test Ranged Arrow", {fury});
+    CHECK(ring.hitsPerCast == Approx(plain.hitsPerCast + 0.4));
+    CHECK(ring.dps == Approx(plain.dps * (plain.hitsPerCast + 0.4) / plain.hitsPerCast));
+    // A skill that is not Ranged takes none of it.
+    CHECK(skillWith("Test Arrow", {fury}).dps == Approx(skillWith("Test Arrow", {}).dps));
+    // With a Shotgun Effect, Config sets the ring projectiles on the dummy: the first full, later ones at the falloff.
+    const SkillDpsResult three = skillWith("Test Ranged Arrow", {fury, "The supported skill has Shotgun Effect. The Shotgun Effect falloff coefficient is 70%"},
+                                           {{"sweeping fury projectiles hitting dummy", 3}});
+    const SkillDpsResult shotgunOnly = skillWith("Test Ranged Arrow", {"The supported skill has Shotgun Effect. The Shotgun Effect falloff coefficient is 70%"});
+    CHECK(three.hitsPerCast == Approx(shotgunOnly.hitsPerCast + 0.4 * (1.0 + 2.0 * 0.3)));
+    CHECK(parseModLine("Gains 1 Lv. 1 random curse for 5 s after casting a Curse Skill").inert);
+}
+
+TEST_CASE("Miraculous Touch: Miraculous Gain on each Elixir cast (owner, 2026-12-04)") {
+    // 1 Elixir cast a second (4 recently): a quarter of the Gains cast the main skill 10 times, +2.5 casts a second; the
+    // max Blessings are up 1 - 0.75^6 of the time.
+    const char* touch = "Triggers Miraculous Gain when casting an Elixir Skill";
+    const SkillDpsResult plain = skillWith("Test Spark", {}, {{"elixir skills cast recently", 4}});
+    const SkillDpsResult gain = skillWith("Test Spark", {touch}, {{"elixir skills cast recently", 4}});
+    // (The fixtures' one Empower card, Test Aim, is also picked and slows casting, so the cast line is read instead.)
+    const auto& speed = gain.breakdown.sections.at("Speed");
+    CHECK(std::ranges::any_of(speed, [](const std::string& l) { return l.find("Miraculous Gain: 1 a second, a quarter of them 10 casts: +2.5") != std::string::npos; }));
+    CHECK(gain.castsPerSecond > plain.castsPerSecond);
+    const auto& lines = gain.breakdown.sections.at("Blessings");
+    CHECK(std::ranges::any_of(lines, [](const std::string& l) { return l.find("max Blessings 82% of the time") != std::string::npos; }));
+    // God of War's Blessing's 5 stacks, up as long: +50% Skill Area and Movement Speed, +2.5 Projectile Quantity (2 whole).
+    CHECK(std::ranges::any_of(lines, [](const std::string& l) { return l.find("5 stacks of God of War's Blessing 82% of the time") != std::string::npos; }));
+    const SkillDpsResult volley = skillWith("Test Volley", {touch}, {{"elixir skills cast recently", 4}});
+    CHECK(volley.projectiles == Approx(1.0 + 2.0 * (1.0 - std::pow(0.75, 6.0))));
+    // Vorax Limb: Neck holds 2 stacks: +20% Movement Speed and Skill Area, +1 Projectile Quantity.
+    const ParseResult neck = parseModLine("Gains 2 stack(s) of God of War's Blessing");
+    REQUIRE(neck.mods.size() == 3);
+    CHECK(neck.mods[0].value == Approx(20.0));
+    CHECK(neck.mods[2].stat == "ProjectileQuantity");
+    CHECK(neck.mods[2].value == Approx(1.0));
+    // No Elixir cast, no Gain.
+    CHECK(skillWith("Test Spark", {touch}).castsPerSecond == Approx(skillWith("Test Spark", {}).castsPerSecond));
+}

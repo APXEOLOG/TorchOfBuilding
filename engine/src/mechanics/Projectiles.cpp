@@ -19,6 +19,11 @@ void CalcContext::projectileCount() {
         fired += std::min<double>(s.projectiles.extraCap, std::floor(base("ProjectileQuantity") / s.projectiles.extraPer));
     else if (s.projectiles.quantityApplies)
         fired += std::max(0.0, std::floor(base("ProjectileQuantity")));
+    // Miraculous Gain's God of War's Blessing (owner, 2026-12-04): +2.5 Projectile Quantity while up, whole projectiles only.
+    if (godOfWarUp > 0.0 && s.terra.eruptionHits <= 0.0 && s.projectiles.extraPer <= 0 && s.projectiles.quantityApplies) {
+        const double quantity = std::max(0.0, base("ProjectileQuantity"));
+        fired += godOfWarUp * (std::floor(quantity + 2.5) - std::floor(quantity));
+    }
     // "+1 Base Projectile Quantity" (Arrow Einherjar's Arrowstorm) adds to the card's base, even where Projectile
     // Quantity bonuses do not count.
     if (s.terra.eruptionHits <= 0.0) fired += base("BaseProjectileQuantity");
@@ -26,6 +31,17 @@ void CalcContext::projectileCount() {
     if (s.projectiles.beamsHitSame) fired += std::max(0.0, std::floor(base("Beams")));
     // "Projectile Quantity is fixed at 1": that many, whatever the Quantity bonuses (owner, 2026-11-03).
     if (const double fixedCount = base("BaseProjectilesFixed"); fixedCount > 0.0) fired = fixedCount;
+    // Threads of Arrows: a chance equal to the crit chance to double the Projectile Quantity (first pass's chance);
+    // Multishot: +1% chance per +1% Double Damage chance (owner, 2026-12-04: x(1 + chance), capped at doubling).
+    {
+        double doubling = flagSet("CritDoublesProjectiles") ? cfg.varOr("crit chance", 0.0) : 0.0;
+        if (const double per = base("DoubleDamageDoublesProjectiles"); per > 0.0) doubling += per * base("DoubleDamageChance") / 100.0;
+        doubling = std::clamp(doubling, 0.0, 1.0);
+        if (doubling > 0.0) {
+            fired *= 1.0 + doubling;
+            r.breakdown.add("Projectiles", std::format("{:.1f}% chance to double the projectiles: {:.3g} on average", doubling * 100.0, fired));
+        }
+    }
     // A prism's "Projectile Quantity Upper limit: 5" (owner, 2026-12-04): no more than that many, whatever the bonuses.
     if (const double cap = base("ProjectileQuantityCap"); cap > 0.0) fired = std::min(fired, cap);
     const double supportFalloff = base("ShotgunFalloff");
@@ -38,6 +54,7 @@ void CalcContext::projectileCount() {
     if (ownShotgun) blitzShare = 0.0;
     const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.projectiles.shotgunFalloffPct;
     projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
+    shotgunOn = shotgun;
     // A bomb fires its projectiles in all directions; Radiation Effect fires them all at the target (owner, 2026-11-07).
     // How many reach the dummy depends on the skill and how the bombs land, so the user sets it (owner): Config "bomb
     // projectiles hitting the dummy", 1 by default (all with Radiation Effect), up to what the Shotgun Effect allows.
@@ -94,8 +111,26 @@ void CalcContext::projectileCount() {
     }
 }
 
+// Sweeping Fury (a prism's core, owner 2026-12-04): "On hit, Main Ranged Horizontal Projectile Skills have a 100% chance to
+// cast an additional Main Skill, whose projectiles fire in a ring and deal -60% additional damage ... Does not affect
+// Sentry Skills, Vertical Skills, and Channeled Skills": one more cast a cast, at 40% damage, that triggers no other. With
+// no Shotgun Effect one of its projectiles hits the dummy; with one, Config "sweeping fury projectiles hitting dummy" (1 by
+// default), the first at full and later ones at the Shotgun falloff (ASSUMED), apart from the main cast's hits.
+void CalcContext::sweepingFury() {
+    const double weight = base("SweepingFuryRing");
+    constexpr TagMask needs = bit(SkillTag::Ranged) | bit(SkillTag::Horizontal) | bit(SkillTag::Projectile);
+    constexpr TagMask excluded = bit(SkillTag::Sentry) | bit(SkillTag::Vertical) | bit(SkillTag::Channeled);
+    if (weight <= 0.0 || !isMain || sentry || (s.tags & needs) != needs || (s.tags & excluded)) return;
+    const double ring = shotgunOn ? std::max(1.0, cfg.varOr("sweeping fury projectiles hitting dummy", 1.0)) : 1.0;
+    const double hits = weight * (1.0 + (ring - 1.0) * laterHit);
+    r.hitsPerCast += hits;
+    r.breakdown.add("Speed", std::format("Sweeping Fury: a ring cast a cast, {:g} of its projectiles on the dummy: +{:.2f} hits' worth",
+                                         ring, hits));
+}
+
 void CalcContext::projectileHits() {
     r.hitsPerCast = 1.0 + (projectiles - 1.0) * laterHit;
+    sweepingFury();
     // Thunder Core (owner, 2026-10-30): with the player by its Sentry each Jump hits the dummy again, at the card's
     // Shotgun falloff; Lightning Lasso fires its bolts instead (2, +1 at the dummy while it is Numbed, up to its cap),
     // all on the dummy.

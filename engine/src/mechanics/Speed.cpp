@@ -189,6 +189,24 @@ void CalcContext::triggeredCasts() {
             r.breakdown.add("Speed", std::format("{:.3g} triggered casts a second on top of {:.3g} of your own", triggered, own));
         }
     }
+    // Miraculous Gain (Blessings.cpp): a quarter of its picks cast the Main Active Skill 10 times.
+    if (isMain && !sentry)
+        if (const double gains = miraculousGains(); gains > 0.0) {
+            const double own = r.castsPerSecond;
+            r.castsPerSecond = std::min(kMaxActionsPerSecond, own + gains * 0.25 * 10.0);
+            r.breakdown.add("Speed", std::format("Miraculous Gain: {:.3g} a second, a quarter of them 10 casts: +{:.3g} casts a second",
+                                                 gains, r.castsPerSecond - own));
+        }
+    // Fire Burst: Violent Blast (owner, 2026-12-04): "When the supported skill lands a Critical Strike, triggers the supported
+    // skill on the target once", and that cast does not trigger it again: one more cast for each cast that crits, from the
+    // first pass's crit chance. ASSUMED: a cast crits at the hit's crit chance (one roll), the repeat adds no cast time.
+    if (flagSet("CritRetrigger")) {
+        const double crit = std::clamp(cfg.varOr("crit chance", 0.0), 0.0, 1.0);
+        const double own = r.castsPerSecond;
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, own * (1.0 + crit));
+        r.breakdown.add("Speed", std::format("Violent Blast: {:.1f}% of casts crit and cast it again: {:.3g} casts a second", crit * 100.0,
+                                             r.castsPerSecond));
+    }
     // A skill only a trigger casts (Gemma's Cold Pulse, Build.cpp): the trigger's rate, whatever the Cast Speed.
     if (const auto rate = build.config.var("triggered casts per second")) {
         r.castsPerSecond = std::min(kMaxActionsPerSecond, *rate);

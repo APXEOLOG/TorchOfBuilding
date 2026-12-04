@@ -668,6 +668,9 @@ SkillDpsResult CalcContext::comboAttack() {
     }
     double chainTime = 0.0, chainAttacks = 0.0, chainHits = 0.0, chainDamage = 0.0;
     const int initialCount = static_cast<int>(std::max(0.0, std::floor(base("MultistrikeInitialCount"))));
+    // Unstoppable Force (a prism's core, owner 2026-12-04): "When a Combo Finisher is in Multistrike, it is guaranteed to
+    // deal damage equal to the Max Multistrike Count": a Finisher at count 1 or more deals the chain's last count's damage.
+    const bool finisherAtMax = flagSet("FinisherMaxMultistrike");
     std::vector<double> stageDamage(stageCount, 0.0);
     for (std::size_t i = 0; i < len; ++i) {
         for (auto [chain, p] : lengths) {
@@ -677,7 +680,8 @@ SkillDpsResult CalcContext::comboAttack() {
                 // Its Multistrike Count: its place in the chain plus the initial count, up to the chain's last, as
                 // for other attacks (owner, 2026-10-30: "Multistrike 1, 2, 2"; Preemptive Strike's +1 on Gale Slash,
                 // BMlegolas 2026-11-21, raised only the "during Multistrike" gains here).
-                const int count = std::min(k + initialCount, chain - 1);
+                int count = std::min(k + initialCount, chain - 1);
+                if (finisherAtMax && count >= 1 && !stages[j].name.starts_with("combo starter")) count = chain - 1;
                 stageDamage[j] += w * damage[j] * multistrikeMultiplier(increment, count) * (count >= 1 ? gained[j] : 1.0);
                 chainTime += w * (early[step] ? earlyTime[j] * (k == 0 ? 1.0 : earlyExtra[j]) : time[j] * (k == 0 ? 1.0 : extra[j]));
                 chainHits += w * hits[j];

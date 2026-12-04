@@ -647,6 +647,24 @@ TOB_NOINLINE void addSet3GearRules(std::vector<Rule>& r) {
                          out.push_back(std::move(speed));
                          return true;
                      }});
+    // A prism's core_add gives Hare's Agility as its two lines: the first only says how the stacks come (5 at most), the
+    // second carries the bonus, at those 5 stacks.
+    r.push_back(Rule{re(R"(^when exiting stand still, gains 1 stack of buff that lasts for [\d.]+ ?s, up to \d+ times?$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("HaresAgilityStacks", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^\+?([\d.]+)% additional damage dealt to enemies in proximity for each stack of buff\. \+?([\d.]+)% attack speed$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         constexpr double kStacks = 5.0;   // Hare's Agility's first line: "up to 5 times"
+                         Mod damage = make("Damage", ModType::Additional, std::stod(m[1].str()) * kStacks);
+                         damage.conditions = {{"moving while attacking"}, {kNotInProximity, true}};
+                         Mod speed = make("AttackSpeed", ModType::Increased, std::stod(m[2].str()));
+                         speed.conditions = {{"moving while attacking"}};
+                         out.push_back(std::move(damage));
+                         out.push_back(std::move(speed));
+                         return true;
+                     }});
 }
 
 // Coverage Set 3, the Warlock and Demolisher slates (owner, 2026-12-04).
@@ -799,6 +817,66 @@ TOB_NOINLINE void addSet4SupportRules(std::vector<Rule>& r) {
                          Mod mod = make("HitDamage", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str()));
                          mod.damageTypes = bit(DamageType::Erosion);
                          out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // J7 (owner, 2026-12-04): repeats on crit chance and double damage chance, from the first pass's chances.
+    // Fire Burst: Violent Blast: one more cast for each cast that crits (CalcContext::triggeredCasts).
+    r.push_back(Rule{re(R"(^when the supported skill lands a critical strike, triggers the supported skill on the target once$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("CritRetrigger", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    // Marked Rain of Arrows: Threads of Arrows; Electrifying Shot: Multishot (CalcContext::projectileCount).
+    r.push_back(Rule{re(R"(^when using the supported skill, there is a chance to double the projectile quantity\. this chance is )"
+                        R"(equal to the critical strike chance(?: of the supported skill)?$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("CritDoublesProjectiles", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^for every \+?([\d.]+)% double damage chance the supported skill has, \+?([\d.]+)% chance to double projectile quantity$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("DoubleDamageDoublesProjectiles", ModType::Base, std::stod(m[2].str()) / std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Unstoppable Force (a prism's core): CalcContext::attackDps puts a Finisher in Multistrike at the chain's last count.
+    r.push_back(Rule{re(R"(^when a combo finisher is in multistrike ?, it is guaranteed to deal damage equal to the max multistrike count$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("FinisherMaxMultistrike", ModType::Flag, 1.0));
+                         return true;
+                     }});
+    // Dark Advance (a prism's core): "+50% additional Cooldown Recovery Speed to Dark Gate": Dark Gate's own cooldown, so
+    // its Euphoria is up more of the time (load/Skills.cpp reads the buff's cooldown in its own context).
+    r.push_back(Rule{re("^" + std::string(kNum) + "% additional cooldown recovery speed to dark gate$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("CooldownRecoverySpeed", ModType::Additional, std::stod(m[1].str()));
+                         mod.skillScope = "Dark Gate";
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // Sweeping Fury (a prism's core): the ring cast's weight, chance x (1 + its additional damage) (CalcContext::sweepingFury).
+    r.push_back(Rule{re(R"(^on hit, main ranged horizontal projectile skills have a ([\d.]+)% chance to cast an additional main skill, )"
+                        R"(whose projectiles fire in a ring and deal ([+-]?[\d.]+)% additional damage)"
+                        R"((?:\. interval: [\d.]+ ?s)?(?:\. does not affect sentry skills, vertical skills, and channeled skills)?\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         const double weight = std::min(1.0, std::stod(m[1].str()) / 100.0) * (1.0 + std::stod(m[2].str()) / 100.0);
+                         out.push_back(make("SweepingFuryRing", ModType::Base, weight));
+                         return true;
+                     }});
+    // God of War's Blessing (owner, 2026-12-04; sheet: 2 stacks took Movement Speed 16% -> 36% and Skill Area 0 -> 20%):
+    // +10% Movement Speed, +10% Skill Area and +0.5 Projectile Quantity a stack (2 stacks gave 1 projectile). Vorax Limb:
+    // Neck's "Gains 2 stack(s)" are held all the time.
+    r.push_back(Rule{re(R"(^gains (\d+) stacks?(?:\(s\))? of god of war's blessing$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         const double stacks = std::stod(m[1].str());
+                         out.push_back(make("MovementSpeed", ModType::Increased, 10.0 * stacks));
+                         out.push_back(make("SkillArea", ModType::Increased, 10.0 * stacks));
+                         out.push_back(make("ProjectileQuantity", ModType::Base, 0.5 * stacks));
+                         return true;
+                     }});
+    // Miraculous Touch (a prism's core): CalcContext::miraculousGains.
+    r.push_back(Rule{re(R"(^triggers miraculous gain when casting an elixir skill$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MiraculousGain", ModType::Flag, 1.0));
                          return true;
                      }});
     // J11: a prism's cap on the projectiles fired (CalcContext::projectileCount).

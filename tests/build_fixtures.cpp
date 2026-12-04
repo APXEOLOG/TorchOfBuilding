@@ -268,6 +268,10 @@ GameData attackData() {
                           {"stats", nlohmann::json::object()}, {"levels", card(text)}};
     };
     shot("Test Arrow", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state."});
+    // A Ranged one (Sweeping Fury's "Main Ranged Horizontal Projectile Skills").
+    d.skills["Test Ranged Arrow"] = {{"name", "Test Ranged Arrow"}, {"tags", {"Attack", "Ranged", "Projectile", "Horizontal", "Physical"}},
+                                     {"stats", nlohmann::json::object()},
+                                     {"levels", card({"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state."})}};
     shot("Test Volley", {"Deals 100% Weapon Attack Damage.", "The skill fires 1 Projectile in its base state.",
                          "This skill's Shotgun Effect falloff coefficient is 70%"});
     // As Corrosive Throw's card (issue #8): a falloff, but its projectiles cannot hit the same enemy.

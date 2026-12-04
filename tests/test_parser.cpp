@@ -2453,8 +2453,10 @@ TEST_CASE("Coverage pass 2026-11-11: new wordings of modelled stats") {
     CHECK(concentrated.mods[0].conditions[0].var == "auras");
     CHECK(concentrated.mods[0].conditions[0].atLeast == 3.0);
     CHECK(concentrated.mods[0].conditions[0].negate);
-    // A count running into another sentence is not a count: Hare's Agility's buff stays unread.
-    CHECK_FALSE(parseModLine("+14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed").ok);
+    // A count running into another sentence is not a count; Hare's Agility's line has its own rule since the owner's
+    // ruling (2026-12-04, Coverage Set 3 G12): at its 5 stacks while moving (test_build_damage.cpp).
+    CHECK(parseModLine("+14% additional damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed").mods.at(0).stat ==
+          "Damage");
 }
 
 TEST_CASE("Support and skill card lines with no DPS effect on the dummy are recognised (2026-12-01)") {

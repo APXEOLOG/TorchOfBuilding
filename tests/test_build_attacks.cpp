@@ -934,3 +934,14 @@ TEST_CASE("Sheet: Critical Strike Chance past 100% shows the uncapped chance in 
     INFO(spell->value);
     CHECK(spell->value.find(" (") != std::string::npos);
 }
+
+TEST_CASE("Combo: Unstoppable Force puts a Finisher in Multistrike at the Max Multistrike Count (owner, 2026-12-04)") {
+    const char* force = "When a Combo Finisher is in Multistrike, it is guaranteed to deal damage equal to the Max Multistrike Count";
+    const char* increment = "Multistrikes deal 10% increasing damage";
+    // At 200% every chain is Starter 1, Starter 2, Finisher: the Finisher is already the chain's last.
+    CHECK(skillWith("Test Combo", {"+200% Multistrike Chance", increment, force}).dps ==
+          Approx(skillWith("Test Combo", {"+200% Multistrike Chance", increment}).dps));
+    // At 300% (chains of 4) a Finisher in the middle of a chain moves up to count 3.
+    CHECK(skillWith("Test Combo", {"+300% Multistrike Chance", increment, force}).dps >
+          skillWith("Test Combo", {"+300% Multistrike Chance", increment}).dps);
+}

@@ -143,6 +143,7 @@ struct LoadContext {
     void stillAttackWillpower(nlohmann::json& supports);
     void instructions();
     EmpowerBuff readEmpower(const nlohmann::json& card, int level, const std::string& name, TagMask tags);
+    void miraculousGainSkills();   // Skills.cpp
     void handCastOf(EmpowerBuff& buff, const nlohmann::json& card, const nlohmann::json& supports);
 
     // --- Talents.cpp ----------------------------------------------------------------------------------------

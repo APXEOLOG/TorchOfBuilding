@@ -520,6 +520,7 @@ struct CalcContext {
     double partProjectileHits = 1.0;
     double multipleDamage{};
     double laterHit{};
+    bool shotgunOn{};   // projectileCount: the skill has a Shotgun Effect (its own, a support's or Blitz Strike's)
     double blitzShare{};   // Blitz Strike: share of the time with its Shotgun Effect (projectileCount)
     void projectileCount();
     double multipleDamageNow();   // Double / Triple / Quadruple Damage under the current Config (a combo stage's)
@@ -592,6 +593,10 @@ struct CalcContext {
     double worldWithin = 0.0;
     double enhancedChance{};
     double magusCastings = 1.0;   // the Fire Magus' castings an Enhanced cast makes, on average (Double/Triple Casting)
+    void sweepingFury();   // Projectiles.cpp
+    double miraculousGains();   // Blessings.cpp: Miraculous Gain's triggers a second
+    void miraculousSkills();   // Blessings.cpp: its Empower and Defensive skills' lines, by the Gains a second
+    double godOfWarUp = 0.0;   // Miraculous Gain's 5 stacks of God of War's Blessing: share of time up (blessingCounts)
     double ultimateBonus = 0.0;
     void magusTraits();
     void magusNourishment();

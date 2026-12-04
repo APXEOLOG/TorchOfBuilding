@@ -160,11 +160,47 @@ bool CalcContext::hasSource(const std::string& t) {
     });
 }
 
+// Miraculous Touch (a prism's core, owner 2026-12-04): "Triggers Miraculous Gain when casting an Elixir Skill", up to 4
+// times within 1 s; each picks one of four effects for 6 s: an Empower or Defensive skill (left out: which one is not
+// known), 5 stacks of God of War's Blessing (its effect is not in the data yet), 10 casts of the Main Active Skill 0.2 s
+// apart (Speed.cpp triggeredCasts), max Tenacity, Agility and Focus Blessing stacks (blessingCounts). Each pick 1 in 4.
+double CalcContext::miraculousGains() {
+    if (!flagSet("MiraculousGain")) return 0.0;
+    return std::min(4.0, cfg.varOr("elixir skills cast recently", 0.0) / kRecentlySeconds);
+}
+
+// The Empower and Defensive skills' lines load/Skills.cpp loaded as timed effects at one Gain a second: their interval at
+// the Gains a second (none: off).
+void CalcContext::miraculousSkills() {
+    if (!flagSet("MiraculousGain")) return;
+    const double gains = miraculousGains();
+    for (Mod& m : db.mutableMods())
+        if (m.source.starts_with("Miraculous Gain: ")) {
+            if (gains > 0.0) m.timedCooldown /= gains;
+            else m.value = 0.0;
+        }
+}
+
 void CalcContext::blessingCounts() {
     focus = blessingStacks("Focus", maxFocus, true);
     agility = blessingStacks("Agility", maxAgility, !flagSet("CannotGainAgilityBlessing") && !agilityToTenacity,
                              tenacityToAgility ? "Tenacity" : "");
     tenacity = blessingStacks("Tenacity", maxTenacity, !tenacityToAgility, agilityToTenacity ? "Agility" : "");
+    // Miraculous Gain's max Blessings: up while a pick of it in the last 6 s holds, 1 - 0.75^(gains in 6 s). A Blessing
+    // the Config sets keeps its count.
+    if (const double gains = miraculousGains(); gains > 0.0) {
+        const double up = 1.0 - std::pow(0.75, gains * 6.0);
+        if (!cfg.var("focus blessing")) focus += up * (maxFocus - focus);
+        if (!cfg.var("agility blessing") && !flagSet("CannotGainAgilityBlessing")) agility += up * (maxAgility - agility);
+        if (!cfg.var("tenacity blessing")) tenacity += up * (maxTenacity - tenacity);
+        r.breakdown.add("Blessings", std::format("Miraculous Gain: {:.3g} a second, max Blessings {:.0f}% of the time", gains, up * 100.0));
+        // Its 5 stacks of God of War's Blessing (owner, 2026-12-04): +10% Movement Speed and +10% Skill Area a stack, and
+        // +0.5 Projectile Quantity a stack, whole projectiles only (projectileCount). Up as long as the Blessing pick.
+        godOfWarUp = up;
+        db.add(builtin("MovementSpeed", ModType::Increased, 50.0 * up, "Miraculous Gain: God of War's Blessing"));
+        db.add(builtin("SkillArea", ModType::Increased, 50.0 * up, "Miraculous Gain: God of War's Blessing"));
+        r.breakdown.add("Blessings", std::format("Miraculous Gain: 5 stacks of God of War's Blessing {:.0f}% of the time", up * 100.0));
+    }
     multistrikeMaxSpeed();
 }
 

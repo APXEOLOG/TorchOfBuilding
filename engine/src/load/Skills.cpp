@@ -1427,6 +1427,54 @@ void LoadContext::handCastOf(EmpowerBuff& buff, const nlohmann::json& card, cons
         buff.cardCastSpeed = std::atof(stats["Cast Speed"].get<std::string>().c_str());
 }
 
+// Miraculous Gain's first pick (owner, 2026-12-04): "Triggers a Lv. 20 Empower Skill or Defensive Skill that might be
+// useful" is any Empower or Defensive skill with a card, at random. Each one's buff lines are timed effects: up for its
+// duration (x Skill Effect Duration) once every 1 / (Gains a second x 1/4 x 1/N) s, at most all the time; the calc sets
+// the interval from the Gains a second (CalcContext::miraculousSkills). ASSUMED: each buff lasts its own duration, and
+// Empower Effect scales an Empower's lines as for a slotted one.
+void LoadContext::miraculousGainSkills() {
+    if (!b.mods.flag("MiraculousGain", EvalContext{0, 0, &b.config, "", nullptr}) || !data.skills.is_object()) return;
+    auto defensive = [](const nlohmann::json& card) {
+        const nlohmann::json tags = card.value("tags", nlohmann::json::array());
+        return std::ranges::find(tags, nlohmann::json("Defensive")) != tags.end();
+    };
+    std::vector<std::pair<std::string, const nlohmann::json*>> pool;
+    for (const auto& [name, card] : data.skills.items()) {
+        const TagMask tags = cardTags(card);
+        if ((tags & bit(SkillTag::Empower)) == 0 && !defensive(card)) continue;
+        if ((tags & bit(SkillTag::Support)) || card.value("minion_skill", false)) continue;
+        pool.emplace_back(name, &card);
+    }
+    if (pool.empty()) return;
+    const double pick = 0.25 / static_cast<double>(pool.size());
+    for (const auto& [name, card] : pool) {
+        const TagMask tags = cardTags(*card);
+        const EmpowerBuff buff = readEmpower(*card, 20, name, tags);
+        if (buff.lines.empty() || buff.duration <= 0.0) continue;
+        const bool empower = (tags & bit(SkillTag::Empower)) != 0;
+        const std::size_t from = b.mods.mods().size(), linesFrom = b.lines.size();
+        addLines(b, buff.lines, "Miraculous Gain: " + name, {.effectStat = empower ? "EmpowerEffect" : "", .effectScope = empower ? name : ""});
+        // Only lines that add up can be averaged over time: Increased and additional bonuses, flat ratings and added damage.
+        // Flags and set values (a fixed Projectile Quantity, a set cooldown) would hold all the time, so they are left out.
+        static const std::set<std::string> kAddingBase = {"CritRating", "AddedDamageMin", "AddedDamageMax", "Penetration",
+                                                          "CritDamage", "Armor", "Evasion", "MaxLife", "MaxEnergyShield"};
+        auto& mods = b.mods.mutableMods();
+        for (std::size_t i = mods.size(); i-- > from;) {
+            Mod& m = mods[i];
+            const bool adds = m.type == ModType::Increased || m.type == ModType::Additional ||
+                              (m.type == ModType::Base && kAddingBase.contains(m.stat));
+            if (!adds) {
+                mods.erase(mods.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+            m.timedSeconds = buff.duration;
+            m.timedCooldown = 1.0 / pick;   // at one Gain a second
+        }
+        // The pool's cards are not the build's lines: what the parser cannot read there is not listed as left out.
+        std::erase_if(b.lines, [&, i = std::size_t{0}](const auto& l) mutable { return i++ >= linesFrom && !l.ok; });
+    }
+}
+
 // Empower buffs are up for duration / (cooldown / recovery) of the time, with the character's own Cooldown
 // Recovery Speed and Skill Effect Duration (owner), as the Follower tab works out follower skills. Each line
 // counts at that share of its value (the time-averaged effect). Config var "<skill> uptime" overrides it.
