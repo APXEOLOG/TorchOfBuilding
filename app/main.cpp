@@ -296,7 +296,8 @@ static void checkDummyTab(QWidget& w,const std::function<void(bool, const QStrin
     check(rep.averageDps > 0.0 && std::abs(rep.span.p50 / rep.averageDps - 1.0) < 0.1,
           QString("the Dummy runs read around the long-run average (median %1 of %2)").arg(rep.span.p50).arg(rep.averageDps));
     // Life, Mana and Energy Shield beside the meter; this build's Life holds steady (no Life swing), so it stays full.
-    check(page->findChild<QWidget*>("dummyDefences") && page->shownLife() < 0.0, "the Dummy tab shows the Life and Mana hexagons");
+    check(page->findChild<QWidget*>("dummyDefences") && page->shownLife() < 0.0 && page->shownMana() < 0.0,
+          "the Dummy tab shows the Life and Mana hexagons");
     // Dev: TOB_DUMMY_SHOT=<png> saves the tab after the Instant run (its chart and table filled).
     if (const QString shot = qEnvironmentVariable("TOB_DUMMY_SHOT"); !shot.isEmpty()) page->grab().save(shot);
     // The dummy's damage cap: this build's 4T or so rarely tops 3T in a 0.2 s window, so it reads a little lower.

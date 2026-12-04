@@ -2638,7 +2638,7 @@
 {"in":"Consumes 20% of current Life on skill use","mods":[{"stat":"LifeConsumedPerCast","type":"Base","value":20.0}],"ok":true}
 {"in":"Consumes 20% of current Life when you use Attack Skills","mods":[{"requiredTags":1,"stat":"LifeConsumedPerCast","type":"Base","value":20.0}],"ok":true}
 {"in":"Consumes 30% of current Life and Energy Shield per second","mods":[{"stat":"LifeConsumedPerSecond","type":"Base","value":30.0}],"ok":true}
-{"in":"Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s","inert":true,"interval":0.03,"ok":true}
+{"in":"Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s","mods":[{"group":"0.03","stat":"ManaConsumedPerCast","type":"Base","value":4.0}],"ok":true}
 {"in":"Consumes 5% of Max Life when you use Summon Skills","inert":true,"ok":true}
 {"in":"Consumes 5% of current Life on skill use","mods":[{"stat":"LifeConsumedPerCast","type":"Base","value":5.0}],"ok":true}
 {"in":"Consumes all Agility Blessing every 8s. For each stack consumed, +5% additional damage in the next 8s","mods":[{"group":"Agility|8","stat":"BlessingPeriodicConsume","type":"Base","value":5.0}],"ok":true}

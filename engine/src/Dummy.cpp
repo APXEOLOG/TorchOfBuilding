@@ -604,6 +604,22 @@ std::vector<double> dummyLife(const SkillDpsResult& r, double seconds) {
     return calc::lifeTimeline(r.defences, *c->buildUpLife, a, *c->berserkLife, b, seconds, kDummyFramesPerSecond, first);
 }
 
+// Rosa's Mana cycle over the run (Rosa.cpp mercuryCycle), in step with the Mercury Pts row (owner, 2026-12-04: a Mana
+// cycle like the Life one). A cycle with no end (Realm never ends) runs once and holds its last frame.
+std::vector<double> dummyMana(const SkillDpsResult& r, double seconds, bool coldStart, std::optional<std::size_t> into) {
+    std::vector<double> out;
+    const std::vector<float>& cycle = r.manaCycle;
+    if (cycle.empty()) return out;
+    const std::size_t start = into ? *into : coldStart ? 0 : std::min(r.manaCycleMysticFrames, cycle.size() - 1);
+    const auto frames = static_cast<std::size_t>(std::max(0L, std::lround(seconds * kDummyFramesPerSecond)));
+    out.reserve(frames);
+    for (std::size_t f = 0; f < frames; ++f) {
+        const std::size_t at = f + start;
+        out.push_back(r.manaCycleRepeats ? cycle[at % cycle.size()] : cycle[std::min(at, cycle.size() - 1)]);
+    }
+    return out;
+}
+
 DummyMeter dummyMeterAt(const DummyRun& run, std::size_t frames) {
     DummyMeter m;
     const std::size_t n = std::min({frames, run.frames.size(), run.rolling5s.size()});
@@ -704,6 +720,7 @@ DummyRun simulateDummyRun(const DummyPlan& plan, const DummySettings& settings, 
     readMeter(out, t.frames, seconds);
     for (const SkillDpsResult& r : last) {   // the Life swing and the cycle: the first skill that has one (your Life, your Rage)
         if (out.life.empty()) out.life = dummyLife(r, seconds);
+        if (out.mana.empty()) out.mana = dummyMana(r, seconds, plan.coldStart, chances.mercuryInto());
         if (out.tracks.empty()) out.tracks = cycleTracks(r, seconds);
     }
     out.tracks.insert(out.tracks.end(), plan.tracks.begin(), plan.tracks.end());

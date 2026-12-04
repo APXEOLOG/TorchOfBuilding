@@ -3,6 +3,8 @@
 
 #include "CalcContext.h"
 
+#include <numeric>
+
 namespace tob::calc {
 
 // Unsullied Blade: "Bonus and additional bonus to Spell Damage also apply to Attack Damage": every Spell Damage line,
@@ -25,7 +27,7 @@ void CalcContext::unsulliedBlade() {
 // Rosa's Unsullied Blade (tlidb hovers, owner 2026-10-31). Mystic Mercury: each non-Channeled attack takes 10% of
 // Unsealed Max Mana for 10 Mercury Pts (1% for 5 when Mana runs short); at max Pts it becomes Realm of Mercury, which
 // drains 30 Pts a second (Mercury Baptism adds its Pts every 0.5 s), restores 15% Unsealed Max Mana per attack, and
-// gives +2% additional Attack Speed and +2% additional Elemental Damage per 10% Unsealed Max Mana held (realmManaShare).
+// gives +2% additional Attack Speed and +2% additional Elemental Damage per 10% Unsealed Max Mana held (realmMana).
 // Realm's share of the time is worked out from that cycle, or set with Config "realm of mercury uptime" (%).
 // Max Mercury Pts is 100 (owner, 2026-11-01; Config "max mercury pts" overrides it). ASSUMED: each Mystic phase
 // starts at full Mana (Realm restores 15% per attack), and buffs on part of the time count by their share of it.
@@ -44,16 +46,55 @@ void CalcContext::unsulliedBlade() {
 // 30%) and Mystic Mercury, still there at its retained effect, takes that share of its 10%, or of 1% while Mana is short:
 // the sheet's +2.02% after the first attack, +1.3% for each one after. ASSUMED: the skills' costs do not slow the refill (the
 // owner: it fills before the next Mystic phase).
-double CalcContext::realmManaShare(double start, double attacks) {
+// Realm's attacks one by one (the owner's 2026-11-24 rules above). With Utmost Devotion each attack also pays its
+// cost and "Consumes X% of current Mana" (Fallen Starlight) before Mystic Mercury's retained take and Realm's restore
+// (ASSUMED order). Mana that is full after an attack and stays full the next is full for the rest; otherwise the attacks
+// run until 20000, the rest repeating the last 1000's average.
+CalcContext::RealmMana CalcContext::realmMana(double start, double attacks, double cost, double pctMana) {
+    constexpr std::size_t kRealmAttacksKept = 3000;
     const double restored = 0.15 * db.more({"RealmManaRestored"}, ctx), retained = base("MysticRetain") / 100.0;
-    double held = start, sum = 0.0;
+    const bool freeBelow = flagSet("CostFreeBelowTenthMana");
+    RealmMana out;
+    if (attacks <= 0.0) return out;
+    double held = start, sum = 0.0, spent = 0.0, taken = 0.0, done = 0.0;
+    auto attack = [&](double h, double& paid, double& share, double& take) {
+        paid = freeBelow && h < 0.1 - 1e-9 ? 0.0 : std::min(cost, h);
+        share = pctMana / 100.0 * (h - paid);
+        h -= paid + share;
+        take = retained * (h >= 0.1 - 1e-9 ? 0.1 : 0.01);   // 1% while Mana is short: 10.1% after the first
+        return std::clamp(h + restored - take, 0.0, 1.0);
+    };
+    std::vector<double> lastHeld, lastSpent, lastTaken;
     for (double left = attacks; left > 0.0; left -= 1.0) {
-        const double taken = retained * (held >= 0.1 - 1e-9 ? 0.1 : 0.01);   // 1% while Mana is short: 10.1% after the first
-        held = std::clamp(held + restored - taken, 0.0, 1.0);
-        if (held >= 1.0 || left > 1e5) return (sum + left) / attacks;   // full for the rest
-        sum += held * std::min(1.0, left);
+        double paid = 0.0, share = 0.0, take = 0.0;
+        if (held >= 1.0 || (left > 1e5 && cost <= 0.0 && pctMana <= 0.0)) {
+            // Full: stays full while an attack's spending and take are within the restore (without costs, as before).
+            const double next = attack(1.0, paid, share, take);
+            if (held >= 1.0 && next >= 1.0) {
+                sum += left, spent += left * (paid + share), taken += left * take, done += left;
+                while (out.held.size() < kRealmAttacksKept && out.held.size() < attacks) out.held.push_back(1.0);
+                break;
+            }
+            if (held < 1.0) {   // a long Realm with no costs: full for the rest
+                sum += left, done += left;
+                break;
+            }
+        }
+        if (done >= 20000.0 && !lastHeld.empty()) {   // the rest repeat the last attacks
+            auto mean = [](const std::vector<double>& v) { return std::accumulate(v.begin(), v.end(), 0.0) / v.size(); };
+            sum += left * mean(lastHeld), spent += left * mean(lastSpent), taken += left * mean(lastTaken), done += left;
+            break;
+        }
+        const double w = std::min(1.0, left);
+        held = attack(held, paid, share, take);
+        sum += held * w, spent += (paid + share) * w, taken += take * w, done += w;
+        if (out.held.size() < kRealmAttacksKept) out.held.push_back(held);
+        if (done > 19000.0) lastHeld.push_back(held), lastSpent.push_back(paid + share), lastTaken.push_back(take);
     }
-    return attacks > 0.0 ? sum / attacks : 1.0;
+    out.share = done > 0.0 ? sum / done : 1.0;
+    out.spentPerAttack = done > 0.0 ? spent / done : 0.0;
+    out.takenPerAttack = done > 0.0 ? taken / done : 0.0;
+    return out;
 }
 
 // Mercury Baptism records the Elemental hit damage, so its Infiltration is the Elemental type the skill deals most of, after
@@ -87,59 +128,104 @@ CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
         if (m.stat == "MercuryPtsFromMana" && db.applies(m, ctx)) fromMana = &m;
     const double per = fromMana && !fromMana->group.empty() ? std::stod(fromMana->group) : 0.0;
     const double gain = fromMana ? fromMana->value / 100.0 * maxPts : 0.0;   // Pts for each whole `per` Mana
-    const double cost = fromMana ? skillCostPerCast() : 0.0;                  // costs spend Mana only with Utmost Devotion
+    // Only Mystic Mercury takes Mana, unless Utmost Devotion lets the skills' costs and "Consumes X% of current Mana" take it
+    // too (owner, 2026-12-04: all of them count as Mana consumed).
+    const double cost = fromMana ? skillCostPerCast() : 0.0;
+    double pctMana = 0.0;
+    if (fromMana)
+        for (const Mod& m : db.mods())
+            if (m.stat == "ManaConsumedPerCast" && db.applies(m, ctx)) {
+                const double every = m.group.empty() ? 0.0 : std::stod(m.group);   // at most one use an interval
+                pctMana += m.value * (every > 0.0 ? std::min(1.0, 1.0 / (every * aps)) : 1.0);
+            }
     const bool freeBelow = flagSet("CostFreeBelowTenthMana");
     // Mystic Mercury, attack by attack, from full Mana.
-    double mana = unsealed, pts = 0.0, spent = 0.0, integral = 0.0;
+    double mana = unsealed, pts = 0.0, spent = 0.0, integral = 0.0, mysticTaken = 0.0;
     int attacks = 0;
-    std::vector<double> after;   // Pts after each attack
+    std::vector<double> after, manaAfter;   // Pts and Mana after each attack
     while (pts < maxPts - 1e-9 && attacks < 100000) {
         ++attacks;
         // "The cost is fixed at 0 when Mana is lower than 10%" (ASSUMED: 10% of Unsealed Max Mana).
         double used = freeBelow && mana < 0.1 * unsealed - 1e-9 ? 0.0 : std::min(cost, mana);
         mana -= used;
+        const double share = pctMana / 100.0 * mana;   // ASSUMED: after the cost, before Mystic Mercury's share
+        mana -= share;
+        used += share;
         if (mana >= 0.1 * unsealed - 1e-9 && unsealed > 0.0) {
             mana -= 0.1 * unsealed;
             used += 0.1 * unsealed;
             pts += 10.0;
         } else {
-            const double share = std::min(0.01 * unsealed, mana);
-            mana -= share;
-            used += share;
+            const double take = std::min(0.01 * unsealed, mana);
+            mana -= take;
+            used += take;
             pts += 5.0;
         }
         if (per > 0.0) pts += gain * (std::floor((spent + used) / per + 1e-9) - std::floor(spent / per + 1e-9));
         spent += used;
         pts = std::min(pts, maxPts);
         after.push_back(pts);
+        manaAfter.push_back(mana);
     }
+    mysticTaken = spent;
     c.mysticSeconds = attacks / aps;
     for (std::size_t k = 0; k + 1 < after.size(); ++k) integral += after[k] / aps;   // held from each attack to the next
-    // Realm: drains its Pts a second, less Mercury Baptism's every 0.5 s and the costs' Pts a second.
+    // Realm: drains its Pts a second, less Mercury Baptism's every 0.5 s and the Pts from the Mana spent each second.
     // Born to Cleanse (owner, 2026-11-22): Mystic Mercury stays inside Realm at its retained effect, so each attack still
     // grants Mercury Pts at that share of its 10 (Realm's 15% Mana per attack keeps Mana from running short). ASSUMED:
-    // Mystic's Mana taken inside Realm does not count for Utmost Devotion's Mana-spent Pts.
+    // Mystic's Mana taken inside Realm does not count for Utmost Devotion's Mana-spent Pts. What the attacks spend (cost,
+    // % of current Mana) depends on the Mana held, which depends on Realm's length: worked out twice.
     const double retainedPts = 10.0 * base("MysticRetain") / 100.0 * aps;
-    const double drain =
-        base("RealmDrain") - 2.0 * base("BaptismPts") - (per > 0.0 ? gain * cost * aps / per : 0.0) - retainedPts;
+    const double start = unsealed > 0.0 ? mana / unsealed : 1.0, costShare = unsealed > 0.0 ? cost / unsealed : 0.0;
+    double spendPerAttack = cost;   // Mana spent an attack inside Realm (cost, then the % of current Mana too)
+    if (pctMana > 0.0) spendPerAttack += realmMana(start, 1e9, costShare, pctMana).spentPerAttack * unsealed;
+    double drain = 0.0;
+    RealmMana realm;
+    for (int pass = 0; pass < 2; ++pass) {
+        drain = base("RealmDrain") - 2.0 * base("BaptismPts") - (per > 0.0 ? gain * spendPerAttack * aps / per : 0.0) - retainedPts;
+        if (drain <= 0.0) break;
+        realm = realmMana(start, maxPts / drain * aps, costShare, pctMana);
+        if (pctMana <= 0.0) break;
+        spendPerAttack = realm.spentPerAttack * unsealed;
+    }
+    const auto toFloat = [](double v) { return static_cast<float>(v); };
     if (drain <= 0.0) {
+        // Realm never ends: its Mana settles; the frames run the Mystic phase, then Realm's first attacks, the last held.
         c.realmSeconds = 1e9;
         c.averagePts = maxPts;
+        realm = realmMana(start, 1e9, costShare, pctMana);
+        c.realmMana = realm.share;
+        c.consumedPerSecond = (realm.spentPerAttack + realm.takenPerAttack) * unsealed * aps;
+        c.manaRepeats = false;
+        const double seconds = c.mysticSeconds + static_cast<double>(realm.held.size()) / aps;
+        for (std::size_t f = 0; f < static_cast<std::size_t>(std::ceil(seconds * 30.0)); ++f) {
+            const double t = static_cast<double>(f) / 30.0;
+            const auto k = static_cast<std::size_t>(std::floor((t < c.mysticSeconds ? t : t - c.mysticSeconds) * aps + 1e-9));
+            if (t < c.mysticSeconds) c.mana.push_back(toFloat(k == 0 ? unsealed : manaAfter[std::min(k, manaAfter.size()) - 1]));
+            else c.mana.push_back(toFloat(k == 0 || realm.held.empty() ? mana : realm.held[std::min(k, realm.held.size()) - 1] * unsealed));
+        }
         return c;
     }
     c.realmSeconds = maxPts / drain;
-    c.realmMana = realmManaShare(unsealed > 0.0 ? mana / unsealed : 1.0, c.realmSeconds * aps);
+    c.realmMana = realm.share;
+    const double realmAttacks = c.realmSeconds * aps;
+    c.consumedPerSecond = (mysticTaken + (realm.spentPerAttack + realm.takenPerAttack) * unsealed * realmAttacks) /
+                          (c.mysticSeconds + c.realmSeconds);
     integral += maxPts / 2.0 * c.realmSeconds;
     c.averagePts = integral / (c.mysticSeconds + c.realmSeconds);
     const auto frames = static_cast<std::size_t>(std::ceil((c.mysticSeconds + c.realmSeconds) * 30.0));
     c.frames.reserve(frames);
+    c.mana.reserve(frames);
     for (std::size_t f = 0; f < frames; ++f) {
         const double t = static_cast<double>(f) / 30.0;
         if (t < c.mysticSeconds) {
             const auto k = static_cast<std::size_t>(std::floor(t * aps + 1e-9));   // attacks landed by t
-            c.frames.push_back(k == 0 ? 0.0f : static_cast<float>(after[std::min(k, after.size()) - 1]));
+            c.frames.push_back(k == 0 ? 0.0f : toFloat(after[std::min(k, after.size()) - 1]));
+            c.mana.push_back(toFloat(k == 0 ? unsealed : manaAfter[std::min(k, manaAfter.size()) - 1]));
         } else {
-            c.frames.push_back(static_cast<float>(std::max(0.0, maxPts - drain * (t - c.mysticSeconds))));
+            c.frames.push_back(toFloat(std::max(0.0, maxPts - drain * (t - c.mysticSeconds))));
+            const auto k = static_cast<std::size_t>(std::floor((t - c.mysticSeconds) * aps + 1e-9));
+            c.mana.push_back(toFloat(k == 0 || realm.held.empty() ? mana : realm.held[std::min(k, realm.held.size()) - 1] * unsealed));
         }
     }
     return c;
@@ -208,6 +294,14 @@ void CalcContext::mysticMercury() {
     r.mercuryPtsHeld = *cfg.var("mercury pts");
     r.mercuryPtsMax = maxPts;
     if (!ptsSet && readsPts) r.mercuryCycle = cycle.frames;
+    // The Mana cycle (owner, 2026-12-04): Mana consumed recently counts Mystic Mercury's Mana and, with Utmost Devotion,
+    // the skills' costs and "Consumes X% of current Mana" (skillCosts reads it); the Dummy shows current Mana from it.
+    if (aps > 0.0) {
+        rosaManaPerSecond = cycle.consumedPerSecond;
+        r.manaCycle = cycle.mana;
+        r.manaCycleRepeats = cycle.manaRepeats;
+        r.manaCycleMysticFrames = static_cast<std::size_t>(std::ceil(cycle.mysticSeconds * 30.0));
+    }
     if (const auto set = cfg.var("realm of mercury uptime")) realmShare = std::clamp(*set / 100.0, 0.0, 1.0);
     r.realmUptime = realmShare;
     baptismSpeed(mysticSeconds, realmSeconds, computedShare);
@@ -234,6 +328,14 @@ void CalcContext::mysticMercury() {
                                 "the time; Mystic Mercury at {:.0f}% effect; {:.1f}% of Unsealed Max Mana held in Realm; {:.1f} Pts on average",
                                 mysticSeconds, maxPts, aps, std::min(realmSeconds, 1e6), drain, realmShare * 100.0, mystic * 100.0,
                                 unsealedSteps * 10.0, cycle.averagePts));
+    if (aps > 0.0)
+        r.breakdown.add("Realm of Mercury", std::format("{:.4g} Mana consumed a second over the cycle (Mystic Mercury{})",
+                                                        cycle.consumedPerSecond,
+                                                        std::ranges::any_of(db.mods(), [&](const Mod& m) {
+                                                            return m.stat == "MercuryPtsFromMana" && db.applies(m, ctx);
+                                                        })
+                                                            ? ", the skills' costs and % of current Mana: Utmost Devotion"
+                                                            : " only"));
     // Mercury Baptism inflicts the Infiltration of the highest recorded type while Realm is up; Infiltration lasts 6 s
     // (owner, 2026-11-01), so it is on for Realm's share plus 6 s of each cycle. Under Law of Trinity each hit is a
     // random Elemental type, so the recorded type swaps hit to hit and all three Infiltrations stay on (owner,

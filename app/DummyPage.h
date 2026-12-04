@@ -45,6 +45,7 @@ public:
     QStringList rows() const;   // the spread, one figure a line ("name|this run|5%|...|95%"); empty until a run stops
     QString meterText() const;  // the meter's four rows, "name: value" a line
     double shownLife() const;   // the Life the hexagon shows now (negative: full)
+    double shownMana() const;   // the Mana the hexagon shows now (negative: full)
     int chartPoints() const;
     int timelineRows() const;
     const tob::DummyReport& report() const { return report_; }

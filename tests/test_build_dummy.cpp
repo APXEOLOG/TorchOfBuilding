@@ -1273,6 +1273,20 @@ TEST_CASE("Dummy: Rosa's Mercury Pts are stepped along the Mystic and Realm cycl
     CHECK(rowAt(*row, 0.0) == Approx(0.0));
     CHECK(rowAt(*row, 2.0) > 0.0);
     CHECK(simulateDummy(pre, s).span.mean == Approx(r.dps).epsilon(0.02));
+    // The Mana hexagon follows the same cycle (owner, 2026-12-04): full from town, emptied by the Mystic phase's attacks,
+    // and in step with the Pts row when Pre-buffed.
+    REQUIRE(run.mana.size() == run.frames.size());
+    CHECK(run.mana.front() == Approx(r.manaCycle.front()));
+    CHECK(*std::ranges::min_element(run.mana) < 0.2 * r.manaCycle.front());
+    const DummyRun buffed = simulateDummyRun(pre, s, 0);
+    const DummyTrack* pts = rowOf(buffed, "Mercury Pts");
+    REQUIRE(pts);
+    REQUIRE(buffed.mana.size() == buffed.frames.size());
+    for (std::size_t f = 0; f + 1 < buffed.mana.size(); ++f)
+        if (rowAt(*pts, (f + 0.5) / 30.0) == 0.0 && rowAt(*pts, (f + 1.5) / 30.0) == 0.0) {   // a Mystic phase's start: full
+            CHECK(buffed.mana[f] == Approx(r.manaCycle.front()));
+            break;
+        }
     // Pts the Config sets are held: no row.
     build["config"]["vars"]["mercury pts"] = 60;
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).mercuryCycle.empty());

@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <deque>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -40,6 +41,8 @@ public:
     std::vector<DummyTrack> tracks() const;
     // The hand-cast buffs' cast animations in this run (start, end s from the first hit), in time order.
     const std::vector<std::pair<double, double>>& castWindows() const { return castWindows_; }
+    // Where Rosa's Mercury cycle starts in this run (frames into it), when a Mercury Pts row rolled one; else none.
+    std::optional<std::size_t> mercuryInto() const { return mercuryInto_; }
 
     // The skill whose uses, hits and crits drive the states: the main skill (the first), which published them.
     static constexpr std::size_t kSource = 0;
@@ -66,6 +69,7 @@ private:
 
     std::vector<Live> live_;
     std::vector<std::pair<double, double>> castWindows_;
+    std::optional<std::size_t> mercuryInto_;
     std::mt19937_64& rng_;
     std::uniform_real_distribution<double> roll_{0.0, 1.0};
 };

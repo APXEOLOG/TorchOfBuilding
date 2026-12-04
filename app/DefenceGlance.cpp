@@ -225,6 +225,12 @@ void DefenceGlance::setCurrentLife(double life) {
     update();
 }
 
+void DefenceGlance::setCurrentMana(double mana) {
+    if (mana == currentMana_) return;
+    currentMana_ = mana;
+    update();
+}
+
 void DefenceGlance::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
@@ -236,7 +242,8 @@ void DefenceGlance::paintEvent(QPaintEvent*) {
     QStringList lifeRows{QString("Life: %1/%2").arg(whole(current), whole(d_.maxLife))};
     if (d_.maxEnergyShield > 0.0) lifeRows << QString("Energy Shield: %1/%1").arg(whole(d_.maxEnergyShield));
     if (d_.sealedLife > 0.0) lifeRows << QString("Sealed Life: %1").arg(whole(d_.sealedLife));
-    QStringList manaRows{QString("Mana: %1/%2").arg(whole(d_.unsealedMana), whole(d_.maxMana))};
+    const double currentMana = currentMana_ >= 0.0 ? std::min(currentMana_, d_.unsealedMana) : d_.unsealedMana;
+    QStringList manaRows{QString("Mana: %1/%2").arg(whole(currentMana), whole(d_.maxMana))};
     if (d_.sealedMana > 0.0) manaRows << QString("Sealed Mana: %1").arg(whole(d_.sealedMana));
 
     // Life (and Energy Shield) on the left, Mana on the right, each with its text under it; the pair is centred,
@@ -272,7 +279,8 @@ void DefenceGlance::paintEvent(QPaintEvent*) {
     paintHexagon(p, QRectF(lifeCentre - hw / 2.0, top, hw, hexH), kLife, gold, d_.sealedLifePercent / 100.0, t, 0.0,
                  std::max(0.0, d_.unsealedLife - current) / life);
     rows(lifeRows, lifeCentre);
-    paintHexagon(p, QRectF(manaCentre - hw / 2.0, top, hw, hexH), kMana, 0.0, d_.sealedManaPercent / 100.0, t, 1.7);
+    paintHexagon(p, QRectF(manaCentre - hw / 2.0, top, hw, hexH), kMana, 0.0, d_.sealedManaPercent / 100.0, t, 1.7,
+                 std::max(0.0, d_.unsealedMana - currentMana) / std::max(d_.maxMana, 1.0));
     rows(manaRows, manaCentre);
 
     // Seals the game would not allow: the enabled passive skills need more than all the Mana (or Life).

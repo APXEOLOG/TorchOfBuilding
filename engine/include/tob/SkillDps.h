@@ -225,6 +225,11 @@ struct SkillDpsResult {
     bool realmByTrigger = false;   // with Realm of Mercury: the skill is cast only by a trigger, so it fills no Pts
     std::vector<float> mercuryCycle;   // Mercury Pts each frame (1/30 s) of one cycle from a Mystic phase's start (Dummy row)
     double mercuryPtsHeld = 0.0, mercuryPtsMax = 0.0;
+    // Rosa's Mana cycle (Rosa.cpp, owner 2026-12-04): current Mana each frame (1/30 s) from a Mystic phase's start, for the
+    // Dummy's Mana hexagon. Repeats: one whole cycle; otherwise Realm never ends and the last frame holds. Empty without it.
+    std::vector<float> manaCycle;
+    bool manaCycleRepeats = true;
+    std::size_t manaCycleMysticFrames = 0;   // the Mystic phase's frames at its start (Realm comes after)
     // The Numbed stacks this skill's own lines keep on the enemy, and their strength a stack (BuildState::fullDpsNumbed).
     double ownNumbStacks = 0.0, ownNumbPerStack = 0.0;
     double ownNumbHitStacks = 0.0;      // of them, its hits' Numb (1 + additional stacks)
