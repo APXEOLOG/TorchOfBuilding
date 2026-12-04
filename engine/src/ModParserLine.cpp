@@ -1256,6 +1256,9 @@ TOB_NOINLINE void readParts(std::string& s, ParseResult& result, const std::stri
         if (p.var == "warcries cast recently" || p.var == "hits recently" || p.var == "mana consumed recently" || p.var == "mobility skills cast recently" ||
             p.var == "follower steep strikes recently" || p.var == "follower sweep slashes recently")
             p.exact = true;
+        // Blade-dancer's Fingers: a stack each time another 3300 Life has been consumed, each lasting 4 s (owner's clip,
+        // 2026-12-04: 1.39 stacks on average, bursts of 2, never 0), so on average the Life consumed in 4 s / 3300.
+        if (p.var == "life points consumed recently") p.exact = true;
         // Ralph's Journey (its sheet reads +10% per 10 Dexterity with the Dexterity's fractions) and Magnus' Scar's Fire
         // Damage per 10 Strength (owner, 2026-11-24). Other attribute steps count whole.
         if ((p.var == "dexterity" && m[1].str().ends_with("additional lightning damage")) ||

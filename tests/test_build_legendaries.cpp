@@ -967,16 +967,19 @@ TEST_CASE("Legendary rulings of 2026-11-06: gear with a turn, a limit or a cost"
     CHECK(skillWith("Test Strike", {skull, "[Arcane] Converts 100% of Mana Cost to Life Cost", "+100000 Skill Cost"}).hitDps > strike);
     CHECK(skillWith("Test Strike", {skull, "+100000 Skill Cost"}).hitDps == Approx(strike));   // a Mana cost consumes no Life
 
-    // Blade-dancer's Fingers: "for every 3300 Life consumed recently" counts Life points, in whole stacks (owner,
-    // 2026-12-04: it read the % of Max Life before, so never a stack). Config "life points consumed recently" sets them.
+    // Blade-dancer's Fingers: "for every 3300 Life consumed recently" counts Life points (owner, 2026-12-04: it read the %
+    // of Max Life before, so never a stack). A stack each time another 3300 has been consumed, each lasting 4 s (owner's
+    // clip, 2026-12-04: 1.39 stacks on average), so the average is the Life of the last 4 s / 3300, fractions too.
+    // Config "life points consumed recently" sets it.
     const char* fingers = "Adds 19 - 26 Physical Damage to Attacks for every 3300 Life consumed recently. Stacks up to 170 time(s)";
     REQUIRE(parseModLine(fingers).ok);
     REQUIRE(parseModLine(fingers).mods.at(0).per);
     CHECK(parseModLine(fingers).mods.at(0).per->var == "life points consumed recently");
+    CHECK(parseModLine(fingers).mods.at(0).per->exact);
     const double one = skillWith("Test Strike", {fingers}, {{"life points consumed recently", 3300}}).hitDps;
-    CHECK(skillWith("Test Strike", {fingers}, {{"life points consumed recently", 3299}}).hitDps == Approx(strike));
     CHECK(one > strike);
-    CHECK(skillWith("Test Strike", {fingers}, {{"life points consumed recently", 6600}}).hitDps - strike == Approx(2.0 * (one - strike)));
+    CHECK(skillWith("Test Strike", {fingers}, {{"life points consumed recently", 1650}}).hitDps - strike == Approx(0.5 * (one - strike)));
+    CHECK(skillWith("Test Strike", {fingers}, {{"life points consumed recently", 4620}}).hitDps - strike == Approx(1.4 * (one - strike)));
 
     // Mana consumed recently (Tyrant's Iron Fist, Compensatory Life): the skill's cost over the last 4 s, or Config; a Life cost is no Mana.
     const char* mana = "+6% Spell Damage for every 100 Mana consumed recently, up to 216%";
