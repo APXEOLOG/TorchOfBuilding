@@ -580,6 +580,7 @@ void SkillsEditor::addSlotChecks(int i, QGridLayout* activeGrid) {
         if (i >= static_cast<int>(active.size()) || !active[i].is_object()) return;
         if (on) active[i]["full_dps"] = true;
         else active[i].erase("full_dps");
+        showRotationBoxes();
         emit changed();
     });
     // Slot i's Hand Cast box (owner, 2026-12-04): off, you never cast the skill yourself; a Medium, Preparation or a trigger
@@ -598,6 +599,7 @@ void SkillsEditor::addSlotChecks(int i, QGridLayout* activeGrid) {
         if (i >= static_cast<int>(active.size()) || !active[i].is_object()) return;
         if (on) active[i].erase("hand_cast");
         else active[i]["hand_cast"] = false;
+        showRotationBoxes();
         emit changed();
     });
     // Slot i's casts per rotation (owner, 2026-12-04): the Full DPS skills you cast by hand with a number here share your
@@ -620,6 +622,20 @@ void SkillsEditor::addSlotChecks(int i, QGridLayout* activeGrid) {
         else active[i].erase("rotation_casts");
         emit changed();
     });
+}
+
+// A rotation only counts between two or more Full DPS skills you cast by hand (SkillDps.cpp rotationShares), so the
+// box shows only on those slots, and only when there are two (owner, 2026-12-04: only when necessary).
+void SkillsEditor::showRotationBoxes() {
+    const nlohmann::json* active = build_ && build_->contains("skills") ? &(*build_)["skills"]["active"] : nullptr;
+    auto inRotation = [&](int i) {
+        if (!active || !active->is_array() || i >= static_cast<int>(active->size()) || !(*active)[i].is_object()) return false;
+        const nlohmann::json& slot = (*active)[i];
+        return !slot.value("trait", false) && (i == 0 || slot.value("full_dps", false)) && slot.value("hand_cast", true);
+    };
+    int count = 0;
+    for (int i = 0; i < kActiveSlots; ++i) count += inRotation(i);
+    for (int i = 0; i < kActiveSlots; ++i) activeRotation_[i]->setVisible(count >= 2 && inRotation(i));
 }
 
 void SkillsEditor::refreshAmmo() {
@@ -732,7 +748,7 @@ void SkillsEditor::collectSkillNames() {
         // A skill only an item grants (True Flame Immolation from Immolating World) is never picked (owner).
         if (it->contains("granted_by")) continue;
         // Skills only Synthetic Troops and Spirit Magi use (owner, 2026-12-04; GameData marks them from minions.json).
-        if (it->value("minion_skill", false)) continue;
+        if (it->value("minion_skill", false) || it->value("not_slotted", false)) continue;
         // Skills traits place themselves: Vendetta, Youga's slot skills.
         if (placedByTrait(name)) continue;
         const auto tags = it->value("tags", nlohmann::json::array());
@@ -1386,6 +1402,7 @@ void SkillsEditor::refresh() {
             activeHandCast_[i]->setChecked(filled && active[i].value("hand_cast", true));
             activeRotation_[i]->setEnabled(filled && !placed);
             activeRotation_[i]->setValue(filled ? active[i].value("rotation_casts", 0) : 0);
+            if (i == kActiveSlots - 1) showRotationBoxes();
             const nlohmann::json* card = filled ? cardFor(skillData_, active[i].value("name", "")) : nullptr;
             activeHex_[i]->setSkill(filled ? qs(active[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
             activePick_[i]->setText(filled ? qs(active[i].value("name", "")) : QString("Select skill"));

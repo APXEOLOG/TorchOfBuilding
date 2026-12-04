@@ -162,6 +162,7 @@ private:
     void openSupportPicker(int slot);
     void refreshAmmo();
     void addSlotChecks(int i, QGridLayout* activeGrid);   // slot i's Full DPS and Hand Cast boxes
+    void showRotationBoxes();   // the rotation boxes only where a rotation counts
     void selectAmmo(int slot);   // -1: none (a skill or support slot is selected)
     void openAmmoPicker(int slot);
     nlohmann::json* ammoEntry(int slot);   // the slot's support entry in the build (made an object), or null

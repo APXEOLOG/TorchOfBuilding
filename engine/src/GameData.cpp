@@ -43,6 +43,20 @@ void markMinionSkills(nlohmann::json& skills, const nlohmann::json& minions) {
             if (entry.is_object())
                 for (const auto& name : entry.value("minion_skills", nlohmann::json::array()))
                     if (name.is_string()) mark(name.get<std::string>());
+    // A Spirit Magus' skills, named on its Summon card ("Base Skill: Blazing Dance"; owner, 2026-12-04: still offered).
+    // The Fire Magus card says "Rising Molten", its own card "Molten Rising" (as loadMagus reads it).
+    static const std::regex kNamed(R"(^(?:Base Skill|Enhanced Skill|Empower Skill|Ultimate): (.+?)\.?$)");
+    for (const auto& [summon, card] : skills.items()) {
+        if (!card.is_object() || !summon.starts_with("Summon ") || !summon.ends_with(" Magus")) continue;
+        for (const auto& block : card.value("description", nlohmann::json::array()))
+            for (const auto& line : block.is_array() ? block : nlohmann::json::array())
+                if (std::smatch m; line.is_string() && std::regex_match(line.get_ref<const std::string&>(), m, kNamed))
+                    mark(m[1].str() == "Rising Molten" ? "Molten Rising" : m[1].str());
+    }
+    // Cards tlidb lists as active skills that the hero cannot slot (owner, 2026-12-04: Aember Rain; its card's text is the
+    // troop skill Aimed Shot's).
+    for (const char* name : {"Aember Rain"})
+        if (const auto it = skills.find(name); it != skills.end() && it->is_object()) (*it)["not_slotted"] = true;
 }
 
 } // namespace

@@ -969,11 +969,18 @@ TEST_CASE("Charge Calling: Self-Destruct, one explosion per troop summoned, Fuel
 }
 
 TEST_CASE("Troop and Magus skills are marked so the hero's skill slots leave them out (owner, 2026-12-04)") {
-    for (const char* name : {"Overpower", "Onslaught Punch", "Aimed Shot", "Earthshatter"}) {
+    // The Magi's skills are named on their Summon cards ("Base Skill: Blazing Dance"; "Rising Molten" is Molten Rising).
+    for (const char* name : {"Overpower", "Onslaught Punch", "Aimed Shot", "Earthshatter", "Blazing Dance", "Blazing Spin",
+                             "Blazing Incineration", "Molten Rising", "Bleak Grass", "Frost Release", "Towering Mountains",
+                             "Thunderlight Arrow"}) {
+        INFO(name);
         const nlohmann::json* card = gameData().skill(name);
         REQUIRE(card);
         CHECK(card->value("minion_skill", false));
     }
+    // Aember Rain is no minion's, but the hero cannot slot it either (owner, 2026-12-04).
+    REQUIRE(gameData().skill("Aember Rain"));
+    CHECK(gameData().skill("Aember Rain")->value("not_slotted", false));
     for (const char* name : {"Corrosive Throw", "Summon Fire Magus", "Module: Goblin Priest"}) {
         const nlohmann::json* card = gameData().skill(name);
         REQUIRE(card);

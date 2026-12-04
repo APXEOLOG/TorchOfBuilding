@@ -598,6 +598,42 @@ void checkInverseImport(std::string log, const std::function<gamelog::Character(
           "a game-log Inverse Image reads its affixes whatever their tier digit");
 }
 
+// Full DPS: the main skill's box is ticked and locked; ticking Biting Cold's adds its DPS, unticking takes it out. The
+// rotation boxes show only on Full DPS skills cast by hand, and only when there are two (owner, 2026-12-04).
+void checkSkillsTabFullDps(const tob::GameData& game, SkillsEditor& skillTab, nlohmann::json& skillBuild) {
+    auto* mainFull = skillTab.findChild<QCheckBox*>("fullDps_0");
+    auto* curseFull = skillTab.findChild<QCheckBox*>("fullDps_4");
+    const double alone = tob::buildDps(game, skillBuild);
+    const bool mainLocked = mainFull && mainFull->isChecked() && !mainFull->isEnabled();
+    if (curseFull) curseFull->setChecked(true);
+    const bool flagged = skillBuild["skills"]["active"][4].value("full_dps", false);
+    const tob::FullDpsResult fullDps = tob::calculateFullDps(game, skillBuild);
+    if (curseFull) curseFull->setChecked(false);
+    std::printf("    full DPS: %.4g alone, %.4g with Biting Cold (%zu parts)\n", alone, fullDps.dps, fullDps.parts.size());
+    check(mainLocked && flagged && fullDps.parts.size() == 2 && fullDps.parts[1].skill == "Biting Cold" &&
+              std::abs(fullDps.dps - (alone + fullDps.parts[1].dps)) <= fullDps.dps * 1e-9 &&
+              !skillBuild["skills"]["active"][4].contains("full_dps") &&
+              std::abs(tob::buildDps(game, skillBuild) - alone) <= alone * 1e-9,
+          "Skills tab: Full DPS ticks add a skill's DPS, the main skill always counted");
+    QSpinBox* rotation[5] = {};
+    for (int i = 0; i < 5; ++i) rotation[i] = skillTab.findChild<QSpinBox*>(QString("rotationCasts_%1").arg(i));
+    auto* curseHand = skillTab.findChild<QCheckBox*>("handCast_4");
+    if (!rotation[0] || !rotation[1] || !rotation[4] || !curseFull || !curseHand) {
+        check(false, "Skills tab: the rotation boxes are there");
+        return;
+    }
+    const bool aloneHidden = rotation[0]->isHidden() && rotation[4]->isHidden();
+    curseFull->setChecked(true);
+    const bool pairShown = !rotation[0]->isHidden() && !rotation[4]->isHidden() && rotation[1]->isHidden();
+    curseHand->setChecked(false);
+    const bool notByHand = rotation[0]->isHidden() && rotation[4]->isHidden();
+    curseHand->setChecked(true);
+    curseFull->setChecked(false);
+    std::printf("    rotation boxes: alone hidden %d, pair shown %d, not by hand hidden %d\n", aloneHidden, pairShown, notByHand);
+    check(aloneHidden && pairShown && notByHand && rotation[0]->isHidden(),
+          "Skills tab: the rotation boxes show only with two Full DPS skills cast by hand");
+}
+
 void checkFourthTrait(const tob::GameData& game, const CraftData& data, const nlohmann::json& youga, std::size_t picked) {
     nlohmann::json four = youga;
     HeroEditor fourth(game.traits, data.crafting);
@@ -2635,23 +2671,7 @@ int main(int argc, char* argv[]) {
                       control = skillTab.supportTooltip(3, "Control Spell");
         std::printf("    support now: %s\n    Mass Effect: %s\n    Control Spell: %s\n", qPrintable(now), qPrintable(mass),
                     qPrintable(control));
-        {
-            // Full DPS: the main skill's box is ticked and locked; ticking Biting Cold's adds its DPS, unticking takes it out.
-            auto* mainFull = skillTab.findChild<QCheckBox*>("fullDps_0");
-            auto* curseFull = skillTab.findChild<QCheckBox*>("fullDps_4");
-            const double alone = tob::buildDps(game, skillBuild);
-            const bool mainLocked = mainFull && mainFull->isChecked() && !mainFull->isEnabled();
-            if (curseFull) curseFull->setChecked(true);
-            const bool flagged = skillBuild["skills"]["active"][4].value("full_dps", false);
-            const tob::FullDpsResult fullDps = tob::calculateFullDps(game, skillBuild);
-            if (curseFull) curseFull->setChecked(false);
-            std::printf("    full DPS: %.4g alone, %.4g with Biting Cold (%zu parts)\n", alone, fullDps.dps, fullDps.parts.size());
-            check(mainLocked && flagged && fullDps.parts.size() == 2 && fullDps.parts[1].skill == "Biting Cold" &&
-                      std::abs(fullDps.dps - (alone + fullDps.parts[1].dps)) <= fullDps.dps * 1e-9 &&
-                      !skillBuild["skills"]["active"][4].contains("full_dps") &&
-                      std::abs(tob::buildDps(game, skillBuild) - alone) <= alone * 1e-9,
-                  "Skills tab: Full DPS ticks add a skill's DPS, the main skill always counted");
-        }
+        checkSkillsTabFullDps(game, skillTab, skillBuild);
         check(now.startsWith("In this slot now") && mass.contains("cannot support Homing Frost Bolt") && !mass.contains("%") &&
                   control.contains("(replacing Ailment Termination)") && control.contains(" DPS (<span"),
               "support tooltips show the DPS change, or that the card rules the skill out");
