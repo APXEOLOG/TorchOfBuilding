@@ -1,4 +1,5 @@
 #include "Editors.h"
+#include "CheckColour.h"
 #include "Searchable.h"
 #include "SkillBoard.h"
 #include "SkillCard.h"
@@ -2094,7 +2095,7 @@ GearEditor::GearEditor(const CraftData& data, QWidget* parent) : QWidget(parent)
     }
     left->addLayout(slotGrid);
     warning_ = new QLabel;
-    warning_->setStyleSheet("color: #e05555");
+    warning_->setStyleSheet(checkcolour::css());   // a note to check, not an error
     warning_->setWordWrap(true);
     warning_->setMaximumWidth(2 * 92 + 6);
     left->addWidget(warning_);

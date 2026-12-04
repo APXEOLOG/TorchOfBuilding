@@ -6,11 +6,13 @@
 #include "LoadoutBar.h"
 #include "FeedbackCheck.h"
 #include "LinkHandler.h"
+#include "CheckColour.h"
 
 #include <QApplication>
 #include <QIcon>
 #include <QDir>
 #include <QSettings>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
 #include <QShortcut>
@@ -39,6 +41,7 @@
 #include <QRegularExpression>
 #include <QTableWidget>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -419,6 +422,75 @@ static void checkLoadouts(QWidget& w, QAction* undo, const std::function<void(bo
     check(bar->count() == 1, "Undo takes a new loadout back");
 }
 
+// The shared "check this again" amber reads on both themes' windows at least as well as the red does (WCAG contrast).
+static double contrast(const QColor& a, const QColor& b) {
+    auto lum = [](const QColor& c) {
+        auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    const double x = lum(a), y = lum(b);
+    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+
+// TOB_UITEST_IMPORT_SHOT=<folder>: the window on the Gear tab with an import's checks, in dark mode
+// (import_marks_dark.png) and light mode (import_marks_light.png); the theme and tab are put back after.
+static void saveImportShots(QWidget& w, QTabWidget* tabs, int gear) {
+    const QString dir = qEnvironmentVariable("TOB_UITEST_IMPORT_SHOT");
+    QAction* dark = nullptr;
+    for (QAction* a : w.findChildren<QAction*>())
+        if (a->text() == "Dark mode") dark = a;
+    if (dir.isEmpty() || !dark) return;
+    const int was = tabs->currentIndex();
+    const bool wasDark = dark->isChecked();
+    tabs->setCurrentIndex(gear);
+    for (bool on : {true, false}) {
+        dark->setChecked(on);
+        QApplication::processEvents();
+        w.grab().save(QDir(dir).filePath(on ? "import_marks_dark.png" : "import_marks_light.png"));
+    }
+    dark->setChecked(wasDark);
+    tabs->setCurrentIndex(was);
+    QApplication::processEvents();
+}
+
+// An import's checks (owner, 2026-12-04): an amber banner on the tab, the tab's name in amber with an amber "!", until
+// the banner is dismissed; the other tabs stay plain.
+static void checkImportMarks(QWidget& w, const std::function<void(bool, const QString&)>& check, QStringList& lines) {
+    const QColor amber = checkcolour::colour();
+    lines << QString("     check colour %1: contrast %2 on the light window, %3 on the dark")
+                 .arg(checkcolour::kName)
+                 .arg(contrast(amber, QColor("#efefef")), 0, 'f', 2)
+                 .arg(contrast(amber, QColor("#252526")), 0, 'f', 2);
+    check(contrast(amber, QColor("#efefef")) >= 3.0 && contrast(amber, QColor("#252526")) >= 3.0,
+          "the check colour reads on the light and the dark theme");
+    auto* window = qobject_cast<MainWindow*>(&w);
+    auto* tabs = w.findChild<QTabWidget*>("editTabs");
+    int gear = -1, hero = -1;
+    for (int i = 0; tabs && i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == "Gear") gear = i;
+        if (tabs->tabText(i) == "Hero") hero = i;
+    }
+    check(window && gear >= 0 && hero >= 0, "the editing tabs have Gear and Hero");
+    if (!window || gear < 0 || hero < 0) return;
+    auto marked = [tabs, amber](int i) {
+        return tabs->tabBar()->tabTextColor(i) == amber && !tabs->tabIcon(i).isNull() && !tabs->tabToolTip(i).isEmpty();
+    };
+    auto plain = [tabs](int i) { return !tabs->tabBar()->tabTextColor(i).isValid() && tabs->tabIcon(i).isNull(); };
+    check(plain(gear) && plain(hero), "no tab is marked before an import");
+    window->showImportChecks("Gear", {"A line to check by hand"});
+    QApplication::processEvents();
+    QPushButton* dismiss = tabs->widget(gear)->findChild<QPushButton*>("importDismiss");
+    check(marked(gear) && plain(hero) && dismiss && !dismiss->parentWidget()->isHidden(),
+          "an import's checks show on their tab, and only that tab is marked in amber");
+    saveImportShots(w, tabs, gear);
+    if (dismiss) dismiss->click();
+    QApplication::processEvents();
+    check(plain(gear) && dismiss && dismiss->parentWidget()->isHidden(), "Dismiss hides the checks and clears the tab's mark");
+    window->showImportChecks("Hero", {"Another line"});
+    window->showImportChecks("Hero", {});
+    check(plain(hero), "an import with nothing to check leaves its tab plain");
+}
+
 // After the Undo checks: selections kept, the Dummy tab, Build Loadouts.
 static void checkTabs(QWidget& w, QAction* undo, QAction* redo, const std::function<void(bool, const QString&)>& check,
                       QStringList& lines) {
@@ -427,6 +499,7 @@ static void checkTabs(QWidget& w, QAction* undo, QAction* redo, const std::funct
     checkLoadouts(w, undo, check, lines);
     checkFeedback(w, check, lines);
     checkUpdates(w, check, lines);
+    checkImportMarks(w, check, lines);
 }
 
 int main(int argc, char* argv[]) {

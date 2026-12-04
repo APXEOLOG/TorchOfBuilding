@@ -1,4 +1,5 @@
 #include "TalentEditor.h"
+#include "CheckColour.h"
 #include "GameImages.h"
 #include "GearView.h"
 #include "Effects.h"
@@ -2230,9 +2231,9 @@ void TalentEditor::refreshWarnings() {
                         .arg(spent()).arg(available).arg(build_->value("character_level", kDefaultLevel) - 1).arg(kExtraPoints));
     QStringList shown;
     for (const QString& i : issues)   // "Level required" is a reminder, the rest rule breaks
-        shown << QString("<span style=\"color:%1\">").arg(i.startsWith("Level required") ? "#e0a030" : "#e05555") +
+        shown << QString("<span style=\"color:%1\">").arg(i.startsWith("Level required") ? checkcolour::kName : "#e05555") +
                      i.toHtmlEscaped() + "</span>";
-    for (const QString& m : missing) shown << "<span style=\"color:#e0a030\">" + m.toHtmlEscaped() + "</span>";
+    for (const QString& m : missing) shown << checkcolour::span(m.toHtmlEscaped());
     warnings_->setText(shown.join("<br>"));
     warnings_->setVisible(!shown.isEmpty());
     updateMessages();

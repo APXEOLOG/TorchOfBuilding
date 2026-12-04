@@ -20,6 +20,7 @@
 #include "Feedback.h"
 #include "BuildLinks.h"
 #include "GameLog.h"
+#include "CheckColour.h"
 
 #include "tob/ModParser.h"
 #include "tob/SkillDps.h"
@@ -68,7 +69,10 @@
 #include <QStatusBar>
 #include <QShortcut>
 #include <QSplitter>
+#include <QTabBar>
 #include <QTabWidget>
+#include <QIcon>
+#include <QPixmap>
 #include <QTableWidget>
 #include <QTextBrowser>
 #include <QTreeWidget>
@@ -1211,7 +1215,8 @@ MainWindow::PartImport MainWindow::importPart(GamePart part, const std::string& 
 
 // "Import from game...": a box per tab (remembered between runs), the game folder, and one Import for all ticked
 // parts. The ticked parts are one undo step. Testers missed the checks in a plain message: with anything to check the
-// summary is a warning with the checks in bold red, and they stay on each tab in a banner until dismissed.
+// summary is a warning with the checks in bold amber ("check this again", not an error: owner, 2026-12-04), and they
+// stay on each tab in a banner, the tab's title marked, until dismissed.
 void MainWindow::openGameImport() {
     const QString title = "Import from game";
     QDialog dialog(this);
@@ -1355,18 +1360,18 @@ void MainWindow::openGameImport() {
 
     QString message;
     if (checkCount > 0)
-        message += QString("<p style='color:#e05555; font-size:large'><b>Check the import before trusting the DPS (%1 item%2):"
-                           "</b></p><ul style='color:#e05555'><b>%3</b></ul>")
+        message += QString("<p style='color:%4; font-size:large'><b>Check the import before trusting the DPS (%1 item%2):"
+                           "</b></p><ul style='color:%4'><b>%3</b></ul>")
                        .arg(checkCount)
                        .arg(checkCount == 1 ? "" : "s")
-                       .arg(checkList);
+                       .arg(checkList, checkcolour::kName);
     if (!imported.isEmpty()) message += "<p>Imported:</p><ul>" + imported + "</ul>";
     if (!failed.isEmpty()) message += "<p>Not imported:</p><ul>" + failed + "</ul>";
     if (start > 0)
         message += QString("<p>The game's log is %1 GB; only its last 256 MB (the latest logins) was read. If a part is "
                            "missing, log in again and import, or delete UE_game.log while the game is closed.</p>")
                        .arg(static_cast<double>(size) / (1LL << 30), 0, 'f', 1);
-    if (checkCount > 0) message += "<p>The checks stay on their tabs in red until you dismiss them.</p>";
+    if (checkCount > 0) message += "<p>The checks stay on their tabs, and the tabs' names in amber, until you dismiss them.</p>";
     QMessageBox result(checkCount > 0 || imported.isEmpty() ? QMessageBox::Warning : QMessageBox::Information, title,
                        QString(), QMessageBox::Ok, this);
     result.setTextFormat(Qt::RichText);
@@ -1375,7 +1380,7 @@ void MainWindow::openGameImport() {
     result.exec();
 }
 
-// The last import's checks on a tab, in red, until dismissed; none hides the banner.
+// The last import's checks on a tab, in amber, until dismissed; none hides the banner.
 void MainWindow::showImportBanner(GamePart part, const QStringList& checks) {
     QLabel* banner = importBanners_[part];
     if (!banner) return;
@@ -1383,6 +1388,41 @@ void MainWindow::showImportBanner(GamePart part, const QStringList& checks) {
     for (const QString& c : checks) list += "<li>" + c.toHtmlEscaped() + "</li>";
     banner->setText("<b>Check the import:</b><ul style='margin:0'>" + list + "</ul>");
     banner->parentWidget()->setVisible(!checks.isEmpty());
+    markImportTab(part, !checks.isEmpty());
+}
+
+void MainWindow::showImportChecks(const QString& tab, const QStringList& checks) {
+    for (const auto& [id, info] : kGameParts)
+        if (info.tab == tab) showImportBanner(static_cast<GamePart>(id), checks);
+}
+
+namespace {
+// The mark on a tab with import checks: an amber disc with a dark "!", readable on either theme's tab bar.
+QIcon importCheckIcon() {
+    constexpr int kSize = 32;   // drawn large, shown at the tab bar's icon size
+    QPixmap pixmap(kSize, kSize);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(checkcolour::colour());
+    painter.drawEllipse(QRectF(2, 2, kSize - 4, kSize - 4));
+    painter.setPen(QPen(QColor(32, 24, 4), 4.5, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(QPointF(kSize / 2.0, 8.5), QPointF(kSize / 2.0, 18.5));
+    painter.drawPoint(QPointF(kSize / 2.0, 24.0));
+    return QIcon(pixmap);
+}
+} // namespace
+
+// A tab whose banner holds an import's checks has its name in amber and an amber "!" until the banner is dismissed or
+// another build is opened (owner, 2026-12-04: a reminder that outlives the import's summary).
+void MainWindow::markImportTab(GamePart part, bool on) {
+    auto* tabs = findChild<QTabWidget*>("editTabs");
+    const int i = tabs && importPages_[part] ? tabs->indexOf(importPages_[part]) : -1;
+    if (i < 0) return;
+    tabs->tabBar()->setTabTextColor(i, on ? checkcolour::colour() : QColor());
+    tabs->setTabIcon(i, on ? importCheckIcon() : QIcon());
+    tabs->setTabToolTip(i, on ? "The last import left checks on this tab: read them at the top, then Dismiss." : QString());
 }
 
 // An editor with room above it for its import checks.
@@ -1392,8 +1432,9 @@ QWidget* MainWindow::withBanner(QWidget* editor, GamePart part) {
     layout->setContentsMargins(0, 0, 0, 0);
     // The last import's checks, until dismissed.
     auto* banner = new QFrame;
-    banner->setStyleSheet("QFrame { background: #5a1e1e; border: 2px solid #e05555; border-radius: 4px; } "
-                          "QLabel { color: #ffd6d6; border: none; background: transparent; }");
+    banner->setStyleSheet(QString("QFrame { background: %1; border: 2px solid %2; border-radius: 4px; } "
+                                  "QLabel { color: %3; border: none; background: transparent; }")
+                              .arg(checkcolour::kBannerBackground, checkcolour::kName, checkcolour::kBannerText));
     auto* bannerRow = new QHBoxLayout(banner);
     bannerRow->setContentsMargins(8, 6, 8, 6);
     auto* text = new QLabel;
@@ -1401,10 +1442,15 @@ QWidget* MainWindow::withBanner(QWidget* editor, GamePart part) {
     text->setTextFormat(Qt::RichText);
     bannerRow->addWidget(text, 1);
     auto* dismiss = new QPushButton("Dismiss");
-    connect(dismiss, &QPushButton::clicked, banner, &QWidget::hide);
+    dismiss->setObjectName("importDismiss");   // for the window check
+    connect(dismiss, &QPushButton::clicked, this, [this, banner, part] {
+        banner->hide();
+        markImportTab(part, false);
+    });
     bannerRow->addWidget(dismiss, 0, Qt::AlignTop);
     banner->hide();
     importBanners_[part] = text;
+    importPages_[part] = page;
     auto* bannerHolder = new QHBoxLayout;
     bannerHolder->setContentsMargins(6, 6, 6, 0);
     bannerHolder->addWidget(banner);
@@ -1463,7 +1509,10 @@ void MainWindow::setBuild(nlohmann::json build, bool keepHistory) {
     // A new or opened build: the last import's checks no longer apply.
     if (!keepHistory)
         for (auto& [part, banner] : importBanners_)
-            if (banner) banner->parentWidget()->hide();
+            if (banner) {
+                banner->parentWidget()->hide();
+                markImportTab(part, false);
+            }
     const nlohmann::json before = committed_;
     applyBuild(std::move(build));
     if (keepHistory) {
@@ -1831,10 +1880,10 @@ void MainWindow::calculateBuild() {
                                pct(d.spellEvadeChance * 100.0)));
     if (d.avoidChance > 0) defRow("Chance to avoid damage", pct(d.avoidChance * 100.0, 0));
     // Resistances as in game: what applies (past the max, the lines' total in brackets, as crit chance), then the max;
-    // red when the lines fall short of the max.
+    // amber (check this again, owner 2026-12-04) when the lines fall short of the max.
     auto resistance = [&](const QString& name, const Defences::Resistance& res) {
         QString shown = QString::fromStdString(resistanceText(res));
-        if (res.effective < res.max) shown = "<span style='color:#e05555'>" + shown + "</span>";
+        if (res.effective < res.max) shown = checkcolour::span(shown);
         defRow(name + " Resistance", QString("%1 <span style='color:%2'>/ %3 max</span>").arg(shown, muted, pct(res.max, 0)));
     };
     resistance("Fire", d.fire);
@@ -1968,13 +2017,13 @@ void MainWindow::showDpsRows(const SkillDpsResult& shown) {
     const double spent = state_.config.var("energy spent").value_or(0.0);
     const double remaining = state_.config.var("remaining energy").value_or(energy - spent);
     QString energyText = QString("%1 left (%2 of %3 on support slots)").arg(remaining).arg(spent).arg(energy);
-    if (remaining < 0) energyText = "<span style='color:#e05555'>" + energyText + "</span>";
+    if (remaining < 0) energyText = checkcolour::span(energyText);   // amber: a check, not an error (owner, 2026-12-04)
     row("Energy", energyText);
     skillsEditor_->setEnergy(energy, spent);
     out += "</table>";
     if (remaining < 0)
-        out += "<p style='color:#e05555'>The support skill slots in use need more Energy than the character has. Set the "
-               "character level (Talents tab) and each item's Energy (Gear tab).</p>";
+        out += QString("<p style='color:%1'>The support skill slots in use need more Energy than the character has. Set "
+                       "the character level (Talents tab) and each item's Energy (Gear tab).</p>").arg(checkcolour::kName);
 
     if (shown.components.size() > 1) {
         out += QString("<p style='color:%1; font-weight:bold'>Parts</p><table width='100%' cellspacing='3' cellpadding='6'>").arg(muted);

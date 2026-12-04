@@ -1,4 +1,5 @@
 #include "SlateEditor.h"
+#include "CheckColour.h"
 #include "CraftBoard.h"
 #include "DpsAsk.h"
 #include "CraftUndo.h"
@@ -1047,7 +1048,7 @@ SlateEditor::SlateEditor(const nlohmann::json& data, QWidget* parent) : QWidget(
     belowLayout->addWidget(hint);
     notice_ = new QLabel;
     notice_->setWordWrap(true);
-    notice_->setStyleSheet("color: #e0a030");
+    notice_->setStyleSheet(checkcolour::css());
     notice_->setVisible(false);
     belowLayout->addWidget(notice_);
     warnings_ = new QLabel;
@@ -3651,7 +3652,7 @@ void SlateEditor::openCrafter() {
                 notify(QString("Pedigree of Gods has %1 talents; remove one before choosing 2 core talents").arg(s->value("mods", nlohmann::json::array()).size()));
                 const QString why = notice_->text();
                 refreshCrafter();
-                craftNote_->setText("<span style='color:#e0a030'>" + why.toHtmlEscaped() + "</span>");
+                craftNote_->setText(checkcolour::span(why.toHtmlEscaped()));
                 return;
             }
             editSlate(selected_, [count](nlohmann::json& t) {
@@ -3952,7 +3953,7 @@ void SlateEditor::craftPick(const CraftOption& option) {
         nlohmann::json* now = selected();
         const QString why = now && now->contains("unsettled") ? "Inscribed, but the slate is not counted: " + qs(now->value("unsettled", "")) + "."
                                                               : notice_->text();
-        craftNote_->setText("<span style='color:#e0a030'>" + why.toHtmlEscaped() + "</span>");
+        craftNote_->setText(checkcolour::span(why.toHtmlEscaped()));
     }
 }
 

@@ -52,6 +52,8 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
+    // The window check: an import's checks on the tab named (Gear, Hero, ...), as the game import shows them.
+    void showImportChecks(const QString& tab, const QStringList& checks);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -75,8 +77,11 @@ private:
     void showTextFile(const QString& file, const QString& title);
     QWidget* withBanner(QWidget* editor, GamePart part);
     void showImportBanner(GamePart part, const QStringList& checks);
-    // The checks an import asks for stay on its tab, in a red banner, until dismissed (testers missed the dialog).
+    // The checks an import asks for stay on its tab, in an amber banner, until dismissed (testers missed the dialog),
+    // and the tab's title is marked in amber meanwhile (owner, 2026-12-04).
     std::map<GamePart, QLabel*> importBanners_;
+    std::map<GamePart, QWidget*> importPages_;   // each banner's page in the editing tabs
+    void markImportTab(GamePart part, bool on);
     bool saveBuild();
     bool saveBuildAs();
     bool confirmDiscard();

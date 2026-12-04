@@ -28,6 +28,7 @@ add_library(tob_app_ui STATIC
     CraftUndo.cpp
     DpsStrip.h
     DpsStrip.cpp
+    CheckColour.h
     DpsAsk.h
     DpsAsk.cpp
     LoadoutBar.h
