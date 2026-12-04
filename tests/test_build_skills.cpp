@@ -1719,3 +1719,37 @@ TEST_CASE("Filled-in skill levels are reported apart from read ones") {
     CHECK(calculateMainSkillDps(absent).dps == Approx(dps));
     CHECK(calculateMainSkillDps(guessed).dps == Approx(dps));
 }
+
+TEST_CASE("Still Attack and Motionless attack for you while you stand still, Hand Cast off too (owner, 2026-12-04)") {
+    for (const char* medium : {"Activation Medium: Still Attack", "Activation Medium: Motionless"}) {
+        INFO(medium);
+        nlohmann::json b = {{"skills", {{"main", "Frost Spike"},
+                                         {"active", {{{"name", "Frost Spike"}, {"supports", {{{"name", medium}, {"line_tiers", {"1", "1"}}}}}}}}}},
+                            {"items", {{{"slot", "Main Hand"}, {"name", "Test Claw"},
+                                        {"lines", {"100 - 100 Physical Damage", "1.5 Attack Speed"}}}}}};
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), b));
+        CHECK(r.dps > 0.0);
+        // Hand Cast off (you never press the button): the Medium keeps attacking while you stand still, still cast by you.
+        b["skills"]["active"][0]["hand_cast"] = false;
+        const BuildState held = loadBuild(gameData(), b);
+        CHECK_FALSE(held.main.autoCast);
+        CHECK_FALSE(held.main.neverByHand);
+        const SkillDpsResult medium = calculateMainSkillDps(held);
+        CHECK(medium.castsPerSecond == Approx(r.castsPerSecond));
+        CHECK(medium.dps == Approx(r.dps));
+    }
+    // Motionless casts spells too; Still Attack only attacks (on a spell, the box off leaves it uncast).
+    auto spell = [](const char* medium, bool hand) {
+        nlohmann::json b = {{"skills", {{"main", "Fire Burst"}, {"active", {{{"name", "Fire Burst"}, {"supports", {{{"name", medium}, {"line_tiers", {"1", "1"}}}}}}}}}}};
+        if (!hand) b["skills"]["active"][0]["hand_cast"] = false;
+        return calculateMainSkillDps(loadBuild(gameData(), b));
+    };
+    const SkillDpsResult burst = spell("Activation Medium: Motionless", true);
+    CHECK(burst.castsPerSecond > 0.0);
+    CHECK(spell("Activation Medium: Motionless", false).castsPerSecond == Approx(burst.castsPerSecond));
+    CHECK(spell("Activation Medium: Still Attack", false).castsPerSecond == 0.0);
+    // Any other Medium (here none) with the box off: you never attack, so nothing does.
+    nlohmann::json none = {{"skills", {{"main", "Frost Spike"}, {"active", {{{"name", "Frost Spike"}, {"hand_cast", false}}}}}},
+                           {"items", {{{"slot", "Main Hand"}, {"name", "Test Claw"}, {"lines", {"100 - 100 Physical Damage", "1.5 Attack Speed"}}}}}};
+    CHECK(calculateMainSkillDps(loadBuild(gameData(), none)).castsPerSecond == 0.0);
+}

@@ -947,7 +947,13 @@ void LoadContext::activeSkillCards() {
         if (name == b.main.name) {
             b.main.tags = tags;
             b.main.level = level;
-            if (!byHand) b.main.neverByHand = b.main.autoCast = true;
+            // Still Attack and Motionless keep attacking while you stand still (owner, 2026-12-04): with the box off (you
+            // never press the button) the skill is still cast by you, as with the box on. ASSUMED: at the same rate.
+            // Motionless casts attacks and spells, Still Attack only attacks (owner).
+            const std::string medium = mediumOf(s.value("supports", nlohmann::json::array()));
+            const bool standingMedium = medium == "Activation Medium: Motionless" ||
+                                        (medium == "Activation Medium: Still Attack" && (tags & bit(SkillTag::Attack)));
+            if (!byHand && !standingMedium) b.main.neverByHand = b.main.autoCast = true;
             if (card) loadMainSkillCard(b, *card);
         }
         nlohmann::json supports = s.value("supports", nlohmann::json::array());
