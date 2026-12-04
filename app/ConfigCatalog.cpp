@@ -219,6 +219,7 @@ const Row kRows[] = {
     {"hits per second", "Hits per second", G::Values, K::Number, true, 0.1},
     {"triggered casts per second", "Triggered casts per second", G::Values, K::Number, true, 0.1},
     {"crit chance", "Critical Strike chance (0-1)", G::Values, K::Number, true, 0.05},
+    {"crit rolls per second", "Critical Strike rolls per second", G::Values, K::Number, true, 0.1},
     {"life sealed", "Life sealed (%)", G::Values, K::Percent, true},
     {"mana sealed", "Mana sealed (%)", G::Values, K::Percent, true},
     {"fire resistance", "Fire Resistance", G::Values, K::Percent, true},

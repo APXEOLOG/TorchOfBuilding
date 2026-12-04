@@ -32,7 +32,9 @@ public:
     // A skill's damage at time t is scaled by this (its DPS at the states' values now over at their averages).
     double scale(std::size_t skill, double t);
     // The skill's use, and its hits (each crit or not): their successes count from t (the next frame's start).
-    void onUse(std::size_t skill, double t, const std::vector<bool>& crits);
+    // A use of `skill` landing at `t`: its `hits`, and its crit rolls (one a damage source: the use, each Spell Tangle
+    // group, each Shadow; owner, 2026-12-04).
+    void onUse(std::size_t skill, double t, int hits, const std::vector<bool>& crits);
     // Records each state's value in frame f, as its hits see it (its timeline row).
     void endFrame(std::size_t f);
     std::vector<DummyTrack> tracks() const;

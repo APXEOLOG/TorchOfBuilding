@@ -517,6 +517,38 @@ TEST_CASE("Dummy: a buff on Critical Strike is rolled on the crits (owner, 2026-
     }
 }
 
+TEST_CASE("Crit rolls once a use and damage source: a cast's projectiles share it (owner, 2026-12-04)") {
+    const GameData data = attackData();
+    const nlohmann::json build =
+        buildWith("Test Volley", {"+2 Projectile Quantity", "+40% additional damage on Critical Strike for 2 s"}, false);
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(data, build));
+    REQUIRE(r.projectiles == 3.0);
+    REQUIRE(r.critChance > 0.0);
+    // The buff counts one crit roll an attack, not one a projectile.
+    const double rolls = r.castsPerSecond;
+    CHECK(critRollsPerSecond(r) == Approx(rolls));
+    const ChanceState* c = chanceOf(r, "crit buff up 2");
+    REQUIRE(c);
+    CHECK(c->eventsPerSecond == Approx(rolls));
+    CHECK(c->held == Approx(1.0 - std::pow(1.0 - r.critChance, rolls * 2.0)));
+    // A Shadow is a source of its own; Spell Tangles each roll their own too.
+    SkillDpsResult shadowed = r;
+    shadowed.shadowCount = 2.0;
+    shadowed.tangles = 2.0;
+    CHECK(critRollsPerSecond(shadowed) == Approx(rolls * 3.0 * 2.0));
+    // The Dummy rolls once an attack: its projectiles all crit or none do, so the hits' damage comes in whole casts.
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, data, build);
+    DummySettings s;
+    s.seconds = 60.0;
+    s.runs = 40;
+    s.seed = 9;
+    const DummyRun run = simulateDummyRun(pre, s, 0);
+    const DummyTrack* row = rowOf(run, "On crit (2 s)");
+    REQUIRE(row);
+    CHECK(rowMean(*row, 60.0) == Approx(c->held).epsilon(0.2));
+}
+
 TEST_CASE("Dummy: Frantic Shadow and Deterioration publish their rolls (owner, 2026-11-10)") {
     const char* frantic = "30% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies";
     const SkillDpsResult fast = skillWith("Test Spike", {"+1 Shadow Quantity", frantic});

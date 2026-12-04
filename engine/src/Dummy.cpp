@@ -3,11 +3,12 @@
 //
 // Each pass of the calculation (the main skill's, or with Rehan's Berserk the build-up's, Berserk's, Burst's and the
 // Seething Spirit's) lands its uses evenly at its uses a second while it acts; each use lands its hits (projectiles x
-// Tangles) in one frame, each rolling crit, Triple / Double / Quadruple Damage and its damage within its range (owner,
+// Tangles) in one frame, each rolling Triple / Double / Quadruple Damage and its damage within its range (owner,
 // 2026-11-10: each damage type's range after its own multipliers, Min / Max Damage in; Lucky keeps the best of its
 // rolls; a dual-wielder's hands in turn, each with its own range, size and crit chance). A hit's size is set so that the
 // pass's hits average its hit DPS exactly; the rest of its DPS comes evenly, every frame. ASSUMED: one roll for the
-// whole hit, not one per damage type.
+// whole hit, not one per damage type. Crit rolls once a use and damage source (owner, 2026-12-04): a cast's
+// projectiles share it; each Spell Tangle group and each Shadow rolls its own.
 // The run is laid out skill by skill, then played in time order (play), so the chance-based buffs and debuffs the engine
 // averages are rolled on the run's own uses, hits and crits (DummyChance.cpp, addChanceStates); the rest of what the
 // engine averages stays averaged here: ailment damage (built up from none in a Cold Start), Incisive and the
@@ -70,6 +71,7 @@ struct Timeline {
 struct HitSource {
     double rate = 0.0;     // uses a second
     int hits = 1;          // hits a use, landing together
+    int perRoll = 1;       // of them, those sharing one crit roll: a Spell Tangle group's projectiles (all of them untangled)
     double unit = 0.0;     // a non-crit, single-damage hit at the middle of its range
     bool silent = false;   // its uses deal nothing (every damage part excluded) but still drive the rolled states
     double steady = 0.0;   // the pass's other damage a second (ailments, Reaping, ...), spread evenly
@@ -190,6 +192,8 @@ HitSource sourceOf(const SkillDpsResult& p, bool windowCap) {
         return s;
     }
     s.hits = std::max(1, static_cast<int>(std::lround(p.projectiles * p.tangles)));
+    // One crit roll a use and damage source (owner, 2026-12-04): a cast's projectiles share it, each Tangle rolls its own.
+    s.perRoll = p.tangles > 1.0 ? std::clamp(static_cast<int>(std::lround(p.projectiles)), 1, s.hits) : s.hits;
     s.critRatio = p.critHitRatio;
     s.doubled = std::clamp(p.doubleDamageChance, 0.0, 1.0);
     s.tripled = std::clamp(p.tripleDamageChance, 0.0, 1.0);
@@ -372,21 +376,26 @@ void play(Timeline& t, dummy::ChanceRun& chances) {
                 const int hits = stage ? stage->hits : s.hits;
                 const double tripled = stage ? stage->tripled : s.tripled, doubled = stage ? stage->doubled : s.doubled;
                 const double quadShare = stage ? stage->quadShare : s.quadShare;
-                // The use's own hits, then each Shadow's.
+                // The use's own hits, then each Shadow's. Crit rolls once a source (owner, 2026-12-04): the use (each
+                // Spell Tangle group of it) and each Shadow; a combo attack's hits share theirs.
                 const int shadows = static_cast<int>(std::floor(s.shadowCount)) + (t.rolls(s.shadowCount - std::floor(s.shadowCount)) ? 1 : 0);
+                const int perRoll = stage ? hits : std::min(s.perRoll, hits);
+                bool crit = false;
                 for (int j = 0; j < hits * (1 + shadows); ++j) {
                     const int by = j / hits;   // 0: the use itself, then its Shadows
                     const double weight = by == 0 ? 1.0 : (by == 1 ? 1.0 : constants::kShadowLaterHit) * s.shadowScale;
                     double v = s.unit * size * use.size * hand.share * weight;
-                    const bool crit = t.rolls(hand.critChance);
+                    if ((j % hits) % perRoll == 0) {
+                        crit = t.rolls(hand.critChance);
+                        crits.push_back(crit);
+                    }
                     double rolled = crit ? s.critRatio : 1.0;
                     if (t.rolls(tripled)) rolled *= 3.0;
                     else if (t.rolls(doubled)) rolled *= t.rolls(quadShare) ? 4.0 : 2.0;
                     if (s.waves.fixed >= 1.0) landWaves(t, s, f, v * rolled * k, hand.spread);
                     else t.frames[f] += v * rollFactor(t, s, hand.spread) * rolled * k;
-                    crits.push_back(crit);
                 }
-                if (rolled) chances.onUse(use.skill, nextFrame, crits);
+                if (rolled) chances.onUse(use.skill, nextFrame, hits * (1 + shadows), crits);
             }
         }
         for (std::size_t k = 0; k < t.steady.size(); ++k)

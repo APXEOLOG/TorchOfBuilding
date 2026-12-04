@@ -125,8 +125,8 @@ TOB_NOINLINE double CalcContext::generation(const std::string& t) {
         if (stacks <= 0.0) stacks = blessingMax(t);   // "Gains max stacks of ..."
         double triggers = 0.0;
         if (trigger == "hit") triggers = *hitsPerSecond;
-        else if (trigger == "crit") triggers = *hitsPerSecond * critChance;
-        else if (trigger == "noncrit") triggers = *hitsPerSecond * (1.0 - critChance);
+        else if (trigger == "crit") triggers = critRolls(cfg).value_or(*hitsPerSecond) * critChance;
+        else if (trigger == "noncrit") triggers = critRolls(cfg).value_or(*hitsPerSecond) * (1.0 - critChance);
         else if (trigger == "cast") triggers = *castsPerSecond;
         // Elixir Skill casts (Elixirs.cpp: the last 4 s's).
         else if (trigger == "elixir") triggers = cfg.varOr("elixir skills cast recently", 0.0) / kRecentlySeconds;

@@ -359,7 +359,7 @@ void CalcContext::skillBuffStacks() {
 // crits (owner, 2026-11-10): one state per duration (and interval), all on the same crits. Config "crit buff up <s>" /
 // "crit buff stacks <s>|<interval>" set them. ASSUMED: these crits are rolled apart from the hits' own crit damage.
 void CalcContext::critBuffStates() {
-    const auto chance = cfg.var("crit chance"), hits = cfg.var("hits per second");
+    const auto chance = cfg.var("crit chance"), hits = critRolls(cfg);   // one crit roll a use and source
     const bool rates = chance && hits && *hits > 0.0;   // not in the first pass: the buffs are up there
     const double p = rates ? std::clamp(*chance, 0.0, 1.0) : 0.0;
     std::map<std::string, ChanceState> states;

@@ -487,17 +487,18 @@ double ChanceRun::scale(std::size_t skill, double t) {
     return k;
 }
 
-void ChanceRun::onUse(std::size_t skill, double t, const std::vector<bool>& crits) {
+void ChanceRun::onUse(std::size_t skill, double t, int hits, const std::vector<bool>& crits) {
     if (skill != kSource) return;
     for (Live& s : live_) {
         const ChanceState& c = s.d->state;
         if (c.event == "use") {
             if (c.chance >= 1.0 || roll_(rng_) < c.chance) s.pending.push_back(t);
         } else if (c.event == "hit") {
-            for (std::size_t i = 0; i < crits.size(); ++i)
+            for (int i = 0; i < hits; ++i)
                 if (c.chance >= 1.0 || roll_(rng_) < c.chance) s.pending.push_back(t);
-        } else if (c.event == "crit") {
-            if (std::ranges::any_of(crits, [](bool b) { return b; })) s.pending.push_back(t);
+        } else if (c.event == "crit") {   // each crit roll that crits (the engine's crit rolls x crit chance)
+            for (const bool crit : crits)
+                if (crit) s.pending.push_back(t);
         }
     }
 }

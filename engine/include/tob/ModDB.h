@@ -27,6 +27,13 @@ struct Config {
     double varOr(const std::string& name, double fallback) const;
 };
 
+// Critical Strikes a second come per crit roll: a use rolls once per damage source, its projectiles, waves and repeat
+// hits sharing the roll (owner, 2026-12-04). "crit rolls per second" (SkillDps.cpp's second pass), else the hit rate.
+inline std::optional<double> critRolls(const Config& cfg) {
+    if (auto rolls = cfg.var("crit rolls per second")) return rolls;
+    return cfg.var("hits per second");
+}
+
 // While one is open (on this thread), every name Config::flag and Config::var are asked for is added to `names`: the
 // app's Config tab shows only the conditions and values a calculation reads (alpha feedback 2, as Path of Building).
 // With `values`, the first value each name is read with (set, or the default varOr falls back to) is kept too, and for

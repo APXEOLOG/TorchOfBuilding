@@ -864,6 +864,7 @@ SkillDpsResult calculateFiring(const BuildState& build) {
     const double hits = r.castsPerSecond * r.hitsPerCast;
     again.config.vars["crit chance"] = r.critChance;
     again.config.vars["hits per second"] = hits;
+    again.config.vars["crit rolls per second"] = critRollsPerSecond(r);
     again.config.vars["casts per second"] = r.castsPerSecond;
     again.config.vars.try_emplace("mana consumed per second", r.manaConsumedPerSecond);
     for (const std::string& a : r.enemyAilments) {   // Blessing sources on an Ignited / Numbed / Frostbitten enemy

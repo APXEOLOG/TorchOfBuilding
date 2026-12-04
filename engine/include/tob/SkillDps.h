@@ -4,6 +4,7 @@
 #include "tob/Calc.h"
 #include "tob/Defence.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -376,6 +377,14 @@ struct BerserkParts {
 
 // Hit DPS of the build's main skill against the configured enemy.
 SkillDpsResult calculateMainSkillDps(const BuildState& build);
+
+// Crit rolls a second (owner, 2026-12-04): a use rolls crit once per damage source, so one roll per cast or attack
+// landing, per Spell Tangle group and per Shadow; its projectiles, Barrage waves and repeat hits share it. On-crit
+// effects count these (Config "crit rolls per second", tob::critRolls), not hits.
+inline double critRollsPerSecond(const SkillDpsResult& r) {
+    const double uses = r.actionsPerSecond > 0.0 ? r.actionsPerSecond : r.castsPerSecond;
+    return uses * std::max(1.0, r.tangles) * (1.0 + r.shadowCount);
+}
 
 // Full DPS (owner, 2026-10-31): the main skill plus every other active skill marked "full_dps" on the Skills tab, for
 // builds whose damage comes from skills that are not the main skill (a main skill kept to trigger a Pactspirit like

@@ -26,7 +26,7 @@ std::vector<Mod> elixirEffects(const BuildState& build, Config& cfg, Breakdown& 
         const EvalContext ectx{e.tags, 0, &cfg, e.name, nullptr};
         double progress = db.sum(ModType::Base, {"ElixirChargingProgress"}, ectx);
         if (e.huskProgress > 0.0) {
-            const double crits = cfg.varOr("hits per second", 0.0) * cfg.varOr("crit chance", 0.0);
+            const double crits = critRolls(cfg).value_or(0.0) * cfg.varOr("crit chance", 0.0);
             progress += e.huskProgress * std::min(e.huskInterval > 0.0 ? 1.0 / e.huskInterval : crits, crits);
         }
         for (const auto& c : db.contributions(ModType::Base, {"ElixirChargingProgress"}, ectx))

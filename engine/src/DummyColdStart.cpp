@@ -78,6 +78,7 @@ std::vector<Climb> ramps(const GameData& data, nlohmann::json build, const Skill
     if (!vars.contains("hits per second")) vars["hits per second"] = r.castsPerSecond * std::max(1.0, r.hitsPerCast);
     if (!vars.contains("casts per second")) vars["casts per second"] = r.castsPerSecond;
     if (!vars.contains("crit chance")) vars["crit chance"] = r.critChance;
+    if (!vars.contains("crit rolls per second")) vars["crit rolls per second"] = critRollsPerSecond(r);
     const SkillDpsResult probe = calculateMainSkillDps(loadBuild(data, build));
     std::vector<Climb> out;
     for (const ColdRamp& ramp : probe.coldRamps) {

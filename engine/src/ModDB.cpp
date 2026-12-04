@@ -128,7 +128,7 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
         // the stacks are at max (duration / interval).
         double stacks = mod.critBuffSeconds / mod.critBuffInterval;
         const auto chance = ctx.config ? ctx.config->var("crit chance") : std::nullopt;
-        const auto hits = ctx.config ? ctx.config->var("hits per second") : std::nullopt;
+        const auto hits = ctx.config ? critRolls(*ctx.config) : std::nullopt;
         // Config "crit buff stacks <s>|<interval>" sets the count (the Dummy's rolled stacks, CalcContext::critBuffStates).
         const auto set = ctx.config ? ctx.config->var(std::format("crit buff stacks {:g}|{:g}", mod.critBuffSeconds, mod.critBuffInterval))
                                     : std::nullopt;
@@ -147,7 +147,7 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
     } else if (mod.critBuffSeconds > 0.0 && ctx.config) {
         // Up while a crit landed within the buff's duration: 1 - (1 - crit chance)^(hits in that time). The engine
         // fills both vars from a first pass; without them the buff counts as always up.
-        const auto chance = ctx.config->var("crit chance"), hits = ctx.config->var("hits per second");
+        const auto chance = ctx.config->var("crit chance"), hits = critRolls(*ctx.config);
         // Config "crit buff up <s>" sets its uptime (the Dummy's rolled crits: 1 or 0).
         if (const auto up = ctx.config->var(std::format("crit buff up {:g}", mod.critBuffSeconds)))
             v *= std::clamp(*up, 0.0, 1.0);
