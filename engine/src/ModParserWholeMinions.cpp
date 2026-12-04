@@ -380,6 +380,21 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
     r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional spirit magi damage for every spirit magus you have$)"),
                      magusMod("Damage", ModType::Additional, 0, "spirit magi")});
     r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% chance for spirit magi to use an enhanced skill$)"), magusMod("EnhancedSkillChance", ModType::Base, 0, std::nullopt)});
+    // The Fire Magus' Double and Triple Casting (Summon Fire Magus: Aflame, Wicked Spirit; owner's clip, 2026-12-04): each
+    // of an Enhanced use's back-to-back casts rolls on its own and casts 2 (or 3) times, with no time added
+    // (CalcContext::magusCastings).
+    r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% double casting chance for minions summoned by the supported skill$)"),
+                     magusMod("MagusDoubleCastChance", ModType::Base, 0, std::nullopt)});
+    r.push_back(Rule{re(R"(^when a minion summoned by the supported skill casts an enhanced skill, \+?\(?(?:[\d.]+–)?([\d.]+)\)?% chance to )"
+                        R"(trigger double casting, which makes the skill generate 2 consecutive explosions$)"),
+                     magusMod("MagusDoubleCastChance", ModType::Base, 0, std::nullopt)});
+    r.push_back(Rule{re(R"(^when triggering double casting, \+?\(?(?:[\d.]+–)?([\d.]+)\)?% chance to trigger triple casting$)"),
+                     magusMod("MagusTripleCastChance", ModType::Base, 0, std::nullopt)});
+    // Wicked Spirit: "When a Minion summoned by the supported skill triggers double casting, the skill +15% additional
+    // Critical Strike Damage for each casting" (owner, 2026-12-04: per casting landed).
+    r.push_back(Rule{re(R"(^when a minion summoned by the supported skill triggers double casting, the skill \+?\(?(?:[\d.]+–)?([\d.]+)\)?% )"
+                        R"(additional critical strike damage for each casting$)"),
+                     magusMod("MagusCastingCritDamage", ModType::Base, 0, std::nullopt)});
     r.push_back(Rule{re(R"(^when minions summoned by the supported skill are at stage 2 or higher, \+?\(?(?:[\d.]+–)?([\d.]+)\)?% chance to use an enhanced skill$)"),
                      magusMod("EnhancedSkillChance", ModType::Base, 2, std::nullopt)});
     r.push_back(Rule{re(R"(^\+?\(?(?:[\d.]+–)?([\d.]+)\)?% additional damage for every 1 points? of growth minions summoned by the supported skill have$)"),

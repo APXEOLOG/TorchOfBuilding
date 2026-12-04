@@ -734,6 +734,12 @@ SkillDpsResult CalcContext::comboAttack() {
 
 void CalcContext::attackRate() {
     attacksPerSecond = r.castsPerSecond;   // outside Multistrike
+    // "The supported skill's Attack Speed is fixed at 3" (Marked Rain of Arrows: Rainfall, owner 2026-12-04): that many
+    // attacks a second, whatever the Attack Speed bonuses.
+    if (const double fixed = base("AttackSpeedFixed"); fixed > 0.0) {
+        attacksPerSecond = r.castsPerSecond = fixed;
+        r.breakdown.add("Speed", std::format("Attack Speed fixed at {:g}", fixed));
+    }
     // Escapist's bombs: each bomb is a use of the skill, at the throwing rate in place of the attack rate (owner,
     // 2026-11-07). Multistrike repeats the throw, and the repeats' bombs take the chain's damage increment like
     // any Multistrike (owner's dummy test, 2026-11-07).

@@ -26,6 +26,8 @@ void CalcContext::projectileCount() {
     if (s.projectiles.beamsHitSame) fired += std::max(0.0, std::floor(base("Beams")));
     // "Projectile Quantity is fixed at 1": that many, whatever the Quantity bonuses (owner, 2026-11-03).
     if (const double fixedCount = base("BaseProjectilesFixed"); fixedCount > 0.0) fired = fixedCount;
+    // A prism's "Projectile Quantity Upper limit: 5" (owner, 2026-12-04): no more than that many, whatever the bonuses.
+    if (const double cap = base("ProjectileQuantityCap"); cap > 0.0) fired = std::min(fired, cap);
     const double supportFalloff = base("ShotgunFalloff");
     // Blitz Strike (owner, 2026-12-03): Shotgun Effect for 2 s of every 3 (the card's falloff); outside it one projectile
     // lands, so the later ones count for the buff's share of the time.

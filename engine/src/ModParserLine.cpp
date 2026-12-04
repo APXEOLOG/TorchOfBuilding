@@ -344,6 +344,18 @@ const std::vector<Re>& inertPatterns() {
            R"(^when the supported skill's projectiles cause an explosion, spreads \d+ stack of ignite)"),
         // Component labels on skill cards ("Icy Lances:", "Artificial Moon:"); the loader reads them.
         re(R"(^[a-z' -]+:$)"),
+        // A support giving or taking a tag ("The supported skill now has the Projectile tag", "becomes an Empower
+        // Skill", "Removes the Area tag from the supported skill"): the loader reads it from the card
+        // (supportTagChange). Tags the engine has no name for (Hit, Damage Over Time) are not passed over.
+        re(R"(^(?:now )?(?:has|gains) the (?:projectile|chain|mobility|persistent|empower|channeled|area|melee|ranged|)"
+           R"(spell|attack|horizontal|parabolic|cold|fire|lightning|erosion|physical) tag\.?)"
+           R"((?: wind blade quantity is not affected by projectile quantity bonuses)?$|)"
+           R"(^becomes an? (?:empower|channeled) skill\.?$|)"
+           R"(^removes the \w+ tag from the supported skill$)"),
+        // Psychic (owner, 2026-12-04): "+X% additional Damage Over Time against enemies with Max Affliction. Lasts for 4 s.
+        // Only takes effect once on each enemy": up the first seconds against the one dummy, so off (it would count in a
+        // Cold Start run only, which does not add it yet).
+        re(R"(against enemies with max affliction\. lasts for [\d.]+ ?s\. only takes effect once on each enemy)"),
         // A Memory Revival affix's hero restriction ("Hero Trait Exclusive: Scent Weaver Sage|Licorice Note").
         re(R"(^hero trait exclusive: .*$)"),
     };

@@ -537,3 +537,54 @@ TEST_CASE("Coverage Set 3 (owner, 2026-12-04): random Elemental, Erosion Penetra
           Approx(skillWith("Test Bolt", {"+562.5 Critical Strike Rating"}).critChance));
     CHECK(withLines({"Adds 100% of the Main-Hand Weapon damage to Spells"}).hitDps == Approx(withLines({}).hitDps));
 }
+
+TEST_CASE("Coverage Set 4: support stacks, distance, damage types and cooldowns (owner, 2026-12-04)") {
+    const SkillDpsResult plain = skillWith("Test Spark", {});
+    // J2: in-Terra stacks at max; per-use stacks min(max, uses a second x seconds).
+    CHECK(skillWith("Test Spark", {"+23% additional damage for the supported skill every 0.6 s while within the supported skill's Terra. Stacks up to 3 time(s)"})
+              .averageHit == Approx(plain.averageHit * 1.69));
+    const SkillDpsResult relentless =
+        skillWith("Test Spark", {"For 2s, +3% additional damage for the supported skill every time it is used. Stacks up to 10 time(s)"});
+    CHECK(relentless.averageHit == Approx(plain.averageHit * (1.0 + 0.03 * std::min(10.0, plain.castsPerSecond * 2.0))));
+    // J3: the dummy is at the center.
+    CHECK(skillWith("Test Spark", {"The supported skill deals up to +32% additional damage to enemies at the Center"}).averageHit ==
+          Approx(plain.averageHit * 1.32));
+    // J4: Test Spark deals Lightning only: Elemental Impact needs all three; the corresponding type takes its -3%.
+    const char* impact = "+27% additional Elemental Damage for the supported skill if it has dealt all types of Elemental Damage recently";
+    CHECK(skillWith("Test Spark", {impact}).averageHit == Approx(plain.averageHit));
+    CHECK(skillWith("Test Spark", {impact}, {{"elemental damage types dealt", 3}}).averageHit == Approx(plain.averageHit * 1.27));
+    CHECK(skillWith("Test Spark", {"-3% additional damage of the corresponding type for the supported skill for each type of Non-Physical Damage dealt recently"})
+              .averageHit == Approx(plain.averageHit * 0.97));
+    // J5: a cooldown caps the uses; "+2 s to the cooldown" of a skill with none is 2 s.
+    CHECK(skillWith("Test Spark", {"The supported skill now has a 2 s cooldown"}).castsPerSecond ==
+          Approx(std::min(plain.castsPerSecond, 0.5)));
+    CHECK(skillWith("Test Spark", {"+2 s to the cooldown of the supported skill"}).castsPerSecond ==
+          Approx(std::min(plain.castsPerSecond, 0.5)));
+}
+
+TEST_CASE("Coverage Set 4: debuffs, Max Affliction, stacks and caps read as ruled (owner, 2026-12-04)") {
+    auto only = [](const char* line) {
+        const ParseResult pr = parseModLine(line);
+        REQUIRE(pr.ok);
+        return pr.mods;
+    };
+    auto weaken = only("When the supported skill deals damage, inflict Weaken on the enemy and +15% additional Erosion Damage taken by the enemy");
+    REQUIRE(weaken.size() == 2);
+    CHECK(weaken[1].stat == "DamageTaken");
+    CHECK(weaken[1].value == Approx(15.0));
+    auto prison = only("Focus energy to create an ice prison Near yourself and the Pact Holder, which debuffs Frostbitten enemies inside "
+                       "every second and makes them take +13% additional Cold Damage, up to 4 stacks, for 6s.");
+    CHECK(prison.at(0).value == Approx(52.0));
+    auto claw = only("Every 8s, if there are enemies within 10m of you, inflicts Claw Mark on enemies within 6m, causing them to take "
+                     "+25% additional Physical Damage for 5s");
+    CHECK(claw.at(0).value == Approx(25.0 * 5.0 / 8.0));
+    auto quagmire = only("Terra skills deal +6% additional damage to an enemy for every Curse Effect on the enemy");
+    CHECK(quagmire.at(0).per->var == "curses on enemy");
+    CHECK(only("+30% additional Damage Over Time against enemies with Max Affliction for the supported skill").at(0).stat ==
+          "MaxAfflictionDotDamage");
+    CHECK(parseModLine("+20% additional Damage Over Time against enemies with Max Affliction. Lasts for 4 s. Only takes effect once on each enemy").inert);
+    CHECK(only("+1% additional Erosion Damage on Hit. Stacks up to 12 time(s). Lasts 3 s").at(0).value == Approx(12.0));
+    CHECK(only("Upon reaching Max Valkyrie's Hymn Stacks, +10% Elemental Resistance Penetration").at(0).stat == "Penetration");
+    CHECK(only("Projectile Quantity Upper limit: 5").at(0).stat == "ProjectileQuantityCap");
+    CHECK(only("The supported skill's Attack Speed is fixed at 3").at(0).stat == "AttackSpeedFixed");
+}

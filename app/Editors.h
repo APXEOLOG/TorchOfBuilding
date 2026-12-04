@@ -151,7 +151,7 @@ private:
     void showSupports();
     void placeBoard();
     void showSupportDetails();
-    QStringList supportsForSlot(int k, const QString& skill) const;
+    QStringList supportsForSlot(int k, const QString& skill, const std::vector<std::string>& alongside) const;
     void initSupport(nlohmann::json& sup);
     void storeCanvasLines(nlohmann::json& sup);
     void showMedium();

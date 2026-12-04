@@ -683,7 +683,151 @@ TOB_NOINLINE void addSet3SlateRules(std::vector<Rule>& r) {
                      }});
 }
 
+// Coverage Set 4 (owner, 2026-12-04): Noble and Magnificent support lines with a general rule.
+TOB_NOINLINE void addSet4SupportRules(std::vector<Rule>& r) {
+    const std::string sup = "(?:for the supported skill )?";
+    const std::string times = R"( stacks up to (\d+) times?(?:\(s\))?$)";
+    // J2: stacks on the dummy. Thornfield: Retribution, "every 0.6 s while within the supported skill's Terra": you stand
+    // in your Terra, so at max. Lightning Beam: Relentless, "For 2s, +3% ... every time it is used": min(max, uses a
+    // second x seconds).
+    r.push_back(Rule{re("^" + std::string(kNum) + "% additional damage " + sup +
+                        R"(every [\d.]+ ?s while within the supported skill's terra\.)" + times),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("Damage", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^for ([\d.]+) ?s, )" + std::string(kNum) + "% additional damage " + sup + R"(every time it is used\.)" + times),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[2].str()));
+                         PerStat per{"casts per second", 1.0 / std::stod(m[1].str())};
+                         per.exact = true;
+                         per.maxSteps = std::stod(m[3].str());
+                         mod.per = per;
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // J3: the dummy is at the center and in close range; Config turns each off.
+    r.push_back(Rule{re("^(?:the supported skill )?(?:deals )?up to " + std::string(kNum) + "% additional damage to enemies at the center$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.conditions.push_back({"enemy not at the center", true});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^(?:the supported skill )?(?:deals )?more damage to enemies that are closer within [\d.]+ ?m, dealing up to )" +
+                        std::string(kNum) + R"(% additional damage to enemies within [\d.]+ ?m$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.conditions.push_back({"enemy not at close range", true});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // J4: the damage types the skill deals (CalcContext::damageTypesDealt). Elemental Conversion's "of the corresponding
+    // type": each Non-Physical type the skill deals takes it on its own damage (ASSUMED).
+    r.push_back(Rule{re("^" + std::string(kNum) + "% additional damage of the corresponding type " + sup +
+                        "for each type of non-physical damage dealt recently$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         for (const auto& [name, type] : {std::pair{"fire", DamageType::Fire}, std::pair{"cold", DamageType::Cold},
+                                                          std::pair{"lightning", DamageType::Lightning}, std::pair{"erosion", DamageType::Erosion}}) {
+                             Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                             mod.damageTypes = bit(type);
+                             mod.conditions.push_back({"", false, std::string(name) + " damage dealt", 1.0});
+                             out.push_back(std::move(mod));
+                         }
+                         return true;
+                     }});
+    r.push_back(Rule{re("^" + std::string(kNum) + "% additional elemental damage " + sup +
+                        "if it has dealt all types of elemental damage recently$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.damageTypes = kElementalMask;
+                         mod.conditions.push_back({"", false, "elemental damage types dealt", 3.0});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // J8: debuffs on the dummy. Atrophy-style supports: "When the supported skill deals damage, inflict Weaken on the
+    // enemy and +15% additional Erosion Damage taken by the enemy": always up. Ice Puppet's prison: 4 stacks on a
+    // Frostbitten dummy. Atalanta's Claw Mark: up its seconds out of every interval. Quagmire: per curse on the dummy.
+    r.push_back(Rule{re("^when the supported skill deals damage, inflict weaken on the enemy and " + std::string(kNum) +
+                        "% additional erosion damage taken by the enemy$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("InflictWeaken", ModType::Flag, 1.0));
+                         Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()));
+                         mod.damageTypes = bit(DamageType::Erosion);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^focus energy to create an ice prison near yourself and the pact holder, which debuffs frostbitten enemies )"
+                        R"(inside every second and makes them take )" + std::string(kNum) +
+                        R"(% additional cold damage, up to (\d+) stacks, for [\d.]+ ?s\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str()));
+                         mod.damageTypes = bit(DamageType::Cold);
+                         mod.conditions.push_back({"frostbitten"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^every ([\d.]+) ?s, if there are enemies within [\d.]+ ?m of you, inflicts claw mark on enemies within [\d.]+ ?m, )"
+                        "causing them to take " + std::string(kNum) + R"(% additional physical damage for ([\d.]+) ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         const double up = std::min(1.0, std::stod(m[3].str()) / std::stod(m[1].str()));
+                         Mod mod = make("DamageTaken", ModType::Additional, std::stod(m[2].str()) * up);
+                         mod.damageTypes = bit(DamageType::Physical);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re("^terra skills deal " + std::string(kNum) + "% additional damage to an enemy for every curse effect on the enemy$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Terra);
+                         mod.per = PerStat{"curses on enemy", 1.0};
+                         mod.conditions.push_back({"cursed"});
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // J9: Pain Amplification, at Max Affliction as Magmaskull (CalcContext::maxAffliction). The Psychic slate's bonus
+    // (inertPatterns) is up only its first seconds against the one dummy.
+    r.push_back(Rule{re("^" + std::string(kNum) + "% additional damage over time against enemies with max affliction(?: for the supported skill)?$"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MaxAfflictionDotDamage", ModType::Additional, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // J10: the Nether King slate's "+1% additional Erosion Damage on Hit. Stacks up to 12 time(s). Lasts 3 s": at max.
+    r.push_back(Rule{re("^" + std::string(kNum) + R"(% additional erosion damage on hit\.)" + times.substr(0, times.size() - 1) +
+                        R"(\. lasts [\d.]+ ?s$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("HitDamage", ModType::Additional, std::stod(m[1].str()) * std::stod(m[2].str()));
+                         mod.damageTypes = bit(DamageType::Erosion);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // J11: a prism's cap on the projectiles fired (CalcContext::projectileCount).
+    r.push_back(Rule{re(R"(^projectile quantity upper limit: (\d+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ProjectileQuantityCap", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // J5: cooldowns (CalcContext::fixedCooldownCasts; Cooldown Recovery Speed applies) and a fixed Attack Speed.
+    // Bombard: Cannon's "only attacks once" (one shell a use) is not modelled: ASSUMED no change to a use's damage.
+    r.push_back(Rule{re(R"(^(?:the supported skill )?(?:now has|only attacks once and has) an? ([\d.]+) ?s cooldown$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("SkillCooldownSet", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^\+?([\d.]+) ?s to the cooldown(?: of the supported skill)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("SkillCooldownAdd", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^the supported skill's attack speed is fixed at ([\d.]+)$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("AttackSpeedFixed", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+}
+
 void addGearLineRules(std::vector<Rule>& r) {
+    addSet4SupportRules(r);
     addSet3GearRules(r);
     addSet3SlateRules(r);
     addLegendaryAndFollowerRules(r);

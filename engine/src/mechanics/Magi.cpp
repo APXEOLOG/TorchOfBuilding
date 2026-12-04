@@ -73,6 +73,25 @@ void CalcContext::magusTraits() {
     enhancedChance = !magus || magusStat("EnhancedChanceZero") > 0.0 ? 0.0 : std::clamp((s.minions.magusStage >= 2 ? 30.0 : 0.0) + worldWithin +
         troopDb.sum(ModType::Base, {"EnhancedSkillChance"}, magusCtx), 0.0, 100.0) / 100.0;
     if (magus) r.breakdown.add("Troops", std::format("Enhanced Skill chance {:.0f}%", enhancedChance * 100.0));
+    // Double and Triple Casting (owner's clip, 2026-12-04: 3 to 6 hits a use): each back-to-back cast of an Enhanced use
+    // doubles on its chance, a double triples on its own, and the extra castings come at once (no time added).
+    if (magus) {
+        const double twice = std::clamp(magusStat("MagusDoubleCastChance") / 100.0, 0.0, 1.0);
+        const double thrice = std::clamp(magusStat("MagusTripleCastChance") / 100.0, 0.0, 1.0);
+        magusCastings = 1.0 + twice * (1.0 + thrice);
+        // Wicked Spirit (owner, 2026-12-04: per casting landed): a double's 2 hits each take +2X% additional Critical Strike
+        // Damage, a triple's 3 hits +3X%, a single cast none; averaged over the Enhanced hits.
+        if (const double each = magusStat("MagusCastingCritDamage"); each > 0.0 && twice > 0.0) {
+            const double bonus = each * (twice * (1.0 - thrice) * 4.0 + twice * thrice * 9.0) / magusCastings;
+            Mod m = builtin("CritHitDamage", ModType::Additional, bonus, "Wicked Spirit (each casting)");
+            m.requiredTags = troopTags | bit(SkillTag::EnhancedSkill);
+            troopDb.add(std::move(m));
+            r.breakdown.add("Troops", std::format("Wicked Spirit: +{:.1f}% additional Critical Strike Damage on Enhanced hits on average", bonus));
+        }
+        if (twice > 0.0)
+            r.breakdown.add("Troops", std::format("Double Casting {:.0f}%, Triple Casting {:.0f}% of those: {:.3g} castings an Enhanced cast",
+                                                  twice * 100.0, thrice * 100.0, magusCastings));
+    }
 }
 
 double CalcContext::magusStat(const char* stat) {

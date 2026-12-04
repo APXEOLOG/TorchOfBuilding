@@ -1593,3 +1593,41 @@ TEST_CASE("Blizzard: Numbing Cold's penetration counts every wave the cast drops
     CHECK(run({"+6% Cold Penetration for the supported skill for every Barrage wave", kFourth}).dps ==
           Approx(run({kFourth}).dps * 0.94 / 0.70).epsilon(0.001));
 }
+
+TEST_CASE("A support makes the main skill a Triggered Skill only when it triggers the skill (owner, 2026-12-04)") {
+    // Multistrike's "chance for the supported skill to trigger Multistrike" does not trigger the skill (Rehan2
+    // Spectral Slash had Config "skill triggered" on); an Activation Medium that triggers it does.
+    auto triggered = [](const char* support) {
+        nlohmann::json build = {{"skills", {{"main", "Corrosive Throw"},
+                                            {"active", {{{"name", "Corrosive Throw"}, {"supports", {{{"name", support}}}}}}}}}};
+        return loadBuild(gameData(), build).config.flag("skill triggered");
+    };
+    CHECK_FALSE(triggered("Multistrike"));
+    CHECK(triggered("Activation Medium: Severe Injury"));
+}
+
+TEST_CASE("A support that gives or takes a tag changes the skill's tags and its supports (owner, 2026-12-04)") {
+    // Whirling Blade: "The supported skill now has the Projectile tag": Whirlwind can take Wind Projectiles only with it
+    // on. Behead: "Removes the Area tag from the supported skill".
+    const nlohmann::json& skills = gameData().skills;
+    CHECK(supportFits(skills, "Whirlwind", "Wind Projectiles") == SupportFit::DoesNotFit);
+    CHECK(supportFits(skills, "Whirlwind", "Wind Projectiles", nullptr, {"Whirlwind: Whirling Blade (Noble)"}) == SupportFit::Fits);
+    const TagChange blade = supportTagChange(skills["Whirlwind: Whirling Blade (Noble)"]);
+    CHECK(blade.add == bit(SkillTag::Projectile));
+    CHECK(supportTagChange(skills["Focused Slash: Behead (Noble)"]).remove == bit(SkillTag::Area));
+    CHECK(supportTagChange(skills["Sparkle: Magnetic Field (Magnificent)"]).add == bit(SkillTag::Chain));
+    CHECK(supportTagChange(skills["Shadow Shot: Eradicate (Magnificent)"]).add == bit(SkillTag::Empower));
+    CHECK(supportTagChange(skills["Wind Projectiles"]).add == 0);
+
+    auto mainTags = [](const char* skill, const char* support) {
+        nlohmann::json build = {{"skills", {{"main", skill}, {"active", {{{"name", skill}, {"supports", {{{"name", support}}}}}}}}}};
+        return loadBuild(gameData(), build).main.tags;
+    };
+    CHECK((mainTags("Whirlwind", "Whirlwind: Whirling Blade (Noble)") & bit(SkillTag::Projectile)) != 0);
+    CHECK((mainTags("Whirlwind", "Wind Projectiles") & bit(SkillTag::Projectile)) == 0);
+    CHECK((mainTags("Focused Slash", "Focused Slash: Behead (Noble)") & bit(SkillTag::Area)) == 0);
+    CHECK(parseModLine("The supported skill now has the Projectile tag. Wind Blade Quantity is not affected by Projectile Quantity bonuses").inert);
+    CHECK(parseModLine("Removes the Area tag from the supported skill").inert);
+    CHECK(parseModLine("The supported skill becomes an Empower Skill").inert);
+    CHECK_FALSE(parseModLine("The supported skill now has the Hit, Persistent, and Damage Over Time tags").ok);
+}

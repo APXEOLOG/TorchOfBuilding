@@ -112,6 +112,12 @@ void collectTraits(const nlohmann::json& traits, std::vector<Line>& out) {
 // One text that holds several lines: " | " between an affix's lines, "; " between a Pactspirit level's.
 void addSplit(std::vector<Line>& out, const std::string& category, const std::string& source, const std::string& text,
               const std::string& separator = " | ") {
+    // A Memory Revival affix ends in its trait label, "Hero Trait Exclusive: <hero> | <trait>"; the app cuts it off
+    // (HeroEditor), so the bare trait name after it is not a line of its own.
+    if (const auto label = text.find(" | Hero Trait Exclusive"); label != std::string::npos) {
+        addSplit(out, category, source, text.substr(0, label), separator);
+        return;
+    }
     std::size_t start = 0;
     for (std::size_t at; (at = text.find(separator, start)) != std::string::npos; start = at + separator.size())
         out.push_back({category, source, text.substr(start, at - start)});

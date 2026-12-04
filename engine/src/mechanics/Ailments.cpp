@@ -114,10 +114,10 @@ void CalcContext::ignite() {
 // Crossbow: "+12% chance to deal double Trauma Damage": that ailment's damage x(1 + chance), its own roll, capped at
 // double. "+12% additional Trauma Damage dealt by Critical Strikes": only the ailment inflicted by critical hits, so
 // averaged over the crit chance (owner, 2026-12-04).
-double CalcContext::ailmentRollFactor(const std::string& ailment, double critChance) {
+double CalcContext::ailmentRollFactor(const std::string& ailment, double hitCritChance) {
     const double doubled = std::clamp(groupSum("AilmentDoubleChance", ailment) / 100.0, 0.0, 1.0);
-    const double onCrit = groupSum("AilmentDamageOnCrit", ailment) / 100.0 * std::clamp(critChance, 0.0, 1.0);
-    return (1.0 + doubled) * (1.0 + onCrit);
+    const double fromCrits = groupSum("AilmentDamageOnCrit", ailment) / 100.0 * std::clamp(hitCritChance, 0.0, 1.0);
+    return (1.0 + doubled) * (1.0 + fromCrits);
 }
 
 double CalcContext::groupSum(std::string_view stat, const std::string& group) {
@@ -576,6 +576,9 @@ void CalcContext::maxAffliction() {
             hit.damageTypes = m.damageTypes;
             extra.push_back(hit);
         }
+        // Pain Amplification (owner, 2026-12-04): "+30% additional Damage Over Time against enemies with Max Affliction".
+        if (m.stat == "MaxAfflictionDotDamage" && atMax > 0.0 && db.applies(m, own))
+            extra.push_back(builtin("DotDamage", ModType::Additional, m.value * atMax, m.source));
     }
     for (Mod& m : extra) db.add(std::move(m));
 }

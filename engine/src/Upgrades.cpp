@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstring>
 #include <optional>
+#include <regex>
 #include <set>
 
 namespace tob {
@@ -87,9 +88,8 @@ std::optional<bool> hasType(const nlohmann::json& card, const std::string& type,
 }
 
 // The support card's text: "Supports Spell Skills.", "Cannot support Channeled Skills."
-SupportFit fitFromText(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
-                       std::string* reason) {
-    const nlohmann::json& card = skillData[skill];
+SupportFit fitFromText(const nlohmann::json& skillData, const nlohmann::json& card, const std::string& skill,
+                       const std::string& support, std::string* reason) {
     const auto& desc = skillData[support].value("description", nlohmann::json::array());
     if (desc.empty() || !desc[0].is_array() || desc[0].empty()) return SupportFit::Unknown;
     // Every tag any skill has: a word in that list is a skill type.
@@ -183,14 +183,84 @@ SupportFit fitFromGameRule(const nlohmann::json& skillCard, const nlohmann::json
 
 } // namespace
 
+TagChange supportTagChange(const nlohmann::json& supportCard) {
+    TagChange change;
+    static const std::regex kHas(R"(^the supported skill (?:now has|has|gains) the ([a-z ,-]+?) tags?\.?$)");
+    static const std::regex kBecomes(R"(^the supported skill becomes an? (empower|channeled) skill\b.*$)");
+    static const std::regex kRemoves(R"(^removes the ([a-z -]+?) tag from the supported skill\b.*$)");
+    auto tagsIn = [](std::string list) {
+        TagMask mask = 0;
+        for (const char* joiner : {", and ", " and ", ", "})
+            for (std::size_t at; (at = list.find(joiner)) != std::string::npos;) list.replace(at, std::strlen(joiner), ",");
+        for (std::size_t start = 0; start <= list.size();) {
+            const std::size_t end = std::min(list.find(',', start), list.size());
+            if (const auto tag = skillTagFromString(list.substr(start, end - start))) mask |= bit(*tag);
+            start = end + 1;
+        }
+        return mask;
+    };
+    auto read = [&](std::string line) {
+        line = lower(line);
+        // Whirling Blade: "... now has the Projectile tag. Wind Blade Quantity is not affected by Projectile Quantity bonuses".
+        if (const auto stop = line.find(". "); stop != std::string::npos) line.resize(stop);
+        std::smatch m;
+        if (std::regex_match(line, m, kHas)) change.add |= tagsIn(m[1].str());
+        else if (std::regex_match(line, m, kBecomes)) change.add |= tagsIn(m[1].str());
+        else if (std::regex_match(line, m, kRemoves)) change.remove |= tagsIn(m[1].str());
+    };
+    for (const auto& block : supportCard.value("description", nlohmann::json::array())) {
+        // Blocks of lines (the card, then each rolled tier); a plain line counts as a block of one.
+        const nlohmann::json lines = block.is_array() ? block : nlohmann::json::array({block});
+        for (const auto& l : lines) {
+            if (!l.is_string()) continue;
+            const std::string text = lower(l.get<std::string>());
+            if (text.find("tag") == std::string::npos && text.find("becomes a") == std::string::npos) continue;
+            // A rolled tier's lines joined by a backslash and an n (tlidb writes the two characters).
+            std::size_t from = 0;
+            for (std::size_t at; (at = text.find("\\n", from)) != std::string::npos; from = at + 2) read(text.substr(from, at - from));
+            read(text.substr(from));
+        }
+    }
+    return change;
+}
+
 SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
-                       std::string* reason) {
+                       std::string* reason, const std::vector<std::string>& alongside) {
     if (!skillData.contains(skill) || !skillData.contains(support)) return SupportFit::Unknown;
-    const nlohmann::json& card = skillData[skill];
-    const SupportFit game = fitFromGameRule(card, skillData[support]);
-    if (game == SupportFit::Fits) return SupportFit::Fits;
+    const nlohmann::json& original = skillData[skill];
+    // Tags the skill's other supports give or take: the card as they leave it. The game's tag ids for a given tag are
+    // not known, so with a change the card's text decides (its tags read by name).
+    TagChange change;
+    for (const std::string& other : alongside)
+        if (other != support && skillData.contains(other)) {
+            const TagChange c = supportTagChange(skillData[other]);
+            change.add |= c.add;
+            change.remove |= c.remove;
+        }
+    std::optional<nlohmann::json> changed;
+    if (change.add || change.remove) {
+        changed = original;
+        nlohmann::json tags = nlohmann::json::array();
+        for (const auto& t : original.value("tags", nlohmann::json::array())) {
+            const auto tag = t.is_string() ? skillTagFromString(t.get<std::string>()) : std::nullopt;
+            if (!tag || !(change.remove & bit(*tag))) tags.push_back(t);
+        }
+        for (std::size_t i = 0; i < static_cast<std::size_t>(SkillTag::Count); ++i) {
+            const auto tag = static_cast<SkillTag>(i);
+            if ((change.add & bit(tag)) && !(change.remove & bit(tag)) && std::ranges::find(tags, nlohmann::json(toString(tag))) == tags.end())
+                tags.push_back(std::string(toString(tag)));
+        }
+        (*changed)["tags"] = std::move(tags);
+    }
+    const nlohmann::json& card = changed ? *changed : original;
+    const SupportFit game = fitFromGameRule(original, skillData[support]);
+    if (game == SupportFit::Fits && !change.remove) return SupportFit::Fits;
     std::string why;
-    const SupportFit text = fitFromText(skillData, skill, support, &why);
+    const SupportFit text = fitFromText(skillData, card, skill, support, &why);
+    if (changed) {
+        if (reason) *reason = why;
+        return text;
+    }
     if (game == SupportFit::Unknown) {
         if (reason) *reason = why;
         return text;

@@ -426,12 +426,15 @@ void loadSupports(BuildState& b, const GameData& data, const nlohmann::json& sup
         // supported skill's Spell Burst" (owner, 2026-10-30).
         if (skill == b.main.name && name == "Activation Medium: Burst Activation") b.main.triggerCanBurst = true;
         if (skill == b.main.name && name.starts_with("Activation Medium:")) b.main.medium = name;
-        // A main skill a support triggers counts as a Triggered Skill (owner, 2026-11-01: anything that mentions
-        // trigger), for "when this skill is triggered" and "for Triggered Skills".
+        // A main skill a support triggers counts as a Triggered Skill (owner, 2026-11-01), for "when this skill is
+        // triggered" and "for Triggered Skills". Only a card that triggers the supported skill itself: "trigger
+        // Multistrike" (Multistrike), double casting, marks and the like do not (owner, 2026-12-04: Multistrike turned
+        // it on for Rehan2 Spectral Slash).
         if (skill == b.main.name && card && card->contains("description")) {
-            std::string text = (*card)["description"].dump();
-            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (text.find("trigger") != std::string::npos) b.config.flags["skill triggered"] = true;
+            static const std::regex kTriggersSkill(
+                R"(triggers? the supported skill|supported skill can now be triggered|triggers? a base or enhanced skill|triggers the ultimate)",
+                std::regex::icase);
+            if (std::regex_search((*card)["description"].dump(), kTriggersSkill)) b.config.flags["skill triggered"] = true;
         }
         // Spell Tangle: "The supported skill is cast as a Spell Tangle" (owner, 2026-11-01): 2 Tangles at base, each
         // casting at your Cast Speed, + Max Tangle Quantity up to 4. Its "+25% additional damage" is read below.
@@ -916,19 +919,14 @@ void LoadContext::activeSkillCards() {
         if (card && (tags & bit(SkillTag::SpiritMagus)) && (tags & bit(SkillTag::Summon)) && !s.value("passive", false))
             loadOrigin(b, *card, skillLevel(b, tags, s.value("level", kBaseSkillLevel)), "Origin: " + name);
         // "The supported skill gains the Cold Tag" (Chromatic Shot: Condensed Cold and its Fire, Lightning and Erosion
-        // forms): on the support's card only, not in its rolled lines, so read from there. The tag counts for the
-        // skill's level ("+3 Cold Skill Level") and every "Cold Skill" line.
-        static const std::regex kGainsTag(R"(^the supported skill gains the (\w+) tag$)", std::regex::icase);
+        // forms), "now has the Projectile tag" (Whirling Blade), "becomes an Empower Skill", "Removes the Area tag from
+        // the supported skill" (owner, 2026-12-04): on the support's card, so read from there. The tag counts for the
+        // skill's level ("+3 Cold Skill Level"), every tag-scoped line and which supports fit.
         for (const auto& sup : s.value("supports", nlohmann::json::array())) {
             const nlohmann::json* supCard = sup.is_object() ? data.skill(sup.value("name", "")) : nullptr;
             if (!supCard) continue;
-            for (const auto& block : supCard->value("description", nlohmann::json::array()))
-                for (const auto& l : block) {
-                    std::smatch tm;
-                    const std::string text = l.is_string() ? l.get<std::string>() : "";
-                    if (std::regex_match(text, tm, kGainsTag))
-                        if (const auto tag = skillTagFromString(tm[1].str())) tags |= bit(*tag);
-                }
+            const TagChange change = supportTagChange(*supCard);
+            tags = (tags | change.add) & ~change.remove;
         }
         const int level = s.value("fixed_level", false) ? s.value("level", kBaseSkillLevel)
                                                         : skillLevel(b, tags, s.value("level", kBaseSkillLevel));

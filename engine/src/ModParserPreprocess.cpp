@@ -35,6 +35,8 @@ std::vector<std::pair<Re, std::string>> followerGearAndSentryRewrites() {
         // Shackles of Malice: Defile: "When the supported skill hits a target, +43% additional Curse Effect for the target
         // for 4s": the dummy is hit all fight, so always up (owner, 2026-12-04: its own multiplier on the curse).
         {re(R"(^when the supported skill hits a target, (.+) for the target for [\d.]+ ?s$)"), "$1"},
+        // Valkyrie's Night Patrol (owner, 2026-12-04): sustained casts fill the Hymn, so its max-stack bonus is up.
+        {re(R"(^upon reaching max valkyrie's hymn stacks, (.+)$)"), "$1"},
         {re(R"(^\+?([\d.]+)% infiltration effect taken for the target for [\d.]+ ?s when this skill hits an enemy$)"),
          "+$1% infiltration effect taken by enemies for 4 s when the supported skill deals damage"},
         {re(R"(^this skill inflicts (fire|cold|lightning) infiltration upon dealing damage$)"), "inflicts $1 infiltration when this skill hits"},

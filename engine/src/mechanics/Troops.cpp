@@ -163,7 +163,7 @@ void CalcContext::troopUses() {
 // Back-to-back Enhanced procs share a use (dummy clips, 2026-11-04): k in a row land the hits of k + 1 uses, so a proc
 // lands its hits less a use's for the chance that the one before it was Enhanced too. ASSUMED for Thunderlight Arrow.
 double CalcContext::useHits(const MainSkill::MinionSkill& ms) {
-    return ms.enhanced ? ms.hits - enhancedChance * ms.sharedHits : ms.hits;
+    return ms.enhanced ? (ms.hits - enhancedChance * ms.sharedHits) * magusCastings : ms.hits;
 }
 
 double CalcContext::useRolls(const MainSkill::MinionSkill& ms) {

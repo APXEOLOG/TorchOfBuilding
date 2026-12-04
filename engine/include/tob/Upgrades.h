@@ -6,6 +6,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include "tob/Tags.h"
+
 namespace tob {
 
 struct GameData;
@@ -45,8 +47,20 @@ std::vector<StatWeight> statWeights(const GameData& data, const nlohmann::json& 
 // Channeled Skills or Attack Skills." Unknown when the card says something the reader does not understand
 // ("Supports skills that hit enemies"), so callers only refuse on DoesNotFit.
 enum class SupportFit { Fits, DoesNotFit, Unknown };
+// `alongside`: the skill's other supports. One that gives or takes a tag ("The supported skill now has the Projectile
+// tag", "Removes the Area tag from the supported skill") changes what the rest can support (owner, 2026-12-04:
+// Whirlwind takes Wind Projectiles only with Whirling Blade on).
 SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill, const std::string& support,
-                       std::string* reason = nullptr);
+                       std::string* reason = nullptr, const std::vector<std::string>& alongside = {});
+
+// The tags a support card gives its skill and takes from it: "The supported skill now has / has / gains the X tag",
+// "... becomes an Empower / a Channeled Skill", "Removes the X tag from the supported skill". Tags the engine has no
+// name for (Hit, Damage Over Time) are left out.
+struct TagChange {
+    TagMask add = 0;
+    TagMask remove = 0;
+};
+TagChange supportTagChange(const nlohmann::json& supportCard);
 
 // A skill and its Precise version are one skill for what can be on together (owner, 2026-11-22: Precise: Focus Buff and
 // Focus Buff, Precise: Cruelty and Cruelty): the looseKey of the name without its "Precise: " ("Precise " when the rest

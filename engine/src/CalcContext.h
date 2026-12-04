@@ -462,7 +462,7 @@ struct CalcContext {
     void trueFlame();
     double frostbiteEffect(const EvalContext& c);
     double groupSum(std::string_view stat, const std::string& group);
-    double ailmentRollFactor(const std::string& ailment, double critChance);
+    double ailmentRollFactor(const std::string& ailment, double hitCritChance);
     double rampAverage(double rampTime);
     void addAilments(double hitsPerSec, double flatAddedAvg, double shotgunShare = 1.0);
     void addDeterioration(double erosionHitDps, double hitRate);
@@ -591,6 +591,7 @@ struct CalcContext {
     double softStorm{};
     double worldWithin = 0.0;
     double enhancedChance{};
+    double magusCastings = 1.0;   // the Fire Magus' castings an Enhanced cast makes, on average (Double/Triple Casting)
     double ultimateBonus = 0.0;
     void magusTraits();
     void magusNourishment();

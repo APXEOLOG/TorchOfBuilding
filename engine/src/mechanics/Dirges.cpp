@@ -8,6 +8,8 @@ namespace tob::calc {
 // Prophet's Dirge: "+20 to Max Frostbite Rating for each damage type among Physical/Elemental/Erosion dealt
 // recently": the kinds the main skill's hits deal (its weapons' or its own type, flat added damage, conversions and
 // damage gained as another type). Config "damage types dealt" sets it. ASSUMED: only the main skill's hits count.
+// Elemental Conversion and Elemental Impact (owner, 2026-12-04) read the same types: "non-physical damage types dealt",
+// "elemental damage types dealt" and "<type> damage dealt" (0 or 1).
 void CalcContext::damageTypesDealt() {
     DamageByType dealt{};
     for (DamageType t : kAllDamageTypeList) {
@@ -20,14 +22,18 @@ void CalcContext::damageTypesDealt() {
             max += 1.0;
         dealt[index(t)] = {0.0, max};
     }
-    bool physical = false, elemental = false, erosion = false;
-    for (const DamagePortion& p : withGained(applyConversions(dealt, trinity > 0.0 ? std::vector<Conversion>{} : conversions))) {
-        if (p.damage.max <= 0.0) continue;
-        physical = physical || p.type == DamageType::Physical;
-        erosion = erosion || p.type == DamageType::Erosion;
-        elemental = elemental || (p.type != DamageType::Physical && p.type != DamageType::Erosion);
-    }
-    cfg.vars["damage types dealt"] = (physical ? 1.0 : 0.0) + (elemental ? 1.0 : 0.0) + (erosion ? 1.0 : 0.0);
+    std::array<bool, kAllDamageTypeList.size()> deals{};
+    for (const DamagePortion& p : withGained(applyConversions(dealt, trinity > 0.0 ? std::vector<Conversion>{} : conversions)))
+        if (p.damage.max > 0.0) deals[index(p.type)] = true;
+    const bool physical = deals[index(DamageType::Physical)], erosion = deals[index(DamageType::Erosion)];
+    const int elementalTypes = static_cast<int>(deals[index(DamageType::Fire)]) + static_cast<int>(deals[index(DamageType::Cold)]) +
+                               static_cast<int>(deals[index(DamageType::Lightning)]);
+    if (!cfg.var("damage types dealt"))
+        cfg.vars["damage types dealt"] = (physical ? 1.0 : 0.0) + (elementalTypes > 0 ? 1.0 : 0.0) + (erosion ? 1.0 : 0.0);
+    cfg.vars.try_emplace("elemental damage types dealt", static_cast<double>(elementalTypes));
+    cfg.vars.try_emplace("non-physical damage types dealt", static_cast<double>(elementalTypes + (erosion ? 1 : 0)));
+    for (DamageType t : kAllDamageTypeList)
+        cfg.vars.try_emplace(normalizeText(toString(t)) + " damage dealt", deals[index(t)] ? 1.0 : 0.0);
 }
 
 // Goddess of Knowledge's Dirge: "+2% additional damage per 3 points of your lowest attribute among Strength,

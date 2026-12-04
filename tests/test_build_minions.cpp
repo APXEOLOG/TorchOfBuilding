@@ -574,6 +574,27 @@ TEST_CASE("Spirit Magi deal their skills' damage (owner, 2026-11-04)") {
     }
     // Fire: Blazing Spin's Persistent damage for the 6 s of each cycle.
     CHECK(said(magus("Summon Fire Magus", 100.0), "Blazing Spin: 136% of Base Damage a second"));
+    // Double and Triple Casting (owner's clip, 2026-12-04: 3 to 6 hits a use): each back-to-back cast doubles on its chance
+    // and a double triples on its own, with no time added: 1 + 0.5 x 1.3 = 1.65 castings, so 1.7 x 1.65 hits a use.
+    {
+        const SkillDpsResult fire = magus("Summon Fire Magus", 200.0);
+        const SkillDpsResult doubled = magus("Summon Fire Magus", 200.0,
+            {"+20% double casting chance for Minions summoned by the supported skill",
+             "When a Minion summoned by the supported skill casts an Enhanced Skill, +30% chance to trigger double casting, which makes the skill generate 2 consecutive explosions",
+             "When triggering double casting, +30% chance to trigger triple casting"});
+        CHECK(said(doubled, "1.65 castings an Enhanced cast"));
+        CHECK(said(doubled, "2.8 hits a use"));
+        CHECK(doubled.castsPerSecond == Approx(fire.castsPerSecond));
+        CHECK(doubled.dps > fire.dps);
+        // Wicked Spirit, per casting landed (owner, 2026-12-04): 15 x (0.5 x 0.7 x 2 x 2 + 0.5 x 0.3 x 3 x 3) / 1.65 = +25%.
+        const SkillDpsResult wicked = magus("Summon Fire Magus", 200.0,
+            {"+20% double casting chance for Minions summoned by the supported skill",
+             "When a Minion summoned by the supported skill casts an Enhanced Skill, +30% chance to trigger double casting, which makes the skill generate 2 consecutive explosions",
+             "When triggering double casting, +30% chance to trigger triple casting",
+             "When a Minion summoned by the supported skill triggers double casting, the skill +15% additional Critical Strike Damage for each casting"});
+        CHECK(said(wicked, "Wicked Spirit: +25.0% additional Critical Strike Damage"));
+        CHECK(wicked.dps > doubled.dps);
+    }
 
     // In a Passive slot, ticked for Full DPS, it is one more part.
     nlohmann::json build = attackBuild(false, false);

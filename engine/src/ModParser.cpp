@@ -331,6 +331,8 @@ std::string canonicalVar(std::string v) {
     if (v.starts_with("ally affected") || v.starts_with("allies affected")) return "allies affected";
     // Prophet's Dirge: "for each damage type among Physical/Elemental/Erosion dealt recently" (SkillDps counts them).
     if (v == "damage type among physical/elemental/erosion dealt recently") return "damage types dealt";
+    // Elemental Conversion: "for each type of Non-Physical Damage dealt recently" (SkillDps counts them).
+    if (v == "type of non-physical damage dealt recently") return "non-physical damage types dealt";
     // Enemies around or affected right now ("for each enemy affected", "for each enemy within 8 m", "for every enemy in
     // Proximity"): an Elite counts as 5 (owner), set in SkillDps. Defeats, enemies with an ailment and the like are not
     // this count.

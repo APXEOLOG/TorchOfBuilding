@@ -92,6 +92,8 @@ const Row kRows[] = {
     {"metres from the dummy", "Distance to the enemy (m)", G::Enemy, K::Number, false, 0.5},
     {"not nearby the enemy", "Farther than 6 m (not Nearby)", G::Enemy, K::Flag},
     {"not in proximity of the enemy", "Farther than 4 m (not in Proximity)", G::Enemy, K::Flag},
+    {"enemy not at close range", "Farther than 3 m (close-range bonuses off)", G::Enemy, K::Flag},
+    {"enemy not at the center", "Not at the center of the skill's area", G::Enemy, K::Flag},
     {"distant", "Enemy is Distant", G::Enemy, K::Flag},
     {"enemy at low life", "Enemy on Low Life", G::Enemy, K::Flag},
     {"enemy at full life", "Enemy on full Life", G::Enemy, K::Flag},

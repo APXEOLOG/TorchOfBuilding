@@ -64,6 +64,17 @@ nlohmann::json& arrayAt(nlohmann::json& parent, const char* key) {
     return parent[key];
 }
 
+// The skill's supports outside slot `slot`: one that gives or takes a tag changes what the others can support
+// (tob::supportFits; owner, 2026-12-04: Whirling Blade lets Whirlwind take Wind Projectiles).
+std::vector<std::string> supportsAlongside(const nlohmann::json* skill, int slot) {
+    std::vector<std::string> out;
+    if (!skill || !skill->contains("supports") || !(*skill)["supports"].is_array()) return out;
+    const nlohmann::json& list = (*skill)["supports"];
+    for (int k = 0; k < static_cast<int>(list.size()); ++k)
+        if (k != slot && list[k].is_object()) out.push_back(list[k].value("name", ""));
+    return out;
+}
+
 // Picks a name from a list (type to filter); empty if cancelled.
 QString pickName(QWidget* parent, const QString& title, const QStringList& names) {
     bool ok = false;
@@ -497,6 +508,7 @@ QSpinBox* SkillsEditor::levelBox(std::function<nlohmann::json*()> entry) {
     connect(box, &QSpinBox::valueChanged, this, [this, entry](int level) {
         nlohmann::json* e = entry();
         if (updating_ || !e) return;
+        e->erase("level_guessed");   // the player set it: no longer the game-log import's guess
         if (level == kDefaultGemLevel) e->erase("level");
         else (*e)["level"] = level;
         emit changed();
@@ -1467,7 +1479,7 @@ void SkillsEditor::showModuleAffixes() {
 // The supports that can go in slot k (0-based) of the selected skill: Activation Mediums only in slot 1,
 // that skill's Magnificent supports only in slot 3 and its Noble supports only in slot 5, everything else
 // in any slot.
-QStringList SkillsEditor::supportsForSlot(int k, const QString& skill) const {
+QStringList SkillsEditor::supportsForSlot(int k, const QString& skill, const std::vector<std::string>& alongside) const {
     QStringList out;
     for (const QString& name : supportNames_) {
         const nlohmann::json* card = cardFor(skillData_, name.toStdString());
@@ -1475,7 +1487,8 @@ QStringList SkillsEditor::supportsForSlot(int k, const QString& skill) const {
         if (want && want != k + 1) continue;
         if (isCanvas(name.toStdString()) && !name.startsWith(skill + ":")) continue;
         // Supports whose card rules this skill out are not offered (one the build already has stays, see showSupports).
-        if (!skill.isEmpty() && tob::supportFits(skillData_, skill.toStdString(), name.toStdString()) == tob::SupportFit::DoesNotFit)
+        if (!skill.isEmpty() &&
+            tob::supportFits(skillData_, skill.toStdString(), name.toStdString(), nullptr, alongside) == tob::SupportFit::DoesNotFit)
             continue;
         out << name;
     }
@@ -1518,7 +1531,7 @@ void SkillsEditor::showSupports() {
         if (current == "(empty)" || k >= lastUsed || canRemoveSupport(k)) combo->addItem("(empty)");
         // A support the skill already has in another slot is not offered again, nor its Precise or plain version (owner,
         // 2026-11-22: they cannot be on together); emptying that slot brings them back.
-        QStringList offered = supportsForSlot(k, skillName);
+        QStringList offered = supportsForSlot(k, skillName, supportsAlongside(skill, k));
         if (skill) {
             const nlohmann::json& list = arrayAt(*skill, "supports");
             for (int j = 0; j < kSupportSlots && j < static_cast<int>(list.size()); ++j)
@@ -1576,7 +1589,8 @@ QString SkillsEditor::supportTooltip(int slot, const QString& name) {
     if (name == current) return "In this slot now: " + dpsText(base) + " DPS";
     if (name != "(empty)") {
         std::string why;
-        if (tob::supportFits(skillData_, skillName, name.toStdString(), &why) == tob::SupportFit::DoesNotFit)
+        if (tob::supportFits(skillData_, skillName, name.toStdString(), &why, supportsAlongside(skill, slot)) ==
+            tob::SupportFit::DoesNotFit)
             return "<b>" + name.toHtmlEscaped() + "</b> cannot support " + qs(skillName).toHtmlEscaped() + ": " +
                    qs(why).toHtmlEscaped() + ".";
     }
@@ -1596,7 +1610,8 @@ QString SkillsEditor::supportTooltip(int slot, const QString& name) {
             if (option == name && !std::isnan(change)) afterDps = base * (1.0 + change);
     QString tip = head + (current == "(empty)" ? QString() : " (replacing " + current.toHtmlEscaped() + ")") + ": " +
                   changeText(base, afterDps ? *afterDps : dpsOf_(after));
-    if (name != "(empty)" && tob::supportFits(skillData_, skillName, name.toStdString()) == tob::SupportFit::Unknown)
+    if (name != "(empty)" &&
+        tob::supportFits(skillData_, skillName, name.toStdString(), nullptr, supportsAlongside(skill, slot)) == tob::SupportFit::Unknown)
         tip += "<br><i>Its card's rule (" +
                qs(skillData_[name.toStdString()]["description"][0][0].get<std::string>()).toHtmlEscaped() +
                ") was not checked.</i>";
@@ -3258,7 +3273,9 @@ std::unique_ptr<SkillPicker> SkillsEditor::supportPicker(int slot) {
     for (const QString& name : supportNames_) {
         if (name == opened || onSkill.contains(tob::skillFamily(skillData_, name.toStdString()))) continue;
         if (isCanvas(name.toStdString()) && !name.startsWith(skillName + ":")) continue;
-        if (tob::supportFits(skillData_, skillName.toStdString(), name.toStdString()) == tob::SupportFit::DoesNotFit) continue;
+        if (tob::supportFits(skillData_, skillName.toStdString(), name.toStdString(), nullptr, supportsAlongside(skill, slot)) ==
+            tob::SupportFit::DoesNotFit)
+            continue;
         const auto c = change.find(name);
         options.push_back({name, c != change.end() ? c->second : std::numeric_limits<double>::quiet_NaN()});
     }

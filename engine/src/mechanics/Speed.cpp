@@ -134,8 +134,11 @@ void CalcContext::castRate() {
 // Freezing Point (owner, 2026-12-02): "The cooldown of the supported skill becomes 2 s", and with no casting action the
 // skill is used on that cooldown whatever its Cast Speed (otherwise its casts are capped by it). ASSUMED: Cooldown
 // Recovery Speed shortens it, as other skills' cooldowns, within the card's limits.
+// "+2 s to the cooldown of the supported skill" (Shadow Shot: Eradicate, owner 2026-12-04): added to the card's cooldown
+// or the one a support sets (none: the added seconds alone).
 void CalcContext::fixedCooldownCasts() {
-    const double set = base("SkillCooldownSet");
+    const double added = base("SkillCooldownAdd");
+    const double set = added > 0.0 ? std::max(base("SkillCooldownSet"), s.cardCooldown) + added : base("SkillCooldownSet");
     if (set <= 0.0) return;
     const double recovery = (1.0 + db.sum(ModType::Increased, {"CooldownRecoverySpeed"}, ctx) / 100.0) *
                             db.more({"CooldownRecoverySpeed"}, ctx);
