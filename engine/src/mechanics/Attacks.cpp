@@ -244,9 +244,13 @@ auto CalcContext::strike(bool log) -> Strike {
         st.elemental += common * ((1.0 - chance) * elemental + chance * elementalCrit) / static_cast<double>(weapons.size());
 
         // Attack Sentries (Einherjars): the weapons' attack speed is their base, sped up by Cast Frequency.
+        // Wrathful Vault's jumps take whole frames; the sheet shows the rate before them (Speed.cpp).
+        const double handRate = sentry ? 0.0 : std::min(kMaxActionsPerSecond, handAttackRate(handSpeedInc, speedMore));
+        const double jumps = jumpRate(handRate);
+        if (&w == &weapons.front()) jumpFrameScale = jumps > 0.0 && jumps != handRate ? handRate / jumps : 1.0;
         const double aps =
             sentry ? sentries * std::min(kMaxActionsPerSecond, weaponSpeed * sentryFrequency(hctx, handSpeedInc, speedMore))
-                   : std::min(kMaxActionsPerSecond, handAttackRate(handSpeedInc, speedMore)) * loopShare;
+                   : jumps * loopShare;
         if (log) {
             r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
             if (&w == &weapons.front()) r.critChance = chance;

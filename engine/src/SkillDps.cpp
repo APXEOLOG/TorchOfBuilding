@@ -1332,7 +1332,7 @@ static SkillDpsResult mainSkillDpsCycled(const BuildState& build);
 // The main skill not cast by hand, a Mobility skill that is (LoadContext::handMobilitySkill; owner, 2026-12-04): you cast
 // the Mobility skill all the time, at its own rate, and its casts trigger the main skill ("Triggers the Main Shadow Strike
 // Skill 2 time(s) when casting an Attack Mobility Skill": CalcContext::triggeredMainCasts); both skills' DPS. ASSUMED: each
-// jump is one cast at the skill's own attack rate (with the Mobility falloff, Speed.cpp); the Mobility skill is worked out as a Full DPS part is (Berserk's cycle
+// jump is one cast at the skill's own attack rate (with the Mobility falloff and Wrathful Vault's whole frames, Speed.cpp); the Mobility skill is worked out as a Full DPS part is (Berserk's cycle
 // is the main skill's only).
 static SkillDpsResult handMobilityDps(const BuildState& build) {
     const SkillDpsResult jumps = calculateMainSkillDps(*build.handMobility);

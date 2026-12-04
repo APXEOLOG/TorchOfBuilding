@@ -28,6 +28,14 @@ namespace tob::calc {
 //  - Rumbling Thunder: u 0.251 s, fixed 0.015 s. The owner's six sheets (1.83 /s weapon, +54% to +220%, additional up
 //    to 1.40): within 0.5%; its fixed part is the less certain (no high additional reading).
 // Whether u and the fixed part stay seconds on every weapon is ASSUMED (Wrathful Vault's held on two weapons).
+// Wrathful Vault's jumps take whole game frames (1/30 s), in bands of the sheet's rate (owner's twelve clips of
+// 2026-12-04/05, sheet 3.1 to 10.9 /s, read frame by frame; distance and Movement Speed change nothing). ASSUMED fit:
+//  - below 7.15 /s: ceil(30 x (0.082 + 0.817 / sheet)) frames (every clip's frames; 3.1 /s 11, 4.0 /s 9, 5.3 /s 8,
+//    6.0-6.85 /s 7, 7.0-7.12 /s 6);
+//  - 7.15 to 10.7 /s: 5 frames (clips 7.18-10.53 /s);
+//  - 10.7 to 16.4 /s: 4 frames (clip 10.92 /s; a player's table, Discord 2026-12-04, from 10.45-10.79 /s);
+//  - from 16.4 /s: 3 frames (that table, 16.0-16.9 /s; no clip).
+// The sheet keeps the sheet's rate.
 // Tests: tests/test_build_attacks.cpp; docs/mechanics/needs-dummy-testing.md.
 namespace {
 struct Falloff {
@@ -53,6 +61,14 @@ double fallenOffSpeed(double speed, double factor, double unhastened) {
 // Casts a second from attacks a second `rate` (the bonuses in) with `fixed` seconds added to each.
 double withFixedTime(double rate, double fixed) {
     return rate > 0.0 && fixed > 0.0 ? 1.0 / (1.0 / rate + fixed) : rate;
+}
+
+// Game frames a Wrathful Vault jump takes at the sheet's rate `sheet` (above).
+double vaultJumpFrames(double sheet) {
+    if (sheet >= 16.4) return 3.0;
+    if (sheet >= 10.7) return 4.0;
+    if (sheet >= 7.15) return 5.0;
+    return std::ceil(kFramesPerSecond * (0.082 + 0.817 / sheet) - 1e-9);
 }
 } // namespace
 
@@ -81,6 +97,11 @@ double CalcContext::increasedAttackSpeed(double speedInc) {
 double CalcContext::handAttackRate(double speedInc, double more) {
     const double rate = increasedAttackSpeed(speedInc) * more;
     return attackSpeedFallsOff() ? withFixedTime(rate, falloffOf(db, ctx).fixed) : rate;
+}
+
+double CalcContext::jumpRate(double sheetRate) {
+    if (sheetRate <= 0.0 || !attackSpeedFallsOff() || !db.flag("WrathfulVaultJump", ctx)) return sheetRate;
+    return kFramesPerSecond / vaultJumpFrames(sheetRate);
 }
 
 void CalcContext::attackSpeedFalloff() {
@@ -136,6 +157,7 @@ void CalcContext::mobilitySkills() {
                     db.more({attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx);
             if (fallsOff) speed = withFixedTime(speed, falloff.fixed);
             castTime = speed > 0.0 ? 1.0 / speed : 0.0;
+            if (fallsOff && speed > 0.0 && db.flag("WrathfulVaultJump", mctx)) castTime = vaultJumpFrames(speed) / kFramesPerSecond;
         }
         mobilityInterval = kRecentlySeconds;
         const bool byHand = mainCastByHand();
