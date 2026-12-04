@@ -3125,7 +3125,7 @@
 {"in":"Ice Lances:","inert":true,"ok":true}
 {"in":"Ice Sentry:","inert":true,"ok":true}
 {"in":"Icy Blade:","inert":true,"ok":true}
-{"in":"Icy Blades launched by the supported skill also deal damage to enemies hit by Thrust, and the Icy Blades have a 30% Shotgun Effect","mods":[{"stat":"ShotgunFalloff","type":"Base","value":30.0}],"ok":true}
+{"in":"Icy Blades launched by the supported skill also deal damage to enemies hit by Thrust, and the Icy Blades have a 30% Shotgun Effect","mods":[{"stat":"IcyBladesHitThrustTarget","type":"Flag","value":1.0},{"stat":"ShotgunFalloff","type":"Base","value":30.0}],"ok":true}
 {"in":"If only 1 Ring is equipped, the Main Skill is supported by a Lv. 10 Added Cold Damage","mods":[{"conditions":[{"atLeast":0.0,"flag":"only 1 ring equipped","negate":false,"var":""}],"group":"added cold damage","stat":"SupportMainSkill","type":"Base","value":10.0}],"ok":true}
 {"in":"If the Max Blessings Stacks are further increased when the max stacks of all Blessings are 0, converts the effects of their affixes into effects that increase Max Desecration Stacks. Desecration stacks up to 25 times","mods":[{"stat":"ExtremeDesecration","type":"Base","value":25.0}],"ok":true}
 {"in":"If the channeling of this skill stops at max channeled stacks, +3s duration for Sentries in this area.","inert":true,"ok":true}

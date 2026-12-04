@@ -127,7 +127,7 @@ bool isModelledStat(std::string_view stat) {
         "WhimsySignalSource", "WhimsySignalBase", "WhimsySignalEffect", "WhimsyEffect", "IngenuityOverload", "WhimsyEssenceRegen", "WhimsyEssenceRecovery",
         "WhimsyOnBurst", "WhimsyPerBurstCharges", "FlashWhimsyChance", "IngenuityKeepChance", "IngenuityRestoration", "HyperResonance", "ContingencyMachines",
         // Escapist: Blast Nova's bombs (owner, 2026-11-07).
-        "BombsPerThrow", "MaxBombs", "BombThrowRate", "AttackSpeedToBombSpeed", "BombThrowSpeed", "BombQuantityChance", "BombsAimed", "SpareBombs",
+        "BombsPerThrow", "MaxBombs", "BombThrowRate", "AttackSpeedToBombSpeed", "BombThrowSpeed", "BombQuantityChance", "BombsAimed", "IcyBladesHitThrustTarget", "SpareBombs",
         // Divineshot's magazine (owner, 2026-11-08; calculateUncapped).
         "ConsumesAmmo", "AutoReload", "MagazineCapacity", "ReloadTime", "ReloadQuantity", "ReloadSpeedFromSpeed", "ReloadSpeedPerProjectileSpeed",
         "ReloadQuantityPerProjectileSpeed", "MagazinePerQuantity", "SpecialAmmoChance", "SpecialAmmoChanceFromSpeed",

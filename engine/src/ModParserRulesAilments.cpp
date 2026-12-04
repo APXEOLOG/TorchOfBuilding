@@ -472,6 +472,7 @@ TOB_NOINLINE void addSkillCardAndDamageRules(std::vector<Rule>& r) {
     // the falloff coefficient, so later blades deal 70%.
     r.push_back(Rule{re(R"(^icy blade shotgun effect (\d+)%$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("IcyBladesHitThrustTarget", ModType::Flag, 1.0));
                          out.push_back(make("ShotgunFalloff", ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});

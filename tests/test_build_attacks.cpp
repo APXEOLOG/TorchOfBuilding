@@ -329,18 +329,28 @@ TEST_CASE("Shadow skills: Icy Blades, Double Thrusts, Recourse, Mirage, the foll
     // Owner, 2026-10-28.
     const SkillDpsResult strike = skillWith("Test Strike", {});
     const double plain = strike.hitDps;
-    // Frost Spike: the thrust and both Icy Blades hit. 30 Frostbite Rating: +10%; 60: a third blade, and +8% for it.
-    CHECK(skillWith("Test Frost Spike", {}).hitDps == Approx(plain * 3.0));
-    CHECK(skillWith("Test Frost Spike", {"+2 Projectile Quantity"}).hitDps == Approx(plain * 3.0));
-    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 30}}).hitDps == Approx(plain * 3.0 * 1.1));
-    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 60}}).hitDps == Approx(plain * 4.0 * 1.1 * 1.08));
+    // Frost Spike: the Icy Blades do not hit the thrust's target, so on the dummy only the thrust lands (owner,
+    // 2026-12-04, replacing "count them all"). 30 Frostbite Rating: +10%; 60: a third blade (not landing), and +8% for it.
+    CHECK(skillWith("Test Frost Spike", {}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Frost Spike", {"+2 Projectile Quantity"}).hitDps == Approx(plain));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 30}}).hitDps == Approx(plain * 1.1));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 60}}).hitDps == Approx(plain * 1.1 * 1.08));
+    // Config sets how many land (a pack): each a full hit.
     CHECK(skillWith("Test Frost Spike", {}, {{"icy blades hitting the dummy", 1}}).hitDps == Approx(plain * 2.0));
+    CHECK(skillWith("Test Frost Spike", {}, {{"icy blades hitting the dummy", 2}}).hitDps == Approx(plain * 3.0));
+    CHECK(skillWith("Test Frost Spike", {}, {{"frostbite rating", 60}, {"icy blades hitting the dummy", 3}}).hitDps ==
+          Approx(plain * 4.0 * 1.1 * 1.08));
     // Glaciate's Shotgun Effect: the second blade at 70%.
     CHECK(skillWith("Test Frost Spike", {"Icy Blades launched by the supported skill also deal damage to enemies hit by "
                                          "Thrust, and the Icy Blades have a 30% Shotgun Effect"}).hitDps ==
           Approx(plain * 2.7));
+    // Glaciate: all of them land, with Config at none only when set so.
+    CHECK(skillWith("Test Frost Spike", {"Icy Blades launched by the supported skill also deal damage to enemies hit by "
+                                         "Thrust, and the Icy Blades have a 30% Shotgun Effect"},
+                    {{"icy blades hitting the dummy", 0}}).hitDps == Approx(plain));
     // Shadows repeat the whole cast, blades included.
-    CHECK(skillWith("Test Frost Spike", {"+1 Shadow Quantity"}).hitDps == Approx(plain * 6.0));
+    CHECK(skillWith("Test Frost Spike", {"+1 Shadow Quantity"}).hitDps == Approx(plain * 2.0));
+    CHECK(skillWith("Test Frost Spike", {"+1 Shadow Quantity"}, {{"icy blades hitting the dummy", 2}}).hitDps == Approx(plain * 6.0));
     // Double Thrusts: two thrusts of 100% = one 200% strike.
     CHECK(skillWith("Test Thrusts", {}).hitDps == Approx(plain));
     // Recourse with 2 Shadows: 3 hits a cast, so every 11 casts one Shadow hit (average 1.3 / 2) deals +640%.

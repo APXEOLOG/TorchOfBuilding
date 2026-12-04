@@ -65,14 +65,18 @@ void CalcContext::projectileCount() {
         projectiles = std::clamp(*cap, 1.0, projectiles);
     }
     // Frost Spike (owner, 2026-10-28): its projectiles are the Icy Blades fired on each thrust hit, 2 plus the card's
-    // own +1 at 60 Frostbite Rating (bonuses add none). They do not hit the thrust's target, but all are counted as
-    // hitting (owner: packs); Config "icy blades hitting the dummy" lowers it. Later blades fall off only with a
-    // Shotgun Effect (Glaciate). The thrust stays one hit.
+    // own +1 at 60 Frostbite Rating (bonuses add none). They do not hit the thrust's target, so on the dummy none land
+    // (owner, 2026-12-04, Rehan Frost Spike clip: one number a thrust; this replaces counting them all, as for packs);
+    // with Glaciate they hit it too, all of them. Config "icy blades hitting the dummy" sets the count. Later blades
+    // fall off only with a Shotgun Effect (Glaciate). The thrust stays one hit.
     if (!s.projectiles.component.empty()) {
         const double own = std::max(0.0, base("OwnProjectileQuantity"));
         cfg.vars["own projectile quantity"] = own;
         fired = s.projectiles.base + own;
-        const double landing = std::clamp(cfg.varOr("icy blades hitting the dummy", fired), 0.0, fired);
+        // Fired on another part's hit (Frost Spike's thrust), not the hit itself (a plain shotgun card's own projectiles).
+        const bool offTarget = s.attackComponents.size() > 1 && s.projectiles.component != s.attackComponents.front().name &&
+                               !flagSet("IcyBladesHitThrustTarget");
+        const double landing = std::clamp(cfg.varOr("icy blades hitting the dummy", offTarget ? 0.0 : fired), 0.0, fired);
         const double later = shotgun ? (1.0 - falloffPct / 100.0) * db.more({"ShotgunSubsequent"}, ctx) : 1.0;
         partProjectileHits = landing < 1.0 ? landing : 1.0 + (landing - 1.0) * later;
         projectiles = 1.0;
