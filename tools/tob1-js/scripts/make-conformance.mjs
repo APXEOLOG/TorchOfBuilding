@@ -66,6 +66,15 @@ const emptyJ = json(EMPTY);
 const emptyZ = z9(emptyJ);
 const badAdler = Buffer.from(emptyZ);
 badAdler[badAdler.length - 1] ^= 0xff;
+// The tail after a bad checksum is the right checksum: a reader that reads the Adler-32 from the end of the input
+// instead of the end of the stream would accept it.
+const badAdlerTail = Buffer.concat([badAdler, emptyZ.subarray(emptyZ.length - 4)]);
+// A real build whose base64 is a whole number of 4-character groups, so one more character dangles.
+let DANGLING;
+for (let k = 0; !DANGLING; k++) {
+  const b = { ...MINIMAL, _comment: "x".repeat(k) };
+  if (code(b).slice(TAG.length).length % 4 === 0) DANGLING = b;
+}
 const BOMB = 16 * 1024 * 1024 + 1;
 const bombZ = z9(Buffer.alloc(BOMB, 0x20)); // 16 MiB + 1 spaces: valid JSON whitespace, but over the limit
 
@@ -121,6 +130,7 @@ const shareCodes = {
     reject("lowercase-tag", "The tag is case-sensitive.", "tob1:AAAADHjaq1bKS8xNVbJSqlCqBQAZxQPU", "not-tob1"),
     reject("bad-base64-chars", "Characters outside base64.", "TOB1:AAAA*DHjaq1bK$SlCqBQAZxQPU", "bad-base64"),
     kase("bad-base64-length", "4n+1 characters, which no encoder writes. Qt drops the dangling last character, leaving the spec example, which has no build field.", "TOB1:AAAADHjaq1bKS8xNVbJSqlCqBQAZxQPUA", { name: "x" }, "not-a-build", "accept"),
+    accept("bad-base64-length-build", "4n+1 characters around a real build: the dangling last character is dropped and the build opens in both modes (a strict reader still accepts a recognisable build after the trim).", code(DANGLING) + "A", DANGLING),
     reject("tag-only", "The tag with nothing after it.", "TOB1:", "too-short"),
     reject("too-short", "Three bytes: no room for the length and a stream.", "TOB1:AAAA", "too-short"),
     kase("declared-too-large", "A declared length of 4 GiB − 1, over the 16 MiB limit: strict readers refuse it before inflating; 0.10.0 takes it as a hint and opens the small JSON.", pack(0xffffffff, emptyZ), EMPTY, "too-large", "accept"),
@@ -129,6 +139,7 @@ const shareCodes = {
     reject("raw-deflate", "Deflate data without the zlib header and checksum.", pack(emptyJ.length, deflateRawSync(emptyJ)), "bad-zlib"),
     reject("truncated", "The stream cut in half.", pack(minJ.length, minZ.subarray(0, minZ.length >> 1)), "bad-zlib"),
     reject("bad-checksum", "A wrong Adler-32 checksum.", pack(emptyJ.length, badAdler), "bad-zlib"),
+    reject("bad-checksum-trailing", "A wrong Adler-32 followed by trailing bytes that end with the right one: the checksum is read where the stream ends, so the tail cannot stand in for it.", pack(emptyJ.length, badAdlerTail), "bad-zlib"),
     reject("bad-json", "Not JSON.", pack(6, z9(Buffer.from("{name:"))), "bad-json"),
     reject("bad-utf8", "Bytes that are not UTF-8.", pack(4, z9(Buffer.from([0x22, 0xff, 0xfe, 0x22]))), "bad-json"),
     reject("json-array", "A JSON array.", code([EMPTY]), "not-object"),

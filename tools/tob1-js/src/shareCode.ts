@@ -4,7 +4,7 @@
 // decode() never throws; encode() throws only for input JSON.stringify itself refuses.
 // Two reading modes: the default follows TorchOfBuilding's next version (strict); `compat: "0.10.0"` reads like
 // TorchOfBuilding 0.10.0 (Qt qUncompress: the declared length is only a hint, no build-field check).
-import { Unzlib, zlibSync } from "fflate";
+import { inflateSync, Unzlib, zlibSync } from "fflate";
 import type { Build } from "./types.js";
 
 /** The tag every TOB1 code starts with. */
@@ -164,17 +164,33 @@ const adler32 = (data: Uint8Array): number => {
   return ((b << 16) | a) >>> 0;
 };
 
-// fflate does not check the zlib stream's Adler-32, which zlib (and so TorchOfBuilding) does. The checksum sits
-// right after the deflate data, and trailing bytes may follow it, so look for it after the 2-byte header.
+// Whether `deflate` (raw deflate data) inflates completely to `len` bytes. fflate refuses data that runs out before
+// its final block ends, and ignores what follows it.
+const inflatesWhole = (deflate: Uint8Array, len: number): boolean => {
+  try {
+    return inflateSync(deflate, { out: new Uint8Array(len) }).length === len;
+  } catch {
+    return false;
+  }
+};
+
+// fflate does not check the zlib stream's Adler-32, which zlib (and so TorchOfBuilding) does. The checksum is the 4
+// bytes right after the deflate data, wherever trailing bytes follow: it is read there, never searched for, so a tail
+// cannot stand in for a wrong one. fflate does not say where the deflate data ends: it is the shortest prefix that
+// inflates completely (every shorter one runs out first), found by bisection.
 const hasChecksum = (data: Uint8Array, out: Uint8Array): boolean => {
-  const sum = adler32(out);
-  const b0 = sum >>> 24;
-  const b1 = (sum >>> 16) & 0xff;
-  const b2 = (sum >>> 8) & 0xff;
-  const b3 = sum & 0xff;
-  for (let i = data.length - 4; i >= 2; i--)
-    if (data[i] === b0 && data[i + 1] === b1 && data[i + 2] === b2 && data[i + 3] === b3) return true;
-  return false;
+  const deflate = data.subarray(2);
+  let lo = 1;
+  let hi = deflate.length;   // the whole input inflated (the caller saw the stream end)
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (inflatesWhole(deflate.subarray(0, mid), out.length)) hi = mid;
+    else lo = mid + 1;
+  }
+  const at = 2 + lo;
+  if (at + 4 > data.length) return false;
+  const stored = ((data[at]! << 24) | (data[at + 1]! << 16) | (data[at + 2]! << 8) | data[at + 3]!) >>> 0;
+  return stored === adler32(out);
 };
 
 // Inflate in small steps and stop as soon as the output passes `max`: a zlib bomb (a few KB that inflate to

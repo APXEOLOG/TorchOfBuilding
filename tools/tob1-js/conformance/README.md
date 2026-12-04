@@ -30,9 +30,9 @@ What the set covers:
 
 | Group | Cases |
 |---|---|
-| Accepted in both modes | the minimal build of build-format.md §15, an empty build, Unicode and a tool's own key, a wrapped code, `=` padding, trailing bytes, a level 1 stream |
+| Accepted in both modes | the minimal build of build-format.md §15, an empty build, Unicode and a tool's own key, a wrapped code, `=` padding, trailing bytes, a level 1 stream, a dangling base64 character around a real build |
 | Strict refuses, 0.10.0 accepts | the spec's example (no build field), the same with a dangling base64 character, declared length too small / too large / 0 / 4 GiB, trailing bytes with a wrong length, a code over 262,144 characters |
-| Refused in both | the standard base64 alphabet, empty, no tag, other tag, lowercase tag, bad base64 characters, tag only, too short, a zlib bomb (16 KB → 16 MiB + 1), not zlib, raw deflate, truncated stream, bad checksum, bad JSON, bad UTF-8, JSON array / string / number / null |
+| Refused in both | the standard base64 alphabet, empty, no tag, other tag, lowercase tag, bad base64 characters, tag only, too short, a zlib bomb (16 KB → 16 MiB + 1), not zlib, raw deflate, truncated stream, bad checksum, bad checksum followed by trailing bytes ending in the right one, bad JSON, bad UTF-8, JSON array / string / number / null |
 
 The `length-zero` case's 0.10.0 result is how this library reads a size hint of 0; it was not checked in
 TorchOfBuilding 0.10.0 itself.

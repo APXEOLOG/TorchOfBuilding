@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- **Fix:** the zlib Adler-32 is read from the 4 bytes right after the deflate data. 0.2.0 searched the whole input
+  for it, so a wrong checksum followed by trailing bytes that ended with the right one was accepted (zlib, and so
+  TorchOfBuilding, refuses it).
+- Conformance set: `bad-checksum-trailing` (that case) and `bad-base64-length-build` (a dangling base64 character
+  around a real build: accepted in both modes). Both suggested by another TOB1 tool's developer.
+
 ## 0.2.0 (unreleased)
 
 After review by TorchOfBuilding's developer:

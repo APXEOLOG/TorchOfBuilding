@@ -851,6 +851,87 @@
    }
   },
   {
+   "id": "bad-base64-length-build",
+   "description": "4n+1 characters around a real build: the dangling last character is dropped and the build opens in both modes (a strict reader still accepts a recognisable build after the trim).",
+   "code": "TOB1:AAACWnjabZHNSgQxEIRfZSjwZA7jLgrmJgoK6smDBxmGNumdCZt0hiSuyjLvLtn1D91LCJVU9Vf0FtmMHAj6RMGMlMgUTr3nDXvo81Yhr533GXqLQE6gcTmSk-bODWMRJwMUyBS3YeinLYQCH_zzmbioiS_TFFPJvw0X1rL9MTRXFGhgzEpevP9zdIdVhYly3oMcdsEVDvuxzu4aZx8LNO4r7Q2JhfoCenRl5LRxws3j_sE74WrG8Vl79B9V4XjRHjWXlEvzMDFbdHOnUMizfHZ9jpQsNK6jtZxzH1f9rcRXz3bnNzFV9k5Bot2NemrVQi277ht0t4Iaa6Ks3FC3wsLhvV4SZ5cLiWHoZatAKcTUT-N7doY89Om3JlF-6ct2Vlh5GvJ--IZSXfc8K_BbSdT_FD-pBZMr1dg8lOTW_FW_U-hNDIGlcr5h_gA3X8oKA",
+   "build": {
+    "schema": 1,
+    "character_level": 90,
+    "skills": {
+     "main": "Chain Lightning",
+     "active": [
+      {
+       "name": "Chain Lightning",
+       "level": 20,
+       "supports": [
+        {
+         "name": "Added Lightning Damage"
+        },
+        null,
+        null,
+        null,
+        null
+       ]
+      },
+      null,
+      null,
+      null,
+      null
+     ],
+     "passive": [
+      null,
+      null,
+      null,
+      null
+     ]
+    },
+    "items": [
+     {
+      "id": 1,
+      "slot": "Main Hand",
+      "name": "Withervine Wand",
+      "lines": [
+       "+60% Lightning Damage",
+       "+20% Cast Speed"
+      ]
+     }
+    ],
+    "talents": [
+     {
+      "board": "Goddess_of_Knowledge",
+      "core": [],
+      "nodes": [
+       [
+        0,
+        2,
+        3
+       ]
+      ],
+      "slot": "main"
+     }
+    ],
+    "config": {
+     "enemy": {
+      "resistance": 30,
+      "armor_physical": 50,
+      "armor_non_physical": 30
+     },
+     "flags": [],
+     "vars": {}
+    },
+    "extra_lines": [
+     "+10% Critical Strike Damage"
+    ],
+    "_comment": "x"
+   },
+   "strict": {
+    "expect": "accept"
+   },
+   "0.10.0": {
+    "expect": "accept"
+   }
+  },
+  {
    "id": "tag-only",
    "description": "The tag with nothing after it.",
    "code": "TOB1:",
@@ -949,6 +1030,19 @@
    "id": "bad-checksum",
    "description": "A wrong Adler-32 checksum.",
    "code": "TOB1:AAAAJHjaq1Yqzs7MySlWsqqu1VHKLEnNLVayio7VUUrOz0vLTAcJ1wIA6OUMYg",
+   "strict": {
+    "expect": "reject",
+    "error": "bad-zlib"
+   },
+   "0.10.0": {
+    "expect": "reject",
+    "error": "bad-zlib"
+   }
+  },
+  {
+   "id": "bad-checksum-trailing",
+   "description": "A wrong Adler-32 followed by trailing bytes that end with the right one: the checksum is read where the stream ends, so the tail cannot stand in for it.",
+   "code": "TOB1:AAAAJHjaq1Yqzs7MySlWsqqu1VHKLEnNLVayio7VUUrOz0vLTAcJ1wIA6OUMYujlDJ0",
    "strict": {
     "expect": "reject",
     "error": "bad-zlib"
