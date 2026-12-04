@@ -636,10 +636,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     shareLink->setObjectName("shareLink");
     shareLink->setToolTip("Upload this build to TLI Companion and get a short link to post (asks first)");
     shareLink->setVisible(buildlinks::enabled());
-    connect(shareLink, &QAction::triggered, this, [this] { if (loaded_) buildlinks::shareDialog(this, build_); });
+    connect(shareLink, &QAction::triggered, this, [this] { if (loaded_) buildlinks::shareDialog(this, sharecode::withReport(data_, build_, TOB_VERSION)); });
     connect(copyCode, &QAction::triggered, this, [this] {
         if (!loaded_) return;
-        const QString code = sharecode::encode(build_);
+        const QString code = sharecode::encode(sharecode::withReport(data_, build_, TOB_VERSION));   // with its DPS now
         QGuiApplication::clipboard()->setText(code);
         statusBar()->showMessage(QString("Share code copied (%1 characters)").arg(code.size()), 5000);
     });

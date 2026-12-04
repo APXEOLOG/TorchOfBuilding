@@ -101,6 +101,7 @@ each slate counts its own `lines` only. A build saved or shared by the app is al
 | `extra_lines` | string[] | yes | free modifier lines on the character, the Config tab's "Extra modifiers" |
 | `loadouts` | object | no | other variants of the build, §13 |
 | `dummy_tests` | array | no | the player's recorded dummy runs |
+| `reported` | object | no | only in share codes the app makes: its DPS for each loadout then ([share-code-format.md](share-code-format.md)); dropped on opening |
 | `_comment` | string | no | free text |
 
 Any other top-level field is carried along untouched (§14).

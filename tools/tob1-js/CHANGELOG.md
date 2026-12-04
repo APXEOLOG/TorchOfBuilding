@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Types: `Build.reported` (`Reported`, `ReportedLoadout`): the app's DPS for each loadout, which codes made by
+  TorchOfBuilding 0.11.2 on carry (docs/share-code-format.md). Decoding is unchanged.
+
 ## 0.2.1
 
 - **Fix:** the zlib Adler-32 is read from the 4 bytes right after the deflate data. 0.2.0 searched the whole input

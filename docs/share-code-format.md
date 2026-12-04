@@ -34,11 +34,37 @@ In detail:
   Codes outside these limits are refused. A decoder of your own should check the declared length before
   inflating and stop once the output passes it, as the Python decoder below does. The browser one checks the
   length only after inflating, since `DecompressionStream` runs to the end.
-- **JSON:** UTF-8 and always a JSON object. It is exactly the build file the app saves (`data/builds/*.json`),
-  with nothing added or removed. The app refuses a code whose object has none of a build's top-level fields
+- **JSON:** UTF-8 and always a JSON object. It is the build file the app saves (`data/builds/*.json`), plus
+  `reported` in codes the app makes (below). The app refuses a code whose object has none of a build's top-level fields
   (`skills`, `items`, `inventory`, `equipped`, `traits`, `hero`, `talents`, `pactspirits`, `slates`,
   `hero_memories`, `config`, `character_level`, `follower`, `loadouts`); a new, empty build holds `skills`,
   `items` and `config`. So the `{"name":"x"}` example below tests the packing only: the app would not open it.
+
+## The app's DPS: `reported`
+
+Codes the app makes (Copy share code, Share as link; 0.11.2 on) carry what the app showed for the build at that
+moment, so a site can show a shared build's DPS without running the engine:
+
+```json
+"reported": {
+  "app": "0.11.2-alpha",
+  "active": 0,
+  "loadouts": [
+    {"name": "Default", "main_skill": "Spectral Slash", "dps": 37300.5, "main_skill_dps": 37300.5},
+    {"name": "Loadout", "main_skill": "Frost Spike"}
+  ]
+}
+```
+
+- `loadouts`: one entry per loadout, in the build's order (`Default` alone for a build without loadouts);
+  `active` is the index of the one open when the code was made, the build's top-level fields.
+- `dps`: the app's headline number, Full DPS: the main skill plus the skills ticked "Full DPS" (equal to
+  `main_skill_dps` when none are). `main_skill_dps`: the main skill alone. Both are damage a second on the
+  build's Config (its enemy, buffs and conditions), as plain JSON numbers (`3.92e12` is 3.92T).
+- A loadout with no main skill, or whose calculation failed, has no `dps` or `main_skill_dps`.
+- The numbers are a snapshot: the app drops `reported` when it opens a code (it would go stale once edited),
+  and a code made by another tool, or by an app before 0.11.2, has none. A newer app version may give another
+  number for the same build.
 
 The build JSON's fields, which ones the calculation reads, and what a writer must fill in are in
 [build-format.md](build-format.md). Readers should ignore fields they do not know; a writer should keep any

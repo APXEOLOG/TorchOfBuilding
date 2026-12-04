@@ -321,5 +321,25 @@ export interface Build extends Open {
   extra_lines?: string[];
   loadouts?: Loadouts;
   dummy_tests?: unknown[];
+  /** Only in codes TorchOfBuilding makes (0.11.2 on): its DPS for each loadout then. */
+  reported?: Reported;
   _comment?: string;
+}
+
+/** What TorchOfBuilding showed for a shared build when the code was made (docs/share-code-format.md). */
+export interface Reported extends Open {
+  /** The app version, e.g. "0.11.2-alpha". */
+  app?: string;
+  /** Index in `loadouts` of the loadout open then: the build's top-level fields. */
+  active?: number;
+  loadouts?: ReportedLoadout[];
+}
+
+export interface ReportedLoadout extends Open {
+  name?: string;
+  main_skill?: string;
+  /** Full DPS: the main skill plus the skills ticked "Full DPS". Absent when there is no main skill or it failed. */
+  dps?: number;
+  /** The main skill alone. */
+  main_skill_dps?: number;
 }

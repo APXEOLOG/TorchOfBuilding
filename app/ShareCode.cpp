@@ -1,7 +1,14 @@
 #include "ShareCode.h"
 
+#include "tob/Build.h"
+#include "tob/GameData.h"
+#include "tob/Loadouts.h"
+#include "tob/SkillDps.h"
+
 #include <QByteArray>
 #include <QRegularExpression>
+
+#include <cmath>
 
 namespace sharecode {
 
@@ -32,7 +39,7 @@ QString encode(const nlohmann::json& build) {
     return QString(kTag) + QString::fromLatin1(packed.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
 }
 
-std::optional<nlohmann::json> decode(const QString& code) {
+std::optional<nlohmann::json> decode(const QString& code, bool keepReport) {
     QString c = code;
     c.remove(QRegularExpression("\\s"));
     if (!c.startsWith(kTag) || c.size() > kMaxCodeChars) return std::nullopt;
@@ -47,10 +54,39 @@ std::optional<nlohmann::json> decode(const QString& code) {
     try {
         nlohmann::json build = nlohmann::json::parse(text.toStdString());
         if (!build.is_object() || !isBuild(build)) return std::nullopt;
+        if (!keepReport) build.erase("reported");   // the sharer's numbers then, not this build's once edited
         return build;
     } catch (const std::exception&) {
         return std::nullopt;
     }
+}
+
+nlohmann::json withReport(const tob::GameData& data, const nlohmann::json& build, const std::string& appVersion) {
+    nlohmann::json shared = build;
+    shared.erase("reported");
+    nlohmann::json loadouts = nlohmann::json::array();
+    const std::vector<std::string> names = tob::loadoutNames(build);
+    for (int i = 0; i < static_cast<int>(names.size()); ++i) {
+        const nlohmann::json one = tob::loadoutBuild(build, i);
+        nlohmann::json entry = {{"name", names[static_cast<std::size_t>(i)]}};
+        const auto& skills = one.value("skills", nlohmann::json::object());
+        if (skills.is_object() && skills.value("main", nlohmann::json()).is_string()) entry["main_skill"] = skills["main"];
+        try {
+            const tob::BuildState state = tob::loadBuild(data, one);
+            if (!state.main.name.empty()) {
+                const tob::SkillDpsResult main = tob::calculateMainSkillDps(state);
+                const double full = tob::calculateFullDps(data, one, &main).dps;
+                if (std::isfinite(full) && std::isfinite(main.dps)) {
+                    entry["dps"] = full;
+                    entry["main_skill_dps"] = main.dps;
+                }
+            }
+        } catch (const std::exception&) {   // no numbers for this loadout
+        }
+        loadouts.push_back(std::move(entry));
+    }
+    shared["reported"] = {{"app", appVersion}, {"active", tob::activeLoadout(build)}, {"loadouts", std::move(loadouts)}};
+    return shared;
 }
 
 } // namespace sharecode

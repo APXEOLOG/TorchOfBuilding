@@ -193,6 +193,21 @@ bool shareCodeNeedsBuildFields() {
 
 // A code whose 4-byte declared length is wrong (too short, too long, over 16 MB) is refused; so is one over 256K
 // characters. TLI Companion's reader refuses these too (2026-12-03).
+// A shared code carries the app's DPS for each loadout ("reported", for sites that show it); opening it drops them.
+bool shareCodeReports(const tob::GameData& game, const nlohmann::json& build) {
+    const QString code = sharecode::encode(sharecode::withReport(game, build, "check"));
+    const auto kept = sharecode::decode(code, true);
+    const auto opened = sharecode::decode(code);
+    if (!kept || !opened || *opened != build) return false;
+    const nlohmann::json& r = (*kept)["reported"];
+    const auto& list = r.value("loadouts", nlohmann::json::array());
+    const double dps = tob::buildDps(game, build);
+    std::printf("    share code report: %s\n", r.dump().c_str());
+    return r.value("app", "") == "check" && r.value("active", -1) == tob::activeLoadout(build) &&
+           list.size() == tob::loadoutNames(build).size() && !list.empty() &&
+           list[static_cast<std::size_t>(r.value("active", 0))].value("dps", 0.0) == dps && dps > 0.0;
+}
+
 bool shareCodeChecksLength() {
     const QString good = sharecode::encode({{"skills", nlohmann::json::object()}});
     const auto withLength = [&](quint32 n) {
@@ -2850,7 +2865,7 @@ int main(int argc, char* argv[]) {
         const auto back = sharecode::decode("  " + wrapped + "\n");
         std::printf("    share code: %lld characters (build file %zu)\n", static_cast<long long>(code.size()), myth.dump(1).size());
         check(code.startsWith("TOB1:") && back && *back == myth && !sharecode::decode("TOB1:not-a-build") &&
-                  !sharecode::decode("hello") && shareCodeNeedsBuildFields(),
+                  !sharecode::decode("hello") && shareCodeNeedsBuildFields() && shareCodeReports(game, myth),
               "share codes round-trip a build and refuse anything else (no build field, a wrong declared length, too long)");
     }
     {
