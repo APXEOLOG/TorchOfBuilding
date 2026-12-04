@@ -1,8 +1,8 @@
-"""Which skills each support can support, from the game's own rules in tli-dps-calc's tables.
+"""Which skills each support can support, from the rules in tli-dps-calc's tables.
 
-The game gives every skill a set of numeric tags and every support a rule over them: it supports a skill when the
-skill has every tag of one of its "needs" groups and every tag of none of its "excludes" groups. These are the game's
-files, stricter than the cards' text in places (Control Spell, "Supports Spell Skills", needs a spell that hits or
+Those tables give every skill a set of numeric tags and every support a rule over them: it supports a skill when the
+skill has every tag of one of its "needs" groups and every tag of none of its "excludes" groups. These rules are
+stricter than the cards' text in places (Control Spell, "Supports Spell Skills", needs a spell that hits or
 deals damage over time; Spell Tangle leaves Channeled skills out) and exact where the text is vague ("Supports skills
 that hit enemies"). tli-dps-calc's data (CC0, https://github.com/SheF1k/tli-dps-calc) has them: data/derived/
 skill-stones.json (each skill's tags and its game item ids, skills.json "id") and data/derived/supports.json (each

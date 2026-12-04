@@ -27,7 +27,7 @@ constexpr double kBaseBlockRatio = 30.0, kBaseMaxBlockRatio = 60.0, kBlockRatioC
 constexpr double kRegainCap = 30.0, kBaseRegainInterval = 0.5;   // tlidb Regain
 constexpr double kDefaultEnemyLevel = 90.0;
 
-// A monster's Accuracy at levels 1-90 (680 from 90 on): the game's monster table, from tli-dps-calc's CC0 game data
+// A monster's Accuracy at levels 1-90 (680 from 90 on): tli-dps-calc's monster table, from its CC0 data
 // (data/derived/npc-reference.json, https://github.com/SheF1k/tli-dps-calc; 2026-12-02). It spans tlidb's 130-680.
 constexpr std::array<double, 90> kMonsterAccuracy = {
     130, 140, 150, 160, 170, 180, 180, 180, 180, 200, 200, 200, 200, 220, 220, 220, 220, 250, 250, 250,

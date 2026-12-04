@@ -48,7 +48,7 @@ struct Variant {
 constexpr Variant kVariants[] = {{"1 Micro", 0, 1},  {"2 Micro", 0, 2},           {"3 Micro", 0, 3},  {"4 Micro", 0, 4},
                                  {"5 Micro", 0, 5},  {"1 Medium", 1, 0},          {"1 Medium + 1 Micro", 1, 1},
                                  {"2 Medium", 2, 0}, {"3 Medium", 3, 0},          {"1 Medium + 2 Micro", 1, 2}};
-// The slot's effect without an Undetermined Fate: one game stat with both lines (owner, 2026-12-03, from the game's
+// The slot's effect without an Undetermined Fate: one game stat with both lines (owner, 2026-12-03, from tli-dps-calc's
 // Pactspirit table, every Pactspirit with the slot: +6% damage and +6% Minion Damage; tlidb's template has both).
 const QStringList& defaultUndetermined() {
     static const QStringList lines{"+6% damage", "+6% Minion Damage"};

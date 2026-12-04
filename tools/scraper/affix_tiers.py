@@ -1,4 +1,4 @@
-"""Lower tiers of crafted gear affixes that tlidb lacks, from tli-dps-calc's game tables.
+"""Lower tiers of crafted gear affixes that tlidb lacks, from tli-dps-calc's tables.
 
 tlidb lists each gear type's affixes down to tier 7 at most, often less (a Scepter's Max Mana stops at tier 6). The
 game rolls more: a Scepter's Intelligence has tiers 0-12. A crafted affix's game id is its family * 100 + its tier
@@ -9,8 +9,8 @@ bases, matched to item_ids.json "bases").
 
 Its pools also hold affixes that cannot be crafted (owner, 2026-12-03: a Scepter's Dexterity and Intelligence), so
 only families tlidb lists for that gear type are taken, and only their tiers tlidb lacks. Each one's text is tlidb's
-tier 0 text with its numbers swapped (legendary_tiers.swap). The game's tiers past 7 do not all keep falling
-(Intelligence 7-12: 15-18, 12-14, 10-11, 13-16, 9-12, 5-8); they are kept as the game numbers them. No table gives
+tier 0 text with its numbers swapped (legendary_tiers.swap). The tiers past 7 do not all keep falling
+(Intelligence 7-12: 15-18, 12-14, 10-11, 13-16, 9-12, 5-8); they are kept as tli-dps-calc numbers them. No table gives
 their item level (ASSUMED): a tier tlidb has elsewhere takes that tier's usual level in tlidb (T1 86, ..., T6 40, T7
 1), the tiers past 7 level 1, so the Crafter offers them on every item. The game's crafting board ranges stop at T7
 (owner's screenshot, 2026-10-31: "+(28-180) Max Mana", T7 to T1), so the tiers past 7 carry "crafted": false: the

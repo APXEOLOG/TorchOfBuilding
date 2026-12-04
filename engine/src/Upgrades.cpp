@@ -166,7 +166,7 @@ bool anyGroup(const nlohmann::json& groups, const std::set<long long>& tags) {
     });
 }
 
-// The game's own rule (support_rules.json, put on the cards by GameData::load): the skill has every tag of one "needs"
+// The support's rule from tli-dps-calc's tables (support_rules.json, put on the cards by GameData::load): the skill has every tag of one "needs"
 // group and of no "excludes" group. Unknown when either card lacks its part.
 SupportFit fitFromGameRule(const nlohmann::json& skillCard, const nlohmann::json& supportCard) {
     const auto tagsIt = skillCard.find("game_tags");
@@ -228,8 +228,8 @@ SupportFit supportFits(const nlohmann::json& skillData, const std::string& skill
                        std::string* reason, const std::vector<std::string>& alongside) {
     if (!skillData.contains(skill) || !skillData.contains(support)) return SupportFit::Unknown;
     const nlohmann::json& original = skillData[skill];
-    // Tags the skill's other supports give or take: the card as they leave it. The game's tag ids for a given tag are
-    // not known, so with a change the card's text decides (its tags read by name).
+    // Tags the skill's other supports give or take: the card as they leave it. The rules' numeric tag ids for a given tag
+    // are not known, so with a change the card's text decides (its tags read by name).
     TagChange change;
     for (const std::string& other : alongside)
         if (other != support && skillData.contains(other)) {

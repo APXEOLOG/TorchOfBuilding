@@ -1,5 +1,5 @@
 {
-  "_note": "Lower tiers of legendary lines that tlidb leaves out: line id (legendaries.json) -> [tier 2 text, tier 3 text]. Tier 1 is the line's normal text, tier 0 its corroded one. Made by tools/scraper/legendary_tiers.py from tli-dps-calc's game tables (CC0, https://github.com/SheF1k/tli-dps-calc), text from the normal line.",
+  "_note": "Lower tiers of legendary lines that tlidb leaves out: line id (legendaries.json) -> [tier 2 text, tier 3 text]. Tier 1 is the line's normal text, tier 0 its corroded one. Made by tools/scraper/legendary_tiers.py from tli-dps-calc's tables (CC0, https://github.com/SheF1k/tli-dps-calc), text from the normal line.",
   "5121011": ["+(60–90)% Gear Physical Damage"],
   "5123031": ["+(100–130)% Gear Physical Damage"],
   "5126024": ["+14% Fire Damage"],

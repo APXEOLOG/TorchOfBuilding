@@ -1,4 +1,4 @@
-"""Lower tiers of legendary lines, from tli-dps-calc's game tables.
+"""Lower tiers of legendary lines, from tli-dps-calc's tables.
 
 A legendary line's game id is its line id (legendaries.json "id") * 10 + its tier: 0 corroded, 1 the normal line
 tlidb shows, 2 and 3 the lower versions lower-level legendaries roll (owner, 2026-11-04: a tier 2 Cry of Divinity
@@ -119,7 +119,7 @@ def main(derived: str) -> None:
     target = ROOT / "data/json/legendary_tiers.json"
     note = ("Lower tiers of legendary lines that tlidb leaves out: line id (legendaries.json) -> [tier 2 text, tier 3 "
             "text]. Tier 1 is the line's normal text, tier 0 its corroded one. Made by tools/scraper/legendary_tiers.py "
-            "from tli-dps-calc's game tables (CC0, https://github.com/SheF1k/tli-dps-calc), text from the normal line.")
+            "from tli-dps-calc's tables (CC0, https://github.com/SheF1k/tli-dps-calc), text from the normal line.")
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in out.items())
     target.write_text("{\n  \"_note\": " + json.dumps(note) + ",\n" + body + "\n}\n", encoding="utf-8")
     print(f"wrote {target} ({len(out)} lines)")

@@ -1,5 +1,5 @@
 {
-  "_note": "Hero Memory base stat values: per tlidb base stat text, per rarity (Normal .. Ultimate), the value at memory level 1 .. the rarity's cap. From tli-dps-calc's game tables (CC0, https://github.com/SheF1k/tli-dps-calc), made by tools/scraper/memory_base_stats.py. The Hero tab rounds them to whole numbers, as the game shows them.",
+  "_note": "Hero Memory base stat values: per tlidb base stat text, per rarity (Normal .. Ultimate), the value at memory level 1 .. the rarity's cap. From tli-dps-calc's tables (CC0, https://github.com/SheF1k/tli-dps-calc), made by tools/scraper/memory_base_stats.py. The Hero tab rounds them to whole numbers, as the game shows them.",
   "+90 Strength": [
     [10, 12, 14, 17, 19, 21, 23, 26, 28, 30],
     [17, 19, 20, 22, 24, 26, 27, 29, 31, 33, 34, 36, 38, 40, 41, 43, 45, 47, 48, 50],

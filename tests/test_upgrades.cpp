@@ -134,12 +134,12 @@ TEST_CASE("Support fit is read from the support card's text") {
     CHECK(supportFits(skills, "Summon Thunder Magus", "Target Projection") != SupportFit::DoesNotFit);
 }
 
-// The game's own rules (support_rules.json) decide before the card's text (owner, 2026-12-03).
-TEST_CASE("Support fit follows the game's support rules") {
+// The rules in support_rules.json (tli-dps-calc's tables) decide before the card's text (owner, 2026-12-03).
+TEST_CASE("Support fit follows support_rules.json") {
     const nlohmann::json& skills = gameData().skills;
     REQUIRE(skills["Ailment Termination"].contains("support_rule"));
     REQUIRE(skills["Homing Frost Bolt"].contains("game_tags"));
-    // "Supports skills that hit enemies": the text cannot say, the game's rule can.
+    // "Supports skills that hit enemies": the text cannot say, the rule can.
     CHECK(supportFits(skills, "Homing Frost Bolt", "Ailment Termination") == SupportFit::Fits);
     CHECK(supportFits(skills, "Aim", "Ailment Termination") == SupportFit::DoesNotFit);
     // Stricter than the text: Control Spell's "Supports Spell Skills" needs a spell that hits or deals damage over time,

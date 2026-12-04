@@ -46,8 +46,8 @@ Game data
   game import reads them.
 - Lower tiers of crafted affixes that tlidb leaves out (mostly T8 to T12) show on the affix rows and come in with
   Import from game. The crafting board still offers T7 to T1, as in game.
-- Which supports fit which skills now follows the game's own rules.
-- Hero Memory base stats use the game's value for each level instead of a straight line between level 1 and the
+- Which supports fit which skills now follows the support rules in tli-dps-calc's tables.
+- Hero Memory base stats use tli-dps-calc's value for each level instead of a straight line between level 1 and the
   cap (most differ by 1 to 4).
 
 Damage

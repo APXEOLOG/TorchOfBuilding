@@ -1280,7 +1280,7 @@ std::vector<CraftDialog::Possible> CraftDialog::possibleAffixes(int slot, const 
             for (const auto* r : families[id]) {
                 const std::string rt = r->value("tier", "");
                 if (exact ? rt != tier : tierRank(rt) < 1) continue;
-                if (!r->value("crafted", true)) continue;   // the game's tiers past T7: not on the board
+                if (!r->value("crafted", true)) continue;   // affix_tiers.json's tiers past T7: not on the board
                 all.push_back(r);
                 if (r->value("level", 0) <= ilvl) craftable.push_back(r);
             }

@@ -1,6 +1,6 @@
-"""Hero Memory base stat values by rarity and level, from tli-dps-calc's game tables.
+"""Hero Memory base stat values by rarity and level, from tli-dps-calc's tables.
 
-tlidb lists one value per base stat (e.g. "+90 Strength"). The game's own table (tli-dps-calc's
+tlidb lists one value per base stat (e.g. "+90 Strength"). tli-dps-calc's table (its
 data/derived/memories.json, CC0: https://github.com/SheF1k/tli-dps-calc) has every rarity and level:
 groups 4031NNR (NN 01-15 the base stat: Origin 1-5, Discipline 6-10, Progress 11-15, in crafting.json's
 "Base Stats" order; R the rarity 1 Normal .. 5 Ultimate), and a tier per level, tier = 51 - memory level
@@ -29,7 +29,7 @@ def main(source: str) -> None:
             if str(tier["id"]).startswith("4031") and tier["ranges"]:
                 values[(tier["group"], tier["tier"])] = tier["ranges"][0][0]
     out = {"_note": "Hero Memory base stat values: per tlidb base stat text, per rarity (Normal .. Ultimate), the value at "
-                    "memory level 1 .. the rarity's cap. From tli-dps-calc's game tables (CC0, "
+                    "memory level 1 .. the rarity's cap. From tli-dps-calc's tables (CC0, "
                     "https://github.com/SheF1k/tli-dps-calc), made by tools/scraper/memory_base_stats.py. The Hero tab "
                     "rounds them to whole numbers, as the game shows them."}
     for t, memory_type in enumerate(TYPES):

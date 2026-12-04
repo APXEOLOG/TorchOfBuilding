@@ -186,7 +186,7 @@ TEST_CASE("Defences: Armor, Evasion, resistances and Block by the tlidb manual's
     CHECK(evasion.evadeChance ==
           Approx(1.0 - 680 * 1.15 / (680 + 0.5 * std::pow((2 * 99 + 1000) * 1.5, 0.75))));
     CHECK(run({"+100000000 Evasion"}).evadeChance == Approx(0.75));
-    // The default Accuracy follows the enemy level (the game's monster table, 2026-12-02): 600 at 80, 130 at 1, 680
+    // The default Accuracy follows the enemy level (tli-dps-calc's monster table, 2026-12-02): 600 at 80, 130 at 1, 680
     // from 90 on; a set "enemy accuracy" wins.
     auto evadeAgainst = [](double accuracy, double evasion) {
         return 1.0 - accuracy * 1.15 / (accuracy + 0.5 * std::pow(evasion, 0.75));

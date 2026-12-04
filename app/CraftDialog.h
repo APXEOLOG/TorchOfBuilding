@@ -35,7 +35,7 @@ void addLegendaryTiers(nlohmann::json& legendaries, const nlohmann::json& tiers)
 // A legendary line's text at a tier: 0 its corroded text, 1 its normal one, 2 and 3 its lower ones ("lower"); the
 // normal text when the line has no such tier.
 std::string legendaryLineText(const nlohmann::json& line, int tier);
-// Adds affix_tiers.json's rows (tools/scraper/affix_tiers.py: the game's tiers of crafted affixes that tlidb lacks, e.g.
+// Adds affix_tiers.json's rows (tools/scraper/affix_tiers.py: tli-dps-calc's tiers of crafted affixes that tlidb lacks, e.g.
 // a Scepter's Intelligence T8-T12) to gear_types.json's prefixes and suffixes, by gear type. Rows with "crafted": false
 // (the tiers past T7) stay off the crafting board's ranges and Tier: list.
 void addAffixTiers(nlohmann::json& gearTypes, const nlohmann::json& tiers);
