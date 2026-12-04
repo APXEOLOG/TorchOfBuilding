@@ -514,8 +514,28 @@ void checkCutOffLevels(const std::function<gamelog::Character(const std::string&
     check(read.value("level", 0) == 2 && !read.contains("level_guessed"), "the same log with the matching instance id reads level 2, unmarked");
 }
 
+// Still Attack has no Cooldown or Duration bonus: the import sets, flags and notes none (owner, 2026-12-04).
+void checkMediumWithoutBonus(const std::function<gamelog::Character(const std::string&)>& import) {
+    const gamelog::Character still = import(
+        "ItemChange@ Add Id=7143_aa BagNum=1 in PageId=-6 SlotId=1\n"
+        "ItemChange@ Add Id=8019_dd BagNum=1 in PageId=-6 SlotId=101\n"
+        "+dressSkillItems+1+Item+Level [20]\n"
+        "|               | |    +BaseId [8019]\n"
+        "|               | |    +Id [8019_dd]\n"
+        "|               | |    +Prefix+1+Id [771019000]\n"
+        "|               | |    |      | +DynArgs+1 [25.0]\n"
+        "|               | |    |      +2+Id [771019010]\n");
+    const nlohmann::json entry = still.skills.is_object() ? still.skills["active"][0]["supports"][0] : nlohmann::json();
+    bool asked = false;
+    for (const auto& n : still.skillNotes) asked = asked || (n.find("Still Attack") != std::string::npos && n.find("Duration") != std::string::npos);
+    check(entry.value("name", "") == "Activation Medium: Still Attack" && !entry.contains("_keep") && !entry.contains("bonus") &&
+              !entry.contains("_bonus") && !entry.contains("_cooldown_assumed") && !asked,
+          "a medium with no Cooldown/Duration bonus (Still Attack) gets no bonus question on import");
+}
+
 void checkInverseImport(std::string log, const std::function<gamelog::Character(const std::string&)>& import) {
     checkCutOffLevels(import);
+    checkMediumWithoutBonus(import);
     const gamelog::Character inverseChar = import(log);
     const nlohmann::json inversePage =
         inverseChar.talents.is_array() && inverseChar.talents.size() == 1 ? inverseChar.talents[0] : nlohmann::json();

@@ -989,9 +989,13 @@ nlohmann::json skillEntry(const SkillItem& s, const std::string& name, const nlo
             e["_keep"] = true;   // rolls not read: the build's own
         } else {
             e["line_tiers"] = lineTiers;
-            if (bonus.empty()) e["_bonus"] = true;
-            e["bonus"] = bonus.empty() ? "cooldown" : bonus;
-            if (bonus == "cooldown") e["_cooldown_assumed"] = true;
+            // Only a medium with a "<Cooldown Recovery Speed or Duration Bonus>" choice has a bonus to ask about.
+            const bool hasBonus = std::ranges::any_of(groups, [](const tob::MediumGroup& g) { return g.key == "bonus"; });
+            if (hasBonus) {
+                if (bonus.empty()) e["_bonus"] = true;
+                e["bonus"] = bonus.empty() ? "cooldown" : bonus;
+                if (bonus == "cooldown") e["_cooldown_assumed"] = true;
+            }
             nlohmann::json values = nlohmann::json::array();
             for (const tob::MediumLine& l : tob::mediumTemplate(card, e)) {
                 const auto vs = groupValues.contains(l.group) ? fit(groupValues[l.group], l.text) : fit({}, l.text);
