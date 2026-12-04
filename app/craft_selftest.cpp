@@ -1348,6 +1348,50 @@ void checkGearBatchDelete(const CraftData& data, nlohmann::json mia) {
 }
 
 // Batch delete in the Slate Inventory: slates on the board are not in it, so never picked or deleted.
+// Prairie copying a Nether King's per-slate Brand (player report, 2026-12-04: Banishment with "+1% Max Elemental
+// Resistance" per adjacent Divinity Slate gave +6% in game, +3 its own and +3 the copy): the copy counts the Nether
+// King's touching slates, and the card shows it as one red node, not two.
+void checkSparksCopiesNetherKing(const CraftData& data) {
+    const std::string perSlate = "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +1% Max Elemental Resistance";
+    // Banishment's cells (3,5), (4,4), (5,3); Offspring 2 holds the Brand.
+    const nlohmann::json king = {{"name", "Nether King"}, {"kind", "netherking"}, {"slate", "Nether King's Divinity"},
+                                 {"shape", "Nether King"}, {"divinity", "Banishment"}, {"rotation", 0}, {"cell", {3, 5}},
+                                 {"fixed", nlohmann::json::array()}, {"branded", {"+9% damage", "+9% damage", perSlate}}};
+    auto one = [](int col, int row) {
+        return nlohmann::json{{"name", "Neighbour"}, {"kind", "custom"}, {"shape", "1x1"}, {"rotation", 0},
+                              {"cell", {col, row}}, {"lines", {"+1% damage"}}};
+    };
+    nlohmann::json build = {{"slates", {king, one(3, 4), one(2, 5)}}};
+    build["slates"].push_back({{"name", "Prairie"}, {"kind", "sparks"}, {"slate", "When Sparks Set the Prairie Ablaze"},
+                               {"side", "All"}, {"shape", "1x1"}, {"rotation", 0}, {"cell", {5, 2}}});   // above (5,3)
+    SlateEditor editor(data.slates);
+    editor.setBuild(&build);
+    const auto& slates = build["slates"];
+    const nlohmann::json expanded = {"When Banishment is active, for every 1 adjacent Divinity Slate, gains:",
+                                     "+3% Max Elemental Resistance"};
+    const auto own = slates[0].value("lines", nlohmann::json::array());
+    check(std::find(own.begin(), own.end(), "+3% Max Elemental Resistance") != own.end(),
+          "Banishment: +1% Max Elemental Resistance for each of its 3 touching slates");
+    check(slates[3].value("lines", nlohmann::json()) == expanded,
+          "Prairie's copy of a per-slate Brand counts the Nether King's touching slates (+3%, not +1%)");
+    const ItemCard card = editor.slateCard(3);
+    int rows = 0;
+    bool red = false;
+    for (const ItemCard::Row& r : card.rows)
+        if (r.text.contains("Max Elemental Resistance")) {
+            ++rows;
+            red = r.marker == QColor("#e8443a") && r.text.contains("adjacent Divinity Slate, gains:");
+        }
+    check(rows == 1 && red, "Prairie's card shows the copied Nether King Brand as one red node");
+
+    // A Brand for another Divinity is off on the Nether King, and so is its copy.
+    build["slates"][0]["branded"][2] = "When Judgment is active, for every 1 Divinity Slate along the connecting line, gain: | +3% Aura Effect";
+    editor.setBuild(&build);
+    check(slates[3].value("lines", nlohmann::json::array()).empty() &&
+              slates[3].value("inactive_lines", nlohmann::json::array()).size() == 2,
+          "a copied \"When Judgment is active\" Brand is off on a Banishment board");
+}
+
 void checkSlateBatchDelete(const CraftData& data) {
     nlohmann::json build = {{"slates", nlohmann::json::array()}};
     SlateEditor tab(data.slates);
@@ -1731,6 +1775,7 @@ void checkMiaEditors(const tob::GameData& game, const CraftData& data, const nlo
     checkCraftUndo(game, data, mia);
     checkGearBatchDelete(data, mia);
     checkSlateBatchDelete(data);
+    checkSparksCopiesNetherKing(data);
     checkSlateInventoryDps(game, data, mia);
     checkLoadoutBar(game, data, mia);
 }
