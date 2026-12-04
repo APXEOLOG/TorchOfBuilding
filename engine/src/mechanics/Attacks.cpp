@@ -246,7 +246,7 @@ auto CalcContext::strike(bool log) -> Strike {
         // Attack Sentries (Einherjars): the weapons' attack speed is their base, sped up by Cast Frequency.
         const double aps =
             sentry ? sentries * std::min(kMaxActionsPerSecond, weaponSpeed * sentryFrequency(hctx, handSpeedInc, speedMore))
-                   : std::min(kMaxActionsPerSecond, increasedAttackSpeed(handSpeedInc) * speedMore) * loopShare;
+                   : std::min(kMaxActionsPerSecond, handAttackRate(handSpeedInc, speedMore)) * loopShare;
         if (log) {
             r.breakdown.add("Attack", std::format("{}: {:.4g} per hit, {:.2f} attacks/s, {:.1f}% crit", w.slot, hit, aps, chance * 100.0));
             if (&w == &weapons.front()) r.critChance = chance;

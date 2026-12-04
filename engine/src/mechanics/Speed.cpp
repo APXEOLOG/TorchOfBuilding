@@ -18,14 +18,41 @@ namespace tob::calc {
 // additional bonuses shorten all of it (owner, 2026-11-25: the logged in-game speeds to every digit, 1.5 and 1.665 /s
 // weapons from -2% to +246%, and the six sheet shots of 2026-11-20 on a 1.35 /s weapon, within rounding). Soaring stops it.
 // Every Attack Mobility Skill falls off the same way (owner, 2026-12-04: Groundshaker with Wrathful Vault's Mobility
-// tag, "since it's a mobility skill").
+// tag, "since it's a mobility skill"), the ruled 0.1 s unless its movement has its own numbers below.
+// Wrathful Vault's jump and Rumbling Thunder's charge (owner, 2026-12-04, "add it"): the same curve with a longer part
+// the increased bonus does not shorten, plus a part no Attack Speed shortens: seconds a cast = (u + (1 / weapons' speed
+// - u) / increased) / additional + fixed. ASSUMED: fitted to in-game sheet readings, not a ruling.
+//  - Wrathful Vault: u 0.135 s, fixed 0.020 s. The owner's sheets (1.59 and 1.83 /s weapons, one and two hands, +4% to
+//    +220% increased, additional up to 1.40) and a player's panel readings (Discord, 2026-12-04, 2.04 /s weapon,
+//    additional up to 3.0, which shows the fixed part): within 0.5% bar the owner's slowest one-weapon sheets (1.2-1.8%).
+//  - Rumbling Thunder: u 0.251 s, fixed 0.015 s. The owner's six sheets (1.83 /s weapon, +54% to +220%, additional up
+//    to 1.40): within 0.5%; its fixed part is the less certain (no high additional reading).
+// Whether u and the fixed part stay seconds on every weapon is ASSUMED (Wrathful Vault's held on two weapons).
+// Tests: tests/test_build_attacks.cpp; docs/mechanics/needs-dummy-testing.md.
 namespace {
-constexpr double kUnhastened = 0.1;   // seconds of an attack the increased bonus does not shorten
+struct Falloff {
+    double unhastened;   // seconds of an attack the increased bonus does not shorten
+    double fixed;        // seconds a cast no Attack Speed shortens
+};
+constexpr Falloff kRuledFalloff{0.1, 0.0};
+constexpr Falloff kWrathfulVaultJump{0.135, 0.020};
+constexpr Falloff kRumblingThunderCharge{0.251, 0.015};
+
+Falloff falloffOf(const ModDB& db, const EvalContext& c) {
+    if (db.flag("WrathfulVaultJump", c)) return kWrathfulVaultJump;
+    if (db.flag("RumblingThunderCharge", c)) return kRumblingThunderCharge;
+    return kRuledFalloff;
+}
 
 // Attacks a second at `speed` (the weapons') with the increased bonus `factor` (1 + bonus), the Mobility falloff in.
-double fallenOffSpeed(double speed, double factor) {
+double fallenOffSpeed(double speed, double factor, double unhastened) {
     if (speed <= 0.0 || factor <= 0.0) return speed * factor;
-    return 1.0 / (kUnhastened + (1.0 / speed - kUnhastened) / factor);
+    return 1.0 / (unhastened + (1.0 / speed - unhastened) / factor);
+}
+
+// Casts a second from attacks a second `rate` (the bonuses in) with `fixed` seconds added to each.
+double withFixedTime(double rate, double fixed) {
+    return rate > 0.0 && fixed > 0.0 ? 1.0 / (1.0 / rate + fixed) : rate;
 }
 } // namespace
 
@@ -46,7 +73,14 @@ double CalcContext::weaponsSpeed() const {
 // Attacks a second with the increased bonus (in %), before the additional ones.
 double CalcContext::increasedAttackSpeed(double speedInc) {
     const double speed = weaponsSpeed(), factor = 1.0 + speedInc / 100.0;
-    return attackSpeedFallsOff() ? fallenOffSpeed(speed, factor) : speed * factor;
+    return attackSpeedFallsOff() ? fallenOffSpeed(speed, factor, falloffOf(db, ctx).unhastened) : speed * factor;
+}
+
+// Attacks a second by hand: the increased bonus (in %, falling off) and the additional ones (`more`), then the falloff's
+// fixed part.
+double CalcContext::handAttackRate(double speedInc, double more) {
+    const double rate = increasedAttackSpeed(speedInc) * more;
+    return attackSpeedFallsOff() ? withFixedTime(rate, falloffOf(db, ctx).fixed) : rate;
 }
 
 void CalcContext::attackSpeedFalloff() {
@@ -96,8 +130,11 @@ void CalcContext::mobilitySkills() {
             }
             const double factor = 1.0 + db.sum(ModType::Increased, {attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx) / 100.0;
             // An attack's increased bonus falls off (Attack Mobility Skill), unless the skill says it no longer does.
-            speed = (attack && !db.flag("NoAttackSpeedFalloff", mctx) ? fallenOffSpeed(speed, factor) : speed * factor) *
+            const bool fallsOff = attack && !db.flag("NoAttackSpeedFalloff", mctx);
+            const Falloff falloff = falloffOf(db, mctx);
+            speed = (fallsOff ? fallenOffSpeed(speed, factor, falloff.unhastened) : speed * factor) *
                     db.more({attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx);
+            if (fallsOff) speed = withFixedTime(speed, falloff.fixed);
             castTime = speed > 0.0 ? 1.0 / speed : 0.0;
         }
         mobilityInterval = kRecentlySeconds;

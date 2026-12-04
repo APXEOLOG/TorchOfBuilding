@@ -3644,7 +3644,7 @@
 {"error":"no matching pattern for 'this skill gains 5 charging progress on critical strike'","in":"This skill gains 5 Charging Progress on Critical Strike. Interval: 0.5 s (not affected by the effects of Elixir Skills)","interval":0.5,"ok":false}
 {"in":"This skill gains Demolisher Charge once every 4s.","mods":[{"stat":"DemolisherInterval","type":"Base","value":4.0}],"ok":true}
 {"in":"This skill gains an additional base effect: +8% additional damage taken by enemies within 15m when casting this skill. Stacks up to 2 times. Lasts for 8s","inert":true,"ok":true}
-{"in":"This skill gains the Mobility tag. Charges forward when casting this skill","inert":true,"ok":true}
+{"in":"This skill gains the Mobility tag. Charges forward when casting this skill","mods":[{"stat":"RumblingThunderCharge","type":"Flag","value":1.0}],"ok":true}
 {"in":"This skill inflicts Paralysis on hit","mods":[{"stat":"InflictParalysis","type":"Flag","value":1.0}],"ok":true}
 {"in":"This skill is guaranteed to land Critical Strikes","mods":[{"stat":"GuaranteedCrit","type":"Flag","value":1.0}],"ok":true}
 {"in":"This skill is guaranteed to land a Steep Strike","mods":[{"stat":"SteepStrikeChance","type":"Base","value":1000.0}],"ok":true}

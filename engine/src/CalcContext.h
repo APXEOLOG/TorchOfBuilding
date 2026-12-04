@@ -427,6 +427,7 @@ struct CalcContext {
     bool attackSpeedFallsOff();   // Gale Slash's Mobility falloff
     double weaponsSpeed() const;
     double increasedAttackSpeed(double speedInc);   // attacks a second before the additional bonuses
+    double handAttackRate(double speedInc, double more);   // attacks a second by hand, all bonuses and the falloff in
     double extraComboPoints(int starters);   // Attacks.cpp
     void windWake();
 

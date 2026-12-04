@@ -804,6 +804,50 @@ TEST_CASE("Mobility falloff: every Attack Mobility Skill falls off, as cast and 
     CHECK(run("Test Strike", {"+100% Attack Speed"}, true).hitDps == Approx(alone * (1.0 - cast / 4.0)));
 }
 
+TEST_CASE("Mobility falloff: Wrathful Vault's jump and Rumbling Thunder's charge against sheet readings (owner, 2026-12-04)") {
+    const char* vault = "The supported skill is now cast when jumping forward and creates fissures upon landing. The supported "
+                        "skill can no longer be triggered";
+    const char* charge = "This skill gains the Mobility tag. Charges forward when casting this skill";
+    // Test Leap (an Attack Mobility Skill) with one weapon of `weapon` /s, the increased and additional bonuses as read.
+    auto speed = [](const char* line, double weapon, double inc, double more) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Leap";
+        build["skills"]["active"][0]["name"] = "Test Leap";
+        build["items"][0]["lines"] = {"100 - 100 Physical Damage", "500 Critical Strike Rating", std::format("{} Attack Speed", weapon)};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {line, std::format("{:+}% Attack Speed", inc), std::format("{:+}% additional Attack Speed", more)}}});
+        return calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond;
+    };
+    // The curve: (u + (1 / weapon - u) / I) / A + fixed seconds.
+    auto model = [](double u, double fixed, double weapon, double inc, double more) {
+        return 1.0 / ((u + (1.0 / weapon - u) / (1.0 + inc / 100.0)) / (1.0 + more / 100.0) + fixed);
+    };
+    CHECK(speed(vault, 1.83, 175, 40) == Approx(model(0.135, 0.020, 1.83, 175, 40)));
+    CHECK(speed(charge, 1.83, 175, 40) == Approx(model(0.251, 0.015, 1.83, 175, 40)));
+    struct Reading {
+        double weapon, inc, more, shown;
+    };
+    // Wrathful Vault: the owner's one-weapon sheets (Wrathful Vault's 75% of 17% Movement Speed as 12.75% additional)
+    // and a player's panel readings (2.04 /s weapon, additional up to 201.5%). Within 2% (the slowest sheets 1.2-1.8%).
+    const Reading vaultReadings[] = {{1.59, 4, 4, 1.68},       {1.59, 52, 12.75, 2.37},   {1.59, 82, 12.75, 2.66},
+                                     {1.59, 106, 26, 3.16},    {1.59, 175, 30, 3.83},     {1.83, 175, 40, 4.49},
+                                     {1.83, 220, 40, 4.82},    {2.04, 413, 201.5, 11.45}, {2.04, 371, 195.6, 10.97},
+                                     {2.04, 371, 151.3, 9.61}, {2.04, 371, 97.5, 7.91}};
+    for (const auto& [weapon, inc, more, shown] : vaultReadings) {
+        CAPTURE(weapon, inc, more);
+        CHECK(std::abs(speed(vault, weapon, inc, more) / shown - 1.0) < 0.02);
+    }
+    // Rumbling Thunder: the owner's sheets on a 1.83 /s weapon, within 0.6%.
+    const Reading chargeReadings[] = {{1.83, 220, 40, 3.85}, {1.83, 189, 40, 3.74}, {1.83, 171, 40, 3.67},
+                                      {1.83, 129, 36, 3.39}, {1.83, 102, 36, 3.24}, {1.83, 54, 26, 2.73}};
+    for (const auto& [weapon, inc, more, shown] : chargeReadings) {
+        CAPTURE(weapon, inc, more);
+        CHECK(std::abs(speed(charge, weapon, inc, more) / shown - 1.0) < 0.006);
+    }
+    // Without either line, the ruled 0.1 s and nothing fixed.
+    CHECK(speed("+0% Attack Speed", 1.83, 175, 40) == Approx(model(0.1, 0.0, 1.83, 175, 40)));
+}
+
 TEST_CASE("Gale Slash: its attacks' parts are each rounded up to whole frames, as the owner's clips read (owner, 2026-11-25)") {
     // Gale Slash's card without its falloff (Soaring), at the sheet's Attack Speed, its increased part and Finisher Combo's
     // -15% on the Starters.

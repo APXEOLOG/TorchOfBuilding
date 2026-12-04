@@ -305,7 +305,6 @@ const std::vector<Re>& inertPatterns() {
            R"(^the projectiles launched by this skill are not affected by penetrate, jump, or return effects$|)"
            R"(^the projectile lasts for [\d.]+ ?s$|)"   // Star Stalker's own projectile
            R"(^[+-]?\d+ horizontal projectile penetrations?(?:\(s\))?$|)"
-           R"(^this skill gains the mobility tag\. charges forward when casting this skill$|)"
            R"(^if a shadow's first thrust inflicts trauma, the trauma inflicted by its second thrust will spread(?: to nearby enemies)?$|)"
            // The follower Frost Spike's description lines.
            R"(^fires \d+ icy blades on hit, dealing [\d-]+ attack cold damage$|^enemy frostbite rating increases this skill's damage and icy blade quantity$|)"
@@ -352,9 +351,6 @@ const std::vector<Re>& inertPatterns() {
            R"((?: wind blade quantity is not affected by projectile quantity bonuses)?$|)"
            R"(^becomes an? (?:empower|channeled) skill\.?$|)"
            R"(^removes the \w+ tag from the supported skill$)"),
-        // Groundshaker: Wrathful Vault: the jump is the skill's cast (as a Mobility skill, or all the time when the main
-        // skill is not cast by hand); the skill is never triggered by anything in the engine.
-        re(R"(^is now cast when jumping forward and creates fissures upon landing\. the supported skill can no longer be triggered$)"),
         // Psychic (owner, 2026-12-04): "+X% additional Damage Over Time against enemies with Max Affliction. Lasts for 4 s.
         // Only takes effect once on each enemy": up the first seconds against the one dummy, so off (it would count in a
         // Cold Start run only, which does not add it yet).

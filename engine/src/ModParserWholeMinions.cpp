@@ -318,6 +318,11 @@ TOB_NOINLINE void addTriggerAndTroopRules(std::vector<Rule>& r) {
     flagRule(R"(^this skill's attack speed bonus falls off at a rate equal to that of a normal mobility skill$)", "MobilityAttackSpeedFalloff");
     flagRule(R"(^the attack speed bonus provided by the supported skill no longer falls off$)", "NoAttackSpeedFalloff");
     flagRule(R"(^(?:the supported skill )?no longer deals additional damage based on attack speed bonus$)", "NoAttackSpeedDamage");
+    // Wrathful Vault's jump and Rumbling Thunder's charge: Attack Mobility casts with their own falloff (Speed.cpp
+    // mobilityFalloff).
+    flagRule(R"(^(?:the supported skill )?is now cast when jumping forward and creates fissures upon landing\. the supported skill can no longer be triggered$)",
+             "WrathfulVaultJump");
+    flagRule(R"(^(?:this skill )?gains the mobility tag\. charges forward when casting this skill$)", "RumblingThunderCharge");
     flagRule(R"(^after casting this skill's starter, gains 1 stack of wind wake for every 1 combo points?(?:\(s\))? gained from the starter$)",
              "WindWakeSource");
     r.push_back(Rule{re(R"(^the supported skill's combo finisher now deals an instance of damage again after a brief delay$)"),
