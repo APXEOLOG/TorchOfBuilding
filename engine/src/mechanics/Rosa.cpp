@@ -56,12 +56,13 @@ CalcContext::RealmMana CalcContext::realmMana(double start, double attacks, doub
     const bool freeBelow = flagSet("CostFreeBelowTenthMana");
     RealmMana out;
     if (attacks <= 0.0) return out;
-    double held = start, sum = 0.0, spent = 0.0, taken = 0.0, done = 0.0;
+    double held = start, sum = 0.0, spent = 0.0, taken = 0.0, done = 0.0, dip = 0.0;
     auto attack = [&](double h, double& paid, double& share, double& take) {
         paid = freeBelow && h < 0.1 - 1e-9 ? 0.0 : std::min(cost, h);
         share = pctMana / 100.0 * (h - paid);
         h -= paid + share;
         take = retained * (h >= 0.1 - 1e-9 ? 0.1 : 0.01);   // 1% while Mana is short: 10.1% after the first
+        dip = std::max(0.0, h - take);
         return std::clamp(h + restored - take, 0.0, 1.0);
     };
     std::vector<double> lastHeld, lastSpent, lastTaken;
@@ -72,7 +73,7 @@ CalcContext::RealmMana CalcContext::realmMana(double start, double attacks, doub
             const double next = attack(1.0, paid, share, take);
             if (held >= 1.0 && next >= 1.0) {
                 sum += left, spent += left * (paid + share), taken += left * take, done += left;
-                while (out.held.size() < kRealmAttacksKept && out.held.size() < attacks) out.held.push_back(1.0);
+                while (out.held.size() < kRealmAttacksKept && out.held.size() < attacks) out.held.push_back(1.0), out.dipped.push_back(dip);
                 break;
             }
             if (held < 1.0) {   // a long Realm with no costs: full for the rest
@@ -88,7 +89,7 @@ CalcContext::RealmMana CalcContext::realmMana(double start, double attacks, doub
         const double w = std::min(1.0, left);
         held = attack(held, paid, share, take);
         sum += held * w, spent += (paid + share) * w, taken += take * w, done += w;
-        if (out.held.size() < kRealmAttacksKept) out.held.push_back(held);
+        if (out.held.size() < kRealmAttacksKept) out.held.push_back(held), out.dipped.push_back(dip);
         if (done > 19000.0) lastHeld.push_back(held), lastSpent.push_back(paid + share), lastTaken.push_back(take);
     }
     out.share = done > 0.0 ? sum / done : 1.0;
@@ -189,20 +190,36 @@ CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
         spendPerAttack = realm.spentPerAttack * unsealed;
     }
     const auto toFloat = [](double v) { return static_cast<float>(v); };
+    // Realm's Mana at `into` s into it. An attack's spending (cost, % of current Mana, Mystic's take) shows on its cast and
+    // Realm's 15% a frame later (owner, 2026-12-05: in game the globe dips on the consume and refills almost at once).
+    // ASSUMED: one frame; display only, the damage reads Mana after the restore (the sheet's Full Mana lines hold).
+    const auto realmFrame = [&](double into) {
+        const auto k = static_cast<std::size_t>(std::floor(into * aps + 1e-9));   // Realm's attacks landed by then
+        if (k == 0) return mana;
+        if (realm.held.empty()) return realm.share * unsealed;   // no costs: Realm's attacks are not stepped
+        const std::size_t at = std::min(k, realm.held.size()) - 1;
+        const bool dipping = into - static_cast<double>(k) / aps < 1.0 / 30.0 - 1e-9;   // past the kept ones: the last
+        return (dipping && at < realm.dipped.size() ? realm.dipped[at] : realm.held[at]) * unsealed;
+    };
     if (drain <= 0.0) {
         // Realm never ends: its Mana settles; the frames run the Mystic phase, then Realm's first attacks, the last held.
+        // The Pts fill in the Mystic phase, then stay at max (the Dummy's Mercury Pts row; owner, 2026-12-05).
         c.realmSeconds = 1e9;
         c.averagePts = maxPts;
         realm = realmMana(start, 1e9, costShare, pctMana);
         c.realmMana = realm.share;
         c.consumedPerSecond = (realm.spentPerAttack + realm.takenPerAttack) * unsealed * aps;
         c.manaRepeats = false;
-        const double seconds = c.mysticSeconds + static_cast<double>(realm.held.size()) / aps;
-        for (std::size_t f = 0; f < static_cast<std::size_t>(std::ceil(seconds * 30.0)); ++f) {
+        // At least one Realm attack, then a second of Realm settled (its last attack's dip and restore), which the Dummy
+        // repeats (with no costs Realm's attacks are not stepped: its Mana is its average share).
+        const double seconds = c.mysticSeconds + static_cast<double>(std::max<std::size_t>(realm.held.size(), 1)) / aps;
+        c.manaTail = 30;
+        for (std::size_t f = 0; f <= static_cast<std::size_t>(std::ceil(seconds * 30.0)) + c.manaTail; ++f) {
             const double t = static_cast<double>(f) / 30.0;
             const auto k = static_cast<std::size_t>(std::floor((t < c.mysticSeconds ? t : t - c.mysticSeconds) * aps + 1e-9));
+            c.frames.push_back(t >= c.mysticSeconds ? toFloat(maxPts) : k == 0 ? 0.0f : toFloat(after[std::min(k, after.size()) - 1]));
             if (t < c.mysticSeconds) c.mana.push_back(toFloat(k == 0 ? unsealed : manaAfter[std::min(k, manaAfter.size()) - 1]));
-            else c.mana.push_back(toFloat(k == 0 || realm.held.empty() ? mana : realm.held[std::min(k, realm.held.size()) - 1] * unsealed));
+            else c.mana.push_back(toFloat(realmFrame(t - c.mysticSeconds)));
         }
         return c;
     }
@@ -224,8 +241,7 @@ CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
             c.mana.push_back(toFloat(k == 0 ? unsealed : manaAfter[std::min(k, manaAfter.size()) - 1]));
         } else {
             c.frames.push_back(toFloat(std::max(0.0, maxPts - drain * (t - c.mysticSeconds))));
-            const auto k = static_cast<std::size_t>(std::floor((t - c.mysticSeconds) * aps + 1e-9));
-            c.mana.push_back(toFloat(k == 0 || realm.held.empty() ? mana : realm.held[std::min(k, realm.held.size()) - 1] * unsealed));
+            c.mana.push_back(toFloat(realmFrame(t - c.mysticSeconds)));
         }
     }
     return c;
@@ -301,6 +317,7 @@ void CalcContext::mysticMercury() {
         r.manaCycle = cycle.mana;
         r.manaCycleRepeats = cycle.manaRepeats;
         r.manaCycleMysticFrames = static_cast<std::size_t>(std::ceil(cycle.mysticSeconds * 30.0));
+        r.manaCycleTail = cycle.manaTail;
     }
     if (const auto set = cfg.var("realm of mercury uptime")) realmShare = std::clamp(*set / 100.0, 0.0, 1.0);
     r.realmUptime = realmShare;

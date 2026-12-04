@@ -605,7 +605,7 @@ std::vector<double> dummyLife(const SkillDpsResult& r, double seconds) {
 }
 
 // Rosa's Mana cycle over the run (Rosa.cpp mercuryCycle), in step with the Mercury Pts row (owner, 2026-12-04: a Mana
-// cycle like the Life one). A cycle with no end (Realm never ends) runs once and holds its last frame.
+// cycle like the Life one). A cycle with no end (Realm never ends) runs once, then repeats its tail (Realm settled).
 std::vector<double> dummyMana(const SkillDpsResult& r, double seconds, bool coldStart, std::optional<std::size_t> into) {
     std::vector<double> out;
     const std::vector<float>& cycle = r.manaCycle;
@@ -615,7 +615,10 @@ std::vector<double> dummyMana(const SkillDpsResult& r, double seconds, bool cold
     out.reserve(frames);
     for (std::size_t f = 0; f < frames; ++f) {
         const std::size_t at = f + start;
-        out.push_back(r.manaCycleRepeats ? cycle[at % cycle.size()] : cycle[std::min(at, cycle.size() - 1)]);
+        const std::size_t tail = std::min(r.manaCycleTail, cycle.size());
+        if (r.manaCycleRepeats) out.push_back(cycle[at % cycle.size()]);
+        else if (at < cycle.size() || tail == 0) out.push_back(cycle[std::min(at, cycle.size() - 1)]);
+        else out.push_back(cycle[cycle.size() - tail + (at - (cycle.size() - tail)) % tail]);
     }
     return out;
 }
