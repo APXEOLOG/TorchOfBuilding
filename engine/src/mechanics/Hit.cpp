@@ -113,8 +113,8 @@ void CalcContext::damageRolls() {
 
 // Where the average damage roll sits in the range: n rolls keeping the best average n/(n+1) of it. Lucky rolls
 // twice (2/3), Very Lucky three times (tlidb hover: "Roll damage three times and take the most favorable result",
-// 3/4, and it replaces Lucky), Unlucky keeps the lower of two (1/3). ASSUMED: Unlucky cancels Lucky, as it does
-// for crits (owner), and cancels Very Lucky the same way.
+// 3/4, and it replaces Lucky), Unlucky keeps the lower of two (1/3). Unlucky cancels Lucky, as it does for crits
+// (owner); Very Lucky with Unlucky is Lucky (the game's manual 1000020920, TLI Toolkit's client data; owner, 2026-12-04).
 // Asked in the hit's context, so a line Lucky only for casts by Spell Burst counts there.
 // Extremity (No Gray Between): a hit deals its highest or lowest value, half each, so the rolls keep the better or worse
 // of those: 1/4 Unlucky, 3/4 Lucky. ASSUMED: 7/8 Very Lucky (three rolls). It is on Hit Damage only.
@@ -124,6 +124,7 @@ double CalcContext::rollShare(const EvalContext& c, bool hit) {
     const bool extreme = hit && db.flag("Extremity", c);
     auto rolls = [&](bool veryLucky) {
         auto share = [veryLucky, extreme](bool lucky, bool unlucky) {
+            if (veryLucky && unlucky) return extreme ? 3.0 / 4.0 : 2.0 / 3.0;   // Lucky
             if (lucky == unlucky) return 0.5;
             if (unlucky) return extreme ? 1.0 / 4.0 : 1.0 / 3.0;
             if (extreme) return veryLucky ? 7.0 / 8.0 : 3.0 / 4.0;

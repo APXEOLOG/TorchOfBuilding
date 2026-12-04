@@ -216,7 +216,8 @@ TEST_CASE("Blends and core talents: Very Lucky, Transition, Impermanence, two-ha
     const double spark = skillWith("Test Spark", {}).averageHit;
     CHECK(skillWith("Test Spark", {"[Thrice Lucky] Very Lucky Damage"}).averageHit == Approx(spark * 225.0 / 150.0));
     CHECK(skillWith("Test Spark", {"Very Lucky Damage", "Lucky Damage"}).averageHit == Approx(spark * 225.0 / 150.0));
-    CHECK(skillWith("Test Spark", {"Very Lucky Damage", "Unlucky Damage"}).averageHit == Approx(spark));   // ASSUMED
+    // Very Lucky with Unlucky is Lucky (game manual; owner, 2026-12-04): 0-300 averages 200.
+    CHECK(skillWith("Test Spark", {"Very Lucky Damage", "Unlucky Damage"}).averageHit == Approx(spark * 200.0 / 150.0));
     CHECK(skillWith("Test Ripple", {"Very Lucky Damage"}).dps == Approx(skillWith("Test Ripple", {}).dps * 1.25));
 
     // Transition: chance x bonus on average, +8% for each of its three lines.
