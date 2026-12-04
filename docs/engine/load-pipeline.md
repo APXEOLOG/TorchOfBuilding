@@ -43,6 +43,7 @@ BuildState fields compared bit for bit, at 17 digits).
 "after X (a, b)": this step reads a, b, which X wrote last. Worked out from the code with a script; what the helpers
 outside the steps read and write (`loadWeaponItem`, `loadTroops`, ...) is not all listed.
 
+- `filledValues` (Filled.cpp): reads only the build file; writes `b.filled` (nothing else reads it)
 - `readConfig` (Config.cpp): writes cfg
 - `weaponConditions` (Gear.cpp): writes Config "holding a one-handed weapon", "holding a shield", "holding a two-handed weapon", "off-hand slot empty", "only 1 ring equipped", "unique type of weapon equipped", "wielding a wand or tin staff"
 - `enemyConfig` (Config.cpp): writes b.enemy.armorNonPhysical, b.enemy.armorPhysical, b.enemy.resistance

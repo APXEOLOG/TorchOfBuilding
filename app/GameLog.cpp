@@ -1101,8 +1101,12 @@ nlohmann::json importSkills(const std::vector<SkillItem>& items, const nlohmann:
             continue;
         }
         const std::string& name = known->second;
-        if (s.level == 0 && !isCanvasName(name) && !skillData[name].contains("tiers")) unleveled.push_back(name);
+        const bool levelCut = s.level == 0 && !isCanvasName(name) && !skillData[name].contains("tiers");
+        if (levelCut) unleveled.push_back(name);
         nlohmann::json entry = skillEntry(s, name, skillData[name]);
+        // The level set to 20 is a guess: marked so it stays one in the saved build and its codes (the engine lists it in
+        // BuildState::filled); editing the level in the Skills tab drops the mark.
+        if (levelCut) entry["level_guessed"] = true;
         if (entry.value("_cooldown_assumed", false)) {
             entry.erase("_cooldown_assumed");
             notes.push_back(name + ": its bonus was read as Cooldown Recovery Speed (the first part of its affix id; only the second, "

@@ -1631,3 +1631,37 @@ TEST_CASE("A support that gives or takes a tag changes the skill's tags and its 
     CHECK(parseModLine("The supported skill becomes an Empower Skill").inert);
     CHECK_FALSE(parseModLine("The supported skill now has the Hit, Persistent, and Damage Over Time tags").ok);
 }
+
+// BuildState::filled (2026-12-04, for tools that show the engine's numbers): a skill or support with no level is worked
+// out at 20 exactly as "level": 20, so the report says which were filled in ("absent") and which the build marks as a
+// guess ("level_guessed": the game-log import's cut-off levels). Read levels and empty slots are not listed; the
+// numbers do not change.
+TEST_CASE("Filled-in skill levels are reported apart from read ones") {
+    auto build = [](const nlohmann::json& mainExtra, const nlohmann::json& support) {
+        nlohmann::json skill = {{"name", "Chain Lightning"}, {"supports", {support, nullptr, nullptr, nullptr, nullptr}}};
+        skill.update(mainExtra);
+        return nlohmann::json{{"skills", {{"main", "Chain Lightning"}, {"active", {skill, nullptr, {{"name", "Frost Spike"}, {"level", 21}}}}}}};
+    };
+    const nlohmann::json added = {{"name", "Added Lightning Damage"}};
+    const BuildState read = loadBuild(gameData(), build({{"level", 20}}, {{"name", "Added Lightning Damage"}, {"level", 20}}));
+    CHECK(read.filled.empty());
+
+    const BuildState absent = loadBuild(gameData(), build(nlohmann::json::object(), added));
+    REQUIRE(absent.filled.size() == 2);
+    CHECK(absent.filled[0].field == "skills.active[0].level");
+    CHECK(absent.filled[0].name == "Chain Lightning");
+    CHECK(absent.filled[0].used == "20");
+    CHECK(absent.filled[0].reason == "absent");
+    CHECK(absent.filled[1].field == "skills.active[0].supports[0].level");
+    CHECK(absent.filled[1].name == "Added Lightning Damage");
+
+    const BuildState guessed = loadBuild(gameData(), build({{"level_guessed", true}}, {{"name", "Added Lightning Damage"}, {"level", 20}, {"level_guessed", true}}));
+    REQUIRE(guessed.filled.size() == 2);
+    CHECK(guessed.filled[0].reason == "guessed");
+    CHECK(guessed.filled[1].reason == "guessed");
+    CHECK(guessed.filled[1].used == "20");
+
+    const double dps = calculateMainSkillDps(read).dps;
+    CHECK(calculateMainSkillDps(absent).dps == Approx(dps));
+    CHECK(calculateMainSkillDps(guessed).dps == Approx(dps));
+}

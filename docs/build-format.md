@@ -142,7 +142,15 @@ Any other top-level field is carried along untouched (§14).
 - `active` has 5 slots and `passive` 4; `null` is an empty slot. `main` is the name of the skill whose DPS is
   shown.
 - **`level`:** each skill and support has its own `level`, the gem level before "+X Skill Level" modifiers.
-  It defaults to 20, and the app allows 1-21. `fixed_level: true` stops level bonuses.
+  It defaults to 20, and the app allows 1-21. `fixed_level: true` stops level bonuses. The app leaves `level`
+  out when it is 20, so in a build it saved, a missing level is the player's 20.
+- **`level_guessed: true`:** the level was not read but guessed. The game-log import sets it on skills and supports
+  whose level the game's log cut off (it uses 20). Editing that level in the app removes it. It changes nothing in
+  the calculation.
+- **Values the engine filled in:** `loadBuild` lists them in `BuildState::filled`, each with its place in the build
+  JSON (`field`, e.g. `skills.active[0].supports[2].level`), the skill or support (`name`), the value it used
+  (`used`) and why (`reason`): `"absent"` (no value there) or `"guessed"` (marked `level_guessed`). A tool that
+  shows the engine's numbers can tell a read value from a default with it. Skill and support levels so far.
 - **Other skill fields:** `enabled` (passives), `granted_by` (the item that grants the skill), and
   `module_affixes` (Synthetic Troop Modules: affix names from `module_affixes.json`).
 

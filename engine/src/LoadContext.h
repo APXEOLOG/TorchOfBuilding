@@ -94,6 +94,9 @@ struct LoadContext {
     const nlohmann::json& build;   // the build file
     BuildState& b;   // the build being loaded: loadBuild's own, which it returns
 
+    // --- Filled.cpp -----------------------------------------------------------------------------------------
+    void filledValues();
+
     // --- Config.cpp -----------------------------------------------------------------------------------------
     nlohmann::json cfg;
     void readConfig();

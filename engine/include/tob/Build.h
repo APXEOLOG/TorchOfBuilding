@@ -231,6 +231,15 @@ struct CommandGains {
     std::vector<double> steps;
 };
 
+// A value the calculation filled in instead of reading it from the build (2026-12-04, for tools that show its numbers
+// and must tell a read value from a default). `field` is the value's place in the build JSON
+// ("skills.active[0].supports[2].level"), `name` the skill or support, `used` the value taken. `reason`: "absent" (the
+// build has no value there) or "guessed" (the build has one but marks it as a guess, e.g. a level the game's log cut
+// off on import: "level_guessed": true).
+struct FilledValue {
+    std::string field, name, used, reason;
+};
+
 struct BuildState {
     ModDB mods;
     Config config;
@@ -344,6 +353,7 @@ struct BuildState {
     };
     Enemy enemy;
     std::vector<LineReport> lines;
+    std::vector<FilledValue> filled;   // values filled in, not read (load/Filled.cpp)
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
     std::shared_ptr<const BuildState> coldPulse;

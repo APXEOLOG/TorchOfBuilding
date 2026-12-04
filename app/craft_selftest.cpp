@@ -493,7 +493,29 @@ void checkCanvasTierLines(const nlohmann::json& skillJson) {
 
 // A game-log Inverse Image: its slot, tempered effects and reflected talents; its affixes by family, whatever the tier
 // digit (Killer_Sage_forking, 2026-11-11: its Medium 63% came in under another id than the owner's).
+// A gem's level comes from its detail record, joined on the full instance id. A record under another instance id (the
+// TLI Toolkit dev's synthetic log, 2026-12-04) leaves the level unknown, as a log that cut it off does: the import sets
+// 20, notes it and marks it "level_guessed", which the engine reports in BuildState::filled. The matching id reads it.
+void checkCutOffLevels(const std::function<gamelog::Character(const std::string&)>& import) {
+    auto log = [](const std::string& detailId) {
+        return "ItemChange@ Add Id=7065_main BagNum=1 in PageId=-6 SlotId=1\n"
+               "ItemChange@ Add Id=7469_support BagNum=1 in PageId=-6 SlotId=101\n"
+               "+Item+BaseId [7065]\n     +Id [" + detailId + "]\n     +Level [2]\n"
+               "+Item+BaseId [7469]\n     +Id [7469_support]\n     +Level [1]\n";
+    };
+    const gamelog::Character other = import(log("7065_other")), matched = import(log("7065_main"));
+    const nlohmann::json lances = other.skills["active"][0], support = lances["supports"][0];
+    bool noted = false;
+    for (const auto& n : other.skillNotes) noted = noted || n.find("set to 20: Ice Lances") != std::string::npos;
+    check(lances.value("name", "") == "Ice Lances" && !lances.contains("level") && lances.value("level_guessed", false) && noted &&
+              support.value("name", "") == "Wind Projectiles" && support.value("level", 0) == 1 && !support.contains("level_guessed"),
+          "a gem whose level record is under another instance id is set to 20, noted and marked level_guessed");
+    const nlohmann::json read = matched.skills["active"][0];
+    check(read.value("level", 0) == 2 && !read.contains("level_guessed"), "the same log with the matching instance id reads level 2, unmarked");
+}
+
 void checkInverseImport(std::string log, const std::function<gamelog::Character(const std::string&)>& import) {
+    checkCutOffLevels(import);
     const gamelog::Character inverseChar = import(log);
     const nlohmann::json inversePage =
         inverseChar.talents.is_array() && inverseChar.talents.size() == 1 ? inverseChar.talents[0] : nlohmann::json();

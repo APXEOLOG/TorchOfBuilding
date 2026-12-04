@@ -226,6 +226,7 @@ using load::wornLegendary;
 // Loading a build (LoadContext.h): its steps in order, each in its source's file under load/. A step sees every
 // line and Config value the steps before it loaded (docs/engine/load-pipeline.md).
 void load::LoadContext::run() {
+    filledValues();   // Filled.cpp
     readConfig();   // Config.cpp
     weaponConditions();   // Gear.cpp
     enemyConfig();   // Config.cpp

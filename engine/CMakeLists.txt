@@ -64,6 +64,7 @@ add_library(tob_engine STATIC
     src/mechanics/Troops.cpp
     src/mechanics/Vendetta.cpp
     src/load/Config.cpp
+    src/load/Filled.cpp
     src/load/Follower.cpp
     src/load/Gear.cpp
     src/load/Hero.cpp
