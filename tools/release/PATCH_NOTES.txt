@@ -1,6 +1,39 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.11.3-alpha
+------------
+Damage
+- Rosa's Mana cycle: with Utmost Devotion, "Mana consumed recently" counts Mystic Mercury's Mana and the other
+  sources (skill costs, "Consumes X% of current Mana"), stepped attack by attack through the Mystic phase and Realm.
+- Wrathful Vault's jumps take whole frames: the DPS uses the jumps a second the game really does, and the Sheet
+  keeps the sheet's rate.
+- Judgment boosts Fallen Starlight's Mana consumed and its restore on Block.
+- Keen Intellect's "for every Active Defensive Skill equipped" lines count your equipped skills; "+1 Mana per
+  6 Intelligence", Phantom's skill level per Life Sealed at Full Mana, and an aura's "additional base effect" on
+  slates are read.
+- Two granted copies of one aura under different conditions each apply under their own.
+- Mercury Baptism inflicts the Infiltration of the Elemental type the skill deals most (Frost Spike gets Cold).
+- Groundshaker's fissure hit counts only when the cast uses a Demolisher Charge.
+- Still Attack and Motionless keep the skill attacking with its Hand Cast box off.
+
+Skills tab
+- The Spirit Magi's skills and Aember Rain are no longer offered in skill slots.
+- A Rotation box shows only when two Full DPS slots are cast by hand.
+
+Talents
+- Import from game reads every Inverse Image effect (micro and medium were read as untempered), and links out of
+  any reflected cell are free.
+
+Sheet
+- The "Movement Speed as additional Attack Speed" row names the support it comes from.
+
+Defences
+- No Loose Ends fixes Max Energy Shield at 0.
+
+Dummy tab
+- The Mana hexagon follows Rosa's Mana cycle, as Life does.
+
 0.11.2-alpha
 ------------
 New
