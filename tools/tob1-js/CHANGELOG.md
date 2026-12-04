@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
-- Types: `Build.reported` (`Reported`, `ReportedLoadout`): the app's DPS for each loadout, which codes made by
+- Types: `Build.reported` (`Reported`, `ReportedLoadout`, `ReportedSummary`): the app's DPS and stat summary for each loadout, which codes made by
   TorchOfBuilding 0.11.2 on carry (docs/share-code-format.md). Decoding is unchanged.
 
 ## 0.2.1

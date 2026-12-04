@@ -25,7 +25,7 @@ independent JavaScript implementation written from those documents: it shares no
 ## Status
 
 This folder, `tools/tob1-js`, sits in TorchOfBuilding's repository but is separate from the app: the C++ build
-does not use it, and it has its own `package.json` and tests. Version 0.2.1, published on npm as
+does not use it, and it has its own `package.json` and tests. Version 0.2.2, published on npm as
 [`@gdefiled/tob1`](https://www.npmjs.com/package/@gdefiled/tob1).
 
 ```sh

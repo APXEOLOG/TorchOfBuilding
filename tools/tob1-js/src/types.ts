@@ -342,4 +342,49 @@ export interface ReportedLoadout extends Open {
   dps?: number;
   /** The main skill alone. */
   main_skill_dps?: number;
+  /** A stat summary (docs/share-code-format.md); absent with the numbers above. */
+  summary?: ReportedSummary;
+}
+
+/** Percentages are 0-100. */
+export interface ReportedSummary extends Open {
+  character?: {
+    level?: number;
+    strength?: number;
+    dexterity?: number;
+    intelligence?: number;
+    /** Movement Speed increase, %. */
+    movement_speed?: number;
+  };
+  defence?: {
+    life?: number;
+    unsealed_life?: number;
+    mana?: number;
+    unsealed_mana?: number;
+    energy_shield?: number;
+    armor?: number;
+    armor_reduction?: number;
+    evasion?: number;
+    evade_chance?: number;
+    avoid_chance?: number;
+    attack_block?: number;
+    spell_block?: number;
+    block_ratio?: number;
+    resistances?: Partial<Record<"fire" | "cold" | "lightning" | "erosion", { value: number; total: number; max: number }>>;
+    ehp_pool?: number;
+    max_hit?: Partial<Record<"physical" | "fire" | "cold" | "lightning" | "erosion", number>>;
+  };
+  recovery?: {
+    life_regen?: number;
+    life_regain?: number;
+    energy_shield_regain?: number;
+  };
+  offence?: {
+    uses_per_second?: number;
+    average_hit?: number;
+    crit_chance?: number;
+    crit_damage?: number;
+  };
+  /** The main skill and each skill ticked "Full DPS". */
+  skills?: { name: string; dps: number; main: boolean }[];
 }

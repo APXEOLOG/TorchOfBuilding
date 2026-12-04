@@ -110,6 +110,10 @@ Defences calculateDefences(const BuildState& build) {
     const Config config = withAttributes(db, build.config);
     const EvalContext ctx{0, 0, &config, "", nullptr};
     const double levels = std::max(0, build.characterLevel - 1);
+    d.strength = config.varOr("strength", 0.0);
+    d.dexterity = config.varOr("dexterity", 0.0);
+    d.intelligence = config.varOr("intelligence", 0.0);
+    d.movementSpeed = config.varOr("movement speed", db.sum(ModType::Increased, {"MovementSpeed"}, ctx));
 
     d.maxLife = scaled(db, "MaxLife", kBaseLife + kLifePerLevel * levels, ctx);
     d.maxMana = scaled(db, "MaxMana", kBaseMana + kManaPerLevel * levels, ctx);

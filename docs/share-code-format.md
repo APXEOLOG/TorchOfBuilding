@@ -40,7 +40,7 @@ In detail:
   `hero_memories`, `config`, `character_level`, `follower`, `loadouts`); a new, empty build holds `skills`,
   `items` and `config`. So the `{"name":"x"}` example below tests the packing only: the app would not open it.
 
-## The app's DPS: `reported`
+## The app's DPS and stats: `reported`
 
 Codes the app makes (Copy share code, Share as link; 0.11.2 on) carry what the app showed for the build at that
 moment, so a site can show a shared build's DPS without running the engine:
@@ -50,7 +50,8 @@ moment, so a site can show a shared build's DPS without running the engine:
   "app": "0.11.2-alpha",
   "active": 0,
   "loadouts": [
-    {"name": "Default", "main_skill": "Spectral Slash", "dps": 37300.5, "main_skill_dps": 37300.5},
+    {"name": "Default", "main_skill": "Spectral Slash", "dps": 37300.5, "main_skill_dps": 37300.5,
+     "summary": {...}},
     {"name": "Loadout", "main_skill": "Frost Spike"}
   ]
 }
@@ -61,7 +62,35 @@ moment, so a site can show a shared build's DPS without running the engine:
 - `dps`: the app's headline number, Full DPS: the main skill plus the skills ticked "Full DPS" (equal to
   `main_skill_dps` when none are). `main_skill_dps`: the main skill alone. Both are damage a second on the
   build's Config (its enemy, buffs and conditions), as plain JSON numbers (`3.92e12` is 3.92T).
-- A loadout with no main skill, or whose calculation failed, has no `dps` or `main_skill_dps`.
+- A loadout with no main skill, or whose calculation failed, has no `dps`, `main_skill_dps` or `summary`.
+- Numbers are rounded to 0.1, and to whole numbers from 1,000 up.
+
+### `summary`
+
+A poe.ninja-style stat summary of the loadout, as the app works it out. Percentages are 0-100.
+
+| Field | What |
+|---|---|
+| `character.level` | character level |
+| `character.strength`, `.dexterity`, `.intelligence` | each attribute after its bonuses |
+| `character.movement_speed` | Movement Speed increase, % |
+| `defence.life`, `.mana`, `.energy_shield` | Max Life, Max Mana, Max Energy Shield |
+| `defence.unsealed_life`, `.unsealed_mana` | what is left after seals |
+| `defence.armor`, `.armor_reduction` | Armor, and the share of a Physical hit it takes off (%) |
+| `defence.evasion`, `.evade_chance` | Evasion, and the chance to evade an attack (%) |
+| `defence.avoid_chance` | Chance to Avoid Damage (%) |
+| `defence.attack_block`, `.spell_block`, `.block_ratio` | Block chances and Block Ratio (%) |
+| `defence.resistances.<fire\|cold\|lightning\|erosion>` | `value` (what applies), `total` (the lines' sum), `max` |
+| `defence.ehp_pool` | damage it takes to empty Life (Energy Shield and Mana taken first in), before mitigation |
+| `defence.max_hit.<physical\|fire\|cold\|lightning\|erosion>` | the biggest single hit of that type survived |
+| `recovery.life_regen` | Life Regeneration a second |
+| `recovery.life_regain`, `.energy_shield_regain` | Regain on hit, % of missing |
+| `offence.uses_per_second` | the main skill's casts or attacks a second |
+| `offence.average_hit` | one hit of the main skill (one projectile), every factor in |
+| `offence.crit_chance`, `.crit_damage` | the main skill's Critical Strike chance and damage (%) |
+| `skills` | `[{name, dps, main}]`: the main skill and each skill ticked "Full DPS", with its share |
+
+A reader should ignore fields it does not know: later versions may add some.
 - The numbers are a snapshot: the app drops `reported` when it opens a code (it would go stale once edited),
   and a code made by another tool, or by an app before 0.11.2, has none. A newer app version may give another
   number for the same build.

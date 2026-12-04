@@ -193,7 +193,8 @@ bool shareCodeNeedsBuildFields() {
 
 // A code whose 4-byte declared length is wrong (too short, too long, over 16 MB) is refused; so is one over 256K
 // characters. TLI Companion's reader refuses these too (2026-12-03).
-// A shared code carries the app's DPS for each loadout ("reported", for sites that show it); opening it drops them.
+// A shared code carries the app's DPS and a stat summary for each loadout ("reported", for sites that show it);
+// opening it drops them.
 bool shareCodeReports(const tob::GameData& game, const nlohmann::json& build) {
     const QString code = sharecode::encode(sharecode::withReport(game, build, "check"));
     const auto kept = sharecode::decode(code, true);
@@ -205,7 +206,9 @@ bool shareCodeReports(const tob::GameData& game, const nlohmann::json& build) {
     std::printf("    share code report: %s\n", r.dump().c_str());
     return r.value("app", "") == "check" && r.value("active", -1) == tob::activeLoadout(build) &&
            list.size() == tob::loadoutNames(build).size() && !list.empty() &&
-           list[static_cast<std::size_t>(r.value("active", 0))].value("dps", 0.0) == dps && dps > 0.0;
+           std::abs(list[static_cast<std::size_t>(r.value("active", 0))].value("dps", 0.0) - dps) <= 1.0 && dps > 0.0 &&
+           list[0]["summary"]["defence"].value("life", 0.0) > 0.0 && !list[0]["summary"]["skills"].empty() &&
+           list[0]["summary"]["character"].value("intelligence", 0.0) > 0.0;
 }
 
 bool shareCodeChecksLength() {

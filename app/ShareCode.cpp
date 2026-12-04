@@ -31,6 +31,42 @@ bool isBuild(const nlohmann::json& j) {
         if (j.contains(f)) return true;
     return false;
 }
+
+// Rounded for the code's length: 0.1 below 1,000, whole numbers above (DPS is kept whole too).
+double rounded(double v) {
+    if (!std::isfinite(v)) return 0.0;
+    return std::abs(v) >= 1000.0 ? std::round(v) : std::round(v * 10.0) / 10.0;
+}
+
+// A poe.ninja-style summary of one loadout (TLI Companion's request, 2026-12-04): the character, defences, recovery
+// and the skills dealing its Full DPS, all numbers (percentages as 0-100). docs/share-code-format.md lists the fields.
+nlohmann::json summary(const tob::BuildState& state, const tob::SkillDpsResult& main, const tob::FullDpsResult& full) {
+    const tob::Defences& d = main.defences;
+    auto res = [](const tob::Defences::Resistance& r) { return nlohmann::json{{"value", rounded(r.effective)}, {"total", rounded(r.total)}, {"max", rounded(r.max)}}; };
+    auto hit = [](const tob::Defences::TypeEhp& t) { return rounded(t.maxHit); };
+    nlohmann::json skills = nlohmann::json::array();
+    for (const tob::FullDpsPart& p : full.parts) skills.push_back({{"name", p.skill}, {"dps", rounded(p.dps)}, {"main", p.main}});
+    return {
+        {"character", {{"level", state.characterLevel}, {"strength", rounded(d.strength)}, {"dexterity", rounded(d.dexterity)},
+                       {"intelligence", rounded(d.intelligence)}, {"movement_speed", rounded(d.movementSpeed)}}},
+        {"defence", {{"life", rounded(d.maxLife)}, {"unsealed_life", rounded(d.unsealedLife)}, {"mana", rounded(d.maxMana)},
+                     {"unsealed_mana", rounded(d.unsealedMana)}, {"energy_shield", rounded(d.maxEnergyShield)},
+                     {"armor", rounded(d.armor)}, {"armor_reduction", rounded(d.armorReduction * 100.0)},
+                     {"evasion", rounded(d.evasion)}, {"evade_chance", rounded(d.evadeChance * 100.0)},
+                     {"avoid_chance", rounded(d.avoidChance * 100.0)}, {"attack_block", rounded(d.attackBlock)},
+                     {"spell_block", rounded(d.spellBlock)}, {"block_ratio", rounded(d.blockRatio)},
+                     {"resistances", {{"fire", res(d.fire)}, {"cold", res(d.cold)}, {"lightning", res(d.lightning)}, {"erosion", res(d.erosion)}}},
+                     {"ehp_pool", rounded(d.ehpPool)},
+                     {"max_hit", {{"physical", hit(d.physicalEhp)}, {"fire", hit(d.fireEhp)}, {"cold", hit(d.coldEhp)},
+                                  {"lightning", hit(d.lightningEhp)}, {"erosion", hit(d.erosionEhp)}}}}},
+        {"recovery", {{"life_regen", rounded(d.lifeRegenPerSecond)}, {"life_regain", rounded(d.lifeRegain)},
+                      {"energy_shield_regain", rounded(d.shieldRegain)}}},
+        {"offence", {{"uses_per_second", rounded(main.actionsPerSecond > 0.0 ? main.actionsPerSecond : main.castsPerSecond)},
+                     {"average_hit", rounded(main.averageHit)}, {"crit_chance", rounded(main.critChance * 100.0)},
+                     {"crit_damage", rounded(main.critMultiplier * 100.0)}}},
+        {"skills", std::move(skills)},
+    };
+}
 } // namespace
 
 QString encode(const nlohmann::json& build) {
@@ -75,10 +111,11 @@ nlohmann::json withReport(const tob::GameData& data, const nlohmann::json& build
             const tob::BuildState state = tob::loadBuild(data, one);
             if (!state.main.name.empty()) {
                 const tob::SkillDpsResult main = tob::calculateMainSkillDps(state);
-                const double full = tob::calculateFullDps(data, one, &main).dps;
-                if (std::isfinite(full) && std::isfinite(main.dps)) {
-                    entry["dps"] = full;
-                    entry["main_skill_dps"] = main.dps;
+                const tob::FullDpsResult parts = tob::calculateFullDps(data, one, &main);
+                if (std::isfinite(parts.dps) && std::isfinite(main.dps)) {
+                    entry["dps"] = rounded(parts.dps);
+                    entry["main_skill_dps"] = rounded(main.dps);
+                    entry["summary"] = summary(state, main, parts);
                 }
             }
         } catch (const std::exception&) {   // no numbers for this loadout

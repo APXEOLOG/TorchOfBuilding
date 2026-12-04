@@ -27,6 +27,10 @@ namespace tob {
 //   Block      = Attack / Spell Block Chance up to 100%; Block Ratio 30% + lines, up to 60% + "Block Ratio Upper
 //                Limit" lines, never above 80% (tlidb Block).
 struct Defences {
+    // The attributes after their bonuses, as the calculation reads them, and Movement Speed's increase (%, the Config's
+    // "movement speed" when set): for summaries (shared builds' "reported"), not read by the calculation from here.
+    double strength = 0.0, dexterity = 0.0, intelligence = 0.0;
+    double movementSpeed = 0.0;
     double maxLife = 0.0;
     double maxMana = 0.0;
     double maxEnergyShield = 0.0;
