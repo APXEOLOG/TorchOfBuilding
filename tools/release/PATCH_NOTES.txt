@@ -1,6 +1,45 @@
 TorchOfBuilding - patch notes
 =============================
 
+0.11.2-alpha
+------------
+New
+- Skills: each active skill slot has a Hand Cast box. Untick it when only an Activation Medium, Preparation or a
+  trigger casts the skill. A Rotation number per slot shares your time between Full DPS skills you cast by hand, and
+  a Mobility skill cast by hand now triggers what it triggers (Banishment, Groundshaker) and adds its DPS.
+- Hero page: each trait tree shows the shorthand players use (Y3, G1, RO2...).
+- Share codes and Share as link carry the app's DPS for each loadout and a short stat summary (defences, recovery,
+  offence), so sites like TLI Companion can show them.
+
+Damage
+- Attack Mobility Skills take the Mobility attack speed falloff; Wrathful Vault's jump and Rumbling Thunder's charge
+  have their own falloff, fitted to in-game sheets.
+- Crits roll once per use and damage source (a cast's projectiles share one roll, each Shadow rolls its own), and
+  on-crit effects count those rolls.
+- Very Lucky with Unlucky rolls as Lucky (two rolls, the better one), as the game's manual says.
+- Seething Spirit continues your combo instead of its own; Frost Spike's Icy Blades miss the dummy unless Glaciate.
+- Miraculous Gain and Miraculous Touch roll their picks; triggered casts of the main skill now count for attacks too.
+- Fire Burst: Violent Blast, Threads of Arrows and Multishot crit repeats; Fire Magus Double and Triple Casting;
+  Unstoppable Force, Dark Advance, Sweeping Fury, God of War's Blessing.
+- Supports that give or take a tag change the skill's tags (and the support pickers count them); support stacks,
+  support cooldowns, Elemental Impact and Conversion, and more enemy debuffs (Weaken, Ice Puppet, Claw Mark,
+  Quagmire, Pain Amplification).
+- Cover the Sun's Hatred of the Last Dragon; "Has Shotgun Effect" with no number.
+- A copied Nether King Brand (Prairie, Sparks of Moth Fire, Space Rift) counts the slates touching the Nether King,
+  as in game.
+- About 60 more affix lines are read.
+
+Dummy tab
+- A Spell Burst's casts land 0.15 s apart.
+
+Fixes
+- Talents: an Inverse Image can no longer go on the middle 3x3 of a page (the game refuses it), and a link out of an
+  empty reflection no longer locks the talent it leads to.
+- Phantom no longer shows lines from Despised Shadow and Frantic Shadow; the Crafter's old "Legendary affix" heading
+  no longer stays over the lines.
+- Import from game: checks and reminders are amber, not red (red is kept for errors); Activation Mediums with no
+  bonus choice are no longer flagged.
+
 0.11.1-alpha
 ------------
 Damage
