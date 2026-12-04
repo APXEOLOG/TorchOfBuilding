@@ -742,15 +742,20 @@ nlohmann::json prismOf(const Node& prismInfo, const nlohmann::json& prisms, cons
     return prism;
 }
 
-// An Inverse Image's fixed affix: which reflected effect it is, by its id without the last digit (the game's tier digit;
-// the owner's were 1224626021/31/41, Killer_Sage_forking's Medium 63% came in under another). Empty if not one.
-std::string inverseKey(long long id) {
+// An Inverse Image's fixed affix: which reflected effect it is, by its id without the last digit (the game's tier digit).
+// The owner's first one was 1224626031/41/21 (micro, medium, legendary), their 2026-12-04 one 1224626001/11/21 (+3%
+// micro, +71% medium, +50% legendary on its hover). Another id of the family (Killer_Sage_forking's Medium 63% came in
+// under one) goes by its place in the list, which is micro, medium, legendary in every log so far; `place` is from 0.
+// Empty if not one.
+std::string inverseKey(long long id, std::size_t place) {
     switch (id / 10) {
+        case 122462600: case 122462603: return "micro";
+        case 122462601: case 122462604: return "medium";
         case 122462602: return "legendary";
-        case 122462603: return "micro";
-        case 122462604: return "medium";
-        default: return {};
+        default: break;
     }
+    static const char* kInPlace[] = {"micro", "medium", "legendary"};
+    return id / 1000 == 1224626 && place < 3 ? kInPlace[place] : std::string();
 }
 
 // `hidden` gets, for a page the log cut off, each left-off talent's cell the board's rules allow points in; it is empty
@@ -767,7 +772,7 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
     std::optional<std::pair<long long, long long>> inverseSlot;
     if (const Node* prism = info.get("prismInfo"); prism && prism->get("item"))
         for (const Affix& a : affixes(*prism->get("item"), "FixedBaseAffix"))
-            if (!inverseKey(a.id).empty()) {
+            if (!inverseKey(a.id, 0).empty()) {
                 inverseItem = prism->get("item");
                 const long long at = toId(prism->val("geniusId"));
                 inverseSlot = std::pair{at / 10000 % 100 - 1, at / 100 % 100 - 1};
@@ -869,9 +874,10 @@ nlohmann::json talentPage(const Node& info, const nlohmann::json& board, std::si
     // An Inverse Image (found above) sits in the same place.
     if (inverseItem) {
         nlohmann::json inverse = {{"slot", {inverseSlot->first, inverseSlot->second}}};
+        std::size_t place = 0;
         for (const Affix& a : affixes(*inverseItem, "FixedBaseAffix")) {
-            const std::string key = inverseKey(a.id);
-            if (!key.empty() && !a.values.empty()) inverse[key] = a.values[0];
+            const std::string key = inverseKey(a.id, place++);
+            if (!key.empty() && !a.values.empty() && !inverse.contains(key)) inverse[key] = a.values[0];
             else notes.push_back(name + ": Inverse Image affix " + std::to_string(a.id) + (key.empty() ? " not known" : " has no value") +
                                  ", left out");
         }

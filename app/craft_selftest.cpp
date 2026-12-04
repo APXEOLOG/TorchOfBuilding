@@ -580,8 +580,40 @@ void checkMediumWithoutBonus(const std::function<gamelog::Character(const std::s
           "a medium with no Cooldown/Duration bonus (Still Attack) gets no bonus question on import");
 }
 
+// The owner's 2026-12-04 Inverse Image (Bladerunner page, slot column 6, row 2): its effects come as 1224626001 (+3%
+// micro), 1224626011 (+71% medium) and 1224626021 (+50% legendary); before, only the 21/31/41 ids were known and the
+// first two were dropped. An unknown id of the family goes by its place (micro, medium, legendary).
+void checkInverseEffectIds(const std::function<gamelog::Character(const std::string&)>& import) {
+    auto page = [&](const std::string& second) {
+        const gamelog::Character c = import(
+            "+geniusInfos+info+1+geniusCareerId [33]\n"
+            "|           |    | +prismInfo+geniusId [33060200]\n"
+            "|           |    | |         +item+FixedBaseAffix+1+Id [1224626001]\n"
+            "|           |    | |         |    |              | +DynArgs+1 [3.0]\n"
+            "|           |    | |         |    |              +2+Id [" + second + "]\n"
+            "|           |    | |         |    |              | +DynArgs+1 [71.0]\n"
+            "|           |    | |         |    |              +3+Id [1224626021]\n"
+            "|           |    | |         |    |              | +DynArgs+1 [50.0]\n"
+            "|           |    | |         |    +BaseId [360701]\n"
+            "|           |    | +geniusList+1+geniusId [33010100]\n"
+            "|           |    | |          | +position+x [1]\n"
+            "|           |    | |          | |        +y [1]\n"
+            "|           |    | |          | +point [2]\n"
+            "+playerData+HeroPurchaseId [8003]\n"
+            "|          +Level [99]\n"
+            "|          +HeroId [1300]\n");
+        return c.talents.is_array() && c.talents.size() == 1 ? c.talents[0].value("inverse", nlohmann::json()) : nlohmann::json();
+    };
+    const nlohmann::json want = {{"slot", {5, 1}}, {"micro", 3.0}, {"medium", 71.0}, {"legendary", 50.0}};
+    const nlohmann::json known = page("1224626011"), unknown = page("1224626091");
+    if (known != want) std::printf("    imported: %s\n", known.dump().c_str());
+    check(known == want, "a game-log Inverse Image reads its 1224626001/11/21 effects (micro, medium, legendary)");
+    check(unknown == want, "an Inverse Image effect id not known yet goes by its place in the list");
+}
+
 void checkInverseImport(std::string log, const std::function<gamelog::Character(const std::string&)>& import) {
     checkCutOffLevels(import);
+    checkInverseEffectIds(import);
     checkMediumWithoutBonus(import);
     const gamelog::Character inverseChar = import(log);
     const nlohmann::json inversePage =
@@ -773,6 +805,16 @@ void checkInverseLinks(const tob::GameData& game, const CraftData& data, nlohman
         if (b->property("page").toInt() == 1 && b->property("col").toInt() == 3 && b->property("row").toInt() == 2) medium = b;
     check(medium && !medium->toolTip().contains("Needs column 3, row 3"), "and the talent it led to shows no prerequisite");
     checkInverseSlots(game, data, ib);
+    // The owner's Bladerunner (2026-12-04 log): column 4, row 3 holds 3 points, linked from the reflected column 3, row 3
+    // (a Micro talent, at 0): a link out of any reflected cell asks for nothing.
+    ib["talents"][1] = {{"board", "Bladerunner"},
+                        {"inverse", {{"slot", {5, 1}}, {"micro", 3.0}, {"medium", 71.0}, {"legendary", 50.0}}},
+                        {"nodes", {{0, 0, 3}, {0, 2, 1}, {0, 4, 1}, {1, 2, 1}, {1, 3, 1}, {1, 4, 1}, {3, 2, 3}, {4, 0, 3},
+                                   {4, 2, 3}, {5, 2, 1}, {5, 4, 3}, {6, 1, 1}, {6, 2, 1}, {6, 4, 1}, {0, 3, 1}}}};
+    const QStringList blade = TalentEditor::problems(ib, game.boards);
+    const bool needs = std::any_of(blade.begin(), blade.end(), [](const QString& s) { return s.contains("Bladerunner"); });
+    if (needs) std::printf("    %s\n", qPrintable(blade.join("\n    ")));
+    check(!needs, "a link out of a reflected talent with no points asks for nothing (the owner's Bladerunner)");
 }
 
 // A new build opens the Talents tab on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
