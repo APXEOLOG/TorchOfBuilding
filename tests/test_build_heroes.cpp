@@ -1379,6 +1379,11 @@ TEST_CASE("Rosa's build (owner, 2026-10-31): Spell Damage for attacks, Feline St
     // Pure Heart: 5 stacks.
     CHECK(skillWith("Test Strike", {"Gains 1 stack of Pure Heart when using an Attack Mobility Skill"}).dps ==
           Approx(plain * std::pow(1.05, 5)));
+    // Config "pure heart stacks" sets them (owner, 2026-12-04), up to the max; unset is the max.
+    const char* pure = "Gains 1 stack of Pure Heart when using an Attack Mobility Skill";
+    CHECK(skillWith("Test Strike", {pure}, {{"pure heart stacks", 2}}).dps == Approx(plain * std::pow(1.05, 2)));
+    CHECK(skillWith("Test Strike", {pure}, {{"pure heart stacks", 0}}).dps == Approx(plain));
+    CHECK(skillWith("Test Strike", {pure, "+1 Max Pure Heart Stacks"}, {{"pure heart stacks", 9}}).dps == Approx(plain * std::pow(1.05, 6)));
     // Attack Aggression: +5% additional Attack Speed and Attack Damage.
     CHECK(skillWith("Test Strike", {"Has Attack Aggression when reaching Max Feline Stimulant stacks"}).dps ==
           Approx(plain * 1.05 * 1.05));

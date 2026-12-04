@@ -231,17 +231,21 @@ void CalcContext::ferocity() {
 // Feline Stimulant (Kitty Express) and Pure Heart (Azure Gunslinger), tlidb: "+5% additional Attack Damage for each
 // stack (multiplies)", Feline up to 3 stacks and Pure Heart up to 5, plus "+N Max ... stacks". At max on the dummy
 // (owner, 2026-10-31: the player keeps everything up). "when having Feline Stimulant" lines hold with it.
+// Config "pure heart stacks" sets Pure Heart's stacks, max by default (owner, 2026-12-04).
 void CalcContext::stackBuffs() {
     struct StackBuff {
         const char* source;
         const char* maxStat;
         double baseMax;
         const char* name;
+        const char* configVar;   // the Config value that sets the stacks, or empty
     };
-    for (const StackBuff& buff : {StackBuff{"FelineStimulantSource", "MaxFelineStimulant", 3.0, "Feline Stimulant"},
-                                  StackBuff{"PureHeartSource", "MaxPureHeart", 5.0, "Pure Heart"}}) {
+    for (const StackBuff& buff : {StackBuff{"FelineStimulantSource", "MaxFelineStimulant", 3.0, "Feline Stimulant", ""},
+                                  StackBuff{"PureHeartSource", "MaxPureHeart", 5.0, "Pure Heart", "pure heart stacks"}}) {
         if (!flagSet(buff.source)) continue;
-        const double stacks = buff.baseMax + base(buff.maxStat);
+        const double max = buff.baseMax + base(buff.maxStat);
+        const double stacks = *buff.configVar ? std::clamp(cfg.varOr(buff.configVar, max), 0.0, max) : max;
+        if (stacks <= 0.0) continue;
         const std::string name = buff.name;
         if (name == "Feline Stimulant") cfg.flags["feline stimulant"] = true;
         Mod m = builtin("Damage", ModType::Additional, (std::pow(1.05, stacks) - 1.0) * 100.0,

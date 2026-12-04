@@ -1,0 +1,2802 @@
+{
+ "_comment": "Regression build: the owner's Rehan (Berserker, Seething Silhouette: Fury's Onslaught, Hysteria, Split Form), Frost Spike with Steamroll, icy blades left out (they miss the dummy), Blade-dancer's Fingers (5% of current Life a use) and Crimson King, Pure Heart at 0, no auras. Owner's 60 s dummy run 2026-12-04: 36,305 (best 5 s 47,593, last 5 s 34,187).",
+ "character_level": 76,
+ "config": {
+  "flags": [
+   "exclude icy blade"
+  ],
+  "flags_off": [
+   "moved recently"
+  ],
+  "vars": {
+   "pure heart stacks": 0.0
+  }
+ },
+ "equipped": {
+  "Amulet": 24,
+  "Boots": 26,
+  "Chest": 23,
+  "Gloves": 25,
+  "Main Hand": 21,
+  "Off Hand": 22
+ },
+ "follower": {
+  "custom_lines": [],
+  "player_lines": []
+ },
+ "hero": "Berserker|Rehan",
+ "hero_memories": [
+  {
+   "lines": [
+    "+90 Dexterity",
+    "+15% Spell Block Chance",
+    "+18% Attack Block Chance",
+    "+24% Spell Block Chance",
+    "+19% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 1,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "slot": "Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+330 Max Life",
+    "+40% Critical Strike Damage",
+    "+6% Attack Speed",
+    "+17% Attack Block Chance",
+    "+19% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Discipline",
+   "slot": "Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "lines": [
+    "+36% Attack Speed",
+    "+20% Spell Block Chance",
+    "+19% Attack Block Chance",
+    "+37% attack Critical Strike Damage",
+    "+80% Attack Critical Strike Rating"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       37.0
+      ]
+     },
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Progress",
+   "slot": "Progress",
+   "trait_level_bonus": 2
+  }
+ ],
+ "inventory": [
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        1087.0
+       ]
+      },
+      {
+       "corroded": false,
+       "tier": 2,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": false,
+       "tier": 2,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": false,
+       "tier": 2,
+       "values": [
+        5.0
+       ]
+      }
+     ],
+     "name": "Scarlet Decree"
+    }
+   },
+   "id": 1,
+   "lines": [
+    "+329 Gear Armor",
+    "+1087 Gear Armor",
+    "Adds 4% of Physical Damage as Fire Damage",
+    "Adds 4% of Physical Damage as Lightning Damage",
+    "Adds 5% of Physical Damage to Cold Damage"
+   ],
+   "name": "Scarlet Decree",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Frenzy Battle Axe",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1060701,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       2.0,
+       6.0
+      ]
+     },
+     {
+      "family": 1070700,
+      "tier": "5",
+      "upgrade": 0,
+      "values": [
+       25.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1100701,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       10.0
+      ]
+     },
+     {
+      "family": 1100700,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       6.0
+      ]
+     }
+    ],
+    "type": "One-Handed Axe"
+   },
+   "energy": 3,
+   "id": 2,
+   "lines": [
+    "73 - 73 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "Adds 2 - 6 Fire Damage to the gear",
+    "+25% Gear Physical Damage",
+    "+10% Attack Critical Strike Rating for this gear",
+    "+6% gear Attack Speed"
+   ],
+   "name": "Frenzy Battle Axe",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Coldlight Sword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1090601,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1060601,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       2.0,
+       4.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1100600,
+      "tier": "6",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "energy": 14,
+   "id": 3,
+   "lines": [
+    "49 - 49 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+13 Dexterity",
+    "Adds 2 - 4 Fire Damage to the gear",
+    "+13% Physical Damage",
+    "+8% gear Attack Speed"
+   ],
+   "name": "Coldlight Sword",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        13.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -6.0
+       ]
+      }
+     ],
+     "name": "Double Rainbow"
+    }
+   },
+   "energy": 119,
+   "id": 4,
+   "lines": [
+    "+274 gear Evasion",
+    "+1% All Stats",
+    "+10% Elemental Resistance",
+    "+13% additional damage for every 2 types of Resistance with identical values (multiplies)",
+    "-6% additional damage taken for every 2 types of Elemental Resistance with identical values (multiplies)"
+   ],
+   "name": "Double Rainbow",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        94.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        70.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Heart of Animitta"
+    }
+   },
+   "id": 5,
+   "lines": [
+    "+8 Dexterity",
+    "+94 Max Life and Max Energy Shield",
+    "-10% additional damage taken for 0.5 s after using Combo Skills",
+    "+1 Combo Finisher charge(s)",
+    "+11% additional Combo Skill Damage",
+    "+70% Combo Finisher Amplification",
+    "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
+   ],
+   "name": "Heart of Animitta",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<Random Blessing>",
+       "index": 1,
+       "values": []
+      }
+     ],
+     "lines": [],
+     "name": "Unholy Prayer"
+    }
+   },
+   "id": 6,
+   "lines": [
+    "+4% Cold Resistance",
+    "+1 to Max Focus Blessing Stacks",
+    "Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s"
+   ],
+   "name": "Unholy Prayer",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+1 Active Skill Level",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "vorax",
+    "prefixes": [
+     {
+      "family": 2511808,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       57.0
+      ]
+     },
+     {
+      "family": 2511815,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       23.0
+      ]
+     },
+     {
+      "family": 2511806,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       4.0,
+       56.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521802,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": 2521800,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       19.0
+      ]
+     },
+     {
+      "family": 2521804,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       143.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Digits"
+   },
+   "id": 7,
+   "lines": [
+    "+1 Active Skill Level",
+    "+57 Dexterity",
+    "+23% Evasion",
+    "Adds 4 - 56 Lightning Damage to Attacks and Spells",
+    "+17% Lightning Resistance",
+    "+19% Fire Resistance",
+    "+143% Critical Strike Rating"
+   ],
+   "name": "Vorax Limb: Digits",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "Conqueror Waistguard",
+    "base_affixes": [],
+    "blending": {
+     "text": "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage | When casting a skill, there is a 25% chance for that cast to deal +32% additional damage | When casting a skill, there is a 10% chance for that cast to deal +80% additional damage",
+     "values": []
+    },
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1092301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": 1042300,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       198.0
+      ]
+     },
+     {
+      "family": 1402303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       53.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0,
+       12.0
+      ]
+     },
+     {
+      "family": 1082301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1082303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "type": "Belt"
+   },
+   "id": 8,
+   "lines": [
+    "+95 Max Life",
+    "+51 Dexterity",
+    "+198 Max Life",
+    "+53% damage",
+    "+8% Elemental Resistance",
+    "+12% chance to avoid Elemental Ailments",
+    "+27% Cold Resistance",
+    "+20% Erosion Resistance",
+    "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage",
+    "When casting a skill, there is a 25% chance for that cast to deal +32% additional damage",
+    "When casting a skill, there is a 10% chance for that cast to deal +80% additional damage"
+   ],
+   "name": "Conqueror Waistguard",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        2502.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        47.0,
+        47.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        30.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        36.0
+       ]
+      }
+     ],
+     "name": "Thunder Manipulator"
+    }
+   },
+   "energy": 61,
+   "id": 9,
+   "lines": [
+    "+1920 gear Evasion",
+    "+2502 gear Evasion",
+    "+47% additional Lightning Damage against Numbed enemies",
+    "+47% additional Max Lightning Damage to an enemy when they have at least 10 stack(s) of Numbed",
+    "+30% Lightning Resistance",
+    "Inflicts 4 additional stack(s) of Numbed",
+    "+36% additional Numbed Effect on Critical Strike with Lightning Damage for 2 s"
+   ],
+   "name": "Thunder Manipulator",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ralph's Journey"
+    }
+   },
+   "energy": 60,
+   "id": 10,
+   "lines": [
+    "+1920 gear Evasion",
+    "+18% Dexterity",
+    "+1% Movement Speed for every 20 Dexterity, up to +255%",
+    "+10% additional Lightning Damage per 10 Dexterity",
+    "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence"
+   ],
+   "name": "Ralph's Journey",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        1087.0
+       ]
+      },
+      {
+       "corroded": false,
+       "tier": 2,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": false,
+       "tier": 2,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": false,
+       "tier": 2,
+       "values": [
+        5.0
+       ]
+      }
+     ],
+     "name": "Scarlet Decree"
+    }
+   },
+   "id": 11,
+   "lines": [
+    "+329 Gear Armor",
+    "+1087 Gear Armor",
+    "Adds 4% of Physical Damage as Fire Damage",
+    "Adds 4% of Physical Damage as Lightning Damage",
+    "Adds 5% of Physical Damage to Cold Damage"
+   ],
+   "name": "Scarlet Decree",
+   "slot": "Helmet"
+  },
+  {
+   "craft": {
+    "base": "Battlefield Longsword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1060602,
+      "tier": "8",
+      "upgrade": 0,
+      "values": []
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1400609,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "id": 12,
+   "lines": [
+    "16 - 16 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "Adds 2 - 2 Cold Damage to the gear",
+    "+16% Physical Damage",
+    "+13% Elemental Damage"
+   ],
+   "name": "Battlefield Longsword",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Coldlight Sword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1090601,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1060601,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       2.0,
+       4.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1100600,
+      "tier": "6",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "energy": 14,
+   "id": 13,
+   "lines": [
+    "49 - 49 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+13 Dexterity",
+    "Adds 2 - 4 Fire Damage to the gear",
+    "+13% Physical Damage",
+    "+8% gear Attack Speed"
+   ],
+   "name": "Coldlight Sword",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": []
+      },
+      {
+       "corroded": false,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        13.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -6.0
+       ]
+      }
+     ],
+     "name": "Double Rainbow"
+    }
+   },
+   "energy": 119,
+   "id": 14,
+   "lines": [
+    "+274 gear Evasion",
+    "+1% All Stats",
+    "+10% Elemental Resistance",
+    "+13% additional damage for every 2 types of Resistance with identical values (multiplies)",
+    "-6% additional damage taken for every 2 types of Elemental Resistance with identical values (multiplies)"
+   ],
+   "name": "Double Rainbow",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        94.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        70.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Heart of Animitta"
+    }
+   },
+   "id": 15,
+   "lines": [
+    "+8 Dexterity",
+    "+94 Max Life and Max Energy Shield",
+    "-10% additional damage taken for 0.5 s after using Combo Skills",
+    "+1 Combo Finisher charge(s)",
+    "+11% additional Combo Skill Damage",
+    "+70% Combo Finisher Amplification",
+    "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
+   ],
+   "name": "Heart of Animitta",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "choices": [
+      {
+       "corroded": false,
+       "group": "<Random Blessing>",
+       "index": 1,
+       "values": []
+      }
+     ],
+     "lines": [],
+     "name": "Unholy Prayer"
+    }
+   },
+   "id": 16,
+   "lines": [
+    "+4% Cold Resistance",
+    "+1 to Max Focus Blessing Stacks",
+    "Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s"
+   ],
+   "name": "Unholy Prayer",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "",
+    "base_affixes": [
+     {
+      "text": "+1 Active Skill Level",
+      "values": []
+     }
+    ],
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "vorax",
+    "prefixes": [
+     {
+      "family": 2511808,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       57.0
+      ]
+     },
+     {
+      "family": 2511815,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       23.0
+      ]
+     },
+     {
+      "family": 2511806,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       4.0,
+       56.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 2521802,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": 2521800,
+      "tier": "2",
+      "upgrade": 0,
+      "values": [
+       19.0
+      ]
+     },
+     {
+      "family": 2521804,
+      "tier": "0",
+      "upgrade": 0,
+      "values": [
+       143.0
+      ]
+     }
+    ],
+    "type": "Vorax Limb: Digits"
+   },
+   "id": 17,
+   "lines": [
+    "+1 Active Skill Level",
+    "+57 Dexterity",
+    "+23% Evasion",
+    "Adds 4 - 56 Lightning Damage to Attacks and Spells",
+    "+17% Lightning Resistance",
+    "+19% Fire Resistance",
+    "+143% Critical Strike Rating"
+   ],
+   "name": "Vorax Limb: Digits",
+   "slot": "Ring"
+  },
+  {
+   "craft": {
+    "base": "Conqueror Waistguard",
+    "base_affixes": [],
+    "blending": {
+     "text": "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage | When casting a skill, there is a 25% chance for that cast to deal +32% additional damage | When casting a skill, there is a 10% chance for that cast to deal +80% additional damage",
+     "values": []
+    },
+    "corrosion": "none",
+    "ilvl": 86,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1092301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       51.0
+      ]
+     },
+     {
+      "family": 1042300,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       198.0
+      ]
+     },
+     {
+      "family": 1402303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       53.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1302303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       8.0,
+       12.0
+      ]
+     },
+     {
+      "family": 1082301,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       27.0
+      ]
+     },
+     {
+      "family": 1082303,
+      "tier": "1",
+      "upgrade": 0,
+      "values": [
+       20.0
+      ]
+     }
+    ],
+    "type": "Belt"
+   },
+   "id": 18,
+   "lines": [
+    "+95 Max Life",
+    "+51 Dexterity",
+    "+198 Max Life",
+    "+53% damage",
+    "+8% Elemental Resistance",
+    "+12% chance to avoid Elemental Ailments",
+    "+27% Cold Resistance",
+    "+20% Erosion Resistance",
+    "[Transition] When casting a skill, there is a 50% chance for that cast to deal +16% additional damage",
+    "When casting a skill, there is a 25% chance for that cast to deal +32% additional damage",
+    "When casting a skill, there is a 10% chance for that cast to deal +80% additional damage"
+   ],
+   "name": "Conqueror Waistguard",
+   "slot": "Belt"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        2502.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        47.0,
+        47.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        30.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        4.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        36.0
+       ]
+      }
+     ],
+     "name": "Thunder Manipulator"
+    }
+   },
+   "energy": 61,
+   "id": 19,
+   "lines": [
+    "+1920 gear Evasion",
+    "+2502 gear Evasion",
+    "+47% additional Lightning Damage against Numbed enemies",
+    "+47% additional Max Lightning Damage to an enemy when they have at least 10 stack(s) of Numbed",
+    "+30% Lightning Resistance",
+    "Inflicts 4 additional stack(s) of Numbed",
+    "+36% additional Numbed Effect on Critical Strike with Lightning Damage for 2 s"
+   ],
+   "name": "Thunder Manipulator",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ralph's Journey"
+    }
+   },
+   "energy": 60,
+   "id": 20,
+   "lines": [
+    "+1920 gear Evasion",
+    "+18% Dexterity",
+    "+1% Movement Speed for every 20 Dexterity, up to +255%",
+    "+10% additional Lightning Damage per 10 Dexterity",
+    "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence"
+   ],
+   "name": "Ralph's Journey",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "base": "Battlefield Longsword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1060602,
+      "tier": "8",
+      "upgrade": 0,
+      "values": []
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1400609,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "id": 21,
+   "lines": [
+    "16 - 16 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "Adds 2 - 2 Cold Damage to the gear",
+    "+16% Physical Damage",
+    "+13% Elemental Damage"
+   ],
+   "name": "Battlefield Longsword",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Coldlight Sword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1090601,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1060601,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       2.0,
+       4.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1100600,
+      "tier": "6",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "energy": 14,
+   "id": 22,
+   "lines": [
+    "49 - 49 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+13 Dexterity",
+    "Adds 2 - 4 Fire Damage to the gear",
+    "+13% Physical Damage",
+    "+8% gear Attack Speed"
+   ],
+   "name": "Coldlight Sword",
+   "slot": "Off Hand"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        438.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        39.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -42.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Crimson King"
+    }
+   },
+   "energy": 56,
+   "id": 23,
+   "lines": [
+    "+2240 Gear Armor",
+    "+438 Max Life",
+    "+39% chance for Attack Skills to deal Double Damage if you have consumed more than +100% of Max Life recently",
+    "-42% additional damage taken if more than 15000 Life has been consumed recently",
+    "+50% Critical Strike Rating and Critical Strike Damage if you have consumed more than 100% Life recently"
+   ],
+   "name": "Crimson King",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        94.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        70.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Heart of Animitta"
+    }
+   },
+   "id": 24,
+   "lines": [
+    "+8 Dexterity",
+    "+94 Max Life and Max Energy Shield",
+    "-10% additional damage taken for 0.5 s after using Combo Skills",
+    "+1 Combo Finisher charge(s)",
+    "+11% additional Combo Skill Damage",
+    "+70% Combo Finisher Amplification",
+    "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
+   ],
+   "name": "Heart of Animitta",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        19.0,
+        26.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Blade-dancer's Fingers"
+    }
+   },
+   "energy": 14,
+   "id": 25,
+   "lines": [
+    "+1920 Gear Armor",
+    "+255 Max Life",
+    "Adds 19 - 26 Physical Damage to Attacks for every 3300 Life consumed recently. Stacks up to 170 time(s)",
+    "Consumes 5% of current Life on skill use",
+    "-16% Life Regeneration Speed"
+   ],
+   "name": "Blade-dancer's Fingers",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ralph's Journey"
+    }
+   },
+   "energy": 60,
+   "id": 26,
+   "lines": [
+    "+1920 gear Evasion",
+    "+18% Dexterity",
+    "+1% Movement Speed for every 20 Dexterity, up to +255%",
+    "+10% additional Lightning Damage per 10 Dexterity",
+    "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence"
+   ],
+   "name": "Ralph's Journey",
+   "slot": "Boots"
+  }
+ ],
+ "items": [
+  {
+   "craft": {
+    "corrosion": "desecration",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        94.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -10.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        11.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        70.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Heart of Animitta"
+    }
+   },
+   "id": 24,
+   "lines": [
+    "+8 Dexterity",
+    "+94 Max Life and Max Energy Shield",
+    "-10% additional damage taken for 0.5 s after using Combo Skills",
+    "+1 Combo Finisher charge(s)",
+    "+11% additional Combo Skill Damage",
+    "+70% Combo Finisher Amplification",
+    "Gains 1 Combo Point(s) on Critical Strike from Combo Finishers. Each skill cast can only trigger this effect once. During Spell Burst, this effect only takes effect on the first skill cast when Spell Burst is activated"
+   ],
+   "name": "Heart of Animitta",
+   "slot": "Amulet"
+  },
+  {
+   "craft": {
+    "corrosion": "arrogance",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        18.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": true,
+       "values": [
+        10.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Ralph's Journey"
+    }
+   },
+   "energy": 60,
+   "id": 26,
+   "lines": [
+    "+1920 gear Evasion",
+    "+18% Dexterity",
+    "+1% Movement Speed for every 20 Dexterity, up to +255%",
+    "+10% additional Lightning Damage per 10 Dexterity",
+    "The base main stat no longer additionally increases damage. -99% additional Strength and Intelligence"
+   ],
+   "name": "Ralph's Journey",
+   "slot": "Boots"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        438.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        39.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        -42.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Crimson King"
+    }
+   },
+   "energy": 56,
+   "id": 23,
+   "lines": [
+    "+2240 Gear Armor",
+    "+438 Max Life",
+    "+39% chance for Attack Skills to deal Double Damage if you have consumed more than +100% of Max Life recently",
+    "-42% additional damage taken if more than 15000 Life has been consumed recently",
+    "+50% Critical Strike Rating and Critical Strike Damage if you have consumed more than 100% Life recently"
+   ],
+   "name": "Crimson King",
+   "slot": "Chest"
+  },
+  {
+   "craft": {
+    "corrosion": "none",
+    "kind": "legendary",
+    "legendary": {
+     "lines": [
+      {
+       "corroded": false,
+       "values": [
+        255.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        19.0,
+        26.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": [
+        5.0
+       ]
+      },
+      {
+       "corroded": false,
+       "values": []
+      }
+     ],
+     "name": "Blade-dancer's Fingers"
+    }
+   },
+   "energy": 14,
+   "id": 25,
+   "lines": [
+    "+1920 Gear Armor",
+    "+255 Max Life",
+    "Adds 19 - 26 Physical Damage to Attacks for every 3300 Life consumed recently. Stacks up to 170 time(s)",
+    "Consumes 5% of current Life on skill use",
+    "-16% Life Regeneration Speed"
+   ],
+   "name": "Blade-dancer's Fingers",
+   "slot": "Gloves"
+  },
+  {
+   "craft": {
+    "base": "Battlefield Longsword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1060602,
+      "tier": "8",
+      "upgrade": 0,
+      "values": []
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       16.0
+      ]
+     },
+     {
+      "family": 1400609,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "id": 21,
+   "lines": [
+    "16 - 16 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "Adds 2 - 2 Cold Damage to the gear",
+    "+16% Physical Damage",
+    "+13% Elemental Damage"
+   ],
+   "name": "Battlefield Longsword",
+   "slot": "Main Hand"
+  },
+  {
+   "craft": {
+    "base": "Coldlight Sword",
+    "base_affixes": [],
+    "corrosion": "none",
+    "ilvl": 82,
+    "kind": "crafted",
+    "prefixes": [
+     {
+      "family": 1090601,
+      "tier": "8",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1060601,
+      "tier": "7",
+      "upgrade": 0,
+      "values": [
+       2.0,
+       4.0
+      ]
+     }
+    ],
+    "suffixes": [
+     {
+      "family": 1400608,
+      "tier": "9",
+      "upgrade": 0,
+      "values": [
+       13.0
+      ]
+     },
+     {
+      "family": 1100600,
+      "tier": "6",
+      "upgrade": 0,
+      "values": [
+       8.0
+      ]
+     }
+    ],
+    "type": "One-Handed Sword"
+   },
+   "energy": 14,
+   "id": 22,
+   "lines": [
+    "49 - 49 Physical Damage",
+    "500 Critical Strike Rating",
+    "1.5 Attack Speed",
+    "+13 Dexterity",
+    "Adds 2 - 4 Fire Damage to the gear",
+    "+13% Physical Damage",
+    "+8% gear Attack Speed"
+   ],
+   "name": "Coldlight Sword",
+   "slot": "Off Hand"
+  }
+ ],
+ "memory_equipped": {
+  "Discipline": 8,
+  "Origin": 7,
+  "Progress": 9
+ },
+ "memory_inventory": [
+  {
+   "id": 1,
+   "lines": [
+    "+90 Dexterity",
+    "+15% Spell Block Chance",
+    "+18% Attack Block Chance",
+    "+24% Spell Block Chance",
+    "+19% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 1,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 2,
+   "lines": [
+    "+330 Max Life",
+    "+40% Critical Strike Damage",
+    "+6% Attack Speed",
+    "+17% Attack Block Chance",
+    "+19% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 3,
+   "lines": [
+    "+36% Attack Speed",
+    "+20% Spell Block Chance",
+    "+19% Attack Block Chance",
+    "+37% attack Critical Strike Damage",
+    "+80% Attack Critical Strike Rating"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       37.0
+      ]
+     },
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Progress",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 4,
+   "lines": [
+    "+90 Dexterity",
+    "+15% Spell Block Chance",
+    "+18% Attack Block Chance",
+    "+24% Spell Block Chance",
+    "+19% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 1,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 5,
+   "lines": [
+    "+330 Max Life",
+    "+40% Critical Strike Damage",
+    "+6% Attack Speed",
+    "+17% Attack Block Chance",
+    "+19% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 6,
+   "lines": [
+    "+36% Attack Speed",
+    "+20% Spell Block Chance",
+    "+19% Attack Block Chance",
+    "+37% attack Critical Strike Damage",
+    "+80% Attack Critical Strike Rating"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       37.0
+      ]
+     },
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Progress",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 7,
+   "lines": [
+    "+90 Dexterity",
+    "+15% Spell Block Chance",
+    "+18% Attack Block Chance",
+    "+24% Spell Block Chance",
+    "+19% Attack Block Chance"
+   ],
+   "memory": {
+    "base": 1,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       15.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       18.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       24.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Origin",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 8,
+   "lines": [
+    "+330 Max Life",
+    "+40% Critical Strike Damage",
+    "+6% Attack Speed",
+    "+17% Attack Block Chance",
+    "+19% Spell Block Chance"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       40.0
+      ]
+     },
+     {
+      "family": "+#% Attack Speed",
+      "tier": "3",
+      "values": []
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       17.0
+      ]
+     },
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Discipline",
+   "trait_level_bonus": 2
+  },
+  {
+   "id": 9,
+   "lines": [
+    "+36% Attack Speed",
+    "+20% Spell Block Chance",
+    "+19% Attack Block Chance",
+    "+37% attack Critical Strike Damage",
+    "+80% Attack Critical Strike Rating"
+   ],
+   "memory": {
+    "base": 0,
+    "fixed": [
+     {
+      "family": "+#% Spell Block Chance",
+      "tier": "1",
+      "values": [
+       20.0
+      ]
+     },
+     {
+      "family": "+#% Attack Block Chance",
+      "tier": "1",
+      "values": [
+       19.0
+      ]
+     }
+    ],
+    "level": 40,
+    "random": [
+     {
+      "family": "+#% attack Critical Strike Damage",
+      "tier": "1",
+      "values": [
+       37.0
+      ]
+     },
+     {
+      "family": "+#% Attack Critical Strike Rating",
+      "tier": "1",
+      "values": []
+     }
+    ],
+    "rarity": 3
+   },
+   "name": "Memory of Progress",
+   "trait_level_bonus": 2
+  }
+ ],
+ "pactspirits": [
+  {
+   "fates": {},
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+26% chance for Attacks to inflict Paralysis on hit",
+    "+14% additional Attack Damage dealt to Nearby enemies",
+    "+12% additional Attack Damage dealt to Nearby enemies",
+    "+4% additional damage",
+    "+12% Attack Damage",
+    "+12% Attack Damage",
+    "+22% Attack Critical Strike Rating",
+    "+22% Attack Critical Strike Rating",
+    "+4% Attack Speed",
+    "+4% Attack Speed",
+    "+24% Attack Damage",
+    "+45% Attack Critical Strike Rating",
+    "+8% Attack Speed",
+    "+6% damage",
+    "+6% Minion Damage"
+   ],
+   "name": "Red Umbrella"
+  },
+  {
+   "fates": {},
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "Gains 1 stack of Pure Heart when using an Attack Mobility Skill",
+    "When gaining Pure Heart, there is a 100% chance to gain 1 additional stack of Pure Heart",
+    "-8% additional damage taken when Pure Heart is active",
+    "+1 Max Pure Heart Stacks",
+    "+100% Pure Heart Duration",
+    "+12% Attack Damage",
+    "+12% Attack Damage",
+    "+22% Attack Critical Strike Rating",
+    "+22% Attack Critical Strike Rating",
+    "+4% Attack Speed",
+    "+4% Attack Speed",
+    "+24% Attack Damage",
+    "+44% Attack Critical Strike Rating",
+    "+8% Attack Speed",
+    "+6% damage",
+    "+6% Minion Damage"
+   ],
+   "name": "Azure Gunslinger"
+  },
+  {
+   "fates": {},
+   "kind": "pact",
+   "level": 6,
+   "lines": [
+    "+45% Numbed Effect",
+    "When inflicting Numbed, restores 3% Missing Life and Energy Shield. Interval: 0.2 s",
+    "+30% Movement Speed if you have inflicted Numbed recently",
+    "+4% Attack and Cast Speed",
+    "+4% Attack and Cast Speed",
+    "+12% Lightning Damage",
+    "+12% Lightning Damage",
+    "+3% Movement Speed",
+    "+3% Movement Speed",
+    "+8% Attack and Cast Speed",
+    "+24% Lightning Damage",
+    "+6% Movement Speed",
+    "+6% damage",
+    "+6% Minion Damage"
+   ],
+   "name": "Backup Power"
+  }
+ ],
+ "schema": 1,
+ "skills": {
+  "active": [
+   {
+    "level": 15,
+    "name": "Frost Spike",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     {
+      "level": 17,
+      "name": "Steamroll"
+     }
+    ]
+   },
+   {
+    "level": 17,
+    "name": "Compound Tonic",
+    "supports": [
+     {
+      "level": 17,
+      "name": "Hyper Metabolism"
+     },
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "level": 17,
+    "name": "Leap Attack",
+    "supports": [
+     {
+      "level": 17,
+      "name": "Quick Mobility"
+     },
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   null,
+   null
+  ],
+  "main": "Frost Spike",
+  "passive": [
+   null,
+   {
+    "enabled": true,
+    "level": 17,
+    "name": "Thunder Focus",
+    "supports": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   null,
+   null
+  ]
+ },
+ "slates": [
+  {
+   "cell": [
+    2,
+    2
+   ],
+   "flip": false,
+   "kind": "sparks",
+   "lines": [
+    "+18% Damage Over Time",
+    "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding"
+   ],
+   "name": "When Sparks Set the Prairie Ablaze",
+   "rotation": 0,
+   "shape": "1x1",
+   "side": "All",
+   "slate": "When Sparks Set the Prairie Ablaze"
+  },
+  {
+   "cell": [
+    1,
+    3
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "+3% Attack Speed",
+    "+12% Sentry Damage",
+    "Multistrikes deal 16% increasing damage",
+    "+8% additional Physical Damage while having Fervor"
+   ],
+   "mods": [
+    {
+     "god": "Bladerunner",
+     "kind": "micro",
+     "name": "",
+     "text": "+3% Attack Speed"
+    },
+    {
+     "god": "Artisan",
+     "kind": "micro",
+     "name": "",
+     "text": "+12% Sentry Damage"
+    },
+    {
+     "god": "Bladerunner",
+     "kind": "legendary",
+     "name": "",
+     "text": "Multistrikes deal 16% increasing damage"
+    },
+    {
+     "god": "God of War",
+     "kind": "legendary",
+     "name": "",
+     "text": "+8% additional Physical Damage while having Fervor"
+    }
+   ],
+   "name": "Fallen Starlight (Lv86)",
+   "rotation": 0,
+   "shape": "Fallen Starlight",
+   "side": "",
+   "slate": "Fallen Starlight"
+  },
+  {
+   "cell": [
+    2,
+    2
+   ],
+   "core_count": 1,
+   "core_talents": [
+    "Preemptive Strike"
+   ],
+   "flip": true,
+   "kind": "legendary",
+   "lines": [
+    "+20% chance to gain Blur when inflicting crowd control effects(Max Active Divinity: 1)",
+    "+18% Cold Damage",
+    "+18% Damage Over Time"
+   ],
+   "mods": [
+    {
+     "god": "Warlock",
+     "kind": "legendary",
+     "name": "",
+     "text": "+20% chance to gain Blur when inflicting crowd control effects(Max Active Divinity: 1)"
+    },
+    {
+     "god": "Prophet",
+     "kind": "medium",
+     "name": "",
+     "text": "+18% Cold Damage"
+    },
+    {
+     "god": "Psychic",
+     "kind": "medium",
+     "name": "",
+     "text": "+18% Damage Over Time"
+    }
+   ],
+   "name": "Pedigree of Gods",
+   "rotation": 0,
+   "shape": "Pedigree of Gods",
+   "side": "",
+   "slate": "Pedigree of Gods"
+  },
+  {
+   "cell": [
+    1,
+    1
+   ],
+   "flip": false,
+   "kind": "legendary",
+   "lines": [
+    "Multistrikes deal 16% increasing damage",
+    "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding"
+   ],
+   "mods": [
+    {
+     "god": "Bladerunner",
+     "kind": "legendary",
+     "name": "",
+     "text": "Multistrikes deal 16% increasing damage"
+    },
+    {
+     "god": "Bladerunner",
+     "kind": "legendary",
+     "name": "",
+     "text": "+5% additional Attack Damage for each unique type of weapon equipped while Dual Wielding"
+    }
+   ],
+   "name": "A Corner of Divinity",
+   "rotation": 1,
+   "shape": "A Corner of Divinity",
+   "side": "",
+   "slate": "A Corner of Divinity"
+  }
+ ],
+ "talents": [
+  {
+   "board": "Goddess_of_Hunting",
+   "core": [
+    "Third time's a charm",
+    "Rushed"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     1,
+     3,
+     3
+    ],
+    [
+     2,
+     3,
+     3
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     4,
+     1,
+     3
+    ],
+    [
+     5,
+     2,
+     3
+    ],
+    [
+     6,
+     2,
+     3
+    ]
+   ],
+   "slot": "main"
+  },
+  {
+   "board": "Druid",
+   "core": [
+    "Rebirth"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     2,
+     2,
+     3
+    ],
+    [
+     3,
+     2,
+     3
+    ],
+    [
+     3,
+     3,
+     3
+    ],
+    [
+     4,
+     0,
+     3
+    ],
+    [
+     4,
+     1,
+     1
+    ],
+    [
+     4,
+     3,
+     1
+    ],
+    [
+     5,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     1
+    ]
+   ],
+   "slot": "sub"
+  },
+  {
+   "board": "Ranger",
+   "core": [
+    "Impending"
+   ],
+   "nodes": [
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     1,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     2,
+     1,
+     3
+    ],
+    [
+     3,
+     1,
+     1
+    ],
+    [
+     4,
+     2,
+     3
+    ],
+    [
+     4,
+     3,
+     3
+    ],
+    [
+     5,
+     2,
+     1
+    ],
+    [
+     5,
+     3,
+     3
+    ],
+    [
+     6,
+     3,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  },
+  {
+   "board": "Lich",
+   "core": [],
+   "nodes": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     0,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     1,
+     3,
+     3
+    ],
+    [
+     2,
+     3,
+     3
+    ],
+    [
+     4,
+     0,
+     1
+    ]
+   ],
+   "slot": "advanced"
+  }
+ ],
+ "traits": {
+  "nodes": [
+   {
+    "level": 1,
+    "name": "Seething Silhouette"
+   },
+   {
+    "level": 2,
+    "name": "Fury's Onslaught"
+   },
+   {
+    "level": 2,
+    "name": "Hysteria"
+   },
+   {
+    "level": 2,
+    "name": "Split Form"
+   }
+  ],
+  "picks": [
+   "Fury's Onslaught",
+   "Hysteria",
+   "Split Form"
+  ],
+  "picks_b": [
+   "",
+   "",
+   ""
+  ],
+  "tree": "Seething_Silhouette"
+ }
+}

@@ -80,6 +80,7 @@ const Row kRows[] = {
     {"stalker active", "Stalker active", G::Combat, K::Flag},
     {"stalker stacks", "Stalker stacks", G::Combat, K::Count},
     {"renown stacks", "Renown stacks", G::Combat, K::Count},
+    {"pure heart stacks", "Pure Heart stacks", G::Combat, K::Count},
     {"evasions in the last 10 s", "Evasions in the last 10 s", G::Combat, K::Count},
     {"reconjuring life restoration", "Reconjuring Life restored (% a second)", G::Skills, K::Percent},
 
