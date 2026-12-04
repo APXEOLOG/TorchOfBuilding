@@ -160,7 +160,7 @@ void checkSwap(const std::function<void(bool, const QString&)>& check, const QSt
     writeFile(install + "/data/builds/mine.json", "the player's own");
     // A program the script itself never runs (it runs cmd, tasklist, find, ping and robocopy).
     QProcess ended;
-    ended.start(QDir(qEnvironmentVariable("SystemRoot", "C:\Windows")).filePath("System32/hostname.exe"));
+    ended.start(QDir(qEnvironmentVariable("SystemRoot", "C:/Windows")).filePath("System32/hostname.exe"));
     ended.waitForStarted();
     const qint64 pid = ended.processId();
     ended.waitForFinished();
