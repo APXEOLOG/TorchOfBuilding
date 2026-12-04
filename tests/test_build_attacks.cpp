@@ -955,3 +955,18 @@ TEST_CASE("Combo: Unstoppable Force puts a Finisher in Multistrike at the Max Mu
     CHECK(skillWith("Test Combo", {"+300% Multistrike Chance", increment, force}).dps >
           skillWith("Test Combo", {"+300% Multistrike Chance", increment}).dps);
 }
+
+TEST_CASE("Triggered casts of the main skill reach attacks too (owner, 2026-12-04)") {
+    // A trigger every 1 s and Miraculous Gain's 10 casts (a quarter of 1 Gain a second: +2.5) add to an attack's own rate.
+    const SkillDpsResult plain = withLines({});
+    const SkillDpsResult every = withLines({"Triggers the Main Active Skill 0.5 s after using an Attack Horizontal Projectile Skill. Interval: 1 s"});
+    CHECK(every.castsPerSecond == Approx(plain.castsPerSecond + 1.0));
+    CHECK(every.hitDps == Approx(plain.hitDps * (plain.castsPerSecond + 1.0) / plain.castsPerSecond).epsilon(0.001));
+    const SkillDpsResult gain = skillWith("Test Strike", {"Triggers Miraculous Gain when casting an Elixir Skill"},
+                                          {{"elixir skills cast recently", 4}, {"miraculous gain blessings up", 0},
+                                           {"miraculous gain god of war up", 0}});
+    const SkillDpsResult none = skillWith("Test Strike", {"Triggers Miraculous Gain when casting an Elixir Skill"},
+                                          {{"elixir skills cast recently", 4}, {"miraculous gain blessings up", 0},
+                                           {"miraculous gain god of war up", 0}, {"miraculous gain casts", 0}});
+    CHECK(gain.castsPerSecond == Approx(none.castsPerSecond + 2.5));
+}

@@ -178,25 +178,31 @@ void CalcContext::bardSong(double speed) {
 // "Triggers the Main Active Skill every 1.5 s" (owner, 2026-11-01): one more cast every interval, beside your own,
 // whatever the Cast Speed. ASSUMED: each is a full cast of the main skill, and "for Triggered Skills" lines do not
 // reach it (see docs/mechanics/needs-dummy-testing.md).
-void CalcContext::triggeredCasts() {
-    if (!sentry && isMain) {
-        double triggered = 0.0;
-        for (const Mod& m : db.mods())
-            if (m.stat == "MainSkillTriggerInterval" && m.value > 0.0 && db.applies(m, ctx)) triggered += 1.0 / m.value;
-        if (triggered > 0.0) {
-            const double own = r.castsPerSecond;
-            r.castsPerSecond = std::min(kMaxActionsPerSecond, own + triggered);
-            r.breakdown.add("Speed", std::format("{:.3g} triggered casts a second on top of {:.3g} of your own", triggered, own));
-        }
-    }
+// The Main Active Skill's casts a second from triggers beside your own: every-X-s triggers and Miraculous Gain's 10 casts.
+// Attacks add them to their attack rate (attackRate), each a full attack. `note`: the Speed lines.
+double CalcContext::triggeredMainCasts(bool note) {
+    if (sentry || !isMain) return 0.0;
+    double triggered = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "MainSkillTriggerInterval" && m.value > 0.0 && db.applies(m, ctx)) triggered += 1.0 / m.value;
+    if (note && triggered > 0.0)
+        r.breakdown.add("Speed", std::format("{:.3g} triggered casts a second on top of {:.3g} of your own", triggered, r.castsPerSecond));
     // Miraculous Gain (Blessings.cpp): a quarter of its picks cast the Main Active Skill 10 times.
-    if (isMain && !sentry)
-        if (const double gains = miraculousGains(); gains > 0.0) {
-            const double own = r.castsPerSecond;
-            r.castsPerSecond = std::min(kMaxActionsPerSecond, own + gains * 0.25 * 10.0);
+    if (const double gains = miraculousGains(); gains > 0.0) {
+        // The Dummy sets the trains of 10 casts going on (miraculousStates): 5 casts a second each.
+        const double extra = cfg.var("miraculous gain casts") ? 5.0 * std::max(0.0, cfg.varOr("miraculous gain casts", 0.0))
+                                                              : gains * 0.25 * 10.0;
+        triggered += extra;
+        if (note)
             r.breakdown.add("Speed", std::format("Miraculous Gain: {:.3g} a second, a quarter of them 10 casts: +{:.3g} casts a second",
-                                                 gains, r.castsPerSecond - own));
-        }
+                                                 gains, extra));
+    }
+    return triggered;
+}
+
+void CalcContext::triggeredCasts() {
+    if (const double triggered = triggeredMainCasts(true); triggered > 0.0)
+        r.castsPerSecond = std::min(kMaxActionsPerSecond, r.castsPerSecond + triggered);
     // Fire Burst: Violent Blast (owner, 2026-12-04): "When the supported skill lands a Critical Strike, triggers the supported
     // skill on the target once", and that cast does not trigger it again: one more cast for each cast that crits, from the
     // first pass's crit chance. ASSUMED: a cast crits at the hit's crit chance (one roll), the repeat adds no cast time.

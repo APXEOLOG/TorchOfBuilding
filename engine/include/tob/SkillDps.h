@@ -136,7 +136,8 @@ struct ColdRamp {
 // at most one success per `interval`; an `onOff` buff is up for `seconds` after each success. `var` is the Config var
 // that sets it (its stacks, or 1 / 0). `event` ties it to the run's own uses ("use"), hits ("hit", each rolling the
 // chance) or Critical Strikes ("crit", every crit a success) of the skill that published it; empty, it has events of
-// its own at `eventsPerSecond`. States with the same `stream` share their rolls before the run (Pre-buffed).
+// its own at `eventsPerSecond`; "pick", events of the `stream` at `eventsPerSecond`, each going to one of its states
+// (`chance`: its share; Miraculous Gain). States with the same `stream` share their rolls before the run (Pre-buffed).
 struct ChanceState {
     std::string var;
     std::string label;             // its timeline row

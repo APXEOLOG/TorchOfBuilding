@@ -174,6 +174,7 @@ double CalcContext::miraculousGains() {
 void CalcContext::miraculousSkills() {
     if (!flagSet("MiraculousGain")) return;
     const double gains = miraculousGains();
+    cfg.vars["miraculous gains"] = gains;   // their uptime (ModDB): 1 - (1 - share)^(Gains x seconds)
     for (Mod& m : db.mutableMods())
         if (m.source.starts_with("Miraculous Gain: ")) {
             if (gains > 0.0) m.timedCooldown /= gains;
@@ -189,19 +190,39 @@ void CalcContext::blessingCounts() {
     // Miraculous Gain's max Blessings: up while a pick of it in the last 6 s holds, 1 - 0.75^(gains in 6 s). A Blessing
     // the Config sets keeps its count.
     if (const double gains = miraculousGains(); gains > 0.0) {
-        const double up = 1.0 - std::pow(0.75, gains * 6.0);
+        miraculousStates(gains);
+        const double up = cfg.varOr("miraculous gain blessings up", 1.0 - std::pow(0.75, gains * 6.0));
         if (!cfg.var("focus blessing")) focus += up * (maxFocus - focus);
         if (!cfg.var("agility blessing") && !flagSet("CannotGainAgilityBlessing")) agility += up * (maxAgility - agility);
         if (!cfg.var("tenacity blessing")) tenacity += up * (maxTenacity - tenacity);
         r.breakdown.add("Blessings", std::format("Miraculous Gain: {:.3g} a second, max Blessings {:.0f}% of the time", gains, up * 100.0));
         // Its 5 stacks of God of War's Blessing (owner, 2026-12-04): +10% Movement Speed and +10% Skill Area a stack, and
         // +0.5 Projectile Quantity a stack, whole projectiles only (projectileCount). Up as long as the Blessing pick.
-        godOfWarUp = up;
-        db.add(builtin("MovementSpeed", ModType::Increased, 50.0 * up, "Miraculous Gain: God of War's Blessing"));
-        db.add(builtin("SkillArea", ModType::Increased, 50.0 * up, "Miraculous Gain: God of War's Blessing"));
-        r.breakdown.add("Blessings", std::format("Miraculous Gain: 5 stacks of God of War's Blessing {:.0f}% of the time", up * 100.0));
+        godOfWarUp = cfg.varOr("miraculous gain god of war up", 1.0 - std::pow(0.75, gains * 6.0));
+        db.add(builtin("MovementSpeed", ModType::Increased, 50.0 * godOfWarUp, "Miraculous Gain: God of War's Blessing"));
+        db.add(builtin("SkillArea", ModType::Increased, 50.0 * godOfWarUp, "Miraculous Gain: God of War's Blessing"));
+        r.breakdown.add("Blessings", std::format("Miraculous Gain: 5 stacks of God of War's Blessing {:.0f}% of the time", godOfWarUp * 100.0));
     }
     multistrikeMaxSpeed();
+}
+
+// The Dummy plays Miraculous Gain out (owner, 2026-12-04: as in game): the Gains come evenly at their rate, each picks one
+// of the four at random (one roll a Gain, stream "miraculous gain"; the Empower and Defensive cards' shares are
+// published in Buffs.cpp critBuffStates): max Blessings for 6 s, God of War's Blessing for 6 s, and 10 casts of the
+// Main Active Skill 0.2 s apart (Config "miraculous gain casts": the trains of 10 casts going on, each 5 casts a second
+// for 2 s; Speed.cpp triggeredCasts). ASSUMED: a second Blessing or God of War pick while one holds restarts its 6 s,
+// two trains of casts at once both go on; the Elixir casts (the Gains) come evenly.
+void CalcContext::miraculousStates(double gains) {
+    const double up = 1.0 - std::pow(0.75, gains * 6.0);
+    ChanceState blessings{"miraculous gain blessings up", "Miraculous Gain: max Blessings", "Buffs", "miraculous gain",
+                          up, 0.0, gains, 0.25, 1.0, 6.0, 0.0, true, "pick"};
+    ChanceState godOfWar{"miraculous gain god of war up", "Miraculous Gain: God of War's Blessing", "Buffs", "miraculous gain",
+                         up, 0.0, gains, 0.25, 1.0, 6.0, 0.0, true, "pick"};
+    addChanceState(std::move(blessings));
+    addChanceState(std::move(godOfWar));
+    if (isMain && !sentry)
+        addChanceState({"miraculous gain casts", "Miraculous Gain: 10 casts", "Buffs", "miraculous gain", gains * 0.25 * 2.0, 0.0,
+                        gains, 0.25, 1.0, 2.0, 0.0, false, "pick"});
 }
 
 TOB_NOINLINE double CalcContext::blessingStacks(const std::string& t, double max, bool canGain, const std::string& alsoFrom) {

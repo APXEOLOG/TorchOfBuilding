@@ -1367,3 +1367,64 @@ TEST_CASE("Dummy: Avalanche lands its waves together, each the last wave's size,
     CHECK(one.frames[0] == Approx(271.0));
     CHECK(one.total == Approx(5.0 * 271.0));
 }
+
+TEST_CASE("Dummy: Miraculous Gain picks one of its four effects each Gain, rolled (owner, 2026-12-04)") {
+    // 1 Elixir cast a second (4 recently): a Gain a second, each picking the Empower or Defensive pool (the fixtures' one
+    // card, Test Aim), max Blessings, God of War's Blessing or 10 casts, a quarter each.
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Spark";
+    build["skills"]["active"] = nlohmann::json::array({{{"name", "Test Spark"}}});
+    build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"Triggers Miraculous Gain when casting an Elixir Skill"}}});
+    build["config"]["vars"]["elixir skills cast recently"] = 4;
+    const GameData data = attackData();
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(data, build));
+    const double up = 1.0 - std::pow(0.75, 6.0);
+    const ChanceState* blessings = chanceOf(r, "miraculous gain blessings up");
+    const ChanceState* godOfWar = chanceOf(r, "miraculous gain god of war up");
+    const ChanceState* casts = chanceOf(r, "miraculous gain casts");
+    const ChanceState* aim = chanceOf(r, "Miraculous Gain: Test Aim up");
+    REQUIRE(blessings);
+    REQUIRE(godOfWar);
+    REQUIRE(casts);
+    REQUIRE(aim);
+    CHECK(blessings->held == Approx(up));
+    CHECK(blessings->seconds == 6.0);
+    CHECK(casts->held == Approx(0.5));   // trains of 10 casts going on: a quarter of a Gain a second, 2 s each
+    CHECK(casts->seconds == 2.0);
+    CHECK(aim->chance == Approx(0.25));
+    for (const ChanceState* c : {blessings, godOfWar, casts, aim}) {
+        CHECK(c->event == "pick");
+        CHECK(c->stream == "miraculous gain");
+        CHECK(c->eventsPerSecond == Approx(1.0));
+    }
+    // Setting a pick's var sets it: no trains, no extra casts; one train, 5 casts a second more.
+    nlohmann::json none = build, one = build;
+    none["config"]["vars"]["miraculous gain casts"] = 0;
+    one["config"]["vars"]["miraculous gain casts"] = 1;
+    const double own = calculateMainSkillDps(loadBuild(data, none)).castsPerSecond;
+    CHECK(calculateMainSkillDps(loadBuild(data, one)).castsPerSecond == Approx(own + 5.0));
+    CHECK(r.castsPerSecond == Approx(own + 2.5));
+
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, data, build);
+    double shares = 0.0;
+    for (const DummyChance& d : pre.chances)
+        if (d.state.event == "pick") shares += d.state.chance;
+    CHECK(shares == Approx(1.0));   // every Gain gives one pick
+    DummySettings s;
+    s.seconds = 120.0;
+    s.runs = 60;
+    s.seed = 5;
+    const DummyRun run = simulateDummyRun(pre, s, 0);
+    const DummyTrack* row = rowOf(run, "Miraculous Gain: max Blessings");
+    REQUIRE(row);
+    CHECK(row->steps.size() > 4);   // it comes and goes
+    CHECK(rowMean(*row, 120.0) == Approx(up).margin(0.15));
+    const DummyTrack* trains = rowOf(run, "Miraculous Gain: 10 casts");
+    REQUIRE(trains);
+    CHECK(rowMean(*trains, 120.0) == Approx(0.5).margin(0.2));
+    REQUIRE(rowOf(run, "Miraculous Gain: God of War's Blessing"));
+    REQUIRE(rowOf(run, "Miraculous Gain: Test Aim"));
+    // Many runs still average the app's DPS.
+    CHECK(simulateDummy(pre, s).span.mean == Approx(r.dps).epsilon(0.03));
+}

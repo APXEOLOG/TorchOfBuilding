@@ -758,6 +758,11 @@ void CalcContext::attackRate() {
             r.breakdown.add("Speed", std::format("Spare Bombs: {:.3f} per bomb ({:.1f}% crit), at x{:.2f} damage: {:.3f} uses' worth a second",
                                                  spare, bombCritChance * 100.0, spareDamage, attacksPerSecond));
     }
+    // Triggered casts of the main skill (owner, 2026-12-04: they reach attacks too): each a full attack beside your own.
+    // ASSUMED: Multistrike repeats them as it does yours.
+    if (const double own = attacksPerSecond * r.multistrikeAttacks / msTime; own > 0.0)
+        if (const double triggered = triggeredMainCasts(false); triggered > 0.0)
+            attacksPerSecond *= std::min(kMaxActionsPerSecond, own + triggered) / own;
     r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
     // An attack only a trigger casts (a Focus strike, Build.cpp): the trigger's rate, whatever the Attack Speed.
     if (const auto rate = build.config.var("triggered casts per second")) {

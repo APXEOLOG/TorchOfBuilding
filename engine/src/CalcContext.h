@@ -422,6 +422,7 @@ struct CalcContext {
     double bardSongTicks();
     void bardSong(double speed);
     void triggeredCasts();
+    double triggeredMainCasts(bool note);   // the main skill's triggered casts a second (attackRate adds them too)
     void attackSpeedFalloff();
     bool attackSpeedFallsOff();   // Gale Slash's Mobility falloff
     double weaponsSpeed() const;
@@ -596,6 +597,7 @@ struct CalcContext {
     void sweepingFury();   // Projectiles.cpp
     double miraculousGains();   // Blessings.cpp: Miraculous Gain's triggers a second
     void miraculousSkills();   // Blessings.cpp: its Empower and Defensive skills' lines, by the Gains a second
+    void miraculousStates(double gains);   // Blessings.cpp: its picks, rolled per Gain in the Dummy
     double godOfWarUp = 0.0;   // Miraculous Gain's 5 stacks of God of War's Blessing: share of time up (blessingCounts)
     double ultimateBonus = 0.0;
     void magusTraits();

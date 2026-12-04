@@ -284,6 +284,14 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
         }
     std::ranges::sort(castWindows_);
     if (plan.chances.empty()) return;
+    // Picks (Miraculous Gain, owner 2026-12-04): the stream's events are rolled once, each with one roll that picks the
+    // state owning that share of it, so an event gives one pick. Pre-buffed, from kPickBefore s before the first hit.
+    struct Picks {
+        std::vector<std::pair<double, double>> events;   // (time, roll)
+        double used = 0.0;                               // the shares the states so far own
+    };
+    std::map<std::string, Picks> picks;
+    constexpr double kPickBefore = 60.0;
     for (const DummyChance& d : plan.chances) {
         const ChanceState& c = d.state;
         Live s;
@@ -361,6 +369,25 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
                 for (std::size_t k = 0; k < skills; ++k) s.base.push_back(plan.stages.back().skills[k].dps);
             }
             s.series = commandSeries(*d.command, frames, plan.coldStart, shift, hand);
+            live_.push_back(std::move(s));
+            continue;
+        }
+        if (c.event == "pick") {
+            auto [it, fresh] = picks.try_emplace(c.stream);
+            if (fresh) {
+                ChanceState every = c;
+                every.chance = 1.0;
+                every.interval = 0.0;
+                for (double t : rollProcs(every, plan.coldStart ? 0.0 : -kPickBefore, seconds, rng, shift))
+                    it->second.events.emplace_back(t, roll_(rng_));
+            }
+            const double from = it->second.used;
+            it->second.used += c.chance;
+            for (const auto& [t, u] : it->second.events)
+                if (u >= from && u < from + c.chance) {
+                    if (t < 0.0) proc(s, t);
+                    else s.ahead.push_back(t);
+                }
             live_.push_back(std::move(s));
             continue;
         }

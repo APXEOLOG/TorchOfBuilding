@@ -155,10 +155,17 @@ double ModDB::effectiveValue(const Mod& mod, const EvalContext& ctx) const {
     }
     if (mod.timedCooldown > 0.0) {
         const double scale = ctx.config ? ctx.config->varOr("skill effect duration scale", 1.0) : 1.0;
-        // Config "timed effect up <s>|<cooldown>" sets its uptime (the Dummy's timeline: 1 or 0).
-        const auto up = ctx.config ? ctx.config->var(std::format("timed effect up {:g}|{:g}", mod.timedSeconds, mod.timedCooldown))
-                                   : std::nullopt;
-        v *= up ? std::clamp(*up, 0.0, 1.0) : std::min(1.0, mod.timedSeconds * scale / mod.timedCooldown);
+        // Config "timed effect up <s>|<cooldown>" sets its uptime (the Dummy's timeline: 1 or 0); a Miraculous Gain pick's,
+        // "<its source> up" (each card rolled on its own, Buffs.cpp).
+        const auto up = !ctx.config ? std::nullopt
+                        : mod.source.starts_with("Miraculous Gain: ") ? ctx.config->var(mod.source + " up")
+                        : ctx.config->var(std::format("timed effect up {:g}|{:g}", mod.timedSeconds, mod.timedCooldown));
+        // A Miraculous Gain pick (share p of each of g Gains a second, "miraculous gains"): up 1 - (1 - p)^(g x its seconds).
+        const double gains = ctx.config && mod.source.starts_with("Miraculous Gain: ") ? ctx.config->varOr("miraculous gains", 0.0) : 0.0;
+        const double share = gains > 0.0 ? std::min(1.0, 1.0 / (mod.timedCooldown * gains)) : 0.0;
+        v *= up      ? std::clamp(*up, 0.0, 1.0)
+             : gains > 0.0 ? 1.0 - std::pow(1.0 - share, gains * mod.timedSeconds * scale)
+                           : std::min(1.0, mod.timedSeconds * scale / mod.timedCooldown);
     }
     if (mod.castBuffSeconds > 0.0 && ctx.config) {
         // A buff gained when casting, for N s: up min(1, casts per second x N), from the first pass (always up before).

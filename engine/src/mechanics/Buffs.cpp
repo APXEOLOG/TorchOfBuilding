@@ -404,6 +404,19 @@ void CalcContext::critBuffStates() {
             c.onOff = true;
             c.event = "use";
             states.emplace(var, std::move(c));
+        } else if (m.timedCooldown > 0.0 && m.source.starts_with("Miraculous Gain: ")) {
+            // A Miraculous Gain pick (Blessings.cpp miraculousStates): one of the Gains' picks, rolled per Gain.
+            const std::string var = m.source + " up";
+            const double gains = miraculousGains();
+            if (gains <= 0.0 || states.contains(var) || cfg.var(var)) continue;
+            ChanceState c{var, m.source, "Buffs", "miraculous gain"};
+            c.chance = std::min(1.0, 1.0 / (m.timedCooldown * gains));
+            c.held = 1.0 - std::pow(1.0 - c.chance, gains * m.timedSeconds * scale);
+            c.eventsPerSecond = gains;
+            c.seconds = m.timedSeconds * scale;
+            c.onOff = true;
+            c.event = "pick";
+            states.emplace(var, std::move(c));
         } else if (m.timedCooldown > 0.0 && m.timedSeconds * scale < m.timedCooldown) {
             const std::string var = std::format("timed effect up {:g}|{:g}", m.timedSeconds, m.timedCooldown);
             if (states.contains(var) || cfg.var(var)) continue;
