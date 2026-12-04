@@ -14428,50 +14428,6 @@
     "id": 5152404,
     "text": "+(25–35)% Max Mana",
     "corroded": "+(80–100)% Max Mana"
-   },
-   {
-    "id": 5121031,
-    "text": "+(5–15) Dexterity"
-   },
-   {
-    "id": 5121032,
-    "text": "+(20–30) Max Life"
-   },
-   {
-    "id": 5121033,
-    "text": "33% chance to gain +3 Shadows when using the Shadow Strike skill"
-   },
-   {
-    "id": 5121034,
-    "text": "+(14–16)% additional Shadow Damage"
-   },
-   {
-    "id": 5128091,
-    "text": "Adds (157–167) - (175–185) Physical Damage to the gear"
-   },
-   {
-    "id": 5128092,
-    "text": "+(14–26)% gear Attack Speed"
-   },
-   {
-    "id": 5128093,
-    "text": "+(15–30)% Attack Critical Strike Rating for this gear"
-   },
-   {
-    "id": 5128094,
-    "text": "Shadow Quantity +1"
-   },
-   {
-    "id": 5128095,
-    "text": "1% chance to gain +100% Attack Speed for 1 s when Shadows hit enemies"
-   },
-   {
-    "id": 5128096,
-    "text": "10% chance to gain +30% Attack Speed for 2 s when Shadows hit enemies"
-   },
-   {
-    "id": 5128097,
-    "text": "50% chance to gain +10% Attack Speed for 3 s when Shadows hit enemies"
    }
   ],
   "random_at": {

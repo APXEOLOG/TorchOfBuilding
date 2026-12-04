@@ -1161,8 +1161,14 @@ void CraftDialog::buildLegendaryBoard() {
     }
     legendaryButtons_.clear();
     legendaryHolders_.clear();
+    // Hidden at once: deleteLater waits for the event loop the call was made in, so a board rebuilt before the
+    // Crafter's own exec() (a legendary switched while it opens) kept the old "Legendary affix" heading on screen,
+    // at its old place over the lines, for as long as the dialog stayed open.
     while (QLayoutItem* item = legendarySlotsLayout_->takeAt(0)) {
-        if (QWidget* w = item->widget(); w && !qobject_cast<BoardSlot*>(w)) w->deleteLater();
+        if (QWidget* w = item->widget(); w && !qobject_cast<BoardSlot*>(w)) {
+            w->hide();
+            w->deleteLater();
+        }
         delete item;
     }
     auto* head = new QLabel("Legendary affix");

@@ -462,8 +462,13 @@ def parse_legendary(slug: str, html: str) -> dict:
     """Legendary gear page: one modifier list per variant card ("" = normal, "Corroded", ...)."""
     soup = BeautifulSoup(html, "html.parser")
     h1 = soup.find("h1")
+    name = h1.get_text(strip=True) if h1 else slug
+    # A page can also show related items' cards with no header (Phantom's lists Despised Shadow and Frantic Shadow,
+    # a Shadow Strike dagger): their titles name the other item, and none of their lines are this item's.
+    cards = [c for c in soup.select("div.card")
+             if not (t := c.select_one(".card-title")) or t.get_text(strip=True) == name]
     variants: dict[str, list[str]] = {}
-    for card in soup.select("div.card"):
+    for card in cards:
         spans = card.select("span[data-modifier-id]")
         if not spans:
             continue
@@ -479,7 +484,7 @@ def parse_legendary(slug: str, html: str) -> dict:
     # World, "+110 Max Life" on Omni-Elixir Notes) in the next block, so every line outside the affix list counts.
     implicit: list[str] = []
     paired: dict[int, dict] = {}
-    for card in soup.select("div.card"):
+    for card in cards:
         header = card_header(card) or "Normal"
         if header not in ("Normal", "Corroded"):
             continue
@@ -497,7 +502,7 @@ def parse_legendary(slug: str, html: str) -> dict:
     # Every random line in the card's order, a repeated one each time (Pantheon's Elegy: the Six Gods Dirge, then two
     # Six Gods and Lesser Deities Dirges; owner, 2026-11-11). Written when the item has more than one.
     random_order: list[str] = []
-    for card in soup.select("div.card"):
+    for card in cards:
         if (card_header(card) or "Normal") != "Normal":
             continue
         above = 0
@@ -517,7 +522,7 @@ def parse_legendary(slug: str, html: str) -> dict:
         for i, line in enumerate(options):
             if group.startswith("<") and line.startswith("Gains the following buffs by turns"):
                 options[i:i + 4] = [" ".join(options[i:i + 4])]
-    entry = {"slug": slug, "name": h1.get_text(strip=True) if h1 else slug, "variants": variants,
+    entry = {"slug": slug, "name": name, "variants": variants,
              "implicit": implicit, "lines": lines}
     if random_at:
         entry["random_at"] = random_at
