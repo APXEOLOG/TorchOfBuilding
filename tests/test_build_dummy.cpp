@@ -1145,7 +1145,7 @@ TEST_CASE("Dummy: Blur's Rating is stepped along its cycle, 100 down to 0 (owner
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).blurDecay == 0.0);
 }
 
-TEST_CASE("Dummy: Spell Burst's casts land together, every castsPerBurst-th cast (owner, 2026-11-10)") {
+TEST_CASE("Dummy: Spell Burst's casts land 0.15 s apart (ASSUMED), every castsPerBurst-th cast (owner, 2026-11-10, 2026-12-04)") {
     nlohmann::json build = attackBuild(false, false);
     build["skills"]["main"] = "Test Bolt";
     build["skills"]["active"][0]["name"] = "Test Bolt";
@@ -1157,25 +1157,31 @@ TEST_CASE("Dummy: Spell Burst's casts land together, every castsPerBurst-th cast
     DummySettings s;
     s.seconds = 30.0;
     s.runs = 60;
-    // The frames with damage are the casts you make (each lands in a frame of its own); the bursts' frames are about 3x.
+    // Every cast lands in a frame of its own, a burst's two extra casts 0.15 s (4.5 frames) after each other: about
+    // as many frames with damage as casts of every kind, and none holds a whole burst (about 3x a cast).
     const DummyRun run = simulateDummyRun(preBuffedPlan({r}), s, 0);
     std::vector<double> hit;
     for (double v : run.frames)
         if (v > 0.0) hit.push_back(v);
-    CHECK(static_cast<double>(hit.size()) == Approx(r.castsPerSecond * s.seconds).margin(2.0));
+    CHECK(static_cast<double>(hit.size()) == Approx(r.actionsPerSecond * s.seconds).epsilon(0.1));
     std::vector<double> sorted = hit;
     const double median = dummyQuantile(sorted, 0.5);
-    const auto bursts = std::ranges::count_if(hit, [&](double v) { return v > 2.2 * median; });
-    CHECK(static_cast<double>(bursts) == Approx(r.spellBurstsPerSecond * s.seconds).margin(3.0));
+    const auto whole = std::ranges::count_if(hit, [&](double v) { return v > 2.7 * median; });
+    CHECK(static_cast<double>(whole) < r.spellBurstsPerSecond * s.seconds / 4.0);
     // Many runs still average the app's DPS.
     CHECK(simulateDummy(preBuffedPlan({r}), s).span.mean == Approx(r.dps).epsilon(0.02));
-    // Cold Start: the charge is full from town, so the first cast bursts.
+    // Cold Start: the charge is full from town, so the first cast bursts: one cast's damage in its frame, then the
+    // burst's other two 4 and 9 frames later (0.15 and 0.3 s).
     DummyPlan cold = preBuffedPlan({r});
     cold.coldStart = true;
     const DummyRun first = simulateDummyRun(cold, s, 0);
     const auto f0 = std::ranges::find_if(first.frames, [](double v) { return v > 0.0; });
     REQUIRE(f0 != first.frames.end());
-    CHECK(*f0 > 2.2 * median);
+    const auto at = static_cast<std::size_t>(f0 - first.frames.begin());
+    CHECK(*f0 < 2.0 * median);
+    REQUIRE(at + 9 < first.frames.size());
+    CHECK(first.frames[at + 4] > 0.0);
+    CHECK(first.frames[at + 9] > 0.0);
 }
 
 TEST_CASE("Dummy: Frostfire Rampage on its cycle, Ice-Fire Radiance falling off after each end (owner, 2026-11-10)") {

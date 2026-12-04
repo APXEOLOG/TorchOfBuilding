@@ -14,7 +14,7 @@
 // other cycles with no Config knob, Vendetta's and the Spacetime Illusion's casts, Multistrike chains and Burst's
 // cooldown are in the passes' rates and hit sizes, not rolled; a Combo skill's chains are walked stage by stage, each
 // attack at its stage's time and size (comboUses, owner 2026-11-23). Spell Burst is played: the casts you make land, and
-// every castsPerBurst-th lands its burst's casts together (addPass, play). ASSUMED: uses land evenly spaced from time 0.
+// every castsPerBurst-th starts its burst, whose casts land kSpellBurstCastGap apart (ASSUMED; addPass, play). ASSUMED: uses land evenly spaced from time 0.
 #include "tob/Dummy.h"
 
 #include "tob/SkillDps.h"
@@ -86,7 +86,7 @@ struct HitSource {
     long used = 0;
     // Damaging ailments that build up from none in a Cold Start: their DPS (in `steady`) and seconds to build up.
     std::vector<std::pair<double, double>> ramps;
-    // Spell Burst: every `burstEvery`-th cast you make casts `burstCasts` times at once, each `burstScale` x a normal
+    // Spell Burst: every `burstEvery`-th cast you make casts `burstCasts` times, 0.15 s apart, each `burstScale` x a normal
     // cast; `burstExtra` (Ingenuity Overloads' bursts) comes on every cast, evenly. 0: no Spell Burst.
     long burstEvery = 0, burstPhase = -1;
     int burstCasts = 1;
@@ -317,7 +317,14 @@ void addPass(Timeline& t, HitSource& s, double from, double to, double scale) {
         if (s.burstEvery > 0 && s.burstPhase < 0)
             s.burstPhase = t.cold ? 0 : static_cast<long>(t.uniform() * static_cast<double>(s.burstEvery)) % s.burstEvery;
         const bool burst = s.burstEvery > 0 && (s.used + s.burstPhase) % s.burstEvery == 0;
-        t.uses.push_back({at, f, t.skill, source, static_cast<std::size_t>(s.used++ % static_cast<long>(s.hands.size())), burst});
+        const auto hand = static_cast<std::size_t>(s.used++ % static_cast<long>(s.hands.size()));
+        // A Spell Burst's casts, each a use of its own: the first with the cast that bursts, the rest kSpellBurstCastGap
+        // apart (ASSUMED, owner 2026-12-04). Those past the run's end are lost.
+        for (int c = 0; c < (burst ? s.burstCasts : 1); ++c) {
+            const double when = at + c * constants::kSpellBurstCastGap;
+            if (const auto wf = static_cast<std::size_t>(when * kFps); wf < t.frames.size())
+                t.uses.push_back({when, wf, t.skill, source, hand, burst});
+        }
     }
 }
 
@@ -356,10 +363,9 @@ void play(Timeline& t, dummy::ChanceRun& chances) {
             const HitSource& s = t.sources[use.source];
             const SkillDpsResult::HandHit& hand = s.hands[use.hand];
             const double k = rolled ? chances.scale(use.skill, frameStart) : 1.0;
-            // A Spell Burst lands its casts together, each with its own hits and rolls (and each a use for the states).
-            const int casts = use.burst ? s.burstCasts : 1;
-            const double size = s.burstEvery > 0 ? s.castWeight(use.burst) / casts : 1.0;
-            for (int c = 0; c < casts; ++c) {
+            // One cast; a Spell Burst's casts are uses of their own (kSpellBurstCastGap apart), each its share of the burst.
+            const double size = s.burstEvery > 0 ? s.castWeight(use.burst) / (use.burst ? s.burstCasts : 1) : 1.0;
+            {
                 crits.clear();
                 const SkillDpsResult::ComboStage* stage =
                     use.stage >= 0 ? &s.combo.stages[static_cast<std::size_t>(use.stage)] : nullptr;

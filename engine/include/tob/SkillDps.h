@@ -54,6 +54,9 @@ inline constexpr double kDamageCapPerWindow = 3e12;
 inline constexpr double kDamageCapPerSecond = kDamageCapPerWindow * kFramesPerSecond / kDamageCapFrames;
 inline constexpr double kMultistrikeAttackSpeed = 20.0;      // increased attack speed for the extra attacks
 inline constexpr double kSpellBurstRechargeSeconds = 2.0;   // full recharge at base speed, any Max Spell Burst
+// A burst's casts land this far apart. ASSUMED (owner, 2026-12-04): to check against a clip of a Spell Burst
+// (docs/mechanics/needs-dummy-testing.md).
+inline constexpr double kSpellBurstCastGap = 0.15;
 // Ill Omen (the game's Help): an Elite gains a stack per 5% of its Max Life in Damage Over Time taken; 10 stacks deal
 // True Damage equal to 20% of its Max Life.
 inline constexpr double kMaxSentries = 4.0;   // Sentries up at once in a map (tlidb Sentry manual)
