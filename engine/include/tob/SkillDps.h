@@ -230,6 +230,7 @@ struct SkillDpsResult {
     std::vector<float> manaCycle;
     bool manaCycleRepeats = true;
     std::size_t manaCycleMysticFrames = 0;   // the Mystic phase's frames at its start (Realm comes after)
+    std::size_t manaCycleTail = 0;   // !manaCycleRepeats: the last frames repeat after the cycle (Realm's dips; else the last holds)
     // The Numbed stacks this skill's own lines keep on the enemy, and their strength a stack (BuildState::fullDpsNumbed).
     double ownNumbStacks = 0.0, ownNumbPerStack = 0.0;
     double ownNumbHitStacks = 0.0;      // of them, its hits' Numb (1 + additional stacks)

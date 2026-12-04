@@ -1324,6 +1324,20 @@ TEST_CASE("Dummy: a Realm of Mercury that never ends holds Max Mercury Pts (owne
     REQUIRE(climb);
     CHECK(rowAt(*climb, 0.0) == Approx(0.0));
     CHECK(rowAt(*climb, 19.9) == Approx(r.mercuryPtsMax));   // no wrap back to a Mystic phase
+    // With Utmost Devotion and Fallen Starlight's 4% the Mana globe dips on each cast and refills a frame later (owner,
+    // 2026-12-05), for the whole run: the settled second repeats.
+    build["items"].back()["lines"].push_back("Mana can be consumed via methods other than Mystic Mercury. Gains 10% Mercury Pts "
+                                             "for every 3000 Mana consumed");
+    build["items"].back()["lines"].push_back("Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s");
+    build["config"]["vars"]["max mana"] = 2500.0;
+    const SkillDpsResult dev = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE_FALSE(dev.manaCycleRepeats);
+    CHECK(dev.manaCycleTail == 30);
+    const DummyRun dips = simulateDummyRun(preBuffedPlan({dev}), s, 0);
+    REQUIRE(dips.mana.size() == 600);
+    const auto late = std::vector<double>(dips.mana.begin() + 450, dips.mana.end());
+    CHECK(*std::ranges::max_element(late) == Approx(2500.0));
+    CHECK(*std::ranges::min_element(late) < 0.97 * 2500.0);   // the 4% and Mystic's retained take, on each cast
 }
 
 TEST_CASE("Dummy: Numbed's dips on a trigger's beat are stepped along their cycle (owner, 2026-11-25)") {

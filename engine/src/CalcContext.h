@@ -659,10 +659,11 @@ struct CalcContext {
     struct MercuryCycle {
         double mysticSeconds = 0.0, realmSeconds = 0.0, averagePts = 0.0;
         double realmMana = 1.0;      // Mana held inside Realm, a share of Unsealed Max Mana, averaged over its attacks
-        std::vector<float> frames;   // Pts each 1/30 s of one cycle; empty when Realm never ends
+        std::vector<float> frames;   // Pts each 1/30 s of one cycle (Realm never ends: the fill, then the max)
         double consumedPerSecond = 0.0;   // Mana consumed a second over the cycle (Mystic Mercury, and costs with Utmost Devotion)
         std::vector<float> mana;          // current Mana each 1/30 s from a Mystic phase's start
-        bool manaRepeats = true;          // the Mana frames are one cycle; false: Realm never ends, the last frame holds
+        bool manaRepeats = true;          // the Mana frames are one cycle; false: Realm never ends, the tail repeats
+        std::size_t manaTail = 0;         // Realm never ends: the last frames, Realm settled, repeat after the cycle
     };
     MercuryCycle mercuryCycle(double maxPts, double aps);
     // Realm of Mercury's attacks, one by one, as shares of Unsealed Max Mana: what each attack spends (its `cost` and `pctMana` %
@@ -672,6 +673,7 @@ struct CalcContext {
         double spentPerAttack = 0.0;  // cost and % of current Mana an attack (Utmost Devotion's Mana spent)
         double takenPerAttack = 0.0;  // Mystic Mercury's retained take an attack
         std::vector<double> held;     // after each attack, the first ones (up to kRealmAttacksKept)
+        std::vector<double> dipped;   // the same attacks' Mana after their spending, before Realm's restore (Dummy only)
     };
     RealmMana realmMana(double start, double attacks, double cost, double pctMana);
     double rosaManaPerSecond = -1.0;   // mysticMercury: Mana consumed a second by Rosa's cycle; skillCosts reads it
