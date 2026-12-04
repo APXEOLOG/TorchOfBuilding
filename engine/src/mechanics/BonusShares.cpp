@@ -35,12 +35,16 @@ void CalcContext::bonusShares() {
         db.add(dmg);
         break;
     }
-    // Rumbling Thunder: N% of the increased Movement Speed as additional Attack Speed for the skill, up to its cap.
+    // Rumbling Thunder, Wrathful Vault: N% of the increased Movement Speed as additional Attack Speed for the skill, up to
+    // its cap. The row names the support the line comes from ("Support: X (skill)" -> "Movement Speed (X)").
     for (const Mod& m : db.mods()) {
         if (m.stat != "MovementSpeedAttackSpeedShare" || !db.applies(m, ctx)) continue;
+        std::string from = m.source.starts_with("Support: ") ? m.source.substr(9) : m.source;
+        if (from.ends_with(')'))
+            if (const auto open = from.rfind(" ("); open != std::string::npos && open > 0) from.resize(open);
         db.add(builtin("AttackSpeed", ModType::Additional,
                        std::min(std::stod(m.group), m.value / 100.0 * db.sum(ModType::Increased, {"MovementSpeed"}, ctx)),
-                       "Movement Speed (Rumbling Thunder)"));
+                       std::format("Movement Speed ({})", from)));
         break;
     }
 }

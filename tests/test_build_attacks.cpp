@@ -1065,3 +1065,16 @@ TEST_CASE("Groundshaker: the fissure's 1135% only on casts that consume a Demoli
               Approx(partDps(r, "fission") * 1135.0 / 227.0 * share).epsilon(0.03));
     }
 }
+
+TEST_CASE("Movement Speed as additional Attack Speed: the Sheet row names its support (Wrathful Vault)") {
+    nlohmann::json b = attackBuild(false, false);
+    b["skills"]["main"] = "Groundshaker";
+    b["skills"]["active"][0] = {{"name", "Groundshaker"}, {"supports", {{{"name", "Groundshaker: Wrathful Vault (Noble)"}}}}};
+    b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+40% Movement Speed"}}});
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), b));
+    const SheetStat* row = sheetRow(r, "Attack Speed Additional Bonus");
+    REQUIRE(row);
+    CHECK(std::ranges::any_of(row->sources, [](const SheetSource& s) {
+        return s.source == "Movement Speed (Groundshaker: Wrathful Vault (Noble))";
+    }));
+}

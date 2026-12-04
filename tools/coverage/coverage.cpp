@@ -21,6 +21,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <regex>
 #include <set>
 #include <string>
@@ -231,6 +232,23 @@ int modImpact(const tob::BuildState& b) {
         if (!kDamageStats.contains(m.stat) || m.value == 0.0) continue;
         tob::BuildState without = b;
         without.mods.mutableMods()[i].value = 0.0;
+        // A Mobility skill cast by hand all the time (the main skill only by its triggers) is its own build, loaded from
+        // the same lines: drop the same line there too (its k-th copy for this one's k-th), so lines that speed it up
+        // count.
+        if (b.handMobility) {
+            auto same = [&](const tob::Mod& a) {
+                return a.source == m.source && a.stat == m.stat && a.type == m.type && a.value == m.value && a.group == m.group;
+            };
+            const auto nth = std::count_if(mods.begin(), mods.begin() + static_cast<std::ptrdiff_t>(i), same);
+            auto jumps = std::make_shared<tob::BuildState>(*b.handMobility);
+            std::ptrdiff_t seen = 0;
+            for (tob::Mod& j : jumps->mods.mutableMods())
+                if (same(j) && seen++ == nth) {
+                    j.value = 0.0;
+                    break;
+                }
+            without.handMobility = std::move(jumps);
+        }
         const double d = dpsOf(without);
         const double change = full > 0.0 ? (full - d) / full * 100.0 : 0.0;
         std::string when;
