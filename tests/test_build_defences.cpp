@@ -379,3 +379,17 @@ TEST_CASE("EHP: the pool, hit damage taken by type, avoidance, and damage over t
     CHECK(run({"+60000 Armor", "-35% additional Damage Over Time taken when having at least 50000 Armor"}).erosionEhp.dotEhp ==
           Approx(1337 / 0.65));
 }
+
+// No Loose Ends (core talent): "Your Max Energy Shield is fixed at 0" whatever adds to it, and "no energy shield" then holds
+// (GRosa2_Mana, 2026-12-05).
+TEST_CASE("No Loose Ends fixes Max Energy Shield at 0") {
+    auto load = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", nlohmann::json(lines)}});
+        return loadBuild(attackData(), build);
+    };
+    const BuildState with = load({"+331 gear Energy Shield", "+10% Max Energy Shield", "Your Max Energy Shield is fixed at 0"});
+    CHECK(calculateDefences(load({"+331 gear Energy Shield", "+10% Max Energy Shield"})).maxEnergyShield > 0.0);
+    CHECK(calculateDefences(with).maxEnergyShield == 0.0);
+    CHECK(with.config.flag("no energy shield"));
+}

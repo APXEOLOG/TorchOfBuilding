@@ -155,6 +155,8 @@ Defences calculateDefences(const BuildState& build) {
                         d.maxLife * db.sum(ModType::Base, {"LifeToEnergyShield"}, ctx) / 100.0 +
                         d.sealedMana * db.sum(ModType::Base, {"SealedManaToEnergyShield"}, ctx) / 100.0 +
                         d.sealedLife * db.sum(ModType::Base, {"SealedLifeToEnergyShield"}, ctx) / 100.0;
+    // No Loose Ends: "Your Max Energy Shield is fixed at 0" (GRosa2_Mana, 2026-12-05).
+    if (db.flag("EnergyShieldFixedZero", ctx)) d.maxEnergyShield = 0.0;
 
     // Armor and Evasion against the attacker in Config.
     const double enemyLevel = build.config.varOr("enemy level", kDefaultEnemyLevel);
