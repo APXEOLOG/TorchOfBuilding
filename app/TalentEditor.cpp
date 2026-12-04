@@ -308,6 +308,11 @@ std::vector<tob::Cell> inverseTargetArea(tob::Cell slot) {
     for (const auto& [c, r] : inverseSourceArea(slot)) out.push_back({kCols - 1 - c, kRows - 1 - r});
     return out;
 }
+// Where an Inverse Image may go: not where its reflected area would overlap its own, i.e. the middle 3x3 of the page
+// (owner, 2026-12-04: the game highlights only the other slots; a middle one would not make a valid mirror image).
+bool inverseSlotAllowed(tob::Cell slot) {
+    return std::abs(2 * slot.first - (kCols - 1)) > 2 || std::abs(2 * slot.second - (kRows - 1)) > 2;
+}
 
 // Reflected talents and (with the slot 3 effect) Legendary Medium talents in a prism's area need no
 // linked prerequisite; column requirements still apply (owner).
@@ -1413,6 +1418,9 @@ QStringList TalentEditor::problems(const nlohmann::json& build, const nlohmann::
         prisms += talents[r].contains("prism");
         inverses += talents[r].contains("inverse");
         if (r == 0 && talents[r].contains("inverse")) out << "An Inverse Image only goes in a profession page";
+        if (const auto slot = tob::inverseSlot(talents[r]); slot && !inverseSlotAllowed(*slot))
+            out << QString("Talent Page %1: an Inverse Image cannot go in column %2, row %3 (its reflection would overlap it)")
+                       .arg(r + 1).arg(slot->first + 1).arg(slot->second + 1);
     }
     if (prisms > 1) out << QString("%1 Ethereal Prisms installed (one allowed)").arg(prisms);
     if (inverses > 1) out << QString("%1 Inverse Images installed (one allowed)").arg(inverses);
@@ -1914,7 +1922,9 @@ bool TalentEditor::eventFilter(QObject* watched, QEvent* event) {
             const auto& item = (*build_)[inventory_key(placingInverse_)][placingIndex_];
             const tob::Cell at{b->property("col").toInt(), b->property("row").toInt()};
             canvas->preview.clear();
-            if (placingInverse_) {
+            if (placingInverse_ && !inverseSlotAllowed(at)) {
+                // no areas: it cannot go here
+            } else if (placingInverse_) {
                 canvas->preview.push_back({inverseSourceArea(at), kInverseFrame, true});
                 canvas->preview.push_back({inverseTargetArea(at), kInverseFrame, true});
             } else {
@@ -2574,6 +2584,8 @@ QString TalentEditor::placementPreview(int page, int col, int row) const {
     };
     const auto alloc = allocation(p);
     const QString name = placingInverse_ ? QString("the Inverse Image") : prismName(item);
+    if (placingInverse_ && !inverseSlotAllowed({col, row}))
+        return "<b>The Inverse Image cannot go here</b><br>In the middle of the page its reflection would overlap it.";
     QString out = "<b>Install " + name.toHtmlEscaped() + " here</b><br>Replaces: " + label(nodeAt(*board, col, row)).toHtmlEscaped();
     if (const auto it = alloc.find({col, row}); it != alloc.end() && it->second > 0)
         out += QString(" (its %1 points come back)").arg(it->second);
@@ -2626,6 +2638,10 @@ bool TalentEditor::install(int page, bool inverse, int index, int col, int row) 
     if (!board || !shownNode(*board, panel(page), col, row) || index < 0 ||
         index >= static_cast<int>((*build_)[inventory_key(inverse)].size()))
         return false;
+    if (inverse && !inverseSlotAllowed({col, row})) {
+        refuse({"an Inverse Image cannot go in the middle of the page (its reflection would overlap it)"});
+        return false;
+    }
     if ((inverse ? prismSlot(panel(page)) : inverseSlot(panel(page))) == std::pair{col, row}) {
         refuse({QString("the %1 is in that slot").arg(inverse ? "Ethereal Prism" : "Inverse Image")});
         return false;

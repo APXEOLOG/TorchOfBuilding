@@ -643,6 +643,36 @@ void checkTopAndBottomLayouts(HeroEditor& page, nlohmann::json& youga) {
 // (player report, 2026-12-04: "cannot select medium talent in TOB, can in game"): on Shadowdancer with the Inverse
 // Image on (5, 1), column 3, row 3 reflects the empty column 5, row 3, and the Medium talent it led to (column 4,
 // row 3) takes points.
+// An Inverse Image goes on any talent but the middle 3x3 (columns 3-5, rows 2-4 counted from 1), where its reflection
+// would overlap it (owner's game, 2026-12-04: only the other talents are highlighted; column 5, row 3 was refused).
+void checkInverseSlots(const tob::GameData& game, const CraftData& data, const nlohmann::json& ib) {
+    int placed = 0, refused = 0;
+    bool right = true;
+    for (int c = 0; c < 7; ++c)
+        for (int r = 0; r < 5; ++r) {
+            nlohmann::json b = ib;
+            b["talents"][1] = {{"board", "Shadowdancer"}, {"nodes", nlohmann::json::array()}};
+            b["inverse_inventory"] = {{{"name", "Inverse Image"}, {"micro", 49.0}, {"medium", -100.0}, {"legendary", 50.0}}};
+            TalentEditor page(game.boards, data.prisms);
+            page.setBuild(&b);
+            const bool middle = c >= 2 && c <= 4 && r >= 1 && r <= 3;
+            const bool ok = page.installInverse(1, 0, c, r);
+            if (ok) ++placed;
+            else if (middle) ++refused;
+            if (ok && middle) {
+                std::printf("    installed in the middle: column %d, row %d\n", c + 1, r + 1);
+                right = false;
+            }
+        }
+    check(right && placed >= 20 && refused >= 5, "an Inverse Image is refused in the middle 3x3 and installs elsewhere (" +
+                                                     std::to_string(placed) + " placed, " + std::to_string(refused) + " refused)");
+    nlohmann::json saved = ib;
+    saved["talents"][1] = {{"board", "Shadowdancer"}, {"inverse", {{"slot", {4, 2}}}}, {"nodes", nlohmann::json::array()}};
+    const QStringList issues = TalentEditor::problems(saved, game.boards);
+    check(std::any_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("cannot go in column 5, row 3"); }),
+          "a saved Inverse Image in the middle is reported");
+}
+
 void checkInverseLinks(const tob::GameData& game, const CraftData& data, nlohmann::json ib) {
     // (1, 3) is linked from (0, 3) on the page, but reflected it needs only 3 points in column 1.
     ib["talents"][1]["nodes"].push_back({1, 3, 1});
@@ -660,6 +690,7 @@ void checkInverseLinks(const tob::GameData& game, const CraftData& data, nlohman
     for (QToolButton* b : page.findChildren<QToolButton*>())
         if (b->property("page").toInt() == 1 && b->property("col").toInt() == 3 && b->property("row").toInt() == 2) medium = b;
     check(medium && !medium->toolTip().contains("Needs column 3, row 3"), "and the talent it led to shows no prerequisite");
+    checkInverseSlots(game, data, ib);
 }
 
 // A new build opens the Talents tab on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
@@ -4293,7 +4324,7 @@ int main(int argc, char* argv[]) {
             nlohmann::json shown = readJson(dataDir / "builds" / "youga_myth_test.json");
             for (std::size_t i = 1; i < shown["talents"].size(); ++i)   // page 1 is the god page; the rest are professions
                 if (auto& page = shown["talents"][i]; !page.contains("prism")) {
-                    page["inverse"] = {{"slot", {3, 2}}, {"micro", 50.0}, {"medium", 50.0}, {"legendary", 50.0}};
+                    page["inverse"] = {{"slot", {5, 2}}, {"micro", 50.0}, {"medium", 50.0}, {"legendary", 50.0}};
                     break;
                 }
             TalentEditor dark(game.boards, data.prisms);
