@@ -1117,6 +1117,9 @@ void LoadContext::mainSkillTags() {
         // which falls evenly to 0, over the Defensive Skill's cooldown. ASSUMED: the shortest one, cast whenever ready.
         std::set<std::string> warcries;
         double defensiveCooldown = 0.0;
+        // Keen Intellect: "For every Active Empower / Curse / Defensive / Mobility Skill equipped" counts the enabled skills
+        // in the active slots with that tag, the main skill too (Config "active defensive skill equipped" etc. sets it).
+        std::map<std::string, double> activeKinds;
         for (const auto& s : skills.value("active", nlohmann::json::array())) {
             if (!s.is_object()) continue;
             const std::string name = s.value("name", "");
@@ -1125,6 +1128,9 @@ void LoadContext::mainSkillTags() {
             const TagMask tags = cardTags(*card);
             if (tags & bit(SkillTag::Warcry)) warcries.insert(name);
             const nlohmann::json tagNames = card->value("tags", nlohmann::json::array());
+            for (const char* kind : {"Empower", "Curse", "Defensive", "Mobility"})
+                if (std::ranges::find(tagNames, nlohmann::json(kind)) != tagNames.end())
+                    activeKinds["active " + normalizeText(kind) + " skill equipped"] += 1.0;
             // Enamor: "For every Attack Skill equipped in a non-Main Skill slot".
             if (name != b.main.name)
                 for (const char* kind : {"Attack", "Spell", "Mobility", "Defensive", "Restoration"})
@@ -1139,6 +1145,7 @@ void LoadContext::mainSkillTags() {
             if (cooldown > 0.0 && (defensiveCooldown <= 0.0 || cooldown < defensiveCooldown)) defensiveCooldown = cooldown;
         }
         b.config.vars.try_emplace("different warcries cast", static_cast<double>(warcries.size()));
+        for (const auto& [var, count] : activeKinds) b.config.vars.try_emplace(var, count);
         if (defensiveCooldown > 0.0) {
             std::vector<Mod> falling;
             for (const Mod& line : b.mods.mods()) {
@@ -1315,10 +1322,23 @@ void LoadContext::passiveSkills() {
         const nlohmann::json* card = data.skill(name);
         return skillFamily(data.skills, card ? card->value("name", name) : name);
     };
-    std::map<std::string, int> bestGranted;   // card name -> the highest granted level
+    // Copies under different conditions are each one copy (GRosa2_Mana, 2026-12-04: Phantom's "Lv. 20 Spell Amplification
+    // when at Full Mana" and Compensatory Life's "Lv. 28 ... when not at Full Mana"): the strongest of each condition loads
+    // with its condition, and the aura counts once toward "affected by N Auras".
+    auto conditionKey = [](const std::vector<Condition>& conditions) {
+        std::string key;
+        for (const Condition& c : conditions)
+            key += std::format("{}{}|{}>={};", c.negate ? "!" : "", c.flag, c.var, c.atLeast);
+        return key;
+    };
+    std::map<std::string, int> bestGranted;   // card name -> the highest granted level, unconditional copies only
+    std::map<std::string, int> bestByCondition;   // card name + conditions -> the highest granted level
     for (const auto& [name, level, conditions] : granted) {
-        int& best = bestGranted.try_emplace(cardName(name), level).first->second;
+        int& best = bestByCondition.try_emplace(cardName(name) + "#" + conditionKey(conditions), level).first->second;
         best = std::max(best, level);
+        if (!conditions.empty()) continue;
+        int& any = bestGranted.try_emplace(cardName(name), level).first->second;
+        any = std::max(any, level);
     }
     std::map<std::string, int> slottedAura;   // card name -> the level of the slotted copy that counts
     std::map<std::string, std::string> slottedFamily;   // card name -> the passive skill that has it
@@ -1385,10 +1405,10 @@ void LoadContext::passiveSkills() {
         if (const nlohmann::json* card = data.skill(name)) loadOrigin(b, *card, level, "Granted: " + card->value("name", name) + " Origin");
         else b.lines.push_back({"Granted", name, false, false, "unknown Spirit Magus"});
     }
-    std::set<std::string> grantedLoaded;
+    std::set<std::string> grantedLoaded, grantedCounted;
     for (const auto& [name, level, conditions] : granted) {
-        const std::string key = cardName(name);
-        if (slottedAura.contains(key) || level < bestGranted[key] || grantedLoaded.contains(key)) {
+        const std::string card = cardName(name), key = card + "#" + conditionKey(conditions);
+        if (slottedAura.contains(card) || level < bestByCondition[key] || grantedLoaded.contains(key)) {
             b.lines.push_back({"Granted: " + name, name, true, true,
                                slottedAura.contains(key) ? "inactive: the slotted copy counts (the same aura counts once)"
                                                          : "inactive: the same aura counts once"});
@@ -1396,7 +1416,7 @@ void LoadContext::passiveSkills() {
         }
         grantedLoaded.insert(key);
         const std::size_t first = b.mods.mods().size();
-        if (loadAura(b, data, name, level, "Granted: " + name)) ++auras;
+        if (loadAura(b, data, name, level, "Granted: " + name) && grantedCounted.insert(card).second) ++auras;
         for (std::size_t i = first; i < b.mods.mods().size(); ++i)
             b.mods.mutableMods()[i].conditions.insert(b.mods.mutableMods()[i].conditions.end(), conditions.begin(), conditions.end());
     }

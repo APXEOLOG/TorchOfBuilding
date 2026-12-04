@@ -1,5 +1,8 @@
 ﻿// Build tests: skill mechanics (spells, channels, projectiles, sentries, Terra, Tangles, Spell Burst and Ripple, triggers, Mobility and Focus skills, Energy).
 #include "build_fixtures.h"
+#include "tob/Defence.h"
+#include <cmath>
+#include <optional>
 
 using namespace tob;
 using namespace buildtest;
@@ -1752,4 +1755,88 @@ TEST_CASE("Still Attack and Motionless attack for you while you stand still, Han
     nlohmann::json none = {{"skills", {{"main", "Frost Spike"}, {"active", {{{"name", "Frost Spike"}, {"hand_cast", false}}}}}},
                            {"items", {{{"slot", "Main Hand"}, {"name", "Test Claw"}, {"lines", {"100 - 100 Physical Damage", "1.5 Attack Speed"}}}}}};
     CHECK(calculateMainSkillDps(loadBuild(gameData(), none)).castsPerSecond == 0.0);
+}
+
+// GRosa2_Mana (2026-12-04): Phantom's "Lv. 20 Spell Amplification when at Full Mana" and Compensatory Life's "Lv. 28 Spell
+// Amplification when not at Full Mana" are each one copy under its own condition; the aura counts once.
+TEST_CASE("Granted copies of one aura under different conditions each apply under theirs") {
+    auto build = [](std::initializer_list<const char*> lines, bool full) {
+        nlohmann::json b = {{"skills", {{"main", "Fire Burst"}, {"active", {{{"name", "Fire Burst"}}}}}},
+                            {"items", {{{"slot", "Amulet"}, {"name", "Test Amulet"}, {"lines", nlohmann::json(lines)}}}},
+                            {"config", {{"flags", nlohmann::json::array()}}}};
+        b["config"][full ? "flags" : "flags_off"] = {"full mana"};
+        return loadBuild(gameData(), b);
+    };
+    const char* twenty = "You have a Lv. 20 Spell Amplification when at Full Mana";
+    const char* twentyEight = "You have a Lv. 28 Spell Amplification when not at Full Mana";
+    for (const bool full : {true, false}) {
+        INFO("full mana " << full);
+        const BuildState both = build({twenty, twentyEight}, full);
+        const double dps = calculateMainSkillDps(both).dps;
+        CHECK(dps == Approx(calculateMainSkillDps(build({full ? twenty : twentyEight}, full)).dps));
+        CHECK(dps > calculateMainSkillDps(build({}, full)).dps);
+        CHECK(both.config.var("auras").value_or(0) == Approx(1));
+    }
+}
+
+// Phantom: "For every 16% Life Sealed when at Full Mana, Main Skill's level +1" (GRosa2_Mana, 2026-12-04). The levels are
+// read at load: Config "life sealed" sets the share, else loadBuild works it out from the seals and loads again.
+TEST_CASE("Main Skill levels for every share of Life Sealed at Full Mana") {
+    auto build = [](bool full, std::optional<double> sealed, bool convert) {
+        nlohmann::json b = {{"skills", {{"main", "Frost Spike"}, {"active", {{{"name", "Frost Spike"}}}}}},
+                            {"items", {{{"slot", "Main Hand"}, {"name", "Test Claw"},
+                                        {"lines", {"100 - 100 Physical Damage", "1.5 Attack Speed"}}},
+                                       {{"slot", "Amulet"}, {"name", "Test Amulet"},
+                                        {"lines", {"For every 16% Life Sealed when at Full Mana, Main Skill's level +1"}}}}},
+                            {"config", {{"flags", nlohmann::json::array()}, {"vars", nlohmann::json::object()}}}};
+        b["config"][full ? "flags" : "flags_off"] = {"full mana"};
+        if (sealed) b["config"]["vars"]["life sealed"] = *sealed;
+        if (convert)
+            b["skills"]["passive"] = {{{"name", "Precise: Fearless"}, {"supports", {{{"name", "Precise: Seal Conversion"}}}}},
+                                      {{"name", "Precise: Frigid Domain"}, {"supports", {{{"name", "Precise: Seal Conversion"}}}}}};
+        return loadBuild(gameData(), b);
+    };
+    const int plain = build(false, 50.0, false).main.level;
+    CHECK(build(true, 50.0, false).main.level == plain + 3);   // 50 / 16 = 3.125: whole levels
+    CHECK(build(true, 15.0, false).main.level == plain);
+    // Worked out from the seals: the converted auras seal Life.
+    const BuildState worked = build(true, std::nullopt, true);
+    const double sealed = calculateDefences(worked).sealedLifePercent;
+    REQUIRE(sealed > 16.0);
+    CHECK(worked.main.level == plain + static_cast<int>(sealed / 16.0));
+}
+
+// Keen Intellect: "For every Active Defensive Skill equipped, +13% additional Max Mana (multiplies)" counts the enabled
+// active skills tagged Defensive (GRosa2_Mana's three Energy Shield Media skills: the game's 168% Additional Max Mana).
+TEST_CASE("Keen Intellect counts the active skills of each kind") {
+    auto build = [](bool line) {
+        nlohmann::json b = {{"skills", {{"main", "Frost Spike"},
+                                        {"active", {{{"name", "Frost Spike"}}, {{"name", "Delayed Pain"}}, {{"name", "Frost Shield"}},
+                                                    {{"name", "Defensive Buffer"}}, {{"name", "Spiral Strike"}}}}}},
+                            {"items", {{{"slot", "Main Hand"}, {"name", "Test Claw"},
+                                        {"lines", {"100 - 100 Physical Damage", "1.5 Attack Speed", "+1000 Max Mana"}}}}}};
+        if (line) b["extra_lines"] = {"For every Active Defensive Skill equipped, +13% additional Max Mana (multiplies)"};
+        return loadBuild(gameData(), b);
+    };
+    const BuildState with = build(true);
+    CHECK(with.config.var("active defensive skill equipped").value_or(0) == Approx(3));
+    CHECK(with.config.var("active mobility skill equipped").value_or(0) == Approx(1));
+    CHECK(calculateDefences(with).maxMana == Approx(calculateDefences(build(false)).maxMana * std::pow(1.13, 3)));
+}
+
+// The Nether King slate's "Precise: Fearless gains an additional base effect: +3.5% chance to deal Double Damage": a line
+// of the aura, scaled by Aura Effect, only while it is slotted (ASSUMED that the base effect scales like its lines).
+TEST_CASE("A slate's additional base effect for an Aura joins the Aura's lines") {
+    auto run = [](bool fearless) {
+        nlohmann::json b = {{"skills", {{"main", "Frost Spike"}, {"active", {{{"name", "Frost Spike"}}}}}},
+                            {"items", {{{"slot", "Main Hand"}, {"name", "Test Claw"},
+                                        {"lines", {"100 - 100 Physical Damage", "1.5 Attack Speed"}}}}},
+                            {"slates", {{{"name", "Test"}, {"cell", {2, 2}},
+                                         {"lines", {"Precise: Fearless gains an additional base effect: +3.5% chance to deal Double Damage",
+                                                    "+100% Aura Effect"}}}}}};
+        if (fearless) b["skills"]["passive"] = {{{"name", "Precise: Fearless"}}};
+        return calculateMainSkillDps(loadBuild(gameData(), b));
+    };
+    CHECK(run(true).doubleDamageChance == Approx(0.07));   // 3.5% x (1 + 100% Aura Effect)
+    CHECK(run(false).doubleDamageChance == Approx(0.0));
 }

@@ -54,6 +54,8 @@ const nlohmann::json& obj(const nlohmann::json& j, const char* key);   // the sa
 TagMask cardTags(const nlohmann::json& card);
 nlohmann::json levelText(const nlohmann::json& card, int level);
 bool firstCore(BuildState& b, const std::string& name, const std::string& source, bool report = true);
+// "<Aura> gains an additional (base) effect: <line>": kept for the Aura's own lines; false for any other line.
+bool auraExtra(BuildState& b, const GameData& data, const std::string& line, const std::string& source);
 
 // "110.0%" -> 1.1, "50%" -> 50.
 inline constexpr auto percentStat = [](const nlohmann::json* card, const char* key, double fallback) {

@@ -2499,3 +2499,32 @@ TEST_CASE("Support wordings read onto existing rules (2026-12-01)") {
     CHECK(mana.per->var == "max mana");
     CHECK(mana.per->per == 100.0);
 }
+
+// GRosa2_Mana (2026-12-04): lines the keyword list in inertPatterns() used to pass over.
+TEST_CASE("Mana per Intelligence, Keen Intellect's Defensive count and Phantom's levels parse") {
+    const ParseResult perInt = parseModLine("+1 Mana per 6 Intelligence");
+    REQUIRE(perInt.ok);
+    REQUIRE_FALSE(perInt.inert);
+    REQUIRE(perInt.mods.size() == 1);
+    CHECK(perInt.mods[0].stat == "MaxMana");
+    REQUIRE(perInt.mods[0].per.has_value());
+    CHECK(perInt.mods[0].per->var == "intelligence");
+    CHECK(perInt.mods[0].per->per == 6.0);
+    const ParseResult defensive = parseModLine("For every Active Defensive Skill equipped, +13% additional Max Mana (multiplies)");
+    REQUIRE(defensive.ok);
+    REQUIRE_FALSE(defensive.inert);
+    CHECK(defensive.mods[0].stat == "MaxMana");
+    CHECK(defensive.mods[0].type == ModType::Additional);
+    REQUIRE(defensive.mods[0].per.has_value());
+    CHECK(defensive.mods[0].per->var == "active defensive skill equipped");
+    CHECK(defensive.mods[0].per->multiplies);
+    const ParseResult levels = parseModLine("For every 16% Life Sealed when at Full Mana, Main Skill's level +1");
+    REQUIRE(levels.ok);
+    REQUIRE_FALSE(levels.inert);
+    CHECK(levels.mods[0].stat == "SkillLevel");
+    REQUIRE(levels.mods[0].per.has_value());
+    CHECK(levels.mods[0].per->var == "life sealed");
+    CHECK(levels.mods[0].per->per == 16.0);
+    REQUIRE(levels.mods[0].conditions.size() == 1);
+    CHECK(levels.mods[0].conditions[0].flag == "full mana");
+}

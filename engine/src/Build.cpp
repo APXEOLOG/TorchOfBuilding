@@ -1,4 +1,5 @@
 #include "tob/Build.h"
+#include "tob/Defence.h"
 #include "LoadContext.h"
 
 #include "tob/ModParser.h"
@@ -216,6 +217,18 @@ bool firstCore(BuildState& b, const std::string& name, const std::string& source
     return false;
 }
 
+// "<Aura> gains an additional effect: <line>" (gear) and "<Aura> gains an additional base effect: <line>" (the Nether King
+// slate's "Precise: Fearless gains an additional base effect: +3.5% chance to deal Double Damage"): the Aura's line, added
+// with its own lines when it is in use, so Aura Effect scales it like them. ASSUMED for the base effect (2026-12-04).
+bool auraExtra(BuildState& b, const GameData& data, const std::string& line, const std::string& source) {
+    static const std::regex kAuraExtra(R"(^(.+?) gains an additional (?:base )?effect: (.+)$)", std::regex::icase);
+    std::smatch am;
+    if (!std::regex_match(line, am, kAuraExtra) || !data.skill(am[1].str())) return false;
+    b.auraExtras.emplace(looseKey(am[1].str()), am[2].str());
+    b.lines.push_back({source, line, true, false, "added to " + am[1].str() + "'s lines while it is in use"});
+    return true;
+}
+
 } // namespace load
 
 using load::kCanvasStarDamage;
@@ -272,10 +285,22 @@ void load::LoadContext::run() {
     supportSlotEnergy();   // Config.cpp
 }
 
+// Skill levels are read at load, but Sealed Life is known only once the seals are worked out (Defence.cpp). A Skill Level
+// line that counts it (Phantom: "For every 16% Life Sealed when at Full Mana, Main Skill's level +1", GRosa2_Mana
+// 2026-12-04) gets a second load with the first load's Sealed Life, unless Config "life sealed" sets it. Its steps
+// count whole levels: the total is truncated (skillLevel).
 BuildState loadBuild(const GameData& data, const nlohmann::json& build) {
     BuildState b;
     load::LoadContext(data, build, b).run();
-    return b;
+    const bool readsSealedLife = !b.config.var("life sealed") && std::ranges::any_of(b.mods.mods(), [](const Mod& m) {
+        return m.stat == "SkillLevel" && m.per && m.per->var == "life sealed";
+    });
+    if (!readsSealedLife) return b;
+    const double sealed = calculateDefences(b).sealedLifePercent;
+    BuildState again;
+    again.config.vars["life sealed"] = sealed;
+    load::LoadContext(data, build, again).run();
+    return again;
 }
 
 // A Vorax limb's grafted legendary affixes are inactive while that legendary is worn (owner, 2026-11-01; the game's card:
