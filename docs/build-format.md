@@ -244,7 +244,8 @@ a slot the app does not recognise is dropped, and its lines move to `extra_lines
 
 The app also keeps `rarity`, `base_text`, `base_values`, `slot2_text`, `slot3_text`, the `*_values` fields and
 `amplify`. It works out the engine's fields from them only when its Prism dialog is confirmed, so a writer must
-send the engine's fields already filled in.
+send the engine's fields already filled in. Every field, the area rule, how each effect counts and worked
+examples: [prisms.md](prisms.md).
 
 ## 8. Pactspirits
 
