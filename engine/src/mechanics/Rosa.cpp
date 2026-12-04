@@ -56,6 +56,28 @@ double CalcContext::realmManaShare(double start, double attacks) {
     return attacks > 0.0 ? sum / attacks : 1.0;
 }
 
+// Mercury Baptism records the Elemental hit damage, so its Infiltration is the Elemental type the skill deals most of, after
+// conversion (Frost Spike's Physical weapon damage, all Cold: Cold Infiltration, as GRosa2's Frost Spike clip showed on
+// 2026-11-24). ASSUMED: its own type and each type it adds flat damage of count one unit each before conversion (ties go
+// to the skill's own type, then Cold, Fire, Lightning); Lightning when it deals no Elemental damage.
+DamageType CalcContext::baptismInfiltrationType() {
+    double amount[3] = {0.0, 0.0, 0.0};
+    constexpr DamageType kOrder[3] = {DamageType::Cold, DamageType::Fire, DamageType::Lightning};
+    for (const DamagePortion& p : dealtPortions())
+        for (int k = 0; k < 3; ++k)
+            if (p.type == kOrder[k]) amount[k] += p.damage.min + p.damage.max;
+    DamageType best = DamageType::Lightning;
+    double most = 0.0;
+    for (int k = 0; k < 3; ++k) {
+        const double own = kOrder[k] == s.damageType ? 1e-9 : 0.0;   // ties: the skill's own type
+        if (amount[k] + own > most + 1e-12) {
+            most = amount[k] + own;
+            best = kOrder[k];
+        }
+    }
+    return best;
+}
+
 CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
     MercuryCycle c;
     if (aps <= 0.0 || maxPts <= 0.0) return c;
@@ -215,13 +237,13 @@ void CalcContext::mysticMercury() {
     // Mercury Baptism inflicts the Infiltration of the highest recorded type while Realm is up; Infiltration lasts 6 s
     // (owner, 2026-11-01), so it is on for Realm's share plus 6 s of each cycle. Under Law of Trinity each hit is a
     // random Elemental type, so the recorded type swaps hit to hit and all three Infiltrations stay on (owner,
-    // 2026-11-01). Otherwise ASSUMED: the skill's own type, Lightning for a non-Elemental card.
+    // 2026-11-01). Otherwise the Elemental type the skill deals most of (baptismInfiltrationType).
     if (flagSet("BaptismInfiltration") && realmShare > 0.0) {
         const double cycleSeconds = mysticSeconds + std::min(realmSeconds, 1e6);
         const double up = cycleSeconds > 0.0 ? std::min(1.0, realmShare + 6.0 / cycleSeconds) : realmShare;
         std::vector<DamageType> types;
         if (trinity > 0.0) types = {DamageType::Fire, DamageType::Cold, DamageType::Lightning};
-        else types = {s.damageType == DamageType::Cold || s.damageType == DamageType::Fire ? s.damageType : DamageType::Lightning};
+        else types = {baptismInfiltrationType()};
         for (const DamageType t : types) {
             const char* name = t == DamageType::Cold ? "Cold" : t == DamageType::Fire ? "Fire" : "Lightning";
             hasInfiltration(t, up);

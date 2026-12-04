@@ -326,6 +326,8 @@ struct CalcContext {
     double rollAverage(double min, double max, const EvalContext& c);
     std::vector<DamagePortion> withGained(std::vector<DamagePortion> portions);
     bool skillDeals(DamageType type);
+    std::vector<DamagePortion> dealtPortions();   // skillDeals' units of each type dealt
+    DamageType baptismInfiltrationType();         // Rosa.cpp
     void factor(std::string name, double v);
     double baseAverage(const EvalContext& c);
 

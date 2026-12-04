@@ -233,6 +233,12 @@ void CalcContext::erosionPenFromElemental() {
 // The types the skill deals in any amount: its own, its added damage, after conversion and gains.
 bool CalcContext::skillDeals(DamageType type) {
     if (saints) return std::ranges::any_of(saintsPick, [&](const auto& pick) { return pick.first == type && pick.second > 0.0; });
+    const auto portions = dealtPortions();
+    return std::ranges::any_of(portions, [&](const DamagePortion& p) { return p.type == type; });
+}
+
+// A unit of the skill's own type and of each type it adds flat damage of, after conversion and gains.
+std::vector<DamagePortion> CalcContext::dealtPortions() {
     DamageByType unit{};
     unit[index(s.damageType)] = {1.0, 1.0};
     for (DamageType t : kAllDamageTypeList) {
@@ -240,8 +246,7 @@ bool CalcContext::skillDeals(DamageType type) {
         tc.damageTypes = bit(t);
         if (db.sum(ModType::Base, {"AddedDamageMax"}, tc) > 0.0) unit[index(t)] = {1.0, 1.0};
     }
-    const auto portions = withGained(applyConversions(unit, conversions));
-    return std::ranges::any_of(portions, [&](const DamagePortion& p) { return p.type == type; });
+    return withGained(applyConversions(unit, conversions));
 }
 
 // --- One hit -------------------------------------------------------------------------------------
