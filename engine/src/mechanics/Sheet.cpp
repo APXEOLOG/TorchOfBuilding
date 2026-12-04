@@ -185,13 +185,14 @@ TOB_NOINLINE void CalcContext::fillSheet() {
         // The character's speed, as the game's sheet shows it: without the time spent on Mobility casts.
         // A triggered skill's sheet shows its hand-cast speed, not the trigger's rate (Mia's sheet, 2026-10-29).
         const double shown = triggerTiming ? std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore)
-                             : loopShare > 0.0 ? r.castsPerSecond / loopShare
-                                               : r.castsPerSecond;
+                             : (loopShare > 0.0 ? r.castsPerSecond / loopShare : r.castsPerSecond) * jumpFrameScale;
         SheetStat& row = add("Damage", spell ? "Spells cast per second" : "Attacks per second", num(shown, 2) + " /s");
         if (spell) row.sources.push_back({"Skill base", num(s.baseCastSpeed, 3) + " /s"});
         if (triggerTiming) row.sources.push_back({"Cast by Immolating World's trigger instead", num(r.castsPerSecond, 2) + " /s"});
         if (loopShare < 1.0)
             row.sources.push_back({"Time left after Mobility casts and channels", num(loopShare * 100.0, 1) + "%"});
+        if (jumpFrameScale != 1.0 && !triggerTiming)
+            row.sources.push_back({"Wrathful Vault's jumps in whole frames", num(shown / jumpFrameScale, 2) + " /s"});
     }
     // As the game's sheet: before Gale Slash's Mobility falloff (owner's shots, 2026-11-20); its speed row shows it.
     bonusRow("Damage", speedName + " Bonus", ModType::Increased, {speedStat, "Speed"}, ctx);

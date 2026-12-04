@@ -414,6 +414,7 @@ struct CalcContext {
 
     // --- Speed.cpp ------------------------------------------------------------------------------------------
     double loopShare = 1.0;   // the main skill's share of the time
+    double jumpFrameScale = 1.0;   // Wrathful Vault's jump: the sheet's rate over the whole frames' rate (Speed.cpp)
     bool mainCastByHand();     // Speed.cpp
     double mobilityInterval = 0.0;   // seconds between Mobility casts, 0 = none
     double castInc{};
@@ -430,6 +431,7 @@ struct CalcContext {
     double weaponsSpeed() const;
     double increasedAttackSpeed(double speedInc);   // attacks a second before the additional bonuses
     double handAttackRate(double speedInc, double more);   // attacks a second by hand, all bonuses and the falloff in
+    double jumpRate(double sheetRate);   // Wrathful Vault's jumps a second, whole frames, at the sheet's rate
     double extraComboPoints(int starters);   // Attacks.cpp
     void windWake();
 

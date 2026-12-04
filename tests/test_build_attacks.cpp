@@ -809,21 +809,28 @@ TEST_CASE("Mobility falloff: Wrathful Vault's jump and Rumbling Thunder's charge
                         "skill can no longer be triggered";
     const char* charge = "This skill gains the Mobility tag. Charges forward when casting this skill";
     // Test Leap (an Attack Mobility Skill) with one weapon of `weapon` /s, the increased and additional bonuses as read.
-    auto speed = [](const char* line, double weapon, double inc, double more) {
+    auto cast = [](const char* line, double weapon, double inc, double more) {
         nlohmann::json build = attackBuild(false, false);
         build["skills"]["main"] = "Test Leap";
         build["skills"]["active"][0]["name"] = "Test Leap";
         build["items"][0]["lines"] = {"100 - 100 Physical Damage", "500 Critical Strike Rating", std::format("{} Attack Speed", weapon)};
         build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
                                   {"lines", {line, std::format("{:+}% Attack Speed", inc), std::format("{:+}% additional Attack Speed", more)}}});
-        return calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond;
+        return calculateMainSkillDps(loadBuild(attackData(), build));
     };
+    // The Sheet's attacks a second (Wrathful Vault's jumps themselves take whole frames, below).
+    auto sheetRate = [](const SkillDpsResult& r) {
+        for (const auto& row : r.sheet)
+            if (row.name == "Attacks per second") return std::stod(row.value);
+        return 0.0;
+    };
+    auto speed = [&](const char* line, double weapon, double inc, double more) { return sheetRate(cast(line, weapon, inc, more)); };
     // The curve: (u + (1 / weapon - u) / I) / A + fixed seconds.
     auto model = [](double u, double fixed, double weapon, double inc, double more) {
         return 1.0 / ((u + (1.0 / weapon - u) / (1.0 + inc / 100.0)) / (1.0 + more / 100.0) + fixed);
     };
-    CHECK(speed(vault, 1.83, 175, 40) == Approx(model(0.135, 0.020, 1.83, 175, 40)));
-    CHECK(speed(charge, 1.83, 175, 40) == Approx(model(0.251, 0.015, 1.83, 175, 40)));
+    CHECK(std::abs(speed(vault, 1.83, 175, 40) - model(0.135, 0.020, 1.83, 175, 40)) < 0.006);
+    CHECK(cast(charge, 1.83, 175, 40).castsPerSecond == Approx(model(0.251, 0.015, 1.83, 175, 40)));
     struct Reading {
         double weapon, inc, more, shown;
     };
@@ -842,10 +849,44 @@ TEST_CASE("Mobility falloff: Wrathful Vault's jump and Rumbling Thunder's charge
                                       {1.83, 129, 36, 3.39}, {1.83, 102, 36, 3.24}, {1.83, 54, 26, 2.73}};
     for (const auto& [weapon, inc, more, shown] : chargeReadings) {
         CAPTURE(weapon, inc, more);
-        CHECK(std::abs(speed(charge, weapon, inc, more) / shown - 1.0) < 0.006);
+        CHECK(std::abs(cast(charge, weapon, inc, more).castsPerSecond / shown - 1.0) < 0.006);
     }
     // Without either line, the ruled 0.1 s and nothing fixed.
-    CHECK(speed("+0% Attack Speed", 1.83, 175, 40) == Approx(model(0.1, 0.0, 1.83, 175, 40)));
+    CHECK(cast("+0% Attack Speed", 1.83, 175, 40).castsPerSecond == Approx(model(0.1, 0.0, 1.83, 175, 40)));
+}
+
+TEST_CASE("Wrathful Vault's jumps take whole frames in bands of the sheet's rate (owner's clips, 2026-12-05)") {
+    const char* vault = "The supported skill is now cast when jumping forward and creates fissures upon landing. The supported "
+                        "skill can no longer be triggered";
+    // Test Leap on a 2.04 /s weapon with +371% increased and the additional bonus that gives the sheet's rate.
+    auto jumps = [&](double more) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Leap";
+        build["skills"]["active"][0]["name"] = "Test Leap";
+        build["items"][0]["lines"] = {"100 - 100 Physical Damage", "500 Critical Strike Rating", "2.04 Attack Speed"};
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                                  {"lines", {vault, "+371% Attack Speed", std::format("{:+}% additional Attack Speed", more)}}});
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+        double sheet = 0.0;
+        for (const auto& row : r.sheet)
+            if (row.name == "Attacks per second") sheet = std::stod(row.value);
+        return std::pair{sheet, 30.0 / r.castsPerSecond};   // the sheet's rate, frames a jump
+    };
+    // The clips' frames: 11 at 3.1 /s, 9 at 3.8-4.0, 8 at 5.2-5.4, 7 at 6.0-6.85, 6 at 7.0-7.12, 5 at 7.18-10.53, 4 at
+    // 10.92; the player's table's 3 from 16.4 /s.
+    struct Band {
+        double sheet, frames;
+    };
+    for (const auto [sheet, frames] : {Band{3.09, 11}, Band{3.85, 9}, Band{5.31, 8}, Band{6.25, 7}, Band{7.06, 6},
+                                       Band{7.3, 5}, Band{9.66, 5}, Band{10.53, 5}, Band{10.92, 4}, Band{17.0, 3}}) {
+        CAPTURE(sheet);
+        // The additional bonus that puts the sheet at `sheet` (bisection on the sheet's rate).
+        double lo = -90.0, hi = 900.0;
+        for (int i = 0; i < 40; ++i) ((jumps((lo + hi) / 2).first < sheet) ? lo : hi) = (lo + hi) / 2;
+        const auto [shown, taken] = jumps(hi);
+        CHECK(std::abs(shown - sheet) < 0.011);
+        CHECK(taken == Approx(frames));
+    }
 }
 
 TEST_CASE("Gale Slash: its attacks' parts are each rounded up to whole frames, as the owner's clips read (owner, 2026-11-25)") {
