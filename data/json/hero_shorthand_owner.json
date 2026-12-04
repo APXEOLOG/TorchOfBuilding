@@ -1,0 +1,33 @@
+{
+  "_about": "Hand-kept (not scraped; owner, 2026-12-04): the shorthand players use in game for each hero trait tree (hero_traits.json slug -> hero letter + trait number), shown before the tree's name on the Hero page. Mostly the game's id order (hero_ids_owner.json), but Gemma's runs the other way (Ice-Fire Fusion is G1) and Rosa is RO, Rehan R. Sage has one trait and no shorthand in use yet; SA1 is the owner's pick. A new hero needs only a line here.",
+  "traits": {
+    "Anger": "R1",
+    "Seething_Silhouette": "R2",
+    "Ranger_of_Glory": "C1",
+    "Lethal_Flash": "C2",
+    "Zealot_of_War": "C3",
+    "Wind_Stalker": "E1",
+    "Lightning_Shadow": "E2",
+    "Vendettas_Sting": "E3",
+    "Blast_Nova": "B1",
+    "Creative_Genius": "B2",
+    "Ice-Fire_Fusion": "G1",
+    "Frostbitten_Heart": "G2",
+    "Flame_of_Pleasure": "G3",
+    "Wisdom_of_The_Gods": "T1",
+    "Incarnation_of_the_Gods": "T2",
+    "Blasphemer": "T3",
+    "Spacetime_Illusion": "Y1",
+    "Spacetime_Elapse": "Y2",
+    "The_Ultimate_One": "Y3",
+    "Order_Calling": "M1",
+    "Charge_Calling": "M2",
+    "High_Court_Chariot": "RO1",
+    "Unsullied_Blade": "RO2",
+    "Growing_Breeze": "I1",
+    "Vigilant_Breeze": "I2",
+    "Sing_with_the_Tide": "S1",
+    "Dance_of_the_Deep": "S2",
+    "Licorice_Note": "SA1"
+  }
+}

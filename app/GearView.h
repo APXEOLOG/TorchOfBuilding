@@ -74,6 +74,12 @@ public:
     void setItem(long long id, const QString& rarity, const QPixmap& picture, const QString& title);
     void setEmpty(const QString& label);
     void setCorner(const QString& letter);   // "L", "R", "M", "S"
+    // A short word under the picture (Change Hero: the tree's shorthand, "Y3"); the corner letter then sits top right.
+    void setCaption(const QString& caption);
+    QString caption() const { return caption_; }
+    // Colours the card from one colour instead of its rarity's (Change Hero: each tree's page colour); invalid undoes it.
+    void setTint(const QColor& accent);
+    QColor tint() const { return tint_; }
     void setSelected(bool selected);
     void setDisabledText(const QString& text);   // greyed with a reason (the off hand under a two-handed weapon)
     // Batch selection (InventoryPicker): a gold tick in the top corner when picked; `checkable` shows the empty ring
@@ -117,6 +123,8 @@ private:
     QString title_;
     QString emptyLabel_;
     QString corner_;
+    QString caption_;
+    QColor tint_;
     QString disabledText_;
     bool selected_ = false;
     bool checkable_ = false;

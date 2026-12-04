@@ -241,7 +241,7 @@ void HeroEditor::setBaseStatTable(const nlohmann::json& table) {
     baseStatTable() = table.is_object() ? table : nlohmann::json::object();
 }
 
-// The game's table when it has the stat (2026-12-02: it matches the owner's 22 in-game readings, rounded to whole
+// tli-dps-calc's table (memory_base_stats.json) when it has the stat (2026-12-02: it matches the owner's 22 in-game readings, rounded to whole
 // numbers as the game shows them), else the curve below.
 double HeroEditor::baseStatValue(const std::string& statText, int rarity, int level) {
     rarity = std::clamp(rarity, 0, 4);
@@ -1068,7 +1068,7 @@ void HeroEditor::refreshTrees() {
     tree_->clear();
     for (const auto& t : traitData_)
         if (qs(t.value("hero", "")) == hero_->currentData().toString())
-            tree_->addItem(qs(t.value("slug", "")).replace('_', ' '), qs(t.value("slug", "")));
+            tree_->addItem(treeTitle(t.value("slug", "")), qs(t.value("slug", "")));
     tree_->setCurrentIndex(std::max(0, tree_->findData(qs(current))));
     updating_ = wasUpdating;
 }
@@ -2285,6 +2285,18 @@ void HeroEditor::resetTraits() {
     emit changed();
 }
 
+QString HeroEditor::treeShorthand(const std::string& slug) const {
+    const auto table = crafting_.find("hero_shorthand_owner");
+    if (table == crafting_.end()) return {};
+    return qs(table->value("traits", nlohmann::json::object()).value(slug, ""));
+}
+
+QString HeroEditor::treeTitle(const std::string& slug) const {
+    const QString name = qs(slug).replace('_', ' ');
+    const QString shorthand = treeShorthand(slug);
+    return shorthand.isEmpty() ? name : shorthand + QString(" ") + QChar(0x00B7) + " " + name;
+}
+
 void HeroEditor::chooseTree(const QString& slug) {
     if (!build_) return;
     const nlohmann::json* chosen = nullptr;
@@ -2336,14 +2348,30 @@ QDialog* HeroEditor::changeHeroDialog() {
     d->setProperty("tree", qs(current));
     std::vector<ItemTile*> tiles;
     long long id = 0;
+    // Each hero's trees in their shorthands' order (owner, 2026-12-04: Gemma G1, G2, G3; tlidb lists hers the other
+    // way), the heroes as tlidb lists them.
+    std::map<std::string, int> heroOrder;
+    std::vector<const nlohmann::json*> trees;
     for (const auto& t : traitData_) {
+        heroOrder.emplace(t.value("hero", ""), static_cast<int>(heroOrder.size()));
+        trees.push_back(&t);
+    }
+    std::stable_sort(trees.begin(), trees.end(), [&](const nlohmann::json* a, const nlohmann::json* b) {
+        const int ha = heroOrder[a->value("hero", "")], hb = heroOrder[b->value("hero", "")];
+        if (ha != hb) return ha < hb;
+        return treeShorthand(a->value("slug", "")) < treeShorthand(b->value("slug", ""));
+    });
+    for (const nlohmann::json* tree : trees) {
+        const nlohmann::json& t = *tree;
         const QString slug = qs(t.value("slug", ""));
-        const QString label = heroTitle(t.value("hero", "")) + "\n" + QString(slug).replace('_', ' ');
+        const QString label = heroTitle(t.value("hero", "")) + "\n" + treeTitle(slug.toStdString());
         auto* tile = new ItemTile;
         tile->setItem(++id, "legendary", heroImage(slug.toStdString()), label);
         tile->setToolTip(QString(label).replace('\n', ": "));
         tile->setDraggable(false);
         tile->setCorner(slug.toStdString() == current ? "E" : "");
+        tile->setCaption(treeShorthand(slug.toStdString()));
+        tile->setTint(treeColour(&t));
         tile->setSelected(slug.toStdString() == current);
         connect(tile, &ItemTile::clicked, d, [d, slug, label, tile, grid, chosen] {
             d->setProperty("tree", slug);
@@ -2359,7 +2387,7 @@ QDialog* HeroEditor::changeHeroDialog() {
     }
     grid->setTiles(tiles);
     for (const auto& t : traitData_)
-        if (t.value("slug", "") == current) chosen->setText(heroTitle(t.value("hero", "")) + "  |  " + qs(current).replace('_', ' '));
+        if (t.value("slug", "") == current) chosen->setText(heroTitle(t.value("hero", "")) + "  |  " + treeTitle(current));
     // Tall enough for every tree's tile, so it needs no scrollbar (owner, 2026-10-31).
     d->resize(900, 720);
     return d;
@@ -2379,9 +2407,7 @@ void HeroEditor::fitPortrait() {
         portrait_->setPixmap(portraitPicture_.scaled(width - 10, width - 10, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 }
 
-void HeroEditor::applyTheme() {
-    if (!build_) return;
-    const nlohmann::json* t = tree();
+QColor HeroEditor::treeColour(const nlohmann::json* t) const {
     const std::string slug = t ? t->value("slug", "") : "";
     static std::map<std::string, QColor> cache;
     if (!cache.contains(slug)) {
@@ -2397,7 +2423,14 @@ void HeroEditor::applyTheme() {
             if (own.isValid()) cache[slug] = own;
         }
     }
-    accent_ = cache[slug];
+    return cache[slug];
+}
+
+void HeroEditor::applyTheme() {
+    if (!build_) return;
+    const nlohmann::json* t = tree();
+    const std::string slug = t ? t->value("slug", "") : "";
+    accent_ = treeColour(t);
     float h, s, v;
     accent_.getHsvF(&h, &s, &v);
     const QColor top = QColor::fromHsvF(h, 0.5f, 0.11f), bottom = QColor::fromHsvF(h, 0.55f, 0.26f);
@@ -2410,7 +2443,7 @@ void HeroEditor::applyTheme() {
                                      "radius:0.7, fx:0.5, fy:0.45, stop:0 %2, stop:1 %3); }")
                                  .arg(accent_.name(), QColor::fromHsvF(h, 0.6f, 0.45f).name(), top.name()));
     heroName_->setText(t ? heroTitle(t->value("hero", "")) : QString("No hero"));
-    treeName_->setText(qs(slug).replace('_', ' '));
+    treeName_->setText(treeTitle(slug));
     board_->setAccent(accent_);
 }
 

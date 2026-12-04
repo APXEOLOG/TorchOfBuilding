@@ -120,12 +120,13 @@ void checkMemoryScaling() {
 void addExtraTables(CraftData& data, const std::filesystem::path& json) {
     data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
     data.crafting["hero_tree_layouts_owner"] = readJson(json / "hero_tree_layouts_owner.json");
+    data.crafting["hero_shorthand_owner"] = readJson(json / "hero_shorthand_owner.json");
     data.crafting["memory_base_stats"] = readJson(json / "memory_base_stats.json");
     addLegendaryTiers(data.legendaries, readJson(json / "legendary_tiers.json"));
     addAffixTiers(data.gearTypes, readJson(json / "affix_tiers.json"));
 }
 
-// Hero Memory base stats against the owner's in-game readings, from the game's table (memory_base_stats.json) and
+// Hero Memory base stats against the owner's in-game readings, from tli-dps-calc's table (memory_base_stats.json) and
 // from the curve the Hero tab falls back on without it; then a value only the table has.
 void checkBaseStats(const nlohmann::json& table) {
     struct Reading { const char* stat; int rarity; int level; double value; };
@@ -149,7 +150,7 @@ void checkBaseStats(const nlohmann::json& table) {
         }
     }
     HeroEditor::setBaseStatTable(table);
-    // The curve reads 371 here; the game's table has 370.
+    // The curve reads 371 here; tli-dps-calc's table has 370.
     check(HeroEditor::baseStatValue("+330 Max Life", 4, 44) == 370, "Ultimate Max Life at level 44 = 370 (table)");
 }
 
@@ -252,15 +253,15 @@ void checkAffixTiers(const CraftData& data) {
     check(std::any_of(board.begin(), board.end(), [](const CraftDialog::Possible& p) {
               return p.text.startsWith("+(15-") && p.text.endsWith(") Intelligence");
           }),
-          "the crafting board leaves the game's tiers past T7 out of its ranges");
+          "the crafting board leaves affix_tiers.json's tiers past T7 out of its ranges");
 }
 
-// tlidb lacks the owner's ring's T7 Critical Strike Rating; the game's (affix_tiers.json, +(9–13)%) holds its 11.
+// tlidb lacks the owner's ring's T7 Critical Strike Rating; affix_tiers.json's (+(9–13)%) holds its 11.
 void checkOwnerRingTier(const nlohmann::json& ring, const std::vector<std::string>& notes) {
     check(ring.is_object() && ring["suffixes"].size() == 1 && ring["suffixes"][0].value("tier", "") == "7" &&
               ring["suffixes"][0].value("values", nlohmann::json()) == nlohmann::json::array({11.0}) &&
               std::none_of(notes.begin(), notes.end(), [](const std::string& n) { return n.find("isn't in tlidb") != std::string::npos; }),
-          "an affix tier tlidb lacks is read at the game's tier (the owner's ring T7, +11% Critical Strike Rating)");
+          "an affix tier tlidb lacks is read at affix_tiers.json's tier (the owner's ring T7, +11% Critical Strike Rating)");
 }
 
 // A log line without its roll is set to the top of its tier, with a note to check the item.
@@ -1009,8 +1010,49 @@ void checkOneMemorySlotOpen(HeroEditor& page) {
     check(one, "opening a memory slot closes the other slot's inventory and Enhancing window");
 }
 
+// Each trait tree's shorthand (hero_shorthand_owner.json, owner 2026-12-04) on the Hero page: every tree has one, the
+// owner's table as given (Gemma's runs against the game's ids, Bing not tlidb's Pin, Sage SA1), and Change Hero's tiles
+// and the page's tree name show it before the name.
+void checkHeroShorthand(HeroEditor& page, const nlohmann::json& traits, const nlohmann::json& crafting) {
+    const nlohmann::json table = crafting.value("hero_shorthand_owner", nlohmann::json::object()).value("traits", nlohmann::json::object());
+    std::vector<std::string> missing;
+    for (const auto& t : traits)
+        if (table.value(t.value("slug", ""), "").empty()) missing.push_back(t.value("slug", ""));
+    check(!traits.empty() && missing.empty(), "every hero trait tree has a shorthand" +
+                                                  (missing.empty() ? std::string() : ": " + missing.front() + " has none"));
+    const std::map<std::string, std::string> owner = {
+        {"Anger", "R1"}, {"Unsullied_Blade", "RO2"}, {"High_Court_Chariot", "RO1"}, {"Ice-Fire_Fusion", "G1"}, {"Frostbitten_Heart", "G2"},
+        {"Flame_of_Pleasure", "G3"}, {"Blast_Nova", "B1"}, {"Creative_Genius", "B2"}, {"The_Ultimate_One", "Y3"},
+        {"Vigilant_Breeze", "I2"}, {"Dance_of_the_Deep", "S2"}, {"Licorice_Note", "SA1"}, {"Zealot_of_War", "C3"}};
+    bool same = true;
+    for (const auto& [slug, shorthand] : owner) same = same && table.value(slug, "") == shorthand;
+    check(same, "hero trait shorthands match the owner's table (Y3, G1 Ice-Fire Fusion, B1, SA1)");
+    const QString youga = QString("Y3 ") + QChar(0x00B7) + " The Ultimate One";
+    QDialog* change = page.changeHeroDialog();
+    bool tile = false;
+    for (ItemTile* t : change->findChildren<ItemTile*>()) tile = tile || (t->toolTip().endsWith(": " + youga) && t->caption() == "Y3");
+    QStringList gemma;
+    for (ItemTile* t : change->findChildren<ItemTile*>())
+        if (t->caption().startsWith('G')) gemma << t->caption();
+    check(gemma == QStringList({"G1", "G2", "G3"}), "Change Hero lists Gemma's trees G1, G2, G3");
+    std::set<QRgb> tints;
+    for (ItemTile* t : change->findChildren<ItemTile*>()) tints.insert(t->tint().isValid() ? t->tint().rgb() : 0);
+    check(!tints.contains(0) && tints.size() > 5, "Change Hero's portraits take their trees' page colours");
+    if (const char* shots = std::getenv("TOB_HERO_PAGE_SHOT")) {
+        change->show();
+        QApplication::processEvents();
+        change->grab().save(QDir(shots).filePath("hero_change_hero.png"));
+        change->hide();
+    }
+    change->deleteLater();
+    const QLabel* name = nullptr;
+    for (QLabel* l : page.findChildren<QLabel*>()) name = l->text() == youga ? l : name;
+    check(page.treeTitle("The_Ultimate_One") == youga && page.treeTitle("No_Such_Tree") == "No Such Tree" && tile && name,
+          "the Hero page shows a tree's shorthand (alone under Change Hero's portraits, before the page's tree name)");
+}
+
 // The Ultimate One's tree on the Hero page: unpicking a trait takes off the ones that hang on it and picking them again
-// gives the same build; then the revival's fourth trait.
+// gives the same build; then the revival's fourth trait, and the trees' shorthands.
 void checkTraitBranches(HeroEditor& page, nlohmann::json& youga, const tob::GameData& game, const CraftData& data) {
     const nlohmann::json nodes = youga["traits"]["nodes"];
     page.clickTrait("I Meet the Selves");
@@ -1024,6 +1066,7 @@ void checkTraitBranches(HeroEditor& page, nlohmann::json& youga, const tob::Game
     checkFourthTrait(game, data, youga, nodes.size());
     checkYougaSlotSkills(game, youga);
     checkOneMemorySlotOpen(page);
+    checkHeroShorthand(page, game.traits, data.crafting);
 }
 
 // Two wands of the same name tell themselves apart, and one item is never worn in both hands.

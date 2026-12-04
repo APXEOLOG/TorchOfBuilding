@@ -151,6 +151,16 @@ void ItemTile::setCorner(const QString& letter) {
     update();
 }
 
+void ItemTile::setTint(const QColor& accent) {
+    tint_ = accent;
+    update();
+}
+
+void ItemTile::setCaption(const QString& caption) {
+    caption_ = caption;
+    update();
+}
+
 void ItemTile::setSelected(bool selected) {
     selected_ = selected;
     update();
@@ -205,7 +215,15 @@ void ItemTile::paintEvent(QPaintEvent*) {
         p.drawText(r.adjusted(4, 4, -4, -22), Qt::AlignCenter | Qt::TextWordWrap,
                    disabledText_.isEmpty() ? emptyLabel_ : disabledText_);
     } else {
-        const Palette c = colours(rarity_);
+        Palette c = colours(rarity_);
+        if (tint_.isValid()) {
+            // The hue of the Hero page's own background (HeroEditor::applyTheme), lit enough to stand out as a card.
+            float h, s, v;
+            tint_.getHsvF(&h, &s, &v);
+            c.top = QColor::fromHsvF(h, 0.6f, 0.5f);
+            c.bottom = QColor::fromHsvF(h, 0.6f, 0.2f);
+            c.name = QColor::fromHsvF(h, std::min(s, 0.7f), 0.95f);
+        }
         QLinearGradient g(r.topLeft(), r.bottomLeft());
         g.setColorAt(0, c.top.darker(150));
         g.setColorAt(0.55, c.top);
@@ -229,9 +247,18 @@ void ItemTile::paintEvent(QPaintEvent*) {
                       picked_ || selected_ || hover_ ? 2 : 1.5));
         p.drawPath(shape);
         if (picked_ || checkable_) paintPickMark(p, r);
+        if (!caption_.isEmpty()) {
+            QFont f = font();
+            f.setBold(true);
+            p.setFont(f);
+            p.setPen(QColor("#f2ead8"));
+            p.drawText(QRectF(r.left(), r.bottom() - 22, r.width(), 18), Qt::AlignCenter, caption_);
+            p.setFont(font());
+        }
     }
     if (!corner_.isEmpty()) {
-        const QRectF badge(r.center().x() - 9, r.bottom() - 22, 18, 18);
+        const QRectF badge = caption_.isEmpty() ? QRectF(r.center().x() - 9, r.bottom() - 22, 18, 18)
+                                                : QRectF(r.right() - 22, r.top() + 4, 18, 18);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 120));
         p.drawEllipse(badge);

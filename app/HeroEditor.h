@@ -80,8 +80,8 @@ public:
     // when it matches the boosted value and not the plain one.
     void refreshMemoryLines();
 
-    // Base stat value of a memory for its rarity and level: the game's table (setBaseStatTable) when it has the
-    // stat, else the attribute curve scaled to the stat.
+    // Base stat value of a memory for its rarity and level: tli-dps-calc's table (setBaseStatTable) when it has
+    // the stat, else the attribute curve scaled to the stat.
     static double baseStatValue(const std::string& statText, int rarity, int level);
     // memory_base_stats.json (crafting["memory_base_stats"]); the constructor sets it from the crafting data.
     static void setBaseStatTable(const nlohmann::json& table);
@@ -123,6 +123,10 @@ public:
     void resetTraits();                     // Reset All
     void chooseTree(const QString& slug);   // as Change Hero
     QDialog* changeHeroDialog();            // built, not shown
+    // A trait tree's name as the page shows it, after the shorthand players use for it when it has one
+    // (hero_shorthand_owner.json): "Y3 · The Ultimate One".
+    QString treeTitle(const std::string& slug) const;
+    QString treeShorthand(const std::string& slug) const;   // "Y3", or empty; shown under Change Hero's portraits
     void showTraitCard(const QString& name);
     void showMemoryCard(int slot);
     QWidget* hoverCard() const { return card_; }
@@ -222,6 +226,8 @@ private:
     void openAmmoPicker(int slot);
     QString specialAmmo(int slot) const;
     void applyTheme();
+    // A tree's page colour: the strongest hue of its base trait's icon, or its layout's "accent".
+    QColor treeColour(const nlohmann::json* tree) const;
     void fitPortrait();   // the portrait's size from the page's width
     void showCardAt(const QRect& globalAnchor);
     void clearCard();
