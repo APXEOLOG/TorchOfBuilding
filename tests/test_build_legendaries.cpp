@@ -304,6 +304,17 @@ TEST_CASE("Legendary effects read from their cards and hover cards (2026-11-05)"
     CHECK(hit({legless}) == Approx(plain));
     const BuildState barefoot = run({legless});
     CHECK(std::ranges::any_of(barefoot.lines, [](const LineReport& l) { return l.error == "inactive: only with Boots equipped"; }));
+
+    // Cover the Sun (owner, 2026-12-04): Hatred of the Last Dragon's Ordrak's attack does negligible damage, so the
+    // named effect reads as inert; the enemy's Tenacity Blessing is -4% additional damage taken a stack (multiplies),
+    // while it is Cursed, at its max stacks (4) unless Config sets them.
+    const BuildState dragon = run({"Hatred of the Last Dragon"});
+    CHECK(std::ranges::any_of(dragon.lines, [](const LineReport& l) { return l.line.find("Ordrak") != std::string::npos && l.ok && l.inert; }));
+    CHECK(hit({"Hatred of the Last Dragon"}) == Approx(plain));
+    const char* tenacity = "When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing";
+    const double cursed = hit({}, false, {"cursed"});
+    CHECK(hit({tenacity}, false, {"cursed"}) == Approx(cursed * std::pow(0.96, 4)));
+    CHECK(hit({tenacity}) == Approx(plain));
 }
 
 TEST_CASE("Legendary rulings of 2026-11-05: resistance, armor and being Ignited") {
@@ -541,7 +552,7 @@ TEST_CASE("Legendary rulings of 2026-11-05: named effects") {
     // Frozen Will: a gear trigger, so Shattering's own damage is not counted.
     CHECK(parseModLine("Hitting a Frostbitten enemy triggers Shattering. Interval: 1 s").inert);
 
-    // Hatred of the Last Dragon stays unimplemented: Ordrak's attack has no value yet.
+    // Hatred of the Last Dragon is not read as a line of its own: keystones.json holds its hover line.
     CHECK_FALSE(parseModLine("Hatred of the Last Dragon").ok);
 
     // Silent Monologue: from 100000 Evasion each hit deals its highest or lowest value. Half each averages the same as a

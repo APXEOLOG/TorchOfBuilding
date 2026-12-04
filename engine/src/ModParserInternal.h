@@ -26,8 +26,6 @@
 
 namespace tob::parser {
 
-// In-game Shotgun Effect tooltip: "Most skills' subsequent on hit damage is 36%", unless the skill states its own.
-inline constexpr double kDefaultShotgunFalloff = 64.0;
 
 // The Config switch for fights that are not against an Elite. The calculator assumes the dummy, an Elite, so lines
 // "against Elites" or "when an Elite is nearby" count unless it is set (owner).

@@ -584,6 +584,14 @@ TOB_NOINLINE std::optional<ParseResult> rawLegendaryLines(const std::string& who
         result.inert = true;
         return result;
     }
+    // Cover the Sun's Hatred of the Last Dragon (keystones.json): Ordrak's attack does negligible damage (owner,
+    // 2026-12-04), so it is not counted.
+    static const Re kOrdrak = re(R"(^when dealing damage to an enemy target that has tenacity blessing, there is a [\d.]+% chance to trigger ordrak's attack\. interval: ?[\d.]+ ?s(?:\. enemies hit are dyed gold)?$)");
+    if (rxMatch(whole, nm, kOrdrak)) {
+        result.ok = true;
+        result.inert = true;
+        return result;
+    }
     // The Three Saints (tlidb hover; owner, 2026-11-05): SkillDps works out the levels, the pick and the forced conversion.
     static const Re kSaintsLevels = re(R"(^cold, lightning,? and fire skill levels no longer provide skill level bonuses\.?$)");
     static const Re kSaintsDamage = re(

@@ -49,10 +49,18 @@ void CalcContext::projectileCount() {
     // lands, so the later ones count for the buff's share of the time.
     const double blitzEvery = base("BlitzInterval");
     blitzShare = flagSet("ShotgunWhileBlitz") && blitzEvery > 0.0 ? std::clamp(base("BlitzDuration") / blitzEvery, 0.0, 1.0) : 0.0;
-    const bool ownShotgun = s.projectiles.hasShotgun || supportFalloff > 0.0;
+    // "Has Shotgun Effect" with no number (owner, 2026-12-04): the skill's own falloff when its card states one (Split
+    // Shot: Volley, 77%, as Blitz Strike takes Corrosive Throw's), else the in-game tooltip's "most skills' subsequent on
+    // hit damage is 36%" (Sparkle: Magnetic Field). A support's own number wins.
+    constexpr double kDefaultShotgunFalloff = 64.0;
+    const bool granted = flagSet("ShotgunGranted");
+    const double cardFalloff = s.projectiles.shotgunFalloffPct;
+    const bool ownShotgun = s.projectiles.hasShotgun || supportFalloff > 0.0 || granted;
     const bool shotgun = ownShotgun || blitzShare > 0.0;
     if (ownShotgun) blitzShare = 0.0;
-    const double falloffPct = supportFalloff > 0.0 ? supportFalloff : s.projectiles.shotgunFalloffPct;
+    const double falloffPct = supportFalloff > 0.0                ? supportFalloff
+                              : granted && cardFalloff <= 0.0     ? kDefaultShotgunFalloff
+                                                                  : cardFalloff;
     projectiles = shotgun ? fired : std::min(fired, 1.0);   // landing on the dummy
     shotgunOn = shotgun;
     // A bomb fires its projectiles in all directions; Radiation Effect fires them all at the target (owner, 2026-11-07).

@@ -300,11 +300,19 @@ TOB_NOINLINE void addNumbedAndBlessingRules(std::vector<Rule>& r) {
                          return true;
                      }});
     // Cover the Sun: "When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing": needs a curse.
+    // The enemy holds the Tenacity Blessing too: each stack is -4% additional damage taken (multiplies; tlidb's
+    // Blessing text, owner 2026-12-04), while it is Cursed, at Config "tenacity blessing on enemy" stacks.
     r.push_back(Rule{re(R"(^when casting a curse, simultaneously apply \d+ stacks? of (focus|agility|tenacity) blessing$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          std::string name = m[1].str();
                          name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
                          out.push_back(make(name + "BlessingSourceCurse", ModType::Flag, 1.0));
+                         if (name == "Tenacity") {
+                             Mod taken = make("DamageTaken", ModType::Additional, -4.0);
+                             taken.conditions.push_back({"cursed"});
+                             taken.per = PerStat{.var = "tenacity blessing on enemy", .multiplies = true};
+                             out.push_back(std::move(taken));
+                         }
                          return true;
                      }});
     // Heart of Rock: "After taking a hit, gains 1 stack of Tenacity Blessing every 0.25 s for 2 s": no hits on a dummy.
@@ -468,11 +476,11 @@ TOB_NOINLINE void addTheaShotgunAndRealmRules(std::vector<Rule>& r) {
                                             ModType::Base, std::stod(m[1].str())));
                          return true;
                      }});
-    // Without a number (Sparkle: Magnetic Field), most skills' later hits deal 36% (in-game Shotgun Effect tooltip):
-    // a 64% falloff.
+    // Without a number (Sparkle: Magnetic Field, Split Shot: Volley): the skill's own falloff when its card states one,
+    // else most skills' 36% later hits (Projectiles.cpp).
     r.push_back(Rule{re(R"(^(?:the supported skill )?has shotgun effect\.?$)"),
                      [](const std::smatch&, std::vector<Mod>& out, std::string&) {
-                         out.push_back(make("ShotgunFalloff", ModType::Base, kDefaultShotgunFalloff));
+                         out.push_back(make("ShotgunGranted", ModType::Flag, 1.0));
                          return true;
                      }});
     r.push_back(Rule{re(R"(^(?:the supported skill )?has shotgun effect\. the shotgun effect falloff coefficient is ([\d.]+)%(?:, but it has a shorter range)?\.?$)"),

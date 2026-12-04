@@ -3109,7 +3109,7 @@
 {"in":"Has Lv. 20 Erosion Magus Origin of Spirit Magus Effect","mods":[{"group":"summon erosion magus","stat":"GrantOrigin","type":"Flag","value":20.0}],"ok":true}
 {"in":"Has Lv. 20 Thunder Magus Origin of Spirit Magus Effect","mods":[{"group":"summon thunder magus","stat":"GrantOrigin","type":"Flag","value":20.0}],"ok":true}
 {"in":"Has Lv. 25 Precise: Rejuvenation while standing still","mods":[{"conditions":[{"atLeast":0.0,"flag":"standing still while attacking","negate":false,"var":""}],"stat":"ExtraAura","type":"Flag","value":1.0}],"ok":true}
-{"in":"Has Shotgun Effect","mods":[{"stat":"ShotgunFalloff","type":"Base","value":64.0}],"ok":true}
+{"in":"Has Shotgun Effect","mods":[{"stat":"ShotgunGranted","type":"Flag","value":1.0}],"ok":true}
 {"in":"Has Spell Aggression","mods":[{"stat":"GainSpellAggression","type":"Flag","value":1.0}],"ok":true}
 {"error":"no matching pattern for 'hatred of the last dragon'","in":"Hatred of the Last Dragon","ok":false}
 {"in":"Have Fervor","mods":[{"stat":"FervorSource","type":"Flag","value":1.0}],"ok":true}
@@ -3608,7 +3608,7 @@
 {"in":"The supported skill gains the Erosion Tag","inert":true,"ok":true,"supportScoped":true}
 {"in":"The supported skill gains the Fire Tag","inert":true,"ok":true,"supportScoped":true}
 {"in":"The supported skill gains the Lightning Tag","inert":true,"ok":true,"supportScoped":true}
-{"in":"The supported skill has Shotgun Effect","mods":[{"stat":"ShotgunFalloff","type":"Base","value":64.0}],"ok":true,"supportScoped":true}
+{"in":"The supported skill has Shotgun Effect","mods":[{"stat":"ShotgunGranted","type":"Flag","value":1.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill has Shotgun Effect. The Shotgun Effect falloff coefficient is 70%, but it has a shorter range","mods":[{"stat":"ShotgunFalloff","type":"Base","value":70.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill inflicts 1 additional stack(s) of Ignite","mods":[{"group":"ignite","stat":"AilmentExtraStacks","type":"Base","value":1.0}],"ok":true,"supportScoped":true}
 {"in":"The supported skill inflicts Weaken on hit","mods":[{"stat":"InflictWeaken","type":"Flag","value":1.0}],"ok":true,"supportScoped":true}
@@ -3781,7 +3781,7 @@
 {"in":"When an enemy is Ignited, 65% of the additional bonus to Damage Over Time taken from Affliction is also applied to your Fire Hit Damage","mods":[{"stat":"AfflictionToFireHit","type":"Base","value":65.0}],"ok":true}
 {"in":"When at Stage 3 or higher, +15% base radius for the skill","inert":true,"ok":true}
 {"in":"When casting Ingenuity Overload, gains Buff Effect: +35% additional Spell Burst Charge Speed for 10s","mods":[{"group":"10","stat":"HyperResonance","type":"Base","value":35.0}],"ok":true}
-{"in":"When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing","mods":[{"stat":"TenacityBlessingSourceCurse","type":"Flag","value":1.0}],"ok":true}
+{"in":"When casting a Curse, simultaneously apply 1 stack(s) of Tenacity Blessing","mods":[{"stat":"TenacityBlessingSourceCurse","type":"Flag","value":1.0},{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"per":{"exact":false,"multiplies":true,"per":1.0,"var":"tenacity blessing on enemy"},"stat":"DamageTaken","type":"Additional","value":-4.0}],"ok":true}
 {"in":"When casting a Defensive Skill, +30% Empower Skill Effect and Elixir Skill Effect. The effect gradually falls off to 0 within 3 s","mods":[{"group":"3","stat":"DefensiveCastEffect","type":"Base","value":30.0}],"ok":true}
 {"in":"When casting a Main Terra Skill, summons 1 Crimson Shade inside the Terra Skill's Area for every 1 stack(s) of Max Spell Burst. Interval: 1s","interval":1.0,"mods":[{"stat":"CrimsonShadePer","type":"Override","value":1.0}],"ok":true}
 {"in":"When casting a Spell, randomly chooses an element and forcibly converts all Hit Damage to that elemental damage. The lower the ratio of a specific element type's skill level to the total level of the three elements, the higher its chance of being chosen","mods":[{"stat":"SaintsConversion","type":"Flag","value":1.0}],"ok":true}
@@ -3795,6 +3795,7 @@
 {"in":"When consuming Terra Charge, gains 1 stack(s) of Gash for every 1 stack(s) of Terra Charge consumed","mods":[{"group":"1","stat":"GashPerTerraCharge","type":"Base","value":1.0}],"ok":true}
 {"in":"When consuming Terra Charge, gains 4 stack(s) of Gash for every 3 stack(s) of Terra Charge consumed","mods":[{"group":"3","stat":"GashPerTerraCharge","type":"Base","value":4.0}],"ok":true}
 {"in":"When dealing Cold Damage, triggers Cold Pulse at the enemy's location. Interval: 4 s","mods":[{"stat":"ColdPulseInterval","type":"Base","value":4.0}],"ok":true}
+{"in":"When dealing damage to an enemy target that has Tenacity Blessing, there is a 20% chance to trigger Ordrak's attack. Interval: 0.2s. Enemies hit are dyed gold","inert":true,"ok":true}
 {"in":"When dealing damage, inflicts Fire Infiltration. Interval for each enemy: 1 s","interval":1.0,"mods":[{"stat":"InflictFireInfiltration","type":"Flag","value":1.0}],"ok":true}
 {"in":"When defeating a Frostbitten enemy, - 25% current cooldown of potion and Mobility skills","inert":true,"ok":true}
 {"in":"When defeating an enemy, this skill directly spreads the target's Mark to other enemies within 8m","inert":true,"ok":true}

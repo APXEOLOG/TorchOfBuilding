@@ -210,6 +210,11 @@ TEST_CASE("Projectiles: +1 per Projectile Quantity; all hit the dummy only with 
     CHECK(run("Test Throw", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect. The Shotgun Effect falloff "
                                                       "coefficient is 70%, but it has a shorter range"}).hitDps ==
           Approx(arrow * 1.6));
+    // A Shotgun Effect granted with no number (Split Shot: Volley, owner 2026-12-04) takes the card's own falloff: 87%,
+    // later hits at 13% (the plain arrow, whose card has none, keeps the tooltip's 36% above).
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect"}).projectiles == 3.0);
+    CHECK(run("Test Throw", {"+2 Projectile Quantity", "The supported skill has Shotgun Effect"}).hitDps ==
+          Approx(arrow * (1.0 + 2.0 * 0.13)));
     // Blitz Strike (owner, 2026-12-03): Shotgun Effect 2 s of every 3, at the card's 87% falloff: 1 + 2 x 0.13 x 2/3.
     constexpr const char* kBlitz = "Every 3 s, the next time the supported skill is cast, Blinks forward by up to 8 m or to "
                                    "the highest rarity enemy within 8 m, then gains a buff that lasts for 2 s";
