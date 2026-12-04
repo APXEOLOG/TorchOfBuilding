@@ -10,15 +10,28 @@ namespace tob::calc {
 // Mobility Skill" buffs stay up too). Each cast takes its cast time from the main skill; its own damage is not
 // counted. A Mobility main skill counts every cast. Only a main skill cast by hand loses time: not one cast by
 // Clockwork Core, an Activation Medium (other than Still Attack and Motionless) or a Blessing trigger (owner).
-// ASSUMED: an Attack Mobility Skill attacks at the weapons' speed with the build's Attack Speed bonuses (a spell at
-// its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
+// An Attack Mobility Skill attacks at the weapons' speed with the build's Attack Speed bonuses, its increased bonus
+// falling off as below (a spell at its card's Cast Speed); Config "mobility cast time" sets the seconds per cast.
 // Gale Slash: "This skill's Attack Speed bonus falls off at a rate equal to that of a normal Mobility Skill" (tlidb's
 // Mobility manual: "Attack Mobility Skills enjoy a smaller Attack Speed bonus than the actual bonus (Base Attack Speed is
 // not affected)"). The first 0.1 s of an attack at the weapon's speed is not shortened by the increased bonus; the
 // additional bonuses shorten all of it (owner, 2026-11-25: the logged in-game speeds to every digit, 1.5 and 1.665 /s
 // weapons from -2% to +246%, and the six sheet shots of 2026-11-20 on a 1.35 /s weapon, within rounding). Soaring stops it.
+// Every Attack Mobility Skill falls off the same way (owner, 2026-12-04: Groundshaker with Wrathful Vault's Mobility
+// tag, "since it's a mobility skill").
+namespace {
+constexpr double kUnhastened = 0.1;   // seconds of an attack the increased bonus does not shorten
+
+// Attacks a second at `speed` (the weapons') with the increased bonus `factor` (1 + bonus), the Mobility falloff in.
+double fallenOffSpeed(double speed, double factor) {
+    if (speed <= 0.0 || factor <= 0.0) return speed * factor;
+    return 1.0 / (kUnhastened + (1.0 / speed - kUnhastened) / factor);
+}
+} // namespace
+
 bool CalcContext::attackSpeedFallsOff() {
-    return !sentry && flagSet("MobilityAttackSpeedFalloff") && !flagSet("NoAttackSpeedFalloff");
+    const bool attackMobility = (s.tags & bit(SkillTag::Attack)) && (s.tags & bit(SkillTag::Mobility));
+    return !sentry && (attackMobility || flagSet("MobilityAttackSpeedFalloff")) && !flagSet("NoAttackSpeedFalloff");
 }
 
 double CalcContext::weaponsSpeed() const {
@@ -32,10 +45,8 @@ double CalcContext::weaponsSpeed() const {
 
 // Attacks a second with the increased bonus (in %), before the additional ones.
 double CalcContext::increasedAttackSpeed(double speedInc) {
-    constexpr double kUnhastened = 0.1;   // seconds
     const double speed = weaponsSpeed(), factor = 1.0 + speedInc / 100.0;
-    if (!attackSpeedFallsOff() || speed <= 0.0 || factor <= 0.0) return speed * factor;
-    return 1.0 / (kUnhastened + (1.0 / speed - kUnhastened) / factor);
+    return attackSpeedFallsOff() ? fallenOffSpeed(speed, factor) : speed * factor;
 }
 
 void CalcContext::attackSpeedFalloff() {
@@ -83,8 +94,10 @@ void CalcContext::mobilitySkills() {
                 speed = 0.0;
                 for (std::size_t h = 0; h < hands; ++h) speed += build.weapons[h].attackSpeed / static_cast<double>(hands);
             }
-            speed *= (1.0 + db.sum(ModType::Increased, {attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx) / 100.0) *
-                     db.more({attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx);
+            const double factor = 1.0 + db.sum(ModType::Increased, {attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx) / 100.0;
+            // An attack's increased bonus falls off (Attack Mobility Skill), unless the skill says it no longer does.
+            speed = (attack && !db.flag("NoAttackSpeedFalloff", mctx) ? fallenOffSpeed(speed, factor) : speed * factor) *
+                    db.more({attack ? "AttackSpeed" : "CastSpeed", "Speed"}, mctx);
             castTime = speed > 0.0 ? 1.0 / speed : 0.0;
         }
         mobilityInterval = kRecentlySeconds;

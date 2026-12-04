@@ -774,6 +774,36 @@ TEST_CASE("Mobility falloff: the speeds the game logged and the owner's sheet sh
     CHECK(speed(1.35, 149, 32.5) > 3.70);
 }
 
+TEST_CASE("Mobility falloff: every Attack Mobility Skill falls off, as cast and woven in (owner, 2026-12-04)") {
+    // Groundshaker with Wrathful Vault's Mobility tag, Thunder Spike with Rumbling Thunder's ("since it's a mobility
+    // skill"): Test Leap is an Attack Mobility Skill on the 1.8 /s sword, +10% from the fixture.
+    auto run = [](const std::string& main, std::initializer_list<const char*> lines, bool leap = false) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = main;
+        build["skills"]["active"][0]["name"] = main;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        if (leap) {
+            build["skills"]["active"].push_back({{"name", "Test Leap"}});
+            build["config"]["flags"].push_back("used mobility skill recently");
+        }
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    auto fallen = [](double weapon, double factor) { return 1.0 / (0.1 + (1.0 / weapon - 0.1) / factor); };
+    const double plain = run("Test Strike", {"+100% Attack Speed"}).castsPerSecond;
+    const double leap = run("Test Leap", {"+100% Attack Speed"}).castsPerSecond;
+    CHECK(leap == Approx(plain / (1.8 * 2.0) * fallen(1.8, 2.0)));
+    CHECK(leap < plain);
+    // Soaring's line still stops it.
+    CHECK(run("Test Leap", {"+100% Attack Speed", "The Attack Speed bonus provided by the supported skill no longer falls off"})
+              .castsPerSecond == Approx(plain));
+    // Woven in once every 4 s: its cast takes the fallen-off time from the main skill.
+    const double alone = run("Test Strike", {"+100% Attack Speed"}).hitDps;
+    const double cast = 1.0 / (fallen(1.8, 2.0) * plain / (1.8 * 2.0));
+    CHECK(run("Test Strike", {"+100% Attack Speed"}, true).hitDps == Approx(alone * (1.0 - cast / 4.0)));
+}
+
 TEST_CASE("Gale Slash: its attacks' parts are each rounded up to whole frames, as the owner's clips read (owner, 2026-11-25)") {
     // Gale Slash's card without its falloff (Soaring), at the sheet's Attack Speed, its increased part and Finisher Combo's
     // -15% on the Starters.
