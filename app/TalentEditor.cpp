@@ -315,6 +315,13 @@ bool noPrerequisites(const nlohmann::json& panel, const nlohmann::json& node, in
     return tob::inverseSource(panel, {col, row}).has_value() || tob::prismIgnoresPrerequisites(panel, node, {col, row});
 }
 
+// A link out of a cell that shows no talent asks for nothing. An Inverse Image's reflection of an empty spot
+// leaves its cell empty (and the link out of it undrawn); the game still lets the talent that link led to take
+// points (player report, 2026-12-04, "Inverse Image does not break connections").
+bool fromEmptyCell(const nlohmann::json& board, const nlohmann::json& panel, int col, int row) {
+    return shownNode(board, panel, col, row) == nullptr;
+}
+
 int panelTotal(const nlohmann::json& panel) {
     int total = 0;
     for (const auto& [cell, points] : allocation(panel)) total += points;
@@ -400,7 +407,7 @@ QStringList panelProblems(const nlohmann::json& board, const nlohmann::json& pan
         for (const auto& link : board.value("links", nlohmann::json::array()))
             if (link["to"][0] == col && link["to"][1] == row &&
                 std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != inverse &&
-                !full(link["from"][0], link["from"][1]))
+                !fromEmptyCell(board, panel, link["from"][0], link["from"][1]) && !full(link["from"][0], link["from"][1]))
                 out << QString("%1: %2 needs column %3, row %4 fully allocated")
                            .arg(name, talent).arg(link["from"][0].get<int>() + 1).arg(link["from"][1].get<int>() + 1);
     }
@@ -2386,6 +2393,7 @@ void TalentEditor::refreshNodes(int r) {
             // A Prism removes its slot's links: nothing leads to it and nothing needs it (owner).
             if (std::pair{fc, fr} == prism || std::pair{tc, tr} == prism) continue;
             if (std::pair{fc, fr} == inverse || std::pair{tc, tr} == inverse) continue;
+            if (fromEmptyCell(*board, p, fc, fr)) continue;
             const nlohmann::json* to = shownNode(*board, p, tc, tr);
             if (to && noPrerequisites(p, *to, tc, tr)) continue;
             const bool met = full(fc, fr);
@@ -2488,7 +2496,8 @@ void TalentEditor::refreshNodes(int r) {
             for (const auto& link : board->value("links", nlohmann::json::array()))
                 if (!noPrerequisites(p, *n, c, rr) && link["to"][0] == c && link["to"][1] == rr &&
                     std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != prism &&
-                    std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != inverse)
+                    std::pair{link["from"][0].get<int>(), link["from"][1].get<int>()} != inverse &&
+                    !fromEmptyCell(*board, p, link["from"][0], link["from"][1]))
                 {
                     tip += QString("<br>Needs column %1, row %2 fully allocated")
                                .arg(link["from"][0].get<int>() + 1).arg(link["from"][1].get<int>() + 1);

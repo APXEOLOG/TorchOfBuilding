@@ -638,6 +638,30 @@ void checkTopAndBottomLayouts(HeroEditor& page, nlohmann::json& youga) {
     page.setBuild(&youga);   // back to the build the checks after this one read
 }
 
+// Inverse Image links. `ib` has an Inverse Image on page 2's (5, 1), Prophet: reflected talents need no linked
+// prerequisites, only their column's points. A link out of a reflected cell whose source is empty asks for nothing
+// (player report, 2026-12-04: "cannot select medium talent in TOB, can in game"): on Shadowdancer with the Inverse
+// Image on (5, 1), column 3, row 3 reflects the empty column 5, row 3, and the Medium talent it led to (column 4,
+// row 3) takes points.
+void checkInverseLinks(const tob::GameData& game, const CraftData& data, nlohmann::json ib) {
+    // (1, 3) is linked from (0, 3) on the page, but reflected it needs only 3 points in column 1.
+    ib["talents"][1]["nodes"].push_back({1, 3, 1});
+    const QStringList imageIssues = TalentEditor::problems(ib, game.boards);
+    check(std::none_of(imageIssues.begin(), imageIssues.end(), [](const QString& s) { return s.contains("row 4") && s.contains("needs"); }),
+          "reflected talents need no linked prerequisites");
+    ib["talents"][1] = {{"board", "Shadowdancer"}, {"inverse", {{"slot", {5, 1}}}}, {"nodes", nlohmann::json::array({nlohmann::json::array({3, 2, 1})})}};
+    const QStringList issues = TalentEditor::problems(ib, game.boards);
+    const bool linked = std::any_of(issues.begin(), issues.end(), [](const QString& s) { return s.contains("needs column 3, row 3"); });
+    if (linked) std::printf("    %s\n", qPrintable(issues.join("\n    ")));
+    check(!linked, "a link out of an empty reflected cell asks for nothing");
+    TalentEditor page(game.boards, data.prisms);
+    page.setBuild(&ib);
+    QToolButton* medium = nullptr;
+    for (QToolButton* b : page.findChildren<QToolButton*>())
+        if (b->property("page").toInt() == 1 && b->property("col").toInt() == 3 && b->property("row").toInt() == 2) medium = b;
+    check(medium && !medium->toolTip().contains("Needs column 3, row 3"), "and the talent it led to shows no prerequisite");
+}
+
 // A new build opens the Talents tab on "Select a Base Talent Panel" (owner, 2026-11-09); picking one shows its page.
 // Hovering a talent never waits for its DPS what-ifs (owner, 2026-11-11: hovering stuttered): with a slow DPS function
 // the card shows at once, and its DPS lines come once worked out in the background.
@@ -4562,12 +4586,7 @@ int main(int argc, char* argv[]) {
             }
             check(all, "the Prophet reflection lands in game order");
             check(cell(0, 2) && cell(0, 2)->isHidden(), "an empty source leaves its reflected cell empty");
-            // (1, 3) is linked from (0, 3) on the page, but reflected it needs only 3 points in column 1.
-            ib["talents"][1]["nodes"].push_back({1, 3, 1});
-            const QStringList imageIssues = TalentEditor::problems(ib, game.boards);
-            check(std::none_of(imageIssues.begin(), imageIssues.end(), [](const QString& s) { return s.contains("row 4") && s.contains("needs"); }),
-                  "reflected talents need no linked prerequisites");
-            ib["talents"][1]["nodes"].erase(ib["talents"][1]["nodes"].end() - 1);
+            checkInverseLinks(game, data, ib);
             check(inverseEditor.removeInverse(1) && !ib["talents"][1].contains("inverse") && ib["inverse_inventory"].size() == 1,
                   "the Inverse Image goes back to its inventory");
             check(inverseEditor.installInverse(1, 0, 5, 1), "and installs again");
