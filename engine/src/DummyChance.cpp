@@ -352,10 +352,17 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
             continue;
         }
         if (c.event == "mercury") {   // the cycle from a Mystic phase's start (Cold Start), or from a rolled point
-            const std::vector<float>& cycle = plan.stages.back().skills.front().mercuryCycle;
-            const auto into = plan.coldStart ? std::size_t{0} : static_cast<std::size_t>(roll_(rng_) * static_cast<double>(cycle.size()));
+            // A Realm that never ends (manaCycleRepeats false) runs once and holds its last frame; Pre-buffed starts it at
+            // Realm's start, as dummyMana does.
+            const SkillDpsResult& skill = plan.stages.back().skills.front();
+            const std::vector<float>& cycle = skill.mercuryCycle;
+            const bool repeats = skill.manaCycleRepeats || skill.manaCycle.empty();
+            const std::size_t into = plan.coldStart ? std::size_t{0}
+                                     : repeats      ? static_cast<std::size_t>(roll_(rng_) * static_cast<double>(cycle.size()))
+                                                    : std::min(skill.manaCycleMysticFrames, cycle.size() - 1);
             mercuryInto_ = into;   // the run's Mana follows the same cycle (dummyMana)
-            for (std::size_t f = 0; f < frames; ++f) s.series.push_back(cycle[(f + into) % cycle.size()]);
+            for (std::size_t f = 0; f < frames; ++f)
+                s.series.push_back(repeats ? cycle[(f + into) % cycle.size()] : cycle[std::min(f + into, cycle.size() - 1)]);
             live_.push_back(std::move(s));
             continue;
         }

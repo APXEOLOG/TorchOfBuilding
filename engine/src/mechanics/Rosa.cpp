@@ -191,18 +191,23 @@ CalcContext::MercuryCycle CalcContext::mercuryCycle(double maxPts, double aps) {
     const auto toFloat = [](double v) { return static_cast<float>(v); };
     if (drain <= 0.0) {
         // Realm never ends: its Mana settles; the frames run the Mystic phase, then Realm's first attacks, the last held.
+        // The Pts fill in the Mystic phase, then stay at max (the Dummy's Mercury Pts row; owner, 2026-12-05).
         c.realmSeconds = 1e9;
         c.averagePts = maxPts;
         realm = realmMana(start, 1e9, costShare, pctMana);
         c.realmMana = realm.share;
         c.consumedPerSecond = (realm.spentPerAttack + realm.takenPerAttack) * unsealed * aps;
         c.manaRepeats = false;
-        const double seconds = c.mysticSeconds + static_cast<double>(realm.held.size()) / aps;
-        for (std::size_t f = 0; f < static_cast<std::size_t>(std::ceil(seconds * 30.0)); ++f) {
+        // At least one Realm attack, and a frame past the last one, so the held frame is Realm's (with no costs Realm's
+        // attacks are not stepped: its Mana is its average share).
+        const double seconds = c.mysticSeconds + static_cast<double>(std::max<std::size_t>(realm.held.size(), 1)) / aps;
+        for (std::size_t f = 0; f <= static_cast<std::size_t>(std::ceil(seconds * 30.0)); ++f) {
             const double t = static_cast<double>(f) / 30.0;
             const auto k = static_cast<std::size_t>(std::floor((t < c.mysticSeconds ? t : t - c.mysticSeconds) * aps + 1e-9));
+            c.frames.push_back(t >= c.mysticSeconds ? toFloat(maxPts) : k == 0 ? 0.0f : toFloat(after[std::min(k, after.size()) - 1]));
             if (t < c.mysticSeconds) c.mana.push_back(toFloat(k == 0 ? unsealed : manaAfter[std::min(k, manaAfter.size()) - 1]));
-            else c.mana.push_back(toFloat(k == 0 || realm.held.empty() ? mana : realm.held[std::min(k, realm.held.size()) - 1] * unsealed));
+            else if (k == 0) c.mana.push_back(toFloat(mana));
+            else c.mana.push_back(toFloat((realm.held.empty() ? realm.share : realm.held[std::min(k, realm.held.size()) - 1]) * unsealed));
         }
         return c;
     }

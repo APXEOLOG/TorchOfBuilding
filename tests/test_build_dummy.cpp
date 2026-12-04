@@ -1292,6 +1292,40 @@ TEST_CASE("Dummy: Rosa's Mercury Pts are stepped along the Mystic and Realm cycl
     CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).mercuryCycle.empty());
 }
 
+TEST_CASE("Dummy: a Realm of Mercury that never ends holds Max Mercury Pts (owner, 2026-12-05)") {
+    // GRosa2_Mana: Utmost Devotion's Pts from Mana consumed outpace the drain, so Realm never ends. The Pts row climbs in
+    // the Mystic phase and then holds the max; it used to be left out, and only Realm's uptime row (100) showed.
+    nlohmann::json build = attackBuild(false, false);
+    build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"},
+                              {"lines", {"Adds 50 - 50 Lightning Damage", "Converts 100% of Physical Damage to Lightning Damage",
+                                         "Gains Mystic Mercury",
+                                         "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes "
+                                         "0 Mercury Pts every second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again",
+                                         "0.1% additional Elemental Damage for every Mercury Pt you have"}}});
+    const SkillDpsResult r = calculateMainSkillDps(loadBuild(attackData(), build));
+    REQUIRE_FALSE(r.mercuryCycle.empty());
+    CHECK_FALSE(r.manaCycleRepeats);
+    CHECK(r.mercuryCycle.front() == Approx(0.0));
+    CHECK(r.mercuryCycle.back() == Approx(r.mercuryPtsMax));
+    DummyPlan pre = preBuffedPlan({r});
+    addChanceStates(pre, attackData(), build);
+    DummySettings s;
+    s.seconds = 20.0;
+    const DummyRun buffed = simulateDummyRun(pre, s, 0);
+    const DummyTrack* pts = rowOf(buffed, "Mercury Pts");
+    REQUIRE(pts);
+    CHECK(pts->max == Approx(r.mercuryPtsMax));
+    CHECK(rowAt(*pts, 0.05) == Approx(r.mercuryPtsMax));   // Pre-buffed: already in Realm, held for the whole run
+    CHECK(rowAt(*pts, 19.9) == Approx(r.mercuryPtsMax));
+    DummyPlan cold = pre;
+    cold.coldStart = true;
+    const DummyRun run = simulateDummyRun(cold, s, 0);
+    const DummyTrack* climb = rowOf(run, "Mercury Pts");
+    REQUIRE(climb);
+    CHECK(rowAt(*climb, 0.0) == Approx(0.0));
+    CHECK(rowAt(*climb, 19.9) == Approx(r.mercuryPtsMax));   // no wrap back to a Mystic phase
+}
+
 TEST_CASE("Dummy: Numbed's dips on a trigger's beat are stepped along their cycle (owner, 2026-11-25)") {
     // Test Spark on a 0.8 s Rhythm (test_build_ailments.cpp): 10 stacks, 5 for the last 0.4 s of every 2.4 s.
     nlohmann::json build = attackBuild(false, false);
