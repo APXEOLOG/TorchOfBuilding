@@ -417,6 +417,9 @@ std::string canonicalVar(std::string v) {
     if (contains(v, "different warcry")) return "different warcries cast";
     if (v == "levels" || v == "level") return "character level";
     if (v == "type of infiltration effect the enemy has") return "infiltration effects";
+    // "for every 3300 Life consumed recently" (Blade-dancer's Fingers): Life points, not the % of Max Life the threshold
+    // lines read (owner, 2026-12-04: it read 0 stacks before).
+    if (v == "life consumed recently") return "life points consumed recently";
     if (contains(v, "combo point") && contains(v, "consumed")) return "combo points consumed";
     if (contains(v, "terra charge") && contains(v, "consumed")) return "terra charges consumed";
     if (v == "stack of buffs" || v == "stack of buff" || v == "stacks of buffs") return "skill buff stacks";
