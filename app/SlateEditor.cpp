@@ -783,28 +783,36 @@ std::vector<std::string> netherKingCellTalents(const nlohmann::json& slate, cons
     return out;
 }
 
-// A slate's bottom mod as lines; empty when it is a core talent, which cannot be copied (owner).
-QStringList bottomMod(const nlohmann::json& slate) {
+// A slate's bottom mod as one talent text (" | " between its lines); empty when it is a core talent, which cannot be
+// copied (owner).
+std::string bottomText(const nlohmann::json& slate) {
     const std::string kind = slate.value("kind", "custom");
     if (kind == "legendary") {
         const auto mods = slate.value("mods", nlohmann::json::array());
         if (mods.empty() || mods.back().value("kind", "") == "core") return {};
-        return splitLines(mods.back().value("text", ""));
+        return mods.back().value("text", "");
     }
     if (kind == "god") {
         const auto branded = slate.value("branded", nlohmann::json::array());
         const auto fixed = slate.value("fixed", nlohmann::json::array());
-        if (!branded.empty()) return splitLines(branded.back().get<std::string>());
-        if (!fixed.empty()) return splitLines(fixed.back().get<std::string>());
+        if (!branded.empty()) return branded.back().get<std::string>();
+        if (!fixed.empty()) return fixed.back().get<std::string>();
         return {};
     }
     if (kind == "sparks") return {};   // copied lines are not copied again
     if (kind == "netherking") {   // the whole slate: its last Brand (copiers take the touched cell's own)
         const auto branded = slate.value("branded", nlohmann::json::array());
-        return branded.empty() ? QStringList{} : splitLines(branded.back().get<std::string>());
+        return branded.empty() ? std::string() : branded.back().get<std::string>();
     }
     const auto lines = slate.value("lines", nlohmann::json::array());
-    return lines.empty() ? QStringList{} : QStringList{qs(lines.back().get<std::string>())};
+    return lines.empty() ? std::string() : lines.back().get<std::string>();
+}
+
+// The same as lines.
+QStringList bottomMod(const nlohmann::json& slate) {
+    const std::string text = bottomText(slate);
+    if (text.empty()) return {};
+    return slate.value("kind", "custom") == "custom" ? QStringList{qs(text)} : splitLines(text);
 }
 
 // A mod's talent class from its pool kind and node name: "medium", "legendary" (Legendary Medium), "ultimate"
@@ -909,6 +917,76 @@ NetherKingBoard netherKingBoard(const nlohmann::json& slates, std::size_t index,
         (touches ? b.adjacent : b.nonAdjacent).insert(static_cast<int>(i));
     }
     return b;
+}
+
+// One Nether King talent as the board applies it, into `lines` (or `inactive` while it is off): a "When <Divinity> is
+// active, ..." talent only while that Divinity acts; "..., for every 1 [adjacent|non-adjacent] Divinity Slate [along
+// the connecting line], gain(s): | X" gives X once per slate the Nether King counts. A copy (Prairie, Sparks of Moth
+// Fire, Space Rift) is applied the same way, with the Nether King's own count: slates touching the Nether King count,
+// slates touching the copier do not (owner, tested in game 2026-12-04, Banishment with Prairie).
+void applyNetherKingTalent(const std::string& text, const std::string& divinity, bool active, const NetherKingBoard& board,
+                           double effect, nlohmann::json& lines, nlohmann::json& inactive) {
+    const QStringList pieces = splitLines(text);
+    if (const std::string need = requiredDivinity(text); !need.empty() && (!active || need != divinity)) {
+        for (const QString& p : pieces) inactive.push_back(p.toStdString());
+        return;
+    }
+    static const QRegularExpression perSlate(
+        QStringLiteral("for every 1 (adjacent |non-adjacent )?Divinity Slate(?: along the connecting line)?, gains?:$"));
+    if (const auto m = perSlate.match(pieces.value(0)); m.hasMatch() && pieces.size() > 1) {
+        const QString which = m.captured(1).trimmed();
+        const std::size_t count = which == "adjacent"       ? board.adjacent.size()
+                                  : which == "non-adjacent" ? board.nonAdjacent.size()
+                                                            : board.onLine.size();
+        lines.push_back(pieces[0].toStdString());
+        for (int p = 1; p < pieces.size(); ++p) lines.push_back(scaleLine(pieces[p], effect * count).toStdString());
+        return;
+    }
+    for (const QString& p : pieces) lines.push_back(scaleLine(p, effect).toStdString());
+}
+
+// A copying slate's copied talents ({text, nk: the Nether King it came from}) as they apply, into `lines` (and
+// `inactive`); each entry gets "lines", what it gave. One copied from the Nether King is applied as that Nether King
+// applies its own (applyNetherKingTalent), at full effect (Judgment's -30% is on the Nether King's own Brands).
+void applyCopies(const nlohmann::json& list, nlohmann::json& entries, nlohmann::json& lines, nlohmann::json& inactive) {
+    int first = -1;
+    for (std::size_t k = 0; k < list.size() && first < 0; ++k)
+        if (isNetherKing(list[k])) first = static_cast<int>(k);
+    for (auto& entry : entries) {
+        const std::string text = entry.value("text", "");
+        nlohmann::json given = nlohmann::json::array();
+        if (const int nk = entry.value("nk", -1); nk >= 0 && nk < static_cast<int>(list.size())) {
+            const nlohmann::json& king = list[nk];
+            const std::string divinity = king.value("divinity", "Judgment");
+            bool diagonal = false;
+            for (const char* key : {"fixed", "branded"})
+                for (const auto& t : king.value(key, nlohmann::json::array()))
+                    diagonal = diagonal || t.get<std::string>().find("diagonally adjacent spaces") != std::string::npos;
+            const NetherKingBoard board = netherKingBoard(list, nk, diagonal && divinity == "Contamination");
+            nlohmann::json off = nlohmann::json::array();
+            applyNetherKingTalent(text, divinity, board.active() && nk == first, board, 1.0, given, off);
+            for (const auto& l : off) inactive.push_back(l);
+            for (const auto& l : given) lines.push_back(l);
+            entry["lines"] = given.empty() ? off : given;
+            continue;
+        }
+        for (const QString& l : splitLines(text)) given.push_back(l.toStdString());
+        for (const auto& l : given) lines.push_back(l);
+        entry["lines"] = given;
+    }
+}
+
+// The copying slates' "lines" (and "inactive_lines") from the "copied" talents updateSparks() left on them, which
+// are not kept (the card works them out again).
+void writeCopies(nlohmann::json& list) {
+    for (auto& s : list) {
+        if (s.value("kind", "") != "sparks" || !s.contains("copied")) continue;
+        nlohmann::json entries = s["copied"], lines = nlohmann::json::array(), inactive = nlohmann::json::array();
+        s.erase("copied");
+        applyCopies(list, entries, lines, inactive);
+        s["lines"] = lines;
+        if (!inactive.empty()) s["inactive_lines"] = inactive;
+    }
 }
 
 } // namespace
@@ -1290,47 +1368,53 @@ void SlateEditor::writeLines(nlohmann::json& s) {
 }
 
 // Sparks of Moth Fire copies the bottom mod of the one slate touching its side; Prairie of every slate
-// touching it. Core talents are not copied (owner).
+// touching it. Core talents are not copied (owner). Each copied talent is whole ({text, nk: the Nether King it came
+// from}), so a Nether King's per-slate Brand is applied as one and the card shows it as one node.
+nlohmann::json SlateEditor::copiedTalents(const nlohmann::json& list, std::size_t i) const {
+    std::map<int, std::set<Cell>> hit;
+    const auto sources = touching(list, i, &hit);
+    const std::string side = list[i].value("side", "Up");
+    const bool all = side == "All" || side == "Residence";
+    nlohmann::json copied = nlohmann::json::array();
+    auto copy = [&](const std::string& text, int nk) {
+        if (text.empty()) return;
+        nlohmann::json entry = {{"text", text}};
+        if (nk >= 0) entry["nk"] = nk;
+        copied.push_back(entry);
+    };
+    if (!all && sources.size() != 1) return copied;
+    for (int src : sources) {
+        if (isNetherKing(list[src])) {
+            // Each Nether King cell is its own 1x1: a copier takes the touched cells' talents (owner: Prairie
+            // copies an Offspring's "+1 to All Skills' Levels").
+            for (const Cell& cell : hit[src])
+                for (const std::string& text : netherKingCellTalents(list[src], cell)) {
+                    if (copiesTalents(side)) {
+                        std::string cls = "other";
+                        for (const auto& e : data_["pools"].value("Nether King", nlohmann::json::array()))
+                            if (e.value("text", "") == text) cls = talentClass("", e.value("name", ""));
+                        if (side == "Residence" ? cls != "medium" : cls == "other") continue;
+                    }
+                    copy(text, src);
+                }
+            continue;
+        }
+        if (!copiesTalents(side)) {
+            copy(bottomText(list[src]), -1);
+            continue;
+        }
+        for (const auto& [text, cls] : talents(list[src]))
+            if (side == "Residence" ? cls == "medium" : cls != "other") copy(text, -1);
+    }
+    return copied;
+}
+
 void SlateEditor::updateSparks() {
     auto& list = slates();
     settle(list);
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        if (list[i].value("kind", "") != "sparks") continue;
-        std::map<int, std::set<Cell>> hit;
-        const auto sources = touching(list, i, &hit);
-        const std::string side = list[i].value("side", "Up");
-        const bool all = side == "All" || side == "Residence";
-        nlohmann::json lines = nlohmann::json::array();
-        if (all || sources.size() == 1)
-            for (int src : sources) {
-                if (isNetherKing(list[src])) {
-                    // Each Nether King cell is its own 1x1: a copier takes the touched cells' talents (owner:
-                    // Prairie copies an Offspring's "+1 to All Skills' Levels").
-                    for (const Cell& cell : hit[src])
-                        for (const std::string& text : netherKingCellTalents(list[src], cell)) {
-                            if (copiesTalents(side)) {
-                                std::string cls = "other";
-                                for (const auto& e : data_["pools"].value("Nether King", nlohmann::json::array()))
-                                    if (e.value("text", "") == text) cls = talentClass("", e.value("name", ""));
-                                if (side == "Residence" ? cls != "medium" : cls == "other") continue;
-                            }
-                            for (const QString& l : splitLines(text)) lines.push_back(l.toStdString());
-                        }
-                    continue;
-                }
-                if (!copiesTalents(side)) {
-                    for (const QString& l : bottomMod(list[src])) lines.push_back(l.toStdString());
-                    continue;
-                }
-                for (const auto& [text, cls] : talents(list[src])) {
-                    const bool copied = side == "Residence" ? cls == "medium" : cls != "other";
-                    if (copied)
-                        for (const QString& l : splitLines(text)) lines.push_back(l.toStdString());
-                }
-            }
-        list[i]["lines"] = lines;
-    }
-    updateNetherKing();
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (list[i].value("kind", "") == "sparks") list[i]["copied"] = copiedTalents(list, i);
+    updateNetherKing();   // writes their lines (writeCopies)
 }
 
 // A slate's mods with their talent class: a legendary slate's mods carry kind and node name; a god slate's
@@ -1362,6 +1446,7 @@ void SlateEditor::updateNetherKing() {
     auto& list = slates();
     for (auto& s : list)
         for (const char* key : {"effective_lines", "core_talent_effect", "inactive_lines", "status"}) s.erase(key);
+    writeCopies(list);   // before the Nether King's effects, which read the copiers' lines
     int nk = -1;   // the board holds one (the cap); only the first acts on the board
     for (std::size_t k = 0; k < list.size(); ++k) {
         if (!isNetherKing(list[k])) continue;
@@ -1380,25 +1465,7 @@ void SlateEditor::updateNetherKing() {
 
         nlohmann::json lines = nlohmann::json::array(), inactive = nlohmann::json::array();
         auto add = [&](const std::string& text, double effect) {
-            const QStringList pieces = splitLines(text);
-            if (const std::string need = requiredDivinity(text); !need.empty() && (!active || need != divinity)) {
-                for (const QString& p : pieces) inactive.push_back(p.toStdString());
-                return;
-            }
-            // "..., for every 1 [adjacent|non-adjacent] Divinity Slate [along the connecting line], gain(s): | X":
-            // X once per counted slate.
-            static const QRegularExpression perSlate(
-                QStringLiteral("for every 1 (adjacent |non-adjacent )?Divinity Slate(?: along the connecting line)?, gains?:$"));
-            if (const auto m = perSlate.match(pieces.value(0)); m.hasMatch() && pieces.size() > 1) {
-                const QString which = m.captured(1).trimmed();
-                const std::size_t count = which == "adjacent"       ? board.adjacent.size()
-                                          : which == "non-adjacent" ? board.nonAdjacent.size()
-                                                                    : board.onLine.size();
-                lines.push_back(pieces[0].toStdString());
-                for (int p = 1; p < pieces.size(); ++p) lines.push_back(scaleLine(pieces[p], effect * count).toStdString());
-                return;
-            }
-            for (const QString& p : pieces) lines.push_back(scaleLine(p, effect).toStdString());
+            applyNetherKingTalent(text, divinity, active, board, effect, lines, inactive);
         };
         for (const auto& t : s.value("fixed", nlohmann::json::array())) add(t.get<std::string>(), 1.0);
         for (const auto& t : s.value("branded", nlohmann::json::array())) add(t.get<std::string>(), brandEffect);
@@ -3218,9 +3285,23 @@ ItemCard SlateEditor::slateCard(int index, Cell cell, bool withDps, bool sourceO
             Node copy{{copyText(s)}, "legendary", kFixed};
             addNode(copy, kFixed);
             card.headings[kCopied] = "Talents Affected";
-            for (const auto& l : shown)
-                if (l.is_string()) addNode({{qs(l.get<std::string>())}, classOfText(l.get<std::string>()), kCopied}, kCopied);
-            if (shown.empty()) plain("Nothing: no slate touches it where it copies.", QColor("#9a948a"), kCopied);
+            // Each copied talent is one node in its source's colour (a Nether King Brand red, its per-slate header
+            // and gain together); lines the board adds past the copies (Contamination's projections) follow.
+            std::size_t own = 0;
+            nlohmann::json copied = copiedTalents(slates(), static_cast<std::size_t>(index)), given, off;
+            applyCopies(slates(), copied, given, off);
+            for (const auto& entry : copied) {
+                Node n{{}, classOfText(entry.value("text", "")), kCopied};
+                for (const auto& l : entry.value("lines", nlohmann::json::array()))
+                    if (l.is_string()) n.lines << qs(l.get<std::string>());
+                if (n.lines.isEmpty()) continue;
+                if (!inactive.contains(n.lines.front().toStdString())) own += n.lines.size();
+                addNode(n, kCopied);
+            }
+            for (std::size_t k = own; k < shown.size(); ++k)
+                if (shown[k].is_string()) addNode({{qs(shown[k].get<std::string>())}, classOfText(shown[k].get<std::string>()), kCopied}, kCopied);
+            if (shown.empty() && copied.empty())
+                plain("Nothing: no slate touches it where it copies.", QColor("#9a948a"), kCopied);
         }
         for (const Node& n : nodes) addNode(n, n.section);
         for (const auto& core : s.value("core_talents", nlohmann::json::array()))   // Pedigree of Gods' core talents

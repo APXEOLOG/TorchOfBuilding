@@ -221,6 +221,7 @@ private:
                                            const nlohmann::json* as = nullptr);
     void writeLines(nlohmann::json& slate);
     void updateSparks();
+    nlohmann::json copiedTalents(const nlohmann::json& list, std::size_t i) const;
     void updateNetherKing();
     void commit();
     int slateAt(std::pair<int, int> cell);
