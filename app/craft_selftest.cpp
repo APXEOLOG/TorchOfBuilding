@@ -1527,6 +1527,41 @@ void checkSparksCopiesNetherKing(const CraftData& data) {
           "a copied \"When Judgment is active\" Brand is off on a Banishment board");
 }
 
+// A per-slate Nether King Brand on the cards: its own value with the count in brackets, "+1% Max Elemental
+// Resistance (3)", never the total "+3%" (owner, 2026-12-05), on the Nether King's card, its Offspring's and the
+// Prairie copying it; the lines the engine reads keep the total.
+void checkPerSlateCount(const CraftData& data) {
+    const nlohmann::json king = {{"name", "Nether King"}, {"kind", "netherking"}, {"slate", "Nether King's Divinity"},
+                                 {"shape", "Nether King"}, {"divinity", "Banishment"}, {"rotation", 0}, {"cell", {3, 5}},
+                                 {"fixed", nlohmann::json::array()},
+                                 {"branded", {"+9% damage", "+9% damage",
+                                              "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | "
+                                              "+1% Max Elemental Resistance"}}};
+    auto one = [](int col, int row) {
+        return nlohmann::json{{"name", "Neighbour"}, {"kind", "custom"}, {"shape", "1x1"}, {"rotation", 0},
+                              {"cell", {col, row}}, {"lines", {"+1% damage"}}};
+    };
+    nlohmann::json build = {{"slates", {king, one(3, 4), one(2, 5)}}};
+    build["slates"].push_back({{"name", "Prairie"}, {"kind", "sparks"}, {"slate", "When Sparks Set the Prairie Ablaze"},
+                               {"side", "All"}, {"shape", "1x1"}, {"rotation", 0}, {"cell", {5, 2}}});
+    SlateEditor editor(data.slates);
+    editor.setBuild(&build);
+    auto reads = [](const ItemCard& card) {
+        bool counted = false, total = false;
+        for (const ItemCard::Row& r : card.rows) {
+            counted = counted || r.text.contains("gains:\n+1% Max Elemental Resistance (3)");
+            total = total || r.text.contains("+3% Max Elemental Resistance");
+        }
+        return counted && !total;
+    };
+    const auto lines = build["slates"][3].value("lines", nlohmann::json::array());
+    check(std::find(lines.begin(), lines.end(), "+3% Max Elemental Resistance") != lines.end(),
+          "the engine still reads a per-slate Brand's total (+3%)");
+    check(reads(editor.slateCard(3)), "Prairie's card: a copied per-slate Brand reads \"+1% ... (3)\", not +3%");
+    check(reads(editor.slateCard(0)), "the Nether King's card: its per-slate Brand reads \"+1% ... (3)\"");
+    check(reads(editor.slateCard(0, {5, 3})), "the Offspring's card: its per-slate Brand reads \"+1% ... (3)\"");
+}
+
 void checkSlateBatchDelete(const CraftData& data) {
     nlohmann::json build = {{"slates", nlohmann::json::array()}};
     SlateEditor tab(data.slates);
@@ -1911,6 +1946,7 @@ void checkMiaEditors(const tob::GameData& game, const CraftData& data, const nlo
     checkGearBatchDelete(data, mia);
     checkSlateBatchDelete(data);
     checkSparksCopiesNetherKing(data);
+    checkPerSlateCount(data);
     checkSlateInventoryDps(game, data, mia);
     checkLoadoutBar(game, data, mia);
 }

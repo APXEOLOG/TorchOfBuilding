@@ -926,8 +926,11 @@ NetherKingBoard netherKingBoard(const nlohmann::json& slates, std::size_t index,
 // the connecting line], gain(s): | X" gives X once per slate the Nether King counts. A copy (Prairie, Sparks of Moth
 // Fire, Space Rift) is applied the same way, with the Nether King's own count: slates touching the Nether King count,
 // slates touching the copier do not (owner, tested in game 2026-12-04, Banishment with Prairie).
+// `shown`, when given, gets the same lines as the cards show them: a per-slate gain keeps its own value (at `effect`)
+// with the count in brackets, "+1% Max Elemental Resistance (3)", never the total (owner, 2026-12-05); the engine
+// reads `lines`.
 void applyNetherKingTalent(const std::string& text, const std::string& divinity, bool active, const NetherKingBoard& board,
-                           double effect, nlohmann::json& lines, nlohmann::json& inactive) {
+                           double effect, nlohmann::json& lines, nlohmann::json& inactive, nlohmann::json* shown = nullptr) {
     const QStringList pieces = splitLines(text);
     if (const std::string need = requiredDivinity(text); !need.empty() && (!active || need != divinity)) {
         for (const QString& p : pieces) inactive.push_back(p.toStdString());
@@ -941,15 +944,47 @@ void applyNetherKingTalent(const std::string& text, const std::string& divinity,
                                   : which == "non-adjacent" ? board.nonAdjacent.size()
                                                             : board.onLine.size();
         lines.push_back(pieces[0].toStdString());
-        for (int p = 1; p < pieces.size(); ++p) lines.push_back(scaleLine(pieces[p], effect * count).toStdString());
+        if (shown) shown->push_back(pieces[0].toStdString());
+        for (int p = 1; p < pieces.size(); ++p) {
+            lines.push_back(scaleLine(pieces[p], effect * count).toStdString());
+            if (shown) shown->push_back(QString("%1 (%2)").arg(scaleLine(pieces[p], effect)).arg(count).toStdString());
+        }
         return;
     }
-    for (const QString& p : pieces) lines.push_back(scaleLine(p, effect).toStdString());
+    for (const QString& p : pieces) {
+        lines.push_back(scaleLine(p, effect).toStdString());
+        if (shown) shown->push_back(lines.back());
+    }
+}
+
+// A Nether King as it acts on the board: its divinity, what it counts, whether it acts (only the first on the board
+// does: `first`) and the effect of its own Brands (Judgment: -30% while it acts).
+struct NetherKingState {
+    std::string divinity;
+    NetherKingBoard board;
+    bool active = false;
+    double brandEffect = 1.0;
+};
+
+NetherKingState netherKingState(const nlohmann::json& list, std::size_t k, bool first) {
+    const nlohmann::json& s = list[k];
+    NetherKingState st;
+    st.divinity = s.value("divinity", "Judgment");
+    // Contamination's Autocracy line lets diagonal neighbours count as touching.
+    bool diagonal = false;
+    for (const char* key : {"fixed", "branded"})
+        for (const auto& t : s.value(key, nlohmann::json::array()))
+            diagonal = diagonal || t.get<std::string>().find("diagonally adjacent spaces") != std::string::npos;
+    st.board = netherKingBoard(list, k, diagonal && st.divinity == "Contamination");
+    st.active = st.board.active() && first;
+    st.brandEffect = st.divinity == "Judgment" && st.active ? 0.7 : 1.0;
+    return st;
 }
 
 // A copying slate's copied talents ({text, nk: the Nether King it came from}) as they apply, into `lines` (and
-// `inactive`); each entry gets "lines", what it gave. One copied from the Nether King is applied as that Nether King
-// applies its own (applyNetherKingTalent), at full effect (Judgment's -30% is on the Nether King's own Brands).
+// `inactive`); each entry gets "lines", what it gave (and "shown", those lines as the card shows them). One copied
+// from the Nether King is applied as that Nether King applies its own (applyNetherKingTalent), at full effect
+// (Judgment's -30% is on the Nether King's own Brands).
 void applyCopies(const nlohmann::json& list, nlohmann::json& entries, nlohmann::json& lines, nlohmann::json& inactive) {
     int first = -1;
     for (std::size_t k = 0; k < list.size() && first < 0; ++k)
@@ -958,24 +993,39 @@ void applyCopies(const nlohmann::json& list, nlohmann::json& entries, nlohmann::
         const std::string text = entry.value("text", "");
         nlohmann::json given = nlohmann::json::array();
         if (const int nk = entry.value("nk", -1); nk >= 0 && nk < static_cast<int>(list.size())) {
-            const nlohmann::json& king = list[nk];
-            const std::string divinity = king.value("divinity", "Judgment");
-            bool diagonal = false;
-            for (const char* key : {"fixed", "branded"})
-                for (const auto& t : king.value(key, nlohmann::json::array()))
-                    diagonal = diagonal || t.get<std::string>().find("diagonally adjacent spaces") != std::string::npos;
-            const NetherKingBoard board = netherKingBoard(list, nk, diagonal && divinity == "Contamination");
-            nlohmann::json off = nlohmann::json::array();
-            applyNetherKingTalent(text, divinity, board.active() && nk == first, board, 1.0, given, off);
+            const NetherKingState king = netherKingState(list, nk, nk == first);
+            nlohmann::json off = nlohmann::json::array(), shown = nlohmann::json::array();
+            applyNetherKingTalent(text, king.divinity, king.active, king.board, 1.0, given, off, &shown);
             for (const auto& l : off) inactive.push_back(l);
             for (const auto& l : given) lines.push_back(l);
             entry["lines"] = given.empty() ? off : given;
+            if (!given.empty()) entry["shown"] = shown;   // as the card shows them (per-slate gains with their count)
             continue;
         }
         for (const QString& l : splitLines(text)) given.push_back(l.toStdString());
         for (const auto& l : given) lines.push_back(l);
         entry["lines"] = given;
     }
+}
+
+// A Nether King's talents (fixed, then branded) as its card shows them: each as the board applies it, a per-slate
+// gain with its own value and the count in brackets (applyNetherKingTalent's `shown`); one that is off as written.
+std::vector<QStringList> netherKingShown(const nlohmann::json& list, std::size_t k) {
+    std::size_t first = k;
+    for (std::size_t j = 0; j < k; ++j)
+        if (isNetherKing(list[j])) first = std::min(first, j);
+    const NetherKingState st = netherKingState(list, k, first == k);
+    std::vector<QStringList> out;
+    for (const char* key : {"fixed", "branded"})
+        for (const auto& t : list[k].value(key, nlohmann::json::array())) {
+            nlohmann::json lines = nlohmann::json::array(), off = nlohmann::json::array(), shown = nlohmann::json::array();
+            applyNetherKingTalent(t.get<std::string>(), st.divinity, st.active, st.board,
+                                  std::string(key) == "branded" ? st.brandEffect : 1.0, lines, off, &shown);
+            QStringList node;
+            for (const auto& l : lines.empty() ? off : shown) node << qs(l.get<std::string>());
+            out.push_back(node);
+        }
+    return out;
 }
 
 // The copying slates' "lines" (and "inactive_lines") from the "copied" talents updateSparks() left on them, which
@@ -1454,16 +1504,12 @@ void SlateEditor::updateNetherKing() {
         if (!isNetherKing(list[k])) continue;
         if (nk < 0) nk = static_cast<int>(k);
         nlohmann::json& s = list[k];
-        const std::string divinity = s.value("divinity", "Judgment");
         const bool first = nk == static_cast<int>(k);
-        // Contamination's Autocracy line lets diagonal neighbours count as touching.
-        bool diagonal = false;
-        for (const char* key : {"fixed", "branded"})
-            for (const auto& t : s.value(key, nlohmann::json::array()))
-                diagonal = diagonal || t.get<std::string>().find("diagonally adjacent spaces") != std::string::npos;
-        const NetherKingBoard board = netherKingBoard(list, k, diagonal && divinity == "Contamination");
-        const bool active = board.active() && first;
-        const double brandEffect = divinity == "Judgment" && active ? 0.7 : 1.0;   // Judgment: -30% own Brands
+        const NetherKingState state = netherKingState(list, k, first);
+        const std::string& divinity = state.divinity;
+        const NetherKingBoard& board = state.board;
+        const bool active = state.active;
+        const double brandEffect = state.brandEffect;   // Judgment: -30% own Brands
 
         nlohmann::json lines = nlohmann::json::array(), inactive = nlohmann::json::array();
         auto add = [&](const std::string& text, double effect) {
@@ -3236,7 +3282,10 @@ ItemCard SlateEditor::slateCard(int index, Cell cell, bool withDps, bool sourceO
     }
     std::size_t total = 0;
     for (const Node& n : nodes) total += n.lines.size();
-    if (kind != "custom" && total == shown.size()) {
+    if (netherKing) {
+        const std::vector<QStringList> applied = netherKingShown(slates(), static_cast<std::size_t>(index));
+        for (std::size_t k = 0; k < nodes.size() && k < applied.size(); ++k) nodes[k].lines = applied[k];
+    } else if (kind != "custom" && total == shown.size()) {
         std::size_t k = 0;
         for (Node& n : nodes)
             for (QString& line : n.lines) line = qs(shown[k++].get<std::string>());
@@ -3298,6 +3347,10 @@ ItemCard SlateEditor::slateCard(int index, Cell cell, bool withDps, bool sourceO
                     if (l.is_string()) n.lines << qs(l.get<std::string>());
                 if (n.lines.isEmpty()) continue;
                 if (!inactive.contains(n.lines.front().toStdString())) own += n.lines.size();
+                if (entry.contains("shown")) {   // per-slate gains with their count
+                    n.lines.clear();
+                    for (const auto& l : entry["shown"]) n.lines << qs(l.get<std::string>());
+                }
                 addNode(n, kCopied);
             }
             for (std::size_t k = own; k < shown.size(); ++k)
