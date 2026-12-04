@@ -117,6 +117,14 @@ void checkMemoryScaling() {
 
 // The tables the app adds to tlidb's (MainWindow): the owner's hand-kept ones, the game's memory base stats and the
 // legendary lines' lower tiers.
+// Judgment's boost skips Prairie, and scales the share Fallen Starlight consumes, not its interval (owner, 2026-12-05).
+void checkJudgmentScaling(const nlohmann::json& js) {
+    check(!js[3].contains("effective_lines"), "Judgment does not boost Prairie, which only copies (owner)");
+    check(scaleLine("Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s", 1.4) ==
+              "Consumes 5.6% of current Mana when casting a Main Skill. Interval: 0.03s",
+          "Judgment boosts Fallen Starlight's Mana consumed, not its interval");
+}
+
 void addExtraTables(CraftData& data, const std::filesystem::path& json) {
     data.crafting["memory_tiers_owner"] = readJson(json / "memory_tiers_owner.json");
     data.crafting["hero_tree_layouts_owner"] = readJson(json / "hero_tree_layouts_owner.json");
@@ -5167,7 +5175,7 @@ int main(int argc, char* argv[]) {
         check(js[1].value("effective_lines", nlohmann::json()) == nlohmann::json{"+15.2% damage"}, "Judgment: +52% on a slate on its line");
         check(js[2].value("effective_lines", nlohmann::json()) == nlohmann::json{"+2 Max Focus Blessing Stacks"},
               "Judgment: a whole number rounds half up (1.52 -> 2)");
-        check(!js[3].contains("effective_lines"), "Judgment does not boost Prairie, which only copies (owner)");
+        checkJudgmentScaling(js);
         {   // A Space Rift beside the Source copies its Brand, never the Fixed nodes, which sit on no cell (owner).
             nlohmann::json withRift = judgment;
             withRift["slates"].erase(1);

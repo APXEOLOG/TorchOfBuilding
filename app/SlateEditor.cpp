@@ -835,7 +835,8 @@ std::string requiredDivinity(const std::string& text) {
 
 // A talent line with its values times `factor`, as Judgment's boost, its -30% on its own Brands and
 // Contamination's projections change them. Scaled: signed values ("+9%", "-20 ..."), a value opening the line
-// ("14% chance ..."), and both values of "Adds A - B ..."; not counts after "every" or "up to". Rounding
+// ("14% chance ..."), both values of "Adds A - B ...", and the share after "Consumes" (Fallen Starlight's "Consumes 4% of
+// current Mana ...", owner 2026-12-05: Judgment boosts it); not counts after "every" or "up to", nor an Interval. Rounding
 // (owner): % values keep one decimal as the game shows them ("+12.6% Melee Damage"), whole numbers round
 // half up (+1 Max Focus Blessing Stack x1.52 -> +2).
 QString scaleLine(const QString& line, double factor) {
@@ -851,8 +852,8 @@ QString scaleLine(const QString& line, double factor) {
         if (at > 0 && (line[at - 1].isLetterOrNumber() || line[at - 1] == '.')) continue;   // part of a word
         const QString before = line.left(at);
         const bool signedValue = !m.captured(1).isEmpty();
-        bool scale = (signedValue || at == 0 || (adds && seen < 2)) && !before.endsWith("every ") &&
-                     !before.endsWith("up to ");
+        bool scale = (signedValue || at == 0 || (adds && seen < 2) || before.endsWith("Consumes ")) &&
+                     !before.endsWith("every ") && !before.endsWith("up to ");
         ++seen;
         if (!scale) continue;
         const double v = m.captured(2).toDouble() * factor;
