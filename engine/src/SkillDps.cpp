@@ -1205,6 +1205,68 @@ static double recentAcrossCycle(double rate, double seconds, double otherRate, d
     return sum / kSamples;
 }
 
+// The Seething Spirit casting a combo skill has no combo of its own: each of its attacks takes the next stage of yours, as
+// each of yours does (owner's clip, 2026-12-04, Rehan2 Spectral Slash: after your one attack it does the next stage). Both
+// attack at their own rates, so the stages fall to whoever attacks next; the Spirit takes some of your Finishers, and they
+// lose what only your hits have (Fury's Onslaught's "+X% additional damage dealt by the player"). Each one's own combo
+// plan (a stage's damage and time, its Multistrike chains) is played on one shared sequence over a long fight, both from
+// its start, and again with a sequence each; each one's combo damage scales by the two's ratio. ASSUMED: Multistrike
+// chains are drawn evenly from their chances (a golden-ratio sequence), you attack first, and ties go to you.
+namespace {
+struct ComboShares {
+    double you = 1.0, spirit = 1.0;
+};
+} // namespace
+TOB_NOINLINE static ComboShares sharedCombo(const SkillDpsResult::ComboPlan& you, const SkillDpsResult::ComboPlan& spirit) {
+    auto usable = [](const SkillDpsResult::ComboPlan& p) {
+        return !p.stages.empty() && !p.order.empty() && !p.chains.empty() && !p.countMultiplier.empty();
+    };
+    if (!usable(you) || !usable(spirit) || you.order.size() != spirit.order.size()) return {};
+    constexpr double kSeconds = 600.0, kGolden = 0.6180339887498949;
+    struct Actor {
+        const SkillDpsResult::ComboPlan* plan;
+        double next = 0.0, draws = 0.0, dealt = 0.0;
+        int chainAt = 0, chainLength = 0;
+        std::size_t step = 0;   // its own sequence's place (a sequence each)
+    };
+    auto play = [&](bool shared) {
+        std::array<Actor, 2> a{Actor{&you}, Actor{&spirit}};
+        std::size_t sharedStep = 0;
+        while (true) {
+            Actor& x = a[1].next < a[0].next ? a[1] : a[0];
+            if (x.next >= kSeconds) break;
+            const SkillDpsResult::ComboPlan& p = *x.plan;
+            if (x.chainAt >= x.chainLength) {
+                x.draws += kGolden;
+                const double draw = x.draws - std::floor(x.draws);
+                x.chainLength = p.chains.size() > 1 && draw < p.chains[1].second ? p.chains[1].first : p.chains.front().first;
+                x.chainAt = 0;
+            }
+            std::size_t& step = shared ? sharedStep : x.step;
+            const SkillDpsResult::ComboStage& st = p.stages[p.order[step++ % p.order.size()]];
+            const int count = std::min(x.chainAt + p.initialCount, x.chainLength - 1);
+            const std::size_t at = std::min<std::size_t>(static_cast<std::size_t>(std::max(0, count)), p.countMultiplier.size() - 1);
+            x.dealt += st.damage * p.countMultiplier[at] * (count >= 1 ? st.gained : 1.0);
+            x.next += std::max(1e-3, st.time * (x.chainAt == 0 ? 1.0 : st.extraTime));
+            ++x.chainAt;
+        }
+        return std::pair{a[0].dealt, a[1].dealt};
+    };
+    const auto [youShared, spiritShared] = play(true);
+    const auto [youAlone, spiritAlone] = play(false);
+    return {youAlone > 0.0 ? youShared / youAlone : 1.0, spiritAlone > 0.0 ? spiritShared / spiritAlone : 1.0};
+}
+
+// A pass's hit damage times a factor (its ailments and other parts as they are).
+static void scaleHits(SkillDpsResult& r, double factor) {
+    const double cut = r.hitDps * (1.0 - factor);
+    r.dps -= cut;
+    r.uncappedDps -= cut;
+    r.hitDps *= factor;
+    r.averageHit *= factor;
+    for (ComponentDps& c : r.components) c.dps *= factor;
+}
+
 // Fury's Onslaught's Spirit appears only some time into each Berserk (owner's recordings, 2026-11-09, the Rage number read
 // frame by frame: at 5.9 attacks a second Rage fell by your uses alone down to 70, at 3.7 down to 85, both ~0.9 s in;
 // "a fixed frame animation", owner), then casts at its rate. Until then Berserk drains by your uses alone. Berserk's
@@ -1510,6 +1572,13 @@ static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life) {
         if (spirit) spirit = mainSkillDpsOnce(recent(withRage(*build.seethingSpirit, 2.0 * maxRage, true), berserkGain, berserkLife, buildingLife, duration, buildUp));
     }
     auto parts = std::make_shared<BerserkParts>();
+    if (spirit && armedShare >= 1.0) {   // the Spirit continues your combo (sharedCombo); you are alone until it comes
+        const ComboShares cs = sharedCombo(playerBerserk.combo, spirit->combo);
+        scaleHits(playerBerserk, 1.0 - spiritShare * (1.0 - cs.you));
+        scaleHits(*spirit, cs.spirit);
+        if (cs.you != 1.0 || cs.spirit != 1.0)
+            playerBerserk.breakdown.add("Combo", std::format("Combo shared with the Seething Spirit: your combo damage x{:.3f}, its x{:.3f}", cs.you, cs.spirit));
+    }
     parts->buildUp = std::make_shared<const SkillDpsResult>(buildingPass);
     parts->berserk = std::make_shared<const SkillDpsResult>(playerBerserk);
     if (spirit) parts->spirit = std::make_shared<const SkillDpsResult>(*spirit);

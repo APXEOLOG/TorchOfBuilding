@@ -1,6 +1,9 @@
 // Build tests: hero traits (Escapist, Divineshot, Vendetta's Sting, Anger, Selena, Gemma, Youga, Rosa, Moto, Iris).
 #include "build_fixtures.h"
 
+#include <optional>
+#include <regex>
+
 using namespace tob;
 using namespace buildtest;
 using Catch::Approx;
@@ -859,6 +862,38 @@ TEST_CASE("Seething Silhouette's Life swing: restores on inflicting Numbed, the 
     const double life = r.defences.maxLife * (1.0 - row(r, "Berserk", nullptr) / 100.0);
     const double share = (r.berserkDuration - 0.9) / r.berserkDuration;
     CHECK(row(r, "Berserk", "Life consumed a second") / (0.1 * life) == Approx(uses + spirit * share).epsilon(0.04));
+}
+
+TEST_CASE("Seething Silhouette: the Seething Spirit continues your combo (owner's clip, 2026-12-04)") {
+    const GameData data = seethingSilhouetteData();
+    auto rehan = [&](const char* main) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = main;
+        build["skills"]["active"][0]["name"] = main;
+        build["traits"] = {{"tree", "Seething_Silhouette"},
+                           {"nodes", {{{"name", "Seething Silhouette"}, {"level", 1}}, {{"name", "Fury's Onslaught"}, {"level", 1}}}}};
+        build["config"]["flags"] = {"always berserk"};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    auto shared = [](const SkillDpsResult& r) -> std::optional<std::pair<double, double>> {
+        const auto it = r.breakdown.sections.find("Combo");
+        if (it == r.breakdown.sections.end()) return std::nullopt;
+        static const std::regex kLine(R"(your combo damage x([\d.]+), its x([\d.]+))");
+        for (const std::string& line : it->second)
+            if (std::smatch m; std::regex_search(line, m, kLine)) return std::pair{std::stod(m[1].str()), std::stod(m[2].str())};
+        return std::nullopt;
+    };
+    // One sequence for both: the Spirit takes some of your stages, so your combo deals less and its more. Fury's Onslaught's
+    // "+X% additional damage dealt by the player" stays on your hits, so the Spirit's gain is not your loss.
+    const SkillDpsResult combo = rehan("Test Combo");
+    REQUIRE(combo.seethingSpirit);
+    const auto f = shared(combo);
+    REQUIRE(f);
+    CHECK(f->first < 1.0);
+    CHECK(f->second > 1.0);
+    CHECK(combo.dps > 0.0);
+    // A skill with no combo is as before.
+    CHECK(!shared(rehan("Test Strike")));
 }
 
 TEST_CASE("Vendetta's Sting: Leisurely Stroll, Endless Vendetta and the Phantom (owner, 2026-11-08)") {
