@@ -1044,3 +1044,24 @@ TEST_CASE("Triggered casts of the main skill reach attacks too (owner, 2026-12-0
                                            {"miraculous gain god of war up", 0}, {"miraculous gain casts", 0}});
     CHECK(gain.castsPerSecond == Approx(none.castsPerSecond + 2.5));
 }
+
+TEST_CASE("Groundshaker: the fissure's 1135% only on casts that consume a Demolisher Charge (owner, 2026-12-04)") {
+    // Its card: a Demolisher Charge every 3 s; consuming one expands the fissure, which deals 1135% again at its max.
+    auto partDps = [](const SkillDpsResult& r, const std::string& part) {
+        for (const std::string& l : r.breakdown.sections.at("DPS"))
+            if (l.starts_with(part + ":")) return std::stod(l.substr(l.rfind(", ") + 2));
+        return -1.0;
+    };
+    for (const char* speed : {"+0% Attack Speed", "+300% Attack Speed"}) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Groundshaker";
+        b["skills"]["active"][0]["name"] = "Groundshaker";
+        b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {speed}}});
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), b));
+        REQUIRE(r.demolisherEvery == Approx(3.0));
+        // A charge waits for the next cast: one cast in every ceil(3 s x casts a second).
+        const double share = 1.0 / std::max(1.0, std::ceil(r.demolisherEvery * r.castsPerSecond - 1e-9));
+        CHECK(partDps(r, "fissure secondary damage") ==
+              Approx(partDps(r, "fission") * 1135.0 / 227.0 * share).epsilon(0.03));
+    }
+}

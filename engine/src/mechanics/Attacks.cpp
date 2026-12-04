@@ -879,6 +879,9 @@ void CalcContext::attackParts() {
         // Ghost Blade's Explosion: on each attack at the chain's max Multistrike Count (msTime attacks' time).
         // Unbroken: none.
         if (name == s.chainEndComponent) return flagSet("SentryUnbroken") ? 0.0 : charged * msAtMax / msDamage;
+        // Groundshaker's card (owner, 2026-12-04): the fissure expands, and deals its 1135% again at its max, only when a
+        // cast consumes a Demolisher Charge. ASSUMED: the dummy is within Wrathful Vault's 8 m, so a jump consumes one.
+        if (name == "fissure secondary damage") return demoShare * demoScale * sentryDemolisher(attacksPerSecond);
         if (!slashStrike) return charged;
         if (name == "sweep slash") return sweepShare * charged;
         if (name == "steep strike" || name == "explosion") return steepShare * charged;
