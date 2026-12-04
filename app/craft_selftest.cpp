@@ -1348,9 +1348,9 @@ void checkGearBatchDelete(const CraftData& data, nlohmann::json mia) {
 }
 
 // Batch delete in the Slate Inventory: slates on the board are not in it, so never picked or deleted.
-// Prairie copying a Nether King's per-slate Brand (player report, 2026-12-04: Banishment with "+1% Max Elemental
-// Resistance" per adjacent Divinity Slate gave +6% in game, +3 its own and +3 the copy): the copy counts the Nether
-// King's touching slates, and the card shows it as one red node, not two.
+// Prairie copying a Nether King's per-slate Brand: the copy counts the slates touching the Nether King, not the
+// Prairie's (owner, tested in game 2026-12-04, Banishment; reported by a player: +1% Max Elemental Resistance per
+// adjacent Divinity Slate gave +6%, +3 its own and +3 the copy), and the card shows it as one red node, not two.
 void checkSparksCopiesNetherKing(const CraftData& data) {
     const std::string perSlate = "When Banishment is active, for every 1 adjacent Divinity Slate, gains: | +1% Max Elemental Resistance";
     // Banishment's cells (3,5), (4,4), (5,3); Offspring 2 holds the Brand.

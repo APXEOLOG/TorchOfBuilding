@@ -922,8 +922,8 @@ NetherKingBoard netherKingBoard(const nlohmann::json& slates, std::size_t index,
 // One Nether King talent as the board applies it, into `lines` (or `inactive` while it is off): a "When <Divinity> is
 // active, ..." talent only while that Divinity acts; "..., for every 1 [adjacent|non-adjacent] Divinity Slate [along
 // the connecting line], gain(s): | X" gives X once per slate the Nether King counts. A copy (Prairie, Sparks of Moth
-// Fire, Space Rift) is applied the same way, with the Nether King's own count: the player's report of 2026-12-04
-// (Banishment, 3 touching slates, Prairie copying "+1% Max Elemental Resistance": 65% -> 71% in game, +3 each).
+// Fire, Space Rift) is applied the same way, with the Nether King's own count: slates touching the Nether King count,
+// slates touching the copier do not (owner, tested in game 2026-12-04, Banishment with Prairie).
 void applyNetherKingTalent(const std::string& text, const std::string& divinity, bool active, const NetherKingBoard& board,
                            double effect, nlohmann::json& lines, nlohmann::json& inactive) {
     const QStringList pieces = splitLines(text);
