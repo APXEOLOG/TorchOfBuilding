@@ -812,6 +812,55 @@ TEST_CASE("Seething Silhouette: the Seething Spirit never casts Gale Slash (owne
     CHECK(r.dps > 0.0);
 }
 
+TEST_CASE("Seething Silhouette's Life swing: restores on inflicting Numbed, the Spirit's Life costs from its arrival (owner, 2026-12-04)") {
+    GameData data = seethingSilhouetteData();
+    auto rehan = [&](std::vector<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["traits"] = {{"tree", "Seething_Silhouette"},
+                           {"nodes", {{{"name", "Seething Silhouette"}, {"level", 1}}, {{"name", "Fury's Onslaught"}, {"level", 1}}}}};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    auto row = [](const SkillDpsResult& r, const std::string& part, const char* source) {
+        for (const auto& row : r.sheet)
+            if (row.name == "Missing Life (" + part + ")") {
+                if (!source) return std::stod(row.value);
+                for (const auto& src : row.sources)
+                    if (src.source == source) return std::stod(src.value);
+            }
+        return -1.0;
+    };
+    const char* consume = "Consumes 10% of current Life on skill use";
+    const char* regen = "Regenerates 5% Life per second";
+    const char* lightning = "Converts 100% of Physical Damage to Lightning Damage";
+    const char* numb = "Inflicts Numbed when dealing Hit Lightning Damage";
+    const char* restore = "When inflicting Numbed, restores 3% Missing Life and Energy Shield. Interval: 0.2 s";
+    // Backup Power's restore: 3% of the missing Life at each hit that inflicts Numbed, at most once every 0.2 s. Less Life
+    // missing in both parts; nothing without Numbed.
+    REQUIRE(parseModLine(restore).ok);
+    CHECK_FALSE(parseModLine(restore).inert);
+    const SkillDpsResult numbing = rehan({consume, regen, lightning, numb});
+    const SkillDpsResult restored = rehan({consume, regen, lightning, numb, restore});
+    REQUIRE(row(numbing, "Berserk", nullptr) > 1.0);
+    CHECK(row(restored, "Berserk", nullptr) < row(numbing, "Berserk", nullptr) * 0.95);
+    CHECK(row(restored, "build-up", nullptr) < row(numbing, "build-up", nullptr) * 0.95);
+    const SkillDpsResult noNumb = rehan({consume, regen, lightning});
+    CHECK(row(rehan({consume, regen, lightning, restore}), "Berserk", nullptr) == Approx(row(noNumb, "Berserk", nullptr)));
+    // Fury's Onslaught's Spirit arrives 0.9 s into Berserk: its casts take Life from then, as they cost Rage. Berserk's
+    // Life consumed a second, over 10% of its average Life, is your uses and the Spirit's casts for the share of
+    // Berserk it is out.
+    const SkillDpsResult r = rehan({consume, regen});
+    REQUIRE(r.seethingSpirit);
+    REQUIRE(r.berserkDuration > 0.9);
+    REQUIRE(r.berserkParts);
+    const double uses = r.berserkParts->berserk->castsPerSecond, spirit = r.berserkParts->spirit->castsPerSecond;
+    const double life = r.defences.maxLife * (1.0 - row(r, "Berserk", nullptr) / 100.0);
+    const double share = (r.berserkDuration - 0.9) / r.berserkDuration;
+    CHECK(row(r, "Berserk", "Life consumed a second") / (0.1 * life) == Approx(uses + spirit * share).epsilon(0.04));
+}
+
 TEST_CASE("Vendetta's Sting: Leisurely Stroll, Endless Vendetta and the Phantom (owner, 2026-11-08)") {
     GameData data = attackData();
     data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},

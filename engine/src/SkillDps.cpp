@@ -132,7 +132,7 @@ bool isModelledStat(std::string_view stat) {
         "ConsumesAmmo", "AutoReload", "MagazineCapacity", "ReloadTime", "ReloadQuantity", "ReloadSpeedFromSpeed", "ReloadSpeedPerProjectileSpeed",
         "ReloadQuantityPerProjectileSpeed", "MagazinePerQuantity", "SpecialAmmoChance", "SpecialAmmoChanceFromSpeed",
         "SpecialAmmoInOrder", "MagicShotChance", "MagicShotDuration", "MagicShotWholeMagazine", "MagicShotExtension",
-        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained", "BerserkTwiceMaxRage", "BerserkRagePerUse", "SeethingSpirit", "SeethingSpiritAlways", "DisarmedInBerserk", "SeethingSpiritDuration", "BerserkNoDrain", "SpiritCastRage", "DisarmedFor", "SelfDamageCurrentLife", "RagePerDamageTaken", "PassiveLifeRegain", "RagePerLifeConsumed", "AuraBuffPerStack", "AuraBuffMaxStacks", "AuraBuffDuration", "AuraBuffGain",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained", "BerserkTwiceMaxRage", "BerserkRagePerUse", "SeethingSpirit", "SeethingSpiritAlways", "DisarmedInBerserk", "SeethingSpiritDuration", "BerserkNoDrain", "SpiritCastRage", "DisarmedFor", "SelfDamageCurrentLife", "RagePerDamageTaken", "PassiveLifeRegain", "RagePerLifeConsumed", "NumbedLifeRestore", "AuraBuffPerStack", "AuraBuffMaxStacks", "AuraBuffDuration", "AuraBuffGain",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -1078,8 +1078,23 @@ static bool swingsLife(const ModDB& db) {
     });
 }
 
-// One part of the cycle's load: its self-damage, the skill's Life costs at `casts` uses a second, and Regain (your hits,
-// or Split Form's passive Regain).
+// "When inflicting Numbed, restores X% Missing Life ... Interval: Y s" (owner, 2026-12-04): a restore at each hit that
+// inflicts Numbed, at most once an interval. ASSUMED: every hit of a pass that leaves the dummy Numbed inflicts it, and
+// the Seething Spirit's hits count as yours (as for Regain).
+static void numbedRestore(LifeLoad& load, const ModDB& db, const EvalContext& ctx, const SkillDpsResult& pass, double hitsPerSecond) {
+    load.restoreShare = load.restoreEvery = 0.0;
+    if (hitsPerSecond <= 0.0 || std::ranges::find(pass.enemyAilments, "Numbed") == pass.enemyAilments.end()) return;
+    double interval = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "NumbedLifeRestore" && !m.group.empty() && db.applies(m, ctx)) {
+            load.restoreShare += m.value;
+            interval = std::max(interval, std::stod(m.group));
+        }
+    if (load.restoreShare > 0.0) load.restoreEvery = std::max(interval, 1.0 / hitsPerSecond);
+}
+
+// One part of the cycle's load: its self-damage, the skill's Life costs at `casts` uses a second, Regain (your hits, or
+// Split Form's passive Regain) and restores on inflicting Numbed.
 static LifeLoad berserkLifeLoad(const BuildState& build, const SkillDpsResult& pass, const EvalContext& ctx, double casts, bool hits) {
     const ModDB& db = build.mods;
     LifeLoad load;
@@ -1093,6 +1108,7 @@ static LifeLoad berserkLifeLoad(const BuildState& build, const SkillDpsResult& p
     load.perCastShare = pass.lifeConsumedPerCast;
     load.perSecondShare = pass.lifeConsumedPerSecond;
     load.regains = hits || db.flag("PassiveLifeRegain", ctx);
+    numbedRestore(load, db, ctx, pass, hits ? casts * std::max(1.0, pass.hitsPerCast) : 0.0);
     return load;
 }
 
@@ -1196,8 +1212,8 @@ struct SpiritArrival {
     double duration, share;
 };
 } // namespace
+constexpr double kArrivalSeconds = 0.9;
 static SpiritArrival spiritArrival(double maxRage, double drain, double spiritDrain) {
-    constexpr double kArrivalSeconds = 0.9;
     const double early = drain - spiritDrain;
     if (early > 0.0 && maxRage / early <= kArrivalSeconds) return {maxRage / early, 0.0};   // over before it comes
     if (drain <= 0.0) return {0.0, 1.0};                                                     // never ends
@@ -1415,6 +1431,11 @@ static SkillDpsResult berserkCycle(const BuildState& build, CycleLife& life) {
             load.spiritCasts = spirit->castsPerSecond;
             load.spiritPerCastFlat = spirit->lifeCostPerCast;
             load.spiritPerCastShare = spirit->lifeConsumedPerCast;
+            // Fury's Onslaught's Spirit arrives 0.9 s in (spiritArrival): its Life costs from then (owner, 2026-12-04).
+            if (!disarmed && db.sum(ModType::Base, {"SeethingSpiritDuration"}, berserkCtx) > 0.0) load.spiritDelay = kArrivalSeconds;
+            numbedRestore(load, db, berserkCtx, *spirit,
+                          (disarmed ? 0.0 : berserkUses * std::max(1.0, inBerserk.hitsPerCast)) +
+                              spirit->castsPerSecond * std::max(1.0, spirit->hitsPerCast));
         }
         berserkLife = cycles ? lifeCycle(defences, buildingLoad, life.buildUp, load, life.duration).second : lifeSwing(defences, load);
         life.building = buildingLife;

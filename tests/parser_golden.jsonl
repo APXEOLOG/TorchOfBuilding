@@ -3768,7 +3768,7 @@
 {"in":"When inflicting Frostbite, gains Baptism: Impassive for 8s","mods":[{"conditions":[{"atLeast":0.0,"flag":"frostbitten","negate":false,"var":""}],"stat":"SkillArea","type":"Increased","value":60.0}],"ok":true}
 {"in":"When inflicting Ignite, gains Baptism: Rage for 8s","mods":[{"conditions":[{"atLeast":0.0,"flag":"ignited","negate":false,"var":""}],"stat":"CritHitDamage","type":"Additional","value":30.0}],"ok":true}
 {"in":"When inflicting Numbed, gains Baptism: Indolent for 8s","mods":[{"conditions":[{"atLeast":0.0,"flag":"numbed","negate":false,"var":""}],"stat":"MaxDamage","type":"Additional","value":30.0}],"ok":true}
-{"in":"When inflicting Numbed, restores 3% Missing Life and Energy Shield. Interval: 0.2 s","inert":true,"interval":0.2,"ok":true}
+{"in":"When inflicting Numbed, restores 3% Missing Life and Energy Shield. Interval: 0.2 s","mods":[{"group":"0.2","stat":"NumbedLifeRestore","type":"Base","value":3.0}],"ok":true}
 {"in":"When moving, triggers a Lv. 30 Split Shot every 0.4s","mods":[{"conditions":[{"atLeast":0.0,"flag":"moved recently","negate":false,"var":""}],"group":"split shot","stat":"TriggeredSkill","type":"Base","value":30.0},{"group":"split shot","stat":"TriggeredSkillInterval","type":"Base","value":0.4}],"ok":true}
 {"in":"When not in the Berserk state, each Melee Attack Skill generates 10 Rage","mods":[{"stat":"RagePerMeleeUse","type":"Base","value":10.0}],"ok":true}
 {"in":"When not in the Berserk state, each stack of Melee Attack Skill channeled generates 5 Rage","mods":[{"stat":"RagePerChannelStack","type":"Base","value":5.0}],"ok":true}

@@ -20,6 +20,10 @@ namespace tob::calc {
 // - Regain (owner, ruling 16; the Defences): every Regain Interval, its % of the missing Life at once, and the share
 //   turned into Restoration Over Time as that % of the missing Life over 2 s in 0.1 s ticks, the first at once (owner's
 //   clips, 2026-11-08). Regain needs a hit of yours unless Split Form makes it passive (`load.regains`).
+// - Restores of a share of the missing Life every interval ("When inflicting Numbed, restores 3% Missing Life", owner
+//   2026-12-04), the first one interval into the part.
+// - The Seething Spirit's casts begin `spiritDelay` into the part (Fury's Onslaught's Spirit arrives 0.9 s into Berserk,
+//   owner 2026-12-04: its Life costs from then, as its Rage).
 // - Life Regeneration (the Defences), all the time.
 // Life never drops below 1 (a cost cannot kill).
 // The Berserk cycle (lifeCycle) runs the build-up and Berserk one after the other, each for its length, as one swing
@@ -64,7 +68,8 @@ public:
         const double t = step_ * kStep;
         nextSelf_ = t + load.selfDamageInterval;
         nextCast_ = load.casts > 0.0 ? t + 1.0 / load.casts : kMaxRun * 2.0;
-        nextSpirit_ = load.spiritCasts > 0.0 ? t + 1.0 / load.spiritCasts : kMaxRun * 2.0;
+        nextSpirit_ = load.spiritCasts > 0.0 ? t + load.spiritDelay + 1.0 / load.spiritCasts : kMaxRun * 2.0;
+        nextRestore_ = load.restoreEvery > 0.0 ? t + load.restoreEvery : kMaxRun * 2.0;
     }
     void run(const LifeLoad& load, int steps, Totals& tot) {
         for (int i = 0; i < steps; ++i) advance(load, tot);
@@ -96,6 +101,8 @@ private:
                     restoring_.push_back({d_.lifeRegainAsRestoration / 100.0 * missing / ticks_, ticks_, nextRegain_});
             }
         }
+        if (load.restoreEvery > 0.0)
+            for (; nextRestore_ <= t; nextRestore_ += load.restoreEvery) life_ += load.restoreShare / 100.0 * (top_ - life_);
         for (Restoration& r : restoring_)
             for (; r.left > 0 && r.next <= t; r.next += kTick, --r.left) life_ += r.perTick;
         std::erase_if(restoring_, [](const Restoration& r) { return r.left <= 0; });
@@ -117,7 +124,7 @@ private:
     int ticks_;
     double life_;
     long long step_ = 0;
-    double nextSelf_ = 0.0, nextCast_ = 0.0, nextSpirit_ = 0.0, nextRegain_;
+    double nextSelf_ = 0.0, nextCast_ = 0.0, nextSpirit_ = 0.0, nextRestore_ = 0.0, nextRegain_;
     std::vector<Restoration> restoring_;
 };
 } // namespace

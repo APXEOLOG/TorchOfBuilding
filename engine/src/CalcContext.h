@@ -131,6 +131,8 @@ struct LifeLoad {
     double spiritPerCastFlat = 0.0, spiritPerCastShare = 0.0; // the same costs for each of its casts
     double perSecondShare = 0.0;                              // % of current Life a second
     bool regains = true;                                      // Regain comes (your hits, or Split Form's passive Regain)
+    double spiritDelay = 0.0;                                 // the Spirit's casts begin this long into the part (s)
+    double restoreShare = 0.0, restoreEvery = 0.0;            // % of the missing Life restored, every interval (s)
 };
 struct LifeSwing {
     double missingPercent = 0.0;       // average Missing Life, % of Max Life (sealed Life counts as missing)

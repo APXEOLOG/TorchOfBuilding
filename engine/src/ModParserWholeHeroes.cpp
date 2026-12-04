@@ -304,6 +304,14 @@ TOB_NOINLINE void addVendettaAndRehanRules(std::vector<Rule>& r) {
     escapist(R"(^\+?([\d.]+)% (life|energy shield) regain$)", [](const std::smatch& m, std::vector<Mod>& out) {
         out.push_back(make(m[2].str() == "life" ? "LifeRegain" : "ShieldRegain", ModType::Base, std::stod(m[1].str())));
     });
+    // Backup Power: "When inflicting Numbed, restores 3% Missing Life and Energy Shield. Interval: 0.2 s" (owner,
+    // 2026-12-04): the Life swing (SkillDps) restores the share of the missing Life (group: the interval).
+    escapist(R"(^numbed life restore ([\d.]+) interval ([\d.]+)$)",
+             [](const std::smatch& m, std::vector<Mod>& out) {
+                 Mod mod = make("NumbedLifeRestore", ModType::Base, std::stod(m[1].str()));
+                 mod.group = m[2].str();
+                 out.push_back(std::move(mod));
+             });
     // Rebirth (core talent): "Converts 50% of Life Regain and Energy Shield Regain to Restoration Over Time". Its share
     // and Twinblade Onslaught's add (owner, 2026-11-08: both together convert 100%, leaving no Regain on hit).
     escapist(R"(^converts ([\d.]+)% of life regain and (?:energy )?shield regain to restoration over time$)",

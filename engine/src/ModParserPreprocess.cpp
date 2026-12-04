@@ -522,6 +522,10 @@ TOB_NOINLINE void rewriteTriggerLines(std::string& s, ParseResult& result) {
         re(R"(^upon inflicting frostbite, additionally casts cold pulse at the frostbitten target once\. interval: ?([\d.]+) ?s for the same target$)");
     s = rxReplace(s, kColdPulseTrigger, "cold pulse interval $1");
     s = rxReplace(s, kColdPulseOnFrostbite, "cold pulse on frostbite interval $1");
+    // Backup Power's restore on inflicting Numbed keeps its interval (owner, 2026-12-04: the Life swing reads it).
+    static const Re kNumbedRestore =
+        re(R"(^when inflicting numbed, restores ([\d.]+)% missing life(?: and energy shield)?\. interval: ?([\d.]+) ?s$)");
+    s = rxReplace(s, kNumbedRestore, "numbed life restore $1 interval $2");
     // Dance of Frost: "Enemies +8% additional Cold Damage taken for every Cold Pulse hit they took recently. Lasts for
     // 8 s. Stacks up to 4 time(s)." (whole, before its "lasts" and "stacks" are split off).
     static const Re kColdPulseStacks = re(
