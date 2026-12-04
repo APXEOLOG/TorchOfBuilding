@@ -1666,6 +1666,40 @@ TEST_CASE("Prophecy of Revelation's Blessing talents: max stacks, thresholds, sp
     CHECK(ramp->perSecond == Approx(std::min(regain.castsPerSecond * regain.hitsPerCast, 2.0)));
 }
 
+TEST_CASE("Regained in the last 8s: on whenever Regain fires, its count from the hits or Split Form's interval") {
+    // Owner, 2026-12-04: the Druid's "if you have Regained in the last 8s" lines are on whenever Regain fires: on a hit,
+    // at most once a Regain Interval (0.5 s: 16 times in 8 s), or every interval with no hit ("Life Regain no longer
+    // requires a hit to activate"). No Regain, none.
+    auto run = [](std::initializer_list<const char*> lines, std::initializer_list<const char*> flags = {}) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        build["config"]["flags"] = nlohmann::json::array();
+        for (const char* f : flags) build["config"]["flags"].push_back(f);
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const char* damage = "+24% Attack Damage if you have Regained in the last 8s";
+    const char* speed = "+2% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 4 time(s)";
+    const char* regain = "+10% Life Regain";
+    const SkillDpsResult plain = run({regain});
+    CHECK(run({regain, damage}).hitDps > plain.hitDps * 1.01);
+    CHECK(run({regain, speed}).castsPerSecond == Approx(plain.castsPerSecond * 1.08));
+    // No Regain: neither.
+    const SkillDpsResult none = run({});
+    CHECK(run({damage, speed}).hitDps == Approx(none.hitDps));
+    // The Config's own switch wins.
+    nlohmann::json off = attackBuild(false, false);
+    off["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {regain, damage}}});
+    off["config"]["flags_off"] = {"regained in the last 8s"};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), off)).hitDps == Approx(plain.hitDps));
+    // The count: hits a second, at most once an interval; 8 s of them.
+    const char* slow = "+1% additional Attack Speed for each time you have Regained in the last 8s. Stacks up to 100 time(s)";
+    const SkillDpsResult counted = run({regain, slow, "+300% additional Regain Interval"});   // 2 s: 4 times
+    const SkillDpsResult base = run({regain, "+300% additional Regain Interval"});
+    CHECK(counted.castsPerSecond == Approx(base.castsPerSecond * 1.04));
+}
+
 TEST_CASE("Licorice Tincture Blend: the third slot is the Special Scent Bottle, its Ingredient unscaled by Elixir Skill Effect") {
     // "Obtain a Special Scent Bottle ... The third Active Skill slot is treated as the Special Scent Bottle" with "1
     // Ingredient": Mia's Tenacity Dew in the third slot takes Thunder Dragon Scale (Lv. 3: +10% additional damage for you

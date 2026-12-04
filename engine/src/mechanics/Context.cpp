@@ -83,6 +83,28 @@ void CalcContext::situationDefaults() {
     if (!cfg.var("remnant stacks")) cfg.vars["remnant stacks"] = 1.0;
 }
 
+// "if you have Regained in the last 8s" and "for each time you have Regained in the last 8s" (owner, 2026-12-04: on
+// whenever Regain fires). Regain fires on a hit, at most once a Regain Interval (owner, 2026-11-10, as the Blessings'
+// "upon Regaining"), or every interval with no hit ("Life Regain no longer requires a hit to activate", Split Form).
+// ASSUMED: it needs some Life or Shield Regain; your own hits count, so a minion skill's regains only with Split Form;
+// it fires at full Life too. The hits are the first pass's ("hits per second"), every interval before them. The
+// Config's own settings win.
+void CalcContext::regainedRecently() {
+    constexpr double kWindow = 8.0;
+    const Defences& d = r.defences;
+    const bool life = d.lifeRegain + d.lifeRegainAsRestoration > 0.0, shield = d.shieldRegain + d.shieldRegainAsRestoration > 0.0;
+    double interval = 0.0;
+    if (life) interval = std::max(0.01, d.lifeRegainInterval);
+    if (shield) interval = interval > 0.0 ? std::min(interval, std::max(0.01, d.shieldRegainInterval)) : std::max(0.01, d.shieldRegainInterval);
+    double perSecond = 0.0;
+    if (interval > 0.0) {
+        if (life && db.flag("PassiveLifeRegain", ctx)) perSecond = 1.0 / interval;
+        else if (!(s.tags & bit(SkillTag::Minion))) perSecond = std::min(cfg.varOr("hits per second", 1.0 / interval), 1.0 / interval);
+    }
+    if (!cfg.flags.contains("regained in the last 8s")) cfg.flags["regained in the last 8s"] = perSecond > 0.0;
+    if (!cfg.var("time you have regained in the last 8s")) cfg.vars["time you have regained in the last 8s"] = perSecond * kWindow;
+}
+
 void CalcContext::varResolver() {
     resolver = [&](const std::string& name, const EvalContext& ctx) -> std::optional<double> {
         // Dangerous Runaway: the bombs thrown in the last 4 s. Phantom Delivery: the bombs on the ground when they are set

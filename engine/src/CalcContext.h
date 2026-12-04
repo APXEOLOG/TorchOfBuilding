@@ -275,6 +275,7 @@ struct CalcContext {
     double characterRecovery{};
     void situationDefaults();
     void varResolver();
+    void regainedRecently();
     void movementAndStacks();
     void attributes();
     void weaponSituation();

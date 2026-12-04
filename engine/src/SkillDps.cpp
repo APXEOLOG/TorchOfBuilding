@@ -162,6 +162,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
         return std::move(r);
     }
     varResolver();   // Context.cpp
+    regainedRecently();   // Context.cpp
     enemySide();   // Hit.cpp
     sentryCounts();   // Sentries.cpp
     movementAndStacks();   // Context.cpp

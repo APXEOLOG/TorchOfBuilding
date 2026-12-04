@@ -54,6 +54,7 @@ last. Worked out from the code with a script; a step's helpers are counted with 
 - `situationDefaults` (Context.cpp): writes Config "currents targets", "enemies in proximity", "enemies nearby", "enemy count", "life lost", "not in proximity of the enemy", "not nearby the enemy", "remnant stacks", "slow stacks", "types of elemental resistance with identical values", "types of resistance with identical values"; r.defences. after `applyElixirs` (elixirs)
 - `escapistBombs` (Escapist.cpp): writes Config "throws bombs"; bombCritChance, throwsBombs
 - `varResolver` (Context.cpp): writes ctx, resolver. after `situationDefaults` (r.defences); `escapistBombs` (bombCritChance, throwsBombs)
+- `regainedRecently` (Context.cpp): writes Config "regained in the last 8s", "time you have regained in the last 8s". after `situationDefaults` (r.defences); `varResolver` (ctx)
 - `enemySide` (Hit.cpp): writes mainStatPerPoint, physicalTakenAsLightning
 - `sentryCounts` (Sentries.cpp): writes Config "max sentry quantity", "max sentry quantity bonus", "sentries", "sentries per cast", "sentries with follower"; sentries, sentry
 - `movementAndStacks` (Context.cpp): writes Config "jumps", "non-sentry main skill", "stalker stacks", "twisted spacetime lasts"; built-in mods; jumps, movementSpeed, stalker, stalkerStacks
