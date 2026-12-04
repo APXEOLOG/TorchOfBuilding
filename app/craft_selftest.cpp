@@ -117,12 +117,15 @@ void checkMemoryScaling() {
 
 // The tables the app adds to tlidb's (MainWindow): the owner's hand-kept ones, the game's memory base stats and the
 // legendary lines' lower tiers.
-// Judgment's boost skips Prairie, and scales the share Fallen Starlight consumes, not its interval (owner, 2026-12-05).
+// Judgment's boost skips Prairie, and scales Fallen Starlight's Mana consumed (not its interval) and restore (owner, 2026-12-05).
 void checkJudgmentScaling(const nlohmann::json& js) {
     check(!js[3].contains("effective_lines"), "Judgment does not boost Prairie, which only copies (owner)");
     check(scaleLine("Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s", 1.4) ==
               "Consumes 5.6% of current Mana when casting a Main Skill. Interval: 0.03s",
           "Judgment boosts Fallen Starlight's Mana consumed, not its interval");
+    check(scaleLine("Restores 1% Missing Life and Energy Shield when Blocking", 1.4) ==
+              "Restores 1.4% Missing Life and Energy Shield when Blocking",
+          "Judgment boosts Fallen Starlight's restore on Block");
 }
 
 void addExtraTables(CraftData& data, const std::filesystem::path& json) {
