@@ -79,7 +79,7 @@ bool isModelledStat(std::string_view stat) {
         "MultistrikeChance", "MultistrikeIncrement", "MultistrikeAttackSpeed",
         "AshEvery", "CannotCrit", "Constellation", "GashPerTerraCharge", "ComboPointOnFinisherCrit", "ArenaSource", "RenownSource", "LacerationSource", "LacerationEffectPerTrauma", "MomentumDamage", "ObliterateInterval", "DeteriorationNeedsObliterate", "DeteriorationTicks", "WindfieldDuration", "StormSource", "StormEffectPerUse", "SaintsConversion", "SaintsDamage", "SaintsLevelPerResistance", "ElementalLevelsNoBonus", "Extremity", "MultistrikeGainAs", "MaxAfflictionHitDamage", "ExtraAura", "FervorSource", "FervorEffect", "AgilityBlessingSource", "MaxAgilityBlessing", "BlurSource", "BlurEffect", "KnockbackDistance", "BaseMaxChanneledStacks", "MaxChanneledStacks", "MinChanneledStacks", "DemolisherInterval", "DemolisherRestorationSpeed", "PummelDemolisherDamage", "SteepStrikeChance", "NoSteepStrikeChance", "NoSteepStrike", "SteepStrikeDamage", "SweepSlashDamage", "SteepStrikeDamagePerChance", "MultistrikeIncrementPerSteepChance", "SteepEveryMultistrikes", "SkillArea", "SkillAreaToSteepStrike", "SteepStrikeAttemptOnFrozen", "SolarRing", "ShotgunFalloff", "ShotgunSubsequent", "WeaponBaseDamage", "HandAddedMin", "HandAddedMax", "HandAttackSpeed", "TerraChargeMax", "TerraChargeSpeed", "TerraChargeBonus", "TerraChargeFromSpellBurst", "TerraDurationFromCritRating", "TerraRecastReap", "CrimsonShadePer", "CrimsonShadeMax", "CrimsonShadeDamage", "DanceStep", "TerraMedium", "CrimsonTide", "TerraCurse", "BarrageWaveInterval", "InflictMark", "InflictMarkOnCrit", "MarkEffect", "ProjectileSpeedToDamage", "ShadowQuantity", "ShadowDamage", "SkillBuffMaxStacks", "OwnProjectileQuantity", "RecourseBonus", "RecourseHits",
         "MirageInterval", "Ferocity", "MobilityShadowTriggers", "ProjectileSpeedDamageShare", "FervorExtraEffect", "SkillBuffReplaced", "ShadowHitAttackSpeed", "BlurRegainAfterLoss", "BlurRefreshInterval", "BlurEndDamage",
-        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
+        "InflictIntimidated", "IntimidatingEffect", "LuckyDamage", "VeryLuckyDamage", "OffHandMerge", "ReplaceMainSkill", "SupportMainSkill", "HitDamageTaken", "DotDamageTaken", "AilmentDoubleChance", "AilmentDamageOnCrit", "ElementalPenToErosion", "MainHandToSpells", "MainHandCritToSpells", "AilmentDamagePerChance", "BlessingEffect", "WarcryInstant", "AfflictionExtraTaken", "AfflictionInitial", "AfflictionToFireHit", "TriggeredSkill", "MaxCurses", "MysticSpread", "CastSpeedToBurstCharge", "ElixirEffect", "ElixirDuration", "ElixirChargingProgress", "ElixirEffectFromLife", "ScentBottleSlot", "PreparesSkill", "PreparedEffectShare", "PrepareInterval", "MaxDamage", "MinDamage", "GainAs",
         "ComboFinisherAmplification", "ComboPointsPerStarter", "ComboFinisherCharges", "MaxEnergy",
         "EmpowerEffect", "OriginEffect", "MaxCharges", "InflictEnhancedMark", "InflictNumbedOnLightningHit",
         "FocusBlessingSourceTangle", "FocusBlessingSourceSpellBurst",
@@ -196,6 +196,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     frostbite();   // Ailments.cpp
     if (cfg.flag("frostbitten")) iceCage();   // Ailments.cpp
     trinityPenetration();   // Hit.cpp
+    erosionPenFromElemental();   // Hit.cpp
     saintsPicks();   // Legendaries.cpp
     if (saints) threeSaints();   // Legendaries.cpp
     frail();   // EnemyDebuffs.cpp
@@ -248,6 +249,7 @@ SkillDpsResult calc::CalcContext::runSteps() {
     burstCritRating();   // SpellBurst.cpp
     forkingThunder();   // Projectiles.cpp
     castsRecently();   // Projectiles.cpp
+    mainHandForSpells();   // Hit.cpp
     spellHit();   // Hit.cpp
     hitPortions();   // Hit.cpp
     spellCrit();   // Hit.cpp
@@ -941,7 +943,7 @@ SkillDpsResult calc::calculateWithCastShares(const BuildState& build) {
         return nullptr;
     };
     const bool isMain = (tags & bit(SkillTag::Main)) != 0;
-    const Mod* momentum = isMain && (tags & bit(SkillTag::Attack)) ? first("MomentumDamage") : nullptr;
+    const Mod* momentum = isMain ? first("MomentumDamage") : nullptr;
     const Mod* windfield = (tags & kStormTags) == kStormTags && build.mods.flag("StormSource", ctx) ? first("WindfieldDuration") : nullptr;
     const Mod* obliterate = isMain && !(tags & kNotObliterated) ? first("ObliterateInterval") : nullptr;
     const Mod* ash = (tags & bit(SkillTag::Fire)) ? first("AshEvery") : nullptr;
@@ -951,17 +953,20 @@ SkillDpsResult calc::calculateWithCastShares(const BuildState& build) {
     auto oneCastEvery = [casts](double interval) { return casts * interval > 1.0 ? 1.0 / (casts * interval) : 1.0; };
     BuildState state = build;
     std::string notes;
-    if (momentum) {
-        const double share = oneCastEvery(std::stod(momentum->group));
-        Mod m;
-        m.stat = "HitDamage";
-        m.type = ModType::Additional;
-        m.value = momentum->value * share;
-        m.requiredTags = bit(SkillTag::Attack);
-        m.source = momentum->source + " (Momentum)";
-        state.mods.add(std::move(m));
-        notes += std::format("Momentum on {:.0f}% of {:.2f} casts a second. ", share * 100.0, casts);
-    }
+    // Every "+X% for the next Main Skill every N s" (Momentum, Ronin): one use per interval gets it.
+    if (momentum)
+        for (const Mod& each : build.mods.mods()) {
+            if (each.stat != "MomentumDamage" || !build.mods.applies(each, ctx)) continue;
+            const double share = oneCastEvery(std::stod(each.group));
+            Mod m;
+            m.stat = "HitDamage";
+            m.type = ModType::Additional;
+            m.value = each.value * share;
+            m.requiredTags = each.requiredTags;
+            m.source = each.source + " (next Main Skill)";
+            state.mods.add(std::move(m));
+            notes += std::format("{} on {:.0f}% of {:.2f} casts a second. ", each.source, share * 100.0, casts);
+        }
     if (windfield) {
         const double lasts = windfield->value * (1.0 + build.mods.sum(ModType::Increased, {"SkillEffectDuration"}, ctx) / 100.0) *
                              build.mods.more({"SkillEffectDuration"}, ctx);

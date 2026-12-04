@@ -37,6 +37,33 @@ const auto chance = [](std::string ailment) {
 // Ailments and damage over time, Deterioration, Activation Media, Terra Charge, Selena, Mark and Storm Field.
 TOB_NOINLINE void addAilmentAndTerraRules(std::vector<Rule>& r) {
     // --- Ailments and damage over time --------------------------------------------------------
+    // Musket: "+15% chance for Attacks to inflict Damaging Ailments": Ignite, Wilt and Trauma chance each, for attack
+    // hits only (owner, 2026-12-04).
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% chance for attacks to inflict damaging ailments$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                         if (!chance("all")(m, out, err)) return false;
+                         for (Mod& mod : out) mod.requiredTags = bit(SkillTag::Attack);
+                         return true;
+                     }});
+    // Crossbow: "+12% chance to deal double Trauma Damage"; Shadowdancer: "+12% additional Trauma Damage dealt by
+    // Critical Strikes" (CalcContext::ailmentRollFactor).
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% chance to deal double (ignite|wilt|trauma) damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("AilmentDoubleChance", ModType::Base, std::stod(m[1].str()));
+                         mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% additional (ignite|wilt|trauma|ailment) damage (?:dealt by|on) critical strikes?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         for (const char* ailment : {"ignite", "wilt", "trauma"}) {
+                             if (m[2].str() != "ailment" && m[2].str() != ailment) continue;
+                             Mod mod = make("AilmentDamageOnCrit", ModType::Base, std::stod(m[1].str()));
+                             mod.group = ailment;
+                             out.push_back(std::move(mod));
+                         }
+                         return true;
+                     }});
     // "Adds 10 - 20 Base Wilt Damage": the ailment's own base damage (group = ailment).
     // "Adds 10 - 10 Base Ailment Damage" (Digits): every damaging ailment, Ignite, Wilt and Trauma (owner, 2026-10-31).
     // Minions' damaging ailments (owner, 2026-11-02: base ailment damage and a chance inflict one, whatever the damage
@@ -583,6 +610,17 @@ TOB_NOINLINE void addSkillCardAndDamageRules(std::vector<Rule>& r) {
                                  mod.group = f + ">" + it->str();
                                  out.push_back(std::move(mod));
                              }
+                         return true;
+                     }});
+    // "Adds 5% of Physical Damage as random Elemental Damage": one third each as Fire, Cold and Lightning on average
+    // (owner, 2026-12-04).
+    r.push_back(Rule{re(std::string("^adds ") + kNum + R"(% (?:of )?(physical|fire|cold|lightning|erosion) damage as random elemental damage$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         for (const char* to : {"fire", "cold", "lightning"}) {
+                             Mod mod = make("GainAs", ModType::Base, std::stod(m[1].str()) / 3.0);
+                             mod.group = m[2].str() + ">" + to;
+                             out.push_back(std::move(mod));
+                         }
                          return true;
                      }});
     // Conversion: "Converts 100% of [the skill's | the supported skill's] Physical Damage to Cold Damage".

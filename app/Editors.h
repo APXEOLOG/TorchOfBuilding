@@ -191,6 +191,7 @@ private:
     QStringList passiveNames_;
     QStringList magusNames_;   // the "Summon ... Magus" skills: Iris's base traits let them in the Active slots too
     bool magiInActiveSlots() const;
+    void collectSkillNames();
     QStringList supportNames_;
     std::string selKind_ = "active";
     int selIndex_ = 0;

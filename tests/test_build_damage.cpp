@@ -513,3 +513,27 @@ TEST_CASE("Attack and Spell lines reach either kind of skill (2026-11-07)") {
     CHECK(skillWith("Test Spark", {"+500 Attack and Spell Critical Strike Rating"}).critChance ==
           Approx(skillWith("Test Spark", {"+500 Spell Critical Strike Rating"}).critChance));
 }
+
+TEST_CASE("Coverage Set 3 (owner, 2026-12-04): random Elemental, Erosion Penetration from Elemental, Weapons, main hand for Spells") {
+    // "Adds 5% of Physical Damage as random Elemental Damage": a third each as Fire, Cold and Lightning.
+    const ParseResult random = parseModLine("Adds 6% of Physical Damage as random Elemental Damage");
+    REQUIRE(random.mods.size() == 3);
+    for (const Mod& m : random.mods) CHECK(m.value == Approx(2.0));
+    CHECK(withLines({"Adds 6% of Physical Damage as random Elemental Damage"}).hitDps ==
+          Approx(withLines({"Adds 2% of Physical Damage as Fire Damage", "Adds 2% of Physical Damage as Cold Damage",
+                            "Adds 2% of Physical Damage as Lightning Damage"}).hitDps));
+    // "-20% additional damage for Weapons": weapon (attack) hits only.
+    CHECK(withLines({"-20% additional damage for Weapons"}).hitDps == Approx(withLines({}).hitDps * 0.8));
+    CHECK(skillWith("Test Bolt", {"-20% additional damage for Weapons"}).hitDps == Approx(skillWith("Test Bolt", {}).hitDps));
+    // "21% of the Elemental Resistance Penetration of the supported skill is also applied to Erosion Resistance
+    // Penetration": that share of the Elemental Penetration, as Erosion Penetration.
+    const char* share = "50% of the Elemental Resistance Penetration of the supported skill is also applied to Erosion Resistance Penetration";
+    CHECK(withLines({"Converts 100% of Physical Damage to Erosion Damage", "+20% Elemental Resistance Penetration", share}).hitDps ==
+          Approx(withLines({"Converts 100% of Physical Damage to Erosion Damage", "+10% Erosion Resistance Penetration"}).hitDps));
+    // The main-hand weapon for Spells: Test Axe deals (100 + 20) x 2 = 240 Physical, with 500 x 1.5 = 750 Crit Rating.
+    CHECK(skillWith("Test Bolt", {"Adds 100% of the Main-Hand Weapon damage to Spells"}).hitDps ==
+          Approx(skillWith("Test Bolt", {"Adds 240 - 240 Physical Damage to Spells"}).hitDps));
+    CHECK(skillWith("Test Bolt", {"Adds 75% of Main-Hand Weapon's Critical Strike Rating to the Base Critical Strike Rating of Spell Skills"}).critChance ==
+          Approx(skillWith("Test Bolt", {"+562.5 Critical Strike Rating"}).critChance));
+    CHECK(withLines({"Adds 100% of the Main-Hand Weapon damage to Spells"}).hitDps == Approx(withLines({}).hitDps));
+}

@@ -52,7 +52,7 @@ void CalcContext::troopMods() {
     // "Spirit Magus Skill Damage" lines (Whirlwind Tango's -60%, the Alchemist's) are the Magi's own, Minion words or not.
     for (const Mod& m : db.mods())
         if ((m.requiredTags & bit(SkillTag::Minion)) || (magus && (m.requiredTags & bit(SkillTag::SpiritMagus))) ||
-            m.stat == "DamageTaken" || m.stat == "HitDamageTaken" ||
+            m.stat == "DamageTaken" || m.stat == "HitDamageTaken" || m.stat == "DotDamageTaken" ||
             m.stat == "CritDamageTaken" || (m.stat == "Penetration" && m.group == kEnemyDebuffGroup) ||
             m.stat == "EnemyResistanceIncrease" ||
             m.stat.starts_with("MinionAilment"))
@@ -655,7 +655,7 @@ void CalcContext::troopHits() {
                 hc.damageTypes = p.history;
                 fc.damageTypes = bit(t);
                 double v = p.damage.avg() * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage"}, hc) / 100.0) *
-                           own.more({"Damage", "DotDamage"}, hc) * own.more({"DamageTaken"}, fc);
+                           own.more({"Damage", "DotDamage"}, hc) * own.more({"DamageTaken", "DotDamageTaken"}, fc);
                 if (t != DamageType::Physical) v *= 1.0 - (enemyRes(own, fc)) / 100.0;
                 dot += v;
             }
@@ -790,7 +790,7 @@ void CalcContext::troopAilments() {
             dot.damageTypes = bit(a.type);
             dot.skillTags &= ~bit(SkillTag::Spell);
             double v = base * levelFactor * mainStatFactor(s.minions.skills[i]) * (1.0 + own.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) / 100.0) *
-                       own.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) * own.more({"DamageTaken"}, dot);
+                       own.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dot) * own.more({"DamageTaken", "DotDamageTaken"}, dot);
             if (a.type != DamageType::Physical)
                 v *= 1.0 - (enemyRes(own, dot)) / 100.0;
             perStack[i] = v;

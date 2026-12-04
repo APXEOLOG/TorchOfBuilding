@@ -1173,7 +1173,7 @@
 {"in":"+30% additional Affliction effect","mods":[{"stat":"AfflictionEffect","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Attack Damage","mods":[{"requiredTags":1,"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Attack Damage for skills triggered by Vendetta","mods":[{"conditions":[{"atLeast":0.0,"flag":"triggered by vendetta","negate":false,"var":""}],"requiredTags":1,"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
-{"in":"+30% additional Attack Damage for the next Main Skill every 0.5 s. Refreshes the interval on defeat.","mods":[{"group":"0.5","stat":"MomentumDamage","type":"Base","value":30.0}],"ok":true}
+{"in":"+30% additional Attack Damage for the next Main Skill every 0.5 s. Refreshes the interval on defeat.","mods":[{"group":"0.5","requiredTags":1,"stat":"MomentumDamage","type":"Base","value":30.0}],"ok":true}
 {"in":"+30% additional Attack Damage when no enemies are nearby","mods":[{"conditions":[{"atLeast":0.0,"flag":"not nearby the enemy","negate":false,"var":""}],"requiredTags":1,"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Cooldown Recovery Speed for this skill","mods":[{"stat":"CooldownRecoverySpeed","type":"Additional","value":30.0}],"ok":true,"selfScoped":true}
 {"in":"+30% additional Damage Over Time while Twisted Spacetime lasts","mods":[{"conditions":[{"atLeast":0.0,"flag":"twisted spacetime lasts","negate":false,"var":""}],"stat":"DotDamage","type":"Additional","value":30.0}],"ok":true}
@@ -1324,7 +1324,7 @@
 {"in":"+39% Cold Resistance","mods":[{"stat":"ColdResistance","type":"Base","value":39.0}],"ok":true}
 {"in":"+39% Projectile Speed","mods":[{"stat":"ProjectileSpeed","type":"Increased","value":39.0}],"ok":true}
 {"in":"+39% Skill Area","mods":[{"stat":"SkillArea","type":"Increased","value":39.0}],"ok":true}
-{"error":"enemy Damage Over Time taken is not modelled yet","in":"+39% additional Damage Over Time taken by Cursed enemies","ok":false}
+{"in":"+39% additional Damage Over Time taken by Cursed enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"stat":"DotDamageTaken","type":"Additional","value":39.0}],"ok":true}
 {"in":"+39% additional Fire Damage taken by Cursed enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"damageTypes":2,"stat":"DamageTaken","type":"Additional","value":39.0}],"ok":true}
 {"in":"+39% additional Hit Damage taken by Cursed enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"stat":"HitDamageTaken","type":"Additional","value":39.0}],"ok":true}
 {"in":"+39% additional Physical Damage taken by Cursed enemies","mods":[{"conditions":[{"atLeast":0.0,"flag":"cursed","negate":false,"var":""}],"damageTypes":1,"stat":"DamageTaken","type":"Additional","value":39.0}],"ok":true}
@@ -3885,7 +3885,7 @@
 {"in":"[Joined Force] Adds 60% of the damage of the Off-Hand Weapon to the final damage of the Main-Hand Weapon","mods":[{"stat":"OffHandMerge","type":"Base","value":60.0}],"ok":true}
 {"in":"[Joined Force] Off-Hand Weapons do not participate in Attacks while Dual Wielding","inert":true,"ok":true}
 {"in":"[Juggernaut] -10% additional Armor and -2% Elemental and Erosion Resistance for enemies on Critical Strike for 8 s. Stacks up to 10 times","mods":[{"stat":"EnemyArmor","type":"Increased","value":-100.0},{"damageTypes":30,"group":"enemy debuff","stat":"Penetration","type":"Base","value":20.0}],"ok":true}
-{"in":"[Momentum] +30% additional Attack Damage for the next Main Skill every 0.5 s. Refreshes the interval on defeat.","mods":[{"group":"0.5","stat":"MomentumDamage","type":"Base","value":30.0}],"ok":true}
+{"in":"[Momentum] +30% additional Attack Damage for the next Main Skill every 0.5 s. Refreshes the interval on defeat.","mods":[{"group":"0.5","requiredTags":1,"stat":"MomentumDamage","type":"Base","value":30.0}],"ok":true}
 {"in":"[Penetrating] When dealing Fire, Lightning, or Cold Damage, inflicts Fire Infiltration, Lightning Infiltration, or Cold Infiltration respectively.","mods":[{"stat":"InflictDealtInfiltration","type":"Flag","value":1.0}],"ok":true}
 {"in":"[Play Safe] 100% of the bonuses and additional bonuses to Cast Speed is also applied to Spell Burst Charge Speed","mods":[{"stat":"CastSpeedToBurstCharge","type":"Base","value":100.0}],"ok":true}
 {"in":"[Quick Wits] +25% additional Spell Damage when the Energy Shield is not low","mods":[{"conditions":[{"atLeast":0.0,"flag":"low energy shield","negate":true,"var":""}],"requiredTags":2,"stat":"Damage","type":"Additional","value":25.0}],"ok":true}

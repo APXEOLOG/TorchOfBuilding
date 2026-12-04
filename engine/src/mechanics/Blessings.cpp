@@ -405,8 +405,9 @@ void CalcContext::blessingEffects() {
         const double stacks = focus + agility + tenacity;
         if (stacks > 0)
             db.add(builtin("Damage", ModType::Additional,
-                           ((1.0 + all->value * focus / 100.0) * (1.0 + all->value * agility / 100.0) *
-                                (1.0 + all->value * tenacity / 100.0) - 1.0) * 100.0,
+                           ((1.0 + all->value * focus * blessingEffect("focus") / 100.0) *
+                                (1.0 + all->value * agility * blessingEffect("agility") / 100.0) *
+                                (1.0 + all->value * tenacity * blessingEffect("tenacity") / 100.0) - 1.0) * 100.0,
                            std::format("Blessings, Divine Grace ({:g} Focus, {:g} Agility, {:g} Tenacity)", focus, agility, tenacity)));
         // Its "-4% additional damage taken (multiplies)": every stack multiplies (owner, 2026-11-02). The defences were
         // worked out before the stacks were known, so again with it.
@@ -419,17 +420,31 @@ void CalcContext::blessingEffects() {
             r.defences = calculateDefences(graced);
         }
     } else if (focus > 0) {
-        db.add(builtin("Damage", ModType::Additional, 5.0 * focus, "Focus Blessing"));
+        db.add(builtin("Damage", ModType::Additional, 5.0 * focus * blessingEffect("focus"), "Focus Blessing"));
     }
     if (agility > 0 && !db.findOverride("AllBlessingBase", ctx)) {
+        const double effect = blessingEffect("agility");
         for (const char* stat : {"AttackSpeed", "CastSpeed"})
-            db.add(builtin(stat, ModType::Increased, 4.0 * agility, "Agility Blessing"));
-        db.add(builtin("Damage", ModType::Additional, 2.0 * agility, "Agility Blessing"));
+            db.add(builtin(stat, ModType::Increased, 4.0 * agility * effect, "Agility Blessing"));
+        db.add(builtin("Damage", ModType::Additional, 2.0 * agility * effect, "Agility Blessing"));
     }
     if (tenacity > 0 && !db.findOverride("AllBlessingBase", ctx)) {
         if (const Mod* sacrifice = db.findOverride("TenacityBase", ctx))
-            db.add(builtin("Damage", ModType::Additional, sacrifice->value * tenacity, "Tenacity Blessing (Sacrifice)"));
+            db.add(builtin("Damage", ModType::Additional, sacrifice->value * tenacity * blessingEffect("tenacity"),
+                           "Tenacity Blessing (Sacrifice)"));
     }
+}
+
+// Blessing Effect (owner, 2026-12-04): scales each stack's bonuses; "+X% <Type> Blessing Effect" adds, "additional"
+// ones multiply (a Prism's "-100% additional Tenacity, Agility and Focus Blessing Effect" turns them off).
+double CalcContext::blessingEffect(const std::string& type) {
+    double increased = 0.0, more = 1.0;
+    for (const Mod& m : db.mods()) {
+        if (m.stat != "BlessingEffect" || (!m.group.empty() && m.group != type) || !db.applies(m, ctx)) continue;
+        if (m.type == ModType::Additional) more *= 1.0 + db.effectiveValue(m, ctx) / 100.0;
+        else increased += db.effectiveValue(m, ctx);
+    }
+    return std::max(0.0, (1.0 + increased / 100.0) * more);
 }
 
 // Immolating World: the main skill cast once per interval, the interval shortened by Cast Speed, while the three

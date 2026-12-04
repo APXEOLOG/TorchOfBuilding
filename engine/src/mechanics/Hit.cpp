@@ -206,6 +206,27 @@ void CalcContext::trinityPenetration() {
     }
 }
 
+// "21% of the Elemental Resistance Penetration of the supported skill is also applied to Erosion Resistance Penetration"
+// (owner, 2026-12-04): that share of the skill's total Elemental Penetration, every source (Trinity's too), given as
+// Erosion Penetration. Elemental Penetration is the lines for all three elements; enemy resistance cuts are not
+// Penetration of the skill.
+void CalcContext::erosionPenFromElemental() {
+    const double share = base("ElementalPenToErosion");
+    if (share <= 0.0) return;
+    constexpr DamageTypeMask kElemental = bit(DamageType::Fire) | bit(DamageType::Cold) | bit(DamageType::Lightning);
+    EvalContext elemental = ctx;
+    elemental.damageTypes = kElemental;
+    double pen = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "Penetration" && m.type == ModType::Base && m.group != kEnemyDebuffGroup &&
+            (m.damageTypes & kElemental) == kElemental && db.applies(m, elemental))
+            pen += db.effectiveValue(m, elemental);
+    if (pen <= 0.0) return;
+    Mod m = builtin("Penetration", ModType::Base, pen * share / 100.0, std::format("{:g}% of Elemental Penetration", share));
+    m.damageTypes = bit(DamageType::Erosion);
+    db.add(m);
+}
+
 // Fire Infiltration (in-game tooltip, owner 2026-10-28): +13% additional Fire Damage taken (its Skill Area
 // reduction does nothing here).
 // The types the skill deals in any amount: its own, its added damage, after conversion and gains.
@@ -223,6 +244,30 @@ bool CalcContext::skillDeals(DamageType type) {
 }
 
 // --- One hit -------------------------------------------------------------------------------------
+// Prisms and slates (owner, 2026-12-04): "Adds 100% of the Main-Hand Weapon damage to Spells": the weapon's own damage,
+// its local lines included, as flat damage added to Spells (so scaled by the skill's added damage effectiveness);
+// "Adds 75% of Main-Hand Weapon's Critical Strike Rating to the Base Critical Strike Rating of Spell Skills".
+void CalcContext::mainHandForSpells() {
+    if (!(s.tags & bit(SkillTag::Spell)) || build.weapons.empty()) return;
+    const WeaponStats& w = build.weapons.front();
+    if (const double share = base("MainHandToSpells"); share > 0.0)
+        for (std::size_t t = 0; t < kDamageTypeCount; ++t) {
+            if (w.damage[t].max <= 0.0) continue;
+            for (const auto& [stat, value] : {std::pair{"AddedDamageMin", w.damage[t].min}, std::pair{"AddedDamageMax", w.damage[t].max}}) {
+                Mod m = builtin(stat, ModType::Base, value * share / 100.0, std::format("{:g}% of the Main-Hand Weapon's damage", share));
+                m.damageTypes = bit(static_cast<DamageType>(t));
+                m.requiredTags = bit(SkillTag::Spell);
+                db.add(m);
+            }
+        }
+    if (const double share = base("MainHandCritToSpells"); share > 0.0 && w.critRating > 0.0) {
+        Mod m = builtin("CritRating", ModType::Base, w.critRating * share / 100.0,
+                        std::format("{:g}% of the Main-Hand Weapon's Critical Strike Rating", share));
+        m.requiredTags = bit(SkillTag::Spell);
+        db.add(m);
+    }
+}
+
 void CalcContext::spellHit() {
     hitCtx = ctx;
     hitCtx.damageTypes = bit(s.damageType);

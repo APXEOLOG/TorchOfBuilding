@@ -240,9 +240,22 @@ TOB_NOINLINE std::optional<ParseResult> rawHeroLines(const std::string& whole, s
     // Shamed, Ruinous Star and Heart of the Storm (owner, 2026-11-05): SkillDps works out each from the casts a second.
     static const Re kMomentum = re(
         R"(^(?:\[momentum\] )?\+?([\d.]+)% additional attack damage for the next main skill every ([\d.]+) ?s\. refreshes the interval on defeat\.?$)");
+    // Ronin: "Every 1 s, +10% additional Melee Damage for the next Main Skill used": the same, for Melee skills (owner,
+    // 2026-12-04: the bonus reaches one use per interval).
+    static const Re kNextMainEvery = re(R"(^every ([\d.]+) ?s, \+?([\d.]+)% additional (melee|attack|spell) damage for the next main skill used$)");
+    if (rxMatch(whole, nm, kNextMainEvery)) {
+        Mod mod = make("MomentumDamage", ModType::Base, std::stod(nm[2].str()));
+        mod.group = nm[1].str();
+        mod.requiredTags = nm[3].str() == "melee" ? bit(SkillTag::Melee) : nm[3].str() == "spell" ? bit(SkillTag::Spell) : bit(SkillTag::Attack);
+        mod.source = std::string(source);
+        result.mods.push_back(std::move(mod));
+        result.ok = true;
+        return result;
+    }
     if (rxMatch(whole, nm, kMomentum)) {
         Mod mod = make("MomentumDamage", ModType::Base, std::stod(nm[1].str()));
         mod.group = nm[2].str();
+        mod.requiredTags = bit(SkillTag::Attack);
         mod.source = std::string(source);
         result.mods.push_back(std::move(mod));
         result.ok = true;

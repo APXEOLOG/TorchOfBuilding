@@ -309,6 +309,8 @@ struct CalcContext {
     void damageRolls();
     void collectConversions();
     void trinityPenetration();
+    void erosionPenFromElemental();
+    void mainHandForSpells();
     void spellHit();
     void hitPortions();
     void spellCrit();
@@ -373,6 +375,7 @@ struct CalcContext {
     void blessingSources();
     void blessingCounts();
     void blessingEffects();
+    double blessingEffect(const std::string& type);
     void blessingTriggers();
     double generation(const std::string& t);
     bool hasSource(const std::string& t);
@@ -456,6 +459,7 @@ struct CalcContext {
     void trueFlame();
     double frostbiteEffect(const EvalContext& c);
     double groupSum(std::string_view stat, const std::string& group);
+    double ailmentRollFactor(const std::string& ailment, double critChance);
     double rampAverage(double rampTime);
     void addAilments(double hitsPerSec, double flatAddedAvg, double shotgunShare = 1.0);
     void addDeterioration(double erosionHitDps, double hitRate);

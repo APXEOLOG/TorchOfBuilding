@@ -32,6 +32,9 @@ std::vector<std::pair<Re, std::string>> followerGearAndSentryRewrites() {
         {re(R"(^(.+) for allies against enemies affected by this skill for [\d.]+ ?s after casting this skill$)"), "$1"},
         {re(R"(^(.+) for you when this skill deals damage\. lasts [\d.]+ ?s$)"), "$1"},
         {re(R"(^(.+) for the follower and you$)"), "$1"},
+        // Shackles of Malice: Defile: "When the supported skill hits a target, +43% additional Curse Effect for the target
+        // for 4s": the dummy is hit all fight, so always up (owner, 2026-12-04: its own multiplier on the curse).
+        {re(R"(^when the supported skill hits a target, (.+) for the target for [\d.]+ ?s$)"), "$1"},
         {re(R"(^\+?([\d.]+)% infiltration effect taken for the target for [\d.]+ ?s when this skill hits an enemy$)"),
          "+$1% infiltration effect taken by enemies for 4 s when the supported skill deals damage"},
         {re(R"(^this skill inflicts (fire|cold|lightning) infiltration upon dealing damage$)"), "inflicts $1 infiltration when this skill hits"},
@@ -235,6 +238,9 @@ std::vector<std::pair<Re, std::string>> skillAndRulingRewrites() {
         // Curses: "+39% additional Fire Damage taken by Cursed enemies" (Scorch, Timid, Electrocute, Vulnerability,
         // Entangled Pain) is Biting Cold's "Cursed enemies +39% additional Cold Damage taken".
         {re(R"(^([+-]?[\d.]+% additional (?:[a-z]+ )*?damage (?:over time )?taken) by cursed enemies\.?$)"), "cursed enemies $1"},
+        // Raging Warcry: "+4% Demolisher Charge Recovery Speed for each enemy affected, stacking up to 8 times": the
+        // Warcry's enemy count, the dummy's and the minimum bonus (owner, 2026-12-04).
+        {re(R"(^(.+demolisher charge recovery speed) for each enemy affected(, stacking up to \d+ times?)$)"), "$1 for each enemy affected by warcry$2"},
         // Fire Explosion: "+25 Affliction Per Second if the supported skill has dealt damage recently": always, on the dummy.
         {re(R"(^(.+) if the supported skill has dealt damage recently$)"), "$1"},
         // "+(72–86)% Area Damage if no enemies are defeated recently": the dummy is never defeated.

@@ -434,9 +434,6 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
              // curses it instead (left out for now, owner 2026-10-30).
              std::pair{R"(removes ignite, numbed, frostbite, and wilt from all units within sentry range)",
                        "Safeguard Ring's removal of the player's ailments is not modelled yet"},
-             // Entangled Pain: the enemy's Damage Over Time taken (the player's own is IncomingDotDamage).
-             std::pair{R"(^cursed enemies [+-]?[\d.]+% additional damage over time taken\.?$)",
-                       "enemy Damage Over Time taken is not modelled yet"},
 
          }) {
         const std::string why = reason;
@@ -604,7 +601,91 @@ TOB_NOINLINE void addMercuryAndElixirRules(std::vector<Rule>& r) {
 
 } // namespace
 
+// Coverage Set 3 (owner, 2026-12-04).
+TOB_NOINLINE void addSet3GearRules(std::vector<Rule>& r) {
+    // Followers' curses (owner, 2026-12-04): on the monster, so they count for you, and they take slots in its one curse
+    // limit, shared with yours. "Followers can inflict 4 additional Curse(s)" raises that shared limit (ASSUMED: else the
+    // line would do nothing). Origin Tartarus: Safeguard Ring's Brand of Agony: "Can inflict 1 additional Curse(s), and
+    // units within the Safeguard Ring summoned by this skill are cursed by Lv. 20 Entangled Pain": a slot more and the
+    // curse on the dummy, as a triggered curse (the curse limit keeps the best ones).
+    r.push_back(Rule{re(R"(^followers can inflict (\d+) additional curses?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MaxCurses", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^(?:brand of agony ?: ?)?can inflict (\d+) additional curses?, and units within the safeguard ring summoned by this skill are cursed by lv\. (\d+) (.+?)\.?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MaxCurses", ModType::Base, std::stod(m[1].str())));
+                         Mod curse = make("TriggeredSkill", ModType::Base, std::stod(m[2].str()));
+                         curse.group = m[3].str();
+                         out.push_back(std::move(curse));
+                         return true;
+                     }});
+    // Main-hand weapon for Spells (CalcContext::mainHandForSpells).
+    r.push_back(Rule{re(R"(^adds ([\d.]+)% of the main-hand weapon damage to spells$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MainHandToSpells", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    r.push_back(Rule{re(R"(^adds ([\d.]+)% of main-hand weapon's critical strike rating to the base critical strike rating of spell skills$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("MainHandCritToSpells", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Hare's Agility: "When exiting Stand Still, gains 1 stack of buff that lasts for 2s, up to 5 times. +14% additional
+    // damage dealt to enemies in proximity for each stack of buff. +8% Attack Speed". Never up in a standing fight; with
+    // Config "standing still while attacking" off (moving while attacking) at its max stacks (ASSUMED). The Attack
+    // Speed is the buff's, once (ASSUMED).
+    r.push_back(Rule{re(R"(^when exiting stand still, gains 1 stack of buff that lasts for [\d.]+ ?s, up to (\d+) times?\. \+?([\d.]+)% additional damage dealt to enemies in proximity for each stack of buff\. \+?([\d.]+)% attack speed$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         const double stacks = std::stod(m[1].str());
+                         Mod damage = make("Damage", ModType::Additional, std::stod(m[2].str()) * stacks);
+                         damage.conditions = {{"moving while attacking"}, {kNotInProximity, true}};
+                         Mod speed = make("AttackSpeed", ModType::Increased, std::stod(m[3].str()));
+                         speed.conditions = {{"moving while attacking"}};
+                         out.push_back(std::move(damage));
+                         out.push_back(std::move(speed));
+                         return true;
+                     }});
+}
+
+// Coverage Set 3, the Warlock and Demolisher slates (owner, 2026-12-04).
+TOB_NOINLINE void addSet3SlateRules(std::vector<Rule>& r) {
+    // Warlock: "For every +2% Ignite, Wilt, and Trauma Chance, +1% Ignite, Wilt, and Trauma Damage respectively".
+    r.push_back(Rule{re(R"(^for every \+?([\d.]+)% ignite, wilt,? and trauma chance, \+?([\d.]+)% ignite, wilt,? and trauma damage respectively$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string& err) {
+                         const double step = std::stod(m[1].str());
+                         if (step <= 0.0) {
+                             err = "a step of 0";
+                             return false;
+                         }
+                         out.push_back(make("AilmentDamagePerChance", ModType::Base, std::stod(m[2].str()) / step));
+                         return true;
+                     }});
+    // Demolisher: "Inflicts Paralysis on enemies within 15m when casting a Demolisher Skill": while the main skill is one.
+    r.push_back(Rule{re(R"(^inflicts paralysis on enemies within [\d.]+ ?m when casting a demolisher skill$)"),
+                     [](const std::smatch&, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("InflictParalysis", ModType::Flag, 1.0);
+                         mod.requiredTags = bit(SkillTag::Demolisher);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // "Demolisher Skills deal +10% additional damage to Paralysis enemies. Bonuses to Paralysis are also applied to this
+    // bonus": scaled as Paralysis is (Paralysis Effect, Crowd Control Effects).
+    r.push_back(Rule{re(R"(^demolisher skills deal \+?([\d.]+)% additional damage to paraly[sz](?:is|ed) enemies\. bonuses to paralysis are also applied to this bonus$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Damage", ModType::Additional, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Demolisher);
+                         mod.conditions.push_back({"paralyzed"});
+                         mod.effectStat = "ParalysisEffect";
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+}
+
 void addGearLineRules(std::vector<Rule>& r) {
+    addSet3GearRules(r);
+    addSet3SlateRules(r);
     addLegendaryAndFollowerRules(r);
     addMercuryAndElixirRules(r);
 }

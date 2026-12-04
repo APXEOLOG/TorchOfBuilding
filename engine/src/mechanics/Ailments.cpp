@@ -111,6 +111,15 @@ void CalcContext::ignite() {
     r.igniteChance = std::clamp(groupSum("AilmentChance", "ignite") / 100.0, 0.0, 1.0);
 }
 
+// Crossbow: "+12% chance to deal double Trauma Damage": that ailment's damage x(1 + chance), its own roll, capped at
+// double. "+12% additional Trauma Damage dealt by Critical Strikes": only the ailment inflicted by critical hits, so
+// averaged over the crit chance (owner, 2026-12-04).
+double CalcContext::ailmentRollFactor(const std::string& ailment, double critChance) {
+    const double doubled = std::clamp(groupSum("AilmentDoubleChance", ailment) / 100.0, 0.0, 1.0);
+    const double onCrit = groupSum("AilmentDamageOnCrit", ailment) / 100.0 * std::clamp(critChance, 0.0, 1.0);
+    return (1.0 + doubled) * (1.0 + onCrit);
+}
+
 double CalcContext::groupSum(std::string_view stat, const std::string& group) {
     double total = 0.0;
     for (const Mod& m : db.mods())
@@ -689,10 +698,13 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSec, double flatAddedAv
         // Spell damage mods (increased and additional) do not apply to ailments (confirmed by testing).
         dotCtx.skillTags &= ~bit(SkillTag::Spell);
         // Hit-only mods ("HitDamage") are left out; generic, type, DoT, ailment and per-ailment mods apply.
-        const double ailmentIncreased = db.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
+        // Warlock: "For every +2% Ignite, Wilt, and Trauma Chance, +1% Ignite, Wilt, and Trauma Damage respectively"
+        // (owner, 2026-12-04): all the chance, past 100% too, in fractional steps. Value = damage % per chance %.
+        const double ailmentIncreased = db.sum(ModType::Increased, {"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx) +
+                                        base("AilmentDamagePerChance") * groupSum("AilmentChance", a.name);
         const double more = db.more({"Damage", "DotDamage", "AilmentDamage", a.damageStat}, dotCtx);
-        double v = ailmentBaseAvg * stacks * skillFactor * (1.0 + ailmentIncreased / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
-                   afflictionFactor * (std::string_view(a.name) == "wilt" ? shotgunShare : 1.0);
+        double v = ailmentBaseAvg * stacks * skillFactor * (1.0 + ailmentIncreased / 100.0) * more * db.more({"DamageTaken", "DotDamageTaken"}, dotCtx) *
+                   afflictionFactor * (std::string_view(a.name) == "wilt" ? shotgunShare : 1.0) * ailmentRollFactor(a.name, r.critChance);
         if (a.type != DamageType::Physical)
             v *= 1.0 - (enemyRes(db, dotCtx)) / 100.0;
         const double toSteady = maxStacks > 1.0 && applied > 0.0 ? a.duration * durationInc * std::min(1.0, maxStacks / applied) : 0.0;
@@ -713,7 +725,7 @@ TOB_NOINLINE void CalcContext::addAilments(double hitsPerSec, double flatAddedAv
         dotCtx.damageTypes = bit(s.damageType);
         const double dotIncreased = db.sum(ModType::Increased, {"Damage", "DotDamage"}, dotCtx);
         const double more = db.more({"Damage", "DotDamage"}, dotCtx);
-        double v = s.dotPerSecond * skillFactor * (1.0 + dotIncreased / 100.0) * more * db.more({"DamageTaken"}, dotCtx) *
+        double v = s.dotPerSecond * skillFactor * (1.0 + dotIncreased / 100.0) * more * db.more({"DamageTaken", "DotDamageTaken"}, dotCtx) *
                    afflictionFactor;
         // Voltaic Ripple rolls 50%-150%: 100% on average, 116.7% Lucky (the better of two rolls, owner).
         if (s.dotRandomRoll) v *= 0.5 + rollShare(ctx);

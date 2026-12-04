@@ -29,6 +29,22 @@ void addSupportRules(nlohmann::json& skills, const nlohmann::json& rules) {
             if (skills.contains(name) && rule.is_object()) skills[name]["support_rule"] = rule;
 }
 
+// Skills only Synthetic Troops and Spirit Magi use (minions.json: its skill table and each troop's minion skills) are
+// marked "minion_skill": the hero's skill slots never offer them (owner, 2026-12-04).
+void markMinionSkills(nlohmann::json& skills, const nlohmann::json& minions) {
+    if (!skills.is_object() || !minions.is_object()) return;
+    auto mark = [&](const std::string& name) {
+        if (const auto it = skills.find(name); it != skills.end() && it->is_object()) (*it)["minion_skill"] = true;
+    };
+    if (const auto it = minions.find("skills"); it != minions.end() && it->is_object())
+        for (const auto& [name, card] : it->items()) mark(name);
+    if (const auto it = minions.find("troops"); it != minions.end() && it->is_object())
+        for (const auto& [troop, entry] : it->items())
+            if (entry.is_object())
+                for (const auto& name : entry.value("minion_skills", nlohmann::json::array()))
+                    if (name.is_string()) mark(name.get<std::string>());
+}
+
 } // namespace
 
 // ASCII letters and digits, as std::isalnum / std::tolower give them in the "C" locale, without their locale lookups
@@ -95,6 +111,7 @@ GameData GameData::load(const std::string& dataDir) {
     d.keystones = readJson(dir + "keystones.json", false);
     d.moduleAffixes = readJson(dir + "module_affixes.json", false);
     d.minions = readJson(dir + "minions.json", false);
+    markMinionSkills(d.skills, d.minions);
     d.indexSkills();
     return d;
 }

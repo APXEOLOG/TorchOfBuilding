@@ -946,3 +946,16 @@ TEST_CASE("Charge Calling: Self-Destruct, one explosion per troop summoned, Fuel
     CHECK(with({essential, "+100% Minion Attack Speed"}) == Approx(base * 1.45));
     CHECK(with({essential, "+20% additional Minion Attack Speed"}) == Approx(base * 1.09));
 }
+
+TEST_CASE("Troop and Magus skills are marked so the hero's skill slots leave them out (owner, 2026-12-04)") {
+    for (const char* name : {"Overpower", "Onslaught Punch", "Aimed Shot", "Earthshatter"}) {
+        const nlohmann::json* card = gameData().skill(name);
+        REQUIRE(card);
+        CHECK(card->value("minion_skill", false));
+    }
+    for (const char* name : {"Corrosive Throw", "Summon Fire Magus", "Module: Goblin Priest"}) {
+        const nlohmann::json* card = gameData().skill(name);
+        REQUIRE(card);
+        CHECK_FALSE(card->value("minion_skill", false));
+    }
+}

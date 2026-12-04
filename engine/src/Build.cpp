@@ -34,7 +34,7 @@ void addLine(BuildState& b, const std::string& text, const std::string& source, 
         // (a Module's minions) stacks with the main skill's (owner, 2026-10-28).
         // Damage taken "from the supported skill" (Tendonslicer's debuff, owner 2026-11-22) stays the supported skill's.
         const bool fromSupported = normalizeText(text).find("from the supported skill") != std::string::npos;
-        const bool enemyDebuff = ((m.stat == "DamageTaken" || m.stat == "HitDamageTaken") && !fromSupported) ||
+        const bool enemyDebuff = ((m.stat == "DamageTaken" || m.stat == "HitDamageTaken" || m.stat == "DotDamageTaken") && !fromSupported) ||
                                  m.stat == "InflictEnhancedMark" ||
                                  (m.stat.ends_with("InfiltrationEffect") && text.find("taken by enemies") != std::string::npos);
         if (!o.scope.empty() && !enemyDebuff && !pr.playerBuff) m.skillScope = o.scope;

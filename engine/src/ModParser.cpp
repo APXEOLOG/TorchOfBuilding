@@ -162,6 +162,9 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"inflicts frostbite when dealing hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when this skill deals damage", "InflictFrostbite"},   // a skill card's own line
         {"converts physical damage taken by enemies within 10m to lightning damage", "PhysicalTakenAsLightning"},   // Shadowdancer's Dirge
+        // Belt, Captain Kitty of the Furious Sea (owner, 2026-12-04): a Warcry takes no cast animation.
+        {"warcry is cast immediately", "WarcryInstant"},
+        {"immediately casts warcry", "WarcryInstant"},
         {"inflicts frostbite", "InflictFrostbite"},   // Prophet's Dirge: "Upon inflicting damage, inflicts Frostbite"
         {"inflicts frostbite when this skill deals hit cold damage", "InflictFrostbite"},
         {"inflicts frostbite when the supported skill deals hit cold damage", "InflictFrostbite"},

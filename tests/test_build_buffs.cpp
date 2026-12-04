@@ -687,8 +687,10 @@ TEST_CASE("Curses worded \"... taken by Cursed enemies\" and gear that supports 
         CHECK_FALSE(r.inert);
         CHECK(r.mods.at(0).stat.ends_with("DamageTaken"));
     }
+    // Entangled Pain: the enemy's DoT taken while cursed (owner, 2026-12-04).
     const ParseResult dot = parseModLine("+39% additional Damage Over Time taken by Cursed enemies", "test");
-    CHECK_FALSE(dot.ok);
+    REQUIRE(dot.ok);
+    CHECK(dot.mods.at(0).stat == "DotDamageTaken");
     // "Hit" damage taken counts for hits only.
     CHECK(parseModLine("+39% additional Hit Damage taken by Cursed enemies", "test").mods.at(0).stat == "HitDamageTaken");
     const ParseResult sup = parseModLine("Main Skill is supported by Lv. 39 Cataclysm", "test");
@@ -1713,4 +1715,98 @@ TEST_CASE("Full DPS pools the parts' events: an attack part's Multistrike keeps 
     CHECK(full.parts[1].result.mediumEventRates.at("Activation Medium: Multistrike") > 0.0);
     CHECK(full.parts[0].dps == Approx(cast).epsilon(1e-6));   // its chains are far more often than Aim's cooldown
     CHECK(full.dps == Approx(full.parts[0].dps + full.parts[1].dps));
+}
+
+TEST_CASE("Coverage Set 3 (owner, 2026-12-04): Blessing Effect, additional Curse Effect, followers' curses") {
+    // Blessing Effect scales each stack's bonuses; "additional" multiplies; -100% additional turns them off.
+    const char* focus = "Gains 1 stack of Focus Blessing upon inflicting damage. Interval: 1 s";
+    const double bolt = skillWith("Test Bolt", {}).hitDps;
+    REQUIRE(skillWith("Test Bolt", {focus}).hitDps == Approx(bolt * 1.20));
+    CHECK(skillWith("Test Bolt", {focus, "+50% Focus Blessing Effect"}).hitDps == Approx(bolt * 1.30));
+    CHECK(skillWith("Test Bolt", {focus, "+50% Agility Blessing Effect"}).hitDps == Approx(bolt * 1.20));
+    CHECK(skillWith("Test Bolt", {focus, "-100% additional Tenacity Blessing, Agility Blessing, and Focus Blessing Effect"}).hitDps ==
+          Approx(bolt));
+
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = "Test Bolt";
+        build["skills"]["active"] = {{{"name", "Test Bolt"}}, {{"name", "Test Hex"}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).hitDps;
+    };
+    // Shackles of Malice: Defile: "+X% additional Curse Effect for the target": its own multiplier on the curse.
+    const char* defile = "When the supported skill hits a target, +50% additional Curse Effect for the target for 4s";
+    CHECK(run({defile}) == Approx(bolt * 1.30));
+    CHECK(run({defile, "+50% Curse Effect"}) == Approx(bolt * 1.45));
+    // Followers' curses take slots in the one shared curse limit: Brand of Agony's curse (here Timid, +39%) and its
+    // extra slot keep both; "Followers can inflict N additional Curse(s)" raises the shared limit (ASSUMED).
+    const char* brand = "Brand of Agony : Can inflict 1 additional Curse(s), and units within the Safeguard Ring summoned by "
+                        "this skill are cursed by Lv. 20 Timid";
+    CHECK(run({brand}) == Approx(bolt * 1.39 * 1.20));
+    const char* timid = "Triggers Lv. 20 Timid Curse upon dealing damage to enemies. Cooldown: 0.2 s";
+    CHECK(run({timid}) == Approx(bolt * 1.39));
+    CHECK(run({timid, "Followers can inflict 4 additional Curse(s)"}) == Approx(bolt * 1.39 * 1.20));
+}
+
+TEST_CASE("Coverage Set 3 (owner, 2026-12-04): Ronin, Hare's Agility, Demolisher Paralysis, Bitter Thunder, Warcry lines") {
+    // Ronin: "Every 1 s, +10% additional Melee Damage for the next Main Skill used": one use a second gets it.
+    const SkillDpsResult strike = withLines({});
+    REQUIRE(strike.castsPerSecond > 1.0);
+    CHECK(withLines({"Every 1 s, +10% additional Melee Damage for the next Main Skill used"}).hitDps ==
+          Approx(strike.hitDps * (1.0 + 0.10 / strike.castsPerSecond)));
+    CHECK(skillWith("Test Bolt", {"Every 1 s, +10% additional Melee Damage for the next Main Skill used"}).hitDps ==
+          Approx(skillWith("Test Bolt", {}).hitDps));
+
+    // Hare's Agility: never up standing still; moving while attacking, at its 5 stacks (ASSUMED).
+    const char* hare = "When exiting Stand Still, gains 1 stack of buff that lasts for 2s, up to 5 times. +14% additional damage "
+                       "dealt to enemies in proximity for each stack of buff. +8% Attack Speed";
+    CHECK(withLines({hare}).hitDps == Approx(strike.hitDps));
+    auto moving = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        nlohmann::json gloves = {{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) gloves["lines"].push_back(l);
+        build["items"].push_back(gloves);
+        build["config"]["flags_off"] = nlohmann::json::array({"standing still while attacking"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult still = moving({}), hared = moving({hare});
+    CHECK(hared.hitDps / hared.castsPerSecond == Approx(still.hitDps / still.castsPerSecond * 1.70));
+    CHECK(hared.castsPerSecond > still.castsPerSecond);
+
+    // Demolisher slates: Paralysis while casting a Demolisher skill (+15% damage taken), and +10% additional damage
+    // scaled by Paralysis Effect as Paralysis is.
+    const char* inflict = "Inflicts Paralysis on enemies within 15m when casting a Demolisher Skill";
+    const char* bonus = "Demolisher Skills deal +10% additional damage to Paralysis enemies. Bonuses to Paralysis are also applied to this bonus";
+    const double charge = skillWith("Savage Charge", {}).hitDps;
+    CHECK(skillWith("Savage Charge", {inflict}).hitDps == Approx(charge * 1.15));
+    CHECK(skillWith("Savage Charge", {inflict, bonus, "+100% Paralysis Effect"}).hitDps == Approx(charge * 1.30 * 1.20));
+    CHECK(skillWith("Test Strike", {inflict}).hitDps == Approx(strike.hitDps));
+
+    // Bitter Thunder (owner): up 5 s of a 10 s cooldown; Cooldown Recovery does not shorten it, Skill Duration lengthens it.
+    const char* thunder = "Bestows the surging power of lightning to the pact holder, granting +19% additional Lightning Damage "
+                          "and +20% additional Max Damage for 5s. Cooldown: 10s.";
+    const ParseResult bt = parseModLine(thunder);
+    REQUIRE(bt.ok);
+    CHECK(bt.mods.at(0).timedSeconds == 5.0);
+    CHECK(bt.mods.at(0).timedCooldown == 10.0);
+    const double spark = skillWith("Test Spark", {}).hitDps;
+    const double half = skillWith("Test Spark", {thunder}).hitDps;
+    CHECK(half > spark);
+    CHECK(skillWith("Test Spark", {thunder, "+100% Cooldown Recovery Speed"}).hitDps == Approx(half));
+    CHECK(skillWith("Test Spark", {thunder, "+100% Skill Duration"}).hitDps > half);
+
+    // Raging Warcry counts the Warcry's enemies; "Warcry is cast immediately" skips its cast animation.
+    const ParseResult raging = parseModLine("+4% Demolisher Charge Recovery Speed for each enemy affected, stacking up to 8 times");
+    REQUIRE(raging.mods.at(0).per);
+    CHECK(raging.mods.at(0).per->var == "enemies affected by warcry");
+    CHECK(parseModLine("Warcry is cast immediately").mods.at(0).stat == "WarcryInstant");
+    const ParseResult kitty = parseModLine("Immediately casts Warcry. +25% additional Warcry Skill Effect");
+    REQUIRE(kitty.mods.size() == 2);
+    CHECK(kitty.mods.at(1).stat == "WarcryEffect");
+    // "+1 Projectile Jump": the Jumps skills read, for Projectile skills (Horizontal ones for the Horizontal line).
+    const ParseResult jump = parseModLine("+1 Horizontal Projectile Jump");
+    CHECK(jump.mods.at(0).stat == "Jumps");
+    CHECK(jump.mods.at(0).requiredTags == (bit(SkillTag::Projectile) | bit(SkillTag::Horizontal)));
 }

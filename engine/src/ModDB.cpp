@@ -199,6 +199,7 @@ double ModDB::effectScale(const Mod& mod, const EvalContext& ctx) const {
                          : mod.effectStat == "EmpowerEffect" ? more({"EmpowerEffect"}, ectx)
                          : mod.effectStat == "FocusEffect"   ? more({"FocusEffect"}, ectx)
                          : mod.effectStat == "AuraEffect"    ? more({"AuraEffect"}, ectx)
+                         : mod.effectStat == "CurseEffect"   ? more({"CurseEffect"}, ectx)
                          : mod.effectStat == "HeatUpEffect"  ? more({"HeatUpEffect"}, ectx)
                          : mod.effectStat == "TideEffect"    ? more({"TideEffect"}, ectx)
                          : mod.effectStat == "NoGuardEffect" ? more({"NoGuardEffect"}, ectx)

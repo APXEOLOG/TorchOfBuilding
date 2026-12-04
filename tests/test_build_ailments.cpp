@@ -956,3 +956,36 @@ TEST_CASE("Sheet: ailment chances, DoT and ailment bonuses, Affliction, Reaping 
     REQUIRE(sheetRow(numbed, "Additional Numbed Effect"));
     CHECK(sheetRow(numbed, "Additional Numbed Effect")->value == "50%");
 }
+
+TEST_CASE("Coverage Set 3 (owner, 2026-12-04): Trauma rolls, ailment chance for attacks, Warlock, DoT taken by Cursed enemies") {
+    const char* base = "Adds 100 - 100 Base Trauma Damage";
+    const double plain = ailmentDps(withLines({base, "+100% Trauma chance"}), "trauma");
+    REQUIRE(plain > 0.0);
+    // Crossbow: "chance to deal double Trauma Damage" is x(1 + chance), capped at double.
+    CHECK(ailmentDps(withLines({base, "+100% Trauma chance", "+12% chance to deal double Trauma Damage"}), "trauma") ==
+          Approx(plain * 1.12));
+    CHECK(ailmentDps(withLines({base, "+100% Trauma chance", "+70% chance to deal double Trauma Damage",
+                                "+70% chance to deal double Trauma Damage"}), "trauma") == Approx(plain * 2.0));
+    // Shadowdancer: "+12% additional Trauma Damage dealt by Critical Strikes": averaged over the crit chance.
+    const SkillDpsResult onCrit = withLines({base, "+100% Trauma chance", "+12% additional Trauma Damage dealt by Critical Strikes"});
+    REQUIRE(onCrit.critChance > 0.0);
+    CHECK(ailmentDps(onCrit, "trauma") == Approx(plain * (1.0 + 0.12 * onCrit.critChance)));
+    // Musket: "+X% chance for Attacks to inflict Damaging Ailments" is that much Ignite, Wilt and Trauma chance for attacks.
+    CHECK(ailmentDps(withLines({base, "+50% chance for Attacks to inflict Damaging Ailments"}), "trauma") ==
+          Approx(ailmentDps(withLines({base, "+50% Trauma chance"}), "trauma")));
+    CHECK_FALSE(parseModLine("+15% chance for Attacks to inflict Damaging Ailments").mods.at(0).requiredTags == 0);
+    // Warlock: every +2% chance is +1% damage, past 100% too.
+    const char* warlock = "For every +2% Ignite, Wilt, and Trauma Chance, +1% Ignite, Wilt, and Trauma Damage respectively";
+    CHECK(ailmentDps(withLines({base, "+150% Trauma chance", warlock}), "trauma") ==
+          Approx(ailmentDps(withLines({base, "+150% Trauma chance", "+75% Trauma Damage"}), "trauma")));
+    // Entangled Pain: the enemy takes more DoT while cursed, as "+39% additional Damage Over Time" does for you.
+    auto cursed = [&](const char* line) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {base, "+100% Trauma chance", line}}});
+        build["config"]["flags"] = nlohmann::json::array({"cursed"});
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    const SkillDpsResult taken = cursed("+39% additional Damage Over Time taken by Cursed enemies");
+    CHECK(ailmentDps(taken, "trauma") == Approx(ailmentDps(cursed("+39% additional Damage Over Time"), "trauma")));
+    CHECK(taken.hitDps == Approx(withLines({base, "+100% Trauma chance"}).hitDps));
+}

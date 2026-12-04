@@ -672,14 +672,16 @@ bool SkillsEditor::traitLocked(int supportSlot) const {
     return supportSlot < static_cast<int>(supports.size()) && givenByOther(supports[supportSlot]);
 }
 
-SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json& traitData, QWidget* parent)
-    : QWidget(parent), skillData_(skillData), traitData_(traitData) {
-    for (auto it = skillData.begin(); it != skillData.end(); ++it) {
+// The skill and support names the slots and pickers offer.
+void SkillsEditor::collectSkillNames() {
+    for (auto it = skillData_.begin(); it != skillData_.end(); ++it) {
         const QString name = qs(it->value("name", it.key()));
         // Tartarus and Origin Tartarus skills belong to followers (the Tartarus mechanic), not heroes (owner).
         if (name.startsWith("Tartarus:") || name.startsWith("Origin Tartarus:")) continue;
         // A skill only an item grants (True Flame Immolation from Immolating World) is never picked (owner).
         if (it->contains("granted_by")) continue;
+        // Skills only Synthetic Troops and Spirit Magi use (owner, 2026-12-04; GameData marks them from minions.json).
+        if (it->value("minion_skill", false)) continue;
         // Skills traits place themselves: Vendetta, Youga's slot skills.
         if (placedByTrait(name)) continue;
         const auto tags = it->value("tags", nlohmann::json::array());
@@ -694,6 +696,11 @@ SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json
     activeNames_.sort();
     passiveNames_.sort();
     supportNames_.sort();
+}
+
+SkillsEditor::SkillsEditor(const nlohmann::json& skillData, const nlohmann::json& traitData, QWidget* parent)
+    : QWidget(parent), skillData_(skillData), traitData_(traitData) {
+    collectSkillNames();
 
     // As in game: the skill slots in a column on the left, and the selected skill on a board with its five
     // support slots around it.

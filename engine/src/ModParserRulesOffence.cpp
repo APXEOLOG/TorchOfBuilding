@@ -153,6 +153,8 @@ constexpr StatWords kAdditionalStats[] = {
     {"focus effect", "FocusEffect", ModType::Additional},
     // Precise: Disciplined's "The supported skill -17.9% additional Aura Effect": its own multiplier, as for Warcry.
     {"aura effect", "AuraEffect", ModType::Additional},
+    // Shackles of Malice: "+43% additional Curse Effect": its own multiplier on the curse's values (owner, 2026-12-04).
+    {"curse effect", "CurseEffect", ModType::Additional},
     // Judgment: "+25% additional Critical Strike Damage against Paralyzed enemies": a multiplier on the whole crit
     // multiplier (owner, 2026-10-31), the same as additional damage on Critical Strike.
     {"critical strike damage", "CritHitDamage", ModType::Additional},
@@ -293,6 +295,15 @@ TOB_NOINLINE void addSkillRules(std::vector<Rule>& r) {
     r.push_back(Rule{re(R"(^([+-]?\d+) jumps?(?: for the skill)?$)"),
                      [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
                          out.push_back(make("Jumps", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // "+1 Projectile Jump", "+1 Horizontal Projectile Jump(s)": the same Jumps for Projectile (Horizontal Projectile)
+    // skills. A Jump alone does nothing on one dummy, but skills that read the count gain from it (owner, 2026-12-04).
+    r.push_back(Rule{re(R"(^\+?(\d+) (horizontal )?projectile jumps?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("Jumps", ModType::Base, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Projectile) | (m[2].matched ? bit(SkillTag::Horizontal) : TagMask{0});
+                         out.push_back(std::move(mod));
                          return true;
                      }});
     // "+2 Penetration(s) for this skill": the times a Projectile passes through (nothing on one dummy), counted for
@@ -514,9 +525,51 @@ TOB_NOINLINE void addSkillRules(std::vector<Rule>& r) {
                      }});
 }
 
+// Set 3 (2026-12-04): the Elemental-to-Erosion Penetration share and the enemy's Damage Over Time taken.
+TOB_NOINLINE void addPenShareAndDotTakenRules(std::vector<Rule>& r) {
+    // Ronin: Falling Leaves: "-20% additional damage for Weapons": weapon (attack) hits only (owner, 2026-12-04).
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% additional damage for weapons$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("HitDamage", ModType::Additional, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Attack);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+    // "+20% Focus Blessing Effect", "-100% additional Tenacity Blessing, Agility Blessing, and Focus Blessing Effect"
+    // (a Prism), "+10% Blessing Effect" (every Blessing): CalcContext::blessingEffect. group = the Blessing.
+    r.push_back(Rule{re(std::string("^") + kNum + R"(% (additional )?((?:(?:tenacity|agility|focus)(?: blessing)?(?:, and |, | and ))*(?:tenacity|agility|focus) )?blessing effect$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         const std::string named = m[3].str();
+                         for (const char* type : {"tenacity", "agility", "focus"}) {
+                             if (!named.empty() && named.find(type) == std::string::npos) continue;
+                             Mod mod = make("BlessingEffect", m[2].matched ? ModType::Additional : ModType::Increased, std::stod(m[1].str()));
+                             if (!named.empty()) mod.group = type;
+                             out.push_back(std::move(mod));
+                             if (named.empty()) break;
+                         }
+                         return true;
+                     }});
+    // "(21-22)% of the Elemental Resistance Penetration of the supported skill is also applied to Erosion Resistance
+    // Penetration" (CalcContext::erosionPenFromElemental).
+    r.push_back(Rule{re(std::string("^") + kNum +
+                        R"(% of the elemental resistance penetration(?: of the supported skill|'s)? is also applied to erosion resistance penetration$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("ElementalPenToErosion", ModType::Base, std::stod(m[1].str())));
+                         return true;
+                     }});
+    // Entangled Pain: "+39% additional Damage Over Time taken by Cursed enemies" (read as "Cursed enemies ... taken"):
+    // an enemy debuff that multiplies every DoT the dummy takes (owner, 2026-12-04).
+    r.push_back(Rule{re(std::string("^(?:enemies (?:take )?|the target takes )") + kNum + R"(% additional damage over time(?: taken)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         out.push_back(make("DotDamageTaken", ModType::Additional, std::stod(m[1].str())));
+                         return true;
+                     }});
+}
+
 // Enemy debuffs, weapon and gear lines, attributes, Spell Burst, skill levels, granted buffs and skills, and the
 // single-stat lines of the tables above.
 TOB_NOINLINE void addDebuffAndStatRules(std::vector<Rule>& r) {
+    addPenShareAndDotTakenRules(r);
     // Enemy debuffs: "Cursed enemies +47.5% additional Cold Damage taken", "Enemies take +5% additional damage", "The
     // target takes +12% additional Spell Damage" (the enemy hit).
     r.push_back(Rule{re(std::string("^(?:enemies (?:take )?|the target takes )") + kNum + R"(% additional )" + kQual +

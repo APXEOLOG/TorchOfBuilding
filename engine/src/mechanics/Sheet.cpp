@@ -298,6 +298,8 @@ TOB_NOINLINE void CalcContext::fillSheet() {
     additionalRow(engineOnly, "Enemy damage taken", {"DamageTaken", "HitDamageTaken"}, typed);
     if (!db.contributions(ModType::Additional, {"CritDamageTaken"}, ctx).empty())
         additionalRow(engineOnly, "Enemy Critical Strike Damage taken", {"CritDamageTaken"}, typed);
+    if (!db.contributions(ModType::Additional, {"DotDamageTaken"}, ctx).empty())
+        additionalRow(engineOnly, "Enemy Damage over Time taken", {"DotDamageTaken"}, typed);
     if (flagSet("InflictFrostbite") || cfg.flag("frostbitten"))
         bonusRow(engineOnly, "Frostbite Effect", ModType::Increased, {"FrostbiteEffect"}, typed);
     sheetEngineOnly(w, engineOnly);

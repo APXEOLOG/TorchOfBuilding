@@ -1478,7 +1478,9 @@ void LoadContext::empowerUptime() {
                                                 }));
         // Its cast animation (owner, 2026-11-10): the card's Cast Speed with your Cast Speed (ASSUMED: as a spell's).
         double castSeconds = 0.0;
-        if (handCast && buff.cardCastSpeed > 0.0) {
+        // "Warcry is cast immediately" (Belt, Captain Kitty; owner, 2026-12-04): no cast animation for a Warcry.
+        const bool instant = buff.warcry && b.mods.flag("WarcryInstant", ctx);
+        if (handCast && !instant && buff.cardCastSpeed > 0.0) {
             const double speed = buff.cardCastSpeed * (1.0 + b.mods.sum(ModType::Increased, {"CastSpeed"}, ctx) / 100.0) * b.mods.more({"CastSpeed"}, ctx);
             if (speed > 0.0) castSeconds = 1.0 / speed;
         }
