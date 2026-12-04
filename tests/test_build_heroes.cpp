@@ -787,6 +787,31 @@ TEST_CASE("Seething Silhouette: the Berserk cycle and the Seething Spirit (owner
     }
 }
 
+// The Seething Spirit cannot cast Gale Slash: it needs movement, so only you cast it (owner, 2026-12-04). Its card has no
+// Mobility tag, so the same Melee Attack card under another name has a Spirit and under Gale Slash's has none.
+TEST_CASE("Seething Silhouette: the Seething Spirit never casts Gale Slash (owner, 2026-12-04)") {
+    GameData data = seethingSilhouetteData();
+    nlohmann::json gale = data.skills["Test Strike"];
+    gale["name"] = "Gale Slash";
+    data.skills["Gale Slash"] = gale;
+    auto rehan = [&](const char* main) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = main;
+        build["skills"]["active"][0]["name"] = main;
+        build["traits"] = {{"tree", "Seething_Silhouette"},
+                           {"nodes", {{{"name", "Seething Silhouette"}, {"level", 1}}, {{"name", "Fury's Onslaught"}, {"level", 1}}}}};
+        build["config"]["flags"] = {"always berserk"};
+        return calculateMainSkillDps(loadBuild(data, build));
+    };
+    const SkillDpsResult strike = rehan("Test Strike");
+    REQUIRE(strike.seethingSpirit);
+    CHECK(strike.seethingSpiritDps > 0.0);
+    const SkillDpsResult r = rehan("Gale Slash");
+    CHECK(!r.seethingSpirit);
+    CHECK(r.seethingSpiritDps == 0.0);
+    CHECK(r.dps > 0.0);
+}
+
 TEST_CASE("Vendetta's Sting: Leisurely Stroll, Endless Vendetta and the Phantom (owner, 2026-11-08)") {
     GameData data = attackData();
     data.skills["Vendetta"] = {{"name", "Vendetta"}, {"tags", {"Attack", "Melee", "Area"}}, {"stats", {{"Cast Speed", "1"}, {"Cooldown", "3 s"}}},

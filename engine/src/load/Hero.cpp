@@ -273,13 +273,14 @@ void LoadContext::rehansAnger() {
 // skill when that is a Melee Attack, not Mobility or Channeled (tlidb: "Non-Mobility and Non-Channeled Main Melee Attack
 // Skills"; owner: only the main skill), else nothing. It casts it as you would (your lines, its supports, your Attack Speed;
 // not a minion), with its own "Seething Spirit" lines, while Berserk. With Ritual of Offering you are Disarmed then,
-// and so is it: no Dual Wielding or Shield.
+// and so is it: no Dual Wielding or Shield. Nor Gale Slash (owner, 2026-12-04: it needs movement, so only you cast it),
+// which moves on all three of its parts but carries no Mobility tag; named alone, as no card line marks it.
 void LoadContext::seethingSpirit() {
     const EvalContext character{0, 0, &b.config, "", nullptr};
     if (!b.mods.flag("SeethingSpirit", character)) return;
     auto qualifies = [&](const std::string& name) {
         const nlohmann::json* card = name.empty() ? nullptr : data.skill(name);
-        if (!card) return false;
+        if (!card || name == "Gale Slash") return false;
         const TagMask tags = cardTags(*card);
         return (tags & bit(SkillTag::Melee)) && (tags & bit(SkillTag::Attack)) && !(tags & bit(SkillTag::Mobility)) &&
                !(tags & bit(SkillTag::Channeled));
