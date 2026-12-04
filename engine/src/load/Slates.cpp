@@ -70,7 +70,7 @@ void LoadContext::divinitySlates() {
                 b.lines.push_back({source, line, true, true, "inactive: Max Active Divinity 1 already applies"});
                 continue;
             }
-            lines.push_back(line);
+            if (!auraExtra(b, data, line, source)) lines.push_back(line);
         }
         addLines(b, lines, source);
         const double coreEffect = slate.value("core_talent_effect", 1.0);

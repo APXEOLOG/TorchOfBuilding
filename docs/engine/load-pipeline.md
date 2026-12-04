@@ -38,6 +38,9 @@ BuildState fields compared bit for bit, at 17 digits).
 4. `b` (BuildState) fields and LoadContext members one step writes and a later one reads are listed.
 5. Some steps load another build whole, with a LoadContext of its own: `specialAmmoSlots`, `coldPulseTrait`,
    `rehansAnger`, `mergingStream`, `focusStrikeSkills` and `spellBurstSkillUses`.
+6. Sealed Life is known only from the seals (Defence.cpp, after the whole load). When a "+X Skill Level" line counts it
+   ("for every 16% Life Sealed", Phantom) and Config "life sealed" does not set it, `loadBuild` loads the build twice:
+   the second time with the first load's Sealed Life in Config.
 
 ## The steps, in order
 "after X (a, b)": this step reads a, b, which X wrote last. Worked out from the code with a script; what the helpers

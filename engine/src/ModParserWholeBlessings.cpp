@@ -756,6 +756,20 @@ TOB_NOINLINE void addTheaShotgunAndRealmRules(std::vector<Rule>& r) {
 
 // Desecration, Life costs, Barrage waves, Cold Pulse, Frostbite Rating, Juggernaut, triggers, core talents and Fervor
 // Rating.
+// Mana taken on use (Fallen Starlight), for Mana consumed recently.
+TOB_NOINLINE void addManaConsumedRules(std::vector<Rule>& r) {
+    // Mana taken on use (GRosa2_Mana, 2026-12-04): Fallen Starlight's "Consumes 4% of current Mana when casting a Main
+    // Skill. Interval: 0.03s". It counts towards Mana consumed recently (Context.cpp, Rosa.cpp's Mana cycle); the interval
+    // (read before intervals are taken off, ModParserPreprocess.cpp) caps the uses it takes Mana on (group). ASSUMED: the main skill's casts are the ones counted.
+    r.push_back(Rule{re(R"(^consumes ([\d.]+)% of current mana (?:on skill use|when casting a main skill|when you use attack skills)(?: every ([\d.]+) ?s)?$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("ManaConsumedPerCast", ModType::Base, std::stod(m[1].str()));
+                         if (m[2].matched) mod.group = m[2].str();
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
+}
+
 TOB_NOINLINE void addDesecrationAndRatingRules(std::vector<Rule>& r) {
     // Desecration (Blasphemer): inflicted every 5 s, each time a third of the max, refreshing the duration, so it
     // builds to the max (owner).
@@ -1154,6 +1168,7 @@ void addBlessingLineRules(std::vector<Rule>& r) {
     addNumbedAndBlessingRules(r);
     addTheaShotgunAndRealmRules(r);
     addDesecrationAndRatingRules(r);
+    addManaConsumedRules(r);
 }
 
 } // namespace tob::parser

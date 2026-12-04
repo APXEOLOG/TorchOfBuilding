@@ -59,7 +59,7 @@ bool isModelledStat(std::string_view stat) {
         "AuraEffect", "CurseEffect", "FrostbiteEffect", "FrostbiteRating", "ColdInfiltrationEffect",
         "SpellAggressionEffect", "NightFeatherEffect", "SelvesEffect", "ParalysisEffect", "CrowdControlEffect", "AttackBlock", "SpellBlock", "MaxTangle", "TangleAttach", "FixedFervorRating", "WarcryMinEnemies", "WarcryEffect", "SpellBurstChargeOnCast", "HalveMaxSpellBurst", "CanActivateSpellBurst",
         "IllOmen", "IllOmenEfficiency", "IllOmenMinStacks", "IllOmenPerStack", "IllOmenExtraStackAt",
-        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "CondensedFrost", "BardSong", "TideEffect", "TideSource", "UnderseaBallad", "BardMinTwice", "ElectrifySource", "MaxElectrify", "FelineFigure", "FelineFigureNumbs", "FelineNumbedDuration", "FelineCharging", "FelineCanCrit", "NumbedOwnStacks", "ShadowNumbChance", "NumbedPerInterval", "HolyDomainSource", "ChargeCalling", "SelfDestructDamage", "FuelWarEvery", "IgnoreModuleCooldown", "MechanicalPartChance", "DesecrationOnBlessing", "SacrificialPawn", "MountainOfSins", "DepravityTrueDamage", "IncarnationLowLife", "EssentialSpeed", "DesperationStacks", "NoGuardSource", "NoGuardEffect", "NoGuardEffectSelf", "MurderousIntentRegen", "MurderousIntentRestoration", "NumbedFromAgility", "NumbedPerFocus", "ConsumesNumbed", "FelineCritNumbed", "CondensedFrostEffect", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "BarrageBaseWaves", "BarrageTotalWaves", "NoBarrageWaveBonus", "DropSpeedFromCastSpeed", "BarrageWavesTogether", "BarrageAllLastWave", "EruptionInterval", "EruptedFireBombs", "EruptionNoCastSpeed", "BlitzInterval", "BlitzDuration", "ShotgunWhileBlitz", "ProjectilesPerMultistrikeCount", "ProjectilesPerMultistrikeCountMax", "MultistrikeBuffDamage", "MultistrikeBuffAttackSpeed", "NoCastingAction", "DebuffsTakeEmpowerEffect", "SkillCooldownSet", "SkillCooldownAdd", "AttackSpeedFixed", "MaxAfflictionDotDamage", "ProjectileQuantityCap", "MagusDoubleCastChance", "MagusTripleCastChance", "MagusCastingCritDamage", "CritRetrigger", "CritDoublesProjectiles", "DoubleDamageDoublesProjectiles", "HaresAgilityStacks", "FinisherMaxMultistrike", "SweepingFuryRing", "MiraculousGain", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
+        "MaxSentryQuantity", "SentryLimit", "StalkerSource", "MaxStalkerStacks", "SpacetimeIllusion", "IllusionUnlimited", "CannotCastMainSkill", "IllusionCastFrequency", "IllusionFrequencyPerRecovery", "IllusionDamageFromCastSpeed", "IllusionDamagePerFrequency", "SpacetimeIllusionLimit", "SpacetimeIllusionDamage", "TwistedSpacetime", "TormentSource", "TurbulenceRecord", "TurbulenceRecordBonus", "Jumps", "LassoBolts", "SentryDemolisherInterval", "SentryUnbroken", "DetonationDamagePerChance", "MultistrikeInitialCount", "MultistrikeMaxCountChance", "MovementSpeedAttackDamageShare", "MovementSpeedAttackSpeedShare", "MaxDamageToDot", "TriggeredSkillInterval", "MainSkillTriggerInterval", "ColdPulseInterval", "ColdPulseFrostbiteInterval", "ColdPulseFrostbite", "FrostbiteRatingCap", "FrostbiteRatingPerAffliction", "CondensedFrost", "BardSong", "TideEffect", "TideSource", "UnderseaBallad", "BardMinTwice", "ElectrifySource", "MaxElectrify", "FelineFigure", "FelineFigureNumbs", "FelineNumbedDuration", "FelineCharging", "FelineCanCrit", "NumbedOwnStacks", "ShadowNumbChance", "NumbedPerInterval", "HolyDomainSource", "ChargeCalling", "SelfDestructDamage", "FuelWarEvery", "IgnoreModuleCooldown", "MechanicalPartChance", "DesecrationOnBlessing", "SacrificialPawn", "MountainOfSins", "DepravityTrueDamage", "IncarnationLowLife", "EssentialSpeed", "DesperationStacks", "NoGuardSource", "NoGuardEffect", "NoGuardEffectSelf", "MurderousIntentRegen", "MurderousIntentRestoration", "NumbedFromAgility", "NumbedPerFocus", "ConsumesNumbed", "FelineCritNumbed", "CondensedFrostEffect", "InflictWeaken", "InflictSlow", "InflictBlind", "InflictTaunt", "DormantEntanglement", "TangleOnMinions", "LosesFervor", "MinionAilmentBase", "MinionAilmentChance", "EnemyArmor", "DeemEnemyLowLife", "NonFullLifeIsLow", "SpellTangle", "MainStatDamageRatio", "BarrageWaveDamage", "BarrageExtraWaves", "BarrageBaseWaves", "BarrageTotalWaves", "NoBarrageWaveBonus", "DropSpeedFromCastSpeed", "BarrageWavesTogether", "BarrageAllLastWave", "EruptionInterval", "EruptedFireBombs", "EruptionNoCastSpeed", "BlitzInterval", "BlitzDuration", "ShotgunWhileBlitz", "ProjectilesPerMultistrikeCount", "ProjectilesPerMultistrikeCountMax", "MultistrikeBuffDamage", "MultistrikeBuffAttackSpeed", "NoCastingAction", "DebuffsTakeEmpowerEffect", "SkillCooldownSet", "SkillCooldownAdd", "AttackSpeedFixed", "MaxAfflictionDotDamage", "ProjectileQuantityCap", "MagusDoubleCastChance", "MagusTripleCastChance", "MagusCastingCritDamage", "CritRetrigger", "CritDoublesProjectiles", "DoubleDamageDoublesProjectiles", "HaresAgilityStacks", "FinisherMaxMultistrike", "SweepingFuryRing", "MiraculousGain", "WarcryDurationPerEnemy", "LifeConsumedPerCast", "LifeConsumedPerSecond", "ManaConsumedPerCast", "TormentOnReap", "TormentEffect", "BlurRatingPerSecond", "FixedBlurRating", "DoubleMaxWarcryStacks", "ErosionToDeterioration", "FocusSpeedMovementSpeedShare", "MovementSpeed", "SkillBuffMaxStacksBonus", "BaseProjectileQuantity", "SentriesPerCast", "SentryCastFrequency", "CastSpeedToSentryFrequency",
         "AttackSpeedToSentryFrequency", "SentrySpellBurst", "SentryMultistrike", "SentryMultistrikeLockout", "MultistrikeExtraDamage",
         "MaxFocusBlessing", "AddedDamageMin", "AddedDamageMax", "GrantSkill", "InflictFrostbite",
         "InflictColdInfiltration", "InflictDealtInfiltration", "OnlyDealDamage", "SpellHitResistanceCut", "EnemyResistanceIncrease", "IgnoreEnemyResistance", "IgnoreEnemyArmor", "OneMinionPerTroopSkill", "NonMainTroopEmptySlotDamage", "InflictFireInfiltration", "FireInfiltrationEffect", "InflictLightningInfiltration",
@@ -132,7 +132,7 @@ bool isModelledStat(std::string_view stat) {
         "ConsumesAmmo", "AutoReload", "MagazineCapacity", "ReloadTime", "ReloadQuantity", "ReloadSpeedFromSpeed", "ReloadSpeedPerProjectileSpeed",
         "ReloadQuantityPerProjectileSpeed", "MagazinePerQuantity", "SpecialAmmoChance", "SpecialAmmoChanceFromSpeed",
         "SpecialAmmoInOrder", "MagicShotChance", "MagicShotDuration", "MagicShotWholeMagazine", "MagicShotExtension",
-        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained", "BerserkTwiceMaxRage", "BerserkRagePerUse", "SeethingSpirit", "SeethingSpiritAlways", "DisarmedInBerserk", "SeethingSpiritDuration", "BerserkNoDrain", "SpiritCastRage", "DisarmedFor", "SelfDamageCurrentLife", "RagePerDamageTaken", "PassiveLifeRegain", "RagePerLifeConsumed", "NumbedLifeRestore", "AuraBuffPerStack", "AuraBuffMaxStacks", "AuraBuffDuration", "AuraBuffGain",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
+        "HeatUpGain", "BlankFiring", "VendettaNoCooldown", "VendettaPhantom", "PhantomDamage", "NoDualWieldSpeed", "NoDualWieldBlock", "EnergyShieldFixedZero", "RegainToRestoration", "LifeRegain", "ShieldRegain", "RegainInterval", "LifeRegainInterval", "ShieldRegainInterval", "VendettaExtraTrigger", "VendettaExcessDamage", "IncisiveSource", "IncisiveEffect", "IncisiveDuration", "VendettaArea", "VendettaAreaShare", "OverheatedReload", "HeatUpEffect", "HeatUpStartsMax", "OverheatedNoReload", "BurningRed", "RagePerMeleeUse", "RagePerChannelStack", "BerserkSource", "BerserkDrain", "BurstCooldown", "BerserkRageGain", "BurstRageCost", "BurstCritRage", "BurstCdrFromAttackSpeed", "BurstArea", "RageGained", "BerserkTwiceMaxRage", "BerserkRagePerUse", "SeethingSpirit", "SeethingSpiritAlways", "DisarmedInBerserk", "SeethingSpiritDuration", "BerserkNoDrain", "SpiritCastRage", "DisarmedFor", "SelfDamageCurrentLife", "RagePerDamageTaken", "PassiveLifeRegain", "RagePerLifeConsumed", "NumbedLifeRestore", "AuraBuffPerStack", "AuraBuffMaxStacks", "AuraBuffDuration", "AuraBuffGain",   // Focus skills' Focus Pts (their strikes, calculateMainSkillDps)
     };
     return kUsed.contains(stat);
 }
@@ -858,32 +858,46 @@ SkillDpsResult calculateFiring(const BuildState& build) {
         return m.per && (m.per->var == "wilt stacks" || m.per->var == "trauma stacks") && !build.config.var(m.per->var);
     });
     if (critBuffs.empty() && !numbOnCrit && !husk && !ailmentStacks) return r;
-    BuildState again = build;
-    for (const AilmentDps& a : r.ailments)
-        if (!build.config.var(a.name + " stacks")) again.config.vars[a.name + " stacks"] = a.stacks;
-    const double hits = r.castsPerSecond * r.hitsPerCast;
-    again.config.vars["crit chance"] = r.critChance;
-    again.config.vars["hits per second"] = hits;
-    again.config.vars["crit rolls per second"] = critRollsPerSecond(r);
-    again.config.vars["casts per second"] = r.castsPerSecond;
-    again.config.vars.try_emplace("mana consumed per second", r.manaConsumedPerSecond);
-    for (const std::string& a : r.enemyAilments) {   // Blessing sources on an Ignited / Numbed / Frostbitten enemy
-        const std::string flag = a == "Ignite" ? "ignited" : a == "Numbed" ? "numbed" : a == "Frostbite" ? "frostbitten" : "";
-        if (!flag.empty()) again.config.flags["first pass " + flag] = true;
+    // The next pass takes this one's rates. Rosa's Mercury cycle runs on the attack rate, which the cycle itself changes
+    // (Realm's Attack Speed): it repeats until the rate settles (within 0.5%, at most 4 passes; GRosa2_Mana 2026-12-04).
+    auto primed = [&](const SkillDpsResult& prev) {
+        BuildState again = build;
+        for (const AilmentDps& a : prev.ailments)
+            if (!build.config.var(a.name + " stacks")) again.config.vars[a.name + " stacks"] = a.stacks;
+        const double hits = prev.castsPerSecond * prev.hitsPerCast;
+        again.config.vars["crit chance"] = prev.critChance;
+        again.config.vars["hits per second"] = hits;
+        again.config.vars["crit rolls per second"] = critRollsPerSecond(prev);
+        again.config.vars["casts per second"] = prev.castsPerSecond;
+        again.config.vars.try_emplace("mana consumed per second", prev.manaConsumedPerSecond);
+        for (const std::string& a : prev.enemyAilments) {   // Blessing sources on an Ignited / Numbed / Frostbitten enemy
+            const std::string flag = a == "Ignite" ? "ignited" : a == "Numbed" ? "numbed" : a == "Frostbite" ? "frostbitten" : "";
+            if (!flag.empty()) again.config.flags["first pass " + flag] = true;
+        }
+        again.config.vars.try_emplace("shadow hits per second", prev.shadowHitsPerSecond);   // Thunder Spike: Numb
+        // Double Damage hits of the last 4 s, and Deterioration stacks inflicted over "Lasts for N s" (owner, 2026-11-03).
+        again.config.vars.try_emplace("double damage hits recently", hits * prev.doubleDamageChance * constants::kRecentlySeconds);
+        for (const Mod& m : build.mods.mods())
+            for (const Condition& c : m.conditions)
+                if (c.var.starts_with("deterioration stacks in ") && !build.config.var(c.var))
+                    again.config.vars[c.var] = prev.deteriorationStacksPerSecond * std::stod(c.var.substr(24));
+        return again;
+    };
+    SkillDpsResult first = r;
+    SkillDpsResult second = calculateOnce(primed(first));
+    const bool mercury = std::ranges::any_of(build.mods.mods(), [](const Mod& m) { return m.stat == "MysticMercurySource"; });
+    for (int pass = 0; mercury && pass < 2 && second.castsPerSecond > 0.0 &&
+                       std::abs(second.castsPerSecond - first.castsPerSecond) > 0.005 * second.castsPerSecond;
+         ++pass) {
+        first = second;
+        second = calculateOnce(primed(first));
     }
-    again.config.vars.try_emplace("shadow hits per second", r.shadowHitsPerSecond);   // Thunder Spike: Numb
-    // Double Damage hits of the last 4 s, and Deterioration stacks inflicted over "Lasts for N s" (owner, 2026-11-03).
-    again.config.vars.try_emplace("double damage hits recently", hits * r.doubleDamageChance * constants::kRecentlySeconds);
-    for (const Mod& m : build.mods.mods())
-        for (const Condition& c : m.conditions)
-            if (c.var.starts_with("deterioration stacks in ") && !build.config.var(c.var))
-                again.config.vars[c.var] = r.deteriorationStacksPerSecond * std::stod(c.var.substr(24));
-    SkillDpsResult second = calculateOnce(again);
+    const double hits = first.castsPerSecond * first.hitsPerCast;
     for (double secs : critBuffs)
         second.breakdown.add("Buffs", std::format("On Critical Strike for {:g} s: a crit lands within it {:.0f}% of the time "
                                                   "({:.1f}% crit, {:.2f} hits/s)", secs,
-                                                  (1.0 - std::pow(1.0 - r.critChance, hits * secs)) * 100.0,
-                                                  r.critChance * 100.0, hits));
+                                                  (1.0 - std::pow(1.0 - first.critChance, hits * secs)) * 100.0,
+                                                  first.critChance * 100.0, hits));
     return second;
 }
 

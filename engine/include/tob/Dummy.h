@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -99,8 +100,10 @@ struct DummyRun {
     std::vector<double> rolling5s;   // "Average DPS in 5s" at the end of each frame (30 a second)
     std::vector<double> frames;      // the damage landing in each frame
     // Current Life at the end of each frame, from full at the first hit; empty when Life holds steady (the engine models
-    // Life over time only for Seething Silhouette's Life swing; Mana and Energy Shield stay full).
+    // Life over time only for Seething Silhouette's Life swing; Energy Shield stays full).
     std::vector<double> life;
+    // Current Mana at the end of each frame, along Rosa's Mystic / Realm cycle (SkillDpsResult::manaCycle); empty otherwise.
+    std::vector<double> mana;
     // Run with the dummy's damage cap: the meter's figures never read over its 15T a second (owner, 2026-11-09), the
     // span row in a run's first seconds included (it divides by whole seconds, so it would read up to 30T there).
     bool capped = false;
@@ -109,6 +112,10 @@ struct DummyRun {
 
 // Current Life over a run of `seconds` from the first hit, a value a frame (empty when Life holds steady).
 std::vector<double> dummyLife(const SkillDpsResult& r, double seconds);
+// Current Mana over a run of `seconds` along Rosa's Mana cycle, a value a frame (empty without one). `into`: the frames
+// into the cycle the run starts at (the Mercury Pts row's roll); none: a Cold Start begins a Mystic phase, a Pre-buffed run
+// begins as Realm of Mercury does.
+std::vector<double> dummyMana(const SkillDpsResult& r, double seconds, bool coldStart, std::optional<std::size_t> into = {});
 
 // What the meter shows `frames` frames after the first hit (the run stopped there: "Stop recounting").
 struct DummyMeter {

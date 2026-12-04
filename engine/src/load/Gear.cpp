@@ -250,8 +250,6 @@ void LoadContext::wornGear() {
             } else {
                 expanded.push_back(l);
             }
-            // "<Aura> gains an additional effect: <line>": the Aura's line, added with its own when it is in use.
-            static const std::regex kAuraExtra(R"(^(.+?) gains an additional effect: (.+)$)", std::regex::icase);
             // "... when equipped in the right Ring slot" (Folklore of Locking Fingers): only in that slot. ASSUMED: Ring 1
             // is the left ring and Ring 2 the right (two plain "Ring" slots: the first is the left).
             static const std::regex kRingSide(R"(^(.+?) when equipped in the (left|right) ring slot$)", std::regex::icase);
@@ -274,12 +272,7 @@ void LoadContext::wornGear() {
                     lines.push_back(rm[1].str());
                     continue;
                 }
-                if (std::smatch am; std::regex_match(line, am, kAuraExtra) && data.skill(am[1].str())) {
-                    b.auraExtras.emplace(looseKey(am[1].str()), am[2].str());
-                    b.lines.push_back({source, line, true, false, "added to " + am[1].str() + "'s lines while it is in use"});
-                } else {
-                    lines.push_back(e);
-                }
+                if (!auraExtra(b, data, line, source)) lines.push_back(e);
             }
         }
         if (isWeaponSlot(slot)) loadWeaponItem(b, lines, slot, source);

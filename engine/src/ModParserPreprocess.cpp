@@ -295,6 +295,12 @@ std::vector<std::pair<Re, std::string>> skillAndRulingRewrites() {
         // Lucky and added damage "for you and your Minions": the player's part.
         {re(R"(^your and minions' damage gains lucky$)"), "lucky damage"},
         {re(R"(^adds ([\d.]+ - [\d.]+) (\w+) damage to your and your minions' attacks and spells$)"), "adds $1 $2 damage to attacks and spells"},
+        // Phantom: "For every 16% Life Sealed when at Full Mana, Main Skill's level +1" (loadBuild works out the Sealed Life
+        // for it before the main skill's level is read).
+        {re(R"(^for every ([\d.]+)% life sealed when at full mana, main skill's level \+(\d+)$)"),
+         "+$2 main skill level for every $1% life sealed when at full mana"},
+        // "+1 Mana per 6 Intelligence" (Arcanist, Goddess of Knowledge slate): Max Mana, as "+1 Max Mana per 6 Intelligence".
+        {re(R"(^([+-]?[\d.]+) (mana|life) (per|for every) ([\d.]+) (strength|dexterity|intelligence)$)"), "$1 max $2 $3 $4 $5"},
         // Hasten's "+10% Attack Speed, Cast Speed, and Movement Speed when having Hasten" (Movement Speed does nothing here).
         {re(R"(^\+?([\d.]+)% attack speed, cast speed,? and movement speed when having hasten$)"), "+$1% attack and cast speed when having hasten"},
         // Third time's a charm (core talent): "When you have Hasten, +7% Attack Speed and Cast Speed for every 3m of
@@ -473,6 +479,10 @@ TOB_NOINLINE void rewriteTriggerLines(std::string& s, ParseResult& result) {
     // use, owner 2026-10-30); read before the interval is taken off.
     static const Re kSentryDemolisher = re(R"(^gains demolisher charge when using sentry skills\. interval: ([\d.]+) ?s$)");
     s = rxReplace(s, kSentryDemolisher, "sentry demolisher interval $1");
+    // Fallen Starlight: "Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s": the interval caps the uses
+    // it takes Mana on (Mana consumed recently).
+    static const Re kManaEvery = re(R"(^(consumes [\d.]+% of current mana (?:on skill use|when casting a main skill|when you use attack skills))\. interval: ([\d.]+) ?s$)");
+    s = rxReplace(s, kManaEvery, "$1 every $2 s");
     // Activation Media whose interval is the trigger's rate (owner, 2026-11-22): Root Attack uses the skill every interval
     // (as Start and Root fire on theirs), Wind Rhythm on its cooldown; Critical Strike sends Instructions at most once an
     // interval. Read before the interval is taken off.

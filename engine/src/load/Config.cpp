@@ -173,6 +173,8 @@ void LoadContext::lifeAndManaStates() {
         b.config.flags.try_emplace("full energy shield", true);
         b.config.flags.try_emplace("low mana", 100.0 - d.sealedManaPercent < kLowPercent);
         b.config.flags.try_emplace("low energy shield", false);
+        // With no Max Energy Shield at all (No Loose Ends), "while you have no Energy Shield" holds.
+        if (d.maxEnergyShield <= 0.0) b.config.flags.try_emplace("no energy shield", true);
         // The enemy: at Low Life only with a line that deems it so (a trait's "deem this enemy to be at Low Life");
         // ASSUMED: the dummy is never at Full Life. "Low Life or Full Life" is either one.
         b.config.flags.try_emplace("enemy at low life", b.mods.flag("DeemEnemyLowLife", character) ||

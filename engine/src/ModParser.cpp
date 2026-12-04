@@ -269,6 +269,8 @@ const std::unordered_map<std::string, std::string>& flagLines() {
         {"non-main terra skill cannot deal damage", "NonMainTerraNoDamage"},
         // Utmost Devotion: skill costs take no Mana below 10% (Rosa.cpp mercuryCycle).
         {"the cost is fixed at 0 when mana is lower than 10%", "CostFreeBelowTenthMana"},
+        // No Loose Ends (core talent): Energy Shield is 0 whatever adds to it (Defence.cpp).
+        {"your max energy shield is fixed at 0", "EnergyShieldFixedZero"},
         // Immolating World: the max stack bonuses (not the base 4) of Tenacity also raise Focus.
         {"bonuses to max stacks of tenacity blessing also apply to focus blessing", "TenacityMaxBonusToFocus"},
         // Predicted Justice: Focus gets the bigger of Agility's and Tenacity's max stack bonuses as well.

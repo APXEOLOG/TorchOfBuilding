@@ -354,6 +354,7 @@ ChanceRun::ChanceRun(const DummyPlan& plan, std::size_t frames, std::mt19937_64&
         if (c.event == "mercury") {   // the cycle from a Mystic phase's start (Cold Start), or from a rolled point
             const std::vector<float>& cycle = plan.stages.back().skills.front().mercuryCycle;
             const auto into = plan.coldStart ? std::size_t{0} : static_cast<std::size_t>(roll_(rng_) * static_cast<double>(cycle.size()));
+            mercuryInto_ = into;   // the run's Mana follows the same cycle (dummyMana)
             for (std::size_t f = 0; f < frames; ++f) s.series.push_back(cycle[(f + into) % cycle.size()]);
             live_.push_back(std::move(s));
             continue;

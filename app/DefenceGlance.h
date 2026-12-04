@@ -17,6 +17,8 @@ public:
     void setDefences(const tob::Defences& d);
     // Current Life below its top (the Dummy tab's run): the hexagon drains from the top, under any seal. Negative: full.
     void setCurrentLife(double life);
+    // Current Mana below its top (the Dummy tab's run, Rosa's Mana cycle), the same way. Negative: full.
+    void setCurrentMana(double mana);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -28,6 +30,7 @@ protected:
 private:
     tob::Defences d_;
     double currentLife_ = -1.0;
+    double currentMana_ = -1.0;
     QTimer frame_;
     QElapsedTimer clock_;
 };

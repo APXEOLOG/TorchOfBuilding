@@ -582,6 +582,11 @@ void DummyPage::showMeter() {
     timeline_->setTracks(std::move(buffs), length, m.seconds);
     debuffs_->setTracks(std::move(debuffs), length, m.seconds);
     defences_->setCurrentLife(shownFrames_ > 0 && shownFrames_ <= run_.life.size() ? run_.life[shownFrames_ - 1] : -1.0);
+    defences_->setCurrentMana(shownMana());
+}
+
+double DummyPage::shownMana() const {
+    return shownFrames_ > 0 && shownFrames_ <= run_.mana.size() ? run_.mana[shownFrames_ - 1] : -1.0;
 }
 
 double DummyPage::shownLife() const {

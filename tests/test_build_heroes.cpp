@@ -2537,3 +2537,44 @@ TEST_CASE("Rosa's Utmost Devotion: Max Mercury Pts, Pts from Mana spent, costs, 
     CHECK(rosa({speed}, {{"realm of mercury uptime", 0.0}}).castsPerSecond ==
           Approx(rosa({}, {{"realm of mercury uptime", 0.0}}).castsPerSecond));
 }
+
+TEST_CASE("Rosa's Mana cycle: Mana consumed recently counts Mystic Mercury, and the costs with Utmost Devotion (owner, 2026-12-04)") {
+    const char* realm = "Upon reaching max Mercury Pts, Mystic Mercury becomes Realm of Mercury. Realm of Mercury consumes 30 Mercury "
+                        "Pts every second. When Mercury Pt is 0, Realm of Mercury becomes Mystic Mercury again";
+    const char* baptism = "Inside Realm of Mercury, selects the enemy with the highest rarity that took damage from you recently and "
+                          "records 20% of the non-Channeled Attack Elemental Hit Damage dealt to this enemy. Every 0.5 s, it casts "
+                          "Mercury Baptism on all enemies within it and gains 5 Mercury Pts";
+    const char* fromMana = "Mana can be consumed via methods other than Mystic Mercury. Gains 10% Mercury Pts for every 3000 Mana consumed";
+    const char* starlight = "Consumes 4% of current Mana when casting a Main Skill. Interval: 0.03s";
+    const ParseResult parsed = parseModLine(starlight);
+    REQUIRE(parsed.ok);
+    REQUIRE_FALSE(parsed.inert);
+    CHECK(parsed.mods[0].stat == "ManaConsumedPerCast");
+    CHECK(parsed.mods[0].value == 4.0);
+    CHECK(parsed.mods[0].group == "0.03");
+    auto rosa = [&](std::initializer_list<const char*> more) {
+        std::vector<const char*> lines = {"Adds 50 - 50 Lightning Damage", "Gains Mystic Mercury", realm, baptism,
+                                          "+5% Critical Strike Rating for every 900 Mana consumed recently"};
+        lines.insert(lines.end(), more);
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", lines}});
+        build["config"]["vars"] = {{"max mana", 2500.0}};
+        return calculateMainSkillDps(loadBuild(attackData(), build));
+    };
+    // Mystic Mercury alone (Unsullied Blade: nothing else consumes Mana): 10 attacks take the 2500 for the 100 Pts; Realm
+    // drains them at 20 a second.
+    const SkillDpsResult plain = rosa({});
+    const double cycle = 10.0 / plain.castsPerSecond + 5.0;
+    CHECK(plain.manaConsumedPerSecond == Approx(2500.0 / cycle).epsilon(0.03));
+    CHECK(rosa({starlight}).manaConsumedPerSecond == Approx(plain.manaConsumedPerSecond).epsilon(0.03));   // not without Utmost Devotion
+    // With Utmost Devotion the 4% of current Mana counts too, inside Realm as well (Realm restores 15% an attack).
+    const SkillDpsResult devoted = rosa({fromMana, starlight});
+    CHECK(devoted.manaConsumedPerSecond > 0.04 * 2500.0 * devoted.castsPerSecond * 0.9);
+    CHECK(devoted.critChance > plain.critChance);
+    // The Mana cycle for the Dummy: full at a Mystic phase's start, emptied by its attacks.
+    REQUIRE_FALSE(plain.manaCycle.empty());
+    CHECK(plain.manaCycle.front() == Approx(2500.0));
+    CHECK(*std::ranges::min_element(plain.manaCycle) < 100.0f);
+    CHECK(static_cast<double>(plain.manaCycle.size()) == Approx(cycle * 30.0).margin(2.0));
+    CHECK(plain.manaCycleRepeats);
+}
