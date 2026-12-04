@@ -317,6 +317,33 @@ void checkRepeatedRandomLines(const CraftData& data) {
               " lists, " + std::to_string(lines) + " lines)");
 }
 
+// Phantom (owner's report, 2026-12-04): tlidb's page also shows Despised Shadow and Frantic Shadow (a Shadow Strike
+// dagger) in cards with no header, and their lines were read as Phantom's. In game: +3 Intelligence, Max Mana, the Life
+// Sealed level, the random aura, % Max Mana; nothing else.
+void checkPhantom(const CraftData& data) {
+    const nlohmann::json phantom = {{"slot", "Amulet"}, {"name", "Phantom"},
+                                    {"craft", {{"kind", "legendary"}, {"legendary", {{"name", "Phantom"}}}}}};
+    CraftDialog dialog(data, "Amulet", phantom);
+    const QStringList board = dialog.legendaryBoardLines();
+    const std::string lines = dialog.item()["lines"].dump();
+    std::cout << "    Phantom: " << board.join(" / ").toStdString() << "\n";
+    check(board.size() == 5 && board[0].contains("Intelligence") && board[1].contains("Max Mana") &&
+              board[2].contains("Life Sealed") && board[3].contains("when at Full Mana") && board[4].contains("% Max Mana") &&
+              lines.find("Shadow") == std::string::npos && lines.find("gear") == std::string::npos,
+          "Phantom has its own four lines and +3 Intelligence, none of Despised or Frantic Shadow's");
+    // The board is built more than once while the Crafter opens; only the last "Legendary affix" heading shows (the
+    // owner's screenshot had an old one over the lines).
+    dialog.resize(1000, 900);
+    dialog.show();
+    for (int k = 0; k < 3; ++k) QApplication::processEvents();
+    int headings = 0;
+    for (const QLabel* l : dialog.findChildren<QLabel*>())
+        if (l->text() == "Legendary affix" && l->isVisible()) ++headings;
+    check(headings == 1, "the Crafter shows one Legendary affix heading (" + std::to_string(headings) + ")");
+    if (const char* shot = env("TOB_PHANTOM_SHOT")) dialog.grab().save(shot);   // dev: the Crafter on Phantom
+    dialog.hide();
+}
+
 // Omniscient Prototype (SS14) on Divine Body (base 3299), an INT Chest Armor no type page lists (owner's
 // report, 2026-12-03): it imports, and its gear type is found for the Crafter.
 void checkOmniscientPrototypeImport(const CraftData& data) {
@@ -492,6 +519,7 @@ void checkPrayerImport(const CraftData& data, const nlohmann::json& ids) {
           "an Oathkeeper saved with all three elements keeps its other rolls");
     checkPantheonsElegy(data);   // another legendary's random lines: three Dirges in the Crafter
     checkRepeatedRandomLines(data);
+    checkPhantom(data);
     checkOmniscientPrototypeImport(data);   // a legendary on a base no type page lists
     checkLegendaryTiers(data, ids);
 }
