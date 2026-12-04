@@ -1539,6 +1539,20 @@ TEST_CASE("Rosa's Realm of Mercury: uptime from the Pts cycle or Config, and Mer
                                                   "Lightning, it inflicts Lightning Infiltration. If the highest recorded "
                                                   "damage type is Cold, it inflicts Cold Infiltration"}, fullRealm).dps;
     CHECK(with == Approx(without * 1.13));
+
+    // Without Trinity it is the Elemental type the skill deals most of, after conversion: a Physical weapon attack all
+    // converted to Cold (Frost Spike; GRosa2's clip, 2026-11-24) takes Cold Infiltration, not Lightning.
+    const char* infiltration = "Mercury Baptism inflicts an Infiltration Effect of the same type as the highest recorded damage. If the "
+                               "highest recorded damage type is Fire, it inflicts Fire Infiltration. If the highest recorded damage "
+                               "type is Lightning, it inflicts Lightning Infiltration. If the highest recorded damage type is Cold, "
+                               "it inflicts Cold Infiltration";
+    const char* cold = "Converts 100% of Physical Damage to Cold Damage";
+    const double coldWithout = skillWith("Test Strike", {cold, "Gains Mystic Mercury", realm, baptism}, fullRealm).dps;
+    const SkillDpsResult coldWith = skillWith("Test Strike", {cold, "Gains Mystic Mercury", realm, baptism, infiltration}, fullRealm);
+    CHECK(coldWith.dps == Approx(coldWithout * 1.13));
+    // Unconverted Physical deals no Elemental damage: Lightning Infiltration, which its hits do not take.
+    CHECK(skillWith("Test Strike", {"Gains Mystic Mercury", realm, baptism, infiltration}, fullRealm).dps ==
+          Approx(skillWith("Test Strike", {"Gains Mystic Mercury", realm, baptism}, fullRealm).dps));
 }
 
 TEST_CASE("Rosa's Realm of Mercury: +2% per 10% Unsealed Max Mana follows the Mana held (owner, 2026-11-24)") {
