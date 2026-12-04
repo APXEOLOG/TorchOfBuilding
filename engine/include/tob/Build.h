@@ -42,6 +42,7 @@ struct MainSkill {
     bool clockworkCore = false;     // supported by Clockwork Core: hits are multiplied by Tangle count
     bool spellTangle = false;       // supported by Spell Tangle: cast as Tangles too, which sit on minions
     bool autoCast = false;          // cast by an Activation Medium (not Still Attack / Motionless), not by hand
+    bool neverByHand = false;       // its slot's "Cast by hand" box is off: only triggers cast it (owner, 2026-12-04)
     bool triggerCanBurst = false;   // its medium (Burst Activation) still lets it activate Spell Burst
     std::string medium;             // the Activation Medium it is slotted on, if any
 
@@ -357,6 +358,11 @@ struct BuildState {
     // Gemma's Cold Pulse (Frostbitten Heart): the build with Cold Pulse as the skill worked out, cast only by its
     // trigger; its DPS is added to the main skill's. Empty without the trait, and in Full DPS's other-skill passes.
     std::shared_ptr<const BuildState> coldPulse;
+    // A main skill not cast by hand with a Mobility skill that is (owner, 2026-12-04: a Rehan who only jumps with
+    // Groundshaker: Wrathful Vault and lets Banishment: Shadow Strike cast Frost Spike): the build with the Mobility skill
+    // as the skill worked out, cast by hand all the time; SkillDps casts the main skill only by the Mobility skill's
+    // triggers and adds both. Empty otherwise, and in other-skill passes.
+    std::shared_ptr<const BuildState> handMobility;
     // Rehan's Anger (owner, 2026-11-09): the build with Burst as the skill worked out, triggered by your hits while Berserk;
     // its DPS is added for Berserk's share of the time (SkillDps). Empty without the trait, and in other-skill passes.
     std::shared_ptr<const BuildState> burst;

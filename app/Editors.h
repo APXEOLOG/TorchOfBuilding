@@ -161,7 +161,7 @@ private:
     void openSkillPicker(const std::string& kind, int index);
     void openSupportPicker(int slot);
     void refreshAmmo();
-    void addSlotChecks(int i, QGridLayout* activeGrid);   // slot i's Full DPS box
+    void addSlotChecks(int i, QGridLayout* activeGrid);   // slot i's Full DPS and Hand Cast boxes
     void selectAmmo(int slot);   // -1: none (a skill or support slot is selected)
     void openAmmoPicker(int slot);
     nlohmann::json* ammoEntry(int slot);   // the slot's support entry in the build (made an object), or null
@@ -205,6 +205,8 @@ private:
     QCheckBox* passiveEnabled_[4];
     QSpinBox* activeLevel_[5];
     QCheckBox* activeFullDps_[5];   // "Include in full DPS"; the main skill (slot 1) always is
+    QSpinBox* activeRotation_[5];   // casts per rotation: "rotation_casts" (0 / "-": not in a rotation)
+    QCheckBox* activeHandCast_[5];  // "Hand Cast": off writes "hand_cast": false (only Media, Preparation or triggers cast it)
     QSpinBox* passiveLevel_[4];
     QCheckBox* passiveFullDps_[4];   // a Spirit Magus' damage in the full DPS; other passive skills deal none
     QSpinBox* supportLevel_[5];

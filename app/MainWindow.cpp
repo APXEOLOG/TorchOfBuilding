@@ -1823,23 +1823,33 @@ void MainWindow::calculateBuild() {
         SkillDpsResult result;
     };
     std::vector<Entry> entries;
-    auto addEntry = [&entries](const QString& label, double dps, const SkillDpsResult& result) {
+    // `share`: a skill in a hand-cast rotation counts for its share of the time (FullDpsPart::rotationShare), its Burst and
+    // Seething Spirit too.
+    auto addEntry = [&entries](const QString& label, double dps, const SkillDpsResult& result, double share = 1.0) {
         entries.push_back({label, dps, result});
         // Burst (Anger) and the Seething Spirit (Seething Silhouette): skills of their own (owner, 2026-11-09).
         const std::size_t at = entries.size() - 1;
         for (const auto& [name, extra] : {std::pair{"Burst", result.burst}, std::pair{"Seething Spirit", result.seethingSpirit}})
             if (extra) {
-                entries[at].dps -= extra->dps;
+                entries[at].dps -= extra->dps * share;
                 const QString casts = extra == result.seethingSpirit && !result.seethingSpiritSkill.empty()
                                           ? QString(": %1").arg(QString::fromStdString(result.seethingSpiritSkill))
                                           : QString();
                 entries.push_back({QString("%1%2 (Berserk %3% of the time)").arg(name, casts).arg(result.berserkUptime * 100.0, 0, 'f', 0),
-                                   extra->dps, *extra});
+                                   extra->dps * share, *extra});
             }
     };
     if (full.parts.empty()) addEntry(QString::fromStdString(state_.main.name), r.dps, r);
-    for (const FullDpsPart& part : full.parts)
-        addEntry(QString::fromStdString(part.skill) + (part.main ? " (main skill)" : ""), part.dps, part.result);
+    for (const FullDpsPart& part : full.parts) {
+        QString label = QString::fromStdString(part.skill) + (part.main ? " (main skill)" : "");
+        if (part.rotationCasts > 0.0)
+            label += QString(" (%1 a rotation, %2% of the time)").arg(part.rotationCasts).arg(part.rotationShare * 100.0, 0, 'f', 0);
+        else if (part.rotationShare <= 0.0)
+            label += " (cast all the time: counted with the main skill)";
+        else if (part.rotationShare < 1.0)
+            label += " (Mobility skill, once every 4 s)";
+        addEntry(label, part.dps, part.result, part.rotationShare);
+    }
     const bool withOthers = entries.size() > 1;
     headlineDps_ = withOthers && !full.parts.empty() ? full.dps : r.dps;
     if (withOthers) {

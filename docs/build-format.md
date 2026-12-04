@@ -153,6 +153,17 @@ Any other top-level field is carried along untouched (§14).
   shows the engine's numbers can tell a read value from a default with it. Skill and support levels so far.
 - **Other skill fields:** `enabled` (passives), `granted_by` (the item that grants the skill), and
   `module_affixes` (Synthetic Troop Modules: affix names from `module_affixes.json`).
+- **`hand_cast: false`** (active slots; the Skills tab's "Hand Cast" box, absent when on): you never cast the skill
+  yourself. An Activation Medium, Preparation or a trigger still can, so a hand-cast Empower, Warcry, Elixir or curse
+  gives nothing, and its debuffs stay off the dummy. On the main skill only its triggers cast it; with a Mobility
+  skill that is cast by hand, you cast that one all the time and each cast triggers what it triggers (Banishment:
+  Shadow Strike's 2 casts of the main Shadow Strike skill), and its DPS is added.
+- **`rotation_casts`** (active slots; the Skills tab's "Rotation" number, absent when "-"): the skill's casts in one
+  round of a hand-cast rotation. The Full DPS skills cast by hand with it set (two or more) share your time: each
+  one's share is its casts x its seconds per cast over the round's, and its DPS in Full DPS is scaled by it
+  (`FullDpsPart::rotationShare`). Skills without it stay at their full rate, except a hand-cast Mobility skill
+  ticked for Full DPS: it is used the "recently" way, once every 4 s (Girth's Thunder Spike with Rumbling Thunder),
+  or, when the main skill's Hand Cast is off, all the time and counted with the main skill (share 0 here).
 
 **Supports**
 - `supports` has 5 slots: `{name}` or `null`.

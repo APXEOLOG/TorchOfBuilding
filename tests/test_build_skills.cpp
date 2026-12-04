@@ -906,6 +906,55 @@ TEST_CASE("Mobility Skills: cast every 4 s for their effects, the cast time take
     CHECK(calculateMainSkillDps(state).hitDps == Approx(calculateMainSkillDps(loadBuild(attackData(), alone)).hitDps));
 }
 
+TEST_CASE("Hand Cast box off: the main skill only by triggers, a Mobility skill cast by hand all the time (owner, 2026-12-04)") {
+    // A Rehan jumping with Groundshaker: Wrathful Vault and Banishment: Shadow Strike casting Frost Spike: the main
+    // skill's slot not cast by hand, the Mobility skill cast all the time at its own rate, each cast triggering 2 casts.
+    const char* buff = "+5% additional Shadow Strike Skill Damage for 4s after casting an Attack Mobility Skill";
+    const char* triggers = "Triggers the Main Shadow Strike Skill 2 time(s) when casting an Attack Mobility Skill";
+    auto build = [&](bool byHand, bool leap) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Test Spike";
+        b["skills"]["active"][0]["name"] = "Test Spike";
+        if (!byHand) b["skills"]["active"][0]["hand_cast"] = false;
+        if (leap) b["skills"]["active"].push_back({{"name", "Test Leap"}});
+        b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {buff, triggers}}});
+        return b;
+    };
+    const SkillDpsResult spike = calculateMainSkillDps(loadBuild(attackData(), build(true, false)));
+    nlohmann::json leapMain = build(true, true);
+    leapMain["skills"]["main"] = "Test Leap";
+    leapMain["skills"]["real_main"] = "Test Spike";
+    const SkillDpsResult leap = calculateMainSkillDps(loadBuild(attackData(), leapMain));
+    REQUIRE(leap.castsPerSecond > 0.0);
+    const BuildState state = loadBuild(attackData(), build(false, true));
+    REQUIRE(state.handMobility);
+    CHECK(state.main.neverByHand);
+    const SkillDpsResult r = calculateMainSkillDps(state);
+    CHECK(r.castsPerSecond == Approx(2.0 * leap.castsPerSecond));
+    CHECK(r.hitDps == Approx(spike.hitDps / spike.castsPerSecond * 2.0 * leap.castsPerSecond * 1.05));
+    CHECK(r.handMobilityDps == Approx(leap.dps));
+    CHECK(r.dps == Approx(r.hitDps + leap.dps));
+    // With no Mobility skill nothing casts it.
+    const BuildState alone = loadBuild(attackData(), build(false, false));
+    CHECK_FALSE(alone.handMobility);
+    CHECK(calculateMainSkillDps(alone).dps == 0.0);
+}
+
+TEST_CASE("Hand Cast box off: a hand-cast Empower's buff is off, one on an Activation Medium stays (owner, 2026-12-04)") {
+    nlohmann::json build = attackBuild(false, false);
+    build["skills"]["main"] = "Test Shot";
+    build["skills"]["active"] = nlohmann::json::array({{{"name", "Test Shot"}}});
+    const double plain = calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    build["skills"]["active"].push_back({{"name", "Test Aim"}});
+    build["config"]["vars"]["test aim uptime"] = 1.0;
+    const double aimed = calculateMainSkillDps(loadBuild(attackData(), build)).dps;
+    REQUIRE(aimed != Approx(plain));
+    build["skills"]["active"][1]["hand_cast"] = false;
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(plain));
+    build["skills"]["active"][1]["supports"] = {{{"name", "Activation Medium: Start"}}};
+    CHECK(calculateMainSkillDps(loadBuild(attackData(), build)).dps == Approx(aimed));
+}
+
 TEST_CASE("Terra eruptions hit every interval, shortened by plain Cast Speed") {
     const SkillDpsResult star = skillWith("Test Star", {});
     CHECK(star.castsPerSecond == Approx(1 / 0.8));

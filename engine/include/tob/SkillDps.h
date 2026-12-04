@@ -233,6 +233,7 @@ struct SkillDpsResult {
     bool ownNumbLightningOnly = true;   // their time-average (what the calculation used) and the max
     double turbulenceDps = 0.0; // Youga's Spacetime Turbulence: the recorded share of DoT and Reaping, as True Damage
     double coldPulseDps = 0.0;  // Gemma's Cold Pulse (Frostbitten Heart): its own hits, in dps
+    double handMobilityDps = 0.0;   // Config "cast only the mobility skill": the Mobility skill's own hits, in dps (dps includes them)
     // Rehan's Anger: Burst's DPS (for Berserk's share of the time, in dps), its cooldown (s) and Bursts a second while
     // Berserk; Max Rage, the build-up to it (s), Berserk's length (s; 0 when it never ends) and its share of the time.
     double burstDps = 0.0, burstCooldown = 0.0, burstsPerSecond = 0.0;
@@ -395,6 +396,10 @@ struct FullDpsPart {
     double dps = 0.0;
     bool main = false;
     SkillDpsResult result;   // the skill's whole calculation (sheet, breakdown) as the main skill
+    // Two or more parts cast by hand with "rotation_casts" set share your time by the rotation's casts (owner,
+    // 2026-12-04): this part's share of the time; dps is result.dps x share. 1 when it is not in a rotation.
+    double rotationShare = 1.0;
+    double rotationCasts = 0.0;   // its casts in the rotation (0: not in one)
 };
 struct FullDpsResult {
     double dps = 0.0;

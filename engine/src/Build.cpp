@@ -248,6 +248,7 @@ void load::LoadContext::run() {
     activeSkillCards();   // Skills.cpp
     mainSkillTags();   // Skills.cpp
     intervalMedium();   // Skills.cpp
+    handMobilitySkill();   // Skills.cpp
     alternateSpacetime();   // Hero.cpp
     elixirSkills();   // Skills.cpp
     passiveSkills();   // Skills.cpp

@@ -1327,7 +1327,35 @@ TOB_NOINLINE static SkillDpsResult commandTimeline(const BuildState& build, Skil
     return r;
 }
 
+static SkillDpsResult mainSkillDpsCycled(const BuildState& build);
+
+// The main skill not cast by hand, a Mobility skill that is (LoadContext::handMobilitySkill; owner, 2026-12-04): you cast
+// the Mobility skill all the time, at its own rate, and its casts trigger the main skill ("Triggers the Main Shadow Strike
+// Skill 2 time(s) when casting an Attack Mobility Skill": CalcContext::triggeredMainCasts); both skills' DPS. ASSUMED: each
+// jump is one cast at the skill's own attack rate; the Mobility skill is worked out as a Full DPS part is (Berserk's cycle
+// is the main skill's only).
+static SkillDpsResult handMobilityDps(const BuildState& build) {
+    const SkillDpsResult jumps = calculateMainSkillDps(*build.handMobility);
+    BuildState main = build;
+    main.handMobility.reset();
+    main.config.vars["mobility casts per second"] = jumps.castsPerSecond;
+    main.config.flags["used mobility skill recently"] = true;
+    main.config.vars.try_emplace("mobility skills cast recently", jumps.castsPerSecond * constants::kRecentlySeconds);
+    SkillDpsResult r = mainSkillDpsCycled(main);
+    r.handMobilityDps = jumps.dps;
+    r.dps += jumps.dps;
+    r.uncappedDps += jumps.dps;
+    r.breakdown.add("DPS", std::format("{} cast by hand all the time: {:.3g} casts a second, {:.4g} DPS (added)", build.mobility->name,
+                                       jumps.castsPerSecond, jumps.dps));
+    return r;
+}
+
 SkillDpsResult calculateMainSkillDps(const BuildState& build) {
+    if (build.handMobility) return handMobilityDps(build);
+    return mainSkillDpsCycled(build);
+}
+
+static SkillDpsResult mainSkillDpsCycled(const BuildState& build) {
     if (!build.berserkCycle) return commandTimeline(build, mainSkillDpsOnce(build));
     CycleLife life;
     SkillDpsResult r = berserkCycle(build, life);
@@ -1917,6 +1945,75 @@ static void pooledMediumEvents(const GameData& data, const nlohmann::json& build
     }
 }
 
+// Skills you cast by hand in a rotation share your time (owner, 2026-12-04): the Full DPS parts whose slot sets
+// "rotation_casts" (the Skills tab's "Casts per rotation"), cast by hand (Hand Cast box on, not on an Activation Medium
+// or a trigger), two or more of them. A part's share of the time is its casts x its seconds per cast (1 / its casts a
+// second) over the round's; its DPS is scaled by it. Other parts stay at their full rate, as before, except a hand-cast
+// Mobility skill (below). ASSUMED: a cast takes 1 / casts a second (triggered extra casts shorten it); one skill's debuffs
+// on the dummy are not scaled by the other's share.
+static void rotationShares(const GameData& data, const nlohmann::json& build, FullDpsResult& out) {
+    if (out.parts.size() < 2) return;
+    const nlohmann::json skills = build.value("skills", nlohmann::json::object());
+    auto slotOf = [&](const std::string& name) -> nlohmann::json {
+        for (const auto& slot : skills.value("active", nlohmann::json::array()))
+            if (slot.is_object() && slot.value("name", "") == name) return slot;
+        return nlohmann::json::object();
+    };
+    std::vector<std::size_t> byHand;
+    for (std::size_t i = 0; i < out.parts.size(); ++i) {
+        const FullDpsPart& p = out.parts[i];
+        const nlohmann::json slot = slotOf(p.skill);
+        if (!slot.value("hand_cast", true) || slot.value("rotation_casts", 0.0) <= 0.0 || p.result.castsPerSecond <= 0.0) continue;
+        nlohmann::json one = build;
+        one["skills"]["main"] = p.skill;
+        if (!p.main) one["skills"]["real_main"] = skills.value("main", "");
+        const BuildState state = loadBuild(data, one);
+        if (state.main.autoCast || state.config.var("triggered casts per second")) continue;
+        byHand.push_back(i);
+    }
+    // A Mobility skill you cast by hand beside the main skill, in no rotation (owner, 2026-12-04: Girth's Thunder Spike
+    // with Rumbling Thunder): used as Mobility skills are, once every 4 s ("recently"), not all the time. ASSUMED: its
+    // DPS is its full-rate DPS x (1 cast every 4 s / its casts a second); the main skill keeps its time.
+    for (FullDpsPart& p : out.parts) {
+        if (p.main || p.result.castsPerSecond <= 0.0) continue;
+        const nlohmann::json slot = slotOf(p.skill);
+        if (!slot.value("hand_cast", true) || slot.value("rotation_casts", 0.0) > 0.0) continue;
+        nlohmann::json one = build;
+        one["skills"]["main"] = p.skill;
+        one["skills"]["real_main"] = skills.value("main", "");
+        const BuildState state = loadBuild(data, one);
+        if (!(state.main.tags & bit(SkillTag::Mobility)) || state.main.autoCast || state.config.var("triggered casts per second"))
+            continue;
+        // The main skill not cast by hand (the Wrathful Vault build): you cast this one all the time, and the main skill's
+        // result already holds its DPS (handMobilityDps), so it adds nothing here.
+        const FullDpsPart& mainPart = out.parts.front();
+        if (mainPart.main && mainPart.result.handMobilityDps > 0.0) {
+            p.rotationShare = 0.0;
+            p.dps = 0.0;
+            continue;
+        }
+        p.rotationShare = std::min(1.0, 1.0 / (constants::kRecentlySeconds * p.result.castsPerSecond));
+        p.dps = p.result.dps * p.rotationShare;
+    }
+    out.dps = 0.0;
+    for (const FullDpsPart& p : out.parts) out.dps += p.dps;
+    if (byHand.size() < 2) return;
+    double round = 0.0;
+    for (std::size_t i : byHand) {
+        FullDpsPart& p = out.parts[i];
+        p.rotationCasts = slotOf(p.skill).value("rotation_casts", 0.0);
+        round += p.rotationCasts / p.result.castsPerSecond;
+    }
+    if (round <= 0.0) return;
+    out.dps = 0.0;
+    for (std::size_t i : byHand) {
+        FullDpsPart& p = out.parts[i];
+        p.rotationShare = p.rotationCasts / p.result.castsPerSecond / round;
+        p.dps = p.result.dps * p.rotationShare;
+    }
+    for (const FullDpsPart& p : out.parts) out.dps += p.dps;
+}
+
 FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build, const SkillDpsResult* mainResult) {
     FullDpsResult out;
     const nlohmann::json skills = build.value("skills", nlohmann::json::object());
@@ -1947,6 +2044,7 @@ FullDpsResult calculateFullDps(const GameData& data, const nlohmann::json& build
         out.parts.push_back({name, result.dps, false, std::move(result)});
     }
     pooledMediumEvents(data, build, out);
+    rotationShares(data, build, out);
     return out;
 }
 

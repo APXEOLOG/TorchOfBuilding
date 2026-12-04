@@ -275,6 +275,17 @@ int reportBuild(const std::string& dataDir, const std::string& buildFile, const 
     std::cout << "Main skill DPS: " << r.dps << " (hits " << r.hitDps << ", casts/s " << r.castsPerSecond << ", hits/cast "
               << r.hitsPerCast << ", Tangles " << r.tangles << ", crit " << r.critChance << " x" << r.critMultiplier
               << ", reaping " << r.reapingDps << ", deterioration " << r.deteriorationDps << ", ill omen " << r.illOmenDps << ")\n";
+    // Full DPS, when skills are ticked for it: each part with its share of the time (rotation, Mobility once every 4 s).
+    {
+        std::ifstream in(buildFile);
+        const nlohmann::json json = nlohmann::json::parse(in);
+        const tob::FullDpsResult full = tob::calculateFullDps(data, json, &r);
+        if (full.parts.size() > 1) {
+            std::cout << "Full DPS: " << full.dps << "\n";
+            for (const tob::FullDpsPart& p : full.parts)
+                std::cout << "  " << p.skill << ": " << p.dps << " (" << p.result.dps << " at its full rate, x" << p.rotationShare << ")\n";
+        }
+    }
     const tob::Defences& d = r.defences;
     std::cout << "Defences: Life " << d.maxLife << " (sealed " << d.sealedLifePercent << "%), Mana " << d.maxMana
               << " (sealed " << d.sealedManaPercent << "%), Energy Shield " << d.maxEnergyShield << "\n";

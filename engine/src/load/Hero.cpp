@@ -256,6 +256,8 @@ void LoadContext::rehansAnger() {
                     std::ranges::find(others, name) == others.end())
                     others.push_back(name);
             }
+            // Cast only the Mobility skill (handMobilitySkill): its hits fill Rage and trigger Burst as any Attack you use.
+            if (b.handMobility && (b.mobility->tags & bit(SkillTag::Attack)) && std::ranges::find(others, b.mobility->name) == others.end()) others.push_back(b.mobility->name);
             for (const std::string& name : others) {
                 nlohmann::json other = build;
                 other["skills"] = skills;
@@ -292,6 +294,9 @@ void LoadContext::seethingSpirit() {
     spirit["skills"] = skills;
     spirit["skills"]["main"] = cast;
     spirit["skills"]["real_main"] = mainName;
+    // The "Hand Cast" box is yours: the Spirit casts the skill whether you do or not (ASSUMED, owner 2026-12-04 to test).
+    for (auto& slot : spirit["skills"]["active"])
+        if (slot.is_object()) slot.erase("hand_cast");
     auto state = std::make_shared<BuildState>(loadBuild(data, spirit));
     state->config.flags["seething spirit"] = true;
     state->config.flags["berserk"] = true;

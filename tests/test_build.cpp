@@ -253,6 +253,22 @@ TEST_CASE("Full DPS: the main skill plus the active skills marked to be included
     CHECK(both.dps == Approx(main + other));
     CHECK(buildDps(gameData(), b) == Approx(main + other));
 
+    // A hand-cast rotation (owner, 2026-12-04): 3 casts of the main skill, then 1 of Ice Lances. Each part's share of the
+    // time is its casts x its seconds per cast over the round's; one with no rotation casts stays at its full rate.
+    {
+        nlohmann::json rot = b;
+        rot["skills"]["active"][0]["rotation_casts"] = 3;
+        rot["skills"]["active"][2]["rotation_casts"] = 1;
+        const FullDpsResult r = calculateFullDps(gameData(), rot);
+        REQUIRE(r.parts.size() == 2);
+        const double t0 = 3.0 / both.parts[0].result.castsPerSecond, t1 = 1.0 / both.parts[1].result.castsPerSecond;
+        CHECK(r.parts[0].rotationShare == Approx(t0 / (t0 + t1)));
+        CHECK(r.parts[1].rotationShare == Approx(t1 / (t0 + t1)));
+        CHECK(r.dps == Approx(main * t0 / (t0 + t1) + other * t1 / (t0 + t1)));
+        rot["skills"]["active"][2].erase("rotation_casts");
+        CHECK(calculateFullDps(gameData(), rot).dps == Approx(main + other));
+    }
+
     // "Main Skill" lines stay with the build's main skill (owner, 2026-11-01): the included skill gets neither the
     // level nor the support, while the main skill (worked out as itself) does.
     nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"},

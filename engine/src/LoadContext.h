@@ -140,6 +140,7 @@ struct LoadContext {
     void spellBurstSkillUses();
     void fullDpsNumbed();
     void intervalMedium();
+    void handMobilitySkill();
     void stillAttackWillpower(nlohmann::json& supports);
     void instructions();
     EmpowerBuff readEmpower(const nlohmann::json& card, int level, const std::string& name, TagMask tags);

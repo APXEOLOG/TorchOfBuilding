@@ -185,7 +185,9 @@ SupportFit fitFromGameRule(const nlohmann::json& skillCard, const nlohmann::json
 
 TagChange supportTagChange(const nlohmann::json& supportCard) {
     TagChange change;
-    static const std::regex kHas(R"(^the supported skill (?:now has|has|gains) the ([a-z ,-]+?) tags?\.?$)");
+    // Thunder Spike: Rumbling Thunder says "This skill gains the Mobility tag. Charges forward ...": on a support for one
+    // skill, "this skill" is the supported one.
+    static const std::regex kHas(R"(^(?:the supported skill|this skill) (?:now has|has|gains) the ([a-z ,-]+?) tags?\.?$)");
     static const std::regex kBecomes(R"(^the supported skill becomes an? (empower|channeled) skill\b.*$)");
     static const std::regex kRemoves(R"(^removes the ([a-z -]+?) tag from the supported skill\b.*$)");
     auto tagsIn = [](std::string list) {

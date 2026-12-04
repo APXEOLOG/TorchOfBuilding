@@ -91,7 +91,10 @@ void CalcContext::mobilitySkills() {
         const bool byHand = mainCastByHand();
         if (byHand) loopShare = std::max(0.0, loopShare - castTime / mobilityInterval);
         if (attack) cfg.flags["used attack mobility skill recently"] = true;
-        r.breakdown.add("Speed", std::format("{} cast every {:g} s for its effects: {:.3f} s each, the main skill keeps "
+        // Cast by hand all the time, the main skill never (SkillDps handMobilityDps): its own rate, said there.
+        if (const double jumps = cfg.varOr("mobility casts per second", 0.0); s.neverByHand && jumps > 0.0)
+            mobilityInterval = 1.0 / jumps;
+        else r.breakdown.add("Speed", std::format("{} cast every {:g} s for its effects: {:.3f} s each, the main skill keeps "
                                              "{:.1f}% of the time{}", m.name, mobilityInterval, castTime, loopShare * 100.0,
                                              byHand ? "" : " (the main skill is not cast by hand)"));
     }
@@ -124,6 +127,8 @@ void CalcContext::castRate() {
     castInc = db.sum(ModType::Increased, {"CastSpeed", "Speed"}, ctx);
     castMore = db.more({"CastSpeed", "Speed"}, ctx);
     r.castsPerSecond = std::min(kMaxActionsPerSecond, s.baseCastSpeed * (1.0 + castInc / 100.0) * castMore) * loopShare;
+    // Not cast by hand (its slot's box): only triggers cast it (triggeredCasts).
+    if (s.neverByHand) r.castsPerSecond = 0.0;
     if (s.tags & bit(SkillTag::Spell)) bardSong((1.0 + castInc / 100.0) * castMore * loopShare);
     // Scorching Beam's Fire Explosion comes once per trip to max (owner): "for every explosion ... recently" counts
     // those of the last 4 s.
@@ -187,6 +192,15 @@ double CalcContext::triggeredMainCasts(bool note) {
         if (m.stat == "MainSkillTriggerInterval" && m.value > 0.0 && db.applies(m, ctx)) triggered += 1.0 / m.value;
     if (note && triggered > 0.0)
         r.breakdown.add("Speed", std::format("{:.3g} triggered casts a second on top of {:.3g} of your own", triggered, r.castsPerSecond));
+    // Not cast by hand, with a Mobility skill that is (SkillDps handMobilityDps sets its casts a second): "Triggers the Main
+    // Shadow Strike Skill 2 time(s) when casting an Attack Mobility Skill" on each of them.
+    if (const double jumps = cfg.varOr("mobility casts per second", 0.0); s.neverByHand && jumps > 0.0)
+        if (const double per = base("MobilityShadowTriggers"); per > 0.0 && cfg.flag("used attack mobility skill recently")) {
+            triggered += per * jumps;
+            if (note)
+                r.breakdown.add("Speed", std::format("{:.3g} Attack Mobility casts a second, each triggers {:g}: +{:.3g} casts a second", jumps,
+                                                     per, per * jumps));
+        }
     // Miraculous Gain (Blessings.cpp): a quarter of its picks cast the Main Active Skill 10 times.
     if (const double gains = miraculousGains(); gains > 0.0) {
         // The Dummy sets the trains of 10 casts going on (miraculousStates): 5 casts a second each.

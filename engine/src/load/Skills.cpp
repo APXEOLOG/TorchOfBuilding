@@ -932,7 +932,11 @@ void LoadContext::activeSkillCards() {
                                                         : skillLevel(b, tags, s.value("level", kBaseSkillLevel));
         b.skillLevels[name] = level;
         b.skillLevelMakeup[name] = {s.value("level", kBaseSkillLevel), tags, false};
-        if (name != b.main.name && (tags & bit(SkillTag::Mobility)) &&
+        // The slot's "Cast by hand" box (owner, 2026-12-04): off, you never cast the skill yourself; an Activation Medium,
+        // Preparation or a trigger still does. Its buff, curse and debuffs then come only from those.
+        const bool byHand = s.value("hand_cast", true);
+        const bool otherwiseCast = !mediumOf(s.value("supports", nlohmann::json::array())).empty();
+        if (byHand && name != b.main.name && (tags & bit(SkillTag::Mobility)) &&
             (!b.mobility || ((tags & bit(SkillTag::Attack)) && !(b.mobility->tags & bit(SkillTag::Attack))))) {
             BuildState::MobilitySkill m{name, tags, 1.0};
             const auto stats = card ? card->value("stats", nlohmann::json::object()) : nlohmann::json::object();
@@ -943,6 +947,7 @@ void LoadContext::activeSkillCards() {
         if (name == b.main.name) {
             b.main.tags = tags;
             b.main.level = level;
+            if (!byHand) b.main.neverByHand = b.main.autoCast = true;
             if (card) loadMainSkillCard(b, *card);
         }
         nlohmann::json supports = s.value("supports", nlohmann::json::array());
@@ -1004,7 +1009,7 @@ void LoadContext::activeSkillCards() {
         // As for a main skill, Numbed needs Lightning hits (a Lightning card) and Frostbite is taken as inflicted. Its
         // other debuffs count too (owner, 2026-11-01: every source of an enemy debuff, not only the main skill's), and its
         // Ignite, Wilt and Trauma when it has the chance and base damage for them (its own, or the build's).
-        if (name != b.main.name && !(tags & bit(SkillTag::Curse))) {
+        if (name != b.main.name && !(tags & bit(SkillTag::Curse)) && (byHand || otherwiseCast)) {
             bool numbs = false, frosts = false, noElemental = false;
             std::set<std::string> chance, baseDamage;
             auto note = [&](const Mod& m) {
@@ -1052,7 +1057,8 @@ void LoadContext::activeSkillCards() {
                 text = std::move(rest);
             }
             addLines(b, text, source, {.scope = name});
-        } else if (tags & bit(SkillTag::Curse)) {
+        } else if ((tags & bit(SkillTag::Curse)) &&
+                   (byHand || otherwiseCast || std::ranges::find(b.curseTimings, name, &BuildState::CurseTiming::name) != b.curseTimings.end())) {
             // Curses: their enemy debuff scales with Curse Effect.
             addLines(b, levelText(*card, level), source,
                      {.scope = name, .effectStat = "CurseEffect", .effectScope = name});
@@ -1084,7 +1090,7 @@ void LoadContext::activeSkillCards() {
         } else if (tags & bit(SkillTag::Empower)) {
             EmpowerBuff buff = readEmpower(*card, level, name, tags);
             handCastOf(buff, *card, supports);
-            if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
+            if (!buff.lines.empty() && (byHand || !buff.handCast)) empowerBuffs.push_back(std::move(buff));
             b.installedEmpowers.push_back(name);
         } else if ((tags & bit(SkillTag::Warcry)) && name != b.main.name) {
             // A Warcry's buff: its stacks count the enemies it affects, the dummy's 5 plus "+N to the minimum number
@@ -1094,7 +1100,7 @@ void LoadContext::activeSkillCards() {
             handCastOf(buff, *card, supports);
             static const std::regex kEach(R"(\b((?:for each|per) enemy affected)\b)", std::regex::icase);
             for (auto& l : buff.lines) l = std::regex_replace(l.get<std::string>(), kEach, "$1 by warcry");
-            if (!buff.lines.empty()) empowerBuffs.push_back(std::move(buff));
+            if (!buff.lines.empty() && (byHand || !buff.handCast)) empowerBuffs.push_back(std::move(buff));
         }
     }
 }
@@ -1205,6 +1211,8 @@ void LoadContext::elixirSkills() {
             const std::string name = entry.value("name", "");
             const nlohmann::json* card = data.skill(name);
             if (!card || !(cardTags(*card) & bit(SkillTag::Elixir))) continue;
+            // Its slot's "Cast by hand" box off (owner, 2026-12-04): only a Medium casts it.
+            if (!entry.value("hand_cast", true) && mediumOf(entry.value("supports", nlohmann::json::array())).empty()) continue;
             BuildState::ElixirSkill e;
             e.name = name;
             e.tags = cardTags(*card);
@@ -1648,6 +1656,21 @@ void LoadContext::fullDpsNumbed() {
         const SkillDpsResult r = calculateMainSkillDps(state);
         if (r.ownNumbStacks > 0.0) b.fullDpsNumbed.push_back({name, r.ownNumbStacks, r.ownNumbPerStack, r.ownNumbHitStacks, r.ownNumbLightningOnly, r.ownNumbCycle});
     }
+}
+
+// The main skill's "Cast by hand" box off with a Mobility skill cast by hand (owner, 2026-12-04): you cast only that, all the
+// time (Groundshaker: Wrathful Vault's jumps), and the main skill only by what its casts trigger (Banishment: Shadow Strike's
+// "Triggers the Main Shadow Strike Skill 2 time(s) when casting an Attack Mobility Skill"). The Mobility skill is worked out
+// as the skill, as a Full DPS part is (its own hits; the main skill's "Main Skill" lines are not its); SkillDps adds it.
+void LoadContext::handMobilitySkill() {
+    if (!b.main.neverByHand || !b.mobility || skills.contains("real_main") ||
+        (b.main.tags & bit(SkillTag::Mobility)))
+        return;
+    nlohmann::json jumps = build;
+    jumps["skills"] = skills;
+    jumps["skills"]["main"] = b.mobility->name;
+    jumps["skills"]["real_main"] = realMain;
+    b.handMobility = std::make_shared<BuildState>(loadBuild(data, jumps));
 }
 
 // An Activation Medium that triggers the skill every N s (Rhythm): the skill is never cast by hand (owner, 2026-11-11), so

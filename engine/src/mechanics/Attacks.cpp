@@ -760,7 +760,10 @@ void CalcContext::attackRate() {
     }
     // Triggered casts of the main skill (owner, 2026-12-04: they reach attacks too): each a full attack beside your own.
     // ASSUMED: Multistrike repeats them as it does yours.
-    if (const double own = attacksPerSecond * r.multistrikeAttacks / msTime; own > 0.0)
+    // Not cast by hand (its slot's box): the triggered attacks alone.
+    if (s.neverByHand)
+        attacksPerSecond = r.multistrikeAttacks > 0.0 ? std::min(kMaxActionsPerSecond, triggeredMainCasts(false)) * msTime / r.multistrikeAttacks : 0.0;
+    else if (const double own = attacksPerSecond * r.multistrikeAttacks / msTime; own > 0.0)
         if (const double triggered = triggeredMainCasts(false); triggered > 0.0)
             attacksPerSecond *= std::min(kMaxActionsPerSecond, own + triggered) / own;
     r.castsPerSecond = attacksPerSecond * r.multistrikeAttacks / msTime;
@@ -786,9 +789,10 @@ void CalcContext::attackRate() {
         r.breakdown.add("Shadows", std::format("Mirage: the Shadows attack alone {:.3f} times/s: x{:.3f} damage", rate, mirage));
     }
     // Nether King's Shadow Strike effect: each Attack Mobility cast triggers the main Shadow Strike skill (full
-    // casts, owner). ASSUMED: Multistrike does not repeat them.
+    // casts, owner). ASSUMED: Multistrike does not repeat them. Not cast by hand, triggeredMainCasts counts them; cast only by
+    // a trigger's rate, that rate is what it is.
     if (const double triggers = base("MobilityShadowTriggers");
-        triggers > 0.0 && mobilityInterval > 0.0 && cfg.flag("used attack mobility skill recently") && attacksPerSecond > 0.0) {
+        triggers > 0.0 && mobilityInterval > 0.0 && !s.neverByHand && !build.config.var("triggered casts per second") && cfg.flag("used attack mobility skill recently") && attacksPerSecond > 0.0) {
         const double extra = triggers / mobilityInterval / (attacksPerSecond * r.multistrikeAttacks / msTime);
         mirage += extra;
         mirageHits += extra;

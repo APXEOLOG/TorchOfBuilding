@@ -582,6 +582,44 @@ void SkillsEditor::addSlotChecks(int i, QGridLayout* activeGrid) {
         else active[i].erase("full_dps");
         emit changed();
     });
+    // Slot i's Hand Cast box (owner, 2026-12-04): off, you never cast the skill yourself; a Medium, Preparation or a trigger
+    // still can. Turns a hand-cast Empower buff off without taking the skill out, or leaves the main skill to its triggers
+    // (Banishment: Shadow Strike casting Frost Spike on each Groundshaker jump).
+    auto* hand = new QCheckBox("Hand Cast");
+    hand->setObjectName(QString("handCast_%1").arg(i));
+    hand->setToolTip("You cast this skill yourself. Off: only an Activation Medium, Preparation or a trigger casts it, so a\n"
+                     "hand-cast buff stays off; for the main skill, with a Mobility skill cast by hand, you cast that one all\n"
+                     "the time and its triggers cast the main skill.");
+    activeGrid->addWidget(hand, i, 4);
+    activeHandCast_[i] = hand;
+    connect(hand, &QCheckBox::toggled, this, [this, i](bool on) {
+        if (updating_ || !build_) return;
+        nlohmann::json& active = arrayAt((*build_)["skills"], "active");
+        if (i >= static_cast<int>(active.size()) || !active[i].is_object()) return;
+        if (on) active[i].erase("hand_cast");
+        else active[i]["hand_cast"] = false;
+        emit changed();
+    });
+    // Slot i's casts per rotation (owner, 2026-12-04): the Full DPS skills you cast by hand with a number here share your
+    // time, each for its casts in one round ("3 Frost Spikes, then 1 Thunder Spike"); blank keeps the skill at its full rate.
+    auto* rotation = new QSpinBox;
+    rotation->setObjectName(QString("rotationCasts_%1").arg(i));
+    rotation->setRange(0, 99);
+    rotation->setSpecialValueText("-");
+    rotation->setPrefix("Rotation: ");
+    rotation->setToolTip("Casts of this skill in one round of your rotation, e.g. 3 Frost Spikes then 1 Thunder Spike.\n"
+                         "The Full DPS skills you cast by hand with a number here share your time by it; each one's DPS is\n"
+                         "scaled by its share. \"-\": not in a rotation, counted at its full rate.");
+    activeGrid->addWidget(rotation, i, 5);
+    activeRotation_[i] = rotation;
+    connect(rotation, &QSpinBox::valueChanged, this, [this, i](int casts) {
+        if (updating_ || !build_) return;
+        nlohmann::json& active = arrayAt((*build_)["skills"], "active");
+        if (i >= static_cast<int>(active.size()) || !active[i].is_object()) return;
+        if (casts > 0) active[i]["rotation_casts"] = casts;
+        else active[i].erase("rotation_casts");
+        emit changed();
+    });
 }
 
 void SkillsEditor::refreshAmmo() {
@@ -1344,6 +1382,10 @@ void SkillsEditor::refresh() {
             }
             activeFullDps_[i]->setEnabled(filled && i > 0 && !placed);
             activeFullDps_[i]->setChecked(filled && (i == 0 || active[i].value("full_dps", false)));
+            activeHandCast_[i]->setEnabled(filled && !placed);
+            activeHandCast_[i]->setChecked(filled && active[i].value("hand_cast", true));
+            activeRotation_[i]->setEnabled(filled && !placed);
+            activeRotation_[i]->setValue(filled ? active[i].value("rotation_casts", 0) : 0);
             const nlohmann::json* card = filled ? cardFor(skillData_, active[i].value("name", "")) : nullptr;
             activeHex_[i]->setSkill(filled ? qs(active[i].value("name", "")) : QString(), skillColor(card), skillIcon(card));
             activePick_[i]->setText(filled ? qs(active[i].value("name", "")) : QString("Select skill"));
