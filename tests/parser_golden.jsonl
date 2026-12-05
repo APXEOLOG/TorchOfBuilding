@@ -2356,6 +2356,7 @@
 {"in":"339.7 Max Energy Shield","mods":[{"stat":"MaxEnergyShield","type":"Base","value":339.7}],"ok":true}
 {"in":"34.5% additional Ailment Damage dealt by Area Skills","mods":[{"requiredTags":32,"stat":"AilmentDamage","type":"Additional","value":34.5}],"ok":true}
 {"in":"34.5% additional Area Damage","mods":[{"requiredTags":32,"stat":"Damage","type":"Additional","value":34.5}],"ok":true}
+{"in":"35% of the bonuses for Movement Speed is also applied to the Cooldown Recovery Speed of Mobility skills","inert":true,"ok":true}
 {"in":"35.1% additional Hit Damage for the supported skill","mods":[{"stat":"HitDamage","type":"Additional","value":35.1}],"ok":true,"supportScoped":true}
 {"in":"35.5% Cooldown Recovery Speed for the supported skill","mods":[{"stat":"CooldownRecoverySpeed","type":"Increased","value":35.5}],"ok":true,"supportScoped":true}
 {"in":"35.7% additional Hit Damage for the supported skill","mods":[{"stat":"HitDamage","type":"Additional","value":35.7}],"ok":true,"supportScoped":true}
@@ -2423,6 +2424,7 @@
 {"in":"7.95% additional Fire Damage","mods":[{"damageTypes":2,"stat":"Damage","type":"Additional","value":7.95}],"ok":true}
 {"in":"70% of the bonuses for Cast Speed is also applied to additional Spacetime Illusion Damage, up to 300%.","mods":[{"group":"300","stat":"IllusionDamageFromCastSpeed","type":"Base","value":70.0}],"ok":true}
 {"in":"70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills","mods":[{"requiredTags":128,"stat":"MovementSpeedMobilitySpeedShare","type":"Base","value":70.0}],"ok":true}
+{"in":"70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills(Max Active Divinity: 1)","mods":[{"requiredTags":128,"stat":"MovementSpeedMobilitySpeedShare","type":"Base","value":70.0}],"ok":true}
 {"in":"75% chance to eliminate Non-Elite enemies within 10m when defeating Elite enemies","inert":true,"ok":true}
 {"in":"75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed","mods":[{"group":"60","stat":"MovementSpeedAttackSpeedShare","type":"Base","value":75.0}],"ok":true}
 {"in":"77.25% Focus Speed for the supported skill","mods":[{"stat":"FocusSpeed","type":"Increased","value":77.25}],"ok":true,"supportScoped":true}
