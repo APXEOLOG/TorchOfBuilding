@@ -231,7 +231,8 @@ void CalcContext::ferocity() {
 // Feline Stimulant (Kitty Express) and Pure Heart (Azure Gunslinger), tlidb: "+5% additional Attack Damage for each
 // stack (multiplies)", Feline up to 3 stacks and Pure Heart up to 5, plus "+N Max ... stacks". At max on the dummy
 // (owner, 2026-10-31: the player keeps everything up). "when having Feline Stimulant" lines hold with it.
-// Config "pure heart stacks" sets Pure Heart's stacks, max by default (owner, 2026-12-04).
+// Config "pure heart stacks" sets Pure Heart's stacks, max by default (owner, 2026-12-04); "feline stimulant stacks" sets
+// Feline Stimulant's (owner, 2026-12-05: 0 for a build with no way to trigger its main skill, as GRosa2_Mana).
 void CalcContext::stackBuffs() {
     struct StackBuff {
         const char* source;
@@ -240,7 +241,7 @@ void CalcContext::stackBuffs() {
         const char* name;
         const char* configVar;   // the Config value that sets the stacks, or empty
     };
-    for (const StackBuff& buff : {StackBuff{"FelineStimulantSource", "MaxFelineStimulant", 3.0, "Feline Stimulant", ""},
+    for (const StackBuff& buff : {StackBuff{"FelineStimulantSource", "MaxFelineStimulant", 3.0, "Feline Stimulant", "feline stimulant stacks"},
                                   StackBuff{"PureHeartSource", "MaxPureHeart", 5.0, "Pure Heart", "pure heart stacks"}}) {
         if (!flagSet(buff.source)) continue;
         const double max = buff.baseMax + base(buff.maxStat);

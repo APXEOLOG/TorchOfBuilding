@@ -1411,6 +1411,11 @@ TEST_CASE("Rosa's build (owner, 2026-10-31): Spell Damage for attacks, Feline St
     const char* feline = "Gains 1 stack of Feline Stimulant when triggering a Main Skill";
     CHECK(skillWith("Test Strike", {feline}).dps == Approx(plain * std::pow(1.05, 3)));
     CHECK(skillWith("Test Strike", {feline, "+2 to Max Feline Stimulant stacks"}).dps == Approx(plain * std::pow(1.05, 5)));
+    // Config "feline stimulant stacks" sets them (owner, 2026-12-05: 0 with no way to trigger the main skill).
+    CHECK(skillWith("Test Strike", {feline}, {{"feline stimulant stacks", 0}}).dps == Approx(plain));
+    CHECK(skillWith("Test Strike", {feline, "+8% additional Attack Damage when having Feline Stimulant"},
+                    {{"feline stimulant stacks", 0}}).dps == Approx(plain));
+    CHECK(skillWith("Test Strike", {feline}, {{"feline stimulant stacks", 2}}).dps == Approx(plain * std::pow(1.05, 2)));
     // Pure Heart: 5 stacks.
     CHECK(skillWith("Test Strike", {"Gains 1 stack of Pure Heart when using an Attack Mobility Skill"}).dps ==
           Approx(plain * std::pow(1.05, 5)));
