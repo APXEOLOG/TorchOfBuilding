@@ -241,6 +241,7 @@
 {"in":"+100% Aura Area","mods":[{"stat":"AuraArea","type":"Increased","value":100.0}],"ok":true}
 {"in":"+100% Cast Speed","mods":[{"stat":"CastSpeed","type":"Increased","value":100.0}],"ok":true}
 {"in":"+100% Cast Speed for the supported skill","mods":[{"stat":"CastSpeed","type":"Increased","value":100.0}],"ok":true,"supportScoped":true}
+{"in":"+100% Chest Armor Defense","mods":[{"stat":"GearDefenseFor:Chest","type":"Increased","value":100.0}],"ok":true}
 {"in":"+100% Cooldown Recovery Speed","mods":[{"stat":"CooldownRecoverySpeed","type":"Increased","value":100.0}],"ok":true}
 {"in":"+100% Critical Strike Damage","mods":[{"stat":"CritDamage","type":"Base","value":100.0}],"ok":true}
 {"in":"+100% Critical Strike Damage while wielding a Dagger","mods":[{"conditions":[{"atLeast":0.0,"flag":"wielding a dagger","negate":false,"var":""}],"stat":"CritDamage","type":"Base","value":100.0}],"ok":true}
@@ -1194,6 +1195,7 @@
 {"in":"+30% additional Fire Damage","mods":[{"damageTypes":2,"stat":"Damage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Heat Up Effect","mods":[{"stat":"HeatUpEffect","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Heat Up Effect after stopping movement. Lasts 8s","mods":[{"conditions":[{"atLeast":0.0,"flag":"stopped movement recently","negate":false,"var":""}],"stat":"HeatUpEffect","type":"Additional","value":30.0}],"ok":true}
+{"in":"+30% additional Helmet, Glove, and Boot Defense","mods":[{"stat":"GearDefenseFor:Helmet","type":"Additional","value":30.0},{"stat":"GearDefenseFor:Gloves","type":"Additional","value":30.0},{"stat":"GearDefenseFor:Boots","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Hit Damage for skills cast by Spell Burst during the next 2 Spell Burst(s) activated after casting the supported skill","mods":[{"conditions":[{"atLeast":0.0,"flag":"cast by spell burst","negate":false,"var":""}],"stat":"HitDamage","type":"Additional","value":30.0}],"ok":true}
 {"in":"+30% additional Hit Damage for the supported skill","mods":[{"stat":"HitDamage","type":"Additional","value":30.0}],"ok":true,"supportScoped":true}
 {"in":"+30% additional Ignite Damage for this skill","mods":[{"stat":"IgniteDamage","type":"Additional","value":30.0}],"ok":true,"selfScoped":true}
@@ -2050,6 +2052,7 @@
 {"in":"-10% interval for every 1 Sentry(ies) placed by this skill","inert":true,"ok":true}
 {"in":"-100% Gear Physical Damage","mods":[{"damageTypes":1,"stat":"WeaponDamage","type":"Increased","value":-100.0}],"ok":true}
 {"in":"-100% Ignite Effect received","inert":true,"ok":true}
+{"in":"-100% additional Chest Armor Defense","mods":[{"stat":"GearDefenseFor:Chest","type":"Additional","value":-100.0}],"ok":true}
 {"in":"-12% Sealed Mana Compensation for the supported skill","mods":[{"stat":"SealedManaCompensation","type":"Increased","value":-12.0}],"ok":true,"supportScoped":true}
 {"in":"-12% additional damage when this skill is triggered","mods":[{"conditions":[{"atLeast":0.0,"flag":"skill triggered","negate":false,"var":""}],"stat":"Damage","type":"Additional","value":-12.0}],"ok":true}
 {"in":"-14.5% additional damage taken for Minions summoned by the supported skill","mods":[{"requiredTags":35184372088832,"stat":"IncomingDamage","type":"Additional","value":-14.5}],"ok":true}
@@ -2136,6 +2139,7 @@
 {"in":"-50% Cast Speed","mods":[{"stat":"CastSpeed","type":"Increased","value":-50.0}],"ok":true}
 {"in":"-50% Critical Strike Rating for the supported skill","mods":[{"stat":"CritRating","type":"Increased","value":-50.0}],"ok":true,"supportScoped":true}
 {"in":"-50% Elemental and Erosion Resistance for enemies within 15m","mods":[{"damageTypes":30,"group":"enemy debuff","stat":"Penetration","type":"Base","value":50.0}],"ok":true}
+{"in":"-50% Helmet Defense","mods":[{"stat":"GearDefenseFor:Helmet","type":"Increased","value":-50.0}],"ok":true}
 {"in":"-50% Ill Omen Cumulative Efficiency","mods":[{"stat":"IllOmenEfficiency","type":"Increased","value":-50.0}],"ok":true}
 {"in":"-50% Skill Effect Duration","mods":[{"stat":"SkillEffectDuration","type":"Increased","value":-50.0}],"ok":true}
 {"in":"-50% Slow Effect received","inert":true,"ok":true}

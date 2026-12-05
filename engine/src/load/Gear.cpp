@@ -282,10 +282,21 @@ void LoadContext::wornGear() {
             // "+X% gear Energy Shield"), added to Max Energy Shield like a flat line. An Off Hand shield's too
             // (Killer_Sage_forking's sheet, 2026-11-11: its Magic Shield's +146 was left out).
             double flat = 0.0, pct = 0.0;
-            for (const auto& l : lines)
-                for (const Mod& m : parseModLine(l.get<std::string>(), source).mods)
+            GearDefence& own = gearDefence[slot];
+            own.source = source;
+            for (const auto& l : lines) {
+                const std::string text = l.get<std::string>();
+                const bool gearLine = normalizeText(text).find("gear ") != std::string::npos;
+                for (const Mod& m : parseModLine(text, source).mods) {
                     if (m.stat == "GearEnergyShield" && m.conditions.empty())
                         (m.type == ModType::Base ? flat : pct) += m.value;
+                    // "+1615 gear Evasion", "+800 gear Armor": the item's own, for gearSlotDefence.
+                    if (gearLine && m.type == ModType::Base && m.conditions.empty())
+                        (m.stat == "Armor" ? own.armor : m.stat == "Evasion" ? own.evasion : own.unused) += m.value;
+                }
+            }
+            own.energyShield = flat;
+            own.energyShieldPct = pct;
             if (flat > 0.0) {
                 Mod es{};
                 es.stat = "MaxEnergyShield";
@@ -304,6 +315,35 @@ void LoadContext::wornGear() {
     std::stable_sort(b.weapons.begin(), b.weapons.end(), [](const WeaponStats& a, const WeaponStats& c) {
         return looseKey(a.slot).rfind("main", 0) == 0 && looseKey(c.slot).rfind("main", 0) != 0;
     });
+}
+
+// "+30% additional Helmet, Glove, and Boot Defense", "-50% Helmet Defense" (Dual Kismet: Heartless, Headless): the Energy
+// Shield, Armor and Evasion of the item in that slot ("Chest Armor" is the Chest). An item's gear Energy Shield is its sum
+// x (1 + its own "+X% gear Energy Shield" + the slot's increased Defense) x each additional one (in game, Heartless on a
+// Rosa build: +30% of the helmet's and gloves' gear Energy Shield, 120 base lines included, 2026-12-05). ASSUMED: a
+// slot's increased Defense adds to the item's own %; gear Armor and Evasion have no local % lines.
+void LoadContext::gearSlotDefence() {
+    const EvalContext ctx{0, 0, &b.config, "", nullptr};
+    for (const auto& [slot, own] : gearDefence) {
+        const std::string stat = "GearDefenseFor:" + slot;
+        const double increased = b.mods.sum(ModType::Increased, {stat}, ctx);
+        const double more = b.mods.more({stat}, ctx);
+        if (increased == 0.0 && more == 1.0) continue;
+        const double scale = (1.0 + increased / 100.0) * more;
+        auto add = [&](const char* to, double value) {
+            if (value == 0.0) return;
+            Mod m{};
+            m.stat = to;
+            m.type = ModType::Base;
+            m.value = value;
+            m.source = own.source + " (" + slot + " Defense)";
+            b.mods.add(m);
+        };
+        add("MaxEnergyShield", own.energyShield * ((1.0 + (own.energyShieldPct + increased) / 100.0) * more -
+                                                   (1.0 + own.energyShieldPct / 100.0)));
+        add("Armor", own.armor * (scale - 1.0));
+        add("Evasion", own.evasion * (scale - 1.0));
+    }
 }
 
 // Realm Beyond Reach (tlidb hovers; owner, 2026-11-05): a stack for each Corrosion affix, the purple lines of the Legendary Gear

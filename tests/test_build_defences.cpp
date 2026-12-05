@@ -315,6 +315,33 @@ TEST_CASE("Lone Walker's Aura Effect per Sealed Mana Compensation counts each au
     CHECK(run({walker, "+25% Sealed Mana Compensation for Test Calm"}) == Approx(plain * 1.26 * 1.125));
 }
 
+TEST_CASE("A gear slot's Defense scales that item's own Energy Shield, Armor and Evasion (Dual Kismets)") {
+    auto run = [](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["items"].push_back({{"slot", "Helmet"}, {"name", "Test Helmet"},
+                                  {"lines", {"+120 gear Energy Shield", "+436 gear Energy Shield", "+50% gear Energy Shield"}}});
+        build["items"].push_back({{"slot", "Gloves"}, {"name", "Test Gloves"}, {"lines", {"+587 gear Energy Shield"}}});
+        build["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"}, {"lines", {"+300 gear Energy Shield", "+1000 gear Armor"}}});
+        build["items"].push_back({{"slot", "Boots"}, {"name", "Test Boots"}, {"lines", {"+1615 gear Evasion"}}});
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+100 Max Energy Shield", "+10% Max Energy Shield"}}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateDefences(loadBuild(attackData(), build));
+    };
+    const Defences plain = run({});
+    REQUIRE(plain.maxEnergyShield == Approx((556 * 1.5 + 587 + 300 + 100) * 1.1));
+    // Heartless: the chest's Energy Shield and Armor are gone; the helmet, gloves and boots get x1.3. Flat Max Energy
+    // Shield lines are not gear Defense.
+    const Defences heartless = run({"-100% additional Chest Armor Defense", "+30% additional Helmet, Glove, and Boot Defense"});
+    CHECK(heartless.maxEnergyShield == Approx((556 * 1.5 * 1.3 + 587 * 1.3 + 100) * 1.1));
+    CHECK(heartless.armor == Approx(plain.armor - 1000));
+    CHECK(heartless.evasion == Approx(plain.evasion + 1615 * 0.3));
+    // Headless: increased, added to the item's own "+X% gear Energy Shield".
+    const Defences headless = run({"-50% Helmet Defense", "+100% Chest Armor Defense"});
+    CHECK(headless.maxEnergyShield == Approx((556 * 1.0 + 587 + 300 * 2 + 100) * 1.1));
+    CHECK(headless.armor == Approx(plain.armor + 1000));
+}
+
 TEST_CASE("Armor against non-Physical Damage: the 80% cap comes after the 60% share (owner)") {
     nlohmann::json build = attackBuild(false, false);
     build["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"},

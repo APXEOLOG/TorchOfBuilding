@@ -20,6 +20,21 @@ namespace tob::parser {
 
 void addDefenceRules(std::vector<Rule>& r) {
     // --- Defences ------------------------------------------------------------------------------
+    // A gear slot's Defense (Dual Kismet: Heartless, Headless): "+30% additional Helmet, Glove, and Boot Defense",
+    // "-50% Helmet Defense", "+100% Chest Armor Defense". One mod for each slot named (LoadContext::gearSlotDefence).
+    r.push_back(Rule{re(std::string("^") + kNum +
+                        R"(% (additional )?((?:helmet|chest armor|gloves?|boots?)(?:(?:,? and|,) (?:helmet|chest armor|gloves?|boots?))*) defense$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         static const std::regex kSlot(R"(helmet|chest armor|glove|boot)");
+                         const std::string slots = m[3].str();
+                         const ModType type = m[2].matched ? ModType::Additional : ModType::Increased;
+                         for (std::sregex_iterator it(slots.begin(), slots.end(), kSlot), end; it != end; ++it) {
+                             const std::string s = it->str();
+                             const char* slot = s == "helmet" ? "Helmet" : s == "chest armor" ? "Chest" : s == "glove" ? "Gloves" : "Boots";
+                             out.push_back(make(std::string("GearDefenseFor:") + slot, type, std::stod(m[1].str())));
+                         }
+                         return true;
+                     }});
     // "+5% Max Life and Max Energy Shield", "+3% Max Life, Max Mana, and Max Energy Shield".
     r.push_back(Rule{re(std::string("^") + kNum + R"(% max life,? (?:max mana,? )?and max energy shield$|^)" + kNum +
                         R"(% max life, max mana,? and max energy shield$)"),

@@ -38,6 +38,7 @@ using calc::scaleDps;
 bool isModelledStat(std::string_view stat) {
     if (stat.starts_with("SealedManaCompensationFor:")) return true;   // Defence.cpp, per named skill
     if (stat.starts_with("AuraEffectFor:")) return true;               // ModDB::effectScale, per named aura
+    if (stat.starts_with("GearDefenseFor:")) return true;              // LoadContext::gearSlotDefence, per gear slot
     // Blessing sources (Blessings.cpp sourceWorks), and Prophecy of Revelation's spends (blessingStacks).
     if (stat.ends_with("BlessingSourceIgnited") || stat.ends_with("BlessingSourceNumbed") ||
         stat.ends_with("BlessingSourceElementalAilment") || stat.ends_with("BlessingSourceWarcry") || stat.ends_with("BlessingSourceMultistrike"))

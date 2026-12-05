@@ -251,6 +251,7 @@ void load::LoadContext::run() {
     heroMemories();   // Hero.cpp
     followerLines();   // Follower.cpp
     extraLines();   // Config.cpp
+    gearSlotDefence();   // Gear.cpp
     skillSlots();   // Skills.cpp
     realMainSkill();   // Skills.cpp
     gearCurses();   // Skills.cpp
