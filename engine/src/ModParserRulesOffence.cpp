@@ -367,6 +367,15 @@ TOB_NOINLINE void addSkillRules(std::vector<Rule>& r) {
                          out.push_back(std::move(mod));
                          return true;
                      }});
+    // Bladerunner's Movement Speed share (ModParserPreprocess.cpp): only Mobility Skills take it, by their tag (a support
+    // that gives the tag, as Wrathful Vault does, counts).
+    r.push_back(Rule{re(R"(^movement speed to mobility speed share ([\d.]+)%$)"),
+                     [](const std::smatch& m, std::vector<Mod>& out, std::string&) {
+                         Mod mod = make("MovementSpeedMobilitySpeedShare", ModType::Base, std::stod(m[1].str()));
+                         mod.requiredTags = bit(SkillTag::Mobility);
+                         out.push_back(std::move(mod));
+                         return true;
+                     }});
     for (const char* stat : {"MovementSpeedAttackSpeedShare", "FocusSpeedMovementSpeedShare"}) {
         const std::string words = std::string(stat) == "MovementSpeedAttackSpeedShare" ? "movement speed to attack speed"
                                                                                        : "focus speed to movement speed";

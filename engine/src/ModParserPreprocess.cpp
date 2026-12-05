@@ -191,6 +191,10 @@ std::vector<std::pair<Re, std::string>> followerGearAndSentryRewrites() {
         // Projectile Speed" (owner, 2026-10-28).
         {re(R"(^([\d.]+)% of the bonuses for movement speed is also applied to the additional attack speed of the skill, up to \+([\d.]+)% additional attack speed$)"),
          "movement speed to attack speed share $1% cap $2%"},
+        // Bladerunner: "70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility
+        // Skills" (and an Inverse Image copy of it).
+        {re(R"(^([\d.]+)% of the bonuses for movement speed is also applied to the attack and cast speed of mobility skills$)"),
+         "movement speed to mobility speed share $1%"},
         // "30% of the bonuses to Focus Speed is also applied to Movement Speed, up to +50% Movement Speed".
         {re(R"(^([\d.]+)% of the bonuses to focus speed is also applied to movement speed, up to \+([\d.]+)% movement speed$)"),
          "focus speed to movement speed share $1% cap $2%"},

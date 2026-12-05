@@ -47,6 +47,20 @@ void CalcContext::bonusShares() {
                        std::format("Movement Speed ({})", from)));
         break;
     }
+    // Bladerunner: "70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills",
+    // as increased Attack and Cast Speed. Each line adds (the talent and an Inverse Image copy). The share line itself
+    // requires the Mobility tag (ModParserRulesOffence.cpp), so a skill without it takes nothing.
+    double mobilityShare = 0.0;
+    for (const Mod& m : db.mods())
+        if (m.stat == "MovementSpeedMobilitySpeedShare" && db.applies(m, ctx)) mobilityShare += m.value;
+    if (mobilityShare > 0.0) {
+        const double bonus = mobilityShare / 100.0 * db.sum(ModType::Increased, {"MovementSpeed"}, ctx);
+        for (const char* stat : {"AttackSpeed", "CastSpeed"}) {
+            Mod speed = builtin(stat, ModType::Increased, bonus, "Movement Speed (Mobility Skills)");
+            speed.requiredTags = bit(SkillTag::Mobility);
+            db.add(speed);
+        }
+    }
 }
 
 // Rhythm: the triggered cast gets +N% additional damage for every metre moved in the trigger interval, up to its cap.
