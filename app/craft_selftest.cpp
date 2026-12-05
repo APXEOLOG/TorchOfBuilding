@@ -129,6 +129,9 @@ void checkJudgmentScaling(const nlohmann::json& js) {
     check(scaleLine("+1 Mana per 6 Intelligence(Max Active Divinity: 1)", 1.47) == "+1.47 Mana per 6 Intelligence(Max Active Divinity: 1)",
           "Judgment keeps a rate's fraction (GRosa2_Mana's sheet: 161 Mana from 1.47 per 6 Intelligence)");
     check(scaleLine("+1 Max Focus Blessing Stacks", 1.47) == "+1 Max Focus Blessing Stacks", "a count still rounds");
+    check(scaleLine("0.3% Attack Speed for every 1% of Life lost(Max Active Divinity: 1)", 1.4) ==
+              "0.42% Attack Speed for every 1% of Life lost(Max Active Divinity: 1)",
+          "Judgment keeps a % rate's two decimals, not the \"every 1%\" (A Corner of Divinity, GRosa2_Mana's sheet)");
 }
 
 void addExtraTables(CraftData& data, const std::filesystem::path& json) {
