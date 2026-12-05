@@ -1119,3 +1119,40 @@ TEST_CASE("Movement Speed as additional Attack Speed: the Sheet row names its su
         return s.source == "Movement Speed (Groundshaker: Wrathful Vault (Noble))";
     }));
 }
+
+TEST_CASE("Bladerunner: Movement Speed's share is increased Attack Speed for Mobility Skills only") {
+    const char* share = "70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills";
+    auto run = [](const std::string& main, std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["main"] = main;
+        build["skills"]["active"][0]["name"] = main;
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateMainSkillDps(loadBuild(attackData(), build)).castsPerSecond;
+    };
+    // A Mobility Skill: 70% of +50% Movement Speed is +35% Attack Speed; a second line (Inverse Image's copy) adds.
+    CHECK(run("Test Leap", {"+100% Attack Speed", "+50% Movement Speed", share}) ==
+          Approx(run("Test Leap", {"+135% Attack Speed", "+50% Movement Speed"})));
+    CHECK(run("Test Leap", {"+100% Attack Speed", "+50% Movement Speed", share, share}) ==
+          Approx(run("Test Leap", {"+170% Attack Speed", "+50% Movement Speed"})));
+    // Any other skill takes nothing.
+    CHECK(run("Test Strike", {"+100% Attack Speed", "+50% Movement Speed", share}) ==
+          Approx(run("Test Strike", {"+100% Attack Speed", "+50% Movement Speed"})));
+
+    // Groundshaker takes it only with Wrathful Vault, which gives it the Mobility tag.
+    auto groundshaker = [&](bool vault) {
+        nlohmann::json b = attackBuild(false, false);
+        b["skills"]["main"] = "Groundshaker";
+        b["skills"]["active"][0] = {{"name", "Groundshaker"}, {"supports", nlohmann::json::array()}};
+        if (vault) b["skills"]["active"][0]["supports"].push_back({{"name", "Groundshaker: Wrathful Vault (Noble)"}});
+        b["items"].push_back({{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", {"+50% Movement Speed", share}}});
+        const SkillDpsResult r = calculateMainSkillDps(loadBuild(gameData(), b));
+        const SheetStat* row = sheetRow(r, "Attack Speed Bonus");
+        return row && std::ranges::any_of(row->sources, [](const SheetSource& s) {
+            return s.source == "Movement Speed (Mobility Skills)" && s.value == "+35%";
+        });
+    };
+    CHECK(groundshaker(true));
+    CHECK_FALSE(groundshaker(false));
+}
