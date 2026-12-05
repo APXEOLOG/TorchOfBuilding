@@ -126,6 +126,9 @@ void checkJudgmentScaling(const nlohmann::json& js) {
     check(scaleLine("Restores 1% Missing Life and Energy Shield when Blocking", 1.4) ==
               "Restores 1.4% Missing Life and Energy Shield when Blocking",
           "Judgment boosts Fallen Starlight's restore on Block");
+    check(scaleLine("+1 Mana per 6 Intelligence(Max Active Divinity: 1)", 1.47) == "+1.47 Mana per 6 Intelligence(Max Active Divinity: 1)",
+          "Judgment keeps a rate's fraction (GRosa2_Mana's sheet: 161 Mana from 1.47 per 6 Intelligence)");
+    check(scaleLine("+1 Max Focus Blessing Stacks", 1.47) == "+1 Max Focus Blessing Stacks", "a count still rounds");
 }
 
 void addExtraTables(CraftData& data, const std::filesystem::path& json) {

@@ -838,7 +838,8 @@ std::string requiredDivinity(const std::string& text) {
 // ("14% chance ..."), both values of "Adds A - B ...", and the share after "Consumes" or "Restores" (Fallen Starlight's
 // "Consumes 4% of current Mana ..." and "Restores 1% Missing Life ...", owner 2026-12-05: Judgment boosts both); not counts after "every" or "up to", nor an Interval. Rounding
 // (owner): % values keep one decimal as the game shows them ("+12.6% Melee Damage"), whole numbers round
-// half up (+1 Max Focus Blessing Stack x1.52 -> +2).
+// half up (+1 Max Focus Blessing Stack x1.52 -> +2), except a rate ("+1 Mana per 6 Intelligence"), which keeps two
+// decimals: GRosa2_Mana's sheet gives the Goddess of Knowledge slate's line at +47% 161 Mana, 1.47 per 6 (2026-12-05).
 QString scaleLine(const QString& line, double factor) {
     if (factor == 1.0) return line;
     static const QRegularExpression number(QStringLiteral("([+-]?)(\\d+(?:\\.\\d+)?)"));
@@ -859,7 +860,9 @@ QString scaleLine(const QString& line, double factor) {
         if (!scale) continue;
         const double v = m.captured(2).toDouble() * factor;
         const bool percent = line.mid(m.capturedEnd(), 1) == "%";
-        const double rounded = percent ? std::round(v * 10.0) / 10.0 : std::floor(v + 0.5);
+        static const QRegularExpression rate(QStringLiteral("^ [A-Za-z ]+ per [0-9]"));
+        const bool perStat = !percent && rate.match(line.mid(m.capturedEnd())).hasMatch();
+        const double rounded = percent ? std::round(v * 10.0) / 10.0 : perStat ? std::round(v * 100.0) / 100.0 : std::floor(v + 0.5);
         out += line.mid(last, at - last) + m.captured(1) + QString::number(rounded, 'g', 12);
         last = m.capturedEnd();
     }
