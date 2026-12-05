@@ -2245,6 +2245,7 @@
 {"in":"100% of the bonuses to Skill Area is also applied to Vendetta, up to 200%","mods":[{"group":"200","stat":"VendettaAreaShare","type":"Base","value":100.0}],"ok":true}
 {"in":"100% of the increase or decrease on Skill Area is also applied to the Tracking Area of this skill's Shadows, up to 100%","inert":true,"ok":true}
 {"in":"100% of your Empower Skill Effect bonus is also applied to Spirit Magi's Nourishment","mods":[{"requiredTags":36283883716608,"stat":"NourishmentEmpowerShare","type":"Base","value":100.0}],"ok":true}
+{"in":"102.2% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills","mods":[{"requiredTags":128,"stat":"MovementSpeedMobilitySpeedShare","type":"Base","value":102.2}],"ok":true}
 {"in":"11.25% Aura effect for the supported skill","mods":[{"stat":"AuraEffect","type":"Increased","value":11.25}],"ok":true,"supportScoped":true}
 {"in":"11.5% Aura effect for the supported skill","mods":[{"stat":"AuraEffect","type":"Increased","value":11.5}],"ok":true,"supportScoped":true}
 {"in":"11.75% Aura effect for the supported skill","mods":[{"stat":"AuraEffect","type":"Increased","value":11.75}],"ok":true,"supportScoped":true}
@@ -2421,6 +2422,7 @@
 {"in":"7.8% additional Minion Damage while the skill lasts","mods":[{"requiredTags":35184372088832,"stat":"Damage","type":"Additional","value":7.8}],"ok":true}
 {"in":"7.95% additional Fire Damage","mods":[{"damageTypes":2,"stat":"Damage","type":"Additional","value":7.95}],"ok":true}
 {"in":"70% of the bonuses for Cast Speed is also applied to additional Spacetime Illusion Damage, up to 300%.","mods":[{"group":"300","stat":"IllusionDamageFromCastSpeed","type":"Base","value":70.0}],"ok":true}
+{"in":"70% of the bonuses for Movement Speed is also applied to the Attack and Cast Speed of Mobility Skills","mods":[{"requiredTags":128,"stat":"MovementSpeedMobilitySpeedShare","type":"Base","value":70.0}],"ok":true}
 {"in":"75% chance to eliminate Non-Elite enemies within 10m when defeating Elite enemies","inert":true,"ok":true}
 {"in":"75% of the bonuses for Movement Speed is also applied to the additional Attack Speed of the skill, up to +60% additional Attack Speed","mods":[{"group":"60","stat":"MovementSpeedAttackSpeedShare","type":"Base","value":75.0}],"ok":true}
 {"in":"77.25% Focus Speed for the supported skill","mods":[{"stat":"FocusSpeed","type":"Increased","value":77.25}],"ok":true,"supportScoped":true}
