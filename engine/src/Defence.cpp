@@ -108,7 +108,19 @@ Defences calculateDefences(const BuildState& build) {
     // "+1% Evasion per 24 Dexterity" (Marksman): the attributes after their bonuses, as the DPS reads them
     // (Context.cpp); they read 0 here before (Killer_Sage_forking's sheet, 2026-11-11).
     const Config config = withAttributes(db, build.config);
-    const EvalContext ctx{0, 0, &config, "", nullptr};
+    // Lone Walker's "+2% Aura Effect per +3% Sealed Mana Compensation" is asked as each aura (its effect scope): that
+    // aura's own compensation, as the DPS reads it (Context.cpp). Without it the line scaled no aura's defences.
+    const VarResolver resolver = [&](const std::string& name, const EvalContext& c) -> std::optional<double> {
+        if (name != "sealed mana compensation") return std::nullopt;
+        for (const BuildState::SealedSkill& sealed : build.sealedSkills)
+            if (sealed.name == c.skillName) {
+                EvalContext skillCtx = c;
+                skillCtx.skillTags = sealed.tags;
+                return sealedManaCompensation(db, sealed.name, skillCtx);
+            }
+        return db.sum(ModType::Increased, {"SealedManaCompensation"}, c);
+    };
+    const EvalContext ctx{0, 0, &config, "", &resolver};
     const double levels = std::max(0, build.characterLevel - 1);
     d.strength = config.varOr("strength", 0.0);
     d.dexterity = config.varOr("dexterity", 0.0);

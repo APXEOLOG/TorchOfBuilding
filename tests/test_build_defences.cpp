@@ -315,6 +315,35 @@ TEST_CASE("Lone Walker's Aura Effect per Sealed Mana Compensation counts each au
     CHECK(run({walker, "+25% Sealed Mana Compensation for Test Calm"}) == Approx(plain * 1.26 * 1.125));
 }
 
+TEST_CASE("Lone Walker's Aura Effect per Sealed Mana Compensation scales an aura's Energy Shield too") {
+    // Energy Fortress's buff is Max Energy Shield: the defences read the aura's own compensation as the DPS does.
+    GameData data = attackData();
+    nlohmann::json rows = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        rows.push_back({{"level", i}, {"text", {"Activates the Aura, you and allies within a certain area gain the following buff:",
+                                                "+100 Max Energy Shield"}}});
+    data.skills["Test Fortress"] = {{"name", "Test Fortress"}, {"tags", {"Aura", "Area"}},
+                                    {"stats", {{"Sealed Mana", "20%"}}}, {"levels", rows}};
+    nlohmann::json restrain = nlohmann::json::array();
+    for (int i = 1; i <= 20; ++i)
+        restrain.push_back({{"level", i}, {"text", {"Supports Passive Skill.", "+30% Sealed Mana Compensation for the supported skill"}}});
+    data.skills["Test Restrain"] = {{"name", "Test Restrain"}, {"tags", {"Support"}},
+                                    {"stats", {{"Mana Cost Multiplier", "100.0%"}}}, {"levels", restrain}};
+    auto shield = [&](std::initializer_list<const char*> lines) {
+        nlohmann::json build = attackBuild(false, false);
+        build["skills"]["passive"] = {{{"name", "Test Fortress"}, {"level", 20}, {"supports", {{{"name", "Test Restrain"}}}}}};
+        nlohmann::json ring = {{"slot", "Ring 1"}, {"name", "Test Ring"}, {"lines", nlohmann::json::array()}};
+        for (const char* l : lines) ring["lines"].push_back(l);
+        build["items"].push_back(ring);
+        return calculateDefences(loadBuild(data, build)).maxEnergyShield;
+    };
+    REQUIRE(shield({}) == Approx(100));
+    // Restrain's +30%: +20% Aura Effect at 2% per 3%.
+    CHECK(shield({"+2% Aura Effect per +3% Sealed Mana Compensation"}) == Approx(120));
+    CHECK(shield({"+2% Aura Effect per +3% Sealed Mana Compensation", "+15% Sealed Mana Compensation for Aura Skills"}) ==
+          Approx(130));
+}
+
 TEST_CASE("Armor against non-Physical Damage: the 80% cap comes after the 60% share (owner)") {
     nlohmann::json build = attackBuild(false, false);
     build["items"].push_back({{"slot", "Chest"}, {"name", "Test Chest"},
